@@ -1,10 +1,6 @@
 //! Splits assistant markdown into the blocks chat draws itself (SVGs, canvases, standalone
 //! images) and the markdown between them. Blocks are byte ranges of the message, so a split
 //! copies no text and a finalized message is parsed and hashed once.
-#![cfg_attr(
-    not(test),
-    expect(dead_code, reason = "R3 and R4 render these blocks in chat")
-)]
 
 use std::borrow::Cow;
 use std::collections::HashMap;

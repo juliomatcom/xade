@@ -1,0 +1,440 @@
+//! Draws assistant text as its blocks: markdown, inline SVGs and images, and the lightbox that
+//! zooms them. Shared by single and multi-session chats.
+
+use std::fmt::Debug;
+use std::hash::Hash;
+use std::path::{Path, PathBuf};
+
+use egui::{RichText, Stroke, Vec2};
+use egui_commonmark::CommonMarkCache;
+use uuid::Uuid;
+
+use super::markdown::markdown;
+use super::path_links::PathLinks;
+use super::rich_blocks::{parse_streaming, streaming_card, RichBlock, RichBlocksCache};
+use crate::media::{self, MediaCache, MediaKey, MediaState, Zoom};
+use crate::theme;
+
+/// The placeholder a loading picture holds its place with.
+const SKELETON: Vec2 = egui::vec2(240.0, 120.0);
+/// Margin around an SVG on its background.
+const VECTOR_MARGIN: i8 = 8;
+/// Share of the window the lightbox takes.
+const LIGHTBOX_SHARE: f32 = 0.9;
+const LIGHTBOX_MIN_WIDTH: f32 = 320.0;
+/// Height of the lightbox's title row.
+const LIGHTBOX_HEADER: f32 = 36.0;
+/// Longer than any fence a shown source is likely to hold.
+const SOURCE_FENCE: &str = "~~~~~~~~";
+
+/// What drawing a message needs from its window.
+pub struct RichView<'a> {
+    pub md_cache: &'a mut CommonMarkCache,
+    pub links: &'a mut PathLinks,
+    pub blocks: &'a mut RichBlocksCache,
+    pub media: &'a MediaCache,
+    pub cwd: &'a Path,
+}
+
+impl RichView<'_> {
+    /// A finished message (`id` names its text); returns a clicked file path.
+    pub fn message(&mut self, ui: &mut egui::Ui, id: Uuid, text: &str) -> Option<PathBuf> {
+        let mut clicked = None;
+        for (i, block) in self.blocks.blocks(id, text).iter().enumerate() {
+            match block.view(text) {
+                RichBlock::Markdown(md) => {
+                    let link = self
+                        .links
+                        .markdown_block(ui, self.md_cache, self.cwd, id, i, md);
+                    clicked = clicked.or(link);
+                }
+                rich => {
+                    let id = egui::Id::unique(("rich_block", id, i));
+                    draw(ui, self.md_cache, self.media, self.cwd, id, rich);
+                }
+            }
+        }
+        clicked
+    }
+
+    /// The text streamed so far; `salt` names the stream.
+    pub fn live(&mut self, ui: &mut egui::Ui, salt: impl Hash + Debug + Copy, text: &str) {
+        for (i, block) in parse_streaming(text).into_iter().enumerate() {
+            let id = egui::Id::unique(("rich_live", salt, i));
+            draw(ui, self.md_cache, self.media, self.cwd, id, block);
+        }
+    }
+}
+
+fn draw(
+    ui: &mut egui::Ui,
+    cache: &mut CommonMarkCache,
+    media: &MediaCache,
+    cwd: &Path,
+    id: egui::Id,
+    block: RichBlock<'_>,
+) {
+    match block {
+        RichBlock::Markdown(text) => markdown(ui, cache, id, text),
+        RichBlock::Svg { source, hash } => {
+            let picture = Picture {
+                key: MediaKey::Svg(hash),
+                title: "SVG",
+                source: Some(source),
+            };
+            picture.show(ui, cache, media, id);
+        }
+        RichBlock::Image { alt, dest } => {
+            let picture = Picture {
+                key: MediaKey::image(dest, cwd),
+                title: if alt.is_empty() { dest } else { alt },
+                source: None,
+            };
+            picture.show(ui, cache, media, id);
+        }
+        // Shown as code until canvases get their card.
+        RichBlock::Canvas { title, source, .. } => {
+            ui.label(RichText::new(title).small().color(theme::text_muted()));
+            code(ui, cache, id, "html", source);
+        }
+        RichBlock::Streaming { kind, title, bytes } => streaming_card(ui, kind, title, bytes),
+    }
+}
+
+fn code(ui: &mut egui::Ui, cache: &mut CommonMarkCache, id: egui::Id, lang: &str, source: &str) {
+    let fenced = format!("{SOURCE_FENCE}{lang}\n{source}\n{SOURCE_FENCE}");
+    markdown(ui, cache, id, &fenced);
+}
+
+/// One inline SVG or image.
+struct Picture<'a> {
+    key: MediaKey,
+    title: &'a str,
+    /// Of an `svg` block.
+    source: Option<&'a str>,
+}
+
+impl Picture<'_> {
+    fn show(
+        self,
+        ui: &mut egui::Ui,
+        cache: &mut CommonMarkCache,
+        media: &MediaCache,
+        id: egui::Id,
+    ) {
+        let open_id = id.with("source");
+        let was_open = ui.data(|d| d.get_temp::<bool>(open_id)).unwrap_or(false);
+        let mut open = was_open;
+        let state = media.state(&self.key, false);
+        let rect = ui
+            .push_id(id, |ui| match &state {
+                None | Some(MediaState::Loading) => skeleton(ui, self.source.is_some()),
+                Some(MediaState::Ready {
+                    texture,
+                    size,
+                    vector,
+                }) => {
+                    let room = egui::vec2(
+                        ui.available_width().min(media::MAX_INLINE_W),
+                        media::MAX_INLINE_H,
+                    );
+                    // Never larger than 1:1.
+                    let fitted = fit(*size, room - padding(*vector)).min(*size);
+                    let framed = framed(ui, *vector, |ui| {
+                        let image = egui::Image::new((texture.id(), fitted))
+                            .fit_to_exact_size(fitted)
+                            .alt_text(self.title)
+                            .sense(egui::Sense::click());
+                        ui.add(image)
+                            .on_hover_cursor(egui::CursorIcon::ZoomIn)
+                            .clicked()
+                    });
+                    ui.horizontal(|ui| {
+                        let zoom = ui.small_button("Zoom").clicked();
+                        if zoom || framed.inner {
+                            media.zoom(Zoom {
+                                key: self.key.clone(),
+                                title: self.title.to_string(),
+                                source: self.source.map(Into::into),
+                            });
+                        }
+                        self.actions(ui, &mut open);
+                    });
+                    framed.response.rect
+                }
+                Some(MediaState::Failed(reason)) => {
+                    egui::Frame::new()
+                        .fill(theme::bg_raised())
+                        .stroke(Stroke::new(1.0, theme::border()))
+                        .inner_margin(8)
+                        .show(ui, |ui| {
+                            ui.horizontal_wrapped(|ui| {
+                                ui.colored_label(
+                                    theme::danger(),
+                                    format!("Could not load image: {reason}"),
+                                );
+                                if ui.small_button("Retry").clicked() {
+                                    media.retry(&self.key);
+                                }
+                                self.actions(ui, &mut open);
+                            });
+                        })
+                        .response
+                        .rect
+                }
+            })
+            .inner;
+        if open != was_open {
+            ui.data_mut(|d| d.insert_temp(open_id, open));
+        }
+        // Only what is on screen is loaded, and stays cached.
+        if ui.is_rect_visible(rect) {
+            media.show(ui.ctx(), &self.key, false, self.source);
+        }
+        if let (true, Some(source)) = (open, self.source) {
+            code(ui, cache, id.with("code"), "xml", source);
+        }
+    }
+
+    /// "Show source" for an SVG block, "Open URL" for a web image.
+    fn actions(&self, ui: &mut egui::Ui, open: &mut bool) {
+        if self.source.is_some() {
+            let label = if *open { "Hide source" } else { "Show source" };
+            if ui.small_button(label).clicked() {
+                *open = !*open;
+            }
+        }
+        if let MediaKey::Url(url) = &self.key {
+            if media::is_web_url(url) && ui.small_button("Open URL").clicked() {
+                ui.ctx().open_url(egui::OpenUrl::new_tab(url));
+            }
+        }
+    }
+}
+
+fn skeleton(ui: &mut egui::Ui, svg: bool) -> egui::Rect {
+    let label = if svg {
+        "Rendering SVG…"
+    } else {
+        "Loading image…"
+    };
+    egui::Frame::new()
+        .fill(theme::bg_raised())
+        .stroke(Stroke::new(1.0, theme::border()))
+        .show(ui, |ui| {
+            let layout = egui::Layout::top_down(egui::Align::Center);
+            ui.allocate_ui_with_layout(SKELETON, layout, |ui| {
+                ui.set_min_size(SKELETON);
+                ui.add_space(SKELETON.y / 2.0 - 18.0);
+                ui.add(egui::Spinner::new().size(12.0));
+                ui.label(RichText::new(label).color(theme::text_muted()));
+            });
+        })
+        .response
+        .rect
+}
+
+/// What `framed` adds around a picture, in both directions.
+fn padding(vector: bool) -> Vec2 {
+    if vector {
+        Vec2::splat(2.0 * (f32::from(VECTOR_MARGIN) + 1.0))
+    } else {
+        Vec2::ZERO
+    }
+}
+
+/// `size` scaled to the largest that fits `room`.
+fn fit(size: Vec2, room: Vec2) -> Vec2 {
+    let size = size.max(Vec2::splat(1.0));
+    let room = room.max(Vec2::splat(1.0));
+    size * (room.x / size.x).min(room.y / size.y)
+}
+
+/// SVGs sit on a light card, so dark strokes stay readable.
+fn framed<R>(
+    ui: &mut egui::Ui,
+    vector: bool,
+    body: impl FnOnce(&mut egui::Ui) -> R,
+) -> egui::InnerResponse<R> {
+    let frame = if vector {
+        egui::Frame::new()
+            .fill(theme::media_bg())
+            .stroke(Stroke::new(1.0, theme::border()))
+            .inner_margin(VECTOR_MARGIN)
+    } else {
+        egui::Frame::new()
+    };
+    frame.show(ui, body)
+}
+
+/// The zoomed picture over the whole window; Esc, Close or a click outside ends it.
+pub fn lightbox(ctx: &egui::Context, media: &MediaCache) {
+    let Some(zoom) = media.zoomed() else {
+        return;
+    };
+    let source = zoom.source.as_deref();
+    media.show(ctx, &zoom.key, false, source);
+    let mut shown = media.state(&zoom.key, false);
+    // An SVG is drawn again at the window's size; the inline one stands in meanwhile.
+    if matches!(shown, Some(MediaState::Ready { vector: true, .. })) {
+        media.show(ctx, &zoom.key, true, source);
+        if let Some(large @ MediaState::Ready { .. }) = media.state(&zoom.key, true) {
+            shown = Some(large);
+        }
+    }
+    let margins = Vec2::splat(2.0 * f32::from(super::MODAL_MARGIN));
+    let room = ctx.content_rect().size() * LIGHTBOX_SHARE - margins;
+    let room = room - egui::vec2(0.0, LIGHTBOX_HEADER);
+    let mut close = false;
+    let modal = super::modal(ctx, egui::Id::unique("media_lightbox")).show(ctx, |ui| {
+        let (fitted, around) = match &shown {
+            Some(MediaState::Ready { size, vector, .. }) => {
+                let around = padding(*vector);
+                (fit(*size, room - around), around)
+            }
+            _ => (SKELETON, Vec2::ZERO),
+        };
+        ui.set_width((fitted.x + around.x).max(LIGHTBOX_MIN_WIDTH).min(room.x));
+        egui::Sides::new().shrink_left().truncate().show(
+            ui,
+            |ui| {
+                ui.label(RichText::new(&zoom.title).strong());
+            },
+            |ui| close = ui.button("Close").clicked(),
+        );
+        ui.vertical_centered(|ui| match &shown {
+            Some(MediaState::Ready {
+                texture, vector, ..
+            }) => {
+                framed(ui, *vector, |ui| {
+                    ui.add(
+                        egui::Image::new((texture.id(), fitted))
+                            .fit_to_exact_size(fitted)
+                            .alt_text(&zoom.title),
+                    );
+                });
+            }
+            Some(MediaState::Failed(reason)) => {
+                ui.colored_label(theme::danger(), format!("Could not load image: {reason}"));
+            }
+            None | Some(MediaState::Loading) => {
+                ui.spinner();
+            }
+        });
+    });
+    if close || modal.should_close() {
+        media.close_zoom();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use egui_kittest::kittest::Queryable;
+    use egui_kittest::Harness;
+
+    struct Chat {
+        md_cache: CommonMarkCache,
+        links: PathLinks,
+        blocks: RichBlocksCache,
+        media: MediaCache,
+        id: Uuid,
+        text: &'static str,
+    }
+
+    fn chat(text: &'static str) -> Harness<'static, Chat> {
+        let state = Chat {
+            md_cache: CommonMarkCache::default(),
+            links: PathLinks::default(),
+            blocks: RichBlocksCache::default(),
+            media: MediaCache::default(),
+            id: Uuid::new_v4(),
+            text,
+        };
+        let mut harness = Harness::builder().with_size([800.0, 700.0]).build_ui_state(
+            |ui, chat: &mut Chat| {
+                let mut view = RichView {
+                    md_cache: &mut chat.md_cache,
+                    links: &mut chat.links,
+                    blocks: &mut chat.blocks,
+                    media: &chat.media,
+                    cwd: Path::new("/no/such/dir"),
+                };
+                view.message(ui, chat.id, chat.text);
+                lightbox(ui.ctx(), &chat.media);
+            },
+            state,
+        );
+        // The spinners repaint forever, so `run` would never settle.
+        harness.step();
+        harness
+    }
+
+    /// Runs the pending loads here, as `App` does on a worker, and draws the result.
+    fn load(harness: &mut Harness<'static, Chat>) -> usize {
+        let jobs = harness.state().media.take_jobs();
+        let n = jobs.len();
+        for loaded in jobs.into_iter().filter_map(|job| job.run()) {
+            harness.state().media.on_loaded(&harness.ctx, loaded);
+        }
+        harness.run_steps(2);
+        n
+    }
+
+    fn click(harness: &mut Harness<'static, Chat>, label: &str) {
+        harness.get_by_label(label).click();
+        harness.run_steps(3);
+    }
+
+    const SVG: &str = "```svg\n<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 4 2\">\
+                       <rect width=\"4\" height=\"2\"/></svg>\n```";
+
+    #[test]
+    fn an_svg_loads_into_a_picture_with_its_source_and_a_lightbox() {
+        let mut h = chat(SVG);
+        assert!(h.query_by_label("Rendering SVG…").is_some());
+        assert_eq!(load(&mut h), 1);
+        assert!(h.query_by_label("Rendering SVG…").is_none());
+
+        click(&mut h, "Show source");
+        assert!(h.query_by_label("Hide source").is_some());
+        click(&mut h, "Hide source");
+        assert!(h.query_by_label("Show source").is_some());
+
+        assert!(h.query_by_label("Close").is_none());
+        click(&mut h, "Zoom");
+        assert!(h.query_by_label("Close").is_some());
+        assert_eq!(load(&mut h), 1, "drawn again at the window's size");
+        click(&mut h, "Close");
+        assert!(h.query_by_label("Close").is_none());
+        assert_eq!(load(&mut h), 0);
+    }
+
+    #[test]
+    fn a_missing_image_says_why_and_retries() {
+        let mut h = chat("![chart](chart.png)");
+        assert!(h.query_by_label("Loading image…").is_some());
+        assert_eq!(load(&mut h), 1);
+        assert!(h.query_by_label_contains("Could not load image").is_some());
+        assert!(h.query_by_label("Show source").is_none());
+        assert!(h.query_by_label("Open URL").is_none());
+        click(&mut h, "Retry");
+        assert!(h.query_by_label("Loading image…").is_some());
+        assert_eq!(load(&mut h), 1);
+    }
+
+    #[test]
+    fn a_web_image_offers_its_address_and_other_schemes_are_refused() {
+        let mut h = chat("![x](ftp://example.invalid/x.png)");
+        load(&mut h);
+        assert!(h.query_by_label_contains("only http and https").is_some());
+        assert!(h.query_by_label("Open URL").is_none());
+    }
+
+    #[test]
+    fn a_picture_off_screen_is_not_loaded() {
+        let text = Box::leak(format!("{}![x](x.png)", "line\n\n".repeat(80)).into_boxed_str());
+        let h = chat(text);
+        assert!(h.state().media.take_jobs().is_empty());
+    }
+}

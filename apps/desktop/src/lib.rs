@@ -14,6 +14,7 @@ mod home;
 mod icons;
 mod keymap;
 mod logging;
+mod media;
 mod mention;
 mod multi_view;
 mod running;

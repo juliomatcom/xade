@@ -28,6 +28,7 @@ use crate::file_tree::{self, FileTree, Listing, TreeAction};
 use crate::guide::GuideVm;
 use crate::home::HomeState;
 use crate::keymap::{self, Action, Chord};
+use crate::media::{self, MediaCache};
 use crate::multi_view::{MultiSessionVm, MultiTab};
 use crate::running::{self, PendingOpen};
 use crate::widgets::about_modal;
@@ -37,6 +38,8 @@ use crate::widgets::keymaps_modal;
 use crate::widgets::multi_modal::{self, MultiCreateState};
 use crate::widgets::path_links::PathLinks;
 use crate::widgets::quit_modal;
+use crate::widgets::rich_blocks::RichBlocksCache;
+use crate::widgets::rich_message;
 use crate::widgets::session_picker::{self, PickerState};
 use crate::windows_state::Saved;
 use crate::workspace::{Tiling, WindowKind};
@@ -92,6 +95,8 @@ pub enum UiMsg {
     Report(ErrorReport),
     /// A non-fatal problem from a background task, for the status bar.
     Warn(String),
+    /// A picture a chat asked for, read and decoded.
+    MediaLoaded(media::Loaded),
     PickerCards {
         generation: u64,
         page: Page<SessionCard>,
@@ -186,6 +191,8 @@ pub struct SessionVm {
     pub error: Option<String>,
     pub md_cache: CommonMarkCache,
     pub path_links: PathLinks,
+    /// How finished messages split into rich blocks.
+    pub rich_blocks: RichBlocksCache,
     /// The diff modal, when open.
     pub diff: Option<DiffState>,
     /// Per-turn "files changed" summaries, computed once per finished turn.
@@ -392,6 +399,8 @@ pub struct App {
     git_stale: HashSet<PathBuf>,
     git_dir: Option<PathBuf>,
     git_checked: Instant,
+    /// The pictures chat shows, shared by every window.
+    pub(crate) media: MediaCache,
 }
 
 impl App {
@@ -509,6 +518,7 @@ impl App {
             git_stale: HashSet::new(),
             git_dir: None,
             git_checked: Instant::now(),
+            media: MediaCache::default(),
         };
         if let Some(e) = config_error {
             app.warn(e);
@@ -614,6 +624,7 @@ impl App {
             git_stale: HashSet::new(),
             git_dir: None,
             git_checked: Instant::now(),
+            media: MediaCache::default(),
         }
     }
 
@@ -2381,6 +2392,7 @@ impl App {
             UiMsg::LastProvider(p) => self.home.last_provider = p,
             UiMsg::Report(report) => self.report(report),
             UiMsg::Warn(message) => self.warn(message),
+            UiMsg::MediaLoaded(loaded) => self.media.on_loaded(&self.bridge.ctx, loaded),
             UiMsg::ForkPrompt {
                 session,
                 provider,
@@ -2452,6 +2464,7 @@ impl App {
             error: None,
             md_cache: crate::widgets::markdown::new_cache(),
             path_links: PathLinks::default(),
+            rich_blocks: RichBlocksCache::default(),
             diff: None,
             changes: Default::default(),
             settings_pending: false,
@@ -2598,6 +2611,7 @@ impl App {
             (Some(_), AppEventKind::SessionOpened { session, messages }) => {
                 self.restoring.remove(&Saved::Session(session.id));
                 self.insert_vm(session, messages);
+                self.media.refresh_files();
                 self.refresh_workspaces();
             }
             (Some(id), AppEventKind::Status(status)) => {
@@ -2674,6 +2688,7 @@ impl App {
             ) => {
                 self.restoring.remove(&Saved::MultiSession(multi.id));
                 self.insert_multi_vm(multi, members, team_messages);
+                self.media.refresh_files();
                 self.refresh_workspaces();
             }
             (_, AppEventKind::MultiOpenFailed { multi_id, message }) => {
@@ -2958,6 +2973,8 @@ impl App {
                 }
             }
             ProviderEvent::TurnComplete { usage, .. } => {
+                // The turn may have redrawn a picture the chat shows.
+                self.media.refresh_files();
                 vm.turn_snapshotting = false;
                 quota_stale = true;
                 if let (Some(base), Some(anchor)) =
@@ -3295,6 +3312,20 @@ impl App {
         self.editor_modal(&ctx);
         if self.keymaps_open && keymaps_modal::show(&ctx) {
             self.keymaps_open = false;
+        }
+        rich_message::lightbox(&ctx, &self.media);
+        self.run_media_jobs();
+    }
+
+    /// Runs the loads the chats asked for this frame, off the UI thread.
+    fn run_media_jobs(&self) {
+        for job in self.media.take_jobs() {
+            let bridge = self.bridge.clone();
+            self.rt.spawn_blocking(move || {
+                if let Some(loaded) = job.run() {
+                    bridge.send(UiMsg::MediaLoaded(loaded));
+                }
+            });
         }
     }
 }

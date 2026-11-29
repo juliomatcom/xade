@@ -13,7 +13,8 @@ use crate::theme::Palette;
 pub const DEFAULT_FONT_SIZE: f32 = 13.5;
 /// The family shipped inside the app (JetBrains Mono, SIL OFL); it needs no install.
 pub const BUNDLED_FONT: &str = "JetBrains Mono";
-const BUNDLED_FONT_DATA: &[u8] = include_bytes!("../../../assets/fonts/JetBrainsMono-Regular.ttf");
+pub const BUNDLED_FONT_DATA: &[u8] =
+    include_bytes!("../../../assets/fonts/JetBrainsMono-Regular.ttf");
 /// The prompt a fork asks the source provider to write its state hand-off with (shipped in the
 /// app, copied to `DEFAULT_FORK_PROMPT_FILE` on first run).
 pub const BUNDLED_FORK_PROMPT: &str = include_str!("../../../assets/prompts/fork-handoff.md");

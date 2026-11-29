@@ -12,6 +12,7 @@ pub mod multi_modal;
 pub mod path_links;
 pub mod quit_modal;
 pub mod rich_blocks;
+pub mod rich_message;
 pub mod scroll_nav;
 pub mod selection_menu;
 pub mod session_picker;

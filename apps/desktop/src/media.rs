@@ -1,0 +1,739 @@
+//! The images and SVGs chat shows: a cache of textures the views read and fill with requests.
+//! Reading, fetching and decoding are `Job`s that `App` runs off the UI thread.
+
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::io::{Cursor, Read};
+use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, OnceLock};
+use std::time::{Duration, SystemTime};
+
+use egui::{SizeHint, Vec2};
+use image::{DynamicImage, ImageDecoder};
+use resvg::usvg;
+
+use crate::config;
+
+const MAX_BYTES: usize = 10 * 1024 * 1024;
+const HTTP_TIMEOUT: Duration = Duration::from_secs(10);
+const MAX_REDIRECTS: u32 = 5;
+const USER_AGENT: &str = "Xade";
+/// The box an inline image fits in, in points.
+pub const MAX_INLINE_W: f32 = 560.0;
+pub const MAX_INLINE_H: f32 = 420.0;
+const MAX_TEXTURE_CAP: usize = 2048;
+const MAX_CACHE_ENTRIES: usize = 128;
+/// Texture memory kept: large images reach this long before the entry cap.
+const MAX_CACHE_BYTES: usize = 256 * 1024 * 1024;
+/// Pixels a raster may decode into, so a small file cannot exhaust memory.
+const MAX_DECODE_BYTES: u64 = 256 * 1024 * 1024;
+const MAX_DECODE_SIDE: u32 = 16_384;
+
+/// What a texture is made from.
+#[derive(Clone, Debug, Hash, PartialEq, Eq)]
+pub enum MediaKey {
+    /// An `svg` block, by the hash of its source.
+    Svg(u64),
+    File(PathBuf),
+    Url(String),
+}
+
+impl MediaKey {
+    /// The key of a markdown image's destination in a session working in `cwd`. Never touches
+    /// the disk.
+    pub fn image(dest: &str, cwd: &Path) -> MediaKey {
+        if let Some(path) = dest.strip_prefix("file://") {
+            return MediaKey::File(path.into());
+        }
+        if has_scheme(dest) {
+            return MediaKey::Url(dest.to_string());
+        }
+        if let (Some(rest), Some(home)) = (dest.strip_prefix("~/"), dirs::home_dir()) {
+            return MediaKey::File(home.join(rest));
+        }
+        MediaKey::File(cwd.join(dest))
+    }
+}
+
+/// `scheme:`, one letter excluded: that is a Windows drive.
+fn has_scheme(dest: &str) -> bool {
+    dest.split_once(':').is_some_and(|(scheme, _)| {
+        scheme.len() > 1
+            && scheme.starts_with(|c: char| c.is_ascii_alphabetic())
+            && scheme
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'))
+    })
+}
+
+/// Whether `url` is one the viewer may fetch or hand to the browser.
+pub fn is_web_url(url: &str) -> bool {
+    ["http://", "https://"].into_iter().any(|scheme| {
+        url.get(..scheme.len())
+            .is_some_and(|head| head.eq_ignore_ascii_case(scheme))
+    })
+}
+
+/// A cache entry: SVGs are drawn again, larger, for the lightbox.
+#[derive(Clone, Debug, Hash, PartialEq, Eq)]
+struct Slot {
+    key: MediaKey,
+    zoomed: bool,
+}
+
+#[derive(Clone)]
+pub enum MediaState {
+    Loading,
+    Ready {
+        texture: egui::TextureHandle,
+        /// Points at 1:1.
+        size: Vec2,
+        /// An SVG: painted on `theme::media_bg`.
+        vector: bool,
+    },
+    Failed(Arc<str>),
+}
+
+/// The pixels a job produced.
+#[derive(Debug)]
+pub struct Decoded {
+    image: egui::ColorImage,
+    size: Vec2,
+    vector: bool,
+}
+
+/// What the window can show, read on the UI thread for the decoder.
+#[derive(Clone, Copy, Debug)]
+struct Limits {
+    max_side: u32,
+    pixels_per_point: f32,
+}
+
+impl Limits {
+    /// The width an SVG is rasterized at.
+    fn svg_width(self, zoomed: bool) -> u32 {
+        if zoomed {
+            return self.max_side;
+        }
+        let inline = (MAX_INLINE_W * self.pixels_per_point).round() as u32;
+        inline.max(256).min(self.max_side)
+    }
+}
+
+#[derive(Debug)]
+enum Source {
+    Svg(Arc<str>),
+    File(PathBuf),
+    Url(String),
+}
+
+/// One blocking load, made by `MediaCache` and run by the app.
+#[derive(Debug)]
+pub struct Job {
+    slot: Slot,
+    source: Source,
+    limits: Limits,
+    /// A refresh: skip the load while the file's mtime is still this.
+    unless: Option<Option<SystemTime>>,
+}
+
+/// A finished job.
+#[derive(Debug)]
+pub struct Loaded {
+    slot: Slot,
+    result: Result<Decoded, String>,
+    /// Of a file, read before its bytes, so a later change is never missed.
+    mtime: Option<SystemTime>,
+}
+
+impl Job {
+    /// Blocking: disk, network and decoding. `None` when a refresh found nothing new. A panic in
+    /// a decoder becomes a failure, never an endless spinner.
+    pub fn run(self) -> Option<Loaded> {
+        let mtime = match &self.source {
+            Source::File(path) => crate::editor::mtime(path),
+            Source::Svg(_) | Source::Url(_) => None,
+        };
+        if self.unless == Some(mtime) {
+            return None;
+        }
+        let result = catch_unwind(AssertUnwindSafe(|| {
+            load(&self.source, &self.slot, self.limits)
+        }))
+        .unwrap_or_else(|_| Err("the decoder crashed".into()));
+        if let Err(e) = &result {
+            tracing::debug!(error = %e, "media not loaded");
+        }
+        Some(Loaded {
+            slot: self.slot,
+            result,
+            mtime,
+        })
+    }
+}
+
+fn load(source: &Source, slot: &Slot, limits: Limits) -> Result<Decoded, String> {
+    let width = limits.svg_width(slot.zoomed);
+    let (bytes, svg) = match source {
+        Source::Svg(text) => return decode_svg(text.as_bytes(), width, limits),
+        Source::File(path) => {
+            let svg = path
+                .extension()
+                .is_some_and(|e| e.eq_ignore_ascii_case("svg"));
+            (read_file(path)?, svg)
+        }
+        Source::Url(url) => fetch(url)?,
+    };
+    if svg {
+        decode_svg(&bytes, width, limits)
+    } else {
+        decode_raster(&bytes, limits.max_side)
+    }
+}
+
+/// At most `MAX_BYTES` of `reader`; more is an error.
+fn read_capped(reader: impl Read) -> Result<Vec<u8>, String> {
+    let mut bytes = Vec::new();
+    reader
+        .take(MAX_BYTES as u64 + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|e| e.to_string())?;
+    if bytes.len() > MAX_BYTES {
+        return Err(format!("larger than {} MB", MAX_BYTES / (1024 * 1024)));
+    }
+    Ok(bytes)
+}
+
+fn read_file(path: &Path) -> Result<Vec<u8>, String> {
+    // Checked before opening: a pipe or a device would block or never end.
+    let meta = std::fs::metadata(path).map_err(|e| e.to_string())?;
+    if !meta.is_file() {
+        return Err("not a file".into());
+    }
+    if meta.len() > MAX_BYTES as u64 {
+        return Err(format!("larger than {} MB", MAX_BYTES / (1024 * 1024)));
+    }
+    read_capped(std::fs::File::open(path).map_err(|e| e.to_string())?)
+}
+
+/// The body of a web address and whether it is an SVG.
+fn fetch(url: &str) -> Result<(Vec<u8>, bool), String> {
+    if !is_web_url(url) {
+        return Err("only http and https addresses are supported".into());
+    }
+    static AGENT: OnceLock<ureq::Agent> = OnceLock::new();
+    let agent = AGENT.get_or_init(|| {
+        ureq::Agent::config_builder()
+            .timeout_global(Some(HTTP_TIMEOUT))
+            .max_redirects(MAX_REDIRECTS)
+            .user_agent(USER_AGENT)
+            .build()
+            .into()
+    });
+    let mut response = agent.get(url).call().map_err(|e| e.to_string())?;
+    let typed_svg = response
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|v| v.to_ascii_lowercase().contains("svg"));
+    let path = url.split(['?', '#']).next().unwrap_or(url);
+    let named_svg = path.to_ascii_lowercase().ends_with(".svg");
+    let bytes = read_capped(response.body_mut().as_reader())?;
+    Ok((bytes, typed_svg || named_svg))
+}
+
+/// System fonts plus the bundled one. Built on first use, on a worker thread: scanning the
+/// fonts is slow.
+fn svg_options() -> &'static usvg::Options<'static> {
+    static OPTIONS: OnceLock<usvg::Options<'static>> = OnceLock::new();
+    OPTIONS.get_or_init(|| {
+        let mut options = usvg::Options {
+            font_family: config::BUNDLED_FONT.to_string(),
+            ..usvg::Options::default()
+        };
+        // An SVG reads nothing outside itself.
+        options.image_href_resolver.resolve_string = Box::new(|_, _| None);
+        let fonts = options.fontdb_mut();
+        fonts.load_system_fonts();
+        fonts.load_font_source(usvg::fontdb::Source::Binary(Arc::new(
+            config::BUNDLED_FONT_DATA,
+        )));
+        use usvg::fontdb::{Family, Query};
+        let missing = |fonts: &usvg::fontdb::Database, family| {
+            fonts
+                .query(&Query {
+                    families: &[family],
+                    ..Query::default()
+                })
+                .is_none()
+        };
+        // Text in a generic family this machine lacks would not be drawn at all.
+        if missing(fonts, Family::Serif) {
+            fonts.set_serif_family(config::BUNDLED_FONT);
+        }
+        if missing(fonts, Family::SansSerif) {
+            fonts.set_sans_serif_family(config::BUNDLED_FONT);
+        }
+        if missing(fonts, Family::Monospace) {
+            fonts.set_monospace_family(config::BUNDLED_FONT);
+        }
+        options
+    })
+}
+
+/// Rasterizes at `width` pixels, narrower when that would be taller than the window can hold.
+fn decode_svg(bytes: &[u8], width: u32, limits: Limits) -> Result<Decoded, String> {
+    let hint = SizeHint::Size {
+        width,
+        height: limits.max_side,
+        maintain_aspect_ratio: true,
+    };
+    let image = egui_extras::image::load_svg_bytes_with_size(bytes, hint, svg_options())?;
+    let size = Vec2::new(image.width() as f32, image.height() as f32) / limits.pixels_per_point;
+    Ok(Decoded {
+        image,
+        size,
+        vector: true,
+    })
+}
+
+fn decode_raster(bytes: &[u8], max_side: u32) -> Result<Decoded, String> {
+    let mut limits = image::Limits::default();
+    limits.max_image_width = Some(MAX_DECODE_SIDE);
+    limits.max_image_height = Some(MAX_DECODE_SIDE);
+    limits.max_alloc = Some(MAX_DECODE_BYTES);
+    let mut reader = image::ImageReader::new(Cursor::new(bytes))
+        .with_guessed_format()
+        .map_err(|e| e.to_string())?;
+    reader.limits(limits);
+    let mut decoder = reader.into_decoder().map_err(|e| e.to_string())?;
+    if decoder.total_bytes() > MAX_DECODE_BYTES {
+        return Err("too many pixels to decode".into());
+    }
+    let orientation = decoder.orientation().map_err(|e| e.to_string())?;
+    let mut image = DynamicImage::from_decoder(decoder).map_err(|e| e.to_string())?;
+    image.apply_orientation(orientation);
+    if image.width().max(image.height()) > max_side {
+        image = image.resize(max_side, max_side, image::imageops::FilterType::Triangle);
+    }
+    let rgba = image.into_rgba8();
+    let pixels = [rgba.width() as usize, rgba.height() as usize];
+    Ok(Decoded {
+        image: egui::ColorImage::from_rgba_unmultiplied(pixels, rgba.as_raw()),
+        size: Vec2::new(pixels[0] as f32, pixels[1] as f32),
+        vector: false,
+    })
+}
+
+struct Entry {
+    state: MediaState,
+    mtime: Option<SystemTime>,
+    limits: Limits,
+    /// The last pass that drew it.
+    used: u64,
+    bytes: usize,
+}
+
+/// The media shown in the lightbox.
+#[derive(Clone)]
+pub struct Zoom {
+    pub key: MediaKey,
+    pub title: String,
+    /// Of an `svg` block, to draw it larger.
+    pub source: Option<Arc<str>>,
+}
+
+#[derive(Default)]
+struct Inner {
+    entries: HashMap<Slot, Entry>,
+    jobs: Vec<Job>,
+    zoom: Option<Zoom>,
+}
+
+/// Shared by every chat window; views only read it and ask, so no frame waits.
+#[derive(Default)]
+pub struct MediaCache {
+    inner: RefCell<Inner>,
+}
+
+impl MediaCache {
+    /// The entry of `key`, `None` until requested (or once evicted).
+    pub fn state(&self, key: &MediaKey, zoomed: bool) -> Option<MediaState> {
+        let slot = Slot {
+            key: key.clone(),
+            zoomed,
+        };
+        self.inner
+            .borrow()
+            .entries
+            .get(&slot)
+            .map(|e| e.state.clone())
+    }
+
+    /// Marks `key` as on screen, loading it when it is not there yet. `source` is the text of
+    /// an `svg` block; files and addresses need none.
+    pub fn show(&self, ctx: &egui::Context, key: &MediaKey, zoomed: bool, source: Option<&str>) {
+        let pass = ctx.cumulative_pass_nr();
+        let slot = Slot {
+            key: key.clone(),
+            zoomed,
+        };
+        let mut inner = self.inner.borrow_mut();
+        if let Some(entry) = inner.entries.get_mut(&slot) {
+            entry.used = pass;
+            return;
+        }
+        let from = match (key, source) {
+            (MediaKey::Svg(_), Some(text)) => Source::Svg(text.into()),
+            (MediaKey::Svg(_), None) => return,
+            (MediaKey::File(path), _) => Source::File(path.clone()),
+            (MediaKey::Url(url), _) => Source::Url(url.clone()),
+        };
+        let limits = Limits {
+            max_side: ctx.input(|i| i.max_texture_side).min(MAX_TEXTURE_CAP) as u32,
+            pixels_per_point: ctx.pixels_per_point(),
+        };
+        inner.entries.insert(
+            slot.clone(),
+            Entry {
+                state: MediaState::Loading,
+                mtime: None,
+                limits,
+                used: pass,
+                bytes: 0,
+            },
+        );
+        inner.jobs.push(Job {
+            slot,
+            source: from,
+            limits,
+            unless: None,
+        });
+    }
+
+    /// Forgets a failed load, so the next frame asks again.
+    pub fn retry(&self, key: &MediaKey) {
+        self.inner
+            .borrow_mut()
+            .entries
+            .retain(|slot, e| slot.key != *key || !matches!(e.state, MediaState::Failed(_)));
+    }
+
+    /// Asks to read again every file that changed since it was loaded. The old picture stays
+    /// until the new one is ready.
+    pub fn refresh_files(&self) {
+        let mut inner = self.inner.borrow_mut();
+        let Inner { entries, jobs, .. } = &mut *inner;
+        for (slot, entry) in entries.iter() {
+            let MediaKey::File(path) = &slot.key else {
+                continue;
+            };
+            if matches!(entry.state, MediaState::Loading) {
+                continue;
+            }
+            jobs.push(Job {
+                slot: slot.clone(),
+                source: Source::File(path.clone()),
+                limits: entry.limits,
+                unless: Some(entry.mtime),
+            });
+        }
+    }
+
+    /// The loads asked for since the last call.
+    pub fn take_jobs(&self) -> Vec<Job> {
+        std::mem::take(&mut self.inner.borrow_mut().jobs)
+    }
+
+    /// Uploads a finished job and evicts what was drawn longest ago beyond the caps.
+    pub fn on_loaded(&self, ctx: &egui::Context, loaded: Loaded) {
+        let Loaded {
+            slot,
+            result,
+            mtime,
+        } = loaded;
+        let (state, bytes) = match result {
+            Ok(Decoded {
+                image,
+                size,
+                vector,
+            }) => {
+                let bytes = image.pixels.len() * 4;
+                let texture = ctx.load_texture("media", image, egui::TextureOptions::LINEAR);
+                let state = MediaState::Ready {
+                    texture,
+                    size,
+                    vector,
+                };
+                (state, bytes)
+            }
+            Err(e) => (MediaState::Failed(e.into()), 0),
+        };
+        let mut inner = self.inner.borrow_mut();
+        // Evicted or retried while it loaded: nothing waits for it.
+        let Some(entry) = inner.entries.get_mut(&slot) else {
+            return;
+        };
+        // A refresh that failed (a half-written or deleted file) keeps the picture and old mtime.
+        if matches!(state, MediaState::Failed(_)) && matches!(entry.state, MediaState::Ready { .. })
+        {
+            return;
+        }
+        entry.mtime = mtime;
+        entry.state = state;
+        entry.bytes = bytes;
+        evict(&mut inner, &slot);
+    }
+
+    pub fn zoom(&self, zoom: Zoom) {
+        self.inner.borrow_mut().zoom = Some(zoom);
+    }
+
+    pub fn zoomed(&self) -> Option<Zoom> {
+        self.inner.borrow().zoom.clone()
+    }
+
+    pub fn close_zoom(&self) {
+        self.inner.borrow_mut().zoom = None;
+    }
+}
+
+/// Drops the entries drawn longest ago while over a cap; never `keep`, the one in the lightbox,
+/// or one still loading.
+fn evict(inner: &mut Inner, keep: &Slot) {
+    let Inner { entries, zoom, .. } = inner;
+    let zoomed = zoom.as_ref().map(|z| &z.key);
+    let mut bytes: usize = entries.values().map(|e| e.bytes).sum();
+    while entries.len() > MAX_CACHE_ENTRIES || bytes > MAX_CACHE_BYTES {
+        let oldest = entries
+            .iter()
+            .filter(|(slot, e)| {
+                *slot != keep
+                    && Some(&slot.key) != zoomed
+                    && !matches!(e.state, MediaState::Loading)
+            })
+            .min_by_key(|(_, e)| e.used)
+            .map(|(slot, _)| slot.clone());
+        let Some(oldest) = oldest else {
+            return;
+        };
+        if let Some(entry) = entries.remove(&oldest) {
+            bytes -= entry.bytes;
+        }
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    #![allow(clippy::unwrap_used)]
+    use super::*;
+
+    const LIMITS: Limits = Limits {
+        max_side: 2048,
+        pixels_per_point: 1.0,
+    };
+
+    pub(crate) fn png(width: u32, height: u32) -> Vec<u8> {
+        let mut bytes = Cursor::new(Vec::new());
+        image::RgbaImage::from_pixel(width, height, image::Rgba([20, 140, 220, 255]))
+            .write_to(&mut bytes, image::ImageFormat::Png)
+            .unwrap();
+        bytes.into_inner()
+    }
+
+    fn temp_file(name: &str, bytes: &[u8]) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("xade-media-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join(name);
+        std::fs::write(&path, bytes).unwrap();
+        path
+    }
+
+    fn load_path(path: &Path) -> Result<Decoded, String> {
+        let slot = Slot {
+            key: MediaKey::File(path.into()),
+            zoomed: false,
+        };
+        load(&Source::File(path.into()), &slot, LIMITS)
+    }
+
+    #[test]
+    fn destinations_become_files_or_addresses() {
+        let cwd = Path::new("/w");
+        let key = |dest| MediaKey::image(dest, cwd);
+        assert_eq!(key("a/b.png"), MediaKey::File("/w/a/b.png".into()));
+        assert_eq!(key("/abs.png"), MediaKey::File("/abs.png".into()));
+        assert_eq!(key("file:///abs.png"), MediaKey::File("/abs.png".into()));
+        assert_eq!(
+            key("HTTPS://x.y/a.png"),
+            MediaKey::Url("HTTPS://x.y/a.png".into())
+        );
+        assert!(matches!(key("data:image/png;base64,x"), MediaKey::Url(_)));
+        assert!(matches!(key("C:\\a.png"), MediaKey::File(_)));
+        assert!(is_web_url("HTTPS://x.y") && !is_web_url("data:x") && !is_web_url("ftp://x"));
+        assert!(fetch("ftp://x.y/a.png").unwrap_err().contains("http"));
+    }
+
+    #[test]
+    fn an_svg_with_text_draws_pixels_at_the_inline_width() {
+        for family in ["", " font-family=\"NoSuchFont, sans-serif\""] {
+            let svg = format!(
+                "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 100 50\">\
+                 <text x=\"5\" y=\"35\" font-size=\"30\"{family}>Hi</text></svg>"
+            );
+            let out = decode_svg(svg.as_bytes(), LIMITS.svg_width(false), LIMITS).unwrap();
+            assert_eq!(out.image.size, [560, 280]);
+            assert!(out.vector);
+            assert!(out.image.pixels.iter().any(|p| p.a() > 0), "{family}");
+        }
+    }
+
+    #[test]
+    fn a_tall_svg_is_bounded_before_it_is_drawn() {
+        let svg = b"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 10 1000\"/>";
+        let out = decode_svg(svg, 560, LIMITS).unwrap();
+        assert_eq!(out.image.size, [20, 2048]);
+        assert!(decode_svg(b"<svg", 560, LIMITS).is_err());
+    }
+
+    #[test]
+    fn local_images_are_decoded_and_downscaled_to_the_window_limit() {
+        let path = temp_file("a.png", &png(40, 20));
+        let out = load_path(&path).unwrap();
+        assert_eq!((out.image.size, out.vector), ([40, 20], false));
+        let small = decode_raster(&png(400, 100), 200).unwrap();
+        assert_eq!(small.image.size, [200, 50]);
+        assert!(decode_raster(b"not an image", 200).is_err());
+    }
+
+    #[test]
+    fn missing_huge_and_odd_files_are_errors() {
+        let path = temp_file("a.png", &png(1, 1));
+        let dir = path.parent().unwrap();
+        assert!(load_path(&dir.join("none.png")).is_err());
+        assert_eq!(load_path(dir).unwrap_err(), "not a file");
+        let big = temp_file("big.png", &vec![0; MAX_BYTES + 1]);
+        assert_eq!(load_path(&big).unwrap_err(), "larger than 10 MB");
+    }
+
+    /// Answers one request with `body`; returns the address and the request it got.
+    fn serve(content_type: &str, body: Vec<u8>) -> (String, std::thread::JoinHandle<String>) {
+        use std::io::Write;
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/pic", listener.local_addr().unwrap());
+        let head = format!(
+            "HTTP/1.1 200 OK\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\n\
+             Connection: close\r\n\r\n",
+            body.len()
+        );
+        let thread = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut request = [0; 2048];
+            let n = stream.read(&mut request).unwrap();
+            // The client may hang up before the whole body, as it does beyond the cap.
+            let _ = stream
+                .write_all(head.as_bytes())
+                .and_then(|()| stream.write_all(&body));
+            String::from_utf8_lossy(&request[..n]).to_lowercase()
+        });
+        (url, thread)
+    }
+
+    #[test]
+    fn web_images_are_fetched_capped_and_typed() {
+        let (url, server) = serve("image/png", png(3, 2));
+        let (bytes, svg) = fetch(&url).unwrap();
+        assert_eq!((bytes, svg), (png(3, 2), false));
+        assert!(server.join().unwrap().contains("user-agent: xade\r\n"));
+        let (url, _server) = serve("image/svg+xml", b"<svg/>".to_vec());
+        assert!(fetch(&url).unwrap().1);
+        let (url, _server) = serve("image/png", vec![0; MAX_BYTES + 1]);
+        assert_eq!(fetch(&url).unwrap_err(), "larger than 10 MB");
+    }
+
+    fn run_jobs(cache: &MediaCache, ctx: &egui::Context) -> usize {
+        let done: Vec<Loaded> = cache.take_jobs().into_iter().filter_map(Job::run).collect();
+        let n = done.len();
+        for loaded in done {
+            cache.on_loaded(ctx, loaded);
+        }
+        n
+    }
+
+    #[test]
+    fn a_key_is_loaded_once_and_a_failure_again_only_on_retry() {
+        let ctx = egui::Context::default();
+        let cache = MediaCache::default();
+        let key = MediaKey::File("/no/such.png".into());
+        cache.show(&ctx, &key, false, None);
+        cache.show(&ctx, &key, false, None);
+        assert!(matches!(
+            cache.state(&key, false),
+            Some(MediaState::Loading)
+        ));
+        assert_eq!(run_jobs(&cache, &ctx), 1);
+        cache.show(&ctx, &key, false, None);
+        assert!(matches!(
+            cache.state(&key, false),
+            Some(MediaState::Failed(_))
+        ));
+        assert_eq!(run_jobs(&cache, &ctx), 0);
+        cache.retry(&key);
+        assert!(cache.state(&key, false).is_none());
+        cache.show(&ctx, &key, false, None);
+        assert_eq!(run_jobs(&cache, &ctx), 1);
+    }
+
+    #[test]
+    fn a_refresh_reloads_only_changed_files_and_keeps_the_picture_when_it_fails() {
+        let ctx = egui::Context::default();
+        let cache = MediaCache::default();
+        let path = temp_file("chart.png", &png(4, 4));
+        let key = MediaKey::File(path.clone());
+        let width = |cache: &MediaCache| match cache.state(&key, false) {
+            Some(MediaState::Ready { size, .. }) => size.x,
+            _ => 0.0,
+        };
+        cache.show(&ctx, &key, false, None);
+        run_jobs(&cache, &ctx);
+        cache.refresh_files();
+        assert_eq!(run_jobs(&cache, &ctx), 0, "unchanged");
+
+        let later = SystemTime::now() + Duration::from_secs(5);
+        let rewrite = |bytes: &[u8], at| {
+            std::fs::write(&path, bytes).unwrap();
+            let file = std::fs::File::options().write(true).open(&path).unwrap();
+            file.set_modified(at).unwrap();
+        };
+        rewrite(&png(8, 8), later);
+        cache.refresh_files();
+        assert_eq!(width(&cache), 4.0, "the old picture stays meanwhile");
+        assert_eq!(run_jobs(&cache, &ctx), 1);
+        assert_eq!(width(&cache), 8.0);
+
+        rewrite(b"half", later + Duration::from_secs(5));
+        cache.refresh_files();
+        assert_eq!(run_jobs(&cache, &ctx), 1);
+        assert_eq!(width(&cache), 8.0);
+    }
+
+    #[test]
+    fn the_oldest_entries_are_evicted_beyond_the_cap() {
+        let ctx = egui::Context::default();
+        let cache = MediaCache::default();
+        let key = |i: usize| MediaKey::File(format!("/no/{i}.png").into());
+        for i in 0..MAX_CACHE_ENTRIES + 2 {
+            // One pass each, so their ages differ.
+            ctx.run_ui(egui::RawInput::default(), |ui| {
+                cache.show(ui.ctx(), &key(i), false, None);
+            })
+            .drop_without_applying_deltas();
+            run_jobs(&cache, &ctx);
+        }
+        assert_eq!(cache.inner.borrow().entries.len(), MAX_CACHE_ENTRIES);
+        assert!(cache.state(&key(0), false).is_none());
+        assert!(cache.state(&key(1), false).is_none());
+        assert!(cache.state(&key(2), false).is_some());
+    }
+}

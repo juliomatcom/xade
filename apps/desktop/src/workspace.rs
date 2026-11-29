@@ -14,6 +14,7 @@ use crate::app::{App, SessionVm};
 use crate::config::SendMode;
 use crate::editor::{self, EditorId, EditorVm};
 use crate::guide::{self, GuideVm};
+use crate::media::MediaCache;
 use crate::multi_view::{self, MultiSessionVm};
 use crate::session_view;
 use crate::theme;
@@ -113,6 +114,8 @@ pub struct Env<'a> {
     pub ide_context: Option<&'a str>,
     /// This window is the focused one: its header is highlighted.
     pub focused: bool,
+    /// The pictures chat shows.
+    pub media: &'a MediaCache,
 }
 
 /// Auto-tiling state: windows are re-tiled while `auto` and the set of windows or the area changes.
@@ -349,6 +352,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             break_all: app.config.input_break_all,
             ide_context: ide_context.as_deref(),
             focused,
+            media: &app.media,
         };
         let is_maximized = app.maximized == Some(*kind);
         let collapsed = *taken.geom().0;
@@ -487,6 +491,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                             break_all: app.config.input_break_all,
                             ide_context: ide_context.as_deref(),
                             focused,
+                            media: &app.media,
                         };
                         opens.extend(diff_modal_for(&ctx, id, vm, &env));
                     }
@@ -514,6 +519,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                                         break_all: app.config.input_break_all,
                                         ide_context: ide_context.as_deref(),
                                         focused,
+                                        media: &app.media,
                                     };
                                     opens.extend(diff_modal_for(&ctx, sid, m, &env));
                                 }
@@ -784,6 +790,7 @@ mod tests {
             error: Some("boom".into()),
             md_cache: CommonMarkCache::default(),
             path_links: Default::default(),
+            rich_blocks: Default::default(),
             diff: DiffData::build("Edit", edit, Some(patch), Path::new("/tmp/nope")).map(|data| {
                 DiffState {
                     tool_use_id: "t2".into(),
@@ -918,6 +925,7 @@ mod tests {
             break_all: true,
             ide_context: None,
             focused: false,
+            media: &Default::default(),
         };
         let area = Rect::from_min_size(egui::pos2(20.0, 50.0), egui::vec2(1200.0, 700.0));
         let tiles = tile_rects(area, 3);
@@ -966,6 +974,7 @@ mod tests {
             break_all: true,
             ide_context: None,
             focused: false,
+            media: &Default::default(),
         };
         let mut v = vm();
         let area = Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(800.0, 700.0));
@@ -1092,6 +1101,7 @@ mod tests {
                 break_all: true,
                 ide_context: None,
                 focused,
+                media: &Default::default(),
             };
             let input = egui::RawInput {
                 screen_rect: Some(Rect::from_min_size(
@@ -1162,6 +1172,7 @@ mod tests {
             break_all: true,
             ide_context: None,
             focused: true,
+            media: &Default::default(),
         };
         let mut renames = Vec::new();
         let mut frame = |v: &mut SessionVm, evs: Vec<egui::Event>| {
@@ -1294,6 +1305,7 @@ mod tests {
             break_all: true,
             ide_context: None,
             focused: true,
+            media: &Default::default(),
         };
         let mut settled = false;
         let mut at = None;
