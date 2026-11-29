@@ -181,7 +181,7 @@ pub fn streaming_card(ui: &mut egui::Ui, kind: StreamKind, title: Option<&str>, 
         .inner_margin(8)
         .show(ui, |ui| {
             ui.horizontal(|ui| {
-                ui.add(egui::Spinner::new().size(12.0));
+                crate::widgets::spinner(ui, 12.0, None);
                 ui.label(label);
                 ui.colored_label(crate::theme::text_muted(), format_bytes(bytes));
             });

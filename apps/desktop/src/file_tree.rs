@@ -61,9 +61,18 @@ impl FileTree {
         self.nodes.contains_key(path)
     }
 
-    /// Every expanded folder.
-    pub fn expanded(&self) -> Vec<PathBuf> {
-        self.nodes.keys().cloned().collect()
+    /// Every expanded folder, with the listing it shows once loaded.
+    pub fn expanded(&self) -> Vec<(PathBuf, Option<Listing>)> {
+        self.nodes
+            .iter()
+            .map(|(p, n)| {
+                let shown = match n {
+                    Node::Loaded(l) => Some(l.clone()),
+                    Node::Loading | Node::Failed(_) => None,
+                };
+                (p.clone(), shown)
+            })
+            .collect()
     }
 
     /// Collapses an expanded folder (dropping its cache and its subfolders') and returns

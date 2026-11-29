@@ -757,7 +757,7 @@ fn team_feed(
                                     view.live(ui, ("team_live", sid.0), &member.live_text);
                                 } else if let Some(n) = member.thinking_tokens {
                                     ui.horizontal(|ui| {
-                                        ui.add(egui::Spinner::new().size(12.0));
+                                        crate::widgets::spinner(ui, 12.0, None);
                                         ui.label(
                                             RichText::new(format!("Thinking… ~{n} tokens"))
                                                 .color(theme::text_muted()),

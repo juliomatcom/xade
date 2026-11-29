@@ -360,7 +360,7 @@ fn skeleton(ui: &mut egui::Ui, svg: bool) -> egui::Rect {
             ui.allocate_ui_with_layout(SKELETON, layout, |ui| {
                 ui.set_min_size(SKELETON);
                 ui.add_space(SKELETON.y / 2.0 - 18.0);
-                ui.add(egui::Spinner::new().size(12.0));
+                crate::widgets::spinner(ui, 12.0, None);
                 ui.label(RichText::new(label).color(theme::text_muted()));
             });
         })
@@ -452,7 +452,8 @@ pub fn lightbox(ctx: &egui::Context, media: &MediaCache) {
                 ui.colored_label(theme::danger(), format!("Could not load image: {reason}"));
             }
             None | Some(MediaState::Loading) => {
-                ui.spinner();
+                let size = ui.spacing().interact_size.y;
+                crate::widgets::spinner(ui, size, None);
             }
         });
     });

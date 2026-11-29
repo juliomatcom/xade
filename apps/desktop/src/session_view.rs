@@ -285,14 +285,16 @@ pub(crate) fn status_dot(ui: &mut egui::Ui, status: &SessionStatus) {
         SessionStatus::Closed => (theme::text_muted(), "Closed".to_string()),
     };
     let (rect, resp) = ui.allocate_exact_size(egui::vec2(10.0, 10.0), egui::Sense::hover());
-    let mut radius = 4.0;
-    if *status == SessionStatus::Streaming {
-        let t = ui.input(|i| i.time) as f32;
-        radius = 3.5 + 1.0 * (t * 4.0).sin().abs();
-        ui.ctx()
-            .request_repaint_after(std::time::Duration::from_millis(33));
+    if ui.is_rect_visible(rect) {
+        let mut radius = 4.0;
+        if *status == SessionStatus::Streaming {
+            let t = ui.input(|i| i.time) as f32;
+            radius = 3.5 + 1.0 * (t * 4.0).sin().abs();
+            ui.ctx()
+                .request_repaint_after(std::time::Duration::from_millis(66));
+        }
+        ui.painter().circle_filled(rect.center(), radius, color);
     }
-    ui.painter().circle_filled(rect.center(), radius, color);
     resp.on_hover_text(tip);
 }
 

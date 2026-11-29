@@ -177,6 +177,12 @@ impl Bridge {
         let _ = self.tx.send(msg);
         self.ctx.request_repaint();
     }
+
+    /// Sends without waking the UI: for a result that changes nothing on screen, handled on the
+    /// next frame that comes anyway.
+    pub fn send_silent(&self, msg: UiMsg) {
+        let _ = self.tx.send(msg);
+    }
 }
 
 /// Per-session UI state; lives in `App` so background sessions keep updating.
@@ -385,6 +391,8 @@ pub struct App {
     running_checked: Option<Instant>,
     tree_checked: Option<Instant>,
     running_inflight: bool,
+    /// What the last running poll found, so an unchanged one does not wake the UI.
+    running_last: (Vec<RunningSession>, Vec<running::TranscriptStat>),
     /// Provider session ids of fork snapshot turns running now; Xade's own, so they never count
     /// as sessions running elsewhere.
     throwaways: HashSet<String>,
@@ -509,6 +517,7 @@ impl App {
             running_checked: None,
             tree_checked: None,
             running_inflight: false,
+            running_last: Default::default(),
             throwaways: HashSet::new(),
             running_polled: false,
             running_import_due: false,
@@ -612,6 +621,7 @@ impl App {
             running_checked: None,
             tree_checked: None,
             running_inflight: false,
+            running_last: Default::default(),
             throwaways: HashSet::new(),
             running_polled: false,
             running_import_due: false,
@@ -862,19 +872,23 @@ impl App {
 
     /// Re-reads every expanded folder (at most once per `running::POLL`) so files and folders
     /// created outside the tree show up; the old listing stays visible until the new one lands.
+    /// A hidden sidebar is not re-read, and an unchanged listing is not sent.
     fn refresh_tree(&mut self) {
-        if self
-            .tree_checked
-            .is_some_and(|t| t.elapsed() < running::POLL)
+        if !self.sidebar_visible
+            || self
+                .tree_checked
+                .is_some_and(|t| t.elapsed() < running::POLL)
         {
             return;
         }
         self.tree_checked = Some(Instant::now());
-        for path in self.tree.expanded() {
+        for (path, shown) in self.tree.expanded() {
             let bridge = self.bridge.clone();
             self.rt.spawn_blocking(move || {
                 let result = file_tree::read_listing(&path);
-                bridge.send(UiMsg::DirListed { path, result });
+                if shown.is_none() || result.as_ref().ok() != shown.as_ref() {
+                    bridge.send(UiMsg::DirListed { path, result });
+                }
             });
         }
     }
@@ -1030,6 +1044,7 @@ impl App {
             })
             .collect();
         let bridge = self.bridge.clone();
+        let last = self.running_last.clone();
         self.rt.spawn_blocking(move || {
             let found = providers
                 .iter()
@@ -1037,7 +1052,13 @@ impl App {
                 .collect();
             let list = running::exclude_own(found, &live, running::is_own_process);
             let transcripts = running::stat_transcripts(jobs);
-            bridge.send(UiMsg::Running { list, transcripts });
+            let unchanged = (&list, &transcripts) == (&last.0, &last.1);
+            let msg = UiMsg::Running { list, transcripts };
+            if unchanged {
+                bridge.send_silent(msg);
+            } else {
+                bridge.send(msg);
+            }
         });
     }
 
@@ -1055,6 +1076,7 @@ impl App {
     /// elsewhere, and a queued re-import when that set changed.
     fn on_running(&mut self, list: Vec<RunningSession>, transcripts: Vec<running::TranscriptStat>) {
         self.running_inflight = false;
+        self.running_last = (list.clone(), transcripts.clone());
         let own = self.live_provider_ids();
         for vm in self.sessions.values_mut() {
             vm.sync.elsewhere = running::elsewhere(
@@ -3188,7 +3210,12 @@ impl App {
             ));
         }
         if let Some((_, at)) = &self.warning {
-            ctx.request_repaint_after(WARNING_TTL.saturating_sub(at.elapsed()));
+            let left = WARNING_TTL.saturating_sub(at.elapsed());
+            if left.is_zero() {
+                self.warning = None;
+            } else {
+                ctx.request_repaint_after(left);
+            }
         }
         while let Ok(msg) = self.events_rx.try_recv() {
             self.on_msg(msg);
@@ -4226,6 +4253,49 @@ mod tests {
             .take()
             .map(|(m, at)| (m, at - WARNING_TTL - Duration::from_secs(1)));
         assert!(app.warning_text().is_none());
+        // An expired warning is dropped, so it no longer asks for an immediate frame forever.
+        app.update(&egui::Context::default());
+        assert!(app.warning.is_none());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_tree_refresh_skips_a_hidden_sidebar_and_unchanged_listings() {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap();
+        let (mut app, dir) = test_app(&rt);
+        let folder = dir.join("tree");
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("a.txt"), "").unwrap();
+        assert!(app.tree.toggle(&folder));
+        let listing = file_tree::read_listing(&folder);
+        app.tree.loaded(&folder, listing);
+        // Waits up to `ms` for the refresh to report the folder.
+        let listed = |app: &App, ms: u64| {
+            let until = Instant::now() + Duration::from_millis(ms);
+            while Instant::now() < until {
+                if let Ok(UiMsg::DirListed { .. }) = app.events_rx.try_recv() {
+                    return true;
+                }
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            false
+        };
+
+        app.sidebar_visible = false;
+        app.refresh_tree();
+        assert!(app.tree_checked.is_none(), "hidden: not even scheduled");
+
+        app.sidebar_visible = true;
+        app.refresh_tree();
+        assert!(app.tree_checked.is_some());
+        assert!(!listed(&app, 300), "unchanged listing not sent");
+
+        std::fs::write(folder.join("b.txt"), "").unwrap();
+        app.tree_checked = None;
+        app.refresh_tree();
+        assert!(listed(&app, 5000), "a changed listing is sent");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

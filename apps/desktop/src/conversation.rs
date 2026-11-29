@@ -250,7 +250,7 @@ pub fn show(ui: &mut egui::Ui, vm: &mut SessionVm, media: &MediaCache) -> Option
                 }
                 if let (Some(n), true) = (*thinking_tokens, live_text.is_empty()) {
                     ui.horizontal(|ui| {
-                        ui.add(egui::Spinner::new().size(12.0));
+                        crate::widgets::spinner(ui, 12.0, None);
                         ui.label(
                             RichText::new(format!("Thinking… ~{n} tokens"))
                                 .color(theme::text_muted()),

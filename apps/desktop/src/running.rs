@@ -167,6 +167,7 @@ pub struct TranscriptJob {
     pub path: Option<PathBuf>,
 }
 
+#[derive(Debug, Clone, PartialEq)]
 pub struct TranscriptStat {
     pub id: SessionId,
     pub path: Option<PathBuf>,
