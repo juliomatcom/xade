@@ -106,6 +106,40 @@ pub struct EditorVm {
     pub selection: Option<(usize, usize)>,
     /// Present when this window displays an image rather than text.
     pub image: Option<ImageState>,
+    /// The line numbers, rebuilt only when the line count changes.
+    gutter: Gutter,
+    /// The text edit's cursor last frame, so the selection is worked out only when it moves.
+    last_cursor: Option<egui::text::CCursorRange>,
+}
+
+/// Line numbers of a text, and what they were built from.
+#[derive(Default)]
+struct Gutter {
+    /// `(revision, text length)` the line count was taken at.
+    key: Option<(u64, usize)>,
+    lines: usize,
+    numbers: String,
+}
+
+impl Gutter {
+    /// The numbers for `text` at `revision`: the lines are counted only after an edit (or a
+    /// reload, which changes the length), and the numbers rebuilt only when that count changed.
+    fn numbers(&mut self, text: &str, revision: u64) -> &str {
+        let key = (revision, text.len());
+        if self.key != Some(key) {
+            self.key = Some(key);
+            let lines = text.split('\n').count();
+            if lines != self.lines || self.numbers.is_empty() {
+                self.lines = lines;
+                let digits = lines.to_string().len().max(2);
+                self.numbers = (1..=lines)
+                    .map(|n| format!("{n:>digits$}"))
+                    .collect::<Vec<_>>()
+                    .join("\n");
+            }
+        }
+        &self.numbers
+    }
 }
 
 impl EditorVm {
@@ -248,6 +282,8 @@ impl Editors {
                 apply_rect: None,
                 selection: None,
                 image: None,
+                gutter: Gutter::default(),
+                last_cursor: None,
             },
         );
         id
@@ -276,6 +312,8 @@ impl Editors {
                 apply_rect: None,
                 selection: None,
                 image: Some(ImageState::new(pixels)),
+                gutter: Gutter::default(),
+                last_cursor: None,
             },
         );
         id
@@ -589,12 +627,7 @@ fn edit(ui: &mut egui::Ui, vm: &mut EditorVm, show_whitespace: bool) {
     let font = TextStyle::Monospace.resolve(ui.style());
     let row_h = ui.fonts_mut(|f| f.row_height(&font));
     let avail = ui.available_size();
-    let lines = vm.text.split('\n').count();
-    let digits = lines.to_string().len().max(2);
-    let numbers = (1..=lines)
-        .map(|n| format!("{n:>digits$}"))
-        .collect::<Vec<_>>()
-        .join("\n");
+    let numbers = vm.gutter.numbers(&vm.text, vm.revision).to_owned();
     let theme = CodeTheme::from_style(ui.style());
     let language = vm.syntax_token();
     let mut layouter = |ui: &egui::Ui, buf: &dyn egui::TextBuffer, _wrap: f32| {
@@ -647,10 +680,14 @@ fn edit(ui: &mut egui::Ui, vm: &mut EditorVm, show_whitespace: bool) {
                 // composer must not forget what was selected here.
                 if output.response.has_focus() {
                     crate::widgets::selection_menu::mark_text_box(ui.ctx());
-                    vm.selection = output.cursor_range.and_then(|r| {
-                        let range = r.as_sorted_char_range();
-                        selected_lines(&vm.text, range.start.0, range.end.0)
-                    });
+                    // Scanning the text for line numbers only when the cursor or text moved.
+                    if output.cursor_range != vm.last_cursor || output.response.changed() {
+                        vm.last_cursor = output.cursor_range;
+                        vm.selection = output.cursor_range.and_then(|r| {
+                            let range = r.as_sorted_char_range();
+                            selected_lines(&vm.text, range.start.0, range.end.0)
+                        });
+                    }
                 }
             });
         });
@@ -665,7 +702,7 @@ fn whitespace_in(row: &egui::epaint::text::Row) -> impl Iterator<Item = usize> +
         .map(|(i, _)| i)
 }
 
-/// Draws a faint dot over each space and a faint dash over each tab, only for the rows on
+/// Draws a faint dot over each space and a faint dash over each tab, only for what is on
 /// screen.
 fn paint_whitespace(ui: &egui::Ui, galley: &egui::Galley, pos: egui::Pos2) {
     let clip = ui.clip_rect();
@@ -683,8 +720,20 @@ fn paint_whitespace(ui: &egui::Ui, galley: &egui::Galley, pos: egui::Pos2) {
         for i in whitespace_in(&placed.row) {
             let glyph = &placed.glyphs[i];
             let x = pos.x + placed.pos.x + glyph.pos.x;
+            if x + glyph.advance_width < clip.left() {
+                continue;
+            }
+            if x > clip.right() {
+                break;
+            }
             if glyph.chr == ' ' {
-                painter.circle_filled(egui::pos2(x + glyph.advance_width / 2.0, y), 1.0, color);
+                // A square dot: two triangles, where a circle takes many.
+                let center = egui::pos2(x + glyph.advance_width / 2.0, y);
+                painter.rect_filled(
+                    egui::Rect::from_center_size(center, egui::vec2(2.0, 2.0)),
+                    0.0,
+                    color,
+                );
             } else {
                 let (from, to) = (x + 2.0, x + glyph.advance_width - 2.0);
                 painter.line_segment(
@@ -894,6 +943,22 @@ mod tests {
         (0..2000)
             .map(|i| format!("line {i}: fn main() {{ let x = {i}; }} // some text\n"))
             .collect()
+    }
+
+    #[test]
+    fn line_numbers_are_rebuilt_only_when_the_line_count_changes() {
+        let mut g = Gutter::default();
+        assert_eq!(g.numbers("a\nb\nc", 0), " 1\n 2\n 3");
+        let built = g.numbers("a\nb\nc", 0).as_ptr();
+        assert_eq!(g.numbers("a\nb\nc", 0).as_ptr(), built, "same revision");
+        assert_eq!(
+            g.numbers("a\nb\nx", 1).as_ptr(),
+            built,
+            "edited, same lines"
+        );
+        assert_eq!(g.numbers("a\nb\nx\nd", 2), " 1\n 2\n 3\n 4");
+        // A reload keeps the revision; its other length still recounts.
+        assert_eq!(g.numbers("a", 2), " 1");
     }
 
     /// Frame cost of a 500-line JSON file with whitespace shown; see `crate::bench`.
