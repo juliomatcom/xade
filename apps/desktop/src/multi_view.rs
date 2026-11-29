@@ -629,7 +629,7 @@ fn collect_combined_feed(
                     if body.trim().is_empty() {
                         continue;
                     }
-                    let id = uuid::Uuid::from_u128(msg.id.as_u128().wrapping_add(seg_idx as u128));
+                    let id = conversation::segment_id(msg.id, seg_idx);
                     entries.push(CombinedEntry {
                         id,
                         created_at: msg.created_at,
@@ -703,6 +703,7 @@ fn team_feed(
                             blocks: &mut vm.rich_blocks,
                             media,
                             cwd: &vm.cwd,
+                            unsearched: None,
                         };
                         let clicked = combined_entry_row(ui, &mut view, entry);
                         if open_file.is_none() {
@@ -751,6 +752,7 @@ fn team_feed(
                                         blocks: &mut vm.rich_blocks,
                                         media,
                                         cwd: &vm.cwd,
+                                        unsearched: None,
                                     };
                                     view.live(ui, ("team_live", sid.0), &member.live_text);
                                 } else if let Some(n) = member.thinking_tokens {

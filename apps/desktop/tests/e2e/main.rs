@@ -12,5 +12,6 @@ mod fake_provider;
 mod files;
 mod history;
 mod multi_session;
+mod rich_output;
 mod support;
 mod workspace;

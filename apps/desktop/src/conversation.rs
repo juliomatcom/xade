@@ -95,9 +95,9 @@ pub fn show(ui: &mut egui::Ui, vm: &mut SessionVm, media: &MediaCache) -> Option
                     // A group is drawn once, with its first call.
                     let draw = run.is_none_or(|(a, _)| *a == i);
                     if draw {
-                        let shapes_before = ui
-                            .ctx()
-                            .graphics(|g| g.get(ui.layer_id()).map_or(0, |l| l.next_idx().0));
+                        let shapes_before = crate::find::next_shape(ui);
+                        // Shapes of pictures and cards, which a search does not mark.
+                        let mut unsearched = Vec::new();
                         let rect = row(ui, |ui| match m.role {
                             _ if run.is_some() => {
                                 let (a, b) = *run.unwrap_or(&(i, i));
@@ -133,6 +133,9 @@ pub fn show(ui: &mut egui::Ui, vm: &mut SessionVm, media: &MediaCache) -> Option
                                             blocks: rich_blocks,
                                             media,
                                             cwd,
+                                            unsearched: find_mark
+                                                .is_some()
+                                                .then_some(&mut unsearched),
                                         };
                                         if is_multi {
                                             render_multi_assistant(ui, &mut view, id, text)
@@ -169,6 +172,7 @@ pub fn show(ui: &mut egui::Ui, vm: &mut SessionVm, media: &MediaCache) -> Option
                                 crate::find::paint_message_words(
                                     ui,
                                     shapes_before,
+                                    &unsearched,
                                     &mark.query,
                                     nth,
                                 );
@@ -238,6 +242,7 @@ pub fn show(ui: &mut egui::Ui, vm: &mut SessionVm, media: &MediaCache) -> Option
                             blocks: rich_blocks,
                             media,
                             cwd,
+                            unsearched: None,
                         };
                         view.live(ui, session_id.0, live_text);
                         None
@@ -591,6 +596,11 @@ fn user_bubble(
     )
 }
 
+/// The id segment `index` of a multi-session message's rich blocks go by.
+pub(crate) fn segment_id(message: uuid::Uuid, index: usize) -> uuid::Uuid {
+    uuid::Uuid::from_u128(message.as_u128().wrapping_add(index as u128))
+}
+
 /// Renders an assistant message in a multi-session member tab, framing `<broadcast>` segments
 /// distinctly from user-only plain text.
 fn render_multi_assistant(
@@ -605,7 +615,7 @@ fn render_multi_assistant(
     }
     let mut clicked = None;
     for (idx, seg) in segs.iter().enumerate() {
-        let seg_id = uuid::Uuid::from_u128(id.as_u128().wrapping_add(idx as u128));
+        let seg_id = segment_id(id, idx);
         let seg_clicked = match seg {
             xade_core::TextSegment::Plain(body) => view.message(ui, seg_id, body),
             xade_core::TextSegment::Broadcast(body) => {

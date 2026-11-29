@@ -2,17 +2,21 @@
 //! and Enter (Shift+Enter backwards) steps through them; the window scrolls to the current one
 //! and marks them all.
 
+use std::ops::Range;
 use std::sync::Arc;
 
 use egui::epaint::text::cursor::CCursor;
 use egui::epaint::text::ByteRangeExt;
 use egui::{Align, Align2, Key, RichText};
 use egui_commonmark::CommonMarkCache;
-use xade_core::{Message, Role};
+use uuid::Uuid;
+use xade_core::{split_broadcast_segments, Message, Role, TextSegment};
 
-use crate::app::App;
+use crate::app::{App, SessionVm};
+use crate::conversation::segment_id;
 use crate::theme;
 use crate::widgets::markdown::{self, Segment};
+use crate::widgets::rich_blocks::{RichBlock, RichBlocksCache};
 use crate::workspace::WindowKind;
 
 /// What the matches were computed for: the query, the window and a revision of its content.
@@ -105,7 +109,7 @@ pub fn sync_text(
 /// The viewer tints the current match with a background alone; this draws its glyphs black, as
 /// in a file or a chat. Looks at what was drawn since `from` (a `next_idx` taken before).
 pub fn blacken_current(ui: &egui::Ui, from: usize) {
-    for (galley, pos, clip) in text_shapes(ui, from) {
+    for (galley, pos, clip) in text_shapes(ui, from, &[]) {
         let painter = ui.painter().with_clip_rect(clip.intersect(ui.clip_rect()));
         let text = galley.text();
         for section in &galley.job.sections {
@@ -120,12 +124,26 @@ pub fn blacken_current(ui: &egui::Ui, from: usize) {
     }
 }
 
-/// Every text shape drawn on the ui's layer since `from`: galley, position, clip rect.
-fn text_shapes(ui: &egui::Ui, from: usize) -> Vec<(Arc<egui::Galley>, egui::Pos2, egui::Rect)> {
+/// The place the next shape on the ui's layer will take.
+pub fn next_shape(ui: &egui::Ui) -> usize {
+    ui.ctx()
+        .graphics(|g| g.get(ui.layer_id()).map_or(0, |l| l.next_idx().0))
+}
+
+/// Every text shape drawn on the ui's layer since `from`, outside the `skip` places: galley,
+/// position, clip rect.
+fn text_shapes(
+    ui: &egui::Ui,
+    from: usize,
+    skip: &[Range<usize>],
+) -> Vec<(Arc<egui::Galley>, egui::Pos2, egui::Rect)> {
     ui.ctx().graphics(|g| {
         g.get(ui.layer_id()).map_or_else(Vec::new, |list| {
             list.all_entries()
+                .enumerate()
                 .skip(from)
+                .filter(|(i, _)| !skip.iter().any(|r| r.contains(i)))
+                .map(|(_, c)| c)
                 .filter_map(|c| match &c.shape {
                     egui::Shape::Text(t) => Some((t.galley.clone(), t.pos, c.clip_rect)),
                     _ => None,
@@ -211,16 +229,58 @@ pub fn find_chars(text: &str, query: &str) -> Vec<usize> {
 }
 
 /// The message index of every match in the chat's own text (yours and the assistant's), one
-/// entry per match.
-pub fn find_messages(messages: &[Message], query: &str) -> Vec<usize> {
+/// entry per match. Of an assistant message only its markdown counts: pictures and canvases are
+/// drawn, so their source is not text on screen. `team`: a multi-session member's messages,
+/// drawn segment by segment.
+fn find_messages(
+    messages: &[Message],
+    query: &str,
+    rich: &mut RichBlocksCache,
+    team: bool,
+) -> Vec<usize> {
     let mut found = Vec::new();
+    if query.is_empty() {
+        return found;
+    }
     for (i, m) in messages.iter().enumerate() {
-        if matches!(m.role, Role::User | Role::Assistant) {
-            let n = find_chars(&m.content_text, query).len();
-            found.extend(std::iter::repeat_n(i, n));
-        }
+        let n = match m.role {
+            Role::User => find_chars(&m.content_text, query).len(),
+            Role::Assistant => {
+                let segments = if team {
+                    split_broadcast_segments(&m.content_text)
+                } else {
+                    Vec::new()
+                };
+                if segments.is_empty() {
+                    markdown_matches(rich, m.id, &m.content_text, query)
+                } else {
+                    let each = segments.iter().enumerate().map(|(k, segment)| {
+                        let (TextSegment::Plain(body) | TextSegment::Broadcast(body)) = segment;
+                        markdown_matches(rich, segment_id(m.id, k), body, query)
+                    });
+                    each.sum()
+                }
+            }
+            _ => 0,
+        };
+        found.extend(std::iter::repeat_n(i, n));
     }
     found
+}
+
+fn markdown_matches(rich: &mut RichBlocksCache, id: Uuid, text: &str, query: &str) -> usize {
+    let blocks = rich.blocks(id, text).iter();
+    blocks
+        .map(|block| match block.view(text) {
+            RichBlock::Markdown(markdown) => find_chars(markdown, query).len(),
+            _ => 0,
+        })
+        .sum()
+}
+
+fn session_matches(vm: &mut SessionVm, query: &str) -> Vec<usize> {
+    let team = vm.session.multi_session_id.is_some();
+    find_messages(&vm.messages, query, &mut vm.rich_blocks, team)
 }
 
 /// Follows the focused window, recomputes the matches when the query, the window or its content
@@ -268,15 +328,15 @@ pub fn update(app: &mut App, ctx: &egui::Context) {
             }),
             Some(WindowKind::Session(id)) => app
                 .sessions
-                .get(&id)
-                .map(|vm| find_messages(&vm.messages, &f.query)),
+                .get_mut(&id)
+                .map(|vm| session_matches(vm, &f.query)),
             Some(WindowKind::MultiSession(id)) => app.multi_sessions.get(&id).and_then(|m| match m
                 .active_tab
             {
                 crate::multi_view::MultiTab::Member(sid) => app
                     .sessions
-                    .get(&sid)
-                    .map(|vm| find_messages(&vm.messages, &f.query)),
+                    .get_mut(&sid)
+                    .map(|vm| session_matches(vm, &f.query)),
                 crate::multi_view::MultiTab::Team => None,
             }),
             Some(WindowKind::Guide) | None => None,
@@ -428,11 +488,17 @@ pub fn paint_word(
 }
 
 /// Marks the words of a chat message just drawn: every text shape added to the ui's layer since
-/// `from` (a `next_idx` taken before drawing). `nth` is which occurrence in the message is the
-/// current match, if any.
-pub fn paint_message_words(ui: &egui::Ui, from: usize, query: &str, nth: usize) {
+/// `from` (a `next_shape` taken before drawing), but those in `skip`, which are not searched.
+/// `nth` is which occurrence in the message is the current match, if any.
+pub fn paint_message_words(
+    ui: &egui::Ui,
+    from: usize,
+    skip: &[Range<usize>],
+    query: &str,
+    nth: usize,
+) {
     let len = query.chars().count();
-    let shapes = text_shapes(ui, from);
+    let shapes = text_shapes(ui, from, skip);
     let mut seen = 0;
     for (galley, pos, clip) in shapes {
         let painter = ui.painter().with_clip_rect(clip.intersect(ui.clip_rect()));
@@ -548,6 +614,63 @@ mod tests {
         pass(&mut app);
         assert!(super::mark(&ctx, WindowKind::Editor(other)).is_none());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_chat_search_counts_only_the_text_on_screen() {
+        let message = |role, text: &str| Message {
+            id: Uuid::new_v4(),
+            session_id: xade_core::SessionId::new(),
+            seq: 1,
+            role,
+            content_text: text.into(),
+            thinking_text: None,
+            tool_name: None,
+            tool_use_id: None,
+            tool_payload_json: None,
+            is_error: false,
+            created_at: time::OffsetDateTime::now_utc(),
+            provider_id: None,
+            sender_handle: None,
+        };
+        let reply = "A needle.\n\n```svg\n<svg><!-- needle --></svg>\n```\n\n\
+                     ```canvas needle\n<p>needle</p>\n```\n\n![needle](needle.png)\n\n\
+                     ```html\n<needle>\n```";
+        let messages = [
+            message(Role::User, "```canvas\nneedle\n```"),
+            message(Role::Assistant, reply),
+            message(Role::ToolResult, "needle"),
+        ];
+        let mut rich = RichBlocksCache::default();
+        // Yours as typed; of the reply the prose and the ordinary code block.
+        for team in [false, true] {
+            let found = find_messages(&messages, "needle", &mut rich, team);
+            assert_eq!(found, [0, 1, 1], "{team}");
+        }
+        // A member's broadcast is drawn apart from the text around it.
+        let framed = "<broadcast>\n![needle](a.png)\n</broadcast>\nneedle";
+        let messages = [message(Role::Assistant, framed)];
+        assert_eq!(find_messages(&messages, "needle", &mut rich, true), [0]);
+        assert!(find_messages(&messages, "", &mut rich, true).is_empty());
+    }
+
+    #[test]
+    fn skipped_shapes_are_not_marked() {
+        let ctx = egui::Context::default();
+        ctx.run_ui(egui::RawInput::default(), |ui| {
+            let from = next_shape(ui);
+            ui.label("one");
+            let skip = next_shape(ui);
+            ui.label("two");
+            let skip = skip..next_shape(ui);
+            ui.label("three");
+            let texts: Vec<String> = text_shapes(ui, from, &[skip])
+                .iter()
+                .map(|(galley, ..)| galley.text().to_string())
+                .collect();
+            assert_eq!(texts, ["one", "three"]);
+        })
+        .drop_without_applying_deltas();
     }
 
     #[test]
