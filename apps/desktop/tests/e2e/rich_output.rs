@@ -4,6 +4,7 @@
 #![allow(clippy::unwrap_used)]
 
 use std::io::Cursor;
+use std::time::Duration;
 
 use egui::{Key, Modifiers};
 use egui_kittest::kittest::Queryable;
@@ -41,9 +42,12 @@ fn a_streamed_turn_draws_its_visuals_as_they_complete() {
     assert_eq!(shown(&x.ui, "Show source"), 0);
 
     x.advance();
-    x.wait_for("the closed SVG and the canvas being built", |ui| {
-        shown(ui, "Building canvas: Demo App…") == 1 && shown(ui, "Zoom") == 1
-    });
+    // The first visual drawn: see `wait_up_to`.
+    x.wait_up_to(
+        Duration::from_secs(30),
+        "the closed SVG and the canvas being built",
+        |ui| shown(ui, "Building canvas: Demo App…") == 1 && shown(ui, "Zoom") == 1,
+    );
     assert_eq!(shown(&x.ui, "Drawing visual…"), 0);
     assert_eq!(shown(&x.ui, "Show source"), 1);
     assert_eq!(shown(&x.ui, "CANVAS"), 0);

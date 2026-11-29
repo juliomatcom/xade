@@ -97,14 +97,22 @@ impl Xade {
     /// Waits (up to five seconds) for something that arrives from a background task, such as
     /// the file list behind Cmd+P.
     pub fn wait_for(&mut self, what: &str, done: impl Fn(&Harness<'static, App>) -> bool) {
+        self.wait_up_to(Duration::from_secs(5), what, done);
+    }
+
+    /// Like `wait_for` with its own `limit`, only for work known to be slow, such as the first
+    /// SVG, which waits for a scan of the system fonts (slow in a debug build on CI).
+    pub fn wait_up_to(
+        &mut self,
+        limit: Duration,
+        what: &str,
+        done: impl Fn(&Harness<'static, App>) -> bool,
+    ) {
         let start = Instant::now();
         while !done(&self.ui) {
-            assert!(
-                start.elapsed() < Duration::from_secs(5),
-                "timed out waiting for {what}"
-            );
+            assert!(start.elapsed() < limit, "timed out waiting for {what}");
             std::thread::sleep(Duration::from_millis(20));
-            // Background work may keep requesting repaints while we wait; the loop's 5 s timeout
+            // Background work may keep requesting repaints while we wait; the loop's time limit
             // bounds it, so exceeding `max_steps` on one tick is not a failure.
             self.ui.run_ok();
         }
