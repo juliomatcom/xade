@@ -23,6 +23,10 @@ pub const DEFAULT_FORK_PROMPT_FILE: &str = "prompts/fork-handoff.md";
 /// conversation instead of discussing the hand-off (same handling as the fork prompt).
 pub const BUNDLED_FORK_RESUME_PROMPT: &str = include_str!("../../../assets/prompts/fork-resume.md");
 pub const DEFAULT_FORK_RESUME_PROMPT_FILE: &str = "prompts/fork-resume.md";
+/// The note a new provider conversation starts with, so models know chat renders visuals (same
+/// handling as the fork prompt).
+pub const BUNDLED_RICH_OUTPUT_PROMPT: &str = include_str!("../../../assets/prompts/rich-output.md");
+pub const DEFAULT_RICH_OUTPUT_PROMPT_FILE: &str = "prompts/rich-output.md";
 const MIN_FONT_SIZE: f32 = 9.0;
 const MAX_FONT_SIZE: f32 = 28.0;
 /// How often the file's mtime is checked.
@@ -68,6 +72,8 @@ pub struct Config {
     pub fork_handoff_prompt: PathBuf,
     /// File with the preamble a fork's first prompt ends its hand-off with; same path rules.
     pub fork_resume_prompt: PathBuf,
+    /// File with the rich output note; same path rules, `None` sends none.
+    pub rich_output_prompt: Option<PathBuf>,
     pub shortcuts: Arc<Keymap>,
     /// The `theme` block: hex colors by name; missing ones keep their defaults.
     pub theme: Palette,
@@ -86,6 +92,7 @@ impl Default for Config {
             restore_windows: true,
             fork_handoff_prompt: PathBuf::from(DEFAULT_FORK_PROMPT_FILE),
             fork_resume_prompt: PathBuf::from(DEFAULT_FORK_RESUME_PROMPT_FILE),
+            rich_output_prompt: Some(PathBuf::from(DEFAULT_RICH_OUTPUT_PROMPT_FILE)),
             shortcuts: Arc::default(),
             theme: Palette::default(),
         }
@@ -160,6 +167,15 @@ impl Config {
             }
             Some(_) => return Err("fork_resume_prompt must be a file path".into()),
         }
+        match obj.get("rich_output_prompt") {
+            None => {}
+            Some(Value::Null) => cfg.rich_output_prompt = None,
+            Some(Value::String(s)) => {
+                let file = s.trim();
+                cfg.rich_output_prompt = (!file.is_empty()).then(|| PathBuf::from(file));
+            }
+            Some(_) => return Err("rich_output_prompt must be null or a file path".into()),
+        }
         match obj.get("shortcuts") {
             None => {}
             Some(Value::Object(map)) => cfg.shortcuts = Arc::new(Keymap::parse(map)?),
@@ -201,18 +217,20 @@ fn defaults_json() -> String {
         "restore_windows": true,
         "fork_handoff_prompt": DEFAULT_FORK_PROMPT_FILE,
         "fork_resume_prompt": DEFAULT_FORK_RESUME_PROMPT_FILE,
+        "rich_output_prompt": DEFAULT_RICH_OUTPUT_PROMPT_FILE,
         "shortcuts": keymap::default_shortcuts(),
         "theme": Palette::defaults_json(),
     }))
     .unwrap_or_default()
 }
 
-/// Creates the default fork prompt files from the bundled text unless they already exist (an
+/// Creates the default prompt files from the bundled text unless they already exist (an
 /// edited or deleted-and-recreated file is never overwritten). Blocking.
-pub fn ensure_default_fork_prompt(data_dir: &Path) {
+pub fn ensure_default_prompts(data_dir: &Path) {
     for (file, text) in [
         (DEFAULT_FORK_PROMPT_FILE, BUNDLED_FORK_PROMPT),
         (DEFAULT_FORK_RESUME_PROMPT_FILE, BUNDLED_FORK_RESUME_PROMPT),
+        (DEFAULT_RICH_OUTPUT_PROMPT_FILE, BUNDLED_RICH_OUTPUT_PROMPT),
     ] {
         let path = data_dir.join(file);
         let made = path
@@ -226,9 +244,9 @@ pub fn ensure_default_fork_prompt(data_dir: &Path) {
             })
             .and_then(|mut f| std::io::Write::write_all(&mut f, text.as_bytes()));
         match made {
-            Ok(()) => tracing::info!(file, "fork prompt file created"),
+            Ok(()) => tracing::info!(file, "prompt file created"),
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
-            Err(e) => tracing::warn!(error = %e, file, "could not create a fork prompt file"),
+            Err(e) => tracing::warn!(error = %e, file, "could not create a prompt file"),
         }
     }
 }
@@ -242,6 +260,24 @@ pub fn read_fork_prompt(path: Option<&Path>) -> (String, Option<String>) {
 /// The fork resume preamble in `path`, with the same fallback as `read_fork_prompt`. Blocking.
 pub fn read_fork_resume_prompt(path: Option<&Path>) -> (String, Option<String>) {
     read_prompt(path, BUNDLED_FORK_RESUME_PROMPT, "Fork resume prompt")
+}
+
+/// The rich output note in `path`, `None` when the file is blank. A missing or unreadable one
+/// falls back like `read_fork_prompt`. Blocking.
+pub fn read_rich_output_prompt(path: &Path) -> (Option<String>, Option<String>) {
+    match std::fs::read_to_string(path) {
+        Ok(text) => {
+            let text = text.trim();
+            ((!text.is_empty()).then(|| text.to_string()), None)
+        }
+        Err(e) => (
+            Some(BUNDLED_RICH_OUTPUT_PROMPT.trim().to_string()),
+            Some(format!(
+                "Rich output prompt {} cannot be read ({e}); using the bundled one",
+                path.display()
+            )),
+        ),
+    }
 }
 
 fn read_prompt(path: Option<&Path>, bundled: &str, what: &str) -> (String, Option<String>) {
@@ -500,11 +536,11 @@ mod tests {
     #[test]
     fn the_default_fork_prompt_is_created_once_and_never_overwritten() {
         let dir = temp_dir();
-        ensure_default_fork_prompt(&dir);
+        ensure_default_prompts(&dir);
         let file = dir.join(DEFAULT_FORK_PROMPT_FILE);
         assert_eq!(std::fs::read_to_string(&file).unwrap(), BUNDLED_FORK_PROMPT);
         std::fs::write(&file, "mine").unwrap();
-        ensure_default_fork_prompt(&dir);
+        ensure_default_prompts(&dir);
         assert_eq!(std::fs::read_to_string(&file).unwrap(), "mine");
         assert_eq!(read_fork_prompt(Some(&file)), ("mine".to_string(), None));
         let _ = std::fs::remove_dir_all(&dir);
@@ -546,14 +582,14 @@ mod tests {
             assert!(Config::parse(bad).is_err(), "{bad}");
         }
         let dir = temp_dir();
-        ensure_default_fork_prompt(&dir);
+        ensure_default_prompts(&dir);
         let file = dir.join(DEFAULT_FORK_RESUME_PROMPT_FILE);
         assert_eq!(
             std::fs::read_to_string(&file).unwrap(),
             BUNDLED_FORK_RESUME_PROMPT
         );
         std::fs::write(&file, "mine").unwrap();
-        ensure_default_fork_prompt(&dir);
+        ensure_default_prompts(&dir);
         assert_eq!(
             read_fork_resume_prompt(Some(&file)),
             ("mine".to_string(), None)
@@ -569,6 +605,31 @@ mod tests {
     fn the_bundled_fork_prompt_is_the_shipped_asset() {
         assert!(BUNDLED_FORK_PROMPT.starts_with("Generate a dense, machine-efficient"));
         assert!(BUNDLED_FORK_PROMPT.contains("## NEXT ACTION"));
+    }
+
+    #[test]
+    fn rich_output_prompt_defaults_on_takes_a_path_and_can_be_turned_off() {
+        let file = |text| Config::parse(text).unwrap().rich_output_prompt;
+        assert_eq!(file("{}"), Some(PathBuf::from("prompts/rich-output.md")));
+        assert_eq!(
+            file(r#"{"rich_output_prompt":" /tmp/r.md "}"#),
+            Some(PathBuf::from("/tmp/r.md"))
+        );
+        assert_eq!(file(r#"{"rich_output_prompt":null}"#), None);
+        assert_eq!(file(r#"{"rich_output_prompt":""}"#), None);
+        assert!(Config::parse(r#"{"rich_output_prompt":3}"#).is_err());
+
+        let dir = temp_dir();
+        ensure_default_prompts(&dir);
+        let seeded = dir.join(DEFAULT_RICH_OUTPUT_PROMPT_FILE);
+        let bundled = Some(BUNDLED_RICH_OUTPUT_PROMPT.trim().to_string());
+        assert_eq!(read_rich_output_prompt(&seeded), (bundled.clone(), None));
+        std::fs::write(&seeded, " \n").unwrap();
+        assert_eq!(read_rich_output_prompt(&seeded), (None, None));
+        let (text, warning) = read_rich_output_prompt(&dir.join("none.md"));
+        assert_eq!(text, bundled);
+        assert!(warning.unwrap().starts_with("Rich output prompt"));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

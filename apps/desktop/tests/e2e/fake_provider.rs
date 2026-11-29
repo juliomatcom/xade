@@ -12,6 +12,9 @@ use xade_core::{
     ProviderEvent, ProviderId, Role, SessionCommand, SessionHandle, SpawnConfig, UsageTotals,
 };
 
+/// The note in front of a new conversation's first prompt, as shipped.
+const RICH_OUTPUT: &str = include_str!("../../../../assets/prompts/rich-output.md");
+
 pub struct FakeProvider {
     history: Vec<ImportedSession>,
     next_id: AtomicU64,
@@ -101,6 +104,9 @@ impl AgentProvider for FakeProvider {
                         } else if text.contains("TRIGGER_BROADCAST") {
                             "Private note to user.\n<broadcast>Plan ready from teammate</broadcast>"
                                 .to_string()
+                        } else if let Some(rest) = text.strip_prefix(RICH_OUTPUT.trim()) {
+                            // The echo names the note instead of repeating it.
+                            format!("Echo with rich output note: {}", rest.trim_start())
                         } else {
                             format!("Echo: {text}")
                         };

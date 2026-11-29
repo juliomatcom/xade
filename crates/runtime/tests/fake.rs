@@ -608,6 +608,70 @@ async fn a_rename_sticks_live_and_dormant_and_the_first_send_does_not_override_i
     assert_eq!(title_of(&h, id).await, "Dormant name");
 }
 
+const NOTE: &str = "[note]";
+
+#[tokio::test]
+async fn a_new_conversation_gets_the_preamble_until_the_provider_answers() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut h, claude, _agy) = both(dir.path()).await;
+    h.tx.send(ManagerCmd::SetPreamble(Some(NOTE.into())))
+        .unwrap();
+    let id = create(&mut h, ProviderId::Claude).await;
+    *claude.next_turn.lock().unwrap() = Some(Turn::ErrorNoOutput);
+    send(&mut h, id, "first").await;
+    send(&mut h, id, "again").await;
+    send(&mut h, id, "third").await;
+    assert_eq!(
+        claude.prompts(),
+        ["[note]\nfirst", "[note]\nagain", "third"]
+    );
+    xade_runtime::flush(&h.writer).await;
+    let (_, msgs) = h.reader.load_session(id).await.unwrap();
+    assert_eq!(msgs[0].content_text, "first", "never stored");
+
+    // A resumed conversation never gets it.
+    close(&mut h, id).await;
+    open(&mut h, id).await;
+    send(&mut h, id, "resumed").await;
+    assert_eq!(claude.prompts()[3], "resumed");
+}
+
+#[tokio::test]
+async fn a_leading_slash_command_goes_alone_and_the_preamble_follows() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut h, claude, _agy) = both(dir.path()).await;
+    h.tx.send(ManagerCmd::SetPreamble(Some(NOTE.into())))
+        .unwrap();
+    let id = create(&mut h, ProviderId::Claude).await;
+    send(&mut h, id, "/compact now").await;
+    send(&mut h, id, "/tmp/a.rs is broken").await;
+    assert_eq!(
+        claude.prompts(),
+        ["/compact now", "[note]\n/tmp/a.rs is broken"]
+    );
+}
+
+#[tokio::test]
+async fn a_fork_gets_the_preamble_after_its_handoff() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut h, _claude, agy) = both(dir.path()).await;
+    let src = create(&mut h, ProviderId::Claude).await;
+    send(&mut h, src, "remember the word apple").await;
+    close(&mut h, src).await;
+    h.tx.send(ManagerCmd::SetPreamble(Some(NOTE.into())))
+        .unwrap();
+    let new = fork(&mut h, src, ProviderId::Antigravity).await;
+    open(&mut h, new).await;
+    *agy.next_turn.lock().unwrap() = Some(Turn::ErrorNoOutput);
+    send(&mut h, new, "go").await;
+    send(&mut h, new, "retry").await;
+    let first = format!("{}\n\n[note]", snapshot_line(&h, new));
+    assert_eq!(
+        agy.prompts(),
+        [format!("{first}\ngo"), format!("{first}\nretry")]
+    );
+}
+
 const PROMPT: &str = "Write the handoff.";
 
 /// The fork's hand-off files.
@@ -1254,6 +1318,22 @@ async fn an_import_never_takes_the_snapshot_turns_own_conversation() {
     let (done, closed) = oneshot::channel();
     h.tx.send(ManagerCmd::ShutdownAll(done)).unwrap();
     closed.await.unwrap();
+}
+
+#[tokio::test]
+async fn an_imported_session_never_gets_the_preamble() {
+    // Imports skip temp dirs, so the project lives under the target dir.
+    let dir = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
+    let (mut h, claude, _agy) = both(dir.path()).await;
+    h.tx.send(ManagerCmd::SetPreamble(Some(NOTE.into())))
+        .unwrap();
+    *claude.import.lock().unwrap() = vec![imported("old", &h.cwd, "fix the bug")];
+    assert_eq!(import_count(&mut h, 2).await, 1);
+    let page = h.reader.list_sessions(None, None, 0, 24).await.unwrap();
+    let id = page.items[0].target.session_id().unwrap();
+    open(&mut h, id).await;
+    send(&mut h, id, "go on").await;
+    assert_eq!(claude.prompts(), ["go on"]);
 }
 
 #[tokio::test]

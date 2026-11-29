@@ -90,6 +90,8 @@ pub enum UiMsg {
     ProviderQuota(ProviderId, Result<Vec<QuotaGroup>, ProviderError>),
     /// An error from a background task.
     Report(ErrorReport),
+    /// A non-fatal problem from a background task, for the status bar.
+    Warn(String),
     PickerCards {
         generation: u64,
         page: Page<SessionCard>,
@@ -411,9 +413,6 @@ impl App {
         cc.egui_ctx
             .add_plugin(crate::widgets::selection_menu::SelectionWatcher);
         let (config, config_error) = config::load(&config_path);
-        if let Some(dir) = config_path.parent().map(Path::to_path_buf) {
-            rt.spawn_blocking(move || config::ensure_default_fork_prompt(&dir));
-        }
         let (tx, events_rx) = std::sync::mpsc::channel();
         let bridge = Bridge {
             tx,
@@ -515,6 +514,7 @@ impl App {
             app.warn(e);
         }
         app.apply_config(&cc.egui_ctx, config);
+        app.load_preamble(true);
         for id in pending {
             app.retry_preflight(id);
         }
@@ -741,6 +741,44 @@ impl App {
             self.warn(e);
         }
         self.apply_config(ctx, next);
+        self.load_preamble(false);
+    }
+
+    /// Reads the rich output note off the UI thread and sends it to the manager, `None` when
+    /// `rich_output_prompt` is off. `seed` first creates the missing default prompt files.
+    fn load_preamble(&self, seed: bool) {
+        let Some(dir) = self
+            .config_watch
+            .as_ref()
+            .and_then(|w| w.path().parent().map(Path::to_path_buf))
+        else {
+            return;
+        };
+        let path = self.config.rich_output_prompt.as_ref().map(|p| dir.join(p));
+        if seed {
+            // Sent at once, so a session created while the file is still being read has a note.
+            let bundled = path
+                .is_some()
+                .then(|| config::BUNDLED_RICH_OUTPUT_PROMPT.trim().to_string());
+            let _ = self.cmd_tx.send(ManagerCmd::SetPreamble(bundled));
+        } else if path.is_none() {
+            let _ = self.cmd_tx.send(ManagerCmd::SetPreamble(None));
+            return;
+        }
+        let (cmd_tx, bridge) = (self.cmd_tx.clone(), self.bridge.clone());
+        self.rt.spawn_blocking(move || {
+            if seed {
+                config::ensure_default_prompts(&dir);
+            }
+            let preamble = path.and_then(|path| {
+                let (text, warning) = config::read_rich_output_prompt(&path);
+                if let Some(w) = warning {
+                    bridge.send(UiMsg::Warn(w));
+                }
+                text
+            });
+            let _ = cmd_tx.send(ManagerCmd::SetPreamble(preamble));
+        });
     }
 
     /// Rewrites `settings.json` with the defaults; the watcher applies them within `POLL`.
@@ -2342,6 +2380,7 @@ impl App {
             }
             UiMsg::LastProvider(p) => self.home.last_provider = p,
             UiMsg::Report(report) => self.report(report),
+            UiMsg::Warn(message) => self.warn(message),
             UiMsg::ForkPrompt {
                 session,
                 provider,

@@ -14,7 +14,8 @@ fn a_prompt_is_sent_and_the_reply_comes_back() {
     x.press(Modifiers::COMMAND, Key::Enter);
 
     x.wait_for("the model's reply", |ui| {
-        ui.query_by_label("Echo: hello there").is_some()
+        ui.query_by_label("Echo with rich output note: hello there")
+            .is_some()
     });
     assert!(
         x.ui.query_by_label("hello there").is_some(),

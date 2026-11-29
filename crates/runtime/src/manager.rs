@@ -57,6 +57,8 @@ pub struct SessionManager {
     throwaways: Throwaways,
     /// Set to true on shutdown so a running fork snapshot stops and cleans up.
     fork_cancel: watch::Sender<bool>,
+    /// See `ManagerCmd::SetPreamble`.
+    preamble: Option<String>,
 }
 
 /// An opened session with no provider process yet: resuming one is how the CLI touches the
@@ -133,6 +135,7 @@ impl SessionManager {
             forks_dir,
             throwaways,
             fork_cancel: watch::channel(false).0,
+            preamble: None,
         };
         let task = tokio::spawn(manager.run(cmd_rx, import_rx, team_rx));
         tokio::spawn(supervise(
@@ -292,6 +295,7 @@ impl SessionManager {
                     resume_prompt,
                 } => self.fork(session_id, provider, handoff_prompt, resume_prompt),
                 ManagerCmd::Import => self.start_import(),
+                ManagerCmd::SetPreamble(preamble) => self.preamble = preamble,
                 ManagerCmd::CreateMulti {
                     workspace_id,
                     cwd,
@@ -385,6 +389,7 @@ impl SessionManager {
         });
         match spawned {
             Ok(handle) => {
+                let handoff = self.with_preamble(&d.session, d.handoff);
                 let actor = Actor::new(
                     d.session,
                     d.cwd,
@@ -394,7 +399,7 @@ impl SessionManager {
                     handle,
                     d.next_seq,
                 )
-                .with_handoff(d.handoff)
+                .with_handoff(handoff)
                 .with_team(d.team);
                 self.start_actor(actor);
                 true
@@ -411,6 +416,18 @@ impl SessionManager {
                 self.emit(Some(id), AppEventKind::Status(err));
                 false
             }
+        }
+    }
+
+    /// `handoff` followed by the preamble when `session` has no provider conversation yet. A
+    /// resumed or imported one never gets it: its prompt cache stays as it was.
+    fn with_preamble(&self, session: &Session, handoff: Option<String>) -> Option<String> {
+        if session.provider_session_id.is_some() || session.origin != SessionOrigin::Xade {
+            return handoff;
+        }
+        match (handoff, self.preamble.clone()) {
+            (Some(handoff), Some(preamble)) => Some(format!("{handoff}\n\n{preamble}")),
+            (handoff, preamble) => handoff.or(preamble),
         }
     }
 
@@ -612,6 +629,7 @@ impl SessionManager {
         flush(&self.writer).await;
         let id = session.id;
         self.emit(Some(id), AppEventKind::SessionCreated(session.clone()));
+        let handoff = self.with_preamble(&session, None);
         let actor = Actor::new(
             session,
             cwd,
@@ -621,7 +639,8 @@ impl SessionManager {
             handle,
             1,
         )
-        .unstored();
+        .unstored()
+        .with_handoff(handoff);
         self.start_actor(actor);
         self.emit(Some(id), AppEventKind::Status(SessionStatus::Idle));
     }
