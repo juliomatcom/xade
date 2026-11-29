@@ -1,7 +1,7 @@
 //! Notes above the input and the running-subagents badge.
 
 use egui::RichText;
-use xade_core::{Role, SessionStatus};
+use xade_core::SessionStatus;
 
 use super::controls::effort_label;
 use super::meters::fmt_tokens;
@@ -75,6 +75,7 @@ pub(super) fn settings_note(vm: &SessionVm, env: &Env) -> Option<String> {
 }
 
 /// Subagents (the `Task` / `Agent` tool) whose call has no result yet; none once the turn ended.
+/// Reads `vm.transcript`, synced by the caller.
 pub(super) fn running_subagents(vm: &SessionVm) -> usize {
     if !matches!(
         vm.status,
@@ -82,18 +83,7 @@ pub(super) fn running_subagents(vm: &SessionVm) -> usize {
     ) {
         return 0;
     }
-    let done: std::collections::HashSet<&str> = vm
-        .messages
-        .iter()
-        .filter(|m| m.role == Role::ToolResult)
-        .filter_map(|m| m.tool_use_id.as_deref())
-        .collect();
-    vm.messages
-        .iter()
-        .filter(|m| m.role == Role::ToolCall)
-        .filter(|m| matches!(m.tool_name.as_deref(), Some("Task" | "Agent")))
-        .filter(|m| m.tool_use_id.as_deref().is_some_and(|t| !done.contains(t)))
-        .count()
+    vm.transcript.open_subagents()
 }
 
 /// A pill toggling the subagent chat; returns whether it was clicked.
@@ -167,7 +157,7 @@ mod tests {
     use crate::composer::send_now;
     use crate::composer::test_support::{height_with_note, vm};
     use time::OffsetDateTime;
-    use xade_core::Effort;
+    use xade_core::{Effort, Role};
 
     #[test]
     fn a_refused_attachment_note_adds_a_row_above_the_input_and_expires() {
@@ -228,6 +218,7 @@ mod tests {
         call(&mut v, Role::ToolCall, Some("Bash"), "c");
         call(&mut v, Role::ToolResult, None, "a");
         v.status = SessionStatus::Streaming;
+        v.transcript.sync(&v.messages);
         assert_eq!(running_subagents(&v), 1);
         v.status = SessionStatus::Idle;
         assert_eq!(running_subagents(&v), 0);

@@ -321,6 +321,7 @@ mod tests {
             fork_preparing: false,
             renaming: None,
             scroll_to_end: false,
+            transcript: Default::default(),
         };
         app.sessions.insert(sid, vm);
         app.open_windows.push(WindowKind::Session(sid));

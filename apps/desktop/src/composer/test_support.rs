@@ -60,6 +60,7 @@ pub(crate) fn vm(input: String) -> SessionVm {
         fork_preparing: false,
         renaming: None,
         scroll_to_end: false,
+        transcript: Default::default(),
     }
 }
 

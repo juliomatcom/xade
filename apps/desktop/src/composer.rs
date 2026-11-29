@@ -50,6 +50,7 @@ pub struct ComposerOut {
 
 pub fn show(ui: &mut egui::Ui, vm: &mut SessionVm, env: &Env) -> ComposerOut {
     let mut out = ComposerOut::default();
+    vm.transcript.sync(&vm.messages);
     let id = vm.session.id;
     let idle = vm.status == SessionStatus::Idle;
     let streaming = vm.status == SessionStatus::Streaming;
@@ -266,10 +267,11 @@ pub fn send_now(vm: &mut SessionVm, env_cmd: &Env, text: String, delivery: Optio
 
 /// When the prompt cache was last written: the latest of the Claude transcript's mtime (only
 /// Claude has one), the session's stored timestamp, and the newest message. Without the message
-/// time, providers lacking a transcript read as expired an hour after the session opened.
+/// time, providers lacking a transcript read as expired an hour after the session opened. Reads
+/// `vm.transcript`, synced by the caller.
 fn last_activity(vm: &SessionVm) -> time::OffsetDateTime {
     let mtime = vm.sync.transcript.mtime.map(time::OffsetDateTime::from);
-    let newest = vm.messages.iter().map(|m| m.created_at).max();
+    let newest = vm.transcript.newest();
     [mtime, newest]
         .into_iter()
         .flatten()
@@ -340,6 +342,7 @@ mod tests {
         let m = crate::app::new_message(&v, xade_core::Role::Assistant, "ok".into(), None);
         let at = m.created_at;
         v.messages.push(m);
+        v.transcript.sync(&v.messages);
         assert_eq!(last_activity(&v), at);
     }
 

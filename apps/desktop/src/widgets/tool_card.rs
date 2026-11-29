@@ -99,6 +99,35 @@ pub fn truncate(text: &str, max: usize) -> (&str, bool) {
     (&text[..end], true)
 }
 
+#[derive(Default)]
+struct Summaries;
+
+impl egui::cache::ComputerMut<(&str, &str), String> for Summaries {
+    fn compute(&mut self, (name, input): (&str, &str)) -> String {
+        summary(name, input)
+    }
+}
+
+#[derive(Default)]
+struct InputBlocks;
+
+impl egui::cache::ComputerMut<(&str, &str), String> for InputBlocks {
+    fn compute(&mut self, (name, input): (&str, &str)) -> String {
+        input_block(name, input)
+    }
+}
+
+/// `summary`, kept while the card is drawn: it parses the call's input, which for a Write holds
+/// the whole file.
+fn cached_summary(ui: &egui::Ui, name: &str, input: &str) -> String {
+    ui.memory_mut(|m| {
+        m.caches
+            .cache::<egui::cache::FrameCache<String, Summaries>>()
+            .get((name, input))
+            .clone()
+    })
+}
+
 fn input_block(name: &str, input_json: &str) -> String {
     let parsed: Option<Value> = serde_json::from_str(input_json).ok();
     if name == "Bash" {
@@ -180,7 +209,7 @@ pub fn show(
             let head = |ui: &mut egui::Ui| {
                 status_icon(ui, status);
                 ui.label(RichText::new(name).strong());
-                let text = summary(name, input);
+                let text = cached_summary(ui, name, input);
                 ui.add(egui::Label::new(RichText::new(text).color(theme::text_muted())).truncate());
             };
             if is_code_change(name) {
@@ -201,7 +230,13 @@ pub fn show(
             }
             let state = CollapsingState::load_with_default_open(ui.ctx(), id, false);
             state.show_header(ui, head).body(|ui| {
-                markdown(ui, cache, (id, "in"), &input_block(name, input));
+                let block = ui.memory_mut(|m| {
+                    m.caches
+                        .cache::<egui::cache::FrameCache<String, InputBlocks>>()
+                        .get((name, input))
+                        .clone()
+                });
+                markdown(ui, cache, (id, "in"), &block);
                 let Some(res) = result else { return };
                 let all_id = id.with("all");
                 let all = ui.data(|d| d.get_temp::<bool>(all_id)).unwrap_or(false);

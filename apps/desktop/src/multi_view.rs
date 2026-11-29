@@ -2,6 +2,7 @@
 
 use std::collections::HashMap;
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use egui::{Key, Modifiers, RichText};
 use egui_commonmark::CommonMarkCache;
@@ -57,6 +58,8 @@ pub struct MultiSessionVm {
     pub collapsed: bool,
     pub window_rect: Option<egui::Rect>,
     pub apply_rect: Option<egui::Rect>,
+    /// The Team feed, rebuilt only when a message arrives.
+    pub feed: FeedCache,
 }
 
 impl MultiSessionVm {
@@ -86,6 +89,7 @@ impl MultiSessionVm {
             collapsed: false,
             window_rect: None,
             apply_rect: None,
+            feed: FeedCache::default(),
         }
     }
 
@@ -161,6 +165,7 @@ pub fn show(
             if let MultiTab::Member(sid) = vm.active_tab {
                 if let Some(member) = members.get_mut(&sid) {
                     session_view::banner(ui, member, env);
+                    member.transcript.sync(&member.messages);
                     composer::cost_notes(ui, member, env);
                 }
             }
@@ -573,6 +578,39 @@ struct CombinedEntry {
     text: String,
 }
 
+/// The Team feed as last built, and what it was built from: the message count and last id of the
+/// team and of each member, with the member's handle. Messages are only ever appended.
+#[derive(Default)]
+pub struct FeedCache {
+    key: Vec<(usize, Option<uuid::Uuid>, Option<String>)>,
+    entries: Arc<Vec<CombinedEntry>>,
+}
+
+/// The Team feed, from the cache unless a message arrived since it was built.
+fn combined_feed(
+    vm: &mut MultiSessionVm,
+    members: &HashMap<SessionId, SessionVm>,
+) -> Arc<Vec<CombinedEntry>> {
+    let team = (
+        vm.team_messages.len(),
+        vm.team_messages.last().map(|m| m.id),
+        None,
+    );
+    let key: Vec<_> = std::iter::once(team)
+        .chain(vm.member_ids.iter().map(|sid| {
+            members.get(sid).map_or((0, None, None), |m| {
+                let handle = m.session.agent_handle.clone();
+                (m.messages.len(), m.messages.last().map(|m| m.id), handle)
+            })
+        }))
+        .collect();
+    if vm.feed.key != key {
+        vm.feed.entries = Arc::new(collect_combined_feed(vm, members));
+        vm.feed.key = key;
+    }
+    vm.feed.entries.clone()
+}
+
 fn collect_combined_feed(
     vm: &MultiSessionVm,
     members: &HashMap<SessionId, SessionVm>,
@@ -661,7 +699,7 @@ fn team_feed(
     md_cache: &mut CommonMarkCache,
     media: &MediaCache,
 ) -> Option<PathBuf> {
-    let entries = collect_combined_feed(vm, members);
+    let entries = combined_feed(vm, members);
     let any_live = vm.member_ids.iter().any(|sid| {
         members
             .get(sid)
@@ -696,7 +734,7 @@ fn team_feed(
                             .color(theme::text_muted()),
                         );
                     }
-                    for entry in &entries {
+                    for entry in entries.iter() {
                         let mut view = RichView {
                             md_cache: &mut *md_cache,
                             links: &mut vm.path_links,
@@ -1555,6 +1593,54 @@ mod tests {
         assert!(
             visible(step(&mut vm, &mut members, vec![], "zzindiv_reply")),
             "reply to individual prompt stays stuck to bottom"
+        );
+    }
+
+    #[test]
+    fn the_team_feed_is_rebuilt_only_when_a_message_arrives() {
+        let mut member = crate::composer::test_support::vm(String::new());
+        member.session.agent_handle = Some("opus-1".into());
+        let sid = member.session.id;
+        let now = member.session.created_at;
+        let multi = MultiSession {
+            id: xade_core::MultiSessionId::new(),
+            workspace_id: member.session.workspace_id,
+            title: "t".into(),
+            preview_snippet: String::new(),
+            created_at: now,
+            updated_at: now,
+        };
+        let team_msg = |text: &str| TeamMessage {
+            id: uuid::Uuid::new_v4(),
+            multi_session_id: multi.id,
+            seq: 0,
+            kind: TeamMessageKind::User { target: None },
+            content_text: text.into(),
+            created_at: now,
+        };
+        let first = team_msg("hello team");
+        let mut vm = MultiSessionVm::new(multi.clone(), "/tmp".into(), vec![sid], vec![first]);
+        let mut members = HashMap::from([(sid, member)]);
+
+        let a = combined_feed(&mut vm, &members);
+        let b = combined_feed(&mut vm, &members);
+        assert!(Arc::ptr_eq(&a, &b), "unchanged: reused");
+        assert_eq!(a.len(), 1);
+
+        vm.team_messages.push(team_msg("again"));
+        let c = combined_feed(&mut vm, &members);
+        assert!(
+            !Arc::ptr_eq(&b, &c) && c.len() == 2,
+            "a team message rebuilds it"
+        );
+
+        let m = members.get_mut(&sid).unwrap();
+        let reply = crate::app::new_message(m, Role::Assistant, "a reply".into(), None);
+        m.messages.push(reply);
+        let d = combined_feed(&mut vm, &members);
+        assert!(
+            !Arc::ptr_eq(&c, &d) && d.len() == 3,
+            "a member's reply rebuilds it"
         );
     }
 

@@ -50,18 +50,15 @@ pub fn show(
         pending_permission,
         error,
         scroll_to_end,
+        transcript,
         ..
     } = &mut *vm;
-    let results: HashMap<&str, &Message> = messages
-        .iter()
-        .filter(|m| m.role == Role::ToolResult)
-        .filter_map(|m| Some((m.tool_use_id.as_deref()?, m)))
-        .collect();
+    transcript.sync(messages);
+    let transcript = &*transcript;
     let busy = matches!(
         status,
         SessionStatus::Streaming | SessionStatus::NeedsApproval
     );
-    let runs = tool_runs(messages);
     // Scrolls to the current match once per step.
     let jump = find_mark
         .as_ref()
@@ -71,8 +68,8 @@ pub fn show(
         let result = m
             .tool_use_id
             .as_deref()
-            .and_then(|t| results.get(t))
-            .copied();
+            .and_then(|t| transcript.results.get(t))
+            .map(|&r| &messages[r]);
         let status = match result {
             Some(r) if r.is_error => CardStatus::Error,
             Some(_) => CardStatus::Ok,
@@ -95,7 +92,7 @@ pub fn show(
                     if m.role == Role::User {
                         turn_start = i;
                     }
-                    let run = runs.iter().find(|(a, b)| (*a..=*b).contains(&i));
+                    let run = transcript.run_of[i].as_ref();
                     // A group is drawn once, with its first call.
                     let draw = run.is_none_or(|(a, _)| *a == i);
                     if draw {
@@ -187,10 +184,7 @@ pub fn show(
                         }
                     }
                     // Results draw nothing; cards of one run sit close together.
-                    let next_call = messages[i + 1..]
-                        .iter()
-                        .find(|n| n.role != Role::ToolResult)
-                        .is_some_and(|n| n.role == Role::ToolCall);
+                    let next_call = transcript.next_is_call[i];
                     let end = run.map_or(i, |(_, b)| *b);
                     if i == end && (run.is_some() || m.role != Role::ToolResult) {
                         ui.add_space(if m.role == Role::ToolCall && next_call {
@@ -263,7 +257,7 @@ pub fn show(
                 }
                 // When the model last answered; from the stored timestamp, so it survives a
                 // restart. Hidden while a turn runs.
-                let last_reply = messages.iter().rev().find(|m| m.role == Role::Assistant);
+                let last_reply = transcript.last_reply.map(|r| &messages[r]);
                 if let (Some(m), false) = (last_reply, busy) {
                     ui.label(
                         RichText::new(format!(
@@ -368,6 +362,73 @@ fn error_block(ui: &mut egui::Ui, session_id: SessionId, msg: &str) {
         });
 }
 
+/// What the transcript draws from its messages, worked out when a message arrives instead of
+/// every frame. Messages are only ever appended, so their count and the last id tell when.
+#[derive(Default)]
+pub struct TranscriptCache {
+    key: Option<(usize, Option<uuid::Uuid>)>,
+    /// Index of each call's result, by `tool_use_id`.
+    results: HashMap<String, usize>,
+    /// For each message, the tool run it belongs to, as `(first, last)`.
+    run_of: Vec<Option<(usize, usize)>>,
+    /// For each message, whether the next one that draws is a tool call.
+    next_is_call: Vec<bool>,
+    last_reply: Option<usize>,
+    newest: Option<time::OffsetDateTime>,
+    /// Subagent calls (`Task` / `Agent`) without a result yet.
+    open_subagents: usize,
+}
+
+impl TranscriptCache {
+    pub fn sync(&mut self, messages: &[Message]) {
+        let key = (messages.len(), messages.last().map(|m| m.id));
+        if self.key == Some(key) {
+            return;
+        }
+        self.key = Some(key);
+        self.results = messages
+            .iter()
+            .enumerate()
+            .filter(|(_, m)| m.role == Role::ToolResult)
+            .filter_map(|(i, m)| Some((m.tool_use_id.clone()?, i)))
+            .collect();
+        self.run_of = vec![None; messages.len()];
+        for (a, b) in tool_runs(messages) {
+            self.run_of[a..=b].fill(Some((a, b)));
+        }
+        self.next_is_call = vec![false; messages.len()];
+        let mut next = false;
+        for (i, m) in messages.iter().enumerate().rev() {
+            self.next_is_call[i] = next;
+            if m.role != Role::ToolResult {
+                next = m.role == Role::ToolCall;
+            }
+        }
+        self.last_reply = messages.iter().rposition(|m| m.role == Role::Assistant);
+        self.newest = messages.iter().map(|m| m.created_at).max();
+        self.open_subagents = messages
+            .iter()
+            .filter(|m| m.role == Role::ToolCall)
+            .filter(|m| matches!(m.tool_name.as_deref(), Some("Task" | "Agent")))
+            .filter(|m| {
+                m.tool_use_id
+                    .as_deref()
+                    .is_some_and(|t| !self.results.contains_key(t))
+            })
+            .count();
+    }
+
+    /// The newest message's time, as of the last `sync`.
+    pub fn newest(&self) -> Option<time::OffsetDateTime> {
+        self.newest
+    }
+
+    /// Subagent calls without a result, as of the last `sync`.
+    pub fn open_subagents(&self) -> usize {
+        self.open_subagents
+    }
+}
+
 /// Runs of two or more consecutive tool calls other than code changes (their results
 /// interleaved), as `(first, last)` message indexes. Anything else ends a run: code changes keep
 /// their own review card.
@@ -423,10 +484,26 @@ where
     ))
 }
 
+#[derive(Default)]
+struct Clock;
+
+impl egui::cache::ComputerMut<time::OffsetDateTime, Option<(String, String)>> for Clock {
+    fn compute(&mut self, at: time::OffsetDateTime) -> Option<(String, String)> {
+        time_labels(at, &chrono::Local)
+    }
+}
+
 /// A message's time, small and right-aligned on its own line above the message; hovering it
 /// shows the date as well. Then `body` draws the message in the full width.
 fn with_time<R>(ui: &mut egui::Ui, m: &Message, body: impl FnOnce(&mut egui::Ui) -> R) -> R {
-    if let Some((clock, full)) = time_labels(m.created_at, &chrono::Local) {
+    // Formatted once while the message is drawn, not every frame.
+    let labels = ui.memory_mut(|mem| {
+        mem.caches
+            .cache::<egui::cache::FrameCache<Option<(String, String)>, Clock>>()
+            .get(m.created_at)
+            .clone()
+    });
+    if let Some((clock, full)) = labels {
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
             ui.add(egui::Label::new(
                 RichText::new(clock).small().color(theme::text_muted()),
@@ -605,6 +682,15 @@ pub(crate) fn segment_id(message: uuid::Uuid, index: usize) -> uuid::Uuid {
     uuid::Uuid::from_u128(message.as_u128().wrapping_add(index as u128))
 }
 
+#[derive(Default)]
+struct Broadcasts;
+
+impl egui::cache::ComputerMut<&str, std::sync::Arc<Vec<xade_core::TextSegment>>> for Broadcasts {
+    fn compute(&mut self, text: &str) -> std::sync::Arc<Vec<xade_core::TextSegment>> {
+        std::sync::Arc::new(xade_core::split_broadcast_segments(text))
+    }
+}
+
 /// Renders an assistant message in a multi-session member tab, framing `<broadcast>` segments
 /// distinctly from user-only plain text.
 fn render_multi_assistant(
@@ -613,7 +699,12 @@ fn render_multi_assistant(
     id: uuid::Uuid,
     text: &str,
 ) -> Option<PathBuf> {
-    let segs = xade_core::split_broadcast_segments(text);
+    let segs = ui.memory_mut(|m| {
+        m.caches
+            .cache::<egui::cache::FrameCache<std::sync::Arc<Vec<xade_core::TextSegment>>, Broadcasts>>()
+            .get(text)
+            .clone()
+    });
     if segs.is_empty() {
         return view.message(ui, id, text);
     }
@@ -955,6 +1046,7 @@ mod tests {
             fork_preparing: false,
             renaming: None,
             scroll_to_end: false,
+            transcript: Default::default(),
         }
     }
 
@@ -1103,6 +1195,41 @@ mod tests {
             call("Bash", "f"),
         ];
         assert_eq!(tool_runs(&messages), [(1, 4), (10, 11)]);
+    }
+
+    #[test]
+    fn the_transcript_cache_follows_appended_messages() {
+        let call = |name: &str, id: &str| msg(Role::ToolCall, "", Some((name, id)), Some("{}"));
+        let result = |id: &str| msg(Role::ToolResult, "ok", Some(("Bash", id)), None);
+        let mut messages = vec![
+            msg(Role::User, "go", None, None),
+            call("Bash", "a"),
+            result("a"),
+            call("Read", "b"),
+            result("b"),
+            msg(Role::Assistant, "text", None, None),
+            call("Agent", "c"),
+        ];
+        let mut t = TranscriptCache::default();
+        t.sync(&messages);
+        assert_eq!(t.results, HashMap::from([("a".into(), 2), ("b".into(), 4)]));
+        let runs: Vec<_> = t.run_of.iter().map(|r| r.is_some()).collect();
+        assert_eq!(runs, [false, true, true, true, true, false, false]);
+        assert_eq!(t.run_of[3], Some((1, 4)));
+        // The next message that draws (results draw nothing) after each one.
+        assert_eq!(
+            t.next_is_call,
+            [true, true, true, false, false, true, false]
+        );
+        assert_eq!(t.last_reply, Some(5));
+        assert_eq!(t.open_subagents(), 1);
+
+        messages.push(result("c"));
+        messages.push(msg(Role::Assistant, "done", None, None));
+        t.sync(&messages);
+        assert_eq!(t.open_subagents(), 0, "the subagent's result arrived");
+        assert_eq!(t.last_reply, Some(8));
+        assert_eq!(t.newest(), messages.iter().map(|m| m.created_at).max());
     }
 
     #[test]

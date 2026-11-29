@@ -241,6 +241,8 @@ pub struct SessionVm {
     pub renaming: Option<String>,
     /// The user just sent a message: the conversation jumps to the bottom and sticks there.
     pub scroll_to_end: bool,
+    /// What the transcript draws from `messages`, kept between frames.
+    pub transcript: crate::conversation::TranscriptCache,
 }
 
 pub struct DiffState {
@@ -2540,6 +2542,7 @@ impl App {
             fork_preparing: false,
             renaming: None,
             scroll_to_end: false,
+            transcript: Default::default(),
         }
     }
 
