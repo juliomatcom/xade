@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::sync::LazyLock;
+use std::sync::{Arc, LazyLock};
 use std::time::{Duration, Instant, SystemTime};
 
 use egui::{RichText, TextStyle};
@@ -11,7 +11,8 @@ use egui_commonmark::CommonMarkCache;
 use egui_extras::syntax_highlighting::{highlight_with, CodeTheme, SyntectSettings};
 
 use crate::session_view::ViewOut;
-use crate::widgets::markdown::preview;
+use crate::widgets::markdown::preview_virtual;
+use crate::widgets::scroll_list::VirtualHeights;
 use crate::widgets::tool_card::language_from_path;
 use crate::{chrome, theme};
 
@@ -108,17 +109,23 @@ pub struct EditorVm {
     pub image: Option<ImageState>,
     /// The line numbers, rebuilt only when the line count changes.
     gutter: Gutter,
+    /// Cached syntax-highlighted text galley, reused in O(1) when unchanged.
+    text_galley: TextGalley,
     /// The text edit's cursor last frame, so the selection is worked out only when it moves.
     last_cursor: Option<egui::text::CCursorRange>,
+    /// Heights of top-level blocks in Markdown Preview, so only visible blocks are drawn.
+    preview_heights: VirtualHeights,
 }
 
-/// Line numbers of a text, and what they were built from.
+/// Line numbers of a text, and their laid-out galley.
 #[derive(Default)]
 struct Gutter {
     /// `(revision, text length)` the line count was taken at.
     key: Option<(u64, usize)>,
     lines: usize,
     numbers: String,
+    galley_key: Option<(usize, u32, egui::Color32, u32)>,
+    galley: Option<Arc<egui::Galley>>,
 }
 
 impl Gutter {
@@ -139,6 +146,94 @@ impl Gutter {
             }
         }
         &self.numbers
+    }
+
+    fn galley(
+        &mut self,
+        ui: &egui::Ui,
+        text: &str,
+        revision: u64,
+        font: egui::FontId,
+        color: egui::Color32,
+    ) -> Arc<egui::Galley> {
+        self.numbers(text, revision);
+        let gkey = (
+            self.lines,
+            font.size.to_bits(),
+            color,
+            ui.ctx().pixels_per_point().to_bits(),
+        );
+        if self.galley_key == Some(gkey) {
+            if let Some(g) = &self.galley {
+                return Arc::clone(g);
+            }
+        }
+        let job = egui::text::LayoutJob::simple(self.numbers.clone(), font, color, f32::INFINITY);
+        let g = ui.fonts_mut(|f| f.layout_job(job));
+        self.galley_key = Some(gkey);
+        self.galley = Some(Arc::clone(&g));
+        g
+    }
+}
+
+type TextGalleyKey = (u64, usize, String, bool, egui::Color32, u32, u32);
+
+/// Cached syntax-highlighted galley for an open editor, avoiding per-frame full-file LayoutJob
+/// cloning and hashing on large files.
+#[derive(Default)]
+struct TextGalley {
+    key: Option<TextGalleyKey>,
+    galley: Option<Arc<egui::Galley>>,
+}
+
+impl TextGalley {
+    #[allow(clippy::too_many_arguments)]
+    fn layout(
+        &mut self,
+        ui: &egui::Ui,
+        revision: u64,
+        focused: bool,
+        buf: &str,
+        language: &str,
+        theme: &CodeTheme,
+        font_size_bits: u32,
+    ) -> Arc<egui::Galley> {
+        let dark = ui.visuals().dark_mode;
+        let color = ui.visuals().text_color();
+        let ppp = ui.ctx().pixels_per_point().to_bits();
+        if let (Some(k), Some(g)) = (&self.key, &self.galley) {
+            if k.0 == revision
+                && k.1 == buf.len()
+                && k.2 == language
+                && k.3 == dark
+                && k.4 == color
+                && k.5 == font_size_bits
+                && k.6 == ppp
+                && (!focused || g.text() == buf)
+            {
+                return Arc::clone(g);
+            }
+        }
+        let mut job = highlight_with(ui.ctx(), ui.style(), theme, buf, language, &SYNTAX);
+        job.wrap.max_width = f32::INFINITY;
+        let g = ui.fonts_mut(|f| f.layout_job(job));
+        self.key = Some((
+            revision,
+            buf.len(),
+            language.to_owned(),
+            dark,
+            color,
+            font_size_bits,
+            ppp,
+        ));
+        self.galley = Some(Arc::clone(&g));
+        g
+    }
+
+    fn set_revision(&mut self, revision: u64) {
+        if let Some(k) = &mut self.key {
+            k.0 = revision;
+        }
     }
 }
 
@@ -296,7 +391,9 @@ impl Editors {
                 selection: None,
                 image: None,
                 gutter: Gutter::default(),
+                text_galley: TextGalley::default(),
                 last_cursor: None,
+                preview_heights: VirtualHeights::default(),
             },
         );
         id
@@ -326,7 +423,9 @@ impl Editors {
                 selection: None,
                 image: Some(ImageState::new(pixels)),
                 gutter: Gutter::default(),
+                text_galley: TextGalley::default(),
                 last_cursor: None,
+                preview_heights: VirtualHeights::default(),
             },
         );
         id
@@ -536,23 +635,34 @@ pub fn show(
                     out.error = disk_bar(ui, vm);
                 }
                 if vm.preview && markdown_file {
-                    egui::ScrollArea::vertical()
+                    let id = crate::find::preview_id(vm.id);
+                    let mark =
+                        crate::find::mark(ui.ctx(), crate::workspace::WindowKind::Editor(vm.id));
+                    let jump = mark.as_ref().is_some_and(|m| crate::find::take_jump(ui, m));
+                    let out = egui::ScrollArea::vertical()
+                        .id_salt(("preview", vm.id))
                         .auto_shrink([false, false])
-                        .show(ui, |ui| {
-                            let id = crate::find::preview_id(vm.id);
-                            let mark = crate::find::mark(
-                                ui.ctx(),
-                                crate::workspace::WindowKind::Editor(vm.id),
-                            );
-                            let jump = mark.as_ref().is_some_and(|m| crate::find::take_jump(ui, m));
+                        .show_viewport(ui, |ui, viewport| {
+                            let origin_y = ui.cursor().min.y;
                             let from = ui
                                 .ctx()
                                 .graphics(|g| g.get(ui.layer_id()).map_or(0, |l| l.next_idx().0));
-                            preview(ui, md_cache, id, &vm.text, mark.as_ref(), jump);
+                            preview_virtual(
+                                ui,
+                                md_cache,
+                                &mut vm.preview_heights,
+                                origin_y,
+                                viewport,
+                                id,
+                                &vm.text,
+                                mark.as_ref(),
+                                jump,
+                            );
                             if mark.is_some() {
                                 crate::find::blacken_current(ui, from);
                             }
                         });
+                    vm.preview_heights.after(&out);
                 } else {
                     edit(ui, vm, show_whitespace);
                 }
@@ -638,39 +748,50 @@ fn disk_bar(ui: &mut egui::Ui, vm: &mut EditorVm) -> Option<String> {
 /// The line-number gutter and the text edit, scrolling together.
 fn edit(ui: &mut egui::Ui, vm: &mut EditorVm, show_whitespace: bool) {
     let font = TextStyle::Monospace.resolve(ui.style());
+    let font_size_bits = font.size.to_bits();
     let row_h = ui.fonts_mut(|f| f.row_height(&font));
     let avail = ui.available_size();
-    let numbers = vm.gutter.numbers(&vm.text, vm.revision).to_owned();
     let theme = CodeTheme::from_style(ui.style());
     let language = vm.syntax_token();
-    let mut layouter = |ui: &egui::Ui, buf: &dyn egui::TextBuffer, _wrap: f32| {
-        let mut job = highlight_with(
-            ui.ctx(),
-            ui.style(),
-            &theme,
-            buf.as_str(),
-            &language,
-            &SYNTAX,
-        );
-        job.wrap.max_width = f32::INFINITY;
-        ui.fonts_mut(|f| f.layout_job(job))
-    };
+    let EditorVm {
+        id,
+        text,
+        dirty,
+        revision,
+        selection,
+        gutter,
+        text_galley,
+        last_cursor,
+        ..
+    } = vm;
+    let id = *id;
+    let rev = *revision;
+    let gutter_galley = gutter.galley(ui, text, rev, font, theme::text_muted());
+    let edit_id = ui.make_persistent_id(("editor_text", id));
+    let focused = ui.memory(|m| m.has_focus(edit_id));
     egui::ScrollArea::both()
         .auto_shrink([false, false])
         .show(ui, |ui| {
             ui.horizontal_top(|ui| {
                 let gutter = ui.add(
-                    egui::Label::new(
-                        RichText::new(numbers)
-                            .font(font.clone())
-                            .color(theme::text_muted()),
-                    )
-                    .selectable(false),
+                    egui::Label::new(egui::WidgetText::Galley(gutter_galley)).selectable(false),
                 );
                 let width =
                     (avail.x - gutter.rect.width() - ui.spacing().item_spacing.x - 12.0).max(100.0);
                 let rows = (avail.y / row_h).ceil() as usize;
-                let output = egui::TextEdit::multiline(&mut vm.text)
+                let mut layouter = |ui: &egui::Ui, buf: &dyn egui::TextBuffer, _wrap: f32| {
+                    text_galley.layout(
+                        ui,
+                        rev,
+                        focused,
+                        buf.as_str(),
+                        &language,
+                        &theme,
+                        font_size_bits,
+                    )
+                };
+                let output = egui::TextEdit::multiline(text)
+                    .id(edit_id)
                     .code_editor()
                     .frame(egui::Frame::NONE)
                     .desired_width(width)
@@ -678,11 +799,12 @@ fn edit(ui: &mut egui::Ui, vm: &mut EditorVm, show_whitespace: bool) {
                     .layouter(&mut layouter)
                     .show(ui);
                 if output.response.changed() {
-                    vm.dirty = true;
-                    vm.revision += 1;
+                    *dirty = true;
+                    *revision += 1;
+                    text_galley.set_revision(*revision);
                 }
                 if let Some(mark) =
-                    crate::find::mark(ui.ctx(), crate::workspace::WindowKind::Editor(vm.id))
+                    crate::find::mark(ui.ctx(), crate::workspace::WindowKind::Editor(id))
                 {
                     crate::find::paint_text_matches(ui, &output.galley, output.galley_pos, &mark);
                 }
@@ -694,11 +816,11 @@ fn edit(ui: &mut egui::Ui, vm: &mut EditorVm, show_whitespace: bool) {
                 if output.response.has_focus() {
                     crate::widgets::selection_menu::mark_text_box(ui.ctx());
                     // Scanning the text for line numbers only when the cursor or text moved.
-                    if output.cursor_range != vm.last_cursor || output.response.changed() {
-                        vm.last_cursor = output.cursor_range;
-                        vm.selection = output.cursor_range.and_then(|r| {
+                    if output.cursor_range != *last_cursor || output.response.changed() {
+                        *last_cursor = output.cursor_range;
+                        *selection = output.cursor_range.and_then(|r| {
                             let range = r.as_sorted_char_range();
-                            selected_lines(&vm.text, range.start.0, range.end.0)
+                            selected_lines(text, range.start.0, range.end.0)
                         });
                     }
                 }
@@ -974,6 +1096,52 @@ mod tests {
         assert_eq!(g.numbers("a", 2), " 1");
     }
 
+    #[test]
+    fn text_and_gutter_galleys_reuse_across_frames_and_update_on_edit() {
+        let ctx = egui::Context::default();
+        let mut ed = Editors::default();
+        let id = ed.create(
+            Some(PathBuf::from("/tmp/xade-nope/a.rs")),
+            "fn main() {}\n".into(),
+        );
+        let vm = ed.map.get_mut(&id).unwrap();
+        let mut cache = CommonMarkCache::default();
+        let mut frame = |vm: &mut EditorVm| {
+            ctx.run_ui(egui::RawInput::default(), |ui| {
+                show(ui, vm, &mut cache, false, false, false);
+            })
+            .drop_without_applying_deltas();
+        };
+        frame(vm);
+        let first_text = Arc::clone(vm.text_galley.galley.as_ref().unwrap());
+        let first_gutter = Arc::clone(vm.gutter.galley.as_ref().unwrap());
+        frame(vm);
+        assert!(Arc::ptr_eq(
+            &first_text,
+            vm.text_galley.galley.as_ref().unwrap()
+        ));
+        assert!(Arc::ptr_eq(
+            &first_gutter,
+            vm.gutter.galley.as_ref().unwrap()
+        ));
+
+        // Editing invalidates the text galley immediately on the next layout.
+        vm.apply_disk_text("fn main() {\n    let x = 1;\n}\n".into(), None);
+        frame(vm);
+        assert!(!Arc::ptr_eq(
+            &first_text,
+            vm.text_galley.galley.as_ref().unwrap()
+        ));
+        assert!(!Arc::ptr_eq(
+            &first_gutter,
+            vm.gutter.galley.as_ref().unwrap()
+        ));
+        assert_eq!(
+            vm.text_galley.galley.as_ref().unwrap().text(),
+            "fn main() {\n    let x = 1;\n}\n"
+        );
+    }
+
     /// Frame cost of a 500-line JSON file with whitespace shown; see `crate::bench`.
     #[test]
     #[ignore = "measurement, run on --release"]
@@ -991,6 +1159,30 @@ mod tests {
         let mut cache = CommonMarkCache::default();
         crate::bench::frames("editor 500-line json", egui::vec2(900.0, 900.0), |ui| {
             show(ui, vm, &mut cache, false, false, true);
+        });
+    }
+
+    /// Frame cost of a ~500-line markdown file in Preview (headings, prose, tables, code blocks).
+    #[test]
+    #[ignore = "measurement, run on --release"]
+    fn bench_markdown_preview_500_lines() {
+        let mut text = String::from("# Performance Plan\n\n");
+        for i in 0..25 {
+            text.push_str(&format!(
+                "## Section {i}\n\nParagraph {i} describing **important** invariants and `code_span_{i}` details across windows.\n\n\
+                 - Item A for section {i}\n- Item B with a longer explanation of behavior\n\n\
+                 | Metric | Before | After |\n|---|---:|---:|\n| Frame {i} | 13.1 ms | 0.11 ms |\n| Scan {i} | 13.3 ms | 0.1 ms |\n\n\
+                 ```rust\nfn section_{i}(x: usize) -> usize {{\n    let y = x.saturating_add({i});\n    println!(\"val={{y}}\");\n    y\n}}\n```\n\n"
+            ));
+        }
+        let mut ed = Editors::default();
+        let id = ed.create(Some(PathBuf::from("/tmp/xade-nope/plan.md")), text);
+        let vm = ed.map.get_mut(&id).unwrap();
+        vm.preview = true;
+        let mut cache = crate::widgets::markdown::new_cache();
+        let size = egui::vec2(900.0, 900.0);
+        crate::bench::frames("markdown preview ~500 lines", size, |ui| {
+            show(ui, vm, &mut cache, false, false, false);
         });
     }
 

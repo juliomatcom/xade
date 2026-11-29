@@ -12,6 +12,7 @@ use two_face::re_exports::syntect::highlighting::{Theme, ThemeSet};
 use two_face::re_exports::syntect::util::LinesWithEndings;
 
 use crate::find::FindMark;
+use crate::widgets::scroll_list::{self, RowSpec, VirtualHeights};
 use pulldown_cmark::{CodeBlockKind, Event, Options, Parser, Tag, TagEnd};
 
 const CODE_BLOCK_OVERSHOOT: f32 = 16.0;
@@ -54,15 +55,18 @@ pub fn markdown(ui: &mut egui::Ui, cache: &mut CommonMarkCache, id: impl Hash + 
                 Block::Table(t) => {
                     table_view(ui, t, None);
                 }
-                Block::Code { lang, code } => ui.push_id(i, |ui| code_view(ui, lang, code)).inner,
+                Block::Code { lang, code } => {
+                    ui.push_id(i, |ui| code_view(ui, lang, code, None)).inner
+                }
             }
         }
     });
 }
 
-/// How `markdown` draws a text: viewer markdown (its source range), tables and code blocks.
+/// How `markdown` and `preview` draw a text: viewer markdown (its source range), tables and code
+/// blocks.
 #[derive(Debug, PartialEq)]
-enum Block {
+pub enum Block {
     Text(std::ops::Range<usize>),
     Table(Table),
     /// A top-level fenced code block: its info string and its code.
@@ -83,6 +87,18 @@ impl egui::cache::ComputerMut<&str, Arc<Vec<Block>>> for Splitter {
 
 /// Split texts, kept while drawn: `markdown` parses a message once, not every frame.
 type BlockCache = egui::cache::FrameCache<Arc<Vec<Block>>, Splitter>;
+
+#[derive(Default)]
+struct PreviewSplitter;
+
+impl egui::cache::ComputerMut<&str, Arc<Vec<Block>>> for PreviewSplitter {
+    fn compute(&mut self, text: &str) -> Arc<Vec<Block>> {
+        Arc::new(preview_blocks(text))
+    }
+}
+
+/// Split preview documents, kept while drawn: `preview` parses a file once, not every frame.
+type PreviewBlockCache = egui::cache::FrameCache<Arc<Vec<Block>>, PreviewSplitter>;
 
 fn blocks(text: &str) -> Vec<Block> {
     let mut out = Vec::new();
@@ -158,8 +174,9 @@ fn highlight(font: &egui::FontId, plain: Color32, lang: &str, code: &str) -> Lay
 }
 
 /// A fenced code block as the viewer draws one (a read-only text edit on `extreme_bg_color` with a
-/// copy button), from a cached highlight.
-fn code_view(ui: &mut egui::Ui, lang: &str, code: &str) {
+/// copy button), from a cached highlight. When `find` is set (Markdown Preview), matches inside
+/// the code block are tinted and the current one is scrolled to on `jump`.
+fn code_view(ui: &mut egui::Ui, lang: &str, code: &str, find: Option<BlockFind<'_>>) {
     let mut text = code.strip_suffix('\n').unwrap_or(code);
     let font = egui::TextStyle::Monospace.resolve(ui.style());
     let plain = ui.visuals().text_color();
@@ -191,6 +208,36 @@ fn code_view(ui: &mut egui::Ui, lang: &str, code: &str) {
             egui::StrokeKind::Outside,
         ),
     );
+    if let Some(f) = &find {
+        for (seen, start) in crate::find::find_chars(text, &f.mark.query)
+            .into_iter()
+            .enumerate()
+        {
+            let current = f.before + seen == f.mark.current;
+            crate::find::paint_word(
+                ui.painter(),
+                &output.galley,
+                output.galley_pos,
+                start,
+                f.mark.len,
+                current,
+                false,
+            );
+            if current && f.jump {
+                let a = output
+                    .galley
+                    .pos_from_cursor(egui::text::CCursor::new(start));
+                let b = output
+                    .galley
+                    .pos_from_cursor(egui::text::CCursor::new(start + f.mark.len));
+                let target = egui::Rect::from_min_max(
+                    output.galley_pos + a.min.to_vec2(),
+                    output.galley_pos + b.max.to_vec2(),
+                );
+                ui.scroll_to_rect(target, Some(egui::Align::Center));
+            }
+        }
+    }
     let spacing = &ui.style().spacing;
     let at = egui::pos2(
         rect.right_top().x - spacing.icon_width * 0.5 - spacing.button_padding.x,
@@ -235,10 +282,8 @@ fn prepare(ui: &mut egui::Ui) {
     ui.visuals_mut().extreme_bg_color = crate::theme::bg_terminal();
 }
 
-/// A markdown file's preview, searchable. Text is drawn by the viewer, which keeps its matches
-/// and the current one under `id.with(segment)` in `cache` (the bar's count comes from
-/// `find::preview_matches`); tables are drawn here and mark their own cells. `mark` is the
-/// search to show, if this window is being searched, and `jump` scrolls to its current match.
+/// A markdown file's preview, searchable (draws every block; used by non-scrolling tests).
+#[cfg(test)]
 pub fn preview(
     ui: &mut egui::Ui,
     cache: &mut CommonMarkCache,
@@ -249,22 +294,110 @@ pub fn preview(
 ) {
     ui.push_id(id, |ui| {
         prepare(ui);
-        // Matches before the segment being drawn: a match's place in the whole document.
-        let mut before = 0;
-        for (k, segment) in segments(text).iter().enumerate() {
-            let sid = id.with(k);
-            before += match segment {
-                Segment::Text(t) => {
-                    let n = crate::find::sync_text(cache, sid, mark, before, jump);
-                    search_viewer(ui, cache, sid, t);
-                    n
-                }
-                Segment::Table(t) => {
-                    table_view(ui, t, mark.map(|mark| TableFind { mark, before, jump }))
-                }
-            };
+        let blocks = ui.memory_mut(|m| m.caches.cache::<PreviewBlockCache>().get(text).clone());
+        let search = mark.map(|mark| PreviewSearch { mark, jump });
+        for (k, block) in blocks.iter().enumerate() {
+            draw_preview_block(ui, cache, id, k, block, text, search);
         }
     });
+}
+
+/// A markdown file's preview inside a `ScrollArea::show_viewport`: only top-level blocks near
+/// `viewport` (plus the active search match block) are drawn, and code blocks reuse the highlight
+/// cache.
+#[allow(clippy::too_many_arguments)]
+pub fn preview_virtual(
+    ui: &mut egui::Ui,
+    cache: &mut CommonMarkCache,
+    heights: &mut VirtualHeights,
+    origin_y: f32,
+    viewport: egui::Rect,
+    id: egui::Id,
+    text: &str,
+    mark: Option<&FindMark>,
+    jump: bool,
+) {
+    ui.push_id(id, |ui| {
+        prepare(ui);
+        let width = ui.available_width();
+        let blocks = ui.memory_mut(|m| m.caches.cache::<PreviewBlockCache>().get(text).clone());
+        let active = mark.and_then(|m| m.matches.get(m.current).copied());
+        let search = mark.map(|mark| PreviewSearch { mark, jump });
+        let mut rows = heights.begin(ui, origin_y, viewport);
+        for (k, block) in blocks.iter().enumerate() {
+            let spec = RowSpec {
+                key: scroll_list::key((id, k)),
+                estimate: preview_estimate(block, width),
+                force: active == Some(k),
+            };
+            rows.row(ui, spec, |ui| {
+                ui.scope(|ui| {
+                    draw_preview_block(ui, cache, id, k, block, text, search);
+                })
+                .response
+                .rect
+            });
+        }
+        rows.end(ui, jump);
+    });
+}
+
+#[derive(Clone, Copy)]
+struct PreviewSearch<'a> {
+    mark: &'a FindMark,
+    jump: bool,
+}
+
+fn draw_preview_block(
+    ui: &mut egui::Ui,
+    cache: &mut CommonMarkCache,
+    id: egui::Id,
+    k: usize,
+    block: &Block,
+    text: &str,
+    search: Option<PreviewSearch<'_>>,
+) {
+    let sid = id.with(k);
+    // `mark.matches` holds one block index per match in document order, so matches before block
+    // `k` are found in O(log M) even when earlier blocks were culled off screen.
+    let before = search.map_or(0, |s| s.mark.matches.partition_point(|&b| b < k));
+    let find = search.map(|s| BlockFind {
+        mark: s.mark,
+        before,
+        jump: s.jump,
+    });
+    match block {
+        Block::Text(r) => {
+            crate::find::sync_text(
+                cache,
+                sid,
+                search.map(|s| s.mark),
+                before,
+                search.is_some_and(|s| s.jump),
+            );
+            search_viewer(ui, cache, sid, &text[r.clone()]);
+        }
+        Block::Table(t) => {
+            table_view(ui, t, find);
+        }
+        Block::Code { lang, code } => {
+            ui.push_id(k, |ui| code_view(ui, lang, code, find));
+        }
+    }
+}
+
+fn preview_estimate(block: &Block, width: f32) -> f32 {
+    match block {
+        Block::Text(r) => {
+            let lines = (r.len() as f32 / (width / 8.0).max(20.0)).max(1.0);
+            (22.0 + lines * 18.0).clamp(24.0, 400.0)
+        }
+        Block::Table(t) => (24.0 + t.len() as f32 * 28.0).clamp(48.0, 600.0),
+        Block::Code { code, .. } => {
+            let lines = code.lines().count().max(1) as f32;
+            (20.0 + lines * 16.0).clamp(36.0, 600.0)
+        }
+    }
 }
 
 fn search_viewer(ui: &mut egui::Ui, cache: &mut CommonMarkCache, id: egui::Id, text: &str) {
@@ -295,28 +428,89 @@ fn viewer(ui: &mut egui::Ui, cache: &mut CommonMarkCache, id: impl Hash + Debug,
 /// A table's cells as plain text: header row first.
 type Table = Vec<Vec<String>>;
 
-/// The markdown split around its top-level tables, in document order.
-pub enum Segment<'a> {
-    Text(&'a str),
-    Table(Table),
-}
-
-pub fn segments(text: &str) -> Vec<Segment<'_>> {
-    let tables = if text.contains('|') {
-        top_level(text, false)
-    } else {
-        Vec::new()
-    };
+/// Splits a markdown file into top-level blocks (`Text`, `Table`, `Code`) for virtualized Preview
+/// and `find::preview_matches`. When the document defines reference-style links (`[id]: url`),
+/// text between tables/code stays together so link labels resolve across paragraphs.
+pub fn preview_blocks(text: &str) -> Vec<Block> {
+    let parser = Parser::new_ext(text, Options::ENABLE_TABLES);
+    if parser.reference_definitions().iter().next().is_some() {
+        return blocks(text);
+    }
     let mut out = Vec::new();
-    let mut at = 0;
-    for (range, block) in tables {
-        if let Block::Table(table) = block {
-            out.push(Segment::Text(&text[at..range.start]));
-            out.push(Segment::Table(table));
-            at = range.end;
+    let mut depth = 0usize;
+    let mut text_start: Option<usize> = None;
+    let mut table: Option<Table> = None;
+    let mut cell = String::new();
+    let mut fence: Option<(String, String)> = None;
+    for (event, range) in parser.into_offset_iter() {
+        match event {
+            Event::Start(Tag::Table(_)) if depth == 0 => {
+                table = Some(Vec::new());
+                depth = 1;
+            }
+            Event::Start(Tag::TableHead | Tag::TableRow) if table.is_some() => {
+                depth += 1;
+                if let Some(rows) = &mut table {
+                    rows.push(Vec::new());
+                }
+            }
+            Event::Start(Tag::TableCell) if table.is_some() => {
+                depth += 1;
+                cell.clear();
+            }
+            Event::End(TagEnd::TableCell) if table.is_some() => {
+                depth = depth.saturating_sub(1);
+                if let Some(row) = table.as_mut().and_then(|rows| rows.last_mut()) {
+                    row.push(std::mem::take(&mut cell));
+                }
+            }
+            Event::End(TagEnd::Table) if depth == 1 && table.is_some() => {
+                depth = 0;
+                if let Some(rows) = table.take() {
+                    out.push(Block::Table(rows));
+                }
+            }
+            Event::Start(Tag::CodeBlock(CodeBlockKind::Fenced(info))) if depth == 0 => {
+                fence = Some((info.to_string(), String::new()));
+                depth = 1;
+            }
+            Event::Text(t) if fence.is_some() => {
+                if let Some((_, body)) = &mut fence {
+                    body.push_str(&t);
+                }
+            }
+            Event::End(TagEnd::CodeBlock) if depth == 1 && fence.is_some() => {
+                depth = 0;
+                if let Some((lang, code)) = fence.take() {
+                    out.push(Block::Code { lang, code });
+                }
+            }
+            Event::Text(t) | Event::Code(t) if table.is_some() => cell.push_str(&t),
+            Event::SoftBreak if table.is_some() => cell.push(' '),
+            Event::Start(_) => {
+                if depth == 0 {
+                    text_start = Some(range.start);
+                }
+                depth += 1;
+            }
+            Event::End(_) => {
+                depth = depth.saturating_sub(1);
+                if depth == 0 {
+                    if let Some(start) = text_start.take() {
+                        if !text[start..range.end].trim().is_empty() {
+                            out.push(Block::Text(start..range.end));
+                        }
+                    }
+                }
+            }
+            Event::Rule | Event::Html(_) | Event::InlineHtml(_)
+                if depth == 0 && !text[range.clone()].trim().is_empty() =>
+            {
+                out.push(Block::Text(range));
+            }
+            _ => {}
         }
     }
-    out.push(Segment::Text(&text[at..]));
     out
 }
 
@@ -326,8 +520,8 @@ pub fn table_matches(table: &Table, query: &str) -> usize {
     cells.map(|c| crate::find::find_chars(c, query).len()).sum()
 }
 
-/// The search a table marks: the matches in the segments before it, and whether to scroll.
-struct TableFind<'a> {
+/// The search a table or code block marks: the matches in blocks before it, and whether to scroll.
+struct BlockFind<'a> {
     mark: &'a FindMark,
     before: usize,
     jump: bool,
@@ -405,7 +599,7 @@ fn column_widths(natural: &[f32], avail: f32) -> Vec<f32> {
 
 /// A table whose rows are laid out by hand: `egui::Grid` keeps last frame's column widths,
 /// which stops a session window from getting narrower than its table.
-fn table_view(ui: &mut egui::Ui, table: &Table, find: Option<TableFind>) -> usize {
+fn table_view(ui: &mut egui::Ui, table: &Table, find: Option<BlockFind<'_>>) -> usize {
     let cols = table.iter().map(Vec::len).max().unwrap_or(0);
     if cols == 0 {
         return 0;
@@ -580,6 +774,23 @@ mod tests {
         let nested = "- item\n\n  ```rust\n  x\n  ```\n";
         assert_eq!(blocks(nested), vec![Block::Text(0..nested.len())]);
         assert_eq!(blocks(""), vec![Block::Text(0..0)]);
+    }
+
+    #[test]
+    fn preview_blocks_splits_top_level_elements_and_keeps_ref_links_together() {
+        let doc = "# Title\n\nPara one\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n```rust\nlet x = 1;\n```\n\n- item";
+        let pb = preview_blocks(doc);
+        assert_eq!(pb.len(), 5, "{pb:?}");
+        assert!(matches!(&pb[0], Block::Text(r) if doc[r.clone()].trim() == "# Title"));
+        assert!(matches!(&pb[1], Block::Text(r) if doc[r.clone()].trim() == "Para one"));
+        assert!(matches!(&pb[2], Block::Table(_)));
+        assert!(matches!(&pb[3], Block::Code { lang, .. } if lang == "rust"));
+        assert!(matches!(&pb[4], Block::Text(r) if doc[r.clone()].trim() == "- item"));
+
+        // Reference-style link definitions stay in the same text block so labels resolve.
+        let with_ref = "See [home][h].\n\nMore text.\n\n[h]: https://example.com\n";
+        let pb = preview_blocks(with_ref);
+        assert_eq!(pb, vec![Block::Text(0..with_ref.len())]);
     }
 
     #[test]

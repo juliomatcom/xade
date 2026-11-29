@@ -559,7 +559,7 @@ fn effort_name(e: Effort) -> &'static str {
     }
 }
 
-enum CombinedKind {
+pub(crate) enum CombinedKind {
     User {
         target: Option<String>,
     },
@@ -573,13 +573,13 @@ enum CombinedKind {
     },
 }
 
-struct CombinedEntry {
-    id: uuid::Uuid,
+pub(crate) struct CombinedEntry {
+    pub(crate) id: uuid::Uuid,
     created_at: time::OffsetDateTime,
     kind_rank: u8,
     order_key: (usize, i64, usize),
-    kind: CombinedKind,
-    text: String,
+    pub(crate) kind: CombinedKind,
+    pub(crate) text: String,
 }
 
 /// The Team feed as last built, and what it was built from: the message count and last id of the
@@ -590,8 +590,23 @@ pub struct FeedCache {
     entries: Arc<Vec<CombinedEntry>>,
 }
 
+/// Revision hash of everything that builds the Team feed, for `find::update` to detect changes.
+pub(crate) fn feed_revision(vm: &MultiSessionVm, members: &HashMap<SessionId, SessionVm>) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    vm.team_messages.len().hash(&mut h);
+    vm.team_messages.last().map(|m| m.id).hash(&mut h);
+    for sid in &vm.member_ids {
+        if let Some(m) = members.get(sid) {
+            m.messages.len().hash(&mut h);
+            m.messages.last().map(|msg| msg.id).hash(&mut h);
+        }
+    }
+    h.finish()
+}
+
 /// The Team feed, from the cache unless a message arrived since it was built.
-fn combined_feed(
+pub(crate) fn combined_feed(
     vm: &mut MultiSessionVm,
     members: &HashMap<SessionId, SessionVm>,
 ) -> Arc<Vec<CombinedEntry>> {
@@ -716,6 +731,16 @@ fn team_feed(
             .map(|m| (m.session.provider_id, &m.status, m.live_text.as_str())),
     );
     let mut open_file = None;
+    let find_mark = crate::find::mark(
+        ui.ctx(),
+        crate::workspace::WindowKind::MultiSession(vm.multi.id),
+    );
+    let jump = find_mark
+        .as_ref()
+        .is_some_and(|m| crate::find::take_jump(ui, m));
+    let current = find_mark
+        .as_ref()
+        .and_then(|m| m.matches.get(m.current).copied());
     let feed_id = ("team_feed", vm.multi.id);
     let nav_id = ui.make_persistent_id(feed_id);
     let nav = scroll_nav::take(ui.ctx(), nav_id);
@@ -740,28 +765,52 @@ fn team_feed(
                             .color(theme::text_muted()),
                         );
                     }
-                    for entry in entries.iter() {
+                    for (i, entry) in entries.iter().enumerate() {
                         let lines = entry.text.len() as f32 / (width / 8.0).max(20.0);
                         let spec = RowSpec {
                             key: scroll_list::key(entry.id),
                             estimate: (36.0 + lines * 18.0).clamp(44.0, 600.0),
-                            force: false,
+                            force: current == Some(i),
                         };
-                        rows.row(ui, spec, |ui| {
+                        let shapes_before = crate::find::next_shape(ui);
+                        let mut unsearched = Vec::new();
+                        let drawn = rows.row(ui, spec, |ui| {
                             let mut view = RichView {
                                 md_cache: &mut *md_cache,
                                 links: &mut vm.path_links,
                                 blocks: &mut vm.rich_blocks,
                                 media,
                                 cwd: &vm.cwd,
-                                unsearched: None,
+                                unsearched: find_mark.is_some().then_some(&mut unsearched),
                             };
-                            let drawn = ui.scope(|ui| combined_entry_row(ui, &mut view, entry));
+                            let drawn = ui.scope(|ui| {
+                                combined_entry_row(ui, &mut view, entry, shapes_before)
+                            });
                             if open_file.is_none() {
                                 open_file = drawn.inner;
                             }
                             drawn.response.rect
                         });
+                        if let (Some(mark), Some(rect)) = (&find_mark, drawn) {
+                            if current == Some(i) {
+                                ui.painter().rect_filled(
+                                    rect.expand(3.0),
+                                    0.0,
+                                    theme::find_block(),
+                                );
+                                let nth = mark.current - mark.matches.partition_point(|&x| x < i);
+                                crate::find::paint_message_words(
+                                    ui,
+                                    shapes_before,
+                                    &unsearched,
+                                    &mark.query,
+                                    nth,
+                                );
+                                if jump {
+                                    ui.scroll_to_rect(rect, Some(egui::Align::Center));
+                                }
+                            }
+                        }
                         ui.add_space(8.0);
                     }
                     // Show live streaming output or thinking state for busy members at the bottom.
@@ -822,7 +871,7 @@ fn team_feed(
                         ui.add_space(8.0);
                     }
                     working::show(ui, &working_clis);
-                    rows.end(ui, nav.top || nav.bottom || vm.scroll_to_end);
+                    rows.end(ui, jump || nav.top || nav.bottom || vm.scroll_to_end);
                 });
             nav.jump_top(ui, content_top);
             if std::mem::take(&mut vm.scroll_to_end) || nav.bottom {
@@ -838,7 +887,13 @@ fn combined_entry_row(
     ui: &mut egui::Ui,
     view: &mut RichView<'_>,
     entry: &CombinedEntry,
+    shapes_before: usize,
 ) -> Option<PathBuf> {
+    let skip_header = |ui: &egui::Ui, view: &mut RichView<'_>| {
+        if let Some(skip) = view.unsearched.as_deref_mut() {
+            skip.push(shapes_before..crate::find::next_shape(ui));
+        }
+    };
     match &entry.kind {
         CombinedKind::User { target } => conversation::bubble(
             ui,
@@ -850,6 +905,7 @@ fn combined_entry_row(
                     .as_deref()
                     .map_or_else(|| "To: All".to_string(), |h| format!("To: #{h}"));
                 ui.label(RichText::new(to).small().strong().color(theme::accent()));
+                skip_header(ui, view);
                 view.links
                     .markdown(ui, view.md_cache, view.cwd, entry.id, &entry.text)
             },
@@ -870,6 +926,7 @@ fn combined_entry_row(
                             .strong()
                             .color(theme::text()),
                     );
+                    skip_header(ui, view);
                     view.message(ui, entry.id, &entry.text)
                 })
                 .inner
@@ -916,6 +973,7 @@ fn combined_entry_row(
                             });
                     });
                     ui.add_space(4.0);
+                    skip_header(ui, view);
                     view.message(ui, entry.id, &entry.text)
                 },
             )

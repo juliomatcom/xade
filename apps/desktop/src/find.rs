@@ -15,12 +15,18 @@ use xade_core::{split_broadcast_segments, Message, Role, TextSegment};
 use crate::app::{App, SessionVm};
 use crate::conversation::segment_id;
 use crate::theme;
-use crate::widgets::markdown::{self, Segment};
+use crate::widgets::markdown::{self, Block};
 use crate::widgets::rich_blocks::{RichBlock, RichBlocksCache};
 use crate::workspace::WindowKind;
 
-/// What the matches were computed for: the query, the window and a revision of its content.
-type MatchKey = (String, Option<WindowKind>, u64);
+/// What the matches were computed for: the query, the window, its active tab (for multi-session),
+/// and a revision of its content.
+type MatchKey = (
+    String,
+    Option<WindowKind>,
+    Option<crate::multi_view::MultiTab>,
+    u64,
+);
 
 pub struct FindState {
     pub query: String,
@@ -51,21 +57,34 @@ pub fn preview_id(editor: crate::editor::EditorId) -> egui::Id {
     egui::Id::unique(("find_preview", editor))
 }
 
-/// Searches a Preview's rendered text (not its markdown source, so link targets and syntax never
-/// match) and returns how many matches there are: the viewer counts those in its text, and the
-/// table cells are counted here, in document order.
-fn preview_matches(cache: &mut CommonMarkCache, id: egui::Id, text: &str, query: &str) -> usize {
-    let mut found = 0;
-    for (k, segment) in markdown::segments(text).iter().enumerate() {
-        found += match segment {
-            Segment::Text(t) => {
+/// Searches a Preview's rendered blocks (not its markdown source, so link targets and syntax never
+/// match) and returns the block index of each match in document order: the viewer counts those in
+/// text blocks, tables count their cells, and fenced code blocks count their code lines.
+fn preview_matches(
+    cache: &mut CommonMarkCache,
+    id: egui::Id,
+    text: &str,
+    query: &str,
+) -> Vec<usize> {
+    let mut found = Vec::new();
+    if query.is_empty() {
+        return found;
+    }
+    for (k, block) in markdown::preview_blocks(text).iter().enumerate() {
+        let n = match block {
+            Block::Text(r) => {
                 let sid = id.with(k);
                 query.clone_into(cache.search_query_mut(&sid));
-                cache.update_search_matches(&sid, t);
+                cache.update_search_matches(&sid, &text[r.clone()]);
                 cache.search_ranges(&sid).len()
             }
-            Segment::Table(t) => markdown::table_matches(t, query),
+            Block::Table(t) => markdown::table_matches(t, query),
+            Block::Code { code, .. } => {
+                let body = code.strip_suffix('\n').unwrap_or(code);
+                find_chars(body, query).len()
+            }
         };
+        found.extend(std::iter::repeat_n(k, n));
     }
     found
 }
@@ -199,7 +218,7 @@ impl FindState {
     /// Recomputes matches on the next frame without resetting `current` (e.g. after clearing the
     /// shared markdown viewer cache that holds Preview search ranges).
     pub fn invalidate(&mut self) {
-        if let Some((_, _, rev)) = &mut self.key {
+        if let Some((_, _, _, rev)) = &mut self.key {
             *rev = rev.wrapping_add(1);
         }
     }
@@ -297,6 +316,29 @@ fn session_matches(vm: &mut SessionVm, query: &str) -> Vec<usize> {
     find_messages(&vm.messages, query, &mut vm.rich_blocks, team)
 }
 
+fn team_matches(
+    vm: &mut crate::multi_view::MultiSessionVm,
+    members: &std::collections::HashMap<xade_core::SessionId, SessionVm>,
+    query: &str,
+) -> Vec<usize> {
+    let mut found = Vec::new();
+    if query.is_empty() {
+        return found;
+    }
+    let entries = crate::multi_view::combined_feed(vm, members);
+    for (i, entry) in entries.iter().enumerate() {
+        let n = match entry.kind {
+            crate::multi_view::CombinedKind::User { .. } => find_chars(&entry.text, query).len(),
+            crate::multi_view::CombinedKind::MemberReply { .. }
+            | crate::multi_view::CombinedKind::Broadcast { .. } => {
+                markdown_matches(&mut vm.rich_blocks, entry.id, &entry.text, query)
+            }
+        };
+        found.extend(std::iter::repeat_n(i, n));
+    }
+    found
+}
+
 /// Follows the focused window, recomputes the matches when the query, the window or its content
 /// changed, and publishes them for the window to draw. Runs before the windows draw.
 pub fn update(app: &mut App, ctx: &egui::Context) {
@@ -305,6 +347,10 @@ pub fn update(app: &mut App, ctx: &egui::Context) {
         return;
     };
     let target = app.focused;
+    let tab = match target {
+        Some(WindowKind::MultiSession(id)) => app.multi_sessions.get(&id).map(|m| m.active_tab),
+        _ => None,
+    };
     let revision = match target {
         Some(WindowKind::Editor(id)) => app
             .editors
@@ -319,23 +365,26 @@ pub fn update(app: &mut App, ctx: &egui::Context) {
             .multi_sessions
             .get(&id)
             .and_then(|m| match m.active_tab {
-                crate::multi_view::MultiTab::Member(sid) => app.sessions.get(&sid).map(|vm| {
-                    let tab_mix = (sid.0.as_u128() as u64).rotate_left(13);
-                    (vm.messages.len() as u64) ^ tab_mix
-                }),
-                crate::multi_view::MultiTab::Team => None,
+                crate::multi_view::MultiTab::Member(sid) => {
+                    app.sessions.get(&sid).map(|vm| vm.messages.len() as u64)
+                }
+                crate::multi_view::MultiTab::Team => {
+                    Some(crate::multi_view::feed_revision(m, &app.sessions))
+                }
             })
             .unwrap_or(0),
         Some(WindowKind::Guide) | None => 0,
     };
-    let key: MatchKey = (f.query.clone(), target, revision);
+    let key: MatchKey = (f.query.clone(), target, tab, revision);
     if f.key.as_ref() != Some(&key) {
-        let moved = f.key.as_ref().is_none_or(|k| k.0 != key.0 || k.1 != key.1);
+        let moved = f
+            .key
+            .as_ref()
+            .is_none_or(|k| k.0 != key.0 || k.1 != key.1 || k.2 != key.2);
         let found = match target {
             Some(WindowKind::Editor(id)) => app.editors.map.get_mut(&id).map(|vm| {
                 if vm.preview {
-                    let n = preview_matches(&mut app.md_cache, preview_id(id), &vm.text, &f.query);
-                    (0..n).collect()
+                    preview_matches(&mut app.md_cache, preview_id(id), &vm.text, &f.query)
                 } else {
                     find_chars(&vm.text, &f.query)
                 }
@@ -344,15 +393,17 @@ pub fn update(app: &mut App, ctx: &egui::Context) {
                 .sessions
                 .get_mut(&id)
                 .map(|vm| session_matches(vm, &f.query)),
-            Some(WindowKind::MultiSession(id)) => app.multi_sessions.get(&id).and_then(|m| match m
-                .active_tab
-            {
-                crate::multi_view::MultiTab::Member(sid) => app
+            Some(WindowKind::MultiSession(id)) => match tab {
+                Some(crate::multi_view::MultiTab::Member(sid)) => app
                     .sessions
                     .get_mut(&sid)
                     .map(|vm| session_matches(vm, &f.query)),
-                crate::multi_view::MultiTab::Team => None,
-            }),
+                Some(crate::multi_view::MultiTab::Team) => app
+                    .multi_sessions
+                    .get_mut(&id)
+                    .map(|m| team_matches(m, &app.sessions, &f.query)),
+                None => None,
+            },
             Some(WindowKind::Guide) | None => None,
         };
         f.matches = Arc::new(found.unwrap_or_default());
@@ -714,9 +765,8 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let ctx = egui::Context::default();
         let mut app = App::for_test(&ctx, rt.handle().clone(), &dir.join("workspace.db"));
-        // The link target holds a third "500" that the preview never shows.
-        let text =
-            "# Notes\n\n[Section 500](#section-500) and 500\n\n| a | b |\n|---|---|\n| 500 | x |";
+        // The link target holds a "500" that the preview never shows; prose, table and code do.
+        let text = "# Notes\n\n[Section 500](#section-500) and 500\n\n| a | b |\n|---|---|\n| 500 | x |\n\n```rust\nlet n = 500;\n```";
         let id = app.editors.create(None, text.into());
         app.editors.map.get_mut(&id).unwrap().preview = true;
         app.focus(WindowKind::Editor(id));
@@ -729,12 +779,11 @@ mod tests {
         pass(&mut app);
         let found = mark(&ctx, WindowKind::Editor(id)).expect("published");
         assert_eq!(
-            found.matches.len(),
-            3,
-            "link text, plain text and the table cell"
+            *found.matches,
+            vec![1, 1, 2, 3],
+            "two in paragraph block 1, one in table block 2, one in code block 3"
         );
 
-        // The preview's segments: text with two matches, the table, and an empty tail.
         let draw = |app: &mut App, mark: Option<&FindMark>, jump: bool| {
             let vm = app.editors.map.get_mut(&id).unwrap();
             let out = ctx.run_ui(egui::RawInput::default(), |ui| {
@@ -750,26 +799,32 @@ mod tests {
             out.drop_without_applying_deltas();
         };
         let active =
-            |app: &App, segment: usize| app.md_cache.active_match(&preview_id(id).with(segment));
+            |app: &App, block: usize| app.md_cache.active_match(&preview_id(id).with(block));
         draw(&mut app, Some(&found), true);
-        assert_eq!(active(&app, 0), Some(0));
+        assert_eq!(active(&app, 1), Some(0));
         app.find.as_mut().unwrap().step(true);
         pass(&mut app);
         let found = mark(&ctx, WindowKind::Editor(id)).unwrap();
         draw(&mut app, Some(&found), true);
-        assert_eq!(active(&app, 0), Some(1));
-        // The third match is the table cell: the text segments have no current one.
+        assert_eq!(active(&app, 1), Some(1));
+        // The third match is the table cell: text blocks have no current match.
         app.find.as_mut().unwrap().step(true);
         pass(&mut app);
         let found = mark(&ctx, WindowKind::Editor(id)).unwrap();
         draw(&mut app, Some(&found), true);
-        assert_eq!(active(&app, 0), None);
+        assert_eq!(active(&app, 1), None);
+        // The fourth match is inside the code block: still renders cleanly without error.
+        app.find.as_mut().unwrap().step(true);
+        pass(&mut app);
+        let found = mark(&ctx, WindowKind::Editor(id)).unwrap();
+        draw(&mut app, Some(&found), true);
+        assert_eq!(active(&app, 1), None);
 
         // Not being searched any more (bar closed, or another window focused) drops the tints.
         draw(&mut app, None, false);
         assert!(app
             .md_cache
-            .search_ranges(&preview_id(id).with(0))
+            .search_ranges(&preview_id(id).with(1))
             .is_empty());
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -779,10 +834,10 @@ mod tests {
         let ctx = egui::Context::default();
         let mut cache = markdown::new_cache();
         let (id, text) = (preview_id(crate::editor::EditorId(1)), "foo bar foo");
-        assert_eq!(preview_matches(&mut cache, id, text, "foo"), 2);
+        assert_eq!(preview_matches(&mut cache, id, text, "foo"), vec![0, 0]);
         let mark = FindMark {
             target: WindowKind::Editor(crate::editor::EditorId(1)),
-            matches: Arc::new(vec![0, 1]),
+            matches: Arc::new(vec![0, 0]),
             query: "foo".into(),
             len: 3,
             current: 1,
@@ -813,5 +868,90 @@ mod tests {
             black, 1,
             "one match is current, and only it is redrawn black"
         );
+    }
+
+    #[test]
+    fn multi_session_search_works_on_team_and_member_tabs() {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap();
+        let dir = std::env::temp_dir().join(format!("xade-mfind-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let ctx = egui::Context::default();
+        let mut app = App::for_test(&ctx, rt.handle().clone(), &dir.join("workspace.db"));
+
+        let now = time::OffsetDateTime::now_utc();
+        let multi_id = xade_core::MultiSessionId::new();
+        let mut member = crate::composer::test_support::vm(String::new());
+        member.session.multi_session_id = Some(multi_id);
+        member.session.agent_handle = Some("opus-1".into());
+        let sid = member.session.id;
+        let mut reply = crate::app::new_message(
+            &member,
+            Role::Assistant,
+            "needle in reply\n<broadcast>\nneedle in broadcast\n</broadcast>".into(),
+            None,
+        );
+        reply.created_at = now + time::Duration::seconds(2);
+        member.messages.push(reply);
+
+        let multi = xade_core::MultiSession {
+            id: multi_id,
+            workspace_id: member.session.workspace_id,
+            title: "team".into(),
+            preview_snippet: String::new(),
+            created_at: now,
+            updated_at: now,
+        };
+        let team_msgs = vec![
+            xade_core::TeamMessage {
+                id: Uuid::new_v4(),
+                multi_session_id: multi_id,
+                seq: 0,
+                kind: xade_core::TeamMessageKind::User { target: None },
+                content_text: "needle in prompt".into(),
+                created_at: now + time::Duration::seconds(1),
+            },
+            xade_core::TeamMessage {
+                id: Uuid::new_v4(),
+                multi_session_id: multi_id,
+                seq: 1,
+                kind: xade_core::TeamMessageKind::Broadcast {
+                    sender_handle: "opus-1".into(),
+                    sender_provider: xade_core::ProviderId::Claude,
+                },
+                content_text: "needle in broadcast".into(),
+                created_at: now + time::Duration::seconds(3),
+            },
+        ];
+        app.sessions.insert(sid, member);
+        app.multi_sessions.insert(
+            multi_id,
+            crate::multi_view::MultiSessionVm::new(multi, dir.clone(), vec![sid], team_msgs),
+        );
+        app.focus(WindowKind::MultiSession(multi_id));
+        app.run_action(crate::keymap::Action::Find);
+        app.find.as_mut().unwrap().query = "needle".into();
+
+        let pass = |app: &mut App| {
+            ctx.run_pass(egui::RawInput::default(), |ctx| update(app, ctx))
+                .drop_without_applying_deltas();
+        };
+
+        // Team tab: user prompt (0), member plain reply (1), broadcast bubble (2).
+        pass(&mut app);
+        let team_mark = mark(&ctx, WindowKind::MultiSession(multi_id)).expect("team mark");
+        assert_eq!(*team_mark.matches, vec![0, 1, 2]);
+        let seq_team = team_mark.seq;
+
+        // Switching to the Member tab recomputes for that member and bumps `seq` to jump.
+        app.multi_sessions.get_mut(&multi_id).unwrap().active_tab =
+            crate::multi_view::MultiTab::Member(sid);
+        pass(&mut app);
+        let member_mark = mark(&ctx, WindowKind::MultiSession(multi_id)).expect("member mark");
+        assert_eq!(*member_mark.matches, vec![0, 0]);
+        assert!(member_mark.seq > seq_team);
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
