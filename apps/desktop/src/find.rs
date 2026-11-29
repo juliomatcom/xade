@@ -46,7 +46,7 @@ pub struct FindMark {
     pub seq: u64,
 }
 
-/// The id a markdown Preview's search state lives under in the editor's `md_cache`.
+/// The id a markdown Preview's search state lives under in the app's markdown cache.
 pub fn preview_id(editor: crate::editor::EditorId) -> egui::Id {
     egui::Id::unique(("find_preview", editor))
 }
@@ -190,6 +190,14 @@ impl FindState {
         self.focus = true;
     }
 
+    /// Recomputes matches on the next frame without resetting `current` (e.g. after clearing the
+    /// shared markdown viewer cache that holds Preview search ranges).
+    pub fn invalidate(&mut self) {
+        if let Some((_, _, rev)) = &mut self.key {
+            *rev = rev.wrapping_add(1);
+        }
+    }
+
     fn step(&mut self, forward: bool) {
         let n = self.matches.len();
         if n == 0 {
@@ -320,7 +328,7 @@ pub fn update(app: &mut App, ctx: &egui::Context) {
         let found = match target {
             Some(WindowKind::Editor(id)) => app.editors.map.get_mut(&id).map(|vm| {
                 if vm.preview {
-                    let n = preview_matches(&mut vm.md_cache, preview_id(id), &vm.text, &f.query);
+                    let n = preview_matches(&mut app.md_cache, preview_id(id), &vm.text, &f.query);
                     (0..n).collect()
                 } else {
                     find_chars(&vm.text, &f.query)
@@ -726,7 +734,7 @@ mod tests {
             let out = ctx.run_ui(egui::RawInput::default(), |ui| {
                 crate::widgets::markdown::preview(
                     ui,
-                    &mut vm.md_cache,
+                    &mut app.md_cache,
                     preview_id(id),
                     &vm.text,
                     mark,
@@ -735,10 +743,8 @@ mod tests {
             });
             out.drop_without_applying_deltas();
         };
-        let active = |app: &App, segment: usize| {
-            let vm = &app.editors.map[&id];
-            vm.md_cache.active_match(&preview_id(id).with(segment))
-        };
+        let active =
+            |app: &App, segment: usize| app.md_cache.active_match(&preview_id(id).with(segment));
         draw(&mut app, Some(&found), true);
         assert_eq!(active(&app, 0), Some(0));
         app.find.as_mut().unwrap().step(true);
@@ -755,8 +761,7 @@ mod tests {
 
         // Not being searched any more (bar closed, or another window focused) drops the tints.
         draw(&mut app, None, false);
-        let vm = &app.editors.map[&id];
-        assert!(vm
+        assert!(app
             .md_cache
             .search_ranges(&preview_id(id).with(0))
             .is_empty());

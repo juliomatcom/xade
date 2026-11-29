@@ -199,7 +199,6 @@ pub struct SessionVm {
     pub pending_permission: Option<PendingPermission>,
     pub input: String,
     pub error: Option<String>,
-    pub md_cache: CommonMarkCache,
     pub path_links: PathLinks,
     /// How finished messages split into rich blocks.
     pub rich_blocks: RichBlocksCache,
@@ -313,6 +312,9 @@ impl SessionVm {
 pub struct App {
     pub view: View,
     pub home: HomeState,
+    /// The one markdown cache every window draws with: building it loads the syntax and theme
+    /// sets, too slow to do per window.
+    pub md_cache: CommonMarkCache,
     pub sessions: HashMap<SessionId, SessionVm>,
     pub multi_sessions: HashMap<MultiSessionId, MultiSessionVm>,
     pub multi_create: Option<MultiCreateState>,
@@ -459,6 +461,7 @@ impl App {
                 pending: pending.clone(),
                 ..HomeState::default()
             },
+            md_cache: crate::widgets::markdown::new_cache(),
             sessions: HashMap::new(),
             multi_sessions: HashMap::new(),
             multi_create: None,
@@ -567,6 +570,7 @@ impl App {
         App {
             view: View::Home,
             home: HomeState::default(),
+            md_cache: crate::widgets::markdown::new_cache(),
             sessions: HashMap::new(),
             multi_sessions: HashMap::new(),
             multi_create: None,
@@ -1730,6 +1734,12 @@ impl App {
     }
 
     fn drop_window(&mut self, kind: WindowKind) {
+        // The shared cache keeps a viewer per drawn block (and Preview search ranges); clearing it
+        // drops the closed window's entries, and open windows / an active find rebuild theirs.
+        self.md_cache.clear_viewers();
+        if let Some(f) = &mut self.find {
+            f.invalidate();
+        }
         self.open_windows.retain(|k| *k != kind);
         if self.maximized == Some(kind) {
             self.maximized = None;
@@ -2508,7 +2518,6 @@ impl App {
             pending_permission: None,
             input: String::new(),
             error: None,
-            md_cache: crate::widgets::markdown::new_cache(),
             path_links: PathLinks::default(),
             rich_blocks: RichBlocksCache::default(),
             diff: None,

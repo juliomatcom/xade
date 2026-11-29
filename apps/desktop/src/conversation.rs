@@ -19,7 +19,12 @@ use crate::widgets::tool_card::{self, CardStatus};
 use crate::widgets::working;
 
 /// Draws the transcript; returns a file path the user clicked.
-pub fn show(ui: &mut egui::Ui, vm: &mut SessionVm, media: &MediaCache) -> Option<PathBuf> {
+pub fn show(
+    ui: &mut egui::Ui,
+    vm: &mut SessionVm,
+    md_cache: &mut CommonMarkCache,
+    media: &MediaCache,
+) -> Option<PathBuf> {
     let mark_target = match vm.session.multi_session_id {
         Some(mid) => crate::workspace::WindowKind::MultiSession(mid),
         None => crate::workspace::WindowKind::Session(vm.session.id),
@@ -35,7 +40,6 @@ pub fn show(ui: &mut egui::Ui, vm: &mut SessionVm, media: &MediaCache) -> Option
     let SessionVm {
         cwd,
         messages,
-        md_cache,
         path_links,
         rich_blocks,
         changes,
@@ -929,7 +933,6 @@ mod tests {
             pending_permission: None,
             input: String::new(),
             error: None,
-            md_cache: CommonMarkCache::default(),
             path_links: Default::default(),
             rich_blocks: Default::default(),
             diff: None,
@@ -990,6 +993,7 @@ mod tests {
     fn render(vm: &mut SessionVm, cards: Cards) -> Vec<probe::Row> {
         let ctx = egui::Context::default();
         crate::theme::apply(&ctx);
+        let mut cache = CommonMarkCache::default();
         let mut rows = Vec::new();
         for _ in 0..4 {
             if cards != Cards::Collapsed {
@@ -1014,7 +1018,7 @@ mod tests {
                 egui::Window::new("w")
                     .title_bar(false)
                     .fixed_size([WIDTH - 20.0, HEIGHT - 1000.0])
-                    .show(ctx, |ui| show(ui, vm, &Default::default()));
+                    .show(ctx, |ui| show(ui, vm, &mut cache, &Default::default()));
             });
             out.drop_without_applying_deltas();
             rows = probe::take(&ctx);
@@ -1138,6 +1142,7 @@ mod tests {
         let mut v = vm(vec![m]);
         let ctx = egui::Context::default();
         crate::theme::apply(&ctx);
+        let mut cache = CommonMarkCache::default();
         ctx.data_mut(|d| d.insert_temp(id, true));
         let input = egui::RawInput {
             screen_rect: Some(egui::Rect::from_min_size(
@@ -1151,7 +1156,7 @@ mod tests {
                 egui::Window::new("w")
                     .title_bar(false)
                     .fixed_size([WIDTH - 20.0, HEIGHT - 1000.0])
-                    .show(ctx, |ui| show(ui, &mut v, &Default::default()));
+                    .show(ctx, |ui| show(ui, &mut v, &mut cache, &Default::default()));
             })
             .drop_without_applying_deltas();
         }
@@ -1278,6 +1283,7 @@ mod tests {
                 _ => None,
             }
         }
+        let mut cache = CommonMarkCache::default();
         let mut found = None;
         // Frames settle: the scroll offset and the sticky state take one or two to apply.
         for i in 0..4 {
@@ -1292,7 +1298,7 @@ mod tests {
                 ..Default::default()
             };
             let out = ctx.run_ui(input, |ui| {
-                show(ui, vm, &Default::default());
+                show(ui, vm, &mut cache, &Default::default());
             });
             found = out.shapes.iter().find_map(|c| find(&c.shape, needle));
             out.drop_without_applying_deltas();
@@ -1392,6 +1398,7 @@ mod tests {
     fn streaming_right_after_send_keeps_sticking_to_bottom() {
         let ctx = egui::Context::default();
         crate::theme::apply(&ctx);
+        let mut cache = CommonMarkCache::default();
         let rows: Vec<_> = (0..40)
             .map(|i| msg(Role::Assistant, &format!("filler row {i}"), None, None))
             .collect();
@@ -1417,7 +1424,7 @@ mod tests {
                 ..Default::default()
             };
             let out = ctx.run_ui(input, |ui| {
-                show(ui, v, &Default::default());
+                show(ui, v, &mut cache, &Default::default());
             });
             let found = out.shapes.iter().find_map(|c| find(&c.shape, needle));
             out.drop_without_applying_deltas();
@@ -1485,6 +1492,7 @@ mod tests {
     fn user_and_assistant_messages_show_their_time_on_a_line_above_at_the_right() {
         let ctx = egui::Context::default();
         crate::theme::apply(&ctx);
+        let mut cache = CommonMarkCache::default();
         let rows = vec![
             msg(Role::User, "zzuser", None, None),
             msg(Role::Assistant, "zzassistant", None, None),
@@ -1514,7 +1522,7 @@ mod tests {
         let mut shapes = Vec::new();
         for _ in 0..2 {
             let out = ctx.run_ui(input.clone(), |ui| {
-                show(ui, &mut v, &Default::default());
+                show(ui, &mut v, &mut cache, &Default::default());
             });
             shapes.clear();
             out.shapes.iter().for_each(|c| texts(&c.shape, &mut shapes));
@@ -1555,9 +1563,10 @@ mod tests {
             messages.push(msg(Role::Assistant, &reply, None, None));
         }
         let mut v = vm(messages);
+        let mut cache = CommonMarkCache::default();
         let media = MediaCache::default();
         crate::bench::frames("chat 500 messages", egui::vec2(700.0, 900.0), |ui| {
-            show(ui, &mut v, &media);
+            show(ui, &mut v, &mut cache, &media);
         });
     }
 
@@ -1591,6 +1600,7 @@ mod tests {
     fn multiline_error_starts_collapsed_in_conversation() {
         let ctx = egui::Context::default();
         crate::theme::apply(&ctx);
+        let mut cache = CommonMarkCache::default();
         let mut v = vm(vec![]);
         v.error = Some("agy exited unexpectedly (exit code 1)\nhidden stderr line".into());
         let input = egui::RawInput {
@@ -1610,7 +1620,7 @@ mod tests {
         let mut texts = Vec::new();
         for _ in 0..2 {
             let out = ctx.run_ui(input.clone(), |ui| {
-                show(ui, &mut v, &Default::default());
+                show(ui, &mut v, &mut cache, &Default::default());
             });
             texts.clear();
             out.shapes

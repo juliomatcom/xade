@@ -54,16 +54,15 @@ impl PathLinks {
             let (text, dests) = linkify(text, cwd, Path::is_file);
             Linked { text, dests }
         });
+        // The hooks live only while this block draws: every viewer walks all of the cache's
+        // hooks, so hooks left behind made each block cost more the longer the chat.
         for d in &linked.dests {
-            if cache.get_link_hook(d).is_none() {
-                cache.add_link_hook(d.clone());
-            }
+            cache.add_link_hook(d.clone());
         }
         markdown(ui, cache, (id, block), &linked.text);
         let mut clicked = None;
         for d in &linked.dests {
-            if cache.get_link_hook(d) == Some(true) {
-                cache.link_hooks_mut().insert(d.clone(), false);
+            if cache.remove_link_hook(d) == Some(true) {
                 clicked = d.strip_prefix(SCHEME).map(PathBuf::from);
             }
         }
@@ -217,6 +216,7 @@ fn strip_line_suffix(token: &str) -> &str {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
 
@@ -287,6 +287,33 @@ mod tests {
         .drop_without_applying_deltas();
         assert_eq!(links.linked[&(id, 0, 5)].text, "first");
         assert_eq!(links.linked[&(id, 1, 5)].text, "other");
+    }
+
+    #[test]
+    fn link_hooks_live_only_while_their_block_draws() {
+        let ctx = egui::Context::default();
+        let mut cache = CommonMarkCache::default();
+        let mut links = PathLinks::default();
+        let dir = tempfile_dir();
+        std::fs::write(dir.join("a.rs"), "").unwrap();
+        let id = Uuid::new_v4();
+        ctx.run_ui(egui::RawInput::default(), |ui| {
+            links.markdown(ui, &mut cache, &dir, id, "see a.rs");
+        })
+        .drop_without_applying_deltas();
+        assert_eq!(
+            links.linked[&(id, 0, 8)].dests.len(),
+            1,
+            "the path is linked"
+        );
+        assert!(cache.link_hooks().is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    fn tempfile_dir() -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("xade-links-{}", Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
     }
 
     #[test]

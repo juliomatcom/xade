@@ -299,7 +299,6 @@ mod tests {
             pending_permission: None,
             input: String::new(),
             error: None,
-            md_cache: crate::widgets::markdown::new_cache(),
             path_links: Default::default(),
             rich_blocks: Default::default(),
             diff: None,

@@ -38,7 +38,6 @@ pub(crate) fn vm(input: String) -> SessionVm {
         pending_permission: None,
         input,
         error: None,
-        md_cache: egui_commonmark::CommonMarkCache::default(),
         path_links: Default::default(),
         rich_blocks: Default::default(),
         diff: None,

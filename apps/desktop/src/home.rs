@@ -5,6 +5,7 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use egui::{Align, Layout, RichText};
+use egui_commonmark::CommonMarkCache;
 use time::OffsetDateTime;
 use xade_core::{
     ProviderError, ProviderId, QuotaGroup, QuotaKind, QuotaWindow, SessionOrigin, SessionStatus,
@@ -55,8 +56,6 @@ pub struct HomeState {
     /// `None` lists every origin.
     pub origin: Option<SessionOrigin>,
     pub importing: bool,
-    /// Parsed card previews; a `RefCell` because cards are drawn from `&App`.
-    pub md_cache: std::cell::RefCell<egui_commonmark::CommonMarkCache>,
 }
 
 /// Room the view toggle and right-hand cluster (buttons, quota meters) take; the top-bar test
@@ -896,10 +895,14 @@ pub fn grid(app: &mut App, ui: &mut egui::Ui) {
         });
     }
     for (card, rect) in app.home.cards.iter().zip(tile_rects(area)) {
-        match card_ui(app, ui, card, rect) {
+        let mut excerpt = None;
+        match card_ui(app, ui, card, rect, &mut excerpt) {
             Some(CardClick::Open) => open = Some(card.clone()),
             Some(CardClick::Delete) => delete = Some(card.clone()),
             None => {}
+        }
+        if let Some(r) = excerpt {
+            card_excerpt(ui, &mut app.md_cache, card, r);
         }
     }
     if let Some(card) = delete {
@@ -970,12 +973,20 @@ fn card_cli_providers(card: &SessionCard) -> Vec<ProviderId> {
     }
 }
 
-/// Draws one card inside `rect`, clipped to it; returns what was clicked.
+/// The text a card previews.
+fn excerpt_of(card: &SessionCard) -> &str {
+    card.excerpt.as_deref().unwrap_or(&card.preview_snippet)
+}
+
+/// Draws one card inside `rect`, clipped to it; returns what was clicked. The room left for the
+/// excerpt goes to `excerpt`, for `card_excerpt` to fill: drawing it needs the app's markdown
+/// cache, which the shared `&App` here keeps out of reach.
 fn card_ui(
     app: &App,
     ui: &mut egui::Ui,
     card: &SessionCard,
     rect: egui::Rect,
+    excerpt: &mut Option<egui::Rect>,
 ) -> Option<CardClick> {
     let card_uuid = card.target.uuid();
     let resp = ui
@@ -1031,7 +1042,6 @@ fn card_ui(
                 vm.aggregate_status(&app.sessions)
             }),
     };
-    let excerpt = card.excerpt.as_deref().unwrap_or(&card.preview_snippet);
     let title = if card.title.is_empty() {
         if card.multi_id().is_some() {
             "New Multi-Session"
@@ -1097,26 +1107,11 @@ fn card_ui(
     );
     y += badge_h + ROW_GAP;
     let rows = ((bottom.top() - ROW_GAP - y) / line_h).floor();
-    if rows >= 1.0 && !excerpt.trim().is_empty() {
-        let r = egui::Rect::from_min_size(
+    if rows >= 1.0 && !excerpt_of(card).trim().is_empty() {
+        *excerpt = Some(egui::Rect::from_min_size(
             egui::pos2(inner.left(), y),
             egui::vec2(inner.width(), rows * line_h),
-        );
-        // Disabled, so the preview never takes a click or hover from the card; the text is
-        // put back to full opacity.
-        ui.scope_builder(egui::UiBuilder::new().max_rect(r), |ui| {
-            ui.shrink_clip_rect(r);
-            ui.disable();
-            ui.set_opacity(1.0);
-            ui.style_mut().override_text_style = Some(egui::TextStyle::Small);
-            ui.visuals_mut().override_text_color = Some(theme::text_muted());
-            markdown(
-                ui,
-                &mut app.home.md_cache.borrow_mut(),
-                ("card_md", card_uuid),
-                excerpt,
-            );
-        });
+        ));
     }
 
     let row = |ui: &mut egui::Ui, r: egui::Rect, content: &mut dyn FnMut(&mut egui::Ui)| {
@@ -1225,6 +1220,20 @@ fn card_ui(
         }
     }
     open()
+}
+
+/// Draws a card's markdown preview inside `r`.
+fn card_excerpt(ui: &mut egui::Ui, cache: &mut CommonMarkCache, card: &SessionCard, r: egui::Rect) {
+    // Disabled, so the preview never takes a click or hover from the card; the text is put back
+    // to full opacity.
+    ui.scope_builder(egui::UiBuilder::new().max_rect(r), |ui| {
+        ui.shrink_clip_rect(r);
+        ui.disable();
+        ui.set_opacity(1.0);
+        ui.style_mut().override_text_style = Some(egui::TextStyle::Small);
+        ui.visuals_mut().override_text_color = Some(theme::text_muted());
+        markdown(ui, cache, ("card_md", card.target.uuid()), excerpt_of(card));
+    });
 }
 
 fn status_badge(s: &SessionStatus) -> (&'static str, egui::Color32) {
@@ -1588,6 +1597,22 @@ mod tests {
         }
     }
 
+    /// Draws `card` the way `grid` does: the card, then its excerpt.
+    fn draw_card(
+        app: &App,
+        cache: &mut CommonMarkCache,
+        ui: &mut egui::Ui,
+        card: &SessionCard,
+        rect: egui::Rect,
+    ) -> Option<CardClick> {
+        let mut excerpt = None;
+        let click = card_ui(app, ui, card, rect, &mut excerpt);
+        if let Some(r) = excerpt {
+            card_excerpt(ui, cache, card, r);
+        }
+        click
+    }
+
     /// `(texts, circle count)` drawn for `card` by a headless frame.
     fn render_card(app: &App, ctx: &egui::Context, card: &SessionCard) -> (Vec<String>, usize) {
         let input = || egui::RawInput {
@@ -1598,8 +1623,9 @@ mod tests {
             ..Default::default()
         };
         let rect = egui::Rect::from_min_size(egui::pos2(20.0, 20.0), egui::vec2(300.0, 180.0));
+        let mut cache = CommonMarkCache::default();
         let mut out = ctx.run_ui(input(), |ui| {
-            card_ui(app, ui, card, rect);
+            draw_card(app, &mut cache, ui, card, rect);
         });
         out.textures_delta.clear();
         let (mut texts, mut circles) = (Vec::new(), 0);
@@ -1707,7 +1733,8 @@ mod tests {
         at: Option<egui::Pos2>,
     ) -> (Option<CardClick>, Vec<(String, egui::Rect)>) {
         let rect = egui::Rect::from_min_size(egui::pos2(20.0, 20.0), egui::vec2(300.0, 180.0));
-        let frame = |events: Vec<egui::Event>| {
+        let mut cache = CommonMarkCache::default();
+        let mut frame = |events: Vec<egui::Event>| {
             let input = egui::RawInput {
                 screen_rect: Some(egui::Rect::from_min_size(
                     egui::Pos2::ZERO,
@@ -1717,7 +1744,9 @@ mod tests {
                 ..Default::default()
             };
             let mut click = None;
-            let mut out = ctx.run_ui(input, |ui| click = card_ui(app, ui, card, rect));
+            let mut out = ctx.run_ui(input, |ui| {
+                click = draw_card(app, &mut cache, ui, card, rect)
+            });
             out.textures_delta.clear();
             let mut texts = Vec::new();
             fn walk(s: &egui::Shape, t: &mut Vec<(String, egui::Rect)>) {

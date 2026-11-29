@@ -1,6 +1,7 @@
 //! One session window's content: header, conversation, permission banner and composer.
 
 use egui::RichText;
+use egui_commonmark::CommonMarkCache;
 use xade_core::{ProviderId, SessionOrigin, SessionStatus};
 use xade_runtime::ManagerCmd;
 
@@ -36,7 +37,12 @@ pub struct ViewOut {
     pub guide: Option<crate::guide::GuideAction>,
 }
 
-pub fn show(ui: &mut egui::Ui, vm: &mut SessionVm, env: &Env) -> ViewOut {
+pub fn show(
+    ui: &mut egui::Ui,
+    vm: &mut SessionVm,
+    md_cache: &mut CommonMarkCache,
+    env: &Env,
+) -> ViewOut {
     let mut out = ViewOut::default();
     header(ui, vm, env, &mut out);
     if vm.collapsed {
@@ -61,10 +67,10 @@ pub fn show(ui: &mut egui::Ui, vm: &mut SessionVm, env: &Env) -> ViewOut {
     let chat = egui::CentralPanel::default()
         .frame(egui::Frame::NONE)
         .show(ui, |ui| {
-            out.open_file = conversation::show(ui, vm, env.media)
+            out.open_file = conversation::show(ui, vm, md_cache, env.media)
         });
     send_anim::show(ui, vm.session.id, chat.response.rect);
-    subagent_window(ui.ctx(), vm, env.media);
+    subagent_window(ui.ctx(), vm, md_cache, env.media);
     out
 }
 
@@ -356,7 +362,12 @@ pub(crate) fn banner(ui: &mut egui::Ui, vm: &mut SessionVm, env: &Env) {
 
 /// The subagent chat in its own floating window: read-only, so no composer, with a note saying
 /// whose chat it is. Shown while the composer's subagent badge is on.
-fn subagent_window(ctx: &egui::Context, vm: &mut SessionVm, media: &MediaCache) {
+fn subagent_window(
+    ctx: &egui::Context,
+    vm: &mut SessionVm,
+    md_cache: &mut CommonMarkCache,
+    media: &MediaCache,
+) {
     if !vm.view_subagents {
         return;
     }
@@ -374,7 +385,7 @@ fn subagent_window(ctx: &egui::Context, vm: &mut SessionVm, media: &MediaCache) 
             );
             ui.separator();
             std::mem::swap(&mut vm.messages, &mut vm.subagent_msgs);
-            conversation::show(ui, vm, media);
+            conversation::show(ui, vm, md_cache, media);
             std::mem::swap(&mut vm.messages, &mut vm.subagent_msgs);
         });
     vm.view_subagents = open && vm.view_subagents;

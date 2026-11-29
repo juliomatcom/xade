@@ -2,12 +2,17 @@
 
 use std::fmt::Debug;
 use std::hash::Hash;
+use std::sync::{Arc, LazyLock};
 
 use egui::text::LayoutJob;
+use egui::Color32;
 use egui_commonmark::{CommonMarkCache, CommonMarkViewer};
+use two_face::re_exports::syntect::easy::HighlightLines;
+use two_face::re_exports::syntect::highlighting::{Theme, ThemeSet};
+use two_face::re_exports::syntect::util::LinesWithEndings;
 
 use crate::find::FindMark;
-use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd};
+use pulldown_cmark::{CodeBlockKind, Event, Options, Parser, Tag, TagEnd};
 
 const CODE_BLOCK_OVERSHOOT: f32 = 16.0;
 /// Narrowest a table column gets before its text wraps word by word.
@@ -33,19 +38,194 @@ pub fn new_cache() -> CommonMarkCache {
 }
 
 /// Renders `text` as markdown. An unclosed fence renders as code to the end of the text.
-/// Top-level tables are laid out here, wrapped to the window; the rest goes to the viewer.
+/// Top-level tables and fenced code blocks are laid out here (tables wrapped to the window, code
+/// highlighted once, not every frame); the rest goes to the viewer.
 pub fn markdown(ui: &mut egui::Ui, cache: &mut CommonMarkCache, id: impl Hash + Debug, text: &str) {
     ui.push_id(id, |ui| {
         prepare(ui);
-        for (i, segment) in segments(text).iter().enumerate() {
-            match segment {
-                Segment::Text(t) => viewer(ui, cache, i, t),
-                Segment::Table(t) => {
+        if !text.contains('|') && !text.contains("```") && !text.contains("~~~") {
+            viewer(ui, cache, 0, text);
+            return;
+        }
+        let blocks = ui.memory_mut(|m| m.caches.cache::<BlockCache>().get(text).clone());
+        for (i, block) in blocks.iter().enumerate() {
+            match block {
+                Block::Text(range) => viewer(ui, cache, i, &text[range.clone()]),
+                Block::Table(t) => {
                     table_view(ui, t, None);
                 }
+                Block::Code { lang, code } => ui.push_id(i, |ui| code_view(ui, lang, code)).inner,
             }
         }
     });
+}
+
+/// How `markdown` draws a text: viewer markdown (its source range), tables and code blocks.
+#[derive(Debug, PartialEq)]
+enum Block {
+    Text(std::ops::Range<usize>),
+    Table(Table),
+    /// A top-level fenced code block: its info string and its code.
+    Code {
+        lang: String,
+        code: String,
+    },
+}
+
+#[derive(Default)]
+struct Splitter;
+
+impl egui::cache::ComputerMut<&str, Arc<Vec<Block>>> for Splitter {
+    fn compute(&mut self, text: &str) -> Arc<Vec<Block>> {
+        Arc::new(blocks(text))
+    }
+}
+
+/// Split texts, kept while drawn: `markdown` parses a message once, not every frame.
+type BlockCache = egui::cache::FrameCache<Arc<Vec<Block>>, Splitter>;
+
+fn blocks(text: &str) -> Vec<Block> {
+    let mut out = Vec::new();
+    let mut at = 0;
+    for (range, block) in top_level(text, true) {
+        if range.start > at {
+            out.push(Block::Text(at..range.start));
+        }
+        out.push(block);
+        at = range.end;
+    }
+    if at < text.len() || out.is_empty() {
+        out.push(Block::Text(at..text.len()));
+    }
+    out
+}
+
+/// Chat code block colors; no background, the block takes `bg_terminal`.
+static CODE_THEME_SET: LazyLock<Option<Theme>> = LazyLock::new(|| {
+    ThemeSet::load_from_reader(&mut std::io::Cursor::new(CODE_THEME_FILE))
+        .map_err(|e| tracing::warn!("code theme not loaded: {e}"))
+        .ok()
+});
+
+#[derive(Default)]
+struct Highlighter;
+
+impl egui::cache::ComputerMut<(&egui::FontId, Color32, &str, &str), Arc<LayoutJob>>
+    for Highlighter
+{
+    fn compute(
+        &mut self,
+        (font, plain, lang, code): (&egui::FontId, Color32, &str, &str),
+    ) -> Arc<LayoutJob> {
+        Arc::new(highlight(font, plain, lang, code))
+    }
+}
+
+/// Highlighted code blocks, kept while drawn.
+type HighlightCache = egui::cache::FrameCache<Arc<LayoutJob>, Highlighter>;
+
+/// `code` colored as `lang` (by syntax name or file extension, like the viewer does), in the
+/// code theme; `plain` when either is unknown.
+fn highlight(font: &egui::FontId, plain: Color32, lang: &str, code: &str) -> LayoutJob {
+    let mut job = LayoutJob::default();
+    let format = |color| egui::TextFormat::simple(font.clone(), color);
+    let ps = &crate::editor::SYNTAX.ps;
+    let token = lang
+        .split(|c: char| c.is_whitespace() || c == ',')
+        .next()
+        .unwrap_or("");
+    let syntax = ps.find_syntax_by_token(token);
+    let (Some(theme), Some(syntax)) = (CODE_THEME_SET.as_ref(), syntax) else {
+        job.append(code, 0.0, format(plain));
+        return job;
+    };
+    let mut h = HighlightLines::new(syntax, theme);
+    for line in LinesWithEndings::from(code) {
+        match h.highlight_line(line, ps) {
+            Ok(ranges) => {
+                for (style, piece) in ranges {
+                    let c = style.foreground;
+                    job.append(piece, 0.0, format(Color32::from_rgb(c.r, c.g, c.b)));
+                }
+            }
+            Err(e) => {
+                tracing::debug!("highlighting stopped: {e}");
+                job.append(line, 0.0, format(plain));
+            }
+        }
+    }
+    job
+}
+
+/// A fenced code block as the viewer draws one (a read-only text edit on `extreme_bg_color` with a
+/// copy button), from a cached highlight.
+fn code_view(ui: &mut egui::Ui, lang: &str, code: &str) {
+    let mut text = code.strip_suffix('\n').unwrap_or(code);
+    let font = egui::TextStyle::Monospace.resolve(ui.style());
+    let plain = ui.visuals().text_color();
+    let job = ui.memory_mut(|m| {
+        m.caches
+            .cache::<HighlightCache>()
+            .get((&font, plain, lang, text))
+            .clone()
+    });
+    let mut layouter = |ui: &egui::Ui, _: &dyn egui::TextBuffer, wrap: f32| {
+        let mut job = (*job).clone();
+        job.wrap.max_width = wrap;
+        ui.fonts_mut(|f| f.layout_job(job))
+    };
+    let background = ui.painter().add(egui::Shape::Noop);
+    let output = egui::TextEdit::multiline(&mut text)
+        .layouter(&mut layouter)
+        .desired_width(ui.available_width())
+        .desired_rows(1)
+        .show(ui);
+    let rect = output.response.rect;
+    ui.painter().set(
+        background,
+        egui::epaint::RectShape::new(
+            rect,
+            ui.style().noninteractive().corner_radius,
+            ui.visuals().extreme_bg_color,
+            ui.visuals().widgets.noninteractive.bg_stroke,
+            egui::StrokeKind::Outside,
+        ),
+    );
+    let spacing = &ui.style().spacing;
+    let at = egui::pos2(
+        rect.right_top().x - spacing.icon_width * 0.5 - spacing.button_padding.x,
+        rect.right_top().y + spacing.button_padding.y * 2.0,
+    );
+    let copied_id = ui.make_persistent_id(output.response.id);
+    let copied = ui.data(|d| d.get_temp::<bool>(copied_id).unwrap_or(false));
+    let copy = ui
+        .put(
+            egui::Rect::from_min_max(at, at),
+            egui::Button::new(if copied { "✔" } else { "🗐" })
+                .small()
+                .frame(false)
+                .fill(Color32::TRANSPARENT),
+        )
+        .on_hover_cursor(
+            ui.visuals()
+                .interact_cursor
+                .unwrap_or(egui::CursorIcon::Default),
+        );
+    if copied && !copy.hovered() {
+        ui.data_mut(|d| d.insert_temp(copied_id, false));
+    }
+    if copy.clicked() {
+        ui.data_mut(|d| d.insert_temp(copied_id, true));
+        let selected = output.cursor_range.map(|c| {
+            use egui::TextBuffer as _;
+            text.char_range(c.as_sorted_char_range()).to_owned()
+        });
+        ui.copy_text(
+            selected
+                .filter(|s| !s.is_empty())
+                .unwrap_or_else(|| text.to_owned()),
+        );
+    }
 }
 
 /// Code blocks are text edits that overshoot the width they are given by their frame, and the
@@ -103,9 +283,12 @@ fn viewer(ui: &mut egui::Ui, cache: &mut CommonMarkCache, id: impl Hash + Debug,
         return;
     }
     ui.push_id(id, |ui| {
+        // Its own id keeps the viewer's layout cache: under the shared default one, every block
+        // of another width cleared and rebuilt it.
+        let id = ui.make_persistent_id("viewer");
         CommonMarkViewer::new()
             .syntax_theme_dark(CODE_THEME)
-            .show(ui, cache, text);
+            .show_with_id(id, ui, cache, text);
     });
 }
 
@@ -120,16 +303,18 @@ pub enum Segment<'a> {
 
 pub fn segments(text: &str) -> Vec<Segment<'_>> {
     let tables = if text.contains('|') {
-        top_level_tables(text)
+        top_level(text, false)
     } else {
         Vec::new()
     };
     let mut out = Vec::new();
     let mut at = 0;
-    for (range, table) in tables {
-        out.push(Segment::Text(&text[at..range.start]));
-        out.push(Segment::Table(table));
-        at = range.end;
+    for (range, block) in tables {
+        if let Block::Table(table) = block {
+            out.push(Segment::Text(&text[at..range.start]));
+            out.push(Segment::Table(table));
+            at = range.end;
+        }
     }
     out.push(Segment::Text(&text[at..]));
     out
@@ -148,39 +333,54 @@ struct TableFind<'a> {
     jump: bool,
 }
 
-/// Tables that are not nested in a list or quote, with their source range.
-fn top_level_tables(text: &str) -> Vec<(std::ops::Range<usize>, Table)> {
-    let mut tables = Vec::new();
+/// Tables (and fenced code blocks when `code`) that are not nested in a list or quote, with
+/// their source range.
+fn top_level(text: &str, code: bool) -> Vec<(std::ops::Range<usize>, Block)> {
+    let mut found = Vec::new();
     let mut depth = 0;
     let mut cell = String::new();
-    let mut current: Option<(usize, Table)> = None;
+    let mut table: Option<(usize, Table)> = None;
+    let mut fence: Option<(usize, String, String)> = None;
     for (event, range) in Parser::new_ext(text, Options::ENABLE_TABLES).into_offset_iter() {
         match event {
-            Event::Start(Tag::Table(_)) if depth == 0 => current = Some((range.start, Vec::new())),
+            Event::Start(Tag::Table(_)) if depth == 0 => table = Some((range.start, Vec::new())),
+            Event::Start(Tag::CodeBlock(CodeBlockKind::Fenced(info))) if code && depth == 0 => {
+                fence = Some((range.start, info.to_string(), String::new()));
+            }
             Event::Start(Tag::List(_) | Tag::BlockQuote(_)) => depth += 1,
             Event::End(TagEnd::List(_) | TagEnd::BlockQuote(_)) => depth -= 1,
             Event::Start(Tag::TableHead | Tag::TableRow) => {
-                if let Some((_, rows)) = &mut current {
+                if let Some((_, rows)) = &mut table {
                     rows.push(Vec::new());
                 }
             }
             Event::Start(Tag::TableCell) => cell.clear(),
-            Event::Text(t) | Event::Code(t) => cell.push_str(&t),
-            Event::SoftBreak => cell.push(' '),
+            Event::Text(t) if fence.is_some() => {
+                if let Some((_, _, body)) = &mut fence {
+                    body.push_str(&t);
+                }
+            }
+            Event::Text(t) | Event::Code(t) if table.is_some() => cell.push_str(&t),
+            Event::SoftBreak if table.is_some() => cell.push(' '),
             Event::End(TagEnd::TableCell) => {
-                if let Some(row) = current.as_mut().and_then(|(_, rows)| rows.last_mut()) {
+                if let Some(row) = table.as_mut().and_then(|(_, rows)| rows.last_mut()) {
                     row.push(std::mem::take(&mut cell));
                 }
             }
             Event::End(TagEnd::Table) => {
-                if let Some((start, rows)) = current.take() {
-                    tables.push((start..range.end, rows));
+                if let Some((start, rows)) = table.take() {
+                    found.push((start..range.end, Block::Table(rows)));
+                }
+            }
+            Event::End(TagEnd::CodeBlock) => {
+                if let Some((start, lang, code)) = fence.take() {
+                    found.push((start..range.end, Block::Code { lang, code }));
                 }
             }
             _ => {}
         }
     }
-    tables
+    found
 }
 
 /// Column widths: natural width when it all fits, else every column keeps at least
@@ -349,10 +549,69 @@ mod tests {
     #[test]
     fn tables_are_found_at_top_level_only() {
         let text = "intro\n\n| a | `b` |\n|---|---|\n| long cell | 2 |\n\nafter\n\n- | x |\n  |---|\n  | y |";
-        let tables = top_level_tables(text);
+        let tables = top_level(text, false);
         assert_eq!(tables.len(), 1);
-        assert_eq!(tables[0].1, vec![vec!["a", "b"], vec!["long cell", "2"]]);
+        assert_eq!(
+            tables[0].1,
+            Block::Table(vec![
+                vec!["a".into(), "b".into()],
+                vec!["long cell".into(), "2".into()]
+            ])
+        );
         assert!(text[tables[0].0.clone()].starts_with("| a"));
+    }
+
+    #[test]
+    fn top_level_fences_split_out_and_nested_ones_stay_with_the_viewer() {
+        let code = |lang: &str, code: &str| Block::Code {
+            lang: lang.into(),
+            code: code.into(),
+        };
+        let text = "intro\n\n```rust\nfn main() {}\n```\n\nafter";
+        let b = blocks(text);
+        assert_eq!(b.len(), 3, "{b:?}");
+        assert_eq!(b[0], Block::Text(0.."intro\n\n".len()));
+        assert_eq!(b[1], code("rust", "fn main() {}\n"));
+        assert!(matches!(&b[2], Block::Text(r) if text[r.clone()].trim() == "after"));
+
+        // Streaming: an unclosed fence is code to the end of the text.
+        assert_eq!(blocks("```sh\nls"), vec![code("sh", "ls")]);
+        // In a list the fence keeps the list's indentation, so the viewer draws it.
+        let nested = "- item\n\n  ```rust\n  x\n  ```\n";
+        assert_eq!(blocks(nested), vec![Block::Text(0..nested.len())]);
+        assert_eq!(blocks(""), vec![Block::Text(0..0)]);
+    }
+
+    #[test]
+    fn a_code_block_is_highlighted_once_while_it_stays_on_screen() {
+        let ctx = egui::Context::default();
+        let mut cache = CommonMarkCache::default();
+        let text = "```rust\nfn main() { let x = 1; }\n```";
+        let mut jobs = Vec::new();
+        for _ in 0..3 {
+            ctx.run_ui(egui::RawInput::default(), |ui| {
+                markdown(ui, &mut cache, 1, text);
+                let font = egui::TextStyle::Monospace.resolve(ui.style());
+                let plain = ui.visuals().text_color();
+                jobs.push(ui.memory_mut(|m| {
+                    m.caches
+                        .cache::<HighlightCache>()
+                        .get((&font, plain, "rust", "fn main() { let x = 1; }"))
+                        .clone()
+                }));
+            })
+            .drop_without_applying_deltas();
+        }
+        assert!(
+            Arc::ptr_eq(&jobs[0], &jobs[2]),
+            "cached, not re-highlighted"
+        );
+        let colors: std::collections::HashSet<_> =
+            jobs[0].sections.iter().map(|s| s.format.color).collect();
+        assert!(
+            colors.len() > 2,
+            "highlighted in the code theme: {colors:?}"
+        );
     }
 
     #[test]

@@ -50,7 +50,6 @@ pub struct MultiSessionVm {
     pub broadcasts_paused: bool,
     pub paused_hops: u32,
     pub renaming: Option<String>,
-    pub md_cache: CommonMarkCache,
     pub path_links: PathLinks,
     pub rich_blocks: RichBlocksCache,
     pub scroll_to_end: bool,
@@ -80,7 +79,6 @@ impl MultiSessionVm {
             broadcasts_paused: false,
             paused_hops: 0,
             renaming: None,
-            md_cache: crate::widgets::markdown::new_cache(),
             path_links: PathLinks::default(),
             rich_blocks: RichBlocksCache::default(),
             scroll_to_end: false,
@@ -121,6 +119,7 @@ pub fn show(
     ui: &mut egui::Ui,
     vm: &mut MultiSessionVm,
     members: &mut HashMap<SessionId, SessionVm>,
+    md_cache: &mut CommonMarkCache,
     env: &Env,
     maximized: bool,
 ) -> ViewOut {
@@ -173,12 +172,12 @@ pub fn show(
         .show(ui, |ui| match vm.active_tab {
             MultiTab::Team => {
                 approval_jump_strip(ui, vm, members);
-                out.open_file = team_feed(ui, vm, members, &handles, env.media);
+                out.open_file = team_feed(ui, vm, members, &handles, md_cache, env.media);
             }
             MultiTab::Member(sid) => {
                 if let Some(member) = members.get_mut(&sid) {
                     member_subbar(ui, member, env);
-                    out.open_file = conversation::show(ui, member, env.media);
+                    out.open_file = conversation::show(ui, member, md_cache, env.media);
                 }
             }
         });
@@ -659,6 +658,7 @@ fn team_feed(
     vm: &mut MultiSessionVm,
     members: &HashMap<SessionId, SessionVm>,
     handles: &[String],
+    md_cache: &mut CommonMarkCache,
     media: &MediaCache,
 ) -> Option<PathBuf> {
     let entries = collect_combined_feed(vm, members);
@@ -698,7 +698,7 @@ fn team_feed(
                     }
                     for entry in &entries {
                         let mut view = RichView {
-                            md_cache: &mut vm.md_cache,
+                            md_cache: &mut *md_cache,
                             links: &mut vm.path_links,
                             blocks: &mut vm.rich_blocks,
                             media,
@@ -747,7 +747,7 @@ fn team_feed(
                                 });
                                 if !member.live_text.is_empty() {
                                     let mut view = RichView {
-                                        md_cache: &mut vm.md_cache,
+                                        md_cache: &mut *md_cache,
                                         links: &mut vm.path_links,
                                         blocks: &mut vm.rich_blocks,
                                         media,
@@ -1298,6 +1298,7 @@ mod tests {
             vm.active_tab = MultiTab::Member(sid);
         }
         let mut members = HashMap::from([(sid, member)]);
+        let mut cache = CommonMarkCache::default();
         let input = || egui::RawInput {
             screen_rect: Some(egui::Rect::from_min_size(
                 egui::Pos2::ZERO,
@@ -1307,12 +1308,12 @@ mod tests {
         };
         for _ in 0..2 {
             ctx.run_ui(input(), |ui| {
-                show(ui, &mut vm, &mut members, &env, false);
+                show(ui, &mut vm, &mut members, &mut cache, &env, false);
             })
             .drop_without_applying_deltas();
         }
         let mut out = ctx.run_ui(input(), |ui| {
-            show(ui, &mut vm, &mut members, &env, false);
+            show(ui, &mut vm, &mut members, &mut cache, &env, false);
         });
         out.textures_delta.clear();
         fn walk(s: &egui::Shape, t: &mut Vec<(String, egui::Rect)>) {
@@ -1410,6 +1411,7 @@ mod tests {
             .collect();
         let mut vm = MultiSessionVm::new(multi, "/tmp".into(), vec![opus_id, sonnet_id], initial);
         let mut members = HashMap::from([(opus_id, opus), (sonnet_id, sonnet)]);
+        let mut cache = CommonMarkCache::default();
 
         let mut frame = 0u64;
         let mut step = |vm: &mut MultiSessionVm,
@@ -1435,7 +1437,7 @@ mod tests {
                 ..Default::default()
             };
             let out = ctx.run_ui(input, |ui| {
-                show(ui, vm, members, &env, false);
+                show(ui, vm, members, &mut cache, &env, false);
             });
             let found = out.shapes.iter().find_map(|c| find(&c.shape, needle));
             out.drop_without_applying_deltas();
@@ -1630,8 +1632,9 @@ mod tests {
             })
             .collect();
         let mut vm = MultiSessionVm::new(multi, "/tmp".into(), ids, team);
+        let mut cache = CommonMarkCache::default();
         crate::bench::frames("team feed 3x150", egui::vec2(700.0, 900.0), |ui| {
-            show(ui, &mut vm, &mut members, &env, false);
+            show(ui, &mut vm, &mut members, &mut cache, &env, false);
         });
     }
 }

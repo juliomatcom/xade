@@ -96,7 +96,6 @@ pub struct EditorVm {
     pub busy: bool,
     pub close_after_save: bool,
     pub preview: bool,
-    pub md_cache: CommonMarkCache,
     pub disk_mtime: Option<SystemTime>,
     /// The file changed on disk while this editor had unsaved edits.
     pub disk_changed: bool,
@@ -242,7 +241,6 @@ impl Editors {
                 busy: false,
                 close_after_save: false,
                 preview: false,
-                md_cache: crate::widgets::markdown::new_cache(),
                 disk_mtime,
                 disk_changed: false,
                 collapsed: false,
@@ -271,7 +269,6 @@ impl Editors {
                 busy: false,
                 close_after_save: false,
                 preview: false,
-                md_cache: crate::widgets::markdown::new_cache(),
                 disk_mtime,
                 disk_changed: false,
                 collapsed: false,
@@ -427,6 +424,7 @@ This may or may not be related to the current task.</ide_opened_file>"
 pub fn show(
     ui: &mut egui::Ui,
     vm: &mut EditorVm,
+    md_cache: &mut CommonMarkCache,
     maximized: bool,
     focused: bool,
     show_whitespace: bool,
@@ -499,7 +497,7 @@ pub fn show(
                             let from = ui
                                 .ctx()
                                 .graphics(|g| g.get(ui.layer_id()).map_or(0, |l| l.next_idx().0));
-                            preview(ui, &mut vm.md_cache, id, &vm.text, mark.as_ref(), jump);
+                            preview(ui, md_cache, id, &vm.text, mark.as_ref(), jump);
                             if mark.is_some() {
                                 crate::find::blacken_current(ui, from);
                             }
@@ -795,6 +793,7 @@ mod tests {
     fn frames(vm: &mut EditorVm, n: usize) {
         let ctx = egui::Context::default();
         theme::apply(&ctx);
+        let mut cache = CommonMarkCache::default();
         let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(900.0, 700.0));
         for _ in 0..n {
             let input = egui::RawInput {
@@ -802,7 +801,7 @@ mod tests {
                 ..Default::default()
             };
             ctx.run_ui(input, |ui| {
-                show(ui, vm, false, false, true);
+                show(ui, vm, &mut cache, false, false, true);
             })
             .drop_without_applying_deltas();
         }
@@ -813,6 +812,7 @@ mod tests {
     fn drawn_text(vm: &mut EditorVm, width: f32) -> (f32, usize) {
         let ctx = egui::Context::default();
         theme::apply(&ctx);
+        let mut cache = CommonMarkCache::default();
         let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width, 700.0));
         let mut found = (0.0_f32, 0);
         for _ in 0..3 {
@@ -821,7 +821,7 @@ mod tests {
                 ..Default::default()
             };
             ctx.run_ui(input, |ui| {
-                show(ui, vm, false, false, true);
+                show(ui, vm, &mut cache, false, false, true);
                 found = ui.ctx().graphics(|g| {
                     let mut found = (0.0_f32, 0);
                     for c in g
@@ -910,8 +910,9 @@ mod tests {
         let mut ed = Editors::default();
         let id = ed.create(Some(PathBuf::from("/tmp/xade-nope/settings.json")), text);
         let vm = ed.map.get_mut(&id).unwrap();
+        let mut cache = CommonMarkCache::default();
         crate::bench::frames("editor 500-line json", egui::vec2(900.0, 900.0), |ui| {
-            show(ui, vm, false, false, true);
+            show(ui, vm, &mut cache, false, false, true);
         });
     }
 

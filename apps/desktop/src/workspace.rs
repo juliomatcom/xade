@@ -374,12 +374,19 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         let mut out = session_view::ViewOut::default();
         let shown = catch_unwind(AssertUnwindSafe(|| {
             win.show(&ctx, |ui| match &mut taken {
-                Taken::Session(vm) => out = session_view::show(ui, vm, &env),
+                Taken::Session(vm) => out = session_view::show(ui, vm, &mut app.md_cache, &env),
                 Taken::Multi { vm, members } => {
-                    out = multi_view::show(ui, vm, members, &env, is_maximized);
+                    out = multi_view::show(ui, vm, members, &mut app.md_cache, &env, is_maximized);
                 }
                 Taken::Editor(vm) => {
-                    let o = editor::show(ui, vm, is_maximized, focused, show_whitespace);
+                    let o = editor::show(
+                        ui,
+                        vm,
+                        &mut app.md_cache,
+                        is_maximized,
+                        focused,
+                        show_whitespace,
+                    );
                     out = o.view;
                     errors.extend(o.error);
                 }
@@ -793,7 +800,6 @@ mod tests {
             }),
             input: "draft".into(),
             error: Some("boom".into()),
-            md_cache: CommonMarkCache::default(),
             path_links: Default::default(),
             rich_blocks: Default::default(),
             diff: DiffData::build("Edit", edit, Some(patch), Path::new("/tmp/nope")).map(|data| {
@@ -932,6 +938,7 @@ mod tests {
             focused: false,
             media: &Default::default(),
         };
+        let mut cache = CommonMarkCache::default();
         let area = Rect::from_min_size(egui::pos2(20.0, 50.0), egui::vec2(1200.0, 700.0));
         let tiles = tile_rects(area, 3);
         let mut vms: Vec<SessionVm> = (0..3).map(|_| vm()).collect();
@@ -948,7 +955,7 @@ mod tests {
                         area.min,
                     );
                     let resp = win.show(ctx, |ui| {
-                        session_view::show(ui, vm, &env);
+                        session_view::show(ui, vm, &mut cache, &env);
                     });
                     let rect = resp.map(|r| r.response.rect).unwrap_or(Rect::NOTHING);
                     if f >= 2 {
@@ -981,6 +988,7 @@ mod tests {
             focused: false,
             media: &Default::default(),
         };
+        let mut cache = CommonMarkCache::default();
         let mut v = vm();
         let area = Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(800.0, 700.0));
         for f in 0..4 {
@@ -995,7 +1003,7 @@ mod tests {
                     area.min,
                 );
                 win.show(ctx, |ui| {
-                    session_view::show(ui, &mut v, &env);
+                    session_view::show(ui, &mut v, &mut cache, &env);
                 });
                 let _ = diff_modal_for(ctx, v.session.id, &mut v, &env);
             });
@@ -1108,6 +1116,7 @@ mod tests {
                 focused,
                 media: &Default::default(),
             };
+            let mut cache = CommonMarkCache::default();
             let input = egui::RawInput {
                 screen_rect: Some(Rect::from_min_size(
                     egui::Pos2::ZERO,
@@ -1116,7 +1125,7 @@ mod tests {
                 ..Default::default()
             };
             let out = ctx.run_ui(input, |ui| {
-                session_view::show(ui, &mut v, &env);
+                session_view::show(ui, &mut v, &mut cache, &env);
             });
             // (color, rect) of the text shape whose text is `needle`.
             fn find(s: &egui::Shape, needle: &str) -> Option<(egui::Color32, Rect)> {
@@ -1179,6 +1188,7 @@ mod tests {
             focused: true,
             media: &Default::default(),
         };
+        let mut cache = CommonMarkCache::default();
         let mut renames = Vec::new();
         let mut frame = |v: &mut SessionVm, evs: Vec<egui::Event>| {
             let input = egui::RawInput {
@@ -1191,7 +1201,7 @@ mod tests {
             };
             let mut found = None;
             let out = ctx.run_ui(input, |ui| {
-                renames.push(session_view::show(ui, v, &env).rename);
+                renames.push(session_view::show(ui, v, &mut cache, &env).rename);
             });
             fn find(s: &egui::Shape, needle: &str, at: &mut Option<egui::Pos2>) {
                 match s {
@@ -1312,6 +1322,7 @@ mod tests {
             focused: true,
             media: &Default::default(),
         };
+        let mut cache = CommonMarkCache::default();
         let mut settled = false;
         let mut at = None;
         let mut frame =
@@ -1326,7 +1337,7 @@ mod tests {
                 };
                 let mut marked = false;
                 let out = ctx.run_ui(input, |ui| {
-                    session_view::show(ui, v, &env);
+                    session_view::show(ui, v, &mut cache, &env);
                     marked = crate::widgets::selection_menu::in_text_box(ui.ctx());
                 });
                 // A settled selection the app would turn into the popup: not from a text box.
