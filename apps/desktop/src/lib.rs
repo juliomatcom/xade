@@ -1,5 +1,6 @@
 mod app;
 mod attach;
+mod canvas;
 mod chrome;
 mod composer;
 mod config;

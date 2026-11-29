@@ -295,6 +295,8 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     let mut indexes = Vec::new();
     let mut images = Vec::new();
     let mut opens = Vec::new();
+    // Kept apart: a web page linked in chat opens in the browser.
+    let mut chat_links = Vec::new();
     let mut toggle_max = None;
     let mut user_moved = false;
     let mut pressed = None;
@@ -465,7 +467,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         if let (true, WindowKind::Session(id)) = (out.index_files, *kind) {
             indexes.push(id);
         }
-        opens.extend(out.open_file.take());
+        chat_links.extend(out.open_file.take());
         guide_action = guide_action.or(out.guide);
         {
             let (c, w, a) = taken.geom();
@@ -595,6 +597,9 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     }
     for (id, title) in renames {
         app.rename_session(id, title);
+    }
+    for path in chat_links {
+        app.open_chat_link(path);
     }
     for path in opens {
         app.open_path(path);

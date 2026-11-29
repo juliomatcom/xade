@@ -138,7 +138,7 @@ palette! {
     /// Model-to-model broadcast container fill and border in Multi-Session views.
     broadcast_bg = "#141d29";
     broadcast_border = "#2e4d70";
-    /// Behind SVGs in chat: drawings with dark strokes stay readable.
+    /// Behind SVGs in chat and canvases in the browser: dark strokes and text stay readable.
     media_bg = "#ffffff";
     claude = "#d97757";
 }

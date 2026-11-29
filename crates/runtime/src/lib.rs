@@ -18,6 +18,7 @@ use xade_core::{
 use xade_store::WriterHandle;
 
 pub use git::GitState;
+pub use handoff::private_temp_dir;
 pub use manager::SessionManager;
 pub use transcript::transcript;
 

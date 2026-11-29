@@ -13,6 +13,7 @@ use egui::{SizeHint, Vec2};
 use image::{DynamicImage, ImageDecoder};
 use resvg::usvg;
 
+use crate::canvas::Canvases;
 use crate::config;
 
 const MAX_BYTES: usize = 10 * 1024 * 1024;
@@ -354,6 +355,8 @@ struct Inner {
 /// Shared by every chat window; views only read it and ask, so no frame waits.
 #[derive(Default)]
 pub struct MediaCache {
+    /// The pages chat opens in the browser, shared the same way.
+    pub canvases: Canvases,
     inner: RefCell<Inner>,
 }
 

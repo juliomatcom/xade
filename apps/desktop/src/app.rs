@@ -20,6 +20,7 @@ use xade_runtime::git::{git_status, GitState};
 use xade_runtime::{AppEvent, AppEventKind, ManagerCmd};
 use xade_store::{Page, SessionCard, StoreReader, WriteOp, WriterHandle};
 
+use crate::canvas;
 use crate::config::{self, Config};
 use crate::diff::{is_code_change, DiffData};
 use crate::editor::{self, CloseChoice, EditorId, Editors, SaveOutcome};
@@ -97,6 +98,8 @@ pub enum UiMsg {
     Warn(String),
     /// A picture a chat asked for, read and decoded.
     MediaLoaded(media::Loaded),
+    /// A canvas or web page handed to the browser, or why not.
+    CanvasOpened(canvas::Done),
     PickerCards {
         generation: u64,
         page: Page<SessionCard>,
@@ -809,6 +812,24 @@ impl App {
     pub fn open_settings(&mut self) {
         if let Some(path) = self.config_watch.as_ref().map(|w| w.path().to_path_buf()) {
             self.open_path(path);
+        }
+    }
+
+    /// A file link clicked in chat: web pages go to the browser, anything else to the editor.
+    pub fn open_chat_link(&mut self, path: PathBuf) {
+        if canvas::is_html(&path) {
+            self.media.canvases.open_file(path);
+        } else {
+            self.open_path(path);
+        }
+    }
+
+    fn on_canvas_opened(&mut self, done: canvas::Done) {
+        if let Some(hash) = done.hash {
+            self.media.canvases.finished(hash, done.result.is_ok());
+        }
+        if let Err(e) = done.result {
+            self.report(ErrorReport::new("Could not open it in the browser", e));
         }
     }
 
@@ -2393,6 +2414,7 @@ impl App {
             UiMsg::Report(report) => self.report(report),
             UiMsg::Warn(message) => self.warn(message),
             UiMsg::MediaLoaded(loaded) => self.media.on_loaded(&self.bridge.ctx, loaded),
+            UiMsg::CanvasOpened(done) => self.on_canvas_opened(done),
             UiMsg::ForkPrompt {
                 session,
                 provider,
@@ -3314,11 +3336,17 @@ impl App {
             self.keymaps_open = false;
         }
         rich_message::lightbox(&ctx, &self.media);
-        self.run_media_jobs();
+        self.run_chat_jobs();
     }
 
-    /// Runs the loads the chats asked for this frame, off the UI thread.
-    fn run_media_jobs(&self) {
+    /// Runs the loads and browser opens the chats asked for this frame, off the UI thread.
+    fn run_chat_jobs(&self) {
+        for job in self.media.canvases.take_jobs() {
+            let bridge = self.bridge.clone();
+            self.rt.spawn_blocking(move || {
+                bridge.send(UiMsg::CanvasOpened(job.run()));
+            });
+        }
         for job in self.media.take_jobs() {
             let bridge = self.bridge.clone();
             self.rt.spawn_blocking(move || {
@@ -3726,6 +3754,23 @@ mod tests {
         assert!(app.running.is_empty() && !app.running_import_due);
         app.on_app_event(throwaway(false));
         assert!(!app.live_provider_ids().contains("psid-1"));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_chat_link_to_a_web_page_goes_to_the_browser_and_others_to_the_editor() {
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let (mut app, dir) = test_app(&rt);
+        app.open_chat_link(dir.join("page.HTML"));
+        assert_eq!(app.media.canvases.take_jobs().len(), 1);
+        assert!(
+            app.events_rx.try_recv().is_err(),
+            "not read into the editor"
+        );
+        app.open_chat_link(dir.join("notes.md"));
+        assert!(app.media.canvases.take_jobs().is_empty());
+        let msg = app.events_rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert!(matches!(msg, UiMsg::FileOpened { .. }));
         let _ = std::fs::remove_dir_all(dir);
     }
 

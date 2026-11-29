@@ -1,5 +1,5 @@
-//! Draws assistant text as its blocks: markdown, inline SVGs and images, and the lightbox that
-//! zooms them. Shared by single and multi-session chats.
+//! Draws assistant text as its blocks: markdown, inline SVGs and images (with the lightbox that
+//! zooms them) and canvas cards. Shared by single and multi-session chats.
 
 use std::fmt::Debug;
 use std::hash::Hash;
@@ -11,9 +11,12 @@ use uuid::Uuid;
 
 use super::markdown::markdown;
 use super::path_links::PathLinks;
-use super::rich_blocks::{parse_streaming, streaming_card, RichBlock, RichBlocksCache};
+use super::rich_blocks::{
+    format_bytes, parse_streaming, streaming_card, RichBlock, RichBlocksCache,
+};
+use crate::canvas::{Canvases, Status, OPENED_FOR};
 use crate::media::{self, MediaCache, MediaKey, MediaState, Zoom};
-use crate::theme;
+use crate::{chrome, theme};
 
 /// The placeholder a loading picture holds its place with.
 const SKELETON: Vec2 = egui::vec2(240.0, 120.0);
@@ -92,10 +95,17 @@ fn draw(
             };
             picture.show(ui, cache, media, id);
         }
-        // Shown as code until canvases get their card.
-        RichBlock::Canvas { title, source, .. } => {
-            ui.label(RichText::new(title).small().color(theme::text_muted()));
-            code(ui, cache, id, "html", source);
+        RichBlock::Canvas {
+            title,
+            source,
+            hash,
+        } => {
+            let card = Canvas {
+                title,
+                source,
+                hash,
+            };
+            card.show(ui, cache, &media.canvases, id);
         }
         RichBlock::Streaming { kind, title, bytes } => streaming_card(ui, kind, title, bytes),
     }
@@ -104,6 +114,77 @@ fn draw(
 fn code(ui: &mut egui::Ui, cache: &mut CommonMarkCache, id: egui::Id, lang: &str, source: &str) {
     let fenced = format!("{SOURCE_FENCE}{lang}\n{source}\n{SOURCE_FENCE}");
     markdown(ui, cache, id, &fenced);
+}
+
+/// A `canvas` block: its card, which opens it in the browser.
+struct Canvas<'a> {
+    title: &'a str,
+    source: &'a str,
+    hash: u64,
+}
+
+impl Canvas<'_> {
+    fn show(
+        self,
+        ui: &mut egui::Ui,
+        cache: &mut CommonMarkCache,
+        canvases: &Canvases,
+        id: egui::Id,
+    ) {
+        let open_id = id.with("source");
+        let was_open = ui.data(|d| d.get_temp::<bool>(open_id)).unwrap_or(false);
+        let mut open = was_open;
+        egui::Frame::new()
+            .fill(theme::bg_raised())
+            .stroke(Stroke::new(1.0, theme::border_light()))
+            .inner_margin(8)
+            .show(ui, |ui| {
+                ui.push_id(id, |ui| {
+                    egui::Sides::new().shrink_left().truncate().show(
+                        ui,
+                        |ui| {
+                            chrome::badge(ui, "CANVAS", theme::accent());
+                            ui.label(RichText::new(self.title).strong());
+                            let size = format_bytes(self.source.len());
+                            ui.colored_label(theme::text_muted(), size);
+                        },
+                        // Laid out from the right.
+                        |ui| {
+                            let label = if open { "Hide source" } else { "Show source" };
+                            if ui.button(label).clicked() {
+                                open = !open;
+                            }
+                            self.open_button(ui, canvases);
+                        },
+                    );
+                });
+            });
+        if open != was_open {
+            ui.data_mut(|d| d.insert_temp(open_id, open));
+        }
+        if open {
+            code(ui, cache, id.with("code"), "html", self.source);
+        }
+    }
+
+    fn open_button(&self, ui: &mut egui::Ui, canvases: &Canvases) {
+        let label = match canvases.status(self.hash) {
+            None => {
+                if ui.button("Open").clicked() {
+                    canvases.open(self.title, self.source, self.hash);
+                }
+                return;
+            }
+            Some(Status::Opening) => "Opening…",
+            Some(Status::Opened(at)) => {
+                // Back to "Open" on time even when nothing else repaints.
+                ui.ctx()
+                    .request_repaint_after(OPENED_FOR.saturating_sub(at.elapsed()));
+                "Opened in browser"
+            }
+        };
+        ui.add_enabled(false, egui::Button::new(label));
+    }
 }
 
 /// One inline SVG or image.
@@ -330,6 +411,7 @@ pub fn lightbox(ctx: &egui::Context, media: &MediaCache) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::canvas::Job;
     use egui_kittest::kittest::Queryable;
     use egui_kittest::Harness;
 
@@ -429,6 +511,31 @@ mod tests {
         load(&mut h);
         assert!(h.query_by_label_contains("only http and https").is_some());
         assert!(h.query_by_label("Open URL").is_none());
+    }
+
+    #[test]
+    fn a_canvas_card_shows_its_source_and_follows_the_open() {
+        let text = "```canvas Demo\n<p>hi</p>\n```";
+        let mut h = chat(text);
+        for label in ["CANVAS", "Demo", "9 B", "Open"] {
+            assert!(h.query_by_label(label).is_some(), "{label}");
+        }
+        click(&mut h, "Show source");
+        click(&mut h, "Hide source");
+        assert!(h.query_by_label("Show source").is_some());
+
+        click(&mut h, "Open");
+        assert!(h.query_by_label("Opening…").is_some());
+        assert!(h.query_by_label("Open").is_none());
+        let jobs = h.state().media.canvases.take_jobs();
+        let [Job::Canvas { hash, title, .. }] = jobs.as_slice() else {
+            panic!("one canvas job, got {jobs:?}");
+        };
+        assert_eq!(title, "Demo");
+        // The browser is not started here: the result is what `App` would deliver.
+        h.state().media.canvases.finished(*hash, true);
+        h.run_steps(2);
+        assert!(h.query_by_label("Opened in browser").is_some());
     }
 
     #[test]

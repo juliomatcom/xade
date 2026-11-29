@@ -47,21 +47,25 @@ pub fn open_in_vscode(code: &Path, file: &Path, line: usize) {
 }
 
 /// Starts `cmd` with no stdio and reaps it in the background.
-pub fn spawn_detached(mut cmd: Command) {
-    let spawned = cmd
+pub fn spawn_detached(cmd: Command) {
+    let program = cmd.get_program().to_owned();
+    if let Err(e) = try_spawn_detached(cmd) {
+        tracing::warn!(error = %e, "could not start {program:?}");
+    }
+}
+
+/// Like `spawn_detached`, for a caller that reports a failure itself.
+pub fn try_spawn_detached(mut cmd: Command) -> std::io::Result<()> {
+    let mut child = cmd
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
-        .spawn();
-    match spawned {
-        // Reap the launcher so it does not linger as a zombie.
-        Ok(mut child) => {
-            std::thread::spawn(move || {
-                let _ = child.wait();
-            });
-        }
-        Err(e) => tracing::warn!(error = %e, "could not start {:?}", cmd.get_program()),
-    }
+        .spawn()?;
+    // Reap the launcher so it does not linger as a zombie.
+    std::thread::spawn(move || {
+        let _ = child.wait();
+    });
+    Ok(())
 }
 
 /// Shows the modal. `can_decide` adds Accept / Accept & Enable Auto / Cancel; otherwise it is read-only.

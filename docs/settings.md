@@ -109,5 +109,5 @@ The `theme` object gives colors as `#rrggbb` (or `#rrggbbaa`) hex by key. Every 
 | `diff_add_bg` | `#1a3d2a` | Added lines in the diff view. |
 | `broadcast_bg` | `#141d29` | Model-to-model broadcast container fill in Multi-Session views. |
 | `broadcast_border` | `#2e4d70` | Model-to-model broadcast container border in Multi-Session views. |
-| `media_bg` | `#ffffff` | Background behind SVGs in chat. |
+| `media_bg` | `#ffffff` | Background behind SVGs in chat and behind canvases in the browser. |
 | `claude` | `#d97757` | The Claude origin badge and avatar tint. |
