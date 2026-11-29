@@ -90,7 +90,7 @@ export default function Carousel() {
             >
               <source src="/multi-session.webm" type="video/webm" />
               <source src="/multi-session.mp4" type="video/mp4" />
-              <img src={s.src} alt={s.alt} />
+              <img src={s.src} alt={s.alt} width={WIDTH} height={HEIGHT} />
             </video>
           ) : (
             <img key={s.label} src={s.src} alt={s.alt} width={WIDTH} height={HEIGHT} loading="lazy" aria-hidden={n !== i} className={layer(n)} />

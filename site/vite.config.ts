@@ -2,4 +2,8 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 
-export default defineConfig({ plugins: [react(), tailwindcss()] });
+export default defineConfig(({ isSsrBuild }) => ({
+  plugins: [react(), tailwindcss()],
+  // One HTML entry per page; the SSR build takes its entry from the command line.
+  build: isSsrBuild ? {} : { rollupOptions: { input: ["index.html", "t3-code-alternative/index.html"] } },
+}));

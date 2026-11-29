@@ -2,9 +2,12 @@
 
 > Xade (X-provider Agentic Development Environment, pronounced "zade") is a native desktop app, written in Rust, for running AI coding agents side by side or as one multi-model team. It drives the agent CLIs you already have installed and logged in: Claude Code, Codex, Antigravity and OpenCode. 100% free and open source (MIT), with no subscription or API keys required. macOS and Linux.
 
-- Website: https://xade.pro/
-- Source code: https://github.com/juliomatcom/xade
-- Download: https://github.com/juliomatcom/xade/releases/latest
+## Links
+- [Website](https://xade.pro/)
+- [Xade vs T3 Code: a T3 Code alternative](https://xade.pro/t3-code-alternative/)
+- [Source code](https://github.com/juliomatcom/xade)
+- [Download the latest release](https://github.com/juliomatcom/xade/releases/latest)
+- [Multi-Session guide](https://github.com/juliomatcom/xade/blob/main/docs/multi-session.md)
 - Install: curl -fsSL https://raw.githubusercontent.com/juliomatcom/xade/main/scripts/install.sh | sh
 
 ## Key facts
