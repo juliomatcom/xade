@@ -1,4 +1,4 @@
-//! The last line of a chat while agents work: each working CLI's icon hopping in place.
+//! The last line of a chat while agents work silently: each working CLI's icon hopping in place.
 
 use std::time::Duration;
 
@@ -16,14 +16,21 @@ const TRAIL: f64 = 0.25;
 /// Redraw interval while the row is on screen.
 const FRAME: Duration = Duration::from_millis(50);
 
-/// The CLIs with a turn running, once each, in session order. A turn waiting for approval is
-/// waiting for the user, so it does not count.
+/// The CLIs with a turn running, once each, in session order, given each session's text in
+/// flight. None while any running turn is writing: the arriving text already shows the work. A
+/// turn waiting for approval is waiting for the user, so it does not count.
 pub fn clis<'a>(
-    sessions: impl IntoIterator<Item = (ProviderId, &'a SessionStatus)>,
+    sessions: impl IntoIterator<Item = (ProviderId, &'a SessionStatus, &'a str)>,
 ) -> Vec<ProviderId> {
     let mut out = Vec::new();
-    for (provider, status) in sessions {
-        if *status == SessionStatus::Streaming && !out.contains(&provider) {
+    for (provider, status, live_text) in sessions {
+        if *status != SessionStatus::Streaming {
+            continue;
+        }
+        if !live_text.is_empty() {
+            return Vec::new();
+        }
+        if !out.contains(&provider) {
             out.push(provider);
         }
     }
@@ -75,13 +82,26 @@ mod tests {
         let (run, idle) = (SessionStatus::Streaming, SessionStatus::Idle);
         let approval = SessionStatus::NeedsApproval;
         let sessions = [
-            (Claude, &run),
-            (Codex, &idle),
-            (Claude, &run),
-            (Antigravity, &approval),
+            (Claude, &run, ""),
+            (Codex, &idle, ""),
+            (Claude, &run, ""),
+            (Antigravity, &approval, ""),
         ];
         assert_eq!(clis(sessions), vec![Claude]);
-        assert_eq!(clis([(Codex, &idle)]), Vec::new());
+        assert_eq!(clis([(Codex, &idle, "")]), Vec::new());
+    }
+
+    #[test]
+    fn no_icons_while_any_running_turn_is_writing() {
+        use ProviderId::{Claude, Codex};
+        let (run, idle) = (SessionStatus::Streaming, SessionStatus::Idle);
+        assert_eq!(clis([(Claude, &run, "Hi")]), Vec::new());
+        assert_eq!(clis([(Claude, &run, ""), (Codex, &run, "Hi")]), Vec::new());
+        // Text left over from a turn that is no longer running hides nothing.
+        assert_eq!(
+            clis([(Claude, &run, ""), (Codex, &idle, "Hi")]),
+            vec![Claude]
+        );
     }
 
     #[test]

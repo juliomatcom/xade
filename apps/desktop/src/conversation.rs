@@ -257,7 +257,8 @@ pub fn show(ui: &mut egui::Ui, vm: &mut SessionVm) -> Option<PathBuf> {
                 if let Some(e) = error {
                     error_block(ui, session_id, e);
                 }
-                working::show(ui, &working::clis([(provider, &*status)]));
+                let session = (provider, &*status, live_text.as_str());
+                working::show(ui, &working::clis([session]));
             });
         // After a send: land on the end, which also re-arms `stick_to_bottom`.
         nav.jump_top(ui, content_top);

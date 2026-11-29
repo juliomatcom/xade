@@ -666,7 +666,7 @@ fn team_feed(
         vm.member_ids
             .iter()
             .filter_map(|id| members.get(id))
-            .map(|m| (m.session.provider_id, &m.status)),
+            .map(|m| (m.session.provider_id, &m.status, m.live_text.as_str())),
     );
     let mut open_file = None;
     let feed_id = ("team_feed", vm.multi.id);
