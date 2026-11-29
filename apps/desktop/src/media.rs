@@ -36,6 +36,11 @@ const MAX_DECODE_SIDE: u32 = 16_384;
 pub enum MediaKey {
     /// An `svg` block, by the hash of its source.
     Svg(u64),
+    /// A display LaTeX math block, by the hash of its TeX and foreground RGB.
+    Math {
+        hash: u64,
+        color: [u8; 3],
+    },
     File(PathBuf),
     Url(String),
 }
@@ -125,6 +130,7 @@ impl Limits {
 #[derive(Debug)]
 enum Source {
     Svg(Arc<str>),
+    Math { tex: Arc<str>, color: [u8; 3] },
     File(PathBuf),
     Url(String),
 }
@@ -154,7 +160,7 @@ impl Job {
     pub fn run(self) -> Option<Loaded> {
         let mtime = match &self.source {
             Source::File(path) => crate::editor::mtime(path),
-            Source::Svg(_) | Source::Url(_) => None,
+            Source::Svg(_) | Source::Math { .. } | Source::Url(_) => None,
         };
         if self.unless == Some(mtime) {
             return None;
@@ -178,6 +184,7 @@ fn load(source: &Source, slot: &Slot, limits: Limits) -> Result<Decoded, String>
     let width = limits.svg_width(slot.zoomed);
     let (bytes, svg) = match source {
         Source::Svg(text) => return decode_svg(text.as_bytes(), width, limits),
+        Source::Math { tex, color } => return decode_math(tex, *color, limits),
         Source::File(path) => {
             let svg = path
                 .extension()
@@ -299,6 +306,41 @@ fn decode_svg(bytes: &[u8], width: u32, limits: Limits) -> Result<Decoded, Strin
     })
 }
 
+fn math_font() -> Result<&'static latex_rust::MathFont, String> {
+    static FONT: OnceLock<Result<latex_rust::MathFont, String>> = OnceLock::new();
+    FONT.get_or_init(|| latex_rust::MathFont::stix_two_math().map_err(|e| e.to_string()))
+        .as_ref()
+        .map_err(Clone::clone)
+}
+
+/// Renders display LaTeX math into transparent HiDPI pixels in `color`, at natural typographic size.
+fn decode_math(tex: &str, color: [u8; 3], limits: Limits) -> Result<Decoded, String> {
+    let font = math_font()?;
+    let mut opt = latex_rust::SvgOptions::new();
+    opt.font_size_pt = latex_rust::Dim::from_i64(16);
+    opt.color = latex_rust::Color::rgb(color[0], color[1], color[2]);
+    opt.display = true;
+    let svg = latex_rust::latex_to_svg(tex, font, &opt).map_err(|e| e.to_string())?;
+    // Glyphs are pure `<path>` outlines; default usvg options need no system font scan.
+    let opts = usvg::Options::default();
+    let hint = SizeHint::Scale(limits.pixels_per_point.into());
+    let mut image = egui_extras::image::load_svg_bytes_with_size(svg.as_bytes(), hint, &opts)?;
+    if image.width().max(image.height()) > limits.max_side as usize {
+        let capped = SizeHint::Size {
+            width: limits.max_side,
+            height: limits.max_side,
+            maintain_aspect_ratio: true,
+        };
+        image = egui_extras::image::load_svg_bytes_with_size(svg.as_bytes(), capped, &opts)?;
+    }
+    let size = Vec2::new(image.width() as f32, image.height() as f32) / limits.pixels_per_point;
+    Ok(Decoded {
+        image,
+        size,
+        vector: false,
+    })
+}
+
 fn decode_raster(bytes: &[u8], max_side: u32) -> Result<Decoded, String> {
     let mut limits = image::Limits::default();
     limits.max_image_width = Some(MAX_DECODE_SIDE);
@@ -390,6 +432,11 @@ impl MediaCache {
         let from = match (key, source) {
             (MediaKey::Svg(_), Some(text)) => Source::Svg(text.into()),
             (MediaKey::Svg(_), None) => return,
+            (MediaKey::Math { color, .. }, Some(tex)) => Source::Math {
+                tex: tex.into(),
+                color: *color,
+            },
+            (MediaKey::Math { .. }, None) => return,
             (MediaKey::File(path), _) => Source::File(path.clone()),
             (MediaKey::Url(url), _) => Source::Url(url.clone()),
         };
@@ -738,5 +785,21 @@ pub(crate) mod tests {
         assert!(cache.state(&key(0), false).is_none());
         assert!(cache.state(&key(1), false).is_none());
         assert!(cache.state(&key(2), false).is_some());
+    }
+
+    #[test]
+    fn display_math_renders_transparent_pixels_in_the_requested_color() {
+        let limits = Limits {
+            max_side: 2048,
+            pixels_per_point: 1.0,
+        };
+        let tex = r"\zeta(s) = \sum_{n=1}^{\infty} \frac{1}{n^s} = 1 + \frac{1}{2^s} + \cdots";
+        let decoded = decode_math(tex, [214, 218, 225], limits).unwrap();
+        assert!(!decoded.vector, "math blends transparently into dark chat");
+        assert!(decoded.size.x > 40.0 && decoded.size.y > 10.0);
+        let has_ink = decoded.image.pixels.iter().any(|p| p.a() > 0);
+        let has_transparent = decoded.image.pixels.iter().any(|p| p.a() == 0);
+        assert!(has_ink && has_transparent);
+        assert!(decode_math(r"\definitely_not_a_macro_xyz", [255, 255, 255], limits).is_err());
     }
 }

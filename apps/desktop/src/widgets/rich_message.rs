@@ -103,6 +103,9 @@ fn draw(
             };
             picture.show(ui, cache, media, id);
         }
+        RichBlock::Math { tex, hash } => {
+            draw_math(ui, media, id, tex, hash);
+        }
         RichBlock::Canvas {
             title,
             source,
@@ -122,6 +125,47 @@ fn draw(
 fn code(ui: &mut egui::Ui, cache: &mut CommonMarkCache, id: egui::Id, lang: &str, source: &str) {
     let fenced = format!("{SOURCE_FENCE}{lang}\n{source}\n{SOURCE_FENCE}");
     markdown(ui, cache, id, &fenced);
+}
+
+fn draw_math(ui: &mut egui::Ui, media: &MediaCache, id: egui::Id, tex: &str, hash: u64) {
+    let [r, g, b, _] = theme::text().to_srgba_unmultiplied();
+    let key = MediaKey::Math {
+        hash,
+        color: [r, g, b],
+    };
+    media.show(ui.ctx(), &key, false, Some(tex));
+    ui.push_id(id, |ui| {
+        ui.add_space(4.0);
+        ui.vertical_centered(|ui| match media.state(&key, false) {
+            Some(MediaState::Ready { texture, size, .. }) => {
+                let max_w = ui.available_width().max(40.0);
+                let shown = if size.x > max_w && size.x > 0.0 {
+                    size * (max_w / size.x)
+                } else {
+                    size
+                };
+                ui.add(egui::Image::from_texture((texture.id(), shown)))
+                    .on_hover_text(tex);
+            }
+            None | Some(MediaState::Loading) => {
+                ui.label(RichText::new(tex).monospace().color(theme::text_muted()));
+            }
+            Some(MediaState::Failed(_)) => {
+                ui.label(RichText::new(tex).monospace());
+            }
+        });
+        ui.add_space(4.0);
+    });
+}
+
+fn secondary_button(label: &str) -> egui::Button<'_> {
+    egui::Button::new(RichText::new(label).color(theme::text()))
+        .fill(theme::broadcast_bg())
+        .stroke(Stroke::new(1.0, theme::broadcast_border()))
+}
+
+fn secondary_small_button(label: &str) -> egui::Button<'_> {
+    secondary_button(label).small()
 }
 
 /// A `canvas` block: its card, which opens it in the browser.
@@ -144,8 +188,9 @@ impl Canvas<'_> {
         let mut open = was_open;
         egui::Frame::new()
             .fill(theme::bg_raised())
-            .stroke(Stroke::new(1.0, theme::border_light()))
-            .inner_margin(8)
+            .stroke(Stroke::new(1.0, theme::broadcast_border()))
+            .corner_radius(chrome::BADGE_RADIUS)
+            .inner_margin(egui::Margin::symmetric(12, 10))
             .show(ui, |ui| {
                 ui.push_id(id, |ui| {
                     egui::Sides::new().shrink_left().truncate().show(
@@ -159,7 +204,7 @@ impl Canvas<'_> {
                         // Laid out from the right.
                         |ui| {
                             let label = if open { "Hide source" } else { "Show source" };
-                            if ui.button(label).clicked() {
+                            if ui.add(secondary_button(label)).clicked() {
                                 open = !open;
                             }
                             self.open_button(ui, canvases);
@@ -178,7 +223,7 @@ impl Canvas<'_> {
     fn open_button(&self, ui: &mut egui::Ui, canvases: &Canvases) {
         let label = match canvases.status(self.hash) {
             None => {
-                if ui.button("Open").clicked() {
+                if ui.add(secondary_button("Open")).clicked() {
                     canvases.open(self.title, self.source, self.hash);
                 }
                 return;
@@ -191,7 +236,7 @@ impl Canvas<'_> {
                 "Opened in browser"
             }
         };
-        ui.add_enabled(false, egui::Button::new(label));
+        ui.add_enabled(false, secondary_button(label));
     }
 }
 
@@ -239,7 +284,7 @@ impl Picture<'_> {
                             .clicked()
                     });
                     ui.horizontal(|ui| {
-                        let zoom = ui.small_button("Zoom").clicked();
+                        let zoom = ui.add(secondary_small_button("Zoom")).clicked();
                         if zoom || framed.inner {
                             media.zoom(Zoom {
                                 key: self.key.clone(),
@@ -262,7 +307,7 @@ impl Picture<'_> {
                                     theme::danger(),
                                     format!("Could not load image: {reason}"),
                                 );
-                                if ui.small_button("Retry").clicked() {
+                                if ui.add(secondary_small_button("Retry")).clicked() {
                                     media.retry(&self.key);
                                 }
                                 self.actions(ui, &mut open);
@@ -289,12 +334,12 @@ impl Picture<'_> {
     fn actions(&self, ui: &mut egui::Ui, open: &mut bool) {
         if self.source.is_some() {
             let label = if *open { "Hide source" } else { "Show source" };
-            if ui.small_button(label).clicked() {
+            if ui.add(secondary_small_button(label)).clicked() {
                 *open = !*open;
             }
         }
         if let MediaKey::Url(url) = &self.key {
-            if media::is_web_url(url) && ui.small_button("Open URL").clicked() {
+            if media::is_web_url(url) && ui.add(secondary_small_button("Open URL")).clicked() {
                 ui.ctx().open_url(egui::OpenUrl::new_tab(url));
             }
         }

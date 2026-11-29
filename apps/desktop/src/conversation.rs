@@ -436,8 +436,8 @@ fn with_time<R>(ui: &mut egui::Ui, m: &Message, body: impl FnOnce(&mut egui::Ui)
 /// User messages longer than this many lines show a head and a "Show all" toggle.
 const USER_PREVIEW_LINES: usize = 2;
 
-/// Corner radius of a chat bubble, rounded like the badges in an otherwise square UI.
-const BUBBLE_RADIUS: u8 = 8;
+/// Corner radius of a chat bubble, rounded in an otherwise square UI.
+const BUBBLE_RADIUS: u8 = 12;
 /// Width and height of the bubble's tail.
 const BUBBLE_TAIL: egui::Vec2 = egui::vec2(8.0, 10.0);
 /// Share of the width left empty on the side opposite the tail.

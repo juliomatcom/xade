@@ -25,6 +25,8 @@ pub enum RichBlock<'a> {
     },
     /// A paragraph that is one image.
     Image { alt: &'a str, dest: &'a str },
+    /// A display math paragraph (`$$...$$` or `\[...\]`).
+    Math { tex: &'a str, hash: u64 },
     /// An `svg` or `canvas` fence still being streamed; `bytes` of its content so far.
     Streaming {
         kind: StreamKind,
@@ -57,6 +59,10 @@ pub enum CachedBlock {
         /// Owned: the parser decodes escapes and entities.
         dest: String,
     },
+    Math {
+        tex: Range<usize>,
+        hash: u64,
+    },
 }
 
 impl CachedBlock {
@@ -80,6 +86,10 @@ impl CachedBlock {
             CachedBlock::Image { alt, dest } => RichBlock::Image {
                 alt: &text[alt.clone()],
                 dest,
+            },
+            CachedBlock::Math { tex, hash } => RichBlock::Math {
+                tex: &text[tex.clone()],
+                hash: *hash,
             },
         }
     }
@@ -167,6 +177,7 @@ pub fn streaming_card(ui: &mut egui::Ui, kind: StreamKind, title: Option<&str>, 
     egui::Frame::new()
         .fill(crate::theme::bg_raised())
         .stroke(egui::Stroke::new(1.0, crate::theme::border()))
+        .corner_radius(crate::chrome::BADGE_RADIUS)
         .inner_margin(8)
         .show(ui, |ui| {
             ui.horizontal(|ui| {
@@ -295,7 +306,12 @@ enum Pending {
 }
 
 fn split_finalized(text: &str) -> Vec<CachedBlock> {
-    if !text.contains("```") && !text.contains("~~~") && !text.contains("![") {
+    if !text.contains("```")
+        && !text.contains("~~~")
+        && !text.contains("![")
+        && !text.contains("$$")
+        && !text.contains("\\[")
+    {
         return vec![CachedBlock::Markdown(0..text.len())];
     }
     let opts = Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS;
@@ -378,6 +394,12 @@ fn split_finalized(text: &str) -> Vec<CachedBlock> {
                         alt: alt.unwrap_or(range.start..range.start),
                         dest,
                     }),
+                    (Some(Pending::Paragraph { image: None, .. }), TagEnd::Paragraph) => {
+                        display_math(&text[range.clone()]).map(|tex| CachedBlock::Math {
+                            hash: fnv1a(tex.as_bytes()),
+                            tex: range_in(text, tex),
+                        })
+                    }
                     _ => None,
                 };
                 if let Some(block) = block {
@@ -421,6 +443,29 @@ fn push_markdown(out: &mut Vec<CachedBlock>, text: &str, range: Range<usize>) {
     if !text[range.clone()].trim().is_empty() {
         out.push(CachedBlock::Markdown(range));
     }
+}
+
+/// Extracts display math from a standalone paragraph (`$$...$$` or `\[...\]`).
+fn display_math(para: &str) -> Option<&str> {
+    let trimmed = para.trim();
+    let inner = if let Some(rest) = trimmed
+        .strip_prefix("$$")
+        .and_then(|s| s.strip_suffix("$$"))
+    {
+        if rest.contains("$$") {
+            return None;
+        }
+        rest.trim()
+    } else {
+        let rest = trimmed
+            .strip_prefix("\\[")
+            .and_then(|s| s.strip_suffix("\\]"))?;
+        if rest.contains("\\]") {
+            return None;
+        }
+        rest.trim()
+    };
+    (!inner.is_empty()).then_some(inner)
 }
 
 #[cfg(test)]
@@ -626,6 +671,42 @@ mod tests {
         assert_eq!(format_bytes(812), "812 B");
         assert_eq!(format_bytes(1434), "1.4 KB");
         assert_eq!(format_bytes(2 * 1024 * 1024), "2.0 MB");
+    }
+
+    #[test]
+    fn display_math_paragraphs_split_out_without_touching_code_or_dollars() {
+        let eq = r"\zeta(s) = 1 + \frac{1}{2^s} + \frac{1}{3^s} + \cdots";
+        let text = format!("Intro\n\n$${eq}$$\n\nAfter $PATH and $100.");
+        assert_split(
+            &text,
+            &[
+                Markdown("Intro\n\n"),
+                RichBlock::Math {
+                    tex: eq,
+                    hash: fnv1a(eq.as_bytes()),
+                },
+                Markdown("\nAfter $PATH and $100."),
+            ],
+        );
+        let multiline = "$$\n\\sum_{n=1}^{\\infty} \\frac{1}{n^s}\n$$";
+        let inner = r"\sum_{n=1}^{\infty} \frac{1}{n^s}";
+        assert_split(
+            multiline,
+            &[RichBlock::Math {
+                tex: inner,
+                hash: fnv1a(inner.as_bytes()),
+            }],
+        );
+        let bracketed = r"\[E = mc^2\]";
+        assert_split(
+            bracketed,
+            &[RichBlock::Math {
+                tex: "E = mc^2",
+                hash: fnv1a(b"E = mc^2"),
+            }],
+        );
+        let fenced = "```tex\n$$x^2$$\n```";
+        assert_split(fenced, &[Markdown(fenced)]);
     }
 
     #[test]
