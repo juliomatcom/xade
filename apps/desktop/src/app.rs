@@ -72,8 +72,9 @@ pub enum UiMsg {
         page: Page<SessionCard>,
     },
     Workspaces(Vec<Workspace>),
-    /// Sent after `Workspaces` for a folder given on the command line.
-    OpenWorkspace(WorkspaceId),
+    /// A folder to select and start a session in, with the list that holds it: a list read
+    /// before it was added can still arrive after `Workspaces` does.
+    OpenWorkspace(WorkspaceId, Vec<Workspace>),
     /// One provider's preflight (startup, or its Retry).
     Preflight(ProviderId, Result<(), ProviderError>),
     /// The store holds no session at all, after the first import.
@@ -1465,8 +1466,8 @@ impl App {
                 return;
             };
             let root = folder.path().to_path_buf();
-            if let Some(id) = add_workspace(&writer, &reader, &bridge, root).await {
-                bridge.send(UiMsg::OpenWorkspace(id));
+            if let Some((id, ws)) = add_workspace(&writer, &reader, &bridge, root).await {
+                bridge.send(UiMsg::OpenWorkspace(id, ws));
             }
         });
     }
@@ -1479,8 +1480,8 @@ impl App {
             self.bridge.clone(),
         );
         self.rt.spawn(async move {
-            if let Some(id) = add_workspace(&writer, &reader, &bridge, root_path).await {
-                bridge.send(UiMsg::OpenWorkspace(id));
+            if let Some((id, ws)) = add_workspace(&writer, &reader, &bridge, root_path).await {
+                bridge.send(UiMsg::OpenWorkspace(id, ws));
             }
         });
     }
@@ -2377,7 +2378,8 @@ impl App {
                 }
                 self.home.workspaces = ws;
             }
-            UiMsg::OpenWorkspace(id) => {
+            UiMsg::OpenWorkspace(id, ws) => {
+                self.home.workspaces = ws;
                 self.home.scope = Some(id);
                 self.home.page = 0;
                 self.refresh_cards();
@@ -3052,7 +3054,7 @@ async fn add_workspace(
     reader: &StoreReader,
     bridge: &Bridge,
     root_path: PathBuf,
-) -> Option<WorkspaceId> {
+) -> Option<(WorkspaceId, Vec<Workspace>)> {
     let display_name = root_path
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
@@ -3073,8 +3075,8 @@ async fn add_workspace(
     match reader.list_workspaces().await {
         Ok(ws) => {
             let id = ws.iter().find(|w| w.root_path == root_path).map(|w| w.id);
-            bridge.send(UiMsg::Workspaces(ws));
-            id
+            bridge.send(UiMsg::Workspaces(ws.clone()));
+            id.map(|id| (id, ws))
         }
         Err(e) => {
             read_failed(bridge, "workspaces", &e);
@@ -4292,6 +4294,28 @@ mod tests {
         assert_eq!(app.visible_providers(), vec![claude]);
         assert!(!app.any_available() && app.new_provider().is_none());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn opening_a_folder_survives_a_workspace_list_read_before_it_was_added() {
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let (mut app, dir) = test_app(&rt);
+        let (tx, mut cmds) = tokio::sync::mpsc::unbounded_channel();
+        app.cmd_tx = tx;
+        let added = Workspace {
+            id: WorkspaceId::new(),
+            root_path: dir.clone(),
+            display_name: "w".into(),
+            last_opened_at: OffsetDateTime::now_utc(),
+            is_open: true,
+        };
+        app.on_msg(UiMsg::Workspaces(Vec::new()));
+        app.on_msg(UiMsg::OpenWorkspace(added.id, vec![added]));
+        let cmd = rt
+            .block_on(async { tokio::time::timeout(Duration::from_secs(5), cmds.recv()).await })
+            .unwrap();
+        assert!(matches!(cmd, Some(ManagerCmd::Create { .. })));
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]
