@@ -6,6 +6,7 @@ use xade_runtime::ManagerCmd;
 
 use crate::app::SessionVm;
 use crate::diff::is_code_change;
+use crate::media::MediaCache;
 use crate::workspace::Env;
 use crate::{chrome, composer, conversation, home, icons, running, send_anim, theme};
 
@@ -59,9 +60,11 @@ pub fn show(ui: &mut egui::Ui, vm: &mut SessionVm, env: &Env) -> ViewOut {
         });
     let chat = egui::CentralPanel::default()
         .frame(egui::Frame::NONE)
-        .show(ui, |ui| out.open_file = conversation::show(ui, vm));
+        .show(ui, |ui| {
+            out.open_file = conversation::show(ui, vm, env.media)
+        });
     send_anim::show(ui, vm.session.id, chat.response.rect);
-    subagent_window(ui.ctx(), vm);
+    subagent_window(ui.ctx(), vm, env.media);
     out
 }
 
@@ -351,7 +354,7 @@ pub(crate) fn banner(ui: &mut egui::Ui, vm: &mut SessionVm, env: &Env) {
 
 /// The subagent chat in its own floating window: read-only, so no composer, with a note saying
 /// whose chat it is. Shown while the composer's subagent badge is on.
-fn subagent_window(ctx: &egui::Context, vm: &mut SessionVm) {
+fn subagent_window(ctx: &egui::Context, vm: &mut SessionVm, media: &MediaCache) {
     if !vm.view_subagents {
         return;
     }
@@ -369,7 +372,7 @@ fn subagent_window(ctx: &egui::Context, vm: &mut SessionVm) {
             );
             ui.separator();
             std::mem::swap(&mut vm.messages, &mut vm.subagent_msgs);
-            conversation::show(ui, vm);
+            conversation::show(ui, vm, media);
             std::mem::swap(&mut vm.messages, &mut vm.subagent_msgs);
         });
     vm.view_subagents = open && vm.view_subagents;

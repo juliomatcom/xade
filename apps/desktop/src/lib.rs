@@ -1,5 +1,6 @@
 mod app;
 mod attach;
+mod canvas;
 mod chrome;
 mod composer;
 mod config;
@@ -14,6 +15,7 @@ mod home;
 mod icons;
 mod keymap;
 mod logging;
+mod media;
 mod mention;
 mod multi_view;
 mod running;

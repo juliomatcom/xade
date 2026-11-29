@@ -194,6 +194,7 @@ mod tests {
             break_all: true,
             ide_context: None,
             focused: false,
+            media: &Default::default(),
         };
         let mut v = vm(String::new());
         v.sent_model.clone_from(&v.session.model_id);

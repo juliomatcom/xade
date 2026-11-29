@@ -324,6 +324,7 @@ mod tests {
             break_all: true,
             ide_context: None,
             focused: false,
+            media: &Default::default(),
         };
         let mut v = vm("hi".into());
         set_attach_note(&mut v, "x".into());

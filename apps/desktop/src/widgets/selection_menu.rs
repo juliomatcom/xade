@@ -301,6 +301,7 @@ mod tests {
             error: None,
             md_cache: crate::widgets::markdown::new_cache(),
             path_links: Default::default(),
+            rich_blocks: Default::default(),
             diff: None,
             changes: Default::default(),
             settings_pending: false,

@@ -40,6 +40,7 @@ pub(crate) fn vm(input: String) -> SessionVm {
         error: None,
         md_cache: egui_commonmark::CommonMarkCache::default(),
         path_links: Default::default(),
+        rich_blocks: Default::default(),
         diff: None,
         changes: Default::default(),
         settings_pending: false,
@@ -80,6 +81,7 @@ pub(super) fn height_with_note(note: Option<(String, std::time::Instant)>) -> f3
         break_all: true,
         ide_context: None,
         focused: false,
+        media: &Default::default(),
     };
     let mut v = vm(String::new());
     v.attach_note = note;
@@ -120,6 +122,7 @@ pub(super) fn render(input: String) -> egui::Rect {
         break_all: true,
         ide_context: None,
         focused: false,
+        media: &Default::default(),
     };
     let mut v = vm(input);
     let mut out = egui::Rect::NOTHING;
@@ -158,6 +161,7 @@ pub(super) fn frame(
         break_all: true,
         ide_context: None,
         focused: false,
+        media: &Default::default(),
     };
     let raw = egui::RawInput {
         screen_rect: Some(egui::Rect::from_min_size(

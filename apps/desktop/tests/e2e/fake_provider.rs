@@ -4,17 +4,31 @@
 
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Arc;
 
 use time::OffsetDateTime;
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, Notify};
 use xade_core::{
     AgentProvider, Effort, ImportedMessage, ImportedSession, ModelOption, ProviderError,
     ProviderEvent, ProviderId, Role, SessionCommand, SessionHandle, SpawnConfig, UsageTotals,
 };
 
+/// The note in front of a new conversation's first prompt, as shipped.
+const RICH_OUTPUT: &str = include_str!("../../../../assets/prompts/rich-output.md");
+
+/// A prompt with this is answered by streaming `RICH_CHUNKS`, waiting at the gate after each.
+pub const RICH_PROMPT: &str = "DRAW_RICH";
+pub const RICH_CHUNKS: [&str; 3] = [
+    "Here:\n\n```svg\n<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 400 40\">\n",
+    "<rect width=\"400\" height=\"40\"/>\n</svg>\n```\n\n```canvas Demo App\n<p>hi",
+    "</p>\n```\n\n![chart](chart.png)\n\n```html\n<b>plain</b>\n```\n",
+];
+
 pub struct FakeProvider {
     history: Vec<ImportedSession>,
     next_id: AtomicU64,
+    /// Let one chunk of a rich turn through per `notify_one`.
+    pub gate: Arc<Notify>,
 }
 
 impl FakeProvider {
@@ -49,6 +63,7 @@ impl FakeProvider {
         FakeProvider {
             history,
             next_id: AtomicU64::new(1),
+            gate: Arc::default(),
         }
     }
 }
@@ -86,6 +101,7 @@ impl AgentProvider for FakeProvider {
             format!("fake-session-{n}")
         });
         let model_id = cfg.model_id.clone();
+        let gate = self.gate.clone();
         let (commands, mut cmd_rx) = mpsc::unbounded_channel();
         let (ev_tx, events) = mpsc::unbounded_channel();
         tokio::spawn(async move {
@@ -96,11 +112,20 @@ impl AgentProvider for FakeProvider {
                             provider_session_id: psid.clone(),
                             model_id: model_id.clone(),
                         });
-                        let reply = if text.contains("[Team broadcast |") {
+                        let reply = if text.contains(RICH_PROMPT) {
+                            for chunk in RICH_CHUNKS {
+                                let _ = ev_tx.send(ProviderEvent::TextDelta(chunk.into()));
+                                gate.notified().await;
+                            }
+                            RICH_CHUNKS.concat()
+                        } else if text.contains("[Team broadcast |") {
                             "Received team broadcast!".to_string()
                         } else if text.contains("TRIGGER_BROADCAST") {
                             "Private note to user.\n<broadcast>Plan ready from teammate</broadcast>"
                                 .to_string()
+                        } else if let Some(rest) = text.strip_prefix(RICH_OUTPUT.trim()) {
+                            // The echo names the note instead of repeating it.
+                            format!("Echo with rich output note: {}", rest.trim_start())
                         } else {
                             format!("Echo: {text}")
                         };

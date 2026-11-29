@@ -56,12 +56,10 @@ macro_rules! palette {
         }
 
         impl Palette {
-            /// Every color as hex, keyed as in settings.json.
-            pub fn defaults_json() -> Value {
+            /// Every color as hex, keyed as in settings.json and in the order declared.
+            pub fn default_entries() -> Vec<(&'static str, String)> {
                 let defaults = Palette::default();
-                let mut map = Map::new();
-                $(map.insert(stringify!($name).to_string(), Value::String(to_hex(defaults.$name)));)*
-                Value::Object(map)
+                vec![$((stringify!($name), to_hex(defaults.$name)),)*]
             }
 
             /// Colors missing from `map` keep their defaults; unknown keys are ignored.
@@ -92,23 +90,22 @@ macro_rules! palette {
 
 palette! {
     bg_app = "#0f1216";
+    /// Left sidebar fill.
+    bg_sidebar = "#161a20";
+    /// Bottom status bar fill.
+    bg_status = "#0c1714";
     bg_panel = "#161a20";
     /// Session window frame and body.
     bg_window = "#141313";
+    /// Header strip of the focused window: a darker take on `accent`.
+    bg_header_focus = "#0b4a39";
     /// File (editor) window frame and body: a bit darker than `bg_window`.
     bg_file = "#0f0e0e";
-    /// Find (Cmd+F) in files: every match (faint white-mint), then the current word (jade, black text).
-    find_match = "#cdf3e035";
-    find_current = "#34d399";
-    /// Find (Cmd+F) in chats: the tint behind the current message only.
-    find_block = "#cdf3e02a";
-    /// Markers for spaces and tabs in file windows (when `show_whitespace` is on): barely there.
-    whitespace = "#3a3838";
     bg_raised = "#1f1e1e";
-    /// Tool and command cards and code blocks in the chat: darker than the window around them.
-    bg_terminal = "#0d0c0c";
     /// Hover fill, one step above `bg_raised`.
     bg_hover = "#2a2828";
+    /// Tool and command cards and code blocks in the chat: darker than the window around them.
+    bg_terminal = "#0d0c0c";
     border = "#2e2c2c";
     /// Border of the message input: clearly visible against `bg_hover`.
     border_strong = "#4a4848";
@@ -120,24 +117,27 @@ palette! {
     accent = "#059669";
     /// Hover and active fills of accent widgets.
     accent_hover = "#10b981";
-    /// Header strip of the focused window: a darker take on `accent`.
-    bg_header_focus = "#0b4a39";
-    /// Left sidebar fill.
-    bg_sidebar = "#161a20";
-    /// Bottom status bar fill.
-    bg_status = "#0c1714";
     ok = "#34d399";
     /// Muted fill behind OK-colored text (e.g. Auto: ON), avoiding a glowing solid mint.
     ok_bg = "#123b2f";
-    /// Prompt-cache "N min left" text: a muted jade readable on card fills.
-    cache_fresh = "#4fae8e";
     warn = "#d29922";
     danger = "#f85149";
-    diff_del_bg = "#4b1d22";
+    /// Prompt-cache "N min left" text: a muted jade readable on card fills.
+    cache_fresh = "#4fae8e";
+    /// Find (Cmd+F) in files: every match (faint white-mint), then the current word (jade, black text).
+    find_match = "#cdf3e035";
+    find_current = "#34d399";
+    /// Find (Cmd+F) in chats: the tint behind the current message only.
+    find_block = "#cdf3e02a";
+    /// Markers for spaces and tabs in file windows (when `show_whitespace` is on): barely there.
+    whitespace = "#3a3838";
     diff_add_bg = "#1a3d2a";
+    diff_del_bg = "#4b1d22";
     /// Model-to-model broadcast container fill and border in Multi-Session views.
     broadcast_bg = "#141d29";
     broadcast_border = "#2e4d70";
+    /// Behind SVGs in chat and canvases in the browser: dark strokes and text stay readable.
+    media_bg = "#ffffff";
     claude = "#d97757";
 }
 
@@ -269,12 +269,14 @@ mod palette_tests {
 
     #[test]
     fn the_default_palette_round_trips_through_its_settings_block() {
-        let json = Palette::defaults_json();
-        let map = json.as_object().unwrap();
+        let map: Map<String, Value> = Palette::default_entries()
+            .into_iter()
+            .map(|(key, hex)| (key.to_string(), hex.into()))
+            .collect();
         assert!(map
             .values()
             .all(|v| v.as_str().is_some_and(|s| s.starts_with('#'))));
-        assert_eq!(Palette::parse(map).unwrap(), Palette::default());
+        assert_eq!(Palette::parse(&map).unwrap(), Palette::default());
         assert_eq!(map["bg_window"], "#141313");
         // File windows sit a step darker than session windows.
         let p = Palette::default();

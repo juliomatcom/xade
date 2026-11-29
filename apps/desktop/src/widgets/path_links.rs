@@ -22,7 +22,7 @@ struct Linked {
 /// Linked markdown per message, so paths are checked on disk once, not every frame.
 #[derive(Default)]
 pub struct PathLinks {
-    linked: HashMap<(Uuid, usize), Linked>,
+    linked: HashMap<(Uuid, usize, usize), Linked>,
 }
 
 impl PathLinks {
@@ -35,7 +35,22 @@ impl PathLinks {
         id: Uuid,
         text: &str,
     ) -> Option<PathBuf> {
-        let linked = self.linked.entry((id, text.len())).or_insert_with(|| {
+        self.markdown_block(ui, cache, cwd, id, 0, text)
+    }
+
+    /// Like `markdown`, for one of the several blocks a message is drawn as; `block` tells them
+    /// apart.
+    pub fn markdown_block(
+        &mut self,
+        ui: &mut egui::Ui,
+        cache: &mut CommonMarkCache,
+        cwd: &Path,
+        id: Uuid,
+        block: usize,
+        text: &str,
+    ) -> Option<PathBuf> {
+        let key = (id, block, text.len());
+        let linked = self.linked.entry(key).or_insert_with(|| {
             let (text, dests) = linkify(text, cwd, Path::is_file);
             Linked { text, dests }
         });
@@ -44,7 +59,7 @@ impl PathLinks {
                 cache.add_link_hook(d.clone());
             }
         }
-        markdown(ui, cache, id, &linked.text);
+        markdown(ui, cache, (id, block), &linked.text);
         let mut clicked = None;
         for d in &linked.dests {
             if cache.get_link_hook(d) == Some(true) {
@@ -255,6 +270,23 @@ mod tests {
     fn escapes_markdown_in_link_text() {
         let (out, _) = run("edit my_mod.rs now");
         assert_eq!(out, "edit [my\\_mod.rs](<xade-file:/w/my_mod.rs>) now");
+    }
+
+    #[test]
+    fn blocks_of_one_message_keep_their_own_links() {
+        let ctx = egui::Context::default();
+        let mut cache = CommonMarkCache::default();
+        let mut links = PathLinks::default();
+        let dir = std::env::temp_dir();
+        let id = Uuid::new_v4();
+        ctx.run_ui(egui::RawInput::default(), |ui| {
+            // Same message and length: only the block tells them apart.
+            links.markdown_block(ui, &mut cache, &dir, id, 0, "first");
+            links.markdown_block(ui, &mut cache, &dir, id, 1, "other");
+        })
+        .drop_without_applying_deltas();
+        assert_eq!(links.linked[&(id, 0, 5)].text, "first");
+        assert_eq!(links.linked[&(id, 1, 5)].text, "other");
     }
 
     #[test]

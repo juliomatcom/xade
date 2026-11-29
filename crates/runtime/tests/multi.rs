@@ -336,6 +336,50 @@ async fn lazy_spawn_targeted_send_and_broadcast_routing() {
 }
 
 #[tokio::test]
+async fn members_get_the_preamble_after_the_team_instructions() {
+    let dir = tempfile::tempdir().unwrap();
+    let claude = SharedProvider::new(ProviderId::Claude);
+    let mut h = common::start_with(dir.path(), vec![Arc::new(claude.clone())]).await;
+    h.tx.send(ManagerCmd::SetPreamble(Some("[note]".into())))
+        .unwrap();
+    h.tx.send(ManagerCmd::CreateMulti {
+        workspace_id: h.workspace_id,
+        cwd: h.cwd.clone(),
+        title: String::new(),
+        members: vec![spec(ProviderId::Claude, "claude-opus-4-6")],
+    })
+    .unwrap();
+    let evs = h
+        .until(5, |e| matches!(e.kind, AppEventKind::MultiCreated { .. }))
+        .await;
+    let multi_id = evs
+        .iter()
+        .find_map(|e| match &e.kind {
+            AppEventKind::MultiCreated { multi, .. } => Some(multi.id),
+            _ => None,
+        })
+        .unwrap();
+    h.tx.send(ManagerCmd::SendMulti {
+        multi_id,
+        text: "hello".into(),
+        steer: false,
+        context: None,
+    })
+    .unwrap();
+    h.until(5, |e| {
+        matches!(
+            e.kind,
+            AppEventKind::Provider(ProviderEvent::TurnComplete { .. })
+        )
+    })
+    .await;
+    let prompts = claude.inner.prompts_for("claude-opus-4-6");
+    let (team, rest) = prompts[0].split_once("\n\n[note]\n").unwrap();
+    assert!(team.contains("You are #opus-1"));
+    assert!(rest.contains("hello"));
+}
+
+#[tokio::test]
 async fn broadcasts_queue_and_coalesce_while_user_can_steer() {
     let dir = tempfile::tempdir().unwrap();
     let claude = SharedProvider::new(ProviderId::Claude);

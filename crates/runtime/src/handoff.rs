@@ -9,18 +9,23 @@ use std::path::{Path, PathBuf};
 
 use xade_core::{ProviderId, SessionId};
 
-/// The per-user folder, `<temp dir>/xade-forks-<uid>` (0700) on unix. `None` when it exists but
-/// is a link or belongs to someone else: a fork then hands its history over inline.
+/// The fork folder; a fork hands its history over inline without one.
 pub(crate) fn default_dir() -> Option<PathBuf> {
+    private_temp_dir("xade-forks")
+}
+
+/// The per-user folder `<temp dir>/<name>-<uid>` (0700) on unix, `<temp dir>/<name>` elsewhere.
+/// `None` when it cannot be made private: it is a link or belongs to someone else.
+pub fn private_temp_dir(name: &str) -> Option<PathBuf> {
     #[cfg(unix)]
     {
         // SAFETY: getuid has no preconditions and cannot fail.
         let uid = unsafe { libc::getuid() };
-        let dir = std::env::temp_dir().join(format!("xade-forks-{uid}"));
+        let dir = std::env::temp_dir().join(format!("{name}-{uid}"));
         private_dir(&dir, uid).then_some(dir)
     }
     #[cfg(not(unix))]
-    Some(std::env::temp_dir().join("xade-forks"))
+    Some(std::env::temp_dir().join(name))
 }
 
 /// Creates `dir` (0700) or accepts an existing real folder owned by `uid`, tightening its mode.
@@ -31,24 +36,24 @@ fn private_dir(dir: &Path, uid: u32) -> bool {
         Ok(()) => {}
         Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
         Err(e) => {
-            tracing::warn!(error = %e, "fork folder not created; hand-offs go inline");
+            tracing::warn!(error = %e, dir = %dir.display(), "temp folder not created");
             return false;
         }
     }
     let meta = match std::fs::symlink_metadata(dir) {
         Ok(m) => m,
         Err(e) => {
-            tracing::warn!(error = %e, "fork folder not readable; hand-offs go inline");
+            tracing::warn!(error = %e, "temp folder not readable");
             return false;
         }
     };
     if !meta.is_dir() || meta.uid() != uid {
-        tracing::warn!("fork folder is a link or not ours; hand-offs go inline");
+        tracing::warn!("temp folder is a link or not ours");
         return false;
     }
     if meta.mode() & 0o077 != 0 {
         if let Err(e) = std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700)) {
-            tracing::warn!(error = %e, "fork folder not private; hand-offs go inline");
+            tracing::warn!(error = %e, "temp folder not private");
             return false;
         }
     }

@@ -20,6 +20,7 @@ use xade_runtime::git::{git_status, GitState};
 use xade_runtime::{AppEvent, AppEventKind, ManagerCmd};
 use xade_store::{Page, SessionCard, StoreReader, WriteOp, WriterHandle};
 
+use crate::canvas;
 use crate::config::{self, Config};
 use crate::diff::{is_code_change, DiffData};
 use crate::editor::{self, CloseChoice, EditorId, Editors, SaveOutcome};
@@ -28,6 +29,7 @@ use crate::file_tree::{self, FileTree, Listing, TreeAction};
 use crate::guide::GuideVm;
 use crate::home::HomeState;
 use crate::keymap::{self, Action, Chord};
+use crate::media::{self, MediaCache};
 use crate::multi_view::{MultiSessionVm, MultiTab};
 use crate::running::{self, PendingOpen};
 use crate::widgets::about_modal;
@@ -37,6 +39,8 @@ use crate::widgets::keymaps_modal;
 use crate::widgets::multi_modal::{self, MultiCreateState};
 use crate::widgets::path_links::PathLinks;
 use crate::widgets::quit_modal;
+use crate::widgets::rich_blocks::RichBlocksCache;
+use crate::widgets::rich_message;
 use crate::widgets::session_picker::{self, PickerState};
 use crate::windows_state::Saved;
 use crate::workspace::{Tiling, WindowKind};
@@ -68,8 +72,9 @@ pub enum UiMsg {
         page: Page<SessionCard>,
     },
     Workspaces(Vec<Workspace>),
-    /// Sent after `Workspaces` for a folder given on the command line.
-    OpenWorkspace(WorkspaceId),
+    /// A folder to select and start a session in, with the list that holds it: a list read
+    /// before it was added can still arrive after `Workspaces` does.
+    OpenWorkspace(WorkspaceId, Vec<Workspace>),
     /// One provider's preflight (startup, or its Retry).
     Preflight(ProviderId, Result<(), ProviderError>),
     /// The store holds no session at all, after the first import.
@@ -90,6 +95,12 @@ pub enum UiMsg {
     ProviderQuota(ProviderId, Result<Vec<QuotaGroup>, ProviderError>),
     /// An error from a background task.
     Report(ErrorReport),
+    /// A non-fatal problem from a background task, for the status bar.
+    Warn(String),
+    /// A picture a chat asked for, read and decoded.
+    MediaLoaded(media::Loaded),
+    /// A canvas or web page handed to the browser, or why not.
+    CanvasOpened(canvas::Done),
     PickerCards {
         generation: u64,
         page: Page<SessionCard>,
@@ -184,6 +195,8 @@ pub struct SessionVm {
     pub error: Option<String>,
     pub md_cache: CommonMarkCache,
     pub path_links: PathLinks,
+    /// How finished messages split into rich blocks.
+    pub rich_blocks: RichBlocksCache,
     /// The diff modal, when open.
     pub diff: Option<DiffState>,
     /// Per-turn "files changed" summaries, computed once per finished turn.
@@ -390,6 +403,8 @@ pub struct App {
     git_stale: HashSet<PathBuf>,
     git_dir: Option<PathBuf>,
     git_checked: Instant,
+    /// The pictures chat shows, shared by every window.
+    pub(crate) media: MediaCache,
 }
 
 impl App {
@@ -411,9 +426,6 @@ impl App {
         cc.egui_ctx
             .add_plugin(crate::widgets::selection_menu::SelectionWatcher);
         let (config, config_error) = config::load(&config_path);
-        if let Some(dir) = config_path.parent().map(Path::to_path_buf) {
-            rt.spawn_blocking(move || config::ensure_default_fork_prompt(&dir));
-        }
         let (tx, events_rx) = std::sync::mpsc::channel();
         let bridge = Bridge {
             tx,
@@ -510,11 +522,13 @@ impl App {
             git_stale: HashSet::new(),
             git_dir: None,
             git_checked: Instant::now(),
+            media: MediaCache::default(),
         };
         if let Some(e) = config_error {
             app.warn(e);
         }
         app.apply_config(&cc.egui_ctx, config);
+        app.load_preamble(true);
         for id in pending {
             app.retry_preflight(id);
         }
@@ -614,6 +628,7 @@ impl App {
             git_stale: HashSet::new(),
             git_dir: None,
             git_checked: Instant::now(),
+            media: MediaCache::default(),
         }
     }
 
@@ -741,6 +756,44 @@ impl App {
             self.warn(e);
         }
         self.apply_config(ctx, next);
+        self.load_preamble(false);
+    }
+
+    /// Reads the rich output note off the UI thread and sends it to the manager, `None` when
+    /// `rich_output_prompt` is off. `seed` first creates the missing default prompt files.
+    fn load_preamble(&self, seed: bool) {
+        let Some(dir) = self
+            .config_watch
+            .as_ref()
+            .and_then(|w| w.path().parent().map(Path::to_path_buf))
+        else {
+            return;
+        };
+        let path = self.config.rich_output_prompt.as_ref().map(|p| dir.join(p));
+        if seed {
+            // Sent at once, so a session created while the file is still being read has a note.
+            let bundled = path
+                .is_some()
+                .then(|| config::BUNDLED_RICH_OUTPUT_PROMPT.trim().to_string());
+            let _ = self.cmd_tx.send(ManagerCmd::SetPreamble(bundled));
+        } else if path.is_none() {
+            let _ = self.cmd_tx.send(ManagerCmd::SetPreamble(None));
+            return;
+        }
+        let (cmd_tx, bridge) = (self.cmd_tx.clone(), self.bridge.clone());
+        self.rt.spawn_blocking(move || {
+            if seed {
+                config::ensure_default_prompts(&dir);
+            }
+            let preamble = path.and_then(|path| {
+                let (text, warning) = config::read_rich_output_prompt(&path);
+                if let Some(w) = warning {
+                    bridge.send(UiMsg::Warn(w));
+                }
+                text
+            });
+            let _ = cmd_tx.send(ManagerCmd::SetPreamble(preamble));
+        });
     }
 
     /// Rewrites `settings.json` with the defaults; the watcher applies them within `POLL`.
@@ -760,6 +813,24 @@ impl App {
     pub fn open_settings(&mut self) {
         if let Some(path) = self.config_watch.as_ref().map(|w| w.path().to_path_buf()) {
             self.open_path(path);
+        }
+    }
+
+    /// A file link clicked in chat: web pages go to the browser, anything else to the editor.
+    pub fn open_chat_link(&mut self, path: PathBuf) {
+        if canvas::is_html(&path) {
+            self.media.canvases.open_file(path);
+        } else {
+            self.open_path(path);
+        }
+    }
+
+    fn on_canvas_opened(&mut self, done: canvas::Done) {
+        if let Some(hash) = done.hash {
+            self.media.canvases.finished(hash, done.result.is_ok());
+        }
+        if let Err(e) = done.result {
+            self.report(ErrorReport::new("Could not open it in the browser", e));
         }
     }
 
@@ -1395,8 +1466,8 @@ impl App {
                 return;
             };
             let root = folder.path().to_path_buf();
-            if let Some(id) = add_workspace(&writer, &reader, &bridge, root).await {
-                bridge.send(UiMsg::OpenWorkspace(id));
+            if let Some((id, ws)) = add_workspace(&writer, &reader, &bridge, root).await {
+                bridge.send(UiMsg::OpenWorkspace(id, ws));
             }
         });
     }
@@ -1409,8 +1480,8 @@ impl App {
             self.bridge.clone(),
         );
         self.rt.spawn(async move {
-            if let Some(id) = add_workspace(&writer, &reader, &bridge, root_path).await {
-                bridge.send(UiMsg::OpenWorkspace(id));
+            if let Some((id, ws)) = add_workspace(&writer, &reader, &bridge, root_path).await {
+                bridge.send(UiMsg::OpenWorkspace(id, ws));
             }
         });
     }
@@ -2307,7 +2378,8 @@ impl App {
                 }
                 self.home.workspaces = ws;
             }
-            UiMsg::OpenWorkspace(id) => {
+            UiMsg::OpenWorkspace(id, ws) => {
+                self.home.workspaces = ws;
                 self.home.scope = Some(id);
                 self.home.page = 0;
                 self.refresh_cards();
@@ -2342,6 +2414,9 @@ impl App {
             }
             UiMsg::LastProvider(p) => self.home.last_provider = p,
             UiMsg::Report(report) => self.report(report),
+            UiMsg::Warn(message) => self.warn(message),
+            UiMsg::MediaLoaded(loaded) => self.media.on_loaded(&self.bridge.ctx, loaded),
+            UiMsg::CanvasOpened(done) => self.on_canvas_opened(done),
             UiMsg::ForkPrompt {
                 session,
                 provider,
@@ -2413,6 +2488,7 @@ impl App {
             error: None,
             md_cache: crate::widgets::markdown::new_cache(),
             path_links: PathLinks::default(),
+            rich_blocks: RichBlocksCache::default(),
             diff: None,
             changes: Default::default(),
             settings_pending: false,
@@ -2559,6 +2635,7 @@ impl App {
             (Some(_), AppEventKind::SessionOpened { session, messages }) => {
                 self.restoring.remove(&Saved::Session(session.id));
                 self.insert_vm(session, messages);
+                self.media.refresh_files();
                 self.refresh_workspaces();
             }
             (Some(id), AppEventKind::Status(status)) => {
@@ -2635,6 +2712,7 @@ impl App {
             ) => {
                 self.restoring.remove(&Saved::MultiSession(multi.id));
                 self.insert_multi_vm(multi, members, team_messages);
+                self.media.refresh_files();
                 self.refresh_workspaces();
             }
             (_, AppEventKind::MultiOpenFailed { multi_id, message }) => {
@@ -2919,6 +2997,8 @@ impl App {
                 }
             }
             ProviderEvent::TurnComplete { usage, .. } => {
+                // The turn may have redrawn a picture the chat shows.
+                self.media.refresh_files();
                 vm.turn_snapshotting = false;
                 quota_stale = true;
                 if let (Some(base), Some(anchor)) =
@@ -2974,7 +3054,7 @@ async fn add_workspace(
     reader: &StoreReader,
     bridge: &Bridge,
     root_path: PathBuf,
-) -> Option<WorkspaceId> {
+) -> Option<(WorkspaceId, Vec<Workspace>)> {
     let display_name = root_path
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
@@ -2995,8 +3075,8 @@ async fn add_workspace(
     match reader.list_workspaces().await {
         Ok(ws) => {
             let id = ws.iter().find(|w| w.root_path == root_path).map(|w| w.id);
-            bridge.send(UiMsg::Workspaces(ws));
-            id
+            bridge.send(UiMsg::Workspaces(ws.clone()));
+            id.map(|id| (id, ws))
         }
         Err(e) => {
             read_failed(bridge, "workspaces", &e);
@@ -3256,6 +3336,26 @@ impl App {
         self.editor_modal(&ctx);
         if self.keymaps_open && keymaps_modal::show(&ctx) {
             self.keymaps_open = false;
+        }
+        rich_message::lightbox(&ctx, &self.media);
+        self.run_chat_jobs();
+    }
+
+    /// Runs the loads and browser opens the chats asked for this frame, off the UI thread.
+    fn run_chat_jobs(&self) {
+        for job in self.media.canvases.take_jobs() {
+            let bridge = self.bridge.clone();
+            self.rt.spawn_blocking(move || {
+                bridge.send(UiMsg::CanvasOpened(job.run()));
+            });
+        }
+        for job in self.media.take_jobs() {
+            let bridge = self.bridge.clone();
+            self.rt.spawn_blocking(move || {
+                if let Some(loaded) = job.run() {
+                    bridge.send(UiMsg::MediaLoaded(loaded));
+                }
+            });
         }
     }
 }
@@ -3656,6 +3756,23 @@ mod tests {
         assert!(app.running.is_empty() && !app.running_import_due);
         app.on_app_event(throwaway(false));
         assert!(!app.live_provider_ids().contains("psid-1"));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_chat_link_to_a_web_page_goes_to_the_browser_and_others_to_the_editor() {
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let (mut app, dir) = test_app(&rt);
+        app.open_chat_link(dir.join("page.HTML"));
+        assert_eq!(app.media.canvases.take_jobs().len(), 1);
+        assert!(
+            app.events_rx.try_recv().is_err(),
+            "not read into the editor"
+        );
+        app.open_chat_link(dir.join("notes.md"));
+        assert!(app.media.canvases.take_jobs().is_empty());
+        let msg = app.events_rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert!(matches!(msg, UiMsg::FileOpened { .. }));
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -4177,6 +4294,28 @@ mod tests {
         assert_eq!(app.visible_providers(), vec![claude]);
         assert!(!app.any_available() && app.new_provider().is_none());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn opening_a_folder_survives_a_workspace_list_read_before_it_was_added() {
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let (mut app, dir) = test_app(&rt);
+        let (tx, mut cmds) = tokio::sync::mpsc::unbounded_channel();
+        app.cmd_tx = tx;
+        let added = Workspace {
+            id: WorkspaceId::new(),
+            root_path: dir.clone(),
+            display_name: "w".into(),
+            last_opened_at: OffsetDateTime::now_utc(),
+            is_open: true,
+        };
+        app.on_msg(UiMsg::Workspaces(Vec::new()));
+        app.on_msg(UiMsg::OpenWorkspace(added.id, vec![added]));
+        let cmd = rt
+            .block_on(async { tokio::time::timeout(Duration::from_secs(5), cmds.recv()).await })
+            .unwrap();
+        assert!(matches!(cmd, Some(ManagerCmd::Create { .. })));
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]

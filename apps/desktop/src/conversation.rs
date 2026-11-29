@@ -9,16 +9,17 @@ use egui_commonmark::CommonMarkCache;
 use xade_core::{Delivery, Message, ProviderId, Role, SessionId, SessionStatus};
 
 use crate::app::SessionVm;
+use crate::media::MediaCache;
 use crate::theme;
 use crate::widgets::changes_summary;
-use crate::widgets::markdown::markdown;
 use crate::widgets::path_links::PathLinks;
+use crate::widgets::rich_message::RichView;
 use crate::widgets::scroll_nav;
 use crate::widgets::tool_card::{self, CardStatus};
 use crate::widgets::working;
 
 /// Draws the transcript; returns a file path the user clicked.
-pub fn show(ui: &mut egui::Ui, vm: &mut SessionVm) -> Option<PathBuf> {
+pub fn show(ui: &mut egui::Ui, vm: &mut SessionVm, media: &MediaCache) -> Option<PathBuf> {
     let mark_target = match vm.session.multi_session_id {
         Some(mid) => crate::workspace::WindowKind::MultiSession(mid),
         None => crate::workspace::WindowKind::Session(vm.session.id),
@@ -36,6 +37,7 @@ pub fn show(ui: &mut egui::Ui, vm: &mut SessionVm) -> Option<PathBuf> {
         messages,
         md_cache,
         path_links,
+        rich_blocks,
         changes,
         turn_files,
         live_text,
@@ -93,9 +95,9 @@ pub fn show(ui: &mut egui::Ui, vm: &mut SessionVm) -> Option<PathBuf> {
                     // A group is drawn once, with its first call.
                     let draw = run.is_none_or(|(a, _)| *a == i);
                     if draw {
-                        let shapes_before = ui
-                            .ctx()
-                            .graphics(|g| g.get(ui.layer_id()).map_or(0, |l| l.next_idx().0));
+                        let shapes_before = crate::find::next_shape(ui);
+                        // Shapes of pictures and cards, which a search does not mark.
+                        let mut unsearched = Vec::new();
                         let rect = row(ui, |ui| match m.role {
                             _ if run.is_some() => {
                                 let (a, b) = *run.unwrap_or(&(i, i));
@@ -125,12 +127,20 @@ pub fn show(ui: &mut egui::Ui, vm: &mut SessionVm) -> Option<PathBuf> {
                                 let is_multi = vm_multi;
                                 let clicked = with_time(ui, m, |ui| {
                                     assistant(ui, avatar_provider(m, provider), |ui| {
+                                        let mut view = RichView {
+                                            md_cache,
+                                            links: path_links,
+                                            blocks: rich_blocks,
+                                            media,
+                                            cwd,
+                                            unsearched: find_mark
+                                                .is_some()
+                                                .then_some(&mut unsearched),
+                                        };
                                         if is_multi {
-                                            render_multi_assistant(
-                                                ui, md_cache, path_links, cwd, id, text,
-                                            )
+                                            render_multi_assistant(ui, &mut view, id, text)
                                         } else {
-                                            path_links.markdown(ui, md_cache, cwd, id, text)
+                                            view.message(ui, id, text)
                                         }
                                     })
                                 });
@@ -162,6 +172,7 @@ pub fn show(ui: &mut egui::Ui, vm: &mut SessionVm) -> Option<PathBuf> {
                                 crate::find::paint_message_words(
                                     ui,
                                     shapes_before,
+                                    &unsearched,
                                     &mark.query,
                                     nth,
                                 );
@@ -225,7 +236,15 @@ pub fn show(ui: &mut egui::Ui, vm: &mut SessionVm) -> Option<PathBuf> {
                 }
                 if !live_text.is_empty() {
                     assistant(ui, provider, |ui| {
-                        markdown(ui, md_cache, "live", live_text);
+                        let mut view = RichView {
+                            md_cache,
+                            links: path_links,
+                            blocks: rich_blocks,
+                            media,
+                            cwd,
+                            unsearched: None,
+                        };
+                        view.live(ui, session_id.0, live_text);
                         None
                     });
                 }
@@ -417,8 +436,8 @@ fn with_time<R>(ui: &mut egui::Ui, m: &Message, body: impl FnOnce(&mut egui::Ui)
 /// User messages longer than this many lines show a head and a "Show all" toggle.
 const USER_PREVIEW_LINES: usize = 2;
 
-/// Corner radius of a chat bubble, rounded like the badges in an otherwise square UI.
-const BUBBLE_RADIUS: u8 = 8;
+/// Corner radius of a chat bubble, rounded in an otherwise square UI.
+const BUBBLE_RADIUS: u8 = 12;
 /// Width and height of the bubble's tail.
 const BUBBLE_TAIL: egui::Vec2 = egui::vec2(8.0, 10.0);
 /// Share of the width left empty on the side opposite the tail.
@@ -577,25 +596,28 @@ fn user_bubble(
     )
 }
 
+/// The id segment `index` of a multi-session message's rich blocks go by.
+pub(crate) fn segment_id(message: uuid::Uuid, index: usize) -> uuid::Uuid {
+    uuid::Uuid::from_u128(message.as_u128().wrapping_add(index as u128))
+}
+
 /// Renders an assistant message in a multi-session member tab, framing `<broadcast>` segments
 /// distinctly from user-only plain text.
 fn render_multi_assistant(
     ui: &mut egui::Ui,
-    cache: &mut CommonMarkCache,
-    links: &mut PathLinks,
-    cwd: &Path,
+    view: &mut RichView<'_>,
     id: uuid::Uuid,
     text: &str,
 ) -> Option<PathBuf> {
     let segs = xade_core::split_broadcast_segments(text);
     if segs.is_empty() {
-        return links.markdown(ui, cache, cwd, id, text);
+        return view.message(ui, id, text);
     }
     let mut clicked = None;
     for (idx, seg) in segs.iter().enumerate() {
-        let seg_id = uuid::Uuid::from_u128(id.as_u128().wrapping_add(idx as u128));
+        let seg_id = segment_id(id, idx);
         let seg_clicked = match seg {
-            xade_core::TextSegment::Plain(body) => links.markdown(ui, cache, cwd, seg_id, body),
+            xade_core::TextSegment::Plain(body) => view.message(ui, seg_id, body),
             xade_core::TextSegment::Broadcast(body) => {
                 egui::Frame::new()
                     .fill(theme::broadcast_bg())
@@ -609,7 +631,7 @@ fn render_multi_assistant(
                                 .strong()
                                 .color(theme::text_muted()),
                         );
-                        links.markdown(ui, cache, cwd, seg_id, body)
+                        view.message(ui, seg_id, body)
                     })
                     .inner
             }
@@ -909,6 +931,7 @@ mod tests {
             error: None,
             md_cache: CommonMarkCache::default(),
             path_links: Default::default(),
+            rich_blocks: Default::default(),
             diff: None,
             changes: Default::default(),
             settings_pending: false,
@@ -991,7 +1014,7 @@ mod tests {
                 egui::Window::new("w")
                     .title_bar(false)
                     .fixed_size([WIDTH - 20.0, HEIGHT - 1000.0])
-                    .show(ctx, |ui| show(ui, vm));
+                    .show(ctx, |ui| show(ui, vm, &Default::default()));
             });
             out.drop_without_applying_deltas();
             rows = probe::take(&ctx);
@@ -1128,7 +1151,7 @@ mod tests {
                 egui::Window::new("w")
                     .title_bar(false)
                     .fixed_size([WIDTH - 20.0, HEIGHT - 1000.0])
-                    .show(ctx, |ui| show(ui, &mut v));
+                    .show(ctx, |ui| show(ui, &mut v, &Default::default()));
             })
             .drop_without_applying_deltas();
         }
@@ -1269,7 +1292,7 @@ mod tests {
                 ..Default::default()
             };
             let out = ctx.run_ui(input, |ui| {
-                show(ui, vm);
+                show(ui, vm, &Default::default());
             });
             found = out.shapes.iter().find_map(|c| find(&c.shape, needle));
             out.drop_without_applying_deltas();
@@ -1394,7 +1417,7 @@ mod tests {
                 ..Default::default()
             };
             let out = ctx.run_ui(input, |ui| {
-                show(ui, v);
+                show(ui, v, &Default::default());
             });
             let found = out.shapes.iter().find_map(|c| find(&c.shape, needle));
             out.drop_without_applying_deltas();
@@ -1491,7 +1514,7 @@ mod tests {
         let mut shapes = Vec::new();
         for _ in 0..2 {
             let out = ctx.run_ui(input.clone(), |ui| {
-                show(ui, &mut v);
+                show(ui, &mut v, &Default::default());
             });
             shapes.clear();
             out.shapes.iter().for_each(|c| texts(&c.shape, &mut shapes));
@@ -1562,7 +1585,7 @@ mod tests {
         let mut texts = Vec::new();
         for _ in 0..2 {
             let out = ctx.run_ui(input.clone(), |ui| {
-                show(ui, &mut v);
+                show(ui, &mut v, &Default::default());
             });
             texts.clear();
             out.shapes

@@ -14,9 +14,11 @@ use xade_runtime::ManagerCmd;
 use crate::app::SessionVm;
 use crate::config::SendMode;
 use crate::keymap::{self, Action};
+use crate::media::MediaCache;
 use crate::session_view::{self, ViewOut};
-use crate::widgets::markdown::markdown;
 use crate::widgets::path_links::PathLinks;
+use crate::widgets::rich_blocks::RichBlocksCache;
+use crate::widgets::rich_message::RichView;
 use crate::widgets::scroll_nav;
 use crate::widgets::working;
 use crate::workspace::Env;
@@ -50,6 +52,7 @@ pub struct MultiSessionVm {
     pub renaming: Option<String>,
     pub md_cache: CommonMarkCache,
     pub path_links: PathLinks,
+    pub rich_blocks: RichBlocksCache,
     pub scroll_to_end: bool,
     pub focus_input: bool,
     pub collapsed: bool,
@@ -79,6 +82,7 @@ impl MultiSessionVm {
             renaming: None,
             md_cache: crate::widgets::markdown::new_cache(),
             path_links: PathLinks::default(),
+            rich_blocks: RichBlocksCache::default(),
             scroll_to_end: false,
             focus_input: false,
             collapsed: false,
@@ -169,12 +173,12 @@ pub fn show(
         .show(ui, |ui| match vm.active_tab {
             MultiTab::Team => {
                 approval_jump_strip(ui, vm, members);
-                out.open_file = team_feed(ui, vm, members, &handles);
+                out.open_file = team_feed(ui, vm, members, &handles, env.media);
             }
             MultiTab::Member(sid) => {
                 if let Some(member) = members.get_mut(&sid) {
                     member_subbar(ui, member, env);
-                    out.open_file = conversation::show(ui, member);
+                    out.open_file = conversation::show(ui, member, env.media);
                 }
             }
         });
@@ -625,7 +629,7 @@ fn collect_combined_feed(
                     if body.trim().is_empty() {
                         continue;
                     }
-                    let id = uuid::Uuid::from_u128(msg.id.as_u128().wrapping_add(seg_idx as u128));
+                    let id = conversation::segment_id(msg.id, seg_idx);
                     entries.push(CombinedEntry {
                         id,
                         created_at: msg.created_at,
@@ -655,6 +659,7 @@ fn team_feed(
     vm: &mut MultiSessionVm,
     members: &HashMap<SessionId, SessionVm>,
     handles: &[String],
+    media: &MediaCache,
 ) -> Option<PathBuf> {
     let entries = collect_combined_feed(vm, members);
     let any_live = vm.member_ids.iter().any(|sid| {
@@ -692,13 +697,15 @@ fn team_feed(
                         );
                     }
                     for entry in &entries {
-                        let clicked = combined_entry_row(
-                            ui,
-                            &mut vm.md_cache,
-                            &mut vm.path_links,
-                            &vm.cwd,
-                            entry,
-                        );
+                        let mut view = RichView {
+                            md_cache: &mut vm.md_cache,
+                            links: &mut vm.path_links,
+                            blocks: &mut vm.rich_blocks,
+                            media,
+                            cwd: &vm.cwd,
+                            unsearched: None,
+                        };
+                        let clicked = combined_entry_row(ui, &mut view, entry);
                         if open_file.is_none() {
                             open_file = clicked;
                         }
@@ -739,12 +746,15 @@ fn team_feed(
                                     );
                                 });
                                 if !member.live_text.is_empty() {
-                                    markdown(
-                                        ui,
-                                        &mut vm.md_cache,
-                                        ("team_live", *sid),
-                                        &member.live_text,
-                                    );
+                                    let mut view = RichView {
+                                        md_cache: &mut vm.md_cache,
+                                        links: &mut vm.path_links,
+                                        blocks: &mut vm.rich_blocks,
+                                        media,
+                                        cwd: &vm.cwd,
+                                        unsearched: None,
+                                    };
+                                    view.live(ui, ("team_live", sid.0), &member.live_text);
                                 } else if let Some(n) = member.thinking_tokens {
                                     ui.horizontal(|ui| {
                                         ui.add(egui::Spinner::new().size(12.0));
@@ -771,9 +781,7 @@ fn team_feed(
 
 fn combined_entry_row(
     ui: &mut egui::Ui,
-    cache: &mut CommonMarkCache,
-    links: &mut PathLinks,
-    cwd: &std::path::Path,
+    view: &mut RichView<'_>,
     entry: &CombinedEntry,
 ) -> Option<PathBuf> {
     match &entry.kind {
@@ -787,7 +795,8 @@ fn combined_entry_row(
                     .as_deref()
                     .map_or_else(|| "To: All".to_string(), |h| format!("To: #{h}"));
                 ui.label(RichText::new(to).small().strong().color(theme::accent()));
-                links.markdown(ui, cache, cwd, entry.id, &entry.text)
+                view.links
+                    .markdown(ui, view.md_cache, view.cwd, entry.id, &entry.text)
             },
         ),
         CombinedKind::MemberReply { handle, provider } => {
@@ -806,7 +815,7 @@ fn combined_entry_row(
                             .strong()
                             .color(theme::text()),
                     );
-                    links.markdown(ui, cache, cwd, entry.id, &entry.text)
+                    view.message(ui, entry.id, &entry.text)
                 })
                 .inner
             })
@@ -852,7 +861,7 @@ fn combined_entry_row(
                             });
                     });
                     ui.add_space(4.0);
-                    links.markdown(ui, cache, cwd, entry.id, &entry.text)
+                    view.message(ui, entry.id, &entry.text)
                 },
             )
         }
@@ -1272,6 +1281,7 @@ mod tests {
             break_all: true,
             ide_context: None,
             focused: false,
+            media: &Default::default(),
         };
         let sid = member.session.id;
         let now = member.session.created_at;
@@ -1363,6 +1373,7 @@ mod tests {
             break_all: true,
             ide_context: None,
             focused: true,
+            media: &Default::default(),
         };
         let mut opus = crate::composer::test_support::vm(String::new());
         opus.session.agent_handle = Some("opus-1".into());

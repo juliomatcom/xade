@@ -18,6 +18,7 @@ use xade_core::{
 use xade_store::WriterHandle;
 
 pub use git::GitState;
+pub use handoff::private_temp_dir;
 pub use manager::SessionManager;
 pub use transcript::transcript;
 
@@ -95,6 +96,10 @@ pub enum ManagerCmd {
     /// Reads every provider's own history and imports what is new or newer (idempotent).
     /// Replies with `AppEventKind::ImportDone`.
     Import,
+    /// The note a provider conversation that does not exist yet gets in front of its first
+    /// prompt, after any hand-off: sessions created or woken from now on, never stored. `None`
+    /// (the start value) adds nothing.
+    SetPreamble(Option<String>),
     /// Creates a multi-session team; members start dormant and spawn lazily on first message.
     CreateMulti {
         workspace_id: WorkspaceId,

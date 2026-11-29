@@ -343,12 +343,14 @@ static DEFS: &[Def] = &[
     hidden(Action::DebugKillWriter, "cmd+shift+alt+w"),
 ];
 
-/// The default keys of every configurable action, as the `shortcuts` block of a new settings.json.
-pub fn default_shortcuts() -> serde_json::Value {
-    DEFS.iter()
-        .filter_map(|d| Some((d.name?.to_string(), serde_json::Value::from(d.keys))))
-        .collect::<serde_json::Map<_, _>>()
-        .into()
+/// The default keys of every configurable action, group by group: the order of the `shortcuts`
+/// block of a new settings.json.
+pub fn default_shortcuts() -> Vec<(&'static str, &'static str)> {
+    GROUPS
+        .iter()
+        .flat_map(|(group, _)| DEFS.iter().filter(move |d| d.group == *group))
+        .filter_map(|d| Some((d.name?, d.keys)))
+        .collect()
 }
 
 fn parse_stroke(text: &str) -> Result<Stroke, String> {
@@ -727,7 +729,11 @@ mod tests {
     fn defaults_parse_and_do_not_clash() {
         let km = Keymap::default();
         assert_eq!(km.bindings().len(), DEFS.len());
-        assert_eq!(with(default_shortcuts()).unwrap(), km);
+        let defaults: serde_json::Map<_, _> = default_shortcuts()
+            .into_iter()
+            .map(|(name, keys)| (name.to_string(), keys.into()))
+            .collect();
+        assert_eq!(with(defaults.into()).unwrap(), km);
         assert_eq!(
             km.find(Action::NewSession).unwrap().keys,
             [Stroke {

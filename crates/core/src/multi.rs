@@ -382,6 +382,20 @@ mod tests {
     }
 
     #[test]
+    fn broadcast_tags_in_a_canvas_script_are_not_broadcasts() {
+        let canvas = "```canvas Chat\n<script>\n\
+                      send(\"<broadcast>from the page</broadcast>\");\n</script>\n```";
+        let text = format!("{canvas}\n<broadcast>real</broadcast>");
+        assert_eq!(
+            split_broadcast_segments(&text),
+            [
+                TextSegment::Plain(canvas.into()),
+                TextSegment::Broadcast("real".into()),
+            ]
+        );
+    }
+
+    #[test]
     fn unclosed_broadcast_stays_plain_text() {
         let text = "Intro\n<broadcast>unfinished message";
         assert!(extract_broadcasts(text).is_empty());

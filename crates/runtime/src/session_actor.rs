@@ -63,7 +63,8 @@ pub(crate) struct Actor {
     /// Auto changed on a provider that needs a new process for it.
     pending_auto: bool,
     last_error: Option<String>,
-    /// Transcript of a forked history, prepended to the first prompt only.
+    /// A fork's history, team instructions and the manager's preamble, prepended to the first
+    /// prompt only.
     handoff: Option<String>,
     /// The hand-off sent and not yet seen processed (no assistant output since). Put back when
     /// the turn ends first (stopped during the handshake, errored), so it is not lost.
@@ -118,7 +119,7 @@ impl Actor {
         self
     }
 
-    /// Text the provider gets in front of the first prompt (a fork's history or team preamble).
+    /// Text the provider gets in front of the first prompt (see `handoff`).
     pub(crate) fn with_handoff(mut self, handoff: Option<String>) -> Self {
         self.handoff = handoff;
         self
@@ -425,6 +426,10 @@ impl Actor {
     }
 
     fn build_prompt(&mut self, context: Option<String>, text: String) -> String {
+        // A CLI reads a slash command only at the very start: the hand-off waits for the next one.
+        if context.is_none() && is_slash_command(&text) {
+            return text;
+        }
         let handoff = self.handoff.take();
         if handoff.is_some() {
             self.handoff_sent.clone_from(&handoff);
@@ -647,4 +652,11 @@ impl Actor {
         })
         .await;
     }
+}
+
+/// `/name` or `/plugin:name` first, as opposed to a message that starts with a path.
+fn is_slash_command(text: &str) -> bool {
+    text.strip_prefix('/')
+        .and_then(|rest| rest.split(char::is_whitespace).next())
+        .is_some_and(|name| !name.is_empty() && !name.contains('/'))
 }

@@ -1,6 +1,6 @@
 [package]
 name = "xade"
-version = "0.7.1"
+version = "0.8.0"
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
@@ -19,11 +19,14 @@ fontdb = "=0.24.0"
 nucleo-matcher = "=0.3.1"
 egui = { version = "=0.37.0", features = ["monochrome_emoji_fonts"] }
 egui_commonmark = { version = "=0.26.0", features = ["better_syntax_highlighting"] }
-egui_extras = { version = "=0.37.0", features = ["syntect"] }
+# Not `svg_text`: egui_commonmark installs this crate's SVG loader on the UI thread, where it would
+# then scan the system fonts. `resvg` turns text on for `media.rs`, which loads them off-thread.
+egui_extras = { version = "=0.37.0", features = ["syntect", "svg"] }
 chrono = { version = "=0.4.45", default-features = false, features = ["clock"] }
 eframe = "=0.37.0"
 pulldown-cmark = { version = "=0.13.6", default-features = false }
 rfd = "=0.18.0"
+resvg = { version = "=0.45.1", default-features = false, features = ["text", "system-fonts"] }
 serde_json = "=1.0.154"
 similar = "=3.2.1"
 time = { version = "=0.3.55", features = ["formatting"] }
@@ -32,10 +35,12 @@ tracing = "=0.1.44"
 two-face = { version = "=0.5.2", default-features = false, features = ["syntect-fancy"] }
 tracing-appender = "=0.2.5"
 tracing-subscriber = { version = "=0.3.23", features = ["env-filter"] }
+ureq = { version = "=3.5.2", default-features = false, features = ["rustls"] }
 uuid = { version = "=1.29.3", features = ["v4"] }
 ignore = "=0.4.35"
 arboard = { version = "=3.7.0", default-features = false }
 image = { version = "=0.25.10", default-features = false, features = ["png", "jpeg", "gif", "webp", "bmp", "ico"] }
+latex-rust = "=3.0.3"
 
 [dev-dependencies]
 egui_kittest = { version = "=0.37.0", features = ["eframe", "wgpu"] }

@@ -11,6 +11,7 @@ use xade_core::{AgentProvider, Role};
 use crate::fake_provider::FakeProvider;
 use egui_kittest::kittest::Queryable;
 use egui_kittest::Harness;
+use tokio::sync::Notify;
 use xade::App;
 
 /// Keeps the app away from the machine it runs on: no real `claude` or `agy` is found (so no
@@ -30,6 +31,8 @@ fn isolate() {
 pub struct Xade {
     pub ui: Harness<'static, App>,
     dir: PathBuf,
+    /// The mocked model's gate (see `advance`).
+    gate: Arc<Notify>,
     // The session manager runs on this; it must outlive the window.
     _rt: tokio::runtime::Runtime,
 }
@@ -59,8 +62,9 @@ impl Xade {
         for (name, text) in files {
             std::fs::write(workspace.join(name), text).unwrap();
         }
-        let providers: Vec<Arc<dyn AgentProvider>> =
-            vec![Arc::new(FakeProvider::new(&workspace, history))];
+        let provider = FakeProvider::new(&workspace, history);
+        let gate = provider.gate.clone();
+        let providers: Vec<Arc<dyn AgentProvider>> = vec![Arc::new(provider)];
         let (rt, launch) =
             xade::backend_with(&dir.join("data"), providers).expect("backend starts");
         let ui = Harness::builder()
@@ -71,7 +75,12 @@ impl Xade {
             // The top bar's combo box has no accessible name yet; that is not what is tested.
             .with_accessibility_check(false)
             .build_eframe(|cc| launch.into_app(cc, Some(workspace)));
-        let mut xade = Xade { ui, dir, _rt: rt };
+        let mut xade = Xade {
+            ui,
+            dir,
+            gate,
+            _rt: rt,
+        };
         // The workspace is added by a background task; every flow starts once its session window
         // is up.
         xade.wait_for("the workspace's session window", |ui| {
@@ -104,6 +113,18 @@ impl Xade {
     pub fn press(&mut self, modifiers: Modifiers, key: Key) {
         self.ui.key_press_modifiers(modifiers, key);
         self.settle();
+    }
+
+    /// Like `press`, for a key that starts something which keeps repainting (a streaming
+    /// turn), so the frames never settle.
+    pub fn send(&mut self, modifiers: Modifiers, key: Key) {
+        self.ui.key_press_modifiers(modifiers, key);
+        self.ui.run_ok();
+    }
+
+    /// Lets the mocked model stream its next chunk.
+    pub fn advance(&self) {
+        self.gate.notify_one();
     }
 
     /// Writes `text` in the chat box of the session window, as a person does: click it, type.
