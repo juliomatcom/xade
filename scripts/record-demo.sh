@@ -26,6 +26,8 @@ video -vf "fps=12,scale=1280:-2:flags=lanczos" -c:v libwebp_anim -quality 72 \
   -compression_level 6 -loop 0 "$docs/multi-session.webp"
 
 still team "$web/app.webp" 2960x
+# The hero video's still: small, because it loads with the page.
+magick "$out/team.png" -resize 1480x -quality 80 "$web/app-poster.webp"
 still home "$web/app-home.webp" 2960x
 # The New Multi-Session dialog alone, cut from the middle of its frame.
 magick "$out/modal.png" -gravity center -crop 2430x1410+0+0 +repage -resize 1620x \

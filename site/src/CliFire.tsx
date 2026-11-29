@@ -152,5 +152,5 @@ export default function CliFire() {
     };
   }, []);
 
-  return <div ref={host} aria-hidden="true" className="pointer-events-none absolute inset-x-0 -bottom-8 top-0 -z-10 [&>canvas]:size-full" />;
+  return <div ref={host} aria-hidden="true" className="pointer-events-none absolute inset-x-0 -bottom-8 top-0 -z-10 transition-opacity duration-1000 starting:opacity-0 [&>canvas]:size-full" />;
 }
