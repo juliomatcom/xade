@@ -15,6 +15,9 @@ const FPS_SLOT_WIDTH: f32 = 64.0;
 /// A gap longer than this between frames means the UI was idle, not animating.
 const IDLE_GAP: Duration = Duration::from_millis(250);
 
+/// Short gaps in a row before the meter reads the frame rate rather than the capacity.
+const ANIMATING_AFTER: u32 = 3;
+
 /// The shown number changes at most this often, so it can be read.
 const FPS_REFRESH: Duration = Duration::from_millis(500);
 
@@ -23,8 +26,10 @@ const FPS_REFRESH: Duration = Duration::from_millis(500);
 /// (1 / the last frame's CPU time, prefixed "~").
 pub struct FpsMeter {
     last_start: Option<Instant>,
-    /// Gap between the last two frame starts.
+    /// Gap between frame starts, smoothed while frames keep coming.
     gap: Duration,
+    /// Frames in a row that came within `IDLE_GAP` of the one before.
+    short: u32,
     /// CPU time of the last frame, smoothed.
     work: Duration,
     started: Option<Instant>,
@@ -38,6 +43,7 @@ impl FpsMeter {
         FpsMeter {
             last_start: None,
             gap: IDLE_GAP,
+            short: 0,
             work: Duration::ZERO,
             started: None,
             shown: String::new(),
@@ -47,7 +53,18 @@ impl FpsMeter {
 
     pub fn frame_start(&mut self, now: Instant) {
         if let Some(prev) = self.last_start {
-            self.gap = now.saturating_duration_since(prev);
+            let dt = now.saturating_duration_since(prev);
+            if dt < IDLE_GAP {
+                self.short += 1;
+                self.gap = if self.short == 1 {
+                    dt
+                } else {
+                    self.gap.mul_f32(0.8) + dt.mul_f32(0.2)
+                };
+            } else {
+                self.short = 0;
+                self.gap = dt;
+            }
         }
         self.last_start = Some(now);
         self.started = Some(now);
@@ -81,7 +98,8 @@ impl FpsMeter {
         if self.last_start.is_none() {
             return String::new();
         }
-        if self.gap < IDLE_GAP {
+        // A wakeup or two (two messages a millisecond apart) is not an animation.
+        if self.short >= ANIMATING_AFTER {
             return format!("{} fps", fps_text(1.0 / self.gap.as_secs_f32().max(1e-4)));
         }
         if self.work.is_zero() {
@@ -384,6 +402,25 @@ mod tests {
         // A long pause means idle again.
         frame(&mut m, 5000);
         assert!(m.label().starts_with('~'), "{}", m.label());
+    }
+
+    #[test]
+    fn a_brief_wakeup_while_idle_does_not_read_as_a_frame_rate() {
+        let t0 = Instant::now();
+        let ms = Duration::from_millis;
+        let mut m = FpsMeter::new();
+        m.frame_start(t0);
+        m.frame_end(t0 + ms(2));
+        // Two wakeups 1 ms apart after a pause, past the refresh interval.
+        m.frame_start(t0 + ms(1000));
+        m.frame_end(t0 + ms(1001));
+        m.frame_start(t0 + ms(1002));
+        m.frame_end(t0 + ms(1003));
+        assert!(
+            m.label().starts_with('~'),
+            "capacity, not 999+: {}",
+            m.label()
+        );
     }
 
     #[test]

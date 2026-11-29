@@ -440,6 +440,17 @@ impl App {
         initial_workspace: Option<PathBuf>,
     ) -> Self {
         theme::apply(&cc.egui_ctx);
+        // Which GPU draws the app: a software adapter explains a slow UI.
+        if let Some(rs) = cc.wgpu_render_state.as_ref() {
+            let info = rs.adapter.get_info();
+            tracing::info!(
+                adapter = %info.name,
+                backend = ?info.backend,
+                device_type = ?info.device_type,
+                driver = %info.driver,
+                "wgpu adapter selected"
+            );
+        }
         cc.egui_ctx
             .add_plugin(crate::widgets::selection_menu::SelectionWatcher);
         let (config, config_error) = config::load(&config_path);
