@@ -358,11 +358,13 @@ pub fn load(path: &Path) -> (Config, Option<String>) {
     }
 }
 
-/// Detects changes of the file's mtime, at most once per `POLL`.
+/// Schedules checks of the file's mtime, at most one per `POLL`; the stat itself is the
+/// caller's to run off the UI thread.
 pub struct Watch {
     path: PathBuf,
     mtime: Option<SystemTime>,
     checked: Instant,
+    in_flight: bool,
 }
 
 impl Watch {
@@ -372,6 +374,7 @@ impl Watch {
             path,
             mtime,
             checked: Instant::now(),
+            in_flight: false,
         }
     }
 
@@ -379,20 +382,29 @@ impl Watch {
         &self.path
     }
 
-    /// Whether the file changed (or appeared or vanished) since the last check.
-    pub fn changed(&mut self, now: Instant) -> bool {
-        if now.saturating_duration_since(self.checked) < POLL {
+    /// Whether a check should start now: one per `POLL`, none while another is in flight.
+    pub fn due(&mut self, now: Instant) -> bool {
+        if self.in_flight || now.saturating_duration_since(self.checked) < POLL {
             return false;
         }
         self.checked = now;
-        let current = mtime(&self.path);
-        let changed = current != self.mtime;
-        self.mtime = current;
-        changed
+        self.in_flight = true;
+        true
+    }
+
+    /// The mtime the last finished check saw.
+    pub fn known(&self) -> Option<SystemTime> {
+        self.mtime
+    }
+
+    /// Records a finished check's mtime and allows the next one.
+    pub fn landed(&mut self, mtime: Option<SystemTime>) {
+        self.mtime = mtime;
+        self.in_flight = false;
     }
 }
 
-fn mtime(path: &Path) -> Option<SystemTime> {
+pub(crate) fn mtime(path: &Path) -> Option<SystemTime> {
     std::fs::metadata(path).and_then(|m| m.modified()).ok()
 }
 
@@ -751,25 +763,21 @@ mod tests {
     }
 
     #[test]
-    fn watch_reports_only_real_changes_once_per_interval() {
+    fn watch_starts_one_check_per_interval_and_records_what_landed() {
         let dir = temp_dir();
         let file = path(&dir);
         std::fs::write(&file, "{}").unwrap();
         let mut w = Watch::new(file.clone());
         let t0 = w.checked;
         let tick = |n: u64| t0 + POLL * n as u32;
-        assert!(!w.changed(tick(1)));
-        // Too soon after a check: not even looked at.
-        let later = std::fs::File::options().write(true).open(&file).unwrap();
-        later
-            .set_modified(SystemTime::now() + Duration::from_secs(60))
-            .unwrap();
-        assert!(!w.changed(tick(1) + Duration::from_millis(500)));
-        assert!(w.changed(tick(2)));
-        assert!(!w.changed(tick(3)));
-        std::fs::remove_file(&file).unwrap();
-        assert!(w.changed(tick(4)));
-        assert!(!w.changed(tick(5)));
+        assert!(!w.due(t0 + Duration::from_millis(500)), "too soon");
+        assert!(w.due(tick(1)));
+        assert!(!w.due(tick(2)), "one in flight");
+        assert_eq!(w.known(), mtime(&file));
+        w.landed(None);
+        assert_eq!(w.known(), None);
+        assert!(!w.due(tick(2) - Duration::from_millis(1)), "too soon");
+        assert!(w.due(tick(3)));
         let _ = std::fs::remove_dir_all(&dir);
     }
 

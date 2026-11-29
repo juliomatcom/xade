@@ -36,6 +36,9 @@ pub trait AgentProvider: Send + Sync {
     fn import_sessions(&self) -> Vec<ImportedSession> {
         Vec::new()
     }
+    /// A session `import_sessions` returned was not stored (it was open in Xade): the next
+    /// import must return it again even if its transcript did not change since.
+    fn forget_imported(&self, _provider_session_id: &str) {}
     /// Sessions running right now in live processes. Blocking; callers use `spawn_blocking`.
     fn running_sessions(&self) -> Vec<RunningSession> {
         Vec::new()

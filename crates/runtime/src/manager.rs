@@ -1,6 +1,6 @@
 //! Routes `ManagerCmd`s to session actors; owns the map of live sessions.
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::PathBuf;
 use std::sync::{Arc, PoisonError};
 use std::time::Duration;
@@ -51,6 +51,10 @@ pub struct SessionManager {
     tasks: Vec<JoinHandle<()>>,
     /// Parsed histories coming back from the blocking import tasks.
     import_tx: UnboundedSender<Vec<(ProviderId, Vec<ImportedSession>)>>,
+    /// Providers whose history is being read; one scan per provider at a time.
+    importing: HashSet<ProviderId>,
+    /// Providers asked to import again while they were: they run once more after.
+    import_again: HashSet<ProviderId>,
     /// Where fork hand-off files live; `None` when no safe folder exists (hand-offs go inline).
     forks_dir: Option<PathBuf>,
     /// Snapshot turns' provider conversations that may still exist; imports skip them.
@@ -132,6 +136,8 @@ impl SessionManager {
             team_tx,
             tasks: Vec::new(),
             import_tx,
+            importing: HashSet::new(),
+            import_again: HashSet::new(),
             forks_dir,
             throwaways,
             fork_cancel: watch::channel(false).0,
@@ -294,7 +300,8 @@ impl SessionManager {
                     handoff_prompt,
                     resume_prompt,
                 } => self.fork(session_id, provider, handoff_prompt, resume_prompt),
-                ManagerCmd::Import => self.start_import(),
+                ManagerCmd::Import => self.start_import(None),
+                ManagerCmd::ImportProvider(id) => self.start_import(Some(id)),
                 ManagerCmd::SetPreamble(preamble) => self.preamble = preamble,
                 ManagerCmd::CreateMulti {
                     workspace_id,
@@ -504,14 +511,23 @@ impl SessionManager {
         )));
     }
 
-    /// Parses each provider's history off the manager task, in parallel; `apply_import` runs for
-    /// each batch as it arrives, so a slow provider never holds back another's history.
-    fn start_import(&self) {
+    /// Parses each provider's history (or only `only`'s) off the manager task, in parallel;
+    /// `apply_import` runs for each batch as it arrives, so a slow provider never holds back
+    /// another's history. A provider already being read is read once more after, never twice at
+    /// once.
+    fn start_import(&mut self, only: Option<ProviderId>) {
         for p in self.providers.clone() {
+            let id = p.id();
+            if only.is_some_and(|o| o != id) {
+                continue;
+            }
+            if !self.importing.insert(id) {
+                self.import_again.insert(id);
+                continue;
+            }
             let tx = self.import_tx.clone();
             let events = self.events.clone();
             tokio::spawn(async move {
-                let id = p.id();
                 match tokio::task::spawn_blocking(move || p.import_sessions()).await {
                     Ok(sessions) => {
                         let _ = tx.send(vec![(id, sessions)]);
@@ -524,7 +540,7 @@ impl SessionManager {
                             kind,
                         });
                         // Still finish the run, so `ImportDone` always arrives.
-                        let _ = tx.send(Vec::new());
+                        let _ = tx.send(vec![(id, Vec::new())]);
                     }
                 }
             });
@@ -535,10 +551,16 @@ impl SessionManager {
     /// sessions from throwaway directories; first prunes what earlier runs left of those.
     async fn apply_import(&mut self, batches: Vec<(ProviderId, Vec<ImportedSession>)>) {
         let (mut imported, mut updated, mut skipped) = (0u32, 0u32, 0u32);
-        let (prune_tx, prune_rx) = std::sync::mpsc::channel();
-        let _ = self.writer.send(WriteOp::PruneThrowaway(prune_tx));
-        flush(&self.writer).await;
-        let pruned = prune_rx.try_recv().unwrap_or_default();
+        let done: Vec<ProviderId> = batches.iter().map(|(id, _)| *id).collect();
+        let any = batches.iter().any(|(_, sessions)| !sessions.is_empty());
+        // An empty history has nothing to store, so the store is not asked either.
+        let mut pruned = xade_store::PruneCounts::default();
+        if any {
+            let (prune_tx, prune_rx) = std::sync::mpsc::channel();
+            let _ = self.writer.send(WriteOp::PruneThrowaway(prune_tx));
+            flush(&self.writer).await;
+            pruned = prune_rx.try_recv().unwrap_or_default();
+        }
         for (provider_id, sessions) in batches {
             let Some(provider) = self.provider(provider_id) else {
                 continue;
@@ -559,8 +581,15 @@ impl SessionManager {
                 }
                 let id = match index.get(&imp.provider_session_id) {
                     Some(r) if r.origin == SessionOrigin::Xade => continue,
-                    Some(r) if self.dormant.contains_key(&r.id) => continue,
-                    Some(r) if self.live.get(&r.id).is_some_and(|tx| !tx.is_closed()) => continue,
+                    // Open in Xade: what another process wrote comes in once it is closed (a
+                    // reload), so the provider must offer it again.
+                    Some(r)
+                        if self.dormant.contains_key(&r.id)
+                            || self.live.get(&r.id).is_some_and(|tx| !tx.is_closed()) =>
+                    {
+                        provider.forget_imported(&imp.provider_session_id);
+                        continue;
+                    }
                     Some(r) if r.updated_at >= imp.updated_at => continue,
                     Some(r) => {
                         updated += 1;
@@ -579,16 +608,32 @@ impl SessionManager {
                 });
             }
         }
-        flush(&self.writer).await;
-        tracing::info!(
-            imported,
-            updated,
-            skipped_throwaway = skipped,
-            pruned_sessions = pruned.sessions,
-            pruned_workspaces = pruned.workspaces,
-            "import applied"
+        if any {
+            flush(&self.writer).await;
+            tracing::info!(
+                imported,
+                updated,
+                skipped_throwaway = skipped,
+                pruned_sessions = pruned.sessions,
+                pruned_workspaces = pruned.workspaces,
+                "import applied"
+            );
+        }
+        for id in done {
+            self.importing.remove(&id);
+            if self.import_again.remove(&id) {
+                self.start_import(Some(id));
+            }
+        }
+        let pending = self.importing.len() as u32;
+        self.emit(
+            None,
+            AppEventKind::ImportDone {
+                imported,
+                updated,
+                pending,
+            },
         );
-        self.emit(None, AppEventKind::ImportDone { imported, updated });
     }
 
     /// A fork's snapshot turn: a conversation in flight (or left behind), or one whose first

@@ -96,6 +96,8 @@ pub enum ManagerCmd {
     /// Reads every provider's own history and imports what is new or newer (idempotent).
     /// Replies with `AppEventKind::ImportDone`.
     Import,
+    /// `Import` for one provider, e.g. one that just became available.
+    ImportProvider(ProviderId),
     /// The note a provider conversation that does not exist yet gets in front of its first
     /// prompt, after any hand-off: sessions created or woken from now on, never stored. `None`
     /// (the start value) adds nothing.
@@ -165,10 +167,12 @@ pub enum AppEventKind {
         messages: Vec<Message>,
     },
     Quota(QuotaWindow),
-    /// Reply to `Import`: sessions created and sessions replaced by a newer transcript.
+    /// Reply to `Import`, one per provider's history: sessions created and sessions replaced by a
+    /// newer transcript, and how many providers are still being read.
     ImportDone {
         imported: u32,
         updated: u32,
+        pending: u32,
     },
     /// Produced by the UI, not the manager.
     Git {

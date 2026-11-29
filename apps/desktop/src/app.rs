@@ -5,7 +5,7 @@ use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, Sender};
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use egui_commonmark::CommonMarkCache;
 use time::OffsetDateTime;
@@ -147,10 +147,13 @@ pub enum UiMsg {
         path: PathBuf,
         content: Result<editor::FileContent, String>,
     },
-    /// An open image re-decoded off the UI thread after its mtime changed on disk.
-    ImageReloaded {
-        id: EditorId,
-        result: Result<egui::ColorImage, String>,
+    /// A poll of the open files finished; holds only the ones whose mtime changed.
+    EditorsChecked(Vec<(EditorId, SystemTime, editor::DiskChange)>),
+    /// A poll of `settings.json` finished; `loaded` is the parsed file (and its error) when the
+    /// mtime changed.
+    ConfigChecked {
+        mtime: Option<SystemTime>,
+        loaded: Option<(Config, Option<String>)>,
     },
     /// A folder read for the file tree finished.
     DirListed {
@@ -761,19 +764,56 @@ impl App {
 
     /// Re-reads `settings.json` when its mtime changed (checked every `config::POLL`).
     fn reload_config(&mut self, ctx: &egui::Context) {
+        if self.config_watch.is_none() {
+            return;
+        }
+        ctx.request_repaint_after(config::POLL);
+        self.poll_config(Instant::now());
+    }
+
+    /// Starts a check of `settings.json` off the UI thread when one is due at `now`. The result
+    /// comes back as `UiMsg::ConfigChecked`, waking the UI only when the file changed.
+    fn poll_config(&mut self, now: Instant) {
         let Some(watch) = self.config_watch.as_mut() else {
             return;
         };
-        ctx.request_repaint_after(config::POLL);
-        if !watch.changed(Instant::now()) {
+        if !watch.due(now) {
             return;
         }
-        let (next, error) = config::load(watch.path());
+        let (path, known) = (watch.path().to_path_buf(), watch.known());
+        let bridge = self.bridge.clone();
+        self.rt.spawn_blocking(move || {
+            let mtime = config::mtime(&path);
+            if mtime == known {
+                bridge.send_silent(UiMsg::ConfigChecked {
+                    mtime,
+                    loaded: None,
+                });
+            } else {
+                let loaded = Some(config::load(&path));
+                bridge.send(UiMsg::ConfigChecked { mtime, loaded });
+            }
+        });
+    }
+
+    /// Records a finished `settings.json` check and applies the file when it changed.
+    fn on_config_checked(
+        &mut self,
+        mtime: Option<SystemTime>,
+        loaded: Option<(Config, Option<String>)>,
+    ) {
+        if let Some(watch) = self.config_watch.as_mut() {
+            watch.landed(mtime);
+        }
+        let Some((next, error)) = loaded else {
+            return;
+        };
         tracing::info!("settings.json reloaded");
         if let Some(e) = error {
             self.warn(e);
         }
-        self.apply_config(ctx, next);
+        let ctx = self.bridge.ctx.clone();
+        self.apply_config(&ctx, next);
         self.load_preamble(false);
     }
 
@@ -985,12 +1025,21 @@ impl App {
         });
     }
 
-    /// Imports every provider's history; one run at a time, finished by the first `ImportDone`.
+    /// Imports every provider's history; one run at a time, finished by the `ImportDone` that
+    /// leaves no provider pending.
     pub fn start_import(&mut self) {
         if self.home.importing {
             return;
         }
         self.home.importing = self.cmd_tx.send(ManagerCmd::Import).is_ok();
+    }
+
+    /// Imports one provider's history, e.g. once it became available; the manager runs it after
+    /// any read of that provider already going.
+    fn import_provider(&mut self, id: ProviderId) {
+        if self.cmd_tx.send(ManagerCmd::ImportProvider(id)).is_ok() {
+            self.home.importing = true;
+        }
     }
 
     /// The Refresh button: re-checks the providers that failed (so a fresh login shows without a
@@ -2076,7 +2125,8 @@ impl App {
         }
     }
 
-    /// Compares open files with disk every `DISK_POLL`, or at once when `force`.
+    /// Compares open files with disk every `DISK_POLL`, or at once when `force`. The stats and
+    /// reads run off the UI thread and come back as `UiMsg::EditorsChecked`.
     fn check_editors(&mut self, ctx: &egui::Context, force: bool) {
         if self.editors.map.is_empty() {
             return;
@@ -2086,28 +2136,80 @@ impl App {
             .editors
             .checked
             .is_none_or(|t| t.elapsed() >= editor::DISK_POLL);
-        if !(due || force) {
+        if !(due || force) || self.editors.checking {
             return;
         }
         self.editors.checked = Some(Instant::now());
-        let mut failures = Vec::new();
-        let mut image_reloads = Vec::new();
+        let mut jobs = Vec::new();
         for (&id, vm) in &mut self.editors.map {
-            if let Some(path) = vm.image_needs_reload() {
-                image_reloads.push((id, path));
-            } else if let Err(e) = vm.check_disk() {
-                failures.push(e);
-            }
-        }
-        for (id, path) in image_reloads {
-            let bridge = self.bridge.clone();
-            self.rt.spawn_blocking(move || {
-                let result = editor::read_image(&path);
-                bridge.send(UiMsg::ImageReloaded { id, result });
+            let Some(path) = vm.path.clone().filter(|_| !vm.busy) else {
+                continue;
+            };
+            let image = match vm.image.as_mut() {
+                Some(img) if img.reloading => continue,
+                Some(img) => {
+                    img.reloading = true;
+                    true
+                }
+                None => false,
+            };
+            jobs.push(editor::DiskJob {
+                id,
+                path,
+                known: vm.disk_mtime,
+                image,
+                dirty: vm.dirty,
             });
         }
-        for e in failures {
-            self.warn(e);
+        if jobs.is_empty() {
+            return;
+        }
+        self.editors.checking = true;
+        let bridge = self.bridge.clone();
+        self.rt.spawn_blocking(move || {
+            let changed: Vec<_> = jobs.into_iter().filter_map(editor::check_disk).collect();
+            if changed.is_empty() {
+                bridge.send_silent(UiMsg::EditorsChecked(changed));
+            } else {
+                bridge.send(UiMsg::EditorsChecked(changed));
+            }
+        });
+    }
+
+    /// Applies what a disk poll found: clean text reloads, dirty text is flagged, images are
+    /// re-decoded already. Skips files the editor has caught up with or is saving meanwhile.
+    fn on_editors_checked(&mut self, changed: Vec<(EditorId, SystemTime, editor::DiskChange)>) {
+        self.editors.checking = false;
+        for img in self
+            .editors
+            .map
+            .values_mut()
+            .filter_map(|vm| vm.image.as_mut())
+        {
+            img.reloading = false;
+        }
+        for (id, mtime, change) in changed {
+            let Some(vm) = self.editors.map.get_mut(&id) else {
+                continue;
+            };
+            if vm.busy || vm.disk_mtime == Some(mtime) {
+                continue;
+            }
+            match change {
+                editor::DiskChange::Text { text: Ok(text) } if !vm.dirty => {
+                    vm.apply_disk_text(text, Some(mtime));
+                }
+                editor::DiskChange::Text { text: Ok(_) }
+                | editor::DiskChange::ChangedWhileDirty => {
+                    vm.disk_changed = true;
+                    vm.disk_mtime = Some(mtime);
+                }
+                editor::DiskChange::Text { text: Err(e) } => self.warn(e),
+                editor::DiskChange::Image { pixels } => {
+                    vm.disk_mtime = Some(mtime);
+                    self.on_image_reloaded(id, pixels);
+                }
+            }
         }
     }
 
@@ -2397,7 +2499,8 @@ impl App {
                 }
             }
             UiMsg::FileOpened { path, content } => self.on_file_opened(path, content),
-            UiMsg::ImageReloaded { id, result } => self.on_image_reloaded(id, result),
+            UiMsg::EditorsChecked(changed) => self.on_editors_checked(changed),
+            UiMsg::ConfigChecked { mtime, loaded } => self.on_config_checked(mtime, loaded),
             UiMsg::DirListed { path, result } => self.tree.loaded(&path, result),
             UiMsg::Saved {
                 id,
@@ -2426,7 +2529,7 @@ impl App {
                 self.home.pending.remove(&id);
                 self.home.preflight.insert(id, result);
                 if recovered {
-                    self.start_import();
+                    self.import_provider(id);
                     if let Some(file) = self.deferred_restore.take() {
                         self.restore_windows(file);
                     }
@@ -2623,15 +2726,27 @@ impl App {
                 self.quota
                     .sort_by_key(|(p, q)| (*p as u8, q.kind == QuotaKind::SevenDay));
             }
-            (_, AppEventKind::ImportDone { imported, updated }) => {
-                self.home.importing = false;
-                self.first_import_done = true;
-                self.offer_guide();
-                tracing::info!(imported, updated, "import done");
-                self.refresh_workspaces();
-                self.refresh_cards();
-                for id in std::mem::take(&mut self.reloading) {
-                    self.open_session(id);
+            (
+                _,
+                AppEventKind::ImportDone {
+                    imported,
+                    updated,
+                    pending,
+                },
+            ) => {
+                // One per provider; the run is over once none is still being read.
+                self.home.importing = pending > 0;
+                tracing::info!(imported, updated, pending, "import done");
+                if imported > 0 || updated > 0 || pending == 0 {
+                    self.refresh_workspaces();
+                    self.refresh_cards();
+                }
+                if pending == 0 {
+                    self.first_import_done = true;
+                    self.offer_guide();
+                    for id in std::mem::take(&mut self.reloading) {
+                        self.open_session(id);
+                    }
                 }
             }
             (_, AppEventKind::Git { dir, state }) => {
@@ -3519,7 +3634,6 @@ mod tests {
         let mut app = App::for_test(&ctx, rt.handle().clone(), &dir.join("workspace.db"));
         let file = config::path(&dir);
         config::load(&file);
-        let mut watch = config::Watch::new(file.clone());
         app.config_watch = Some(config::Watch::new(file.clone()));
         let text = std::fs::read_to_string(&file).unwrap();
         // What `open_settings` sends once the file is read.
@@ -3534,11 +3648,13 @@ mod tests {
         assert_eq!(app.editors.map.len(), 1);
         assert!(app.view == View::Workspace);
         assert_eq!(app.focused, Some(WindowKind::Editor(id)));
-        // The editor saves with `write_atomic`; the watch sees the new mtime.
+        // The editor saves with `write_atomic`; the poll sees the new mtime and reloads.
         std::thread::sleep(Duration::from_millis(20));
         editor::write_atomic(&file, "{\"font_size\": 20}\n").unwrap();
-        assert!(watch.changed(Instant::now() + config::POLL));
-        assert_eq!(config::load(&file).0.font_size, 20.0);
+        app.poll_config(Instant::now() + config::POLL);
+        let msg = app.events_rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        app.on_msg(msg);
+        assert_eq!(app.config.font_size, 20.0);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -4040,6 +4156,30 @@ mod tests {
             .recv_timeout(Duration::from_secs(10))
             .expect("bridge message");
         app.on_msg(msg);
+    }
+
+    #[test]
+    fn an_unchanged_editor_poll_is_silent_and_a_changed_file_reloads() {
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let (mut app, dir) = test_app(&rt);
+        let path = dir.join("note.md");
+        std::fs::write(&path, "one").unwrap();
+        let id = app.editors.create(Some(path.clone()), "one".into());
+        let ctx = egui::Context::default();
+        app.editors.checked = None;
+        app.check_editors(&ctx, false);
+        assert!(app.editors.checking);
+        pump(&mut app);
+        assert!(!app.editors.checking);
+        assert_eq!(app.editors.map[&id].text, "one");
+        std::thread::sleep(Duration::from_millis(20));
+        std::fs::write(&path, "two").unwrap();
+        app.editors.checked = None;
+        app.check_editors(&ctx, false);
+        pump(&mut app);
+        assert!(!app.editors.checking);
+        assert_eq!(app.editors.map[&id].text, "two");
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]
@@ -4572,7 +4712,7 @@ mod tests {
         assert!(app.events_rx.try_recv().is_err());
         app.on_msg(UiMsg::Preflight(id, result));
         assert!(app.available(agy));
-        assert!(matches!(cmds.try_recv(), Ok(ManagerCmd::Import)));
+        assert!(matches!(cmds.try_recv(), Ok(ManagerCmd::ImportProvider(p)) if p == agy));
         // A provider that was already fine does not re-import.
         app.on_msg(UiMsg::Preflight(agy, Ok(())));
         assert!(cmds.try_recv().is_err());
@@ -4620,7 +4760,7 @@ mod tests {
         assert!(app.home.pending.is_empty());
         assert_eq!(app.selectable_providers(), vec![claude, agy]);
         assert_eq!(app.visible_providers(), vec![claude, agy]);
-        assert!(matches!(cmds.try_recv(), Ok(ManagerCmd::Import)));
+        assert!(matches!(cmds.try_recv(), Ok(ManagerCmd::ImportProvider(p)) if p == agy));
 
         // A failure shows as today's error.
         app.home.pending.insert(agy);
@@ -4646,7 +4786,7 @@ mod tests {
         app.on_msg(UiMsg::Preflight(agy, Ok(())));
         assert!(app.deferred_restore.is_none());
         assert_eq!(app.windows_file, Some(file));
-        assert!(matches!(cmds.try_recv(), Ok(ManagerCmd::Import)));
+        assert!(matches!(cmds.try_recv(), Ok(ManagerCmd::ImportProvider(p)) if p == agy));
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -4687,6 +4827,7 @@ mod tests {
             kind: AppEventKind::ImportDone {
                 imported: 0,
                 updated: 0,
+                pending: 0,
             },
         });
         let deadline = Instant::now() + Duration::from_millis(500);

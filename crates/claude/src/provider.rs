@@ -1,8 +1,9 @@
 //! `ClaudeProvider`: model list, binary resolution, preflight, spawn.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::{OnceLock, RwLock, RwLockReadGuard};
+use std::sync::{Mutex, OnceLock, RwLock, RwLockReadGuard};
 use std::time::Duration;
 
 use serde::Deserialize;
@@ -13,7 +14,7 @@ use xade_core::{
 
 use crate::models::{fetch_catalog, Catalog};
 use crate::process::spawn_session;
-use crate::transcript;
+use crate::transcript::{self, FileStamp};
 
 const MODELS_TIMEOUT: Duration = Duration::from_secs(15);
 const FALLBACK_DEFAULT: &str = "sonnet";
@@ -26,6 +27,8 @@ pub struct ClaudeProvider {
     catalog: RwLock<Catalog>,
     /// Email from the last auth check; display only, never logged or persisted.
     account: RwLock<Option<String>>,
+    /// Size and mtime of each transcript already parsed, so later imports skip unchanged files.
+    scan_cache: Mutex<HashMap<PathBuf, FileStamp>>,
 }
 
 fn fallback_catalog() -> Catalog {
@@ -80,6 +83,7 @@ impl ClaudeProvider {
             lookup: None,
             catalog: RwLock::new(fallback_catalog()),
             account: RwLock::new(None),
+            scan_cache: Mutex::new(HashMap::new()),
         }
     }
 
@@ -211,11 +215,28 @@ impl AgentProvider for ClaudeProvider {
         spawn_session(binary, cfg)
     }
 
+    fn forget_imported(&self, provider_session_id: &str) {
+        // A transcript is `<project>/<session id>.jsonl`.
+        self.scan_cache
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .retain(|path, _| {
+                path.file_stem()
+                    .is_none_or(|stem| stem != provider_session_id)
+            });
+    }
+
     fn import_sessions(&self) -> Vec<ImportedSession> {
         let Some(home) = std::env::var_os("HOME").map(PathBuf::from) else {
             return Vec::new();
         };
-        let scan = transcript::scan_projects(&home.join(".claude/projects"));
+        let mut cache = self
+            .scan_cache
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let scan =
+            transcript::scan_projects_incremental(&home.join(".claude/projects"), &mut cache);
+        drop(cache);
         let st = &scan.stats;
         if st.read_errors > 0 {
             tracing::warn!(

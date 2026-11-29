@@ -45,7 +45,7 @@ pub struct ImageState {
     pub size: [usize; 2],
     /// `false` fits to the window; `true` shows 1:1 pixels inside a scroll area.
     pub actual_size: bool,
-    /// A background decode after an on-disk mtime change is in flight.
+    /// A disk check that may decode this image is in flight.
     pub reloading: bool,
 }
 
@@ -175,19 +175,25 @@ impl EditorVm {
     /// Replaces the text with the file's current content.
     pub fn reload(&mut self) -> Result<(), String> {
         let path = self.path.clone().ok_or("no file to reload")?;
-        self.text = read_file(&path)?;
+        self.apply_disk_text(read_file(&path)?, mtime(&path));
+        Ok(())
+    }
+
+    /// Takes `text` read from disk as the content; `mtime` is the file's modified time.
+    pub fn apply_disk_text(&mut self, text: String, mtime: Option<SystemTime>) {
+        self.text = text;
         self.dirty = false;
         self.revision += 1;
         self.disk_changed = false;
-        self.disk_mtime = mtime(&path);
-        Ok(())
+        self.disk_mtime = mtime;
     }
 
     pub fn is_image(&self) -> bool {
         self.image.is_some()
     }
 
-    /// Replaces the displayed image after an off-thread reload, keeping the zoom choice.
+    /// Replaces the displayed image after an off-thread reload, keeping the zoom choice. The
+    /// caller records the file's mtime.
     pub fn set_image(&mut self, pixels: egui::ColorImage) {
         let size = pixels.size;
         if let Some(img) = self.image.as_mut() {
@@ -199,44 +205,49 @@ impl EditorVm {
         }
         self.revision += 1;
         self.disk_changed = false;
-        self.disk_mtime = self.path.as_deref().and_then(mtime);
     }
+}
 
-    /// Returns the path to decode off-thread when an open image's mtime changed on disk.
-    pub fn image_needs_reload(&mut self) -> Option<PathBuf> {
-        let img = self.image.as_mut()?;
-        if img.reloading {
-            return None;
-        }
-        let path = self.path.as_ref()?;
-        let now = mtime(path)?;
-        if Some(now) == self.disk_mtime {
-            return None;
-        }
-        img.reloading = true;
-        self.disk_mtime = Some(now);
-        Some(path.clone())
-    }
+/// One editor's file to compare with disk, copied off the UI thread.
+pub struct DiskJob {
+    pub id: EditorId,
+    pub path: PathBuf,
+    /// The mtime the editor last saw.
+    pub known: Option<SystemTime>,
+    pub image: bool,
+    pub dirty: bool,
+}
 
-    /// Notices a file changed by someone else: clean editors reload, dirty ones flag it.
-    /// Images reload asynchronously via `image_needs_reload`.
-    pub fn check_disk(&mut self) -> Result<(), String> {
-        if self.is_image() {
-            return Ok(());
-        }
-        let Some(now) = self.path.as_deref().and_then(mtime) else {
-            return Ok(());
-        };
-        if self.busy || Some(now) == self.disk_mtime {
-            return Ok(());
-        }
-        if self.dirty {
-            self.disk_changed = true;
-            Ok(())
-        } else {
-            self.reload()
-        }
+/// What a changed file turned into: text or pixels read, or just a flag for a dirty editor.
+pub enum DiskChange {
+    Text {
+        text: Result<String, String>,
+    },
+    Image {
+        pixels: Result<egui::ColorImage, String>,
+    },
+    ChangedWhileDirty,
+}
+
+/// Compares one file with its editor (blocking): `None` when the mtime is unchanged or unreadable,
+/// else the new mtime and what to do. Dirty text is not read, only flagged.
+pub fn check_disk(job: DiskJob) -> Option<(EditorId, SystemTime, DiskChange)> {
+    let now = mtime(&job.path)?;
+    if Some(now) == job.known {
+        return None;
     }
+    let change = if job.image {
+        DiskChange::Image {
+            pixels: read_image(&job.path),
+        }
+    } else if job.dirty {
+        DiskChange::ChangedWhileDirty
+    } else {
+        DiskChange::Text {
+            text: read_file(&job.path),
+        }
+    };
+    Some((job.id, now, change))
 }
 
 /// All editors plus the state around them.
@@ -248,6 +259,8 @@ pub struct Editors {
     /// The editor the "Save changes?" modal is about.
     pub pending_close: Option<EditorId>,
     pub checked: Option<Instant>,
+    /// A disk check is running off the UI thread.
+    pub checking: bool,
     /// The editor window focused most recently; sessions are told about its file.
     pub last_focused: Option<EditorId>,
 }
@@ -1057,7 +1070,7 @@ mod tests {
     }
 
     #[test]
-    fn clean_editors_reload_and_dirty_ones_flag_changes() {
+    fn check_disk_skips_unchanged_files_reads_clean_ones_and_flags_dirty_ones() {
         let dir = std::env::temp_dir().join(format!("xade-ed-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("a.md");
@@ -1065,15 +1078,29 @@ mod tests {
         let mut ed = Editors::default();
         let id = ed.create(Some(path.clone()), "one".into());
         let vm = ed.map.get_mut(&id).unwrap();
+        let job = |vm: &EditorVm| DiskJob {
+            id,
+            path: path.clone(),
+            known: vm.disk_mtime,
+            image: false,
+            dirty: vm.dirty,
+        };
+        assert!(check_disk(job(vm)).is_none(), "unchanged mtime");
         vm.disk_mtime = Some(SystemTime::UNIX_EPOCH);
         std::fs::write(&path, "two").unwrap();
-        vm.check_disk().unwrap();
+        let (got, mtime, change) = check_disk(job(vm)).unwrap();
+        assert_eq!(got, id);
+        let DiskChange::Text { text } = change else {
+            panic!("expected text");
+        };
+        vm.apply_disk_text(text.unwrap(), Some(mtime));
         assert_eq!(vm.text, "two");
-        assert!(!vm.disk_changed);
+        assert!(!vm.disk_changed && !vm.dirty);
+        assert!(check_disk(job(vm)).is_none(), "the new mtime is known");
         vm.dirty = true;
         vm.disk_mtime = Some(SystemTime::UNIX_EPOCH);
-        vm.check_disk().unwrap();
-        assert!(vm.disk_changed && vm.text == "two");
+        let change = check_disk(job(vm)).unwrap().2;
+        assert!(matches!(change, DiskChange::ChangedWhileDirty));
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -1156,12 +1183,23 @@ mod tests {
         vm.image.as_mut().unwrap().actual_size = true;
         frames(vm, 2);
 
-        // Unchanged mtime needs no reload; changed mtime queues one once.
-        assert!(vm.image_needs_reload().is_none());
+        // Unchanged mtime needs no reload; a changed one is decoded by the check.
+        let job = |vm: &EditorVm| DiskJob {
+            id,
+            path: path.clone(),
+            known: vm.disk_mtime,
+            image: true,
+            dirty: false,
+        };
+        assert!(check_disk(job(vm)).is_none());
         vm.disk_mtime = Some(SystemTime::UNIX_EPOCH);
-        assert_eq!(vm.image_needs_reload(), Some(path));
-        assert!(vm.image_needs_reload().is_none(), "one reload in flight");
+        let change = check_disk(job(vm)).unwrap().2;
+        assert!(
+            matches!(change, DiskChange::Image { pixels: Err(_) }),
+            "placeholder bytes"
+        );
 
+        vm.image.as_mut().unwrap().reloading = true;
         vm.set_image(egui::ColorImage::filled([128, 64], egui::Color32::WHITE));
         let img = vm.image.as_ref().unwrap();
         assert_eq!(img.size, [128, 64]);

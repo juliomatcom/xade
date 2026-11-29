@@ -2,7 +2,7 @@
 
 mod common;
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use time::{Duration, OffsetDateTime};
@@ -22,6 +22,12 @@ struct FakeProvider {
     /// Provider session ids passed to `delete_session`; a success also drops the transcript.
     deleted: Mutex<Vec<String>>,
     delete_fails: AtomicBool,
+    /// Each history read takes this long, so reads can overlap.
+    import_delay_ms: AtomicUsize,
+    /// History reads started, and the most that ran at once.
+    scans: AtomicUsize,
+    running: AtomicUsize,
+    most_at_once: AtomicUsize,
 }
 
 impl Default for FakeProvider {
@@ -38,6 +44,10 @@ impl FakeProvider {
             spawns: Mutex::default(),
             deleted: Mutex::default(),
             delete_fails: AtomicBool::new(false),
+            import_delay_ms: AtomicUsize::new(0),
+            scans: AtomicUsize::new(0),
+            running: AtomicUsize::new(0),
+            most_at_once: AtomicUsize::new(0),
         }
     }
 }
@@ -97,6 +107,12 @@ impl AgentProvider for FakeProvider {
         Ok(SessionHandle { commands, events })
     }
     fn import_sessions(&self) -> Vec<ImportedSession> {
+        self.scans.fetch_add(1, Ordering::SeqCst);
+        let now = self.running.fetch_add(1, Ordering::SeqCst) + 1;
+        self.most_at_once.fetch_max(now, Ordering::SeqCst);
+        let delay = self.import_delay_ms.load(Ordering::SeqCst) as u64;
+        std::thread::sleep(std::time::Duration::from_millis(delay));
+        self.running.fetch_sub(1, Ordering::SeqCst);
         self.import.lock().unwrap().clone()
     }
     fn delete_session(&self, id: &str) -> Result<(), ProviderError> {
@@ -161,6 +177,7 @@ async fn import_from(h: &mut common::Harness, providers: usize) -> (u32, u32) {
         if let AppEventKind::ImportDone {
             imported: i,
             updated: u,
+            ..
         } = ev.last().unwrap().kind
         {
             imported += i;
@@ -168,6 +185,40 @@ async fn import_from(h: &mut common::Harness, providers: usize) -> (u32, u32) {
         }
     }
     (imported, updated)
+}
+
+#[tokio::test]
+async fn imports_asked_for_while_one_runs_coalesce_into_one_more_read() {
+    let dir = non_temp_dir();
+    let provider = Arc::new(FakeProvider::default());
+    provider.import_delay_ms.store(300, Ordering::SeqCst);
+    let mut h = common::start(dir.path(), provider.clone()).await;
+    *provider.import.lock().unwrap() = vec![imported("a", "first", &h.cwd, 100)];
+    for _ in 0..3 {
+        h.tx.send(ManagerCmd::Import).unwrap();
+    }
+    h.tx.send(ManagerCmd::ImportProvider(ProviderId::Claude))
+        .unwrap();
+    let mut pending = Vec::new();
+    while pending.last() != Some(&0) {
+        let ev = h
+            .until(5, |e| matches!(e.kind, AppEventKind::ImportDone { .. }))
+            .await;
+        if let AppEventKind::ImportDone { pending: p, .. } = ev.last().unwrap().kind {
+            pending.push(p);
+        }
+    }
+    assert_eq!(
+        pending,
+        [1, 0],
+        "the first read, then the one queued behind it"
+    );
+    assert_eq!(provider.scans.load(Ordering::SeqCst), 2);
+    assert_eq!(
+        provider.most_at_once.load(Ordering::SeqCst),
+        1,
+        "never two at once"
+    );
 }
 
 #[tokio::test]

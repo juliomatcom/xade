@@ -1,10 +1,11 @@
 //! Reads Claude Code transcripts (`~/.claude/projects/<dir>/<sessionId>.jsonl`) into `ImportedSession`s.
 //! One JSON entry per line; unknown entries and malformed lines are skipped.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs::File;
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 
 use serde_json::Value;
 use time::format_description::well_known::Rfc3339;
@@ -33,7 +34,8 @@ pub struct Parsed {
 pub struct ScanStats {
     pub files: usize,
     pub parsed: usize,
-    /// Readable files that held no importable session.
+    /// Files that yielded no session: readable ones with nothing importable, and files
+    /// unchanged since an earlier incremental scan.
     pub skipped: usize,
     pub read_errors: usize,
     pub bad_lines: usize,
@@ -46,19 +48,34 @@ pub struct Scan {
     pub stats: ScanStats,
 }
 
+/// Size and modification time of a transcript when it was last parsed.
+pub type FileStamp = (u64, SystemTime);
+
 /// Parses every `<dir>/<sessionId>.jsonl` directly under the project directories of `root`.
 pub fn scan_projects(root: &Path) -> Scan {
+    scan_projects_incremental(root, &mut HashMap::new())
+}
+
+/// Like `scan_projects`, but skips files whose size and modification time equal their entry in
+/// `seen`, so repeated scans only parse what changed. Entries are added after a successful
+/// parse (never after a read error or without a usable stamp) and dropped for files that are
+/// gone.
+pub fn scan_projects_incremental(root: &Path, seen: &mut HashMap<PathBuf, FileStamp>) -> Scan {
     let mut scan = Scan::default();
     let dirs = match std::fs::read_dir(root) {
         Ok(d) => d,
         // No history yet is normal.
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return scan,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            seen.clear();
+            return scan;
+        }
         Err(e) => {
             tracing::warn!(error = %e, "cannot read the Claude projects directory");
             scan.stats.read_errors += 1;
             return scan;
         }
     };
+    let mut found = HashSet::new();
     for dir in dirs.flatten().filter(|d| d.path().is_dir()) {
         let files = match std::fs::read_dir(dir.path()) {
             Ok(f) => f,
@@ -73,8 +90,19 @@ pub fn scan_projects(root: &Path) -> Scan {
                 continue;
             }
             scan.stats.files += 1;
+            let stamp = file_stamp(&path);
+            if let Some(stamp) = stamp {
+                if seen.get(&path) == Some(&stamp) {
+                    scan.stats.skipped += 1;
+                    found.insert(path);
+                    continue;
+                }
+            }
             match parse_file(&path) {
                 Ok(parsed) => {
+                    if let Some(stamp) = stamp {
+                        seen.insert(path.clone(), stamp);
+                    }
                     scan.stats.bad_lines += parsed.bad_lines;
                     match parsed.session {
                         Some(s) => {
@@ -88,11 +116,26 @@ pub fn scan_projects(root: &Path) -> Scan {
                 Err(e) => {
                     tracing::debug!(error = %e, "transcript unreadable");
                     scan.stats.read_errors += 1;
+                    seen.remove(&path);
                 }
             }
+            found.insert(path);
         }
     }
+    seen.retain(|path, _| found.contains(path));
     scan
+}
+
+/// Size and modification time of `path`; `None` when either is unavailable, so it is never cached.
+fn file_stamp(path: &Path) -> Option<FileStamp> {
+    let meta = std::fs::metadata(path)
+        .map_err(|e| tracing::debug!(error = %e, "transcript metadata unavailable"))
+        .ok()?;
+    let modified = meta
+        .modified()
+        .map_err(|e| tracing::debug!(error = %e, "transcript mtime unavailable"))
+        .ok()?;
+    Some((meta.len(), modified))
 }
 
 fn parse_file(path: &Path) -> std::io::Result<Parsed> {
@@ -531,7 +574,7 @@ mod tests {
         assert_eq!(m.tool_payload_json.as_deref(), Some(r#"{"k":1}"#));
     }
 
-    /// History scan of 121 transcripts, twice: `CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS=true cargo
+    /// History scan of 121 transcripts, twice with one shared cache (pass 2 skips them all): `CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS=true cargo
     /// test --release -p xade-claude bench_ -- --ignored --nocapture`.
     #[test]
     #[ignore = "measurement, run on --release"]
@@ -554,9 +597,10 @@ mod tests {
                 std::fs::write(proj.join(format!("s{p}-{s}.jsonl")), &body).expect("write");
             }
         }
+        let mut seen = HashMap::new();
         for pass in 1..=2 {
             let start = std::time::Instant::now();
-            let scan = scan_projects(root.path());
+            let scan = scan_projects_incremental(root.path(), &mut seen);
             let ms = start.elapsed().as_secs_f64() * 1000.0;
             println!(
                 "bench scan 121 transcripts, pass {pass}: {ms:.1} ms, parsed {}, skipped {}",
@@ -592,5 +636,39 @@ mod tests {
                 messages: 1
             }
         );
+    }
+
+    #[test]
+    fn incremental_scan_skips_unchanged_files_and_forgets_deleted_ones() {
+        let root = tempfile::tempdir().expect("tempdir");
+        let proj = root.path().join("-proj");
+        std::fs::create_dir_all(&proj).expect("dir");
+        let file = proj.join("abc.jsonl");
+        let entry = |text: &str| {
+            line(
+                serde_json::json!({"type":"user","cwd":"/w","timestamp":"2026-01-01T00:00:00Z","message":{"role":"user","content":text}}),
+            )
+        };
+        std::fs::write(&file, entry("hi")).expect("write");
+        let mut seen = HashMap::new();
+
+        let first = scan_projects_incremental(root.path(), &mut seen);
+        assert_eq!((first.sessions.len(), first.stats.parsed), (1, 1));
+        assert_eq!(first.stats.skipped, 0);
+        assert!(seen.contains_key(&file));
+
+        let second = scan_projects_incremental(root.path(), &mut seen);
+        assert!(second.sessions.is_empty());
+        assert_eq!((second.stats.parsed, second.stats.skipped), (0, 1));
+        assert_eq!(second.stats.files, 1);
+
+        std::fs::write(&file, entry("a longer question")).expect("rewrite");
+        let third = scan_projects_incremental(root.path(), &mut seen);
+        assert_eq!((third.sessions.len(), third.stats.skipped), (1, 0));
+
+        std::fs::remove_file(&file).expect("remove");
+        let fourth = scan_projects_incremental(root.path(), &mut seen);
+        assert_eq!(fourth.stats.files, 0);
+        assert!(seen.is_empty());
     }
 }
