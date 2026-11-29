@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime};
 
-use serde_json::{json, Value};
+use serde_json::Value;
 
 use crate::keymap::{self, Keymap};
 use crate::theme::Palette;
@@ -205,24 +205,49 @@ pub fn path(data_dir: &Path) -> PathBuf {
     new
 }
 
-/// The settings file as first written: every key, with its default value.
+/// The settings file as first written: every key with its default value, related keys together and
+/// the nested blocks last.
 fn defaults_json() -> String {
-    serde_json::to_string_pretty(&json!({
-        "font_family": BUNDLED_FONT,
-        "font_size": DEFAULT_FONT_SIZE,
-        "send_while_running": "queue",
-        "send_on_enter": true,
-        "show_fps": false,
-        "show_whitespace": true,
-        "input_break_all": true,
-        "restore_windows": true,
-        "fork_handoff_prompt": DEFAULT_FORK_PROMPT_FILE,
-        "fork_resume_prompt": DEFAULT_FORK_RESUME_PROMPT_FILE,
-        "rich_output_prompt": DEFAULT_RICH_OUTPUT_PROMPT_FILE,
-        "shortcuts": keymap::default_shortcuts(),
-        "theme": Palette::defaults_json(),
-    }))
-    .unwrap_or_default()
+    fn value(v: impl Into<Value>) -> String {
+        v.into().to_string()
+    }
+    let shortcuts = keymap::default_shortcuts();
+    let theme = Palette::default_entries();
+    json_object([
+        ("font_family", value(BUNDLED_FONT)),
+        ("font_size", value(DEFAULT_FONT_SIZE)),
+        ("show_whitespace", value(true)),
+        ("show_fps", value(false)),
+        ("restore_windows", value(true)),
+        ("input_break_all", value(true)),
+        ("send_on_enter", value(true)),
+        ("send_while_running", value("queue")),
+        ("rich_output_prompt", value(DEFAULT_RICH_OUTPUT_PROMPT_FILE)),
+        ("fork_handoff_prompt", value(DEFAULT_FORK_PROMPT_FILE)),
+        ("fork_resume_prompt", value(DEFAULT_FORK_RESUME_PROMPT_FILE)),
+        (
+            "shortcuts",
+            json_object(shortcuts.into_iter().map(|(k, v)| (k, value(v)))),
+        ),
+        (
+            "theme",
+            json_object(theme.into_iter().map(|(k, v)| (k, value(v)))),
+        ),
+    ])
+}
+
+/// A pretty-printed object that keeps the order given (a `serde_json::Value` object sorts its
+/// keys). Each value is already JSON text.
+fn json_object<'a>(entries: impl IntoIterator<Item = (&'a str, String)>) -> String {
+    let lines: Vec<String> = entries
+        .into_iter()
+        .map(|(key, value)| {
+            // JSON strings hold no raw newline, so this only indents nested lines.
+            let value = value.replace('\n', "\n  ");
+            format!("  {}: {value}", Value::from(key))
+        })
+        .collect();
+    format!("{{\n{}\n}}", lines.join(",\n"))
 }
 
 /// Creates the default prompt files from the bundled text unless they already exist (an
@@ -438,6 +463,19 @@ mod tests {
             Config::default(),
             "the file as first written means the defaults"
         );
+    }
+
+    #[test]
+    fn first_written_file_keeps_related_keys_together_and_blocks_last() {
+        let text = defaults_json();
+        let at = |key: &str| text.find(&format!("\n  \"{key}\":")).unwrap();
+        assert!(at("font_family") < at("font_size"));
+        assert!(at("send_on_enter") < at("send_while_running"));
+        assert!(at("fork_resume_prompt") < at("shortcuts"));
+        assert!(at("shortcuts") < at("theme"));
+        let nested = |key: &str| text.find(&format!("\n    \"{key}\":")).unwrap();
+        assert!(nested("new_session") < nested("new_file"));
+        assert!(nested("bg_app") < nested("accent"));
     }
 
     #[test]
