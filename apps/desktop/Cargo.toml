@@ -19,12 +19,14 @@ fontdb = "=0.24.0"
 nucleo-matcher = "=0.3.1"
 egui = { version = "=0.37.0", features = ["monochrome_emoji_fonts"] }
 egui_commonmark = { version = "=0.26.0", features = ["better_syntax_highlighting"] }
-egui_extras = { version = "=0.37.0", features = ["syntect", "svg_text"] }
+# Not `svg_text`: egui_commonmark installs this crate's SVG loader on the UI thread, where it would
+# then scan the system fonts. `resvg` turns text on for `media.rs`, which loads them off-thread.
+egui_extras = { version = "=0.37.0", features = ["syntect", "svg"] }
 chrono = { version = "=0.4.45", default-features = false, features = ["clock"] }
 eframe = "=0.37.0"
 pulldown-cmark = { version = "=0.13.6", default-features = false }
 rfd = "=0.18.0"
-resvg = { version = "=0.45.1", default-features = false }
+resvg = { version = "=0.45.1", default-features = false, features = ["text", "system-fonts"] }
 serde_json = "=1.0.154"
 similar = "=3.2.1"
 time = { version = "=0.3.55", features = ["formatting"] }
