@@ -1,5 +1,7 @@
 mod app;
 mod attach;
+#[cfg(test)]
+mod bench;
 mod canvas;
 mod chrome;
 mod composer;

@@ -531,6 +531,40 @@ mod tests {
         assert_eq!(m.tool_payload_json.as_deref(), Some(r#"{"k":1}"#));
     }
 
+    /// History scan of 121 transcripts, twice: `CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS=true cargo
+    /// test --release -p xade-claude bench_ -- --ignored --nocapture`.
+    #[test]
+    #[ignore = "measurement, run on --release"]
+    fn bench_scan_121_transcripts() {
+        let root = tempfile::tempdir().expect("tempdir");
+        let ts = "2026-01-01T00:00:00Z";
+        let mut body = String::new();
+        for i in 0..100 {
+            body.push_str(&line(
+                serde_json::json!({"type":"user","cwd":"/w","timestamp":ts,
+                "message":{"role":"user","content":format!("question {i}")}}),
+            ));
+            body.push_str(&line(serde_json::json!({"type":"assistant","timestamp":ts,
+                "message":{"model":"opus","content":[{"type":"text","text":"answer ".repeat(60)}]}})));
+        }
+        for p in 0..11 {
+            let proj = root.path().join(format!("-proj{p}"));
+            std::fs::create_dir_all(&proj).expect("dir");
+            for s in 0..11 {
+                std::fs::write(proj.join(format!("s{p}-{s}.jsonl")), &body).expect("write");
+            }
+        }
+        for pass in 1..=2 {
+            let start = std::time::Instant::now();
+            let scan = scan_projects(root.path());
+            let ms = start.elapsed().as_secs_f64() * 1000.0;
+            println!(
+                "bench scan 121 transcripts, pass {pass}: {ms:.1} ms, parsed {}, skipped {}",
+                scan.stats.parsed, scan.stats.skipped
+            );
+        }
+    }
+
     #[test]
     fn scan_projects_reads_only_top_level_jsonl_in_project_dirs() {
         let root = std::env::temp_dir().join(format!("xade-scan-{}", std::process::id()));

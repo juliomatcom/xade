@@ -896,6 +896,25 @@ mod tests {
             .collect()
     }
 
+    /// Frame cost of a 500-line JSON file with whitespace shown; see `crate::bench`.
+    #[test]
+    #[ignore = "measurement, run on --release"]
+    fn bench_editor_500_line_json_whitespace() {
+        let mut text = String::from("{\n");
+        for i in 0..498 {
+            text.push_str(&format!(
+                "        \"key_{i}\": {{ \"name\": \"value {i}\", \"n\": {i} }},\n"
+            ));
+        }
+        text.push_str("}\n");
+        let mut ed = Editors::default();
+        let id = ed.create(Some(PathBuf::from("/tmp/xade-nope/settings.json")), text);
+        let vm = ed.map.get_mut(&id).unwrap();
+        crate::bench::frames("editor 500-line json", egui::vec2(900.0, 900.0), |ui| {
+            show(ui, vm, false, false, true);
+        });
+    }
+
     #[test]
     fn renders_a_2000_line_file_headless() {
         let mut ed = Editors::default();

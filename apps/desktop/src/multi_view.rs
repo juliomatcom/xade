@@ -1555,4 +1555,83 @@ mod tests {
             "reply to individual prompt stays stuck to bottom"
         );
     }
+
+    /// Frame cost of a Team feed of 3 members × 150 messages with broadcasts; see `crate::bench`.
+    #[test]
+    #[ignore = "measurement, run on --release"]
+    fn bench_team_feed_3_members_150_messages() {
+        let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+        let media = Default::default();
+        let env = Env {
+            cmd_tx: &tx,
+            providers: &[],
+            fork_targets: &[],
+            vscode: None,
+            maximized: None,
+            send_mode: SendMode::Queue,
+            send_on_enter: false,
+            break_all: true,
+            ide_context: None,
+            focused: false,
+            media: &media,
+        };
+        let mut members = HashMap::new();
+        let mut ids = Vec::new();
+        for handle in ["opus-1", "sonnet-1", "neon-1"] {
+            let mut m = crate::composer::test_support::vm(String::new());
+            m.session.agent_handle = Some(handle.into());
+            let (sid, now) = (m.session.id, m.session.created_at);
+            for i in 0..150_usize {
+                let text = if i % 3 == 0 {
+                    format!(
+                        "{}\n\n<broadcast>\nupdate {i} from #{handle}\n</broadcast>",
+                        crate::bench::reply(i)
+                    )
+                } else {
+                    crate::bench::reply(i)
+                };
+                m.messages.push(xade_core::Message {
+                    id: uuid::Uuid::new_v4(),
+                    session_id: sid,
+                    seq: i as i64,
+                    role: Role::Assistant,
+                    content_text: text,
+                    thinking_text: None,
+                    tool_name: None,
+                    tool_use_id: None,
+                    tool_payload_json: None,
+                    is_error: false,
+                    provider_id: Some(ProviderId::Claude),
+                    sender_handle: None,
+                    created_at: now + time::Duration::seconds(i as i64),
+                });
+            }
+            ids.push(sid);
+            members.insert(sid, m);
+        }
+        let now = time::OffsetDateTime::now_utc();
+        let multi_id = xade_core::MultiSessionId::new();
+        let multi = MultiSession {
+            id: multi_id,
+            workspace_id: members[&ids[0]].session.workspace_id,
+            title: "t".into(),
+            preview_snippet: String::new(),
+            created_at: now,
+            updated_at: now,
+        };
+        let team: Vec<_> = (0..50)
+            .map(|i| TeamMessage {
+                id: uuid::Uuid::new_v4(),
+                multi_session_id: multi_id,
+                seq: i,
+                kind: TeamMessageKind::User { target: None },
+                content_text: format!("team prompt {i}"),
+                created_at: now + time::Duration::seconds(i * 3),
+            })
+            .collect();
+        let mut vm = MultiSessionVm::new(multi, "/tmp".into(), ids, team);
+        crate::bench::frames("team feed 3x150", egui::vec2(700.0, 900.0), |ui| {
+            show(ui, &mut vm, &mut members, &env, false);
+        });
+    }
 }

@@ -1536,6 +1536,31 @@ mod tests {
         assert!(times[1].1.top() > body("zzuser").bottom());
     }
 
+    /// Frame cost of a 500-message chat; see `crate::bench`.
+    #[test]
+    #[ignore = "measurement, run on --release"]
+    fn bench_chat_500_messages() {
+        let mut messages = Vec::new();
+        for i in 0..125 {
+            let id = format!("t{i}");
+            messages.push(msg(Role::User, &format!("question {i}: why?"), None, None));
+            messages.push(msg(
+                Role::ToolCall,
+                "",
+                Some(("Edit", &id)),
+                Some(r#"{"file_path":"/tmp/a.rs","old_string":"a\nb","new_string":"c\nd"}"#),
+            ));
+            messages.push(msg(Role::ToolResult, "ok", Some(("Edit", &id)), None));
+            let reply = crate::bench::reply(i);
+            messages.push(msg(Role::Assistant, &reply, None, None));
+        }
+        let mut v = vm(messages);
+        let media = MediaCache::default();
+        crate::bench::frames("chat 500 messages", egui::vec2(700.0, 900.0), |ui| {
+            show(ui, &mut v, &media);
+        });
+    }
+
     #[test]
     fn split_error_keeps_short_lines_inline_and_folds_multiline_or_long_errors() {
         let short = "agy exited unexpectedly (SIGBUS, signal 7)";
