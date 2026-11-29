@@ -1,7 +1,7 @@
 {
   "name": "Xade",
   "short_name": "Xade",
-  "description": "Your coding agents, side by side or on one team.",
+  "description": "Kill the handoff.md. A team of coding agents in one window.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#020617",

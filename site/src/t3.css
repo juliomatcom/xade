@@ -1,12 +1,4 @@
 /* Art and motion for the T3 Code alternative page. */
-.fx-grid {
-  background-image:
-    linear-gradient(rgb(148 163 184 / 0.07) 1px, transparent 1px),
-    linear-gradient(90deg, rgb(148 163 184 / 0.07) 1px, transparent 1px);
-  background-size: 44px 44px;
-  mask-image: linear-gradient(to bottom, black, transparent 1100px);
-}
-
 .fx-card {
   position: relative;
   overflow: hidden;

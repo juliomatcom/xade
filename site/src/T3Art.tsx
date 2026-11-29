@@ -29,26 +29,6 @@ function Gem({ className, color, delay = "0s" }: { className: string; color: str
   );
 }
 
-const glows = [
-  ["-top-72 left-1/2 h-[52rem] w-[80rem] -translate-x-1/2", "rgb(16 185 129 / 0.22)"],
-  ["-left-80 top-[28rem] size-[52rem]", "rgb(6 182 212 / 0.16)"],
-  ["-right-80 top-[64rem] size-[54rem]", "rgb(139 92 246 / 0.17)"],
-  ["-left-72 top-[118rem] size-[50rem]", "rgb(16 185 129 / 0.15)"],
-  ["-right-72 top-[164rem] size-[44rem]", "rgb(245 158 11 / 0.1)"],
-];
-
-/** Page-wide colour glows and a faint grid, behind all content. */
-export function Backdrop() {
-  return (
-    <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
-      <div className="fx-grid absolute inset-x-0 top-0 h-[1100px]" />
-      {glows.map(([place, color]) => (
-        <div key={place} className={`absolute rounded-full ${place}`} style={{ background: `radial-gradient(closest-side, ${color}, transparent)` }} />
-      ))}
-    </div>
-  );
-}
-
 // Each CLI as a team member: the handle its model gets, and an accent colour.
 const team = {
   claude: { ...clis.claude, handle: "#opus-1", color: "#fb923c" },
@@ -148,15 +128,15 @@ function Team() {
   );
 }
 
-// Square areas are proportional to the two download sizes (13.9 MB and 237 MB).
+// Square areas are proportional to the two download sizes (17.3 MB and 237 MB).
 function Small() {
   return (
     <Art>
       <rect x="116" y="8" width="100" height="100" rx="12" stroke="#64748b" strokeWidth="2" strokeDasharray="6 6" />
       <text x="166" y="63" textAnchor="middle" fontSize="13" fill="#94a3b8">237 MB</text>
       <g className="fx-float">
-        <rect x="46" y="64" width="24" height="24" rx="6" fill="var(--accent)" />
-        <text x="58" y="108" textAnchor="middle" fontSize="13" fill="#e2e8f0">13.9 MB</text>
+        <rect x="45" y="61" width="27" height="27" rx="6" fill="var(--accent)" />
+        <text x="58" y="108" textAnchor="middle" fontSize="13" fill="#e2e8f0">17.3 MB</text>
       </g>
       <path d="M24 66h14M18 76h20M24 86h14" stroke="var(--accent)" strokeWidth="2" strokeLinecap="round" opacity="0.6" />
     </Art>

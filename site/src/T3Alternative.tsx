@@ -1,6 +1,7 @@
 import { Footer, GitHubIcon, Header, INSTALL, REPO } from "./Layout";
 import { CliRow } from "./Clis";
-import { Backdrop, Card, Crossed, DownloadBars, HeroArt, reasonStyles } from "./T3Art";
+import Backdrop from "./Backdrop";
+import { Card, Crossed, DownloadBars, HeroArt, reasonStyles } from "./T3Art";
 import { checked, downloads, heading, intro, questions, reasons, rows, sources, stats, switching } from "./t3Content";
 
 // One accent per entry of `stats`.

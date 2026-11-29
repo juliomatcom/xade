@@ -34,7 +34,7 @@ cat > "$WORK/xade.desktop" <<DESKTOP
 [Desktop Entry]
 Type=Application
 Name=Xade
-Comment=Your coding agents, side by side or on one team
+Comment=Kill the handoff.md: a team of coding agents in one window
 Exec=xade
 Icon=xade
 Terminal=false

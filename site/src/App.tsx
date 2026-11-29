@@ -1,7 +1,8 @@
 import { useState } from "react";
 import LazyLogo from "./LazyLogo";
-import LazyRain from "./LazyRain";
+import LazyFire from "./LazyFire";
 import Carousel from "./Carousel";
+import Backdrop from "./Backdrop";
 import { CliRow } from "./Clis";
 import { faq } from "./faq";
 import { Footer, GitHubIcon, Header, INSTALL, RELEASES, REPO } from "./Layout";
@@ -81,28 +82,30 @@ function Copy({ text }: { text: string }) {
 export default function App() {
   return (
     <div className="relative overflow-x-clip">
-      <LazyRain />
-      <div className="pointer-events-none absolute inset-x-0 top-0 h-[900px] bg-[radial-gradient(60%_50%_at_50%_20%,rgb(16_185_129/0.18),transparent)]" />
+      <Backdrop />
 
       <Header />
 
       <main className="relative mx-auto max-w-6xl px-6">
         <section className="pb-20 pt-10 text-center md:pt-16">
-          <p className="mb-5 font-mono text-base font-medium uppercase tracking-[0.2em] text-jade sm:text-xl">Native Rust · Free · MIT</p>
-          <h1 className="mx-auto max-w-4xl text-4xl font-semibold leading-[1.08] tracking-tight text-white sm:text-6xl">
-            Your coding agents,{" "}
-            <span className="bg-gradient-to-r from-emerald-300 to-jade-deep bg-clip-text text-transparent">side by side or on one team.</span>
+          <p className="mb-5 font-mono text-base font-medium uppercase tracking-[0.2em] text-jade sm:text-xl">The next way to build</p>
+          <h1 className="mx-auto max-w-4xl text-5xl font-bold leading-[1.08] tracking-tight text-white sm:text-7xl">
+            Kill the{" "}
+            <span className="bg-gradient-to-r from-emerald-300 to-jade-deep bg-clip-text text-transparent">handoff.md.</span>
           </h1>
           <p className="mx-auto mt-6 max-w-2xl text-lg text-slate-400">
-            Run them in separate windows, or let them plan, build and review together. A native Rust app, no Electron, that uses your installed CLIs. Free and open source.
+            Your agents share one window and talk to each other. They plan, build and review together, while you lead the team.
           </p>
-          <div className="mt-8 flex flex-wrap justify-center gap-3">
-            <a href="#download" className="rounded-lg bg-jade px-6 py-3 text-sm font-semibold text-ink transition hover:bg-emerald-300">Download Xade</a>
-            <a href={REPO} rel="noopener" className="flex items-center gap-2 rounded-lg border border-edge px-6 py-3 text-sm font-semibold text-white transition hover:border-slate-500">
-              <GitHubIcon /> Star on GitHub
-            </a>
+          <div className="relative">
+            <LazyFire />
+            <div className="mt-8 flex flex-wrap justify-center gap-3">
+              <a href="#download" className="rounded-lg bg-jade-deep px-6 py-3 text-sm font-semibold text-white shadow-[0_6px_22px_rgb(0_0_0/0.65)] ring-1 ring-emerald-400/40 transition hover:bg-emerald-600">Download Xade</a>
+              <a href={REPO} rel="noopener" className="flex items-center gap-2 rounded-lg border border-edge bg-ink/85 px-6 py-3 text-sm font-semibold text-white shadow-[0_6px_22px_rgb(0_0_0/0.65)] transition hover:border-slate-500">
+                <GitHubIcon /> Star on GitHub
+              </a>
+            </div>
+            <CliRow />
           </div>
-          <CliRow />
           <p className="mx-auto mt-4 inline-flex items-center justify-center gap-2 text-sm text-slate-400">
             <ShieldIcon className="size-4 shrink-0 text-jade" />
             <span>Zero telemetry, zero tracking. Xade saves your session history on your machine.</span>

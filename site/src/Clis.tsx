@@ -10,7 +10,7 @@ export function CliRow() {
   return (
     <ul aria-label="Supported agent CLIs" className="relative mt-8 flex flex-wrap justify-center gap-3">
       {Object.values(clis).map(({ name, icon }) => (
-        <li key={name} className="flex items-center gap-2 rounded-full border border-edge bg-ink/70 px-4 py-1.5 text-sm text-slate-200">
+        <li key={name} data-fire className="flex items-center gap-2 rounded-full border border-edge bg-ink/85 px-4 py-1.5 text-sm text-slate-200">
           <img src={icon} alt="" width={20} height={20} />
           {name}
         </li>

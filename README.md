@@ -4,7 +4,7 @@
 
 [![CI](https://github.com/juliomatcom/xade/actions/workflows/ci.yml/badge.svg)](https://github.com/juliomatcom/xade/actions/workflows/ci.yml)
 
-**Your coding agents, side by side or on one team.** Run them in separate windows, or let them plan, build and review together, in a native Rust app with no Electron. **100% free and open source (MIT), no subscription required.**
+**Kill the handoff.md.** Your agents share one window and talk to each other: they plan, build and review together while you lead the team. Or run them in separate windows, all in a native Rust app with no Electron. **100% free and open source (MIT), no subscription required.**
 
 Works with Claude Code, Codex, Antigravity and OpenCode. Local models are coming soon.
 
