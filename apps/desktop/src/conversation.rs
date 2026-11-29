@@ -14,6 +14,7 @@ use crate::theme;
 use crate::widgets::changes_summary;
 use crate::widgets::path_links::PathLinks;
 use crate::widgets::rich_message::RichView;
+use crate::widgets::scroll_list::{self, RowSpec};
 use crate::widgets::scroll_nav;
 use crate::widgets::tool_card::{self, CardStatus};
 use crate::widgets::working;
@@ -51,6 +52,7 @@ pub fn show(
         error,
         scroll_to_end,
         transcript,
+        row_heights,
         ..
     } = &mut *vm;
     transcript.sync(messages);
@@ -81,12 +83,18 @@ pub fn show(
     let scroll_id = ("conversation", session_id);
     let nav_id = ui.make_persistent_id(scroll_id);
     let nav = scroll_nav::take(ui.ctx(), nav_id);
-    let out = nav.area(scroll_id).show(ui, |ui| {
+    // The search's current message is drawn even off screen, so it can be scrolled to.
+    let current = find_mark
+        .as_ref()
+        .and_then(|m| m.matches.get(m.current).copied());
+    let out = nav.area(scroll_id).show_viewport(ui, |ui, viewport| {
         let content_top = ui.cursor().min;
         egui::Frame::new()
             .inner_margin(egui::Margin::same(10))
             .show(ui, |ui| {
                 ui.set_width(ui.available_width());
+                let width = ui.available_width();
+                let mut rows = row_heights.begin(ui, content_top.y, viewport);
                 let mut turn_start = 0;
                 for (i, m) in messages.iter().enumerate() {
                     if m.role == Role::User {
@@ -99,71 +107,87 @@ pub fn show(
                         let shapes_before = crate::find::next_shape(ui);
                         // Shapes of pictures and cards, which a search does not mark.
                         let mut unsearched = Vec::new();
-                        let rect = row(ui, |ui| match m.role {
-                            _ if run.is_some() => {
-                                let (a, b) = *run.unwrap_or(&(i, i));
-                                let calls: Vec<tool_card::GroupCall> = messages[a..=b]
-                                    .iter()
-                                    .filter(|c| c.role == Role::ToolCall)
-                                    .map(|call| {
-                                        let (result, status) = outcome(call);
-                                        tool_card::GroupCall {
-                                            call,
-                                            result,
-                                            status,
-                                        }
-                                    })
-                                    .collect();
-                                tool_card::group(ui, md_cache, &calls);
-                            }
-                            Role::User => {
-                                let clicked = with_time(ui, m, |ui| {
-                                    user_bubble(ui, md_cache, path_links, cwd, m)
-                                });
-                                open = open.take().or(clicked);
-                            }
-                            Role::Assistant => {
-                                let id = m.id;
-                                let text = &m.content_text;
-                                let is_multi = vm_multi;
-                                let clicked = with_time(ui, m, |ui| {
-                                    assistant(ui, avatar_provider(m, provider), |ui| {
-                                        let mut view = RichView {
-                                            md_cache,
-                                            links: path_links,
-                                            blocks: rich_blocks,
-                                            media,
-                                            cwd,
-                                            unsearched: find_mark
-                                                .is_some()
-                                                .then_some(&mut unsearched),
-                                        };
-                                        if is_multi {
-                                            render_multi_assistant(ui, &mut view, id, text)
-                                        } else {
-                                            view.message(ui, id, text)
-                                        }
-                                    })
-                                });
-                                open = open.take().or(clicked);
-                            }
-                            Role::ToolCall => {
-                                let (result, card_status) = outcome(m);
-                                let awaiting = pending_permission.as_ref().is_some_and(|p| {
-                                    m.tool_use_id.as_deref() == Some(&*p.tool_use_id)
-                                });
-                                if tool_card::show(ui, md_cache, m, result, card_status, awaiting) {
-                                    review = m.tool_use_id.clone();
+                        let spec = RowSpec {
+                            key: scroll_list::key((m.id, "message")),
+                            estimate: estimate(m, run.is_some(), width),
+                            force: current == Some(i),
+                        };
+                        let drawn = rows.row(ui, spec, |ui| {
+                            row(ui, |ui| match m.role {
+                                _ if run.is_some() => {
+                                    let (a, b) = *run.unwrap_or(&(i, i));
+                                    let calls: Vec<tool_card::GroupCall> = messages[a..=b]
+                                        .iter()
+                                        .filter(|c| c.role == Role::ToolCall)
+                                        .map(|call| {
+                                            let (result, status) = outcome(call);
+                                            tool_card::GroupCall {
+                                                call,
+                                                result,
+                                                status,
+                                            }
+                                        })
+                                        .collect();
+                                    tool_card::group(ui, md_cache, &calls);
                                 }
-                            }
-                            Role::System => {
-                                ui.label(RichText::new(&m.content_text).color(theme::text_muted()));
-                            }
-                            Role::ToolResult => {}
+                                Role::User => {
+                                    let clicked = with_time(ui, m, |ui| {
+                                        user_bubble(ui, md_cache, path_links, cwd, m)
+                                    });
+                                    open = open.take().or(clicked);
+                                }
+                                Role::Assistant => {
+                                    let id = m.id;
+                                    let text = &m.content_text;
+                                    let is_multi = vm_multi;
+                                    let clicked = with_time(ui, m, |ui| {
+                                        assistant(ui, avatar_provider(m, provider), |ui| {
+                                            let mut view = RichView {
+                                                md_cache,
+                                                links: path_links,
+                                                blocks: rich_blocks,
+                                                media,
+                                                cwd,
+                                                unsearched: find_mark
+                                                    .is_some()
+                                                    .then_some(&mut unsearched),
+                                            };
+                                            if is_multi {
+                                                render_multi_assistant(ui, &mut view, id, text)
+                                            } else {
+                                                view.message(ui, id, text)
+                                            }
+                                        })
+                                    });
+                                    open = open.take().or(clicked);
+                                }
+                                Role::ToolCall => {
+                                    let (result, card_status) = outcome(m);
+                                    let awaiting = pending_permission.as_ref().is_some_and(|p| {
+                                        m.tool_use_id.as_deref() == Some(&*p.tool_use_id)
+                                    });
+                                    if tool_card::show(
+                                        ui,
+                                        md_cache,
+                                        m,
+                                        result,
+                                        card_status,
+                                        awaiting,
+                                    ) {
+                                        review = m.tool_use_id.clone();
+                                    }
+                                }
+                                Role::System => {
+                                    ui.label(
+                                        RichText::new(&m.content_text).color(theme::text_muted()),
+                                    );
+                                }
+                                Role::ToolResult => {}
+                            })
                         });
-                        if let Some(mark) = &find_mark {
+                        if let (Some(mark), Some(rect)) = (&find_mark, drawn) {
                             // Only the current message is tinted, not every one that matches.
-                            if mark.matches.get(mark.current) == Some(&i) {
+                            if current == Some(i) {
                                 ui.painter().rect_filled(
                                     rect.expand(3.0),
                                     0.0,
@@ -199,33 +223,43 @@ pub fn show(
                         // What the working tree shows (Bash edits included) beats what the
                         // edit tools reported; the latter is all a reopened session has.
                         let tree = turn_files.get(&m.id).filter(|c| !c.files.is_empty());
+                        let spec = RowSpec {
+                            key: scroll_list::key((m.id, "changes")),
+                            estimate: 34.0,
+                            force: false,
+                        };
                         if let Some(c) = tree {
-                            let list: Vec<changes_summary::FileChange> = c
-                                .files
-                                .iter()
-                                .map(changes_summary::FileChange::from)
-                                .collect();
-                            let source = changes_summary::Source::Tree;
-                            row(ui, |ui| {
-                                if let Some(n) = changes_summary::show(ui, m.id, cwd, &list, source)
-                                {
-                                    turn_review = Some((m.id, n));
-                                }
+                            rows.row(ui, spec, |ui| {
+                                row(ui, |ui| {
+                                    let list: Vec<changes_summary::FileChange> = c
+                                        .files
+                                        .iter()
+                                        .map(changes_summary::FileChange::from)
+                                        .collect();
+                                    let source = changes_summary::Source::Tree;
+                                    if let Some(n) =
+                                        changes_summary::show(ui, m.id, cwd, &list, source)
+                                    {
+                                        turn_review = Some((m.id, n));
+                                    }
+                                })
                             });
                             ui.add_space(6.0);
                         } else {
                             let files = changes.get(&messages[turn_start..=i], cwd);
                             if !files.is_empty() {
-                                row(ui, |ui| {
-                                    if let Some(n) = changes_summary::show(
-                                        ui,
-                                        m.id,
-                                        cwd,
-                                        files,
-                                        changes_summary::Source::Edits,
-                                    ) {
-                                        changes_review = Some(files[n].calls.clone());
-                                    }
+                                rows.row(ui, spec, |ui| {
+                                    row(ui, |ui| {
+                                        if let Some(n) = changes_summary::show(
+                                            ui,
+                                            m.id,
+                                            cwd,
+                                            files,
+                                            changes_summary::Source::Edits,
+                                        ) {
+                                            changes_review = Some(files[n].calls.clone());
+                                        }
+                                    })
                                 });
                                 ui.add_space(6.0);
                             }
@@ -276,6 +310,7 @@ pub fn show(
                 }
                 let session = (provider, &*status, live_text.as_str());
                 working::show(ui, &working::clis([session]));
+                rows.end(ui, jump || nav.top || nav.bottom || *scroll_to_end);
             });
         // After a send: land on the end, which also re-arms `stick_to_bottom`.
         nav.jump_top(ui, content_top);
@@ -283,6 +318,7 @@ pub fn show(
             ui.scroll_to_cursor(Some(egui::Align::BOTTOM));
         }
     });
+    vm.row_heights.after(&out);
     scroll_nav::show(ui, &out, nav_id);
     if let Some(id) = review {
         vm.open_diff(&id);
@@ -459,6 +495,17 @@ fn tool_runs(messages: &[Message]) -> Vec<(usize, usize)> {
         }
     }
     runs
+}
+
+/// A message's height before it is first drawn: a line for a card, else a guess from its length.
+fn estimate(m: &Message, grouped: bool, width: f32) -> f32 {
+    match m.role {
+        Role::User | Role::Assistant if !grouped => {
+            let lines = m.content_text.len() as f32 / (width / 8.0).max(20.0);
+            (36.0 + lines * 18.0).clamp(44.0, 600.0)
+        }
+        _ => 34.0,
+    }
 }
 
 /// One transcript row in its own scope, so its allocated rect is observable in tests.
@@ -1047,6 +1094,7 @@ mod tests {
             renaming: None,
             scroll_to_end: false,
             transcript: Default::default(),
+            row_heights: Default::default(),
         }
     }
 
@@ -1522,6 +1570,69 @@ mod tests {
     }
 
     #[test]
+    fn a_long_chat_draws_only_what_is_on_screen_and_keeps_to_the_bottom() {
+        let ctx = egui::Context::default();
+        crate::theme::apply(&ctx);
+        let rows: Vec<_> = (0..200)
+            .map(|i| {
+                let role = if i % 2 == 0 {
+                    Role::User
+                } else {
+                    Role::Assistant
+                };
+                msg(
+                    role,
+                    &format!("message {i}\n\nwith a second paragraph"),
+                    None,
+                    None,
+                )
+            })
+            .collect();
+        let mut v = vm(rows);
+        let visible = |y: Option<f32>| y.is_some_and(|y| (0.0..300.0).contains(&y));
+        assert!(visible(y_of(&ctx, &mut v, vec![], "message 199")));
+        probe::take(&ctx);
+        // Four frames: rows near a 300 px view, not all 200 each time.
+        assert!(visible(y_of(&ctx, &mut v, vec![], "message 199")));
+        let drawn = probe::take(&ctx).len();
+        assert!(drawn < 4 * 40, "drew {drawn} rows in four frames");
+        // A new message is followed while at the bottom.
+        v.messages
+            .push(msg(Role::Assistant, "zzarrived", None, None));
+        assert!(visible(y_of(&ctx, &mut v, vec![], "zzarrived")));
+    }
+
+    #[test]
+    fn a_search_lands_on_matches_far_off_screen() {
+        let ctx = egui::Context::default();
+        crate::theme::apply(&ctx);
+        let rows: Vec<_> = (0..200)
+            .map(|i| msg(Role::Assistant, &format!("row {i} zz{i}zz"), None, None))
+            .collect();
+        let mut v = vm(rows);
+        let target = crate::workspace::WindowKind::Session(v.session.id);
+        let visible = |y: Option<f32>| y.is_some_and(|y| (0.0..300.0).contains(&y));
+        assert!(visible(y_of(&ctx, &mut v, vec![], "zz199zz")));
+        for (seq, (current, needle)) in [(0, "zz5zz"), (1, "zz150zz"), (0, "zz5zz")]
+            .into_iter()
+            .enumerate()
+        {
+            crate::find::publish(
+                &ctx,
+                crate::find::FindMark {
+                    target,
+                    matches: std::sync::Arc::new(vec![5, 150]),
+                    query: "row".into(),
+                    len: 3,
+                    current,
+                    seq: seq as u64 + 1,
+                },
+            );
+            assert!(visible(y_of(&ctx, &mut v, vec![], needle)), "{needle}");
+        }
+    }
+
+    #[test]
     fn streaming_right_after_send_keeps_sticking_to_bottom() {
         let ctx = egui::Context::default();
         crate::theme::apply(&ctx);
@@ -1692,9 +1803,19 @@ mod tests {
         let mut v = vm(messages);
         let mut cache = CommonMarkCache::default();
         let media = MediaCache::default();
-        crate::bench::frames("chat 500 messages", egui::vec2(700.0, 900.0), |ui| {
+        let size = egui::vec2(700.0, 900.0);
+        crate::bench::frames("chat 500 messages", size, |ui| {
             show(ui, &mut v, &mut cache, &media);
         });
+        // Scrolling up through the history, after the warm-up frames settle at the bottom.
+        crate::bench::frames_with(
+            "chat 500 messages, scrolling",
+            size,
+            |frame| crate::bench::wheel(size, if frame < 20 { 0.0 } else { 300.0 }),
+            |ui| {
+                show(ui, &mut v, &mut cache, &media);
+            },
+        );
     }
 
     #[test]

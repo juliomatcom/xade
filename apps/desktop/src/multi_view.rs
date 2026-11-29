@@ -20,6 +20,7 @@ use crate::session_view::{self, ViewOut};
 use crate::widgets::path_links::PathLinks;
 use crate::widgets::rich_blocks::RichBlocksCache;
 use crate::widgets::rich_message::RichView;
+use crate::widgets::scroll_list::{self, RowSpec};
 use crate::widgets::scroll_nav;
 use crate::widgets::working;
 use crate::workspace::Env;
@@ -60,6 +61,8 @@ pub struct MultiSessionVm {
     pub apply_rect: Option<egui::Rect>,
     /// The Team feed, rebuilt only when a message arrives.
     pub feed: FeedCache,
+    /// Heights of the Team feed's rows, so only those on screen are drawn.
+    pub row_heights: crate::widgets::scroll_list::VirtualHeights,
 }
 
 impl MultiSessionVm {
@@ -90,6 +93,7 @@ impl MultiSessionVm {
             window_rect: None,
             apply_rect: None,
             feed: FeedCache::default(),
+            row_heights: Default::default(),
         }
     }
 
@@ -715,12 +719,14 @@ fn team_feed(
     let feed_id = ("team_feed", vm.multi.id);
     let nav_id = ui.make_persistent_id(feed_id);
     let nav = scroll_nav::take(ui.ctx(), nav_id);
-    let out = nav.area(feed_id).show(ui, |ui| {
+    let out = nav.area(feed_id).show_viewport(ui, |ui, viewport| {
             let content_top = ui.cursor().min;
             egui::Frame::new()
                 .inner_margin(egui::Margin::same(10))
                 .show(ui, |ui| {
                     ui.set_width(ui.available_width());
+                    let width = ui.available_width();
+                    let mut rows = vm.row_heights.begin(ui, content_top.y, viewport);
                     if entries.is_empty() && !any_live {
                         let roster = handles
                             .iter()
@@ -735,18 +741,27 @@ fn team_feed(
                         );
                     }
                     for entry in entries.iter() {
-                        let mut view = RichView {
-                            md_cache: &mut *md_cache,
-                            links: &mut vm.path_links,
-                            blocks: &mut vm.rich_blocks,
-                            media,
-                            cwd: &vm.cwd,
-                            unsearched: None,
+                        let lines = entry.text.len() as f32 / (width / 8.0).max(20.0);
+                        let spec = RowSpec {
+                            key: scroll_list::key(entry.id),
+                            estimate: (36.0 + lines * 18.0).clamp(44.0, 600.0),
+                            force: false,
                         };
-                        let clicked = combined_entry_row(ui, &mut view, entry);
-                        if open_file.is_none() {
-                            open_file = clicked;
-                        }
+                        rows.row(ui, spec, |ui| {
+                            let mut view = RichView {
+                                md_cache: &mut *md_cache,
+                                links: &mut vm.path_links,
+                                blocks: &mut vm.rich_blocks,
+                                media,
+                                cwd: &vm.cwd,
+                                unsearched: None,
+                            };
+                            let drawn = ui.scope(|ui| combined_entry_row(ui, &mut view, entry));
+                            if open_file.is_none() {
+                                open_file = drawn.inner;
+                            }
+                            drawn.response.rect
+                        });
                         ui.add_space(8.0);
                     }
                     // Show live streaming output or thinking state for busy members at the bottom.
@@ -807,12 +822,14 @@ fn team_feed(
                         ui.add_space(8.0);
                     }
                     working::show(ui, &working_clis);
+                    rows.end(ui, nav.top || nav.bottom || vm.scroll_to_end);
                 });
             nav.jump_top(ui, content_top);
             if std::mem::take(&mut vm.scroll_to_end) || nav.bottom {
                 ui.scroll_to_cursor(Some(egui::Align::BOTTOM));
             }
         });
+    vm.row_heights.after(&out);
     scroll_nav::show(ui, &out, nav_id);
     open_file
 }

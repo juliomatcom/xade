@@ -243,6 +243,8 @@ pub struct SessionVm {
     pub scroll_to_end: bool,
     /// What the transcript draws from `messages`, kept between frames.
     pub transcript: crate::conversation::TranscriptCache,
+    /// Heights of the transcript's rows, so only those on screen are drawn.
+    pub row_heights: crate::widgets::scroll_list::VirtualHeights,
 }
 
 pub struct DiffState {
@@ -2543,6 +2545,7 @@ impl App {
             renaming: None,
             scroll_to_end: false,
             transcript: Default::default(),
+            row_heights: Default::default(),
         }
     }
 

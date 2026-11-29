@@ -61,6 +61,7 @@ pub(crate) fn vm(input: String) -> SessionVm {
         renaming: None,
         scroll_to_end: false,
         transcript: Default::default(),
+        row_heights: Default::default(),
     }
 }
 

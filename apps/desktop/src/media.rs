@@ -392,7 +392,13 @@ struct Inner {
     entries: HashMap<Slot, Entry>,
     jobs: Vec<Job>,
     zoom: Option<Zoom>,
+    /// The 1:1 size (and whether vector) of each picture once loaded, kept after its texture is
+    /// evicted, so a reload takes the same room and the chat does not jump.
+    known: HashMap<MediaKey, (Vec2, bool)>,
 }
+
+/// Remembered picture sizes; a few floats each.
+const MAX_KNOWN_SIZES: usize = 1024;
 
 /// Shared by every chat window; views only read it and ask, so no frame waits.
 #[derive(Default)]
@@ -530,10 +536,24 @@ impl MediaCache {
         {
             return;
         }
+        if let MediaState::Ready { size, vector, .. } = &state {
+            if inner.known.len() >= MAX_KNOWN_SIZES {
+                inner.known.clear();
+            }
+            inner.known.insert(slot.key.clone(), (*size, *vector));
+        }
+        let Some(entry) = inner.entries.get_mut(&slot) else {
+            return;
+        };
         entry.mtime = mtime;
         entry.state = state;
         entry.bytes = bytes;
         evict(&mut inner, &slot);
+    }
+
+    /// The 1:1 size of `key` and whether it is vector, once it has loaded.
+    pub fn known_size(&self, key: &MediaKey) -> Option<(Vec2, bool)> {
+        self.inner.borrow().known.get(key).copied()
     }
 
     pub fn zoom(&self, zoom: Zoom) {

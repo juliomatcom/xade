@@ -133,29 +133,46 @@ fn draw_math(ui: &mut egui::Ui, media: &MediaCache, id: egui::Id, tex: &str, has
         hash,
         color: [r, g, b],
     };
-    media.show(ui.ctx(), &key, false, Some(tex));
-    ui.push_id(id, |ui| {
-        ui.add_space(4.0);
-        ui.vertical_centered(|ui| match media.state(&key, false) {
-            Some(MediaState::Ready { texture, size, .. }) => {
-                let max_w = ui.available_width().max(40.0);
-                let shown = if size.x > max_w && size.x > 0.0 {
-                    size * (max_w / size.x)
-                } else {
-                    size
-                };
-                ui.add(egui::Image::from_texture((texture.id(), shown)))
-                    .on_hover_text(tex);
-            }
-            None | Some(MediaState::Loading) => {
-                ui.label(RichText::new(tex).monospace().color(theme::text_muted()));
-            }
-            Some(MediaState::Failed(_)) => {
-                ui.label(RichText::new(tex).monospace());
-            }
-        });
-        ui.add_space(4.0);
-    });
+    // As wide as the chat at most.
+    let fitted = |ui: &egui::Ui, size: Vec2| {
+        let max_w = ui.available_width().max(40.0);
+        if size.x > max_w && size.x > 0.0 {
+            size * (max_w / size.x)
+        } else {
+            size
+        }
+    };
+    let rect = ui
+        .push_id(id, |ui| {
+            ui.add_space(4.0);
+            ui.vertical_centered(|ui| match media.state(&key, false) {
+                Some(MediaState::Ready { texture, size, .. }) => {
+                    let shown = fitted(ui, size);
+                    ui.add(egui::Image::from_texture((texture.id(), shown)))
+                        .on_hover_text(tex);
+                }
+                // Seen before: its room, so the chat does not jump when it lands again.
+                None | Some(MediaState::Loading) => match media.known_size(&key) {
+                    Some((size, _)) => {
+                        let shown = fitted(ui, size);
+                        ui.allocate_space(shown);
+                    }
+                    None => {
+                        ui.label(RichText::new(tex).monospace().color(theme::text_muted()));
+                    }
+                },
+                Some(MediaState::Failed(_)) => {
+                    ui.label(RichText::new(tex).monospace());
+                }
+            });
+            ui.add_space(4.0);
+        })
+        .response
+        .rect;
+    // Only what is on screen is rendered, and stays cached.
+    if ui.is_rect_visible(rect) {
+        media.show(ui.ctx(), &key, false, Some(tex));
+    }
 }
 
 fn secondary_button(label: &str) -> egui::Button<'_> {
@@ -262,7 +279,9 @@ impl Picture<'_> {
         let state = media.state(&self.key, false);
         let rect = ui
             .push_id(id, |ui| match &state {
-                None | Some(MediaState::Loading) => skeleton(ui, self.source.is_some()),
+                None | Some(MediaState::Loading) => {
+                    skeleton(ui, self.source.is_some(), media.known_size(&self.key))
+                }
                 Some(MediaState::Ready {
                     texture,
                     size,
@@ -346,20 +365,35 @@ impl Picture<'_> {
     }
 }
 
-fn skeleton(ui: &mut egui::Ui, svg: bool) -> egui::Rect {
+/// The placeholder of a picture while it loads: as large as it will be when it was seen before
+/// (`known`: its 1:1 size and whether vector), so the chat does not jump when it lands.
+fn skeleton(ui: &mut egui::Ui, svg: bool, known: Option<(Vec2, bool)>) -> egui::Rect {
     let label = if svg {
         "Rendering SVG…"
     } else {
         "Loading image…"
     };
+    let size = known.map_or(SKELETON, |(size, vector)| {
+        let room = egui::vec2(
+            ui.available_width().min(media::MAX_INLINE_W),
+            media::MAX_INLINE_H,
+        );
+        // As `Picture::show` lays it out, with the row of buttons below it.
+        let fitted = fit(size, room - padding(vector)).min(size) + padding(vector);
+        fitted
+            + egui::vec2(
+                0.0,
+                ui.spacing().item_spacing.y + ui.spacing().interact_size.y,
+            )
+    });
     egui::Frame::new()
         .fill(theme::bg_raised())
         .stroke(Stroke::new(1.0, theme::border()))
         .show(ui, |ui| {
             let layout = egui::Layout::top_down(egui::Align::Center);
-            ui.allocate_ui_with_layout(SKELETON, layout, |ui| {
-                ui.set_min_size(SKELETON);
-                ui.add_space(SKELETON.y / 2.0 - 18.0);
+            ui.allocate_ui_with_layout(size, layout, |ui| {
+                ui.set_min_size(size);
+                ui.add_space((size.y / 2.0 - 18.0).max(0.0));
                 crate::widgets::spinner(ui, 12.0, None);
                 ui.label(RichText::new(label).color(theme::text_muted()));
             });

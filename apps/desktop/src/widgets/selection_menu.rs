@@ -322,6 +322,7 @@ mod tests {
             renaming: None,
             scroll_to_end: false,
             transcript: Default::default(),
+            row_heights: Default::default(),
         };
         app.sessions.insert(sid, vm);
         app.open_windows.push(WindowKind::Session(sid));

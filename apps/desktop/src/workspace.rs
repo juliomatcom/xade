@@ -828,6 +828,7 @@ mod tests {
             renaming: None,
             scroll_to_end: false,
             transcript: Default::default(),
+            row_heights: Default::default(),
         }
     }
 

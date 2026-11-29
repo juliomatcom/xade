@@ -157,6 +157,12 @@ fn mark_id() -> egui::Id {
     egui::Id::unique("find_mark")
 }
 
+/// Publishes `mark` as the bar does, for views' tests.
+#[cfg(test)]
+pub(crate) fn publish(ctx: &egui::Context, mark: FindMark) {
+    ctx.data_mut(|d| d.insert_temp(mark_id(), mark));
+}
+
 /// The matches to draw in `window`, if it is the one being searched.
 pub fn mark(ctx: &egui::Context, window: WindowKind) -> Option<FindMark> {
     ctx.data(|d| d.get_temp::<FindMark>(mark_id()))
