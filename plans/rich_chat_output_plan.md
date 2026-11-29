@@ -1,6 +1,7 @@
 # Rich Chat Output (Images, SVG, Interactive HTML Canvases) — Implementation Plan
 
 Author: `#neon-1`. Reviewer: `#opus-1` (review incorporated; final version).
+Status: implemented (R1–R6) on `feat/rich-chat-output`; where §1–§3 differ, §6 and the code win.
 Target executor: Sonnet 5.5 (each phase is self-contained, specifies exact files/types/tests, and lands as one commit: `rich: R<n> …`).
 
 ## Guardrails & Invariants
@@ -266,15 +267,26 @@ Target executor: Sonnet 5.5 (each phase is self-contained, specifies exact files
 ---
 
 ## 4. UX & Performance Checklist
-- [ ] **Zero frame blocking:** disk reads, mtime checks, HTTP fetches, SVG fontdb init, SVG rasterization, image decoding, and canvas writes all run on `App.rt.spawn_blocking`.
-- [ ] **Fast streaming:** `parse_streaming` bails out immediately when no `svg`/`canvas` fence is present; open fences show spinner cards; closed fences render immediately and reuse their hash-keyed cache on finalization.
-- [ ] **No layout jumps / stuck spinners:** fixed-size loading skeletons; every failure transitions to `MediaState::Failed` with a **Retry** button.
-- [ ] **Readable SVGs & text:** `usvg::Options` loads system fonts + bundled JetBrains Mono; SVGs paint on `theme::media_bg()`.
-- [ ] **Safe texture & memory bounds:** `image::Limits` + `min(2048, max_texture_side)` downscaling; `MediaCache` LRU cap (`128`); `<temp>/xade-canvas/` 7-day pruning.
-- [ ] **Prompt cache intact:** Tier 0 preamble sent only on fresh provider sessions, never on resumed or imported sessions.
+- [x] **Zero frame blocking:** disk reads, mtime checks, HTTP fetches, SVG fontdb init, SVG rasterization, image decoding, and canvas writes all run on `App.rt.spawn_blocking`.
+- [x] **Fast streaming:** `parse_streaming` bails out immediately when no `svg`/`canvas` fence is present; open fences show spinner cards; closed fences render immediately and reuse their hash-keyed cache on finalization.
+- [x] **No layout jumps / stuck spinners:** fixed-size loading skeletons; every failure transitions to `MediaState::Failed` with a **Retry** button.
+- [x] **Readable SVGs & text:** `usvg::Options` loads system fonts + bundled JetBrains Mono; SVGs paint on `theme::media_bg()`.
+- [x] **Safe texture & memory bounds:** `image::Limits` + `min(2048, max_texture_side)` downscaling; `MediaCache` LRU cap (`128`); `<temp>/xade-canvas/` 7-day pruning.
+- [x] **Prompt cache intact:** Tier 0 preamble sent only on fresh provider sessions, never on resumed or imported sessions.
 
 ---
 
 ## 5. Deferred to Phase 2 (Out of Scope for v1)
 - Separate `xade-canvas` helper binary (`tao` + `wry`) to host canvases in a dedicated, sandboxed Xade-owned OS window (native Wayland/Hyprland + macOS, 0 MB idle RAM, 100% reclaimed on close, automatic fallback to system browser).
 - Optional provider-specific system-prompt injection (e.g., Claude `--append-system-prompt`) if long-session context compaction drops the Tier 0 preamble.
+
+---
+
+## 6. Deliberate Refinements Made While Implementing
+- One `ManagerCmd::SetPreamble` instead of a `preamble` field on `Create` / `CreateMulti` / `Open`; a leading slash command goes without the hand-off.
+- No `RichAction`: views record jobs on `MediaCache` (`App.media`, which also holds the canvases and the lightbox); `App` runs them off-thread.
+- `egui_extras` takes `svg`, and `resvg` (`=0.45.1`) turns text on: `svg_text` made the markdown viewer's SVG loader scan system fonts on the UI thread. `ureq` is `=3.5.2`.
+- Only on-screen pictures load, with a 256 MB texture budget beside the entry cap; a zoomed SVG is rasterized again at window size.
+- Canvas folder is `<temp>/xade-canvas-<uid>`; Windows opens with `explorer` (never `cmd /C start`); the canvas frame background is `theme.media_bg`.
+- `Cmd+F` also skips the text of pictures and cards when marking matches.
+- Open question: remote images load without asking, so a prompt-injected reply can leak data through an image URL; click-to-load would close it.
