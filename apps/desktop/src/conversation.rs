@@ -1069,6 +1069,7 @@ mod tests {
             queued: Default::default(),
             messages,
             live_text: String::new(),
+            pre_steer_assistant: Default::default(),
             thinking_tokens: None,
             pending_permission: None,
             input: String::new(),

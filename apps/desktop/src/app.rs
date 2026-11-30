@@ -231,6 +231,9 @@ pub struct SessionVm {
     pub messages: Vec<Message>,
     /// Streaming text of the block in flight; replaced by the finalized block.
     pub live_text: String,
+    /// Assistant messages moved out of `live_text` above a steered user prompt while waiting for
+    /// their finalizing `AssistantText`, updated in place so they neither reorder nor duplicate.
+    pub pre_steer_assistant: std::collections::VecDeque<uuid::Uuid>,
     pub thinking_tokens: Option<u64>,
     pub pending_permission: Option<PendingPermission>,
     pub input: String,
@@ -2771,6 +2774,7 @@ impl App {
             queued: Default::default(),
             messages,
             live_text: String::new(),
+            pre_steer_assistant: Default::default(),
             thinking_tokens: None,
             pending_permission: None,
             input: String::new(),
@@ -2992,6 +2996,7 @@ impl App {
                     // Only a new user prompt jumps to the end; broadcasts and replies follow `stick_to_bottom`.
                     vm.scroll_to_end |= msg.role == Role::User && msg.sender_handle.is_none();
                     if msg.role == Role::User {
+                        flush_live_before_steer(vm);
                         mark_sent(vm);
                     }
                     vm.messages.push(msg);
@@ -3234,6 +3239,7 @@ impl App {
         let mut refresh_cards = false;
         let provider = vm.session.provider_id;
         let mut quota_stale = false;
+        let mut invalidate_multi = None;
         match ev {
             ProviderEvent::TextDelta(t) => {
                 vm.thinking_tokens = None;
@@ -3245,8 +3251,21 @@ impl App {
             ProviderEvent::AssistantText { text } => {
                 vm.live_text.clear();
                 vm.thinking_tokens = None;
-                let m = new_message(vm, Role::Assistant, text, None);
-                vm.messages.push(m);
+                let updated = vm.pre_steer_assistant.pop_front().is_some_and(|target| {
+                    let Some(m) = vm.messages.iter_mut().find(|m| m.id == target) else {
+                        return false;
+                    };
+                    if m.content_text != text {
+                        m.id = uuid::Uuid::new_v4();
+                        m.content_text = text.clone();
+                        invalidate_multi = vm.session.multi_session_id;
+                    }
+                    true
+                });
+                if !updated {
+                    let m = new_message(vm, Role::Assistant, text, None);
+                    vm.messages.push(m);
+                }
             }
             ProviderEvent::ToolUse {
                 tool_use_id,
@@ -3352,6 +3371,7 @@ impl App {
                 vm.view_subagents = false;
                 vm.sync.transcript.own_write = std::time::SystemTime::now();
                 vm.live_text.clear();
+                vm.pre_steer_assistant.clear();
                 vm.thinking_tokens = None;
                 vm.settings_pending = false;
                 vm.session.usage.accumulate(&usage);
@@ -3362,6 +3382,11 @@ impl App {
             ProviderEvent::Started { .. }
             | ProviderEvent::Quota(_)
             | ProviderEvent::Exited { .. } => {}
+        }
+        if let Some(mid) = invalidate_multi {
+            if let Some(multi) = self.multi_sessions.get_mut(&mid) {
+                multi.feed.invalidate();
+            }
         }
         if refresh_git {
             self.refresh_git(dir);
@@ -3454,12 +3479,26 @@ fn mark_sent(vm: &mut SessionVm) {
     vm.sent_effort = vm.session.effort;
 }
 
+/// Moves in-flight streaming text into `vm.messages` before a steered user prompt so the older
+/// assistant text stays above the new Steering bubble instead of rendering below it.
+fn flush_live_before_steer(vm: &mut SessionVm) {
+    if vm.live_text.is_empty() {
+        return;
+    }
+    let text = std::mem::take(&mut vm.live_text);
+    vm.thinking_tokens = None;
+    let m = new_message(vm, Role::Assistant, text, None);
+    vm.pre_steer_assistant.push_back(m.id);
+    vm.messages.push(m);
+}
+
 /// Appends the user's prompt to the local transcript.
 pub fn push_user_message(vm: &mut SessionVm, text: String, delivery: Option<Delivery>) {
     // The runtime titles the stored row the same way; this keeps the window in step.
     if vm.session.title.is_empty() {
         vm.session.title = xade_core::Session::derive_title(&text);
     }
+    flush_live_before_steer(vm);
     mark_sent(vm);
     let mut m = new_message(vm, Role::User, text, None);
     m.tool_name = delivery.map(|d| d.tag().to_string());
@@ -5340,6 +5379,68 @@ mod tests {
             kind: AppEventKind::MemberMessage(user_msg),
         });
         assert!(app.sessions[&member_id].scroll_to_end);
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn steering_keeps_in_flight_assistant_text_above_the_steered_prompt() {
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let (mut app, dir) = test_app(&rt);
+        let sid = SessionId::new();
+        let mut session = crate::composer::test_support::vm(String::new()).session;
+        session.id = sid;
+        let vm = app.build_session_vm(session, Vec::new(), SessionStatus::Streaming);
+        app.sessions.insert(sid, vm);
+
+        // Assistant streams partial text.
+        app.on_provider_event(sid, ProviderEvent::TextDelta("before steer".into()));
+        assert_eq!(app.sessions[&sid].live_text, "before steer");
+
+        // User steers while `live_text` is non-empty: assistant text moves above the steer.
+        push_user_message(
+            app.sessions.get_mut(&sid).unwrap(),
+            "my steer".into(),
+            Some(Delivery::Steered),
+        );
+        assert!(app.sessions[&sid].live_text.is_empty());
+        assert_eq!(app.sessions[&sid].messages.len(), 2);
+        assert_eq!(app.sessions[&sid].messages[0].role, Role::Assistant);
+        assert_eq!(app.sessions[&sid].messages[0].content_text, "before steer");
+        assert_eq!(app.sessions[&sid].messages[1].role, Role::User);
+        assert_eq!(app.sessions[&sid].messages[1].content_text, "my steer");
+
+        // Finalizing AssistantText (even with one trailing token) updates in place without duplicating.
+        app.on_provider_event(
+            sid,
+            ProviderEvent::AssistantText {
+                text: "before steer!".into(),
+            },
+        );
+        assert_eq!(app.sessions[&sid].messages.len(), 2);
+        assert_eq!(app.sessions[&sid].messages[0].content_text, "before steer!");
+
+        // Subsequent reply to the steer appends below the steered user message.
+        app.on_provider_event(sid, ProviderEvent::TextDelta("after steer".into()));
+        app.on_provider_event(
+            sid,
+            ProviderEvent::AssistantText {
+                text: "after steer".into(),
+            },
+        );
+        let summary: Vec<(Role, &str)> = app.sessions[&sid]
+            .messages
+            .iter()
+            .map(|m| (m.role, m.content_text.as_str()))
+            .collect();
+        assert_eq!(
+            summary,
+            vec![
+                (Role::Assistant, "before steer!"),
+                (Role::User, "my steer"),
+                (Role::Assistant, "after steer"),
+            ]
+        );
 
         let _ = std::fs::remove_dir_all(&dir);
     }

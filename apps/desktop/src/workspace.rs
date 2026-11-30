@@ -795,6 +795,7 @@ mod tests {
                 ),
             ],
             live_text: "streaming ```".into(),
+            pre_steer_assistant: Default::default(),
             thinking_tokens: Some(42),
             pending_permission: Some(PendingPermission {
                 request_id: "r".into(),

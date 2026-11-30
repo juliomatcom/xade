@@ -623,6 +623,8 @@ impl Agent {
             let Some(sid) = self.session_id.clone() else {
                 return;
             };
+            let evs = self.translator.flush_text();
+            self.emit_all(evs);
             let params = json!({"sessionId": sid, "prompt": [{"type": "text", "text": text}]});
             self.steers += 1;
             let epoch = self.steer_epoch;

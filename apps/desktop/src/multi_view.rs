@@ -590,6 +590,12 @@ pub struct FeedCache {
     entries: Arc<Vec<CombinedEntry>>,
 }
 
+impl FeedCache {
+    pub fn invalidate(&mut self) {
+        self.key.clear();
+    }
+}
+
 /// Revision hash of everything that builds the Team feed, for `find::update` to detect changes.
 pub(crate) fn feed_revision(vm: &MultiSessionVm, members: &HashMap<SessionId, SessionVm>) -> u64 {
     use std::hash::{Hash, Hasher};

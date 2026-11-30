@@ -34,7 +34,7 @@ Verified against `agy` 1.5.16 with fixtures in `crates/antigravity/fixtures/` (r
 - First sight of a `toolCallId` (from `tool_call`, an update, or a permission request) → one `ToolUse` (`rawInput`, else `args`, else `{}`).
 - Terminal `tool_call_update` (any status but `pending`/`in_progress`) → one `ToolResult`, `is_error` unless `completed`, `structured_json` = `{"content":…}`. Output: `rawOutput.output`, else `rawOutput` as a string, else `content` text, else `"<path>: edited"` per diff, else empty.
 - `usage_update` → stored as the context figures; no event.
-- `session/prompt` response: not the last outstanding → usage summed, no event; last → `TurnComplete` (usage summed, `cost_usd` 0). `cancelled` or the interrupt flag → `interrupted`; any `stopReason` but `end_turn` → `is_error` plus `Error("Antigravity stopped: …")`. A JSON-RPC error on a prompt → `Error`, plus an error `TurnComplete` if it was the last.
+- `session/prompt` response: not the last outstanding → usage summed and any buffered text flushed (`AssistantText`), no `TurnComplete`; last → `TurnComplete` (usage summed, `cost_usd` 0). `cancelled` or the interrupt flag → `interrupted`; any `stopReason` but `end_turn` → `is_error` plus `Error("Antigravity stopped: …")`. A JSON-RPC error on a prompt → `Error`, plus an error `TurnComplete` if it was the last. Steering (`send_prompt` while prompts are outstanding) also flushes buffered text first.
 - Updates for another `sessionId` (`rpc::update_for`), unknown `sessionUpdate` values and unparsable lines are skipped.
 
 ## Process and provider (`process.rs`, `provider.rs`, `models.rs`)

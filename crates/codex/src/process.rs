@@ -419,6 +419,8 @@ impl Agent {
             let Some(tid) = self.thread_id.clone() else {
                 return;
             };
+            let evs = self.translator.flush_text();
+            self.emit_all(evs);
             let params = json!({
                 "threadId": tid,
                 "expectedTurnId": turn_id,

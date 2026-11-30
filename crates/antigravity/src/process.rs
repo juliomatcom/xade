@@ -431,6 +431,11 @@ impl Agent {
         };
         if self.outstanding.is_empty() {
             self.interrupted = false;
+        } else {
+            // Steering mid-turn: finalize any text streamed so far before the steered prompt so
+            // pre-steer and post-steer text never merge into one block.
+            let evs = self.translator.flush_text();
+            self.emit_all(evs);
         }
         let params = json!({"sessionId": sid, "prompt": [{"type": "text", "text": text}]});
         let id = self
