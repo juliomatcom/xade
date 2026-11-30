@@ -1,5 +1,6 @@
 import type { CSSProperties, PointerEvent, ReactNode } from "react";
 import { clis } from "./Clis";
+import { downloadSizes } from "./benchmarks";
 
 // Decorative art for the T3 Code alternative page. Everything here is hidden from screen readers
 // except the download bars, which carry real numbers.
@@ -128,15 +129,15 @@ function Team() {
   );
 }
 
-// Square areas are proportional to the two download sizes (17.3 MB and 237 MB).
+// Square areas are proportional to the two macOS download sizes.
 function Small() {
   return (
     <Art>
       <rect x="116" y="8" width="100" height="100" rx="12" stroke="#64748b" strokeWidth="2" strokeDasharray="6 6" />
-      <text x="166" y="63" textAnchor="middle" fontSize="13" fill="#94a3b8">237 MB</text>
+      <text x="166" y="63" textAnchor="middle" fontSize="13" fill="#94a3b8">{`${downloadSizes.mac.t3.toFixed(0)} MB`}</text>
       <g className="fx-float">
         <rect x="45" y="61" width="27" height="27" rx="6" fill="var(--accent)" />
-        <text x="58" y="108" textAnchor="middle" fontSize="13" fill="#e2e8f0">17.3 MB</text>
+        <text x="58" y="108" textAnchor="middle" fontSize="13" fill="#e2e8f0">{`${downloadSizes.mac.xade.toFixed(1)} MB`}</text>
       </g>
       <path d="M24 66h14M18 76h20M24 86h14" stroke="var(--accent)" strokeWidth="2" strokeLinecap="round" opacity="0.6" />
     </Art>

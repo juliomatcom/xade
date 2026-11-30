@@ -1,7 +1,11 @@
+import { downloadSizes } from "./benchmarks";
+
+const { mac } = downloadSizes;
+
 export const faq: [string, string][] = [
   ["What is Xade?", "Xade is a fast native desktop app, written in Rust, where a team of AI coding agents shares one window: they talk to each other and plan, build and review together while you lead. You can also run sessions side by side. The name is short for X-provider Agentic Development Environment and is pronounced \"zade\"."],
   ["Is Xade free? Do I need a subscription?", "Yes. Xade is 100% free and open source under the MIT License. There is no Xade subscription, account, or paywall; it simply runs the official agent CLIs you already have installed."],
-  ["How does Xade compare to T3 Code (t3.codes)?", "Xade puts a team of models from Claude Code, Codex, Antigravity and OpenCode in one chat and one folder. It is a native Rust app with no Electron and no Node runtime, and its macOS download is 17.3 MB, more than 10x smaller than T3 Code's 237 MB. Xade sends no telemetry, while T3 Code's usage telemetry is on by default (as of November 2026)."],
+  ["How does Xade compare to T3 Code (t3.codes)?", `Xade puts a team of models from Claude Code, Codex, Antigravity and OpenCode in one chat and one folder. It is a native Rust app with no Electron and no Node runtime, and its macOS download is ${mac.xade.toFixed(1)} MB, more than 10x smaller than T3 Code's ${mac.t3.toFixed(0)} MB. Xade sends no telemetry, while T3 Code's usage telemetry is on by default (as of November 2026).`],
   ["How is a Multi-Session different from T3 Code?", "In T3 Code each agent works in its own thread. A Xade Multi-Session is a shared room where you talk to several peer models in one chat, all at once, with no gatekeeper agent in between."],
   ["Which AI coding agents does Xade support?", "Today Xade drives Claude Code, Codex, Antigravity and OpenCode, and a session can be forked from one to another. Local models are coming soon."],
   ["Does my code stay on my machine?", "Xade has no telemetry and saves your session history on your machine. The agents you run still send prompts and code to their model providers, under your own account with each one."],
