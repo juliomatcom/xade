@@ -13,7 +13,8 @@ pub const FABLE: &str = "claude-fable-5-2";
 pub const OPUS: &str = "claude-opus-5-5";
 pub const SONNET: &str = "claude-sonnet-5-5";
 pub const NEON: &str = "gemini-4-neon";
-pub const SOL: &str = "gpt-6.2-sol";
+/// OpenCode names models `provider/model`, and the pickers show that id.
+pub const FLASH: &str = "opencode-go/deepseek-v4.1-flash";
 
 /// The live sessions of all providers, by model id (each model is used by one session).
 #[derive(Default)]
@@ -85,9 +86,9 @@ impl AgentProvider for DemoProvider {
                 model(SONNET, "Sonnet 5.5"),
             ],
             ProviderId::Antigravity => vec![model(NEON, "Gemini 4 Neon")],
-            ProviderId::Codex => vec![model(SOL, "GPT-6.2-Sol"), model("gpt-6-luna", "GPT-6-Luna")],
+            ProviderId::OpenCode => vec![model(FLASH, FLASH)],
             // Not part of the demo story.
-            ProviderId::OpenCode => Vec::new(),
+            ProviderId::Codex => Vec::new(),
         }
     }
     fn default_model(&self) -> String {
@@ -105,14 +106,7 @@ impl AgentProvider for DemoProvider {
     fn quota(&self) -> Result<Vec<QuotaGroup>, ProviderError> {
         Ok(match self.id {
             // Claude reports quota in its event stream; OpenCode reports none.
-            ProviderId::Claude | ProviderId::OpenCode => Vec::new(),
-            ProviderId::Codex => vec![QuotaGroup {
-                name: String::new(),
-                windows: vec![
-                    window(QuotaKind::FiveHour, 24.0, 2),
-                    window(QuotaKind::SevenDay, 37.0, 61),
-                ],
-            }],
+            ProviderId::Claude | ProviderId::OpenCode | ProviderId::Codex => Vec::new(),
             ProviderId::Antigravity => vec![QuotaGroup {
                 name: "Gemini".into(),
                 windows: vec![

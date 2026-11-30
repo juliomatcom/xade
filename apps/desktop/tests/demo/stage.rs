@@ -12,7 +12,6 @@ use egui::{pos2, vec2, Event, Key, Modifiers, Rect};
 use egui_kittest::kittest::Queryable;
 use egui_kittest::Harness;
 use xade::App;
-use xade_codex::Translator;
 use xade_core::{ProviderEvent, UsageTotals};
 
 use crate::lens;
@@ -53,7 +52,6 @@ pub struct Camera {
     frame: u32,
     encoder: Option<Child>,
     tools: u32,
-    codex: Translator,
     view: Rect,
     zoom: Option<Zoom>,
 }
@@ -68,7 +66,6 @@ impl Camera {
             frame: 0,
             encoder: None,
             tools: 0,
-            codex: Translator::new(),
             view: full_view(),
             zoom: None,
         }
@@ -88,16 +85,12 @@ impl Camera {
         self.zoom(full_view(), frames);
     }
 
-    /// The video-shaped view around a window's chat: its width plus a margin, ending just under
-    /// the composer's `bottom`.
-    pub fn close_up(&self, left: f32, bottom: f32) -> Rect {
-        let width = SIZE[0] - left + 24.0;
-        let height = width * VIDEO[1] as f32 / VIDEO[0] as f32;
+    /// The video-shaped view of a window's chat from `left` to `right`, ending just under the
+    /// composer's `bottom`.
+    pub fn close_up(&self, left: f32, right: f32, bottom: f32) -> Rect {
+        let height = (right - left) * VIDEO[1] as f32 / VIDEO[0] as f32;
         let bottom = bottom.min(SIZE[1]);
-        Rect::from_min_max(
-            pos2(SIZE[0] - width, bottom - height),
-            pos2(SIZE[0], bottom),
-        )
+        Rect::from_min_max(pos2(left, bottom - height), pos2(right, bottom))
     }
 
     fn aim(&mut self) {
@@ -129,6 +122,13 @@ impl Camera {
             .spawn()
             .expect("ffmpeg is installed");
         self.encoder = Some(child);
+    }
+
+    /// Plays what `act` does without recording it.
+    pub fn off_camera(&mut self, act: impl FnOnce(&mut Self)) {
+        let encoder = self.encoder.take();
+        act(self);
+        self.encoder = encoder;
     }
 
     pub fn cut(&mut self) {
@@ -295,6 +295,24 @@ impl Camera {
         self.tool(at, model, "Write", input, "ok", frames)
     }
 
+    /// An `Edit` call that really changes the file from `old` to `new`.
+    pub fn patch(
+        &mut self,
+        at: u32,
+        model: &'static str,
+        file: &'static str,
+        old: &str,
+        new: &'static str,
+        frames: u32,
+    ) -> u32 {
+        self.cue(at + frames - 1, Cue::File(file, new));
+        let input = serde_json::json!({
+            "file_path": file, "old_string": old, "new_string": new,
+        })
+        .to_string();
+        self.tool(at, model, "Edit", input, "ok", frames)
+    }
+
     pub fn done(&mut self, at: u32, model: &'static str, context: u64) -> u32 {
         let usage = UsageTotals {
             context_tokens_used: context,
@@ -316,72 +334,6 @@ impl Camera {
             ),
         );
         at + 1
-    }
-
-    // Codex cues: app-server items, turned into events by the app's own translator.
-
-    /// A Codex item that runs for `frames`: its `item/started` and `item/completed` shapes.
-    fn codex_item(
-        &mut self,
-        at: u32,
-        model: &'static str,
-        mut item: serde_json::Value,
-        done: serde_json::Value,
-        frames: u32,
-    ) -> u32 {
-        self.tools += 1;
-        item["id"] = format!("item-{}", self.tools).into();
-        let mut completed = item.clone();
-        for (key, value) in done.as_object().expect("an object") {
-            completed[key] = value.clone();
-        }
-        for (when, method, item) in [
-            (at, "item/started", item),
-            (at + frames, "item/completed", completed),
-        ] {
-            let params = serde_json::json!({ "item": item });
-            for event in self.codex.on_notification(method, &params) {
-                self.cue(when, Cue::Model(model, event));
-            }
-        }
-        at + frames + 2
-    }
-
-    pub fn codex_run(
-        &mut self,
-        at: u32,
-        model: &'static str,
-        command: &str,
-        output: &str,
-        frames: u32,
-    ) -> u32 {
-        let item = serde_json::json!({ "type": "commandExecution", "command": command });
-        let done = serde_json::json!({
-            "status": "completed", "exitCode": 0, "aggregatedOutput": output,
-        });
-        self.codex_item(at, model, item, done, frames)
-    }
-
-    /// A patch that really changes the file: `diff` is a unified diff for an `update`, and the
-    /// whole text for an `add`.
-    #[allow(clippy::too_many_arguments)]
-    pub fn codex_patch(
-        &mut self,
-        at: u32,
-        model: &'static str,
-        file: &'static str,
-        kind: &str,
-        diff: &str,
-        text: &'static str,
-        frames: u32,
-    ) -> u32 {
-        self.cue(at + frames - 1, Cue::File(file, text));
-        let item = serde_json::json!({
-            "type": "fileChange",
-            "changes": [{ "path": file, "kind": { "type": kind }, "diff": diff }],
-        });
-        let done = serde_json::json!({ "status": "completed" });
-        self.codex_item(at, model, item, done, frames)
     }
 
     // A person at the keyboard.

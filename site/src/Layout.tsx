@@ -85,7 +85,7 @@ export function Footer() {
         <div className="mt-12 space-y-2 border-t border-edge pt-8 text-xs leading-relaxed text-slate-400">
           <p>© {new Date().getFullYear()} {OWNER}. All rights reserved.</p>
           <p>
-            The Xade source code is released under the <a href={`${REPO}/blob/main/LICENSE`} rel="noopener" className="underline hover:text-white">MIT License</a>. Xade™ and the Xade logo are trademarks of {OWNER}; the license does not grant rights to the name or logo.
+            The Xade source code is released under the <a href={`${REPO}/blob/main/LICENSE`} rel="noopener" className="underline hover:text-white">MIT License</a>. Xade and the Xade logo are trademarks of {OWNER}; the license does not grant rights to the name or logo.
           </p>
         </div>
       </div>

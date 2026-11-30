@@ -1,6 +1,8 @@
 import { Footer, GitHubIcon, Header, INSTALL, REPO } from "./Layout";
 import { CliRow } from "./Clis";
 import Backdrop from "./Backdrop";
+import SpeedCharts from "./SpeedCharts";
+import { measured } from "./benchmarks";
 import { Card, Crossed, DownloadBars, HeroArt, reasonStyles } from "./T3Art";
 import { checked, downloads, heading, intro, questions, reasons, rows, sources, stats, switching } from "./t3Content";
 
@@ -69,6 +71,9 @@ export default function T3Alternative() {
 
         <section className="pb-20" aria-labelledby="compare">
           <h2 id="compare" className="text-3xl font-semibold tracking-tight text-white">Xade vs T3 Code</h2>
+          <div className="mx-auto mt-8 max-w-3xl">
+            <SpeedCharts />
+          </div>
           <div className="mt-8 overflow-x-auto rounded-2xl border border-edge bg-ink/85">
             <table className="w-full min-w-[40rem] text-left text-sm leading-relaxed">
               <thead className="bg-slab text-white">
@@ -129,7 +134,7 @@ export default function T3Alternative() {
 
         <section className="pb-20 text-xs leading-relaxed text-slate-400" aria-label="Sources">
           <p>
-            T3 Code details and download sizes were checked on {checked} and may have changed since. Xade is not affiliated with or endorsed by T3 Code or T3 Tools, Inc.; their names and marks belong to them.
+            Download sizes and measurements were checked on {measured}, and other T3 Code details on {checked}. All may have changed since. Xade is not affiliated with or endorsed by T3 Code or T3 Tools, Inc.; their names and marks belong to them.
           </p>
           <ul className="mt-3 space-y-1">
             {sources.map(([label, url]) => (

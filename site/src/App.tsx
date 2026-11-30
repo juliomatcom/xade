@@ -4,6 +4,8 @@ import LazyFire from "./LazyFire";
 import Carousel from "./Carousel";
 import Backdrop from "./Backdrop";
 import ScrollArrows from "./ScrollArrows";
+import SpeedCharts from "./SpeedCharts";
+import MultiSession from "./MultiSession";
 import { CliRow } from "./Clis";
 import { faq } from "./faq";
 import { Footer, GitHubIcon, Header, INSTALL, RELEASES, REPO } from "./Layout";
@@ -14,13 +16,6 @@ const pillars = [
   ["Hit a limit? Switch providers", "Fork a session to another provider when you hit a limit or want a second opinion. The new agent starts from a summary of the work, without leaving the workspace."],
   ["100% free and open source", "MIT licensed, with no Xade subscription, account, or paywall. Read it, change it, fork it."],
   ["Coming soon: local models", "One interface for hosted agents and models running on your own machine. Pick the right brain for each job."],
-];
-
-const team = [
-  ["Pick the team", "Mix models and providers, or run the same model twice. Each one gets a handle, like #opus-1 or #neon-1, with its own thinking level and Auto setting."],
-  ["Talk to all, or one", "A message goes to everyone. Start it with #handle: to brief just one, such as a lead who plans and hands off."],
-  ["They talk to each other", "A reply is for your eyes only. What a model marks as a broadcast reaches its teammates, so plans, API contracts and test results move without you copy-pasting."],
-  ["You stay in charge", "The Team feed shows every reply and broadcast, and each model's tab shows its tool calls and edits. Stop All halts everyone, and long model-to-model chains pause for you."],
 ];
 
 const features = [
@@ -117,35 +112,7 @@ export default function App() {
           </figure>
         </section>
 
-        <section id="multi-session" aria-labelledby="multi-session-title" className="scroll-mt-24 pb-24">
-          <div className="text-center">
-            <p className="font-mono text-sm uppercase tracking-widest text-jade">New: Multi-Session</p>
-            <h2 id="multi-session-title" className="mx-auto mt-3 max-w-3xl text-3xl font-semibold tracking-tight text-white sm:text-4xl">A team of models, working in one window</h2>
-            <p className="mx-auto mt-3 max-w-2xl text-slate-400">
-              Put several models on the same task in the same folder. One plans, others build and test, and they hand work to each other while you watch.
-            </p>
-          </div>
-          <div className="mt-12 grid items-center gap-8 lg:grid-cols-2">
-            <ol className="space-y-4">
-              {team.map(([t, d], n) => (
-                <li key={t} className="flex gap-4 rounded-xl border border-edge bg-slab/60 p-5">
-                  <span aria-hidden="true" className="font-mono text-sm leading-6 text-jade">{n + 1}</span>
-                  <div>
-                    <h3 className="font-semibold text-white">{t}</h3>
-                    <p className="mt-1 text-sm leading-relaxed text-slate-400">{d}</p>
-                  </div>
-                </li>
-              ))}
-            </ol>
-            <figure>
-              <img src="/multi-session-new.webp" alt="Xade's New Multi-Session dialog with three members: #opus-1 on Claude, #neon-1 on Antigravity and #gpt-sol-1 on Codex" width={1620} height={940} loading="lazy" className="w-full rounded-xl border border-edge" />
-              <figcaption className="mt-3 text-center text-sm text-slate-400">
-                Open it with the Multi button, or Cmd+Shift+T (Ctrl+Shift+T on Linux). All members share one working folder.{" "}
-                <a href={`${REPO}/blob/main/docs/multi-session.md`} rel="noopener" className="underline hover:text-white">Read the guide</a>
-              </figcaption>
-            </figure>
-          </div>
-        </section>
+        <MultiSession />
 
         <section aria-labelledby="speed" className="pb-24">
           <div className="grid items-center gap-8 rounded-3xl border border-edge bg-gradient-to-br from-slab to-ink p-8 md:grid-cols-2 md:p-12">
@@ -155,19 +122,20 @@ export default function App() {
               <p className="mt-3 leading-relaxed text-slate-400">
                 No browser engine and no web runtime. Xade is a single native Rust binary that renders on the GPU, built to stay responsive while several agents stream at once.
               </p>
+              <dl className="mt-8 grid grid-cols-3 gap-3 text-center">
+                {[
+                  ["100%", "Rust"],
+                  ["0", "Electron"],
+                  ["GPU", "rendered"],
+                ].map(([v, l]) => (
+                  <div key={l} className="rounded-xl border border-edge bg-ink/60 p-3 sm:p-4">
+                    <dt className="text-sm text-slate-400">{l}</dt>
+                    <dd className="mt-1 text-2xl font-semibold text-jade">{v}</dd>
+                  </div>
+                ))}
+              </dl>
             </div>
-            <dl className="grid grid-cols-3 gap-4 text-center">
-              {[
-                ["100%", "Rust"],
-                ["0", "Electron"],
-                ["GPU", "rendered"],
-              ].map(([v, l]) => (
-                <div key={l} className="rounded-xl border border-edge bg-ink/60 p-5">
-                  <dt className="text-sm text-slate-400">{l}</dt>
-                  <dd className="mt-1 text-3xl font-semibold text-jade">{v}</dd>
-                </div>
-              ))}
-            </dl>
+            <SpeedCharts />
           </div>
         </section>
 
@@ -202,36 +170,38 @@ export default function App() {
         </section>
 
         <section id="install" className="scroll-mt-24 pb-24">
-          <h2 className="text-3xl font-semibold tracking-tight text-white">Install</h2>
-          <p className="mt-3 text-slate-400">One command for macOS (Apple Silicon) and Linux (x86_64, aarch64). Run it again to update.</p>
-          <div className="mt-6 flex items-center gap-3 rounded-xl border border-jade-deep bg-slab p-4">
-            <code className="min-w-0 flex-1 overflow-x-auto whitespace-nowrap font-mono text-sm text-emerald-200">$ {INSTALL}</code>
-            <Copy text={INSTALL} />
-          </div>
-          <p className="mt-4 text-sm text-slate-400">
-            Requires git and at least one of these, installed and signed in: Claude Code, Codex (<code className="font-mono">codex</code>), Antigravity (<code className="font-mono">agy</code>) or OpenCode (<code className="font-mono">opencode</code>). VS Code with the <code className="font-mono">code</code> command is optional. Linux needs a Vulkan-capable GPU driver.
-          </p>
-
-          <div id="download" className="scroll-mt-24 pt-12">
-            <h3 className="text-xl font-semibold text-white">Or download a build</h3>
-            <p className="mt-2 text-slate-400">Builds are published on every push to main.</p>
-            <div className="mt-6 grid gap-4 sm:grid-cols-3">
-              {downloads.map(([os, arch, file]) => (
-                <a key={file} href={`${REPO}/releases/latest/download/${file}`} className="group rounded-xl border border-edge bg-slab/60 p-6 transition hover:border-jade">
-                  <div className="flex items-center gap-3 text-white">
-                    {os === "macOS" ? <AppleIcon /> : <LinuxIcon />}
-                    <span className="text-lg font-semibold">{os}</span>
-                  </div>
-                  <div className="mt-1 text-sm text-slate-400">{arch}</div>
-                  <div className="mt-4 font-mono text-xs text-slate-400 group-hover:text-jade">{file} ↓</div>
-                </a>
-              ))}
+          <div className="rounded-3xl border border-edge bg-gradient-to-br from-slab to-ink p-5 sm:p-8 md:p-12">
+            <h2 className="text-3xl font-semibold tracking-tight text-white">Install</h2>
+            <p className="mt-3 text-slate-400">One command for macOS (Apple Silicon) and Linux (x86_64, aarch64). Run it again to update.</p>
+            <div className="mt-6 flex items-center gap-3 rounded-xl border border-jade-deep bg-ink p-4">
+              <code className="min-w-0 flex-1 overflow-x-auto whitespace-nowrap font-mono text-sm text-emerald-200">$ {INSTALL}</code>
+              <Copy text={INSTALL} />
             </div>
-            <div className="mt-6 flex flex-wrap items-center gap-4 text-sm text-slate-400">
-              <a href={RELEASES} className="flex items-center gap-2 rounded-lg border border-edge px-4 py-2 font-medium text-white transition hover:border-slate-500">
-                <GitHubIcon className="size-4" /> All releases
-              </a>
-              <span>The macOS build is unsigned: right-click Xade.app, then Open the first time.</span>
+            <p className="mt-4 text-sm text-slate-400">
+              Requires git and at least one of these, installed and signed in: Claude Code, Codex (<code className="font-mono">codex</code>), Antigravity (<code className="font-mono">agy</code>) or OpenCode (<code className="font-mono">opencode</code>). VS Code with the <code className="font-mono">code</code> command is optional. Linux needs a Vulkan-capable GPU driver.
+            </p>
+
+            <div id="download" className="mt-8 scroll-mt-24 border-t border-edge pt-8">
+              <h3 className="text-xl font-semibold text-white">Or download a build</h3>
+              <p className="mt-2 text-slate-400">Builds are published on every push to main.</p>
+              <div className="mt-6 grid gap-4 sm:grid-cols-3">
+                {downloads.map(([os, arch, file]) => (
+                  <a key={file} href={`${REPO}/releases/latest/download/${file}`} className="group rounded-xl border border-edge bg-ink/60 p-5 transition hover:border-jade">
+                    <div className="flex items-center gap-3 text-white">
+                      {os === "macOS" ? <AppleIcon /> : <LinuxIcon />}
+                      <span className="text-lg font-semibold">{os}</span>
+                    </div>
+                    <div className="mt-1 text-sm text-slate-400">{arch}</div>
+                    <div className="mt-4 font-mono text-xs text-slate-400 group-hover:text-jade">{file} ↓</div>
+                  </a>
+                ))}
+              </div>
+              <div className="mt-6 flex flex-wrap items-center gap-4 text-sm text-slate-400">
+                <a href={RELEASES} className="flex items-center gap-2 rounded-lg border border-edge px-4 py-2 font-medium text-white transition hover:border-slate-500">
+                  <GitHubIcon className="size-4" /> All releases
+                </a>
+                <span>The macOS build is unsigned: right-click Xade.app, then Open the first time.</span>
+              </div>
             </div>
           </div>
         </section>
