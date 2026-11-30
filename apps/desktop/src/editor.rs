@@ -75,7 +75,7 @@ const EGUI_LIGHT_THEME: &str = "Solarized (light)";
 pub static SYNTAX: LazyLock<SyntectSettings> = LazyLock::new(|| {
     let mut settings = SyntectSettings {
         ps: two_face::syntax::extra_newlines(),
-        ..SyntectSettings::default()
+        ts: two_face::re_exports::syntect::highlighting::ThemeSet::load_defaults(),
     };
     if let Some(theme) = crate::widgets::markdown::load_code_theme(crate::theme::Mode::Light) {
         settings.ts.themes.insert(EGUI_LIGHT_THEME.into(), theme);
