@@ -12,18 +12,30 @@ export function GitHubIcon({ className = "size-5" }: { className?: string }) {
   );
 }
 
+function RustBadge({ className, logo }: { className: string; logo?: string }) {
+  return (
+    <a href="https://www.rust-lang.org" rel="noopener" title="Powered by Rust" className={`items-center gap-2 text-xs font-medium text-slate-400 transition hover:text-white ${className}`}>
+      {/* The official logo is black, so it is inverted for the dark background. */}
+      {logo && <img src="/rust-logo.svg" alt="" width={144} height={144} className={`invert ${logo}`} />}
+      <span className="whitespace-nowrap">Powered by Rust</span>
+    </a>
+  );
+}
+
 export function Header() {
   return (
     <header className="sticky top-0 z-50 border-b border-edge/60 bg-ink/70 backdrop-blur-md">
       <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-4">
-      <a href="/" className="flex items-center gap-2.5 text-lg font-semibold text-white">
-        <img src="/favicon.svg" alt="Xade logo" width={28} height={28} className="size-7" /> Xade
-      </a>
+      <div className="flex items-center gap-4">
+        <a href="/" className="flex items-center gap-2.5 text-lg font-semibold text-white">
+          <img src="/favicon.svg" alt="Xade logo" width={28} height={28} className="size-7" /> Xade
+        </a>
+        <RustBadge className="hidden border-l border-edge pl-4 sm:flex" />
+      </div>
       <nav aria-label="Main" className="flex items-center gap-5 text-sm font-medium text-white">
         <a href="/#multi-session" className="hidden transition hover:text-jade md:inline">Multi-Session</a>
         <a href="/#why" className="hidden transition hover:text-jade sm:inline">Why Xade</a>
         <a href="/#install" className="transition hover:text-jade">Install</a>
-        <a href="/#download" className="transition hover:text-jade">Download</a>
         <a href={REPO} rel="noopener" className="flex items-center gap-2 rounded-lg border border-edge px-3 py-1.5 text-white transition hover:border-slate-500">
           <GitHubIcon className="size-4" /> GitHub
         </a>
@@ -37,7 +49,7 @@ export function Footer() {
   return (
     <footer className="relative border-t border-edge bg-ink/80">
       <div className="mx-auto max-w-6xl px-6 py-14">
-        <div className="grid gap-10 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid gap-10 sm:grid-cols-2 lg:grid-cols-5">
           <div className="lg:col-span-2">
             <a href="/" className="flex items-center gap-2.5 text-lg font-semibold text-white">
               <img src="/favicon.svg" alt="" width={28} height={28} className="size-7" /> Xade
@@ -49,13 +61,13 @@ export function Footer() {
               <GitHubIcon className="size-4" /> Star on GitHub
             </a>
           </div>
+          <RustBadge className="flex flex-col self-start justify-self-start lg:justify-self-center" logo="-mt-2 size-20" />
           <nav aria-label="Product">
             <h2 className="text-sm font-semibold text-white">Product</h2>
             <ul className="mt-4 space-y-3 text-sm text-slate-400">
               <li><a href="/#multi-session" className="hover:text-white">Multi-Session</a></li>
               <li><a href="/#why" className="hover:text-white">Why Xade</a></li>
               <li><a href="/#install" className="hover:text-white">Install</a></li>
-              <li><a href="/#download" className="hover:text-white">Download</a></li>
               <li><a href="/#faq" className="hover:text-white">FAQ</a></li>
               <li><a href="/t3-code-alternative/" className="hover:text-white">T3 Code alternative</a></li>
             </ul>

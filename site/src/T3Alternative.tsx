@@ -23,7 +23,7 @@ export default function T3Alternative() {
           </h1>
           <p className="relative mx-auto mt-6 max-w-2xl text-lg text-slate-300">{intro}</p>
           <div className="relative mt-8 flex flex-wrap justify-center gap-3">
-            <a href="/#download" className="rounded-lg bg-jade px-6 py-3 text-sm font-semibold text-ink shadow-[0_0_40px_-6px_#10b981] transition hover:scale-105 hover:bg-emerald-300">Download Xade</a>
+            <a href="/#install" className="rounded-lg bg-jade px-6 py-3 text-sm font-semibold text-ink shadow-[0_0_40px_-6px_#10b981] transition hover:scale-105 hover:bg-emerald-300">Install Xade</a>
             <a href={REPO} rel="noopener" className="flex items-center gap-2 rounded-lg border border-edge bg-ink/70 px-6 py-3 text-sm font-semibold text-white transition hover:scale-105 hover:border-slate-500">
               <GitHubIcon /> Star on GitHub
             </a>
@@ -99,7 +99,7 @@ export default function T3Alternative() {
             <p className="mt-3 max-w-2xl leading-relaxed text-slate-400">{switching}</p>
             <code className="mt-6 block overflow-x-auto whitespace-nowrap rounded-xl border border-edge bg-ink p-4 font-mono text-sm text-emerald-200">$ {INSTALL}</code>
             <div className="mt-6 flex flex-wrap items-center gap-4">
-              <a href="/#download" className="rounded-lg bg-jade px-6 py-3 text-sm font-semibold text-ink transition hover:bg-emerald-300">Download Xade</a>
+              <a href="/#install" className="rounded-lg bg-jade px-6 py-3 text-sm font-semibold text-ink transition hover:bg-emerald-300">Install Xade</a>
               <span className="text-sm text-slate-400">Free · macOS (Apple Silicon) and Linux</span>
             </div>
           </div>
