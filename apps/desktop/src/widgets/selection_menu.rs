@@ -304,7 +304,6 @@ mod tests {
             rich_blocks: Default::default(),
             diff: None,
             changes: Default::default(),
-            settings_pending: false,
             turn_base: None,
             turn_snapshotting: false,
             turn_files: Default::default(),

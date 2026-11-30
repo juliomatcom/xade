@@ -497,7 +497,9 @@ fn member_subbar(ui: &mut egui::Ui, member: &mut SessionVm, env: &Env) {
                         for e in efforts {
                             ui.selectable_value(&mut effort, e, effort_name(e));
                         }
-                    });
+                    })
+                    .response
+                    .on_hover_text("Thinking");
                 if effort != member.session.effort {
                     member.session.effort = effort;
                     let _ = env.cmd_tx.send(ManagerCmd::SetEffort {

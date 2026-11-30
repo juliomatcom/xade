@@ -815,7 +815,6 @@ mod tests {
                 }
             }),
             changes: Default::default(),
-            settings_pending: true,
             turn_base: None,
             turn_snapshotting: false,
             turn_files: Default::default(),

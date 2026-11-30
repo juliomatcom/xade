@@ -1,13 +1,16 @@
-//! The row under the input: attach button, model and effort pickers, Auto pill and stats.
+//! The row under the input: attach button, CLI mark, model and effort pickers, Auto pill and stats.
 
 use egui::RichText;
-use xade_core::{Effort, ModelOption};
+use xade_core::{Effort, ModelOption, SessionStatus};
 use xade_runtime::ManagerCmd;
 
 use super::meters::session_stats;
 use crate::app::SessionVm;
 use crate::workspace::Env;
-use crate::{icons, theme};
+use crate::{conversation, icons, theme};
+
+/// Side of the CLI mark before the model picker.
+const CLI_MARK: f32 = 16.0;
 
 /// Returns whether the attach button was clicked.
 pub(super) fn controls(ui: &mut egui::Ui, vm: &mut SessionVm, env: &Env) -> bool {
@@ -19,9 +22,13 @@ pub(super) fn controls(ui: &mut egui::Ui, vm: &mut SessionVm, env: &Env) -> bool
     let models = provider.map(|p| p.models()).unwrap_or_default();
     let fallback = provider.map(|p| p.effort_levels()).unwrap_or_default();
     let efforts = effort_choices(&models, &vm.session.model_id, &fallback);
+    // One height for every control in the row: that of a text button or picker.
+    let height =
+        ui.text_style_height(&egui::TextStyle::Button) + 2.0 * ui.spacing().button_padding.y;
+    ui.spacing_mut().interact_size.y = height.max(ui.spacing().interact_size.y);
     ui.horizontal(|ui| {
-        // As tall as the other controls; a big "+" in a normal button would stretch the row, so
-        // the glyph is painted inside a control-height box.
+        // A big "+" in a normal button would stretch the row, so the glyph is painted inside a
+        // control-height box.
         let (rect, resp) = ui.allocate_exact_size(
             egui::vec2(30.0, ui.spacing().interact_size.y),
             egui::Sense::click(),
@@ -44,7 +51,14 @@ pub(super) fn controls(ui: &mut egui::Ui, vm: &mut SessionVm, env: &Env) -> bool
         let attach = resp
             .on_hover_text("Attach files (or type @ or drop files here): adds @path mentions")
             .clicked();
-        ui.label(RichText::new("Model").small().color(theme::text_muted()));
+        if let Some(tex) = conversation::cli_symbol(ui.ctx(), vm.session.provider_id) {
+            ui.add(
+                egui::Image::new(&tex)
+                    .tint(conversation::symbol_tint(vm.session.provider_id))
+                    .fit_to_exact_size(egui::Vec2::splat(CLI_MARK)),
+            )
+            .on_hover_text(provider.map_or("agent", |p| p.display_name()));
+        }
         let current = models
             .iter()
             .find(|m| m.id == vm.session.model_id)
@@ -61,7 +75,6 @@ pub(super) fn controls(ui: &mut egui::Ui, vm: &mut SessionVm, env: &Env) -> bool
                     let picked = resp.clicked();
                     if picked && vm.session.model_id != m.id {
                         vm.session.model_id = m.id.clone();
-                        vm.settings_pending = true;
                         let _ = env.cmd_tx.send(ManagerCmd::SetModel {
                             session_id: id,
                             model_id: m.id.clone(),
@@ -78,7 +91,6 @@ pub(super) fn controls(ui: &mut egui::Ui, vm: &mut SessionVm, env: &Env) -> bool
                     }
                 }
             });
-        ui.label(RichText::new("Thinking").small().color(theme::text_muted()));
         egui::ComboBox::from_id_salt(("effort", id))
             .selected_text(effort_label(vm.session.effort))
             .width(80.0)
@@ -89,14 +101,15 @@ pub(super) fn controls(ui: &mut egui::Ui, vm: &mut SessionVm, env: &Env) -> bool
                         .clicked();
                     if picked && vm.session.effort != *e {
                         vm.session.effort = *e;
-                        vm.settings_pending = true;
                         let _ = env.cmd_tx.send(ManagerCmd::SetEffort {
                             session_id: id,
                             effort: *e,
                         });
                     }
                 }
-            });
+            })
+            .response
+            .on_hover_text("Thinking");
         let on = vm.session.auto_mode;
         let (text, fill, fg, stroke) = if on {
             (
@@ -123,7 +136,7 @@ pub(super) fn controls(ui: &mut egui::Ui, vm: &mut SessionVm, env: &Env) -> bool
                 on: !on,
             });
         }
-        if vm.settings_pending {
+        if waits_for_next_turn(vm) {
             ui.label(
                 RichText::new("applies to next turn")
                     .small()
@@ -134,6 +147,14 @@ pub(super) fn controls(ui: &mut egui::Ui, vm: &mut SessionVm, env: &Env) -> bool
         attach
     })
     .inner
+}
+
+/// Whether a turn is running on another model or effort than the ones picked now.
+fn waits_for_next_turn(vm: &SessionVm) -> bool {
+    matches!(
+        vm.status,
+        SessionStatus::Streaming | SessionStatus::NeedsApproval
+    ) && (vm.session.model_id != vm.sent_model || vm.session.effort != vm.sent_effort)
 }
 
 /// Hover text for a model picker row; `None` when the provider gives no description, so egui
@@ -186,6 +207,7 @@ pub(super) fn effort_label(e: Effort) -> &'static str {
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
+    use xade_core::Delivery;
 
     #[test]
     fn effort_follows_the_model() {
@@ -204,6 +226,33 @@ mod tests {
         let supported = effort_choices(&models, "m-1", &all);
         assert_eq!(reconcile_effort(Effort::High, &supported), Effort::High);
         assert_eq!(reconcile_effort(Effort::Max, &supported), Effort::Default);
+    }
+
+    #[test]
+    fn next_turn_note_needs_a_running_turn_on_another_selection() {
+        let mut v = crate::composer::test_support::vm(String::new());
+        v.session.effort = Effort::High;
+        assert!(!waits_for_next_turn(&v), "idle: the next message takes it");
+        crate::app::push_user_message(&mut v, "go".into(), None);
+        v.status = SessionStatus::Streaming;
+        assert!(
+            !waits_for_next_turn(&v),
+            "the turn runs with this selection"
+        );
+        v.session.effort = Effort::Low;
+        assert!(waits_for_next_turn(&v));
+        crate::app::push_user_message(&mut v, "and".into(), Some(Delivery::Steered));
+        assert!(
+            waits_for_next_turn(&v),
+            "steering keeps the turn's selection"
+        );
+        v.session.effort = Effort::High;
+        assert!(!waits_for_next_turn(&v), "changed back");
+        v.session.model_id = "other".into();
+        v.status = SessionStatus::NeedsApproval;
+        assert!(waits_for_next_turn(&v));
+        v.status = SessionStatus::Idle;
+        assert!(!waits_for_next_turn(&v), "the turn ended");
     }
 
     #[test]

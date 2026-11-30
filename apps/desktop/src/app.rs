@@ -245,8 +245,6 @@ pub struct SessionVm {
     pub diff: Option<DiffState>,
     /// Per-turn "files changed" summaries, computed once per finished turn.
     pub changes: crate::widgets::changes_summary::ChangesCache,
-    /// A model or effort change waits for the next turn.
-    pub settings_pending: bool,
     /// Working tree at the start of the running turn, to find what the turn changed.
     pub turn_base: Option<crate::turn_files::Snapshot>,
     /// A snapshot was requested for the running turn.
@@ -2783,7 +2781,6 @@ impl App {
             rich_blocks: RichBlocksCache::default(),
             diff: None,
             changes: Default::default(),
-            settings_pending: false,
             turn_base: None,
             turn_snapshotting: false,
             turn_files: Default::default(),
@@ -3373,7 +3370,6 @@ impl App {
                 vm.live_text.clear();
                 vm.pre_steer_assistant.clear();
                 vm.thinking_tokens = None;
-                vm.settings_pending = false;
                 vm.session.usage.accumulate(&usage);
                 refresh_git = true;
                 refresh_cards = true;
@@ -3499,7 +3495,10 @@ pub fn push_user_message(vm: &mut SessionVm, text: String, delivery: Option<Deli
         vm.session.title = xade_core::Session::derive_title(&text);
     }
     flush_live_before_steer(vm);
-    mark_sent(vm);
+    // A steered prompt joins the running turn, which keeps the model and effort it started with.
+    if delivery != Some(Delivery::Steered) {
+        mark_sent(vm);
+    }
     let mut m = new_message(vm, Role::User, text, None);
     m.tool_name = delivery.map(|d| d.tag().to_string());
     vm.messages.push(m);
