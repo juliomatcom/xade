@@ -8,7 +8,11 @@ use std::time::{Duration, Instant, SystemTime};
 
 use egui::{RichText, TextStyle};
 use egui_commonmark::CommonMarkCache;
-use egui_extras::syntax_highlighting::{highlight_with, CodeTheme, SyntectSettings};
+use egui_extras::syntax_highlighting::SyntectSettings;
+
+mod highlight;
+use highlight::{syntax_token, HighlightKey, TextGalley};
+pub use highlight::{HighlightJob, Highlighted, Loaded};
 
 use crate::session_view::ViewOut;
 use crate::widgets::markdown::preview_virtual;
@@ -63,11 +67,20 @@ impl ImageState {
     }
 }
 
+/// The theme egui picks on a light background; replaced with Xade's, which reads better there.
+const EGUI_LIGHT_THEME: &str = "Solarized (light)";
+
 /// bat's syntax set (two-face): far more languages than syntect's defaults. One static, since
 /// egui memoizes highlighting by the settings' address.
-pub static SYNTAX: LazyLock<SyntectSettings> = LazyLock::new(|| SyntectSettings {
-    ps: two_face::syntax::extra_newlines(),
-    ..SyntectSettings::default()
+pub static SYNTAX: LazyLock<SyntectSettings> = LazyLock::new(|| {
+    let mut settings = SyntectSettings {
+        ps: two_face::syntax::extra_newlines(),
+        ts: two_face::re_exports::syntect::highlighting::ThemeSet::load_defaults(),
+    };
+    if let Some(theme) = crate::widgets::markdown::load_code_theme(crate::theme::Mode::Light) {
+        settings.ts.themes.insert(EGUI_LIGHT_THEME.into(), theme);
+    }
+    settings
 });
 
 /// Loads `SYNTAX` on a background worker once per process so the first opened editor or diff
@@ -97,6 +110,10 @@ pub struct EditorVm {
     pub busy: bool,
     pub close_after_save: bool,
     pub preview: bool,
+    /// The file is still being read: nothing to show, edit or save yet.
+    pub loading: bool,
+    /// The frame a switch between preview and source was asked in, until it is made.
+    switching: Option<u64>,
     pub disk_mtime: Option<SystemTime>,
     /// The file changed on disk while this editor had unsaved edits.
     pub disk_changed: bool,
@@ -118,6 +135,15 @@ pub struct EditorVm {
 }
 
 /// Line numbers of a text, and their laid-out galley.
+/// egui drops every layout when it rebuilds the font atlas (a theme switch, other fonts, a full
+/// atlas), and a galley kept across that draws the wrong glyphs. egui hands back this same
+/// one-letter galley exactly as long as the atlas lasts, so a kept galley is stored with it.
+/// The app asks for it in every frame, so it also outlasts frames that draw no editor.
+pub(crate) fn atlas_stamp(ui: &egui::Ui) -> Arc<egui::Galley> {
+    let font = egui::FontId::monospace(10.0);
+    ui.fonts_mut(|f| f.layout_no_wrap("x".to_owned(), font, egui::Color32::WHITE))
+}
+
 #[derive(Default)]
 struct Gutter {
     /// `(revision, text length)` the line count was taken at.
@@ -126,6 +152,8 @@ struct Gutter {
     numbers: String,
     galley_key: Option<(usize, u32, egui::Color32, u32)>,
     galley: Option<Arc<egui::Galley>>,
+    /// The `atlas_stamp` `galley` was laid out under.
+    atlas: Option<Arc<egui::Galley>>,
 }
 
 impl Gutter {
@@ -163,7 +191,9 @@ impl Gutter {
             color,
             ui.ctx().pixels_per_point().to_bits(),
         );
-        if self.galley_key == Some(gkey) {
+        let atlas = atlas_stamp(ui);
+        let same_atlas = self.atlas.as_ref().is_some_and(|a| Arc::ptr_eq(a, &atlas));
+        if same_atlas && self.galley_key == Some(gkey) {
             if let Some(g) = &self.galley {
                 return Arc::clone(g);
             }
@@ -172,68 +202,8 @@ impl Gutter {
         let g = ui.fonts_mut(|f| f.layout_job(job));
         self.galley_key = Some(gkey);
         self.galley = Some(Arc::clone(&g));
+        self.atlas = Some(atlas);
         g
-    }
-}
-
-type TextGalleyKey = (u64, usize, String, bool, egui::Color32, u32, u32);
-
-/// Cached syntax-highlighted galley for an open editor, avoiding per-frame full-file LayoutJob
-/// cloning and hashing on large files.
-#[derive(Default)]
-struct TextGalley {
-    key: Option<TextGalleyKey>,
-    galley: Option<Arc<egui::Galley>>,
-}
-
-impl TextGalley {
-    #[allow(clippy::too_many_arguments)]
-    fn layout(
-        &mut self,
-        ui: &egui::Ui,
-        revision: u64,
-        focused: bool,
-        buf: &str,
-        language: &str,
-        theme: &CodeTheme,
-        font_size_bits: u32,
-    ) -> Arc<egui::Galley> {
-        let dark = ui.visuals().dark_mode;
-        let color = ui.visuals().text_color();
-        let ppp = ui.ctx().pixels_per_point().to_bits();
-        if let (Some(k), Some(g)) = (&self.key, &self.galley) {
-            if k.0 == revision
-                && k.1 == buf.len()
-                && k.2 == language
-                && k.3 == dark
-                && k.4 == color
-                && k.5 == font_size_bits
-                && k.6 == ppp
-                && (!focused || g.text() == buf)
-            {
-                return Arc::clone(g);
-            }
-        }
-        let mut job = highlight_with(ui.ctx(), ui.style(), theme, buf, language, &SYNTAX);
-        job.wrap.max_width = f32::INFINITY;
-        let g = ui.fonts_mut(|f| f.layout_job(job));
-        self.key = Some((
-            revision,
-            buf.len(),
-            language.to_owned(),
-            dark,
-            color,
-            font_size_bits,
-            ppp,
-        ));
-        self.galley = Some(Arc::clone(&g));
-        g
-    }
-
-    fn set_revision(&mut self, revision: u64) {
-        if let Some(k) = &mut self.key {
-            k.0 = revision;
-        }
     }
 }
 
@@ -257,14 +227,38 @@ impl EditorVm {
         self.language() == "md"
     }
 
-    /// What syntect matches a syntax by: the extension, else the file name (`Dockerfile`).
-    fn syntax_token(&self) -> String {
-        let Some(path) = self.path.as_deref() else {
-            return "md".into();
-        };
-        path.extension()
-            .or_else(|| path.file_name())
-            .map_or_else(String::new, |s| s.to_string_lossy().into_owned())
+    /// Fills a loading editor with what was read.
+    pub fn finish_loading(&mut self, loaded: Loaded) {
+        self.loading = false;
+        self.disk_mtime = loaded.mtime;
+        self.revision += 1;
+        match loaded.content {
+            FileContent::Text(text) => self.text = text,
+            FileContent::Image(pixels) => self.set_image(pixels),
+        }
+        if let Some(mut highlighted) = loaded.highlighted {
+            highlighted.set_revision(self.revision);
+            self.text_galley.replace(highlighted);
+        }
+    }
+
+    /// Takes the highlighting a `HighlightJob` of this editor computed.
+    pub fn highlighted(&mut self, done: Highlighted) {
+        self.text_galley.receive(done);
+    }
+
+    /// Whether the source can be drawn in this frame. A large text that must be highlighted from
+    /// scratch (first draw without `Loaded`, another theme or font size, another language) first
+    /// waits for `job`, set here once.
+    fn highlight_ready(&mut self, style: &egui::Style, job: &mut Option<HighlightJob>) -> bool {
+        let language = syntax_token(self.path.as_deref());
+        self.text_galley
+            .ensure_ready(self.id, &self.text, self.revision, language, style, job)
+    }
+
+    /// Schedules an off-thread continuation if an incremental edit left tail lines unpropagated.
+    fn poll_highlight_continuation(&mut self, style: &egui::Style, job: &mut Option<HighlightJob>) {
+        self.text_galley.poll_continuation(self.id, style, job);
     }
 
     /// Replaces the text with the file's current content.
@@ -361,6 +355,21 @@ pub struct Editors {
 }
 
 impl Editors {
+    /// A window for `path` shown while the file is read; `finish_loading` fills it.
+    pub fn create_loading(&mut self, path: PathBuf) -> EditorId {
+        let id = self.create(Some(path), String::new());
+        if let Some(vm) = self.map.get_mut(&id) {
+            vm.loading = true;
+        }
+        id
+    }
+
+    /// The window still waiting for `path` to be read.
+    pub fn find_loading(&self, path: &Path) -> Option<EditorId> {
+        self.find_path(path)
+            .filter(|id| self.map.get(id).is_some_and(|vm| vm.loading))
+    }
+
     pub fn create(&mut self, path: Option<PathBuf>, text: String) -> EditorId {
         self.next_id += 1;
         let id = EditorId(self.next_id);
@@ -383,6 +392,8 @@ impl Editors {
                 busy: false,
                 close_after_save: false,
                 preview: false,
+                loading: false,
+                switching: None,
                 disk_mtime,
                 disk_changed: false,
                 collapsed: false,
@@ -415,6 +426,8 @@ impl Editors {
                 busy: false,
                 close_after_save: false,
                 preview: false,
+                loading: false,
+                switching: None,
                 disk_mtime,
                 disk_changed: false,
                 collapsed: false,
@@ -541,6 +554,8 @@ pub fn write_atomic(path: &Path, text: &str) -> std::io::Result<()> {
 pub struct EditorOut {
     pub view: ViewOut,
     pub error: Option<String>,
+    /// To run off the UI thread and give back with `EditorVm::highlighted`.
+    pub highlight: Option<HighlightJob>,
 }
 
 /// 1-based inclusive lines covered by the char range, `None` when it selects nothing. A range that
@@ -570,8 +585,42 @@ This may or may not be related to the current task.</ide_opened_file>"
     )
 }
 
-/// One editor window's content: header, optional "changed on disk" bar, and the text.
+/// One editor window: its content, then the overlay of a view switch.
 pub fn show(
+    ui: &mut egui::Ui,
+    vm: &mut EditorVm,
+    md_cache: &mut CommonMarkCache,
+    maximized: bool,
+    focused: bool,
+    show_whitespace: bool,
+) -> EditorOut {
+    let area = ui.max_rect();
+    let out = content(ui, vm, md_cache, maximized, focused, show_whitespace);
+    switch_view(ui, vm, area);
+    out
+}
+
+/// Swaps preview and source behind a loading overlay over this window, once that is on screen:
+/// the first frame of either can block on a large file.
+fn switch_view(ui: &mut egui::Ui, vm: &mut EditorVm, area: egui::Rect) {
+    let Some(asked) = vm.switching else {
+        return;
+    };
+    let label = if vm.preview {
+        "Loading file…"
+    } else {
+        "Loading preview…"
+    };
+    crate::widgets::loading::show_over(ui, area, label);
+    if ui.ctx().cumulative_frame_nr() > asked && !ui.ctx().will_discard() {
+        vm.preview = !vm.preview;
+        vm.switching = None;
+    }
+    ui.ctx().request_repaint();
+}
+
+/// The header, the optional "changed on disk" bar, and the text.
+fn content(
     ui: &mut egui::Ui,
     vm: &mut EditorVm,
     md_cache: &mut CommonMarkCache,
@@ -582,6 +631,7 @@ pub fn show(
     let mut out = EditorOut {
         view: ViewOut::default(),
         error: None,
+        highlight: None,
     };
     let title = vm.title();
     let hover = vm
@@ -614,11 +664,15 @@ pub fn show(
                         .small()
                         .color(theme::text_muted()),
                 );
-                if ui.selectable_label(img.actual_size, "1:1").clicked() {
+                if chrome::toggle(ui, img.actual_size, "1:1").clicked() {
                     img.actual_size = !img.actual_size;
                 }
-            } else if markdown_file && ui.selectable_label(vm.preview, "Preview").clicked() {
-                vm.preview = !vm.preview;
+            } else if markdown_file
+                && !vm.loading
+                && chrome::toggle(ui, vm.preview, "Preview").clicked()
+            {
+                let frame = ui.ctx().cumulative_frame_nr();
+                vm.switching.get_or_insert(frame);
             }
         },
     );
@@ -628,7 +682,10 @@ pub fn show(
     egui::CentralPanel::default()
         .frame(egui::Frame::NONE.inner_margin(egui::Margin::same(6)))
         .show(ui, |ui| {
-            if is_image {
+            if vm.loading {
+                let area = ui.max_rect();
+                crate::widgets::loading::show_over(ui, area, "Loading file…");
+            } else if is_image {
                 show_image(ui, vm, &title);
             } else {
                 if vm.disk_changed {
@@ -663,8 +720,12 @@ pub fn show(
                             }
                         });
                     vm.preview_heights.after(&out);
-                } else {
+                } else if vm.highlight_ready(ui.style(), &mut out.highlight) {
                     edit(ui, vm, show_whitespace);
+                    vm.poll_highlight_continuation(ui.style(), &mut out.highlight);
+                } else {
+                    let area = ui.available_rect_before_wrap();
+                    crate::widgets::loading::show_over(ui, area, "Loading file…");
                 }
             }
         });
@@ -748,11 +809,9 @@ fn disk_bar(ui: &mut egui::Ui, vm: &mut EditorVm) -> Option<String> {
 /// The line-number gutter and the text edit, scrolling together.
 fn edit(ui: &mut egui::Ui, vm: &mut EditorVm, show_whitespace: bool) {
     let font = TextStyle::Monospace.resolve(ui.style());
-    let font_size_bits = font.size.to_bits();
     let row_h = ui.fonts_mut(|f| f.row_height(&font));
     let avail = ui.available_size();
-    let theme = CodeTheme::from_style(ui.style());
-    let language = vm.syntax_token();
+    let language = syntax_token(vm.path.as_deref());
     let EditorVm {
         id,
         text,
@@ -780,15 +839,9 @@ fn edit(ui: &mut egui::Ui, vm: &mut EditorVm, show_whitespace: bool) {
                     (avail.x - gutter.rect.width() - ui.spacing().item_spacing.x - 12.0).max(100.0);
                 let rows = (avail.y / row_h).ceil() as usize;
                 let mut layouter = |ui: &egui::Ui, buf: &dyn egui::TextBuffer, _wrap: f32| {
-                    text_galley.layout(
-                        ui,
-                        rev,
-                        focused,
-                        buf.as_str(),
-                        &language,
-                        &theme,
-                        font_size_bits,
-                    )
+                    let buf = buf.as_str();
+                    let key = HighlightKey::new(ui.style(), rev, buf.len(), language.clone());
+                    text_galley.layout(ui, key, focused, buf)
                 };
                 let output = egui::TextEdit::multiline(text)
                     .id(edit_id)
@@ -903,7 +956,10 @@ pub fn close_modal(ctx: &egui::Context, name: &str) -> Option<CloseChoice> {
         ui.add_space(6.0);
         ui.horizontal(|ui| {
             if ui
-                .add(egui::Button::new("Save").fill(theme::accent()))
+                .add(
+                    egui::Button::new(RichText::new("Save").color(theme::on_accent()))
+                        .fill(theme::accent()),
+                )
                 .clicked()
             {
                 choice = Some(CloseChoice::Save);
@@ -1139,6 +1195,327 @@ mod tests {
         assert_eq!(
             vm.text_galley.galley.as_ref().unwrap().text(),
             "fn main() {\n    let x = 1;\n}\n"
+        );
+    }
+
+    /// egui rebuilds its font atlas the frame after a theme switch; a galley kept from before
+    /// then draws the wrong glyphs.
+    #[test]
+    fn kept_galleys_are_laid_out_again_when_the_font_atlas_is_rebuilt() {
+        let ctx = egui::Context::default();
+        ctx.set_theme(egui::Theme::Dark);
+        let mut ed = Editors::default();
+        let id = ed.create(
+            Some(PathBuf::from("/tmp/xade-nope/a.md")),
+            "# Title\n\ntext\n".into(),
+        );
+        let vm = ed.map.get_mut(&id).unwrap();
+        let mut cache = CommonMarkCache::default();
+        let mut frame = |vm: &mut EditorVm, switch_to: Option<egui::Theme>| {
+            ctx.run_ui(egui::RawInput::default(), |ui| {
+                if let Some(theme) = switch_to {
+                    ui.ctx().set_theme(theme);
+                    // The windows drawn after the menu already have the new style.
+                    ui.set_style(ui.ctx().global_style());
+                }
+                show(ui, vm, &mut cache, false, false, false);
+            })
+            .drop_without_applying_deltas();
+            (
+                Arc::clone(vm.text_galley.galley.as_ref().unwrap()),
+                Arc::clone(vm.gutter.galley.as_ref().unwrap()),
+            )
+        };
+        frame(vm, None);
+        // As from the menu: the theme changes mid-frame, so this frame still has the old atlas.
+        let (text, gutter) = frame(vm, Some(egui::Theme::Light));
+        let (new_text, new_gutter) = frame(vm, None);
+        assert!(!Arc::ptr_eq(&text, &new_text), "stale text galley");
+        assert!(!Arc::ptr_eq(&gutter, &new_gutter), "stale gutter galley");
+        // Kept again once the atlas is stable.
+        let (last_text, last_gutter) = frame(vm, None);
+        assert!(Arc::ptr_eq(&new_text, &last_text));
+        assert!(Arc::ptr_eq(&new_gutter, &last_gutter));
+    }
+
+    #[test]
+    fn a_view_switch_waits_until_its_overlay_is_on_screen() {
+        let ctx = egui::Context::default();
+        let mut ed = Editors::default();
+        let id = ed.create(Some(PathBuf::from("/tmp/xade-nope/a.md")), "# T\n".into());
+        let vm = ed.map.get_mut(&id).unwrap();
+        let mut cache = CommonMarkCache::default();
+        let mut frame = |vm: &mut EditorVm| {
+            let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+                show(ui, vm, &mut cache, false, false, false);
+            });
+            out.textures_delta.clear();
+            out.shapes.iter().any(|c| {
+                matches!(&c.shape, egui::Shape::Text(t) if t.galley.text() == "Loading preview…")
+            })
+        };
+        frame(vm);
+        // What a click on the header's Preview button leaves behind.
+        vm.switching = Some(ctx.cumulative_frame_nr());
+        assert!(frame(vm) && !vm.preview, "the overlay comes first");
+        assert!(frame(vm) && vm.preview, "then the switch, still covered");
+        assert!(!frame(vm) && vm.switching.is_none());
+    }
+
+    #[test]
+    fn a_large_file_is_highlighted_off_thread_once_per_theme() {
+        let ctx = egui::Context::default();
+        ctx.set_theme(egui::Theme::Dark);
+        let mut ed = Editors::default();
+        let text = "# Title\n\nsome **text**\n".repeat(600);
+        assert!(text.len() > highlight::INLINE_HIGHLIGHT_BYTES);
+        let id = ed.create(Some(PathBuf::from("/tmp/xade-nope/a.md")), text);
+        let vm = ed.map.get_mut(&id).unwrap();
+        let mut cache = CommonMarkCache::default();
+        let mut frame = |vm: &mut EditorVm| {
+            let mut job = None;
+            ctx.run_ui(egui::RawInput::default(), |ui| {
+                job = show(ui, vm, &mut cache, false, false, false).highlight;
+            })
+            .drop_without_applying_deltas();
+            job
+        };
+        let job = frame(vm).expect("asked for");
+        assert!(vm.text_galley.galley.is_none(), "drawn before it is ready");
+        assert!(frame(vm).is_none(), "asked for once");
+        vm.highlighted(job.run().unwrap());
+        assert!(frame(vm).is_none() && vm.text_galley.galley.is_some());
+        // Away in the preview long enough for egui to drop its layouts, then back.
+        vm.preview = true;
+        for _ in 0..3 {
+            frame(vm);
+        }
+        vm.preview = false;
+        assert!(frame(vm).is_none(), "highlighted again after the preview");
+        // Another theme needs other colors.
+        ctx.set_theme(egui::Theme::Light);
+        assert!(frame(vm).is_some(), "not asked for in the new theme");
+    }
+
+    #[test]
+    fn typing_in_a_large_file_stays_interactive_and_updates_incrementally() {
+        let ctx = egui::Context::default();
+        theme::apply(&ctx);
+        let mut ed = Editors::default();
+        let text = "# Title\n\nsome **text** on a line\n".repeat(400);
+        assert!(text.len() > highlight::INLINE_HIGHLIGHT_BYTES);
+        let id = ed.create(Some(PathBuf::from("/tmp/xade-nope/big.md")), text);
+        let vm = ed.map.get_mut(&id).unwrap();
+        let mut cache = CommonMarkCache::default();
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(900.0, 700.0));
+
+        // Initial highlight off-thread, then draw once.
+        let mut initial_job = None;
+        ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(screen),
+                ..Default::default()
+            },
+            |ui| {
+                initial_job = show(ui, vm, &mut cache, false, true, false).highlight;
+            },
+        )
+        .drop_without_applying_deltas();
+        vm.highlighted(initial_job.expect("initial job").run().unwrap());
+
+        // Draw one frame so the TextEdit lays out its rect before clicking to focus it.
+        ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(screen),
+                ..Default::default()
+            },
+            |ui| {
+                let out = show(ui, vm, &mut cache, false, true, false);
+                assert!(out.highlight.is_none());
+            },
+        )
+        .drop_without_applying_deltas();
+
+        // Click inside the editor body to focus the text box, then verify normal keystrokes
+        // neither trigger a full off-thread reload nor show a loading overlay.
+        let click = egui::pos2(200.0, 120.0);
+        for pressed in [true, false] {
+            let mut input = egui::RawInput {
+                screen_rect: Some(screen),
+                ..Default::default()
+            };
+            input.events.push(egui::Event::PointerMoved(click));
+            input.events.push(egui::Event::PointerButton {
+                pos: click,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: egui::Modifiers::NONE,
+            });
+            ctx.run_ui(input, |ui| {
+                let out = show(ui, vm, &mut cache, false, true, false);
+                assert!(out.highlight.is_none());
+            })
+            .drop_without_applying_deltas();
+        }
+
+        for ch in ["x", "y", "z"] {
+            let before_len = vm.text.len();
+            let mut input = egui::RawInput {
+                screen_rect: Some(screen),
+                ..Default::default()
+            };
+            input.events.push(egui::Event::Text(ch.into()));
+            let out = ctx.run_ui(input, |ui| {
+                let res = show(ui, vm, &mut cache, false, true, false);
+                assert!(
+                    res.highlight.is_none(),
+                    "ordinary typing should converge inline without a background job"
+                );
+            });
+            let has_overlay = out.shapes.iter().any(
+                |c| matches!(&c.shape, egui::Shape::Text(t) if t.galley.text() == "Loading file…"),
+            );
+            out.drop_without_applying_deltas();
+            assert!(!has_overlay, "typing must not show a loading overlay");
+            assert_eq!(vm.text.len(), before_len + 1);
+            assert!(vm.dirty);
+            assert_eq!(vm.text_galley.galley.as_ref().unwrap().text(), vm.text);
+        }
+
+        // Opening a multiline fence near the top of a large file stays interactive (no loading
+        // overlay); if propagation exceeds the inline budget, the continuation job finishes the
+        // tail cleanly.
+        let mut cont = None;
+        for ch in ["`", "`", "`"] {
+            let mut input = egui::RawInput {
+                screen_rect: Some(screen),
+                ..Default::default()
+            };
+            input.events.push(egui::Event::Text(ch.into()));
+            let out = ctx.run_ui(input, |ui| {
+                let res = show(ui, vm, &mut cache, false, true, false);
+                if res.highlight.is_some() {
+                    cont = res.highlight;
+                }
+            });
+            let has_overlay = out.shapes.iter().any(
+                |c| matches!(&c.shape, egui::Shape::Text(t) if t.galley.text() == "Loading file…"),
+            );
+            out.drop_without_applying_deltas();
+            assert!(
+                !has_overlay,
+                "multiline edit must not show a loading overlay"
+            );
+        }
+        if let Some(job) = cont {
+            if let Some(done) = job.run() {
+                vm.highlighted(done);
+            }
+            ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(screen),
+                    ..Default::default()
+                },
+                |ui| {
+                    let res = show(ui, vm, &mut cache, false, true, false);
+                    assert!(res.highlight.is_none());
+                },
+            )
+            .drop_without_applying_deltas();
+        }
+    }
+
+    /// Keystroke cost while typing into a ~50 KB markdown file; run with `--ignored --nocapture`.
+    #[test]
+    #[ignore = "measurement, run on --release"]
+    fn bench_editor_typing_large_markdown() {
+        let path = Path::new(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../plans/performance_and_scroll_plan.md"
+        ));
+        let text = std::fs::read_to_string(path).unwrap_or_else(|_| {
+            "# Section\n\nParagraph with **bold** and `code`.\n\n```rust\nfn f() {}\n```\n\n"
+                .repeat(700)
+        });
+        let ctx = egui::Context::default();
+        theme::apply(&ctx);
+        let mut ed = Editors::default();
+        let id = ed.create(Some(PathBuf::from("/tmp/xade-nope/plan.md")), text.clone());
+        let vm = ed.map.get_mut(&id).unwrap();
+        let mut cache = CommonMarkCache::default();
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(900.0, 700.0));
+
+        // Initial highlight off-thread, then initial layout + click to focus.
+        let mut initial_job = None;
+        ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(screen),
+                ..Default::default()
+            },
+            |ui| {
+                initial_job = show(ui, vm, &mut cache, false, true, false).highlight;
+            },
+        )
+        .drop_without_applying_deltas();
+        if let Some(job) = initial_job {
+            vm.highlighted(job.run().unwrap());
+        }
+        let mut step = |events: Vec<egui::Event>| -> Duration {
+            let input = egui::RawInput {
+                screen_rect: Some(screen),
+                events,
+                ..Default::default()
+            };
+            let t = Instant::now();
+            ctx.run_ui(input, |ui| {
+                show(ui, vm, &mut cache, false, true, false);
+            })
+            .drop_without_applying_deltas();
+            t.elapsed()
+        };
+        let initial_layout = step(Vec::new());
+        let click = egui::pos2(200.0, 120.0);
+        step(vec![
+            egui::Event::PointerMoved(click),
+            egui::Event::PointerButton {
+                pos: click,
+                button: egui::PointerButton::Primary,
+                pressed: true,
+                modifiers: egui::Modifiers::NONE,
+            },
+        ]);
+        step(vec![
+            egui::Event::PointerMoved(click),
+            egui::Event::PointerButton {
+                pos: click,
+                button: egui::PointerButton::Primary,
+                pressed: false,
+                modifiers: egui::Modifiers::NONE,
+            },
+        ]);
+
+        let mut char_times = Vec::new();
+        for ch in "hello world".chars() {
+            char_times.push(step(vec![egui::Event::Text(ch.to_string())]));
+        }
+        let enter_time = step(vec![egui::Event::Key {
+            key: egui::Key::Enter,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        }]);
+        let mut fence_times = Vec::new();
+        for ch in ["`", "`", "`"] {
+            fence_times.push(step(vec![egui::Event::Text(ch.into())]));
+        }
+        char_times.sort();
+        let med = char_times[char_times.len() / 2];
+        let max = *char_times.last().unwrap();
+        println!(
+            "typing in {} KB ({} lines): initial_layout={initial_layout:?}, char median={med:?} max={max:?}, enter={enter_time:?}, fence={fence_times:?}",
+            text.len() / 1024,
+            text.lines().count()
         );
     }
 

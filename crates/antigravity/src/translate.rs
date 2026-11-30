@@ -90,7 +90,7 @@ impl Translator {
         self.turn_usage.output_tokens += u64_field(usage, "outputTokens");
         self.turn_usage.cache_read_tokens += u64_field(usage, "cachedReadTokens");
         if !last {
-            return vec![];
+            return self.flush_text();
         }
         let mut out = Vec::new();
         self.flush(&mut out);
@@ -517,6 +517,28 @@ mod tests {
         assert!(
             matches!(&ev[0], ProviderEvent::TurnComplete { usage, .. } if usage.input_tokens == 1)
         );
+    }
+
+    #[test]
+    fn a_superseded_prompt_flushes_buffered_text_without_ending_the_turn() {
+        let mut t = Translator::new();
+        t.on_update(&text("before steer"));
+        let ev = t.on_prompt_result(&result("end_turn", 10, 1, 0), false, false);
+        assert_eq!(
+            ev,
+            vec![ProviderEvent::AssistantText {
+                text: "before steer".into()
+            }]
+        );
+        t.on_update(&text("after steer"));
+        let ev = t.on_prompt_result(&result("end_turn", 5, 2, 0), true, false);
+        assert!(matches!(
+            ev.as_slice(),
+            [
+                ProviderEvent::AssistantText { text },
+                ProviderEvent::TurnComplete { .. },
+            ] if text == "after steer"
+        ));
     }
 
     #[test]

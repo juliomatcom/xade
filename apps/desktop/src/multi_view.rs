@@ -497,7 +497,9 @@ fn member_subbar(ui: &mut egui::Ui, member: &mut SessionVm, env: &Env) {
                         for e in efforts {
                             ui.selectable_value(&mut effort, e, effort_name(e));
                         }
-                    });
+                    })
+                    .response
+                    .on_hover_text("Thinking");
                 if effort != member.session.effort {
                     member.session.effort = effort;
                     let _ = env.cmd_tx.send(ManagerCmd::SetEffort {
@@ -588,6 +590,12 @@ pub(crate) struct CombinedEntry {
 pub struct FeedCache {
     key: Vec<(usize, Option<uuid::Uuid>, Option<String>)>,
     entries: Arc<Vec<CombinedEntry>>,
+}
+
+impl FeedCache {
+    pub fn invalidate(&mut self) {
+        self.key.clear();
+    }
 }
 
 /// Revision hash of everything that builds the Team feed, for `find::update` to detect changes.
@@ -859,7 +867,7 @@ fn team_feed(
                                     view.live(ui, ("team_live", sid.0), &member.live_text);
                                 } else if let Some(n) = member.thinking_tokens {
                                     ui.horizontal(|ui| {
-                                        crate::widgets::spinner(ui, 12.0, None);
+                                        crate::widgets::spinner(ui, 12.0);
                                         ui.label(
                                             RichText::new(format!("Thinking… ~{n} tokens"))
                                                 .color(theme::text_muted()),
@@ -1177,7 +1185,9 @@ fn unified_composer(
                     ui.add_space(pad);
                     ui.horizontal(|ui| {
                         let btn = egui::Button::new(
-                            RichText::new(icons::SEND).size(26.0).color(theme::text()),
+                            RichText::new(icons::SEND)
+                                .size(26.0)
+                                .color(theme::on_accent()),
                         )
                         .fill(theme::accent())
                         .min_size(egui::vec2(BUTTON_SIZE, BUTTON_SIZE));
@@ -1207,7 +1217,7 @@ fn unified_composer(
                         if any_busy {
                             let stop = egui::Button::new(
                                 RichText::new(icons::with(icons::STOP, "Stop All"))
-                                    .color(theme::text()),
+                                    .color(theme::on_accent()),
                             )
                             .fill(theme::danger())
                             .min_size(egui::vec2(0.0, BUTTON_SIZE));

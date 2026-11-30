@@ -287,7 +287,7 @@ fn session_controls(app: &mut App, ui: &mut egui::Ui) {
                         enabled,
                         egui::Button::new(
                             RichText::new(icons::with(icons::NEW_SESSION, "New Session"))
-                                .color(theme::text()),
+                                .color(theme::on_accent()),
                         )
                         .fill(theme::accent()),
                     )
@@ -720,7 +720,8 @@ fn refresh_button(app: &mut App, ui: &mut egui::Ui) {
     }
 }
 
-/// The top-left menu: adding a folder, About, Status, the setup guide and Help.
+/// The top-left menu: every app action (its shortcut beside it), the theme, settings and the
+/// help dialogs.
 fn app_menu(app: &mut App, ui: &mut egui::Ui) {
     ui.menu_button(icons::MENU, |ui| {
         if ui
@@ -729,9 +730,69 @@ fn app_menu(app: &mut App, ui: &mut egui::Ui) {
         {
             app.add_directory();
         }
-        if ui.button(icons::with(icons::ABOUT, "About Xade")).clicked() {
-            app.about_open = true;
+        ui.menu_button(icons::with(icons::NEW_SESSION, "Sessions"), |ui| {
+            action_item(app, ui, "New Session", Action::NewSession);
+            action_item(app, ui, "New Multi-Session", Action::NewMultiSession);
+            action_item(app, ui, "Open Session", Action::OpenPicker);
+            action_item(app, ui, "Search Sessions", Action::SearchSessions);
+            if ui.button("Refresh Sessions").clicked() {
+                app.refresh_sessions();
+            }
+            ui.separator();
+            action_item(app, ui, "Stop Turn", Action::Stop);
+            action_item(app, ui, "Toggle Auto Mode", Action::ToggleAuto);
+        });
+        ui.menu_button(icons::with(icons::FILE, "Files"), |ui| {
+            action_item(app, ui, "New File", Action::NewFile);
+            action_item(app, ui, "Open File", Action::OpenFile);
+            action_item(app, ui, "Open File by Name", Action::QuickOpen);
+            ui.separator();
+            action_item(app, ui, "Save", Action::Save);
+            action_item(app, ui, "Save As", Action::SaveAs);
+        });
+        ui.menu_button(icons::with(icons::WORKSPACE, "View"), |ui| {
+            action_item(app, ui, "Home / Workspace", Action::ToggleView);
+            action_item(app, ui, "Toggle Sidebar", Action::ToggleSidebar);
+            action_item(app, ui, "Find in Window", Action::Find);
+            ui.separator();
+            action_item(app, ui, "Re-tile Windows", Action::Retile);
+            action_item(app, ui, "Maximize / Restore", Action::Maximize);
+            action_item(app, ui, "Next Window", Action::NextWindow);
+            action_item(app, ui, "Previous Window", Action::PrevWindow);
+            action_item(app, ui, "Close Window", Action::CloseWindow);
+        });
+        ui.menu_button(icons::with(icons::THEME, "Theme"), |ui| {
+            for mode in theme::Mode::ALL {
+                if ui
+                    .radio(app.config.theme_mode == mode, mode.label())
+                    .clicked()
+                {
+                    app.set_theme_mode(mode);
+                    ui.close();
+                }
+            }
+        });
+        ui.separator();
+        action_item(
+            app,
+            ui,
+            &icons::with(icons::SETTINGS, "Settings"),
+            Action::OpenSettings,
+        );
+        if ui
+            .button(icons::with(icons::RETRY, "Restore Default Settings"))
+            .on_hover_text("The current file is kept as settings.json.bak")
+            .clicked()
+        {
+            app.restore_default_settings();
         }
+        action_item(
+            app,
+            ui,
+            &icons::with(icons::SHORTCUTS, "Shortcuts"),
+            Action::Shortcuts,
+        );
+        ui.separator();
         if ui.button(icons::with(icons::STATUS, "Status")).clicked() {
             app.status_open = true;
         }
@@ -744,6 +805,9 @@ fn app_menu(app: &mut App, ui: &mut egui::Ui) {
         if ui.button(icons::with(icons::HELP, "Help")).clicked() {
             app.help_open = true;
         }
+        if ui.button(icons::with(icons::ABOUT, "About Xade")).clicked() {
+            app.about_open = true;
+        }
         ui.separator();
         if ui.button(icons::with(icons::EXIT, "Exit")).clicked() {
             ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
@@ -751,6 +815,14 @@ fn app_menu(app: &mut App, ui: &mut egui::Ui) {
     })
     .response
     .on_hover_text("Menu");
+}
+
+/// A menu row for `action`: its shortcut on the right, greyed out while it would do nothing.
+fn action_item(app: &mut App, ui: &mut egui::Ui, label: &str, action: Action) {
+    let button = egui::Button::new(label).shortcut_text(keymap::shortcut_text(action));
+    if ui.add_enabled(app.action_enabled(action), button).clicked() {
+        app.run_action(action);
+    }
 }
 
 pub(crate) fn origin_label(o: SessionOrigin) -> &'static str {

@@ -12,6 +12,7 @@ use two_face::re_exports::syntect::highlighting::{Theme, ThemeSet};
 use two_face::re_exports::syntect::util::LinesWithEndings;
 
 use crate::find::FindMark;
+use crate::theme::Mode;
 use crate::widgets::scroll_list::{self, RowSpec, VirtualHeights};
 use pulldown_cmark::{CodeBlockKind, Event, Options, Parser, Tag, TagEnd};
 
@@ -25,15 +26,22 @@ const TABLE_GAP_X: f32 = 16.0;
 /// Padding inside a table row, around its cells.
 const TABLE_PAD_X: f32 = 6.0;
 const TABLE_PAD_Y: f32 = 5.0;
-/// Code block theme: the default one paints blocks a bluish gray, lighter than the window.
+/// Code block themes: the default dark one paints blocks a bluish gray, lighter than the window.
 const CODE_THEME: &str = "xade-code";
 const CODE_THEME_FILE: &[u8] = include_bytes!("../../../../assets/xade-code.tmTheme");
+const CODE_THEME_LIGHT: &str = "xade-code-light";
+const CODE_THEME_LIGHT_FILE: &[u8] = include_bytes!("../../../../assets/xade-code-light.tmTheme");
 
 /// A markdown cache that knows the code block theme; use it wherever a message is rendered.
 pub fn new_cache() -> CommonMarkCache {
     let mut cache = CommonMarkCache::default();
-    if let Err(e) = cache.add_syntax_theme_from_bytes(CODE_THEME, CODE_THEME_FILE) {
-        tracing::warn!("code theme not loaded: {e}");
+    for (name, file) in [
+        (CODE_THEME, CODE_THEME_FILE),
+        (CODE_THEME_LIGHT, CODE_THEME_LIGHT_FILE),
+    ] {
+        if let Err(e) = cache.add_syntax_theme_from_bytes(name, file) {
+            tracing::warn!("code theme not loaded: {e}");
+        }
     }
     cache
 }
@@ -116,24 +124,32 @@ fn blocks(text: &str) -> Vec<Block> {
     out
 }
 
-/// Chat code block colors; no background, the block takes `bg_terminal`.
-static CODE_THEME_SET: LazyLock<Option<Theme>> = LazyLock::new(|| {
-    ThemeSet::load_from_reader(&mut std::io::Cursor::new(CODE_THEME_FILE))
+/// Token colors of code blocks on the `mode` preset; no background, the block keeps its own.
+pub fn load_code_theme(mode: Mode) -> Option<Theme> {
+    let file = match mode {
+        Mode::Dark => CODE_THEME_FILE,
+        Mode::Light => CODE_THEME_LIGHT_FILE,
+    };
+    ThemeSet::load_from_reader(&mut std::io::Cursor::new(file))
         .map_err(|e| tracing::warn!("code theme not loaded: {e}"))
         .ok()
-});
+}
+
+static CODE_THEME_DARK_SET: LazyLock<Option<Theme>> = LazyLock::new(|| load_code_theme(Mode::Dark));
+static CODE_THEME_LIGHT_SET: LazyLock<Option<Theme>> =
+    LazyLock::new(|| load_code_theme(Mode::Light));
 
 #[derive(Default)]
 struct Highlighter;
 
-impl egui::cache::ComputerMut<(&egui::FontId, Color32, &str, &str), Arc<LayoutJob>>
+impl egui::cache::ComputerMut<(&egui::FontId, Color32, Mode, &str, &str), Arc<LayoutJob>>
     for Highlighter
 {
     fn compute(
         &mut self,
-        (font, plain, lang, code): (&egui::FontId, Color32, &str, &str),
+        (font, plain, mode, lang, code): (&egui::FontId, Color32, Mode, &str, &str),
     ) -> Arc<LayoutJob> {
-        Arc::new(highlight(font, plain, lang, code))
+        Arc::new(highlight(font, plain, mode, lang, code))
     }
 }
 
@@ -142,7 +158,7 @@ type HighlightCache = egui::cache::FrameCache<Arc<LayoutJob>, Highlighter>;
 
 /// `code` colored as `lang` (by syntax name or file extension, like the viewer does), in the
 /// code theme; `plain` when either is unknown.
-fn highlight(font: &egui::FontId, plain: Color32, lang: &str, code: &str) -> LayoutJob {
+fn highlight(font: &egui::FontId, plain: Color32, mode: Mode, lang: &str, code: &str) -> LayoutJob {
     let mut job = LayoutJob::default();
     let format = |color| egui::TextFormat::simple(font.clone(), color);
     let ps = &crate::editor::SYNTAX.ps;
@@ -151,7 +167,11 @@ fn highlight(font: &egui::FontId, plain: Color32, lang: &str, code: &str) -> Lay
         .next()
         .unwrap_or("");
     let syntax = ps.find_syntax_by_token(token);
-    let (Some(theme), Some(syntax)) = (CODE_THEME_SET.as_ref(), syntax) else {
+    let theme = match mode {
+        Mode::Dark => CODE_THEME_DARK_SET.as_ref(),
+        Mode::Light => CODE_THEME_LIGHT_SET.as_ref(),
+    };
+    let (Some(theme), Some(syntax)) = (theme, syntax) else {
         job.append(code, 0.0, format(plain));
         return job;
     };
@@ -183,7 +203,7 @@ fn code_view(ui: &mut egui::Ui, lang: &str, code: &str, find: Option<BlockFind<'
     let job = ui.memory_mut(|m| {
         m.caches
             .cache::<HighlightCache>()
-            .get((&font, plain, lang, text))
+            .get((&font, plain, crate::theme::mode(), lang, text))
             .clone()
     });
     let mut layouter = |ui: &egui::Ui, _: &dyn egui::TextBuffer, wrap: f32| {
@@ -406,6 +426,7 @@ fn search_viewer(ui: &mut egui::Ui, cache: &mut CommonMarkCache, id: egui::Id, t
     }
     CommonMarkViewer::new()
         .syntax_theme_dark(CODE_THEME)
+        .syntax_theme_light(CODE_THEME_LIGHT)
         .search_match_color(crate::theme::find_match())
         .search_active_match_color(crate::theme::find_current())
         .show_with_id(id, ui, cache, text);
@@ -421,6 +442,7 @@ fn viewer(ui: &mut egui::Ui, cache: &mut CommonMarkCache, id: impl Hash + Debug,
         let id = ui.make_persistent_id("viewer");
         CommonMarkViewer::new()
             .syntax_theme_dark(CODE_THEME)
+            .syntax_theme_light(CODE_THEME_LIGHT)
             .show_with_id(id, ui, cache, text);
     });
 }
@@ -807,7 +829,7 @@ mod tests {
                 jobs.push(ui.memory_mut(|m| {
                     m.caches
                         .cache::<HighlightCache>()
-                        .get((&font, plain, "rust", "fn main() { let x = 1; }"))
+                        .get((&font, plain, Mode::Dark, "rust", "fn main() { let x = 1; }"))
                         .clone()
                 }));
             })

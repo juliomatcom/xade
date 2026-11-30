@@ -142,7 +142,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
             egui::Frame::popup(ui.style()).show(ui, |ui| {
                 ui.horizontal(|ui| {
                     copy = ui.button(icons::with(icons::COPY, "Copy")).clicked();
-                    quote = ui.button("\u{275D} Quote").clicked();
+                    quote = ui.button(icons::with(icons::QUOTE, "Quote")).clicked();
                 });
             });
         });
@@ -295,6 +295,7 @@ mod tests {
             queued: Default::default(),
             messages: Vec::new(),
             live_text: String::new(),
+            pre_steer_assistant: Default::default(),
             thinking_tokens: None,
             pending_permission: None,
             input: String::new(),
@@ -303,7 +304,6 @@ mod tests {
             rich_blocks: Default::default(),
             diff: None,
             changes: Default::default(),
-            settings_pending: false,
             turn_base: None,
             turn_snapshotting: false,
             turn_files: Default::default(),

@@ -8,7 +8,7 @@ use std::time::{Duration, Instant, SystemTime};
 use serde_json::Value;
 
 use crate::keymap::{self, Keymap};
-use crate::theme::Palette;
+use crate::theme::{Mode, Palette};
 
 pub const DEFAULT_FONT_SIZE: f32 = 13.5;
 /// The family shipped inside the app (JetBrains Mono, SIL OFL); it needs no install.
@@ -76,8 +76,22 @@ pub struct Config {
     /// File with the rich output note; same path rules, `None` sends none.
     pub rich_output_prompt: Option<PathBuf>,
     pub shortcuts: Arc<Keymap>,
-    /// The `theme` block: hex colors by name; missing ones keep their defaults.
+    /// Which preset is shown.
+    pub theme_mode: Mode,
+    /// The `theme` block: the dark preset's hex colors by name; missing ones keep their defaults.
     pub theme: Palette,
+    /// The `theme_light` block: the same for the light preset.
+    pub theme_light: Palette,
+}
+
+impl Config {
+    /// The colors of the preset in use.
+    pub fn palette(&self) -> &Palette {
+        match self.theme_mode {
+            Mode::Dark => &self.theme,
+            Mode::Light => &self.theme_light,
+        }
+    }
 }
 
 impl Default for Config {
@@ -95,7 +109,9 @@ impl Default for Config {
             fork_resume_prompt: PathBuf::from(DEFAULT_FORK_RESUME_PROMPT_FILE),
             rich_output_prompt: Some(PathBuf::from(DEFAULT_RICH_OUTPUT_PROMPT_FILE)),
             shortcuts: Arc::default(),
+            theme_mode: Mode::default(),
             theme: Palette::default(),
+            theme_light: Palette::preset(Mode::Light),
         }
     }
 }
@@ -182,11 +198,25 @@ impl Config {
             Some(Value::Object(map)) => cfg.shortcuts = Arc::new(Keymap::parse(map)?),
             Some(_) => return Err("shortcuts must be an object".into()),
         }
+        match obj.get("theme_mode") {
+            None => {}
+            Some(v) => {
+                cfg.theme_mode = Mode::ALL
+                    .into_iter()
+                    .find(|m| v.as_str() == Some(m.key()))
+                    .ok_or("theme_mode must be \"dark\" or \"light\"")?;
+            }
+        }
         match obj.get("theme") {
             // A string was an old, unused key; it is ignored.
             None | Some(Value::String(_)) => {}
-            Some(Value::Object(map)) => cfg.theme = Palette::parse(map)?,
+            Some(Value::Object(map)) => cfg.theme = Palette::parse(Mode::Dark, map)?,
             Some(_) => return Err("theme must be an object of hex colors".into()),
+        }
+        match obj.get("theme_light") {
+            None => {}
+            Some(Value::Object(map)) => cfg.theme_light = Palette::parse(Mode::Light, map)?,
+            Some(_) => return Err("theme_light must be an object of hex colors".into()),
         }
         Ok(cfg)
     }
@@ -212,7 +242,10 @@ fn defaults_json() -> String {
         v.into().to_string()
     }
     let shortcuts = keymap::default_shortcuts();
-    let theme = Palette::default_entries();
+    let colors = |mode| {
+        let entries = Palette::default_entries(mode);
+        json_object(entries.into_iter().map(|(k, v)| (k, value(v))))
+    };
     json_object([
         ("font_family", value(BUNDLED_FONT)),
         ("font_size", value(DEFAULT_FONT_SIZE)),
@@ -225,14 +258,13 @@ fn defaults_json() -> String {
         ("rich_output_prompt", value(DEFAULT_RICH_OUTPUT_PROMPT_FILE)),
         ("fork_handoff_prompt", value(DEFAULT_FORK_PROMPT_FILE)),
         ("fork_resume_prompt", value(DEFAULT_FORK_RESUME_PROMPT_FILE)),
+        ("theme_mode", value(Mode::default().key())),
         (
             "shortcuts",
             json_object(shortcuts.into_iter().map(|(k, v)| (k, value(v)))),
         ),
-        (
-            "theme",
-            json_object(theme.into_iter().map(|(k, v)| (k, value(v)))),
-        ),
+        (Mode::Dark.block(), colors(Mode::Dark)),
+        (Mode::Light.block(), colors(Mode::Light)),
     ])
 }
 
@@ -334,6 +366,91 @@ pub fn restore_defaults(path: &Path) -> Result<(), String> {
     }
     std::fs::write(path, defaults_json() + "\n")
         .map_err(|e| format!("could not write settings ({e})"))
+}
+
+/// Sets `theme_mode` in the settings file, leaving the rest of its text as written. A file that
+/// is not a JSON object is left alone. Blocking.
+pub fn save_theme_mode(path: &Path, mode: Mode) -> Result<(), String> {
+    // The write replaces the file, so a symlinked settings.json is followed first.
+    let path = std::fs::canonicalize(path).map_err(|e| format!("cannot read settings ({e})"))?;
+    let text = std::fs::read_to_string(&path).map_err(|e| format!("cannot read settings ({e})"))?;
+    let next = with_string_key(&text, "theme_mode", mode.key())?;
+    crate::editor::write_atomic(&path, &next).map_err(|e| format!("could not write settings ({e})"))
+}
+
+/// `text`, a JSON object, with the top-level `key` set to the string `value`: an existing value is
+/// replaced where it is (every one, if the key repeats), else the key is added first.
+fn with_string_key(text: &str, key: &str, value: &str) -> Result<String, String> {
+    let object: serde_json::Map<String, Value> =
+        serde_json::from_str(text).map_err(|e| format!("settings.json is invalid ({e})"))?;
+    let quoted = Value::from(value).to_string();
+    let spans = top_level_values(text, key);
+    let mut out = text.to_string();
+    if spans.is_empty() {
+        let open = text.find('{').ok_or("settings.json is not an object")? + 1;
+        let comma = if object.is_empty() { "\n" } else { "," };
+        out.insert_str(open, &format!("\n  {}: {quoted}{comma}", Value::from(key)));
+    } else {
+        // Back to front, so earlier spans keep their positions.
+        for span in spans.into_iter().rev() {
+            out.replace_range(span, &quoted);
+        }
+    }
+    Ok(out)
+}
+
+/// Where the values of the top-level `key` sit in `text`, which must be a valid JSON object.
+fn top_level_values(text: &str, key: &str) -> Vec<std::ops::Range<usize>> {
+    let bytes = text.as_bytes();
+    let skip_space = |mut i: usize| {
+        while bytes.get(i).is_some_and(u8::is_ascii_whitespace) {
+            i += 1;
+        }
+        i
+    };
+    let mut found = Vec::new();
+    let (mut depth, mut i) = (0usize, 0);
+    while i < bytes.len() {
+        match bytes[i] {
+            b'{' | b'[' => depth += 1,
+            b'}' | b']' => depth = depth.saturating_sub(1),
+            b'"' => {
+                let end = string_end(bytes, i);
+                let colon = skip_space(end);
+                if depth == 1
+                    && bytes.get(colon) == Some(&b':')
+                    && serde_json::from_str::<String>(&text[i..end]).is_ok_and(|k| k == key)
+                {
+                    let start = skip_space(colon + 1);
+                    let mut values =
+                        serde_json::Deserializer::from_str(&text[start..]).into_iter::<Value>();
+                    if values.next().is_some_and(|v| v.is_ok()) {
+                        found.push(start..start + values.byte_offset());
+                        i = start + values.byte_offset();
+                        continue;
+                    }
+                }
+                i = end;
+                continue;
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    found
+}
+
+/// The index just past the string starting at `bytes[start]` (a quote).
+fn string_end(bytes: &[u8], start: usize) -> usize {
+    let mut i = start + 1;
+    while i < bytes.len() {
+        match bytes[i] {
+            b'\\' => i += 2,
+            b'"' => return i + 1,
+            _ => i += 1,
+        }
+    }
+    bytes.len()
 }
 
 /// Reads `path`, writing the defaults first when it does not exist. A bad file yields the
@@ -795,6 +912,51 @@ mod tests {
     fn unknown_font_is_reported() {
         let err = font_definitions("No Such Family \u{1F680}").unwrap_err();
         assert!(err.contains("not installed"));
+    }
+
+    #[test]
+    fn theme_mode_picks_the_preset_and_each_has_its_own_block() {
+        let cfg = Config::parse("{}").unwrap();
+        assert_eq!(cfg.theme_mode, Mode::Dark);
+        assert_eq!(cfg.palette(), &Palette::preset(Mode::Dark));
+        // A dark override from before the light preset existed does not leak into light.
+        let cfg = Config::parse(
+            r##"{"theme_mode": "light", "theme": {"text": "#000001"},
+                "theme_light": {"bg_app": "#000002"}}"##,
+        )
+        .unwrap();
+        assert_eq!(cfg.palette().text, Palette::preset(Mode::Light).text);
+        assert_eq!(cfg.palette().bg_app, egui::Color32::from_rgb(0, 0, 2));
+        assert!(Config::parse(r#"{"theme_mode": "blue"}"#)
+            .unwrap_err()
+            .contains("theme_mode"));
+    }
+
+    #[test]
+    fn saving_the_theme_mode_changes_only_that_value() {
+        let set = |text: &str| with_string_key(text, "theme_mode", "light").unwrap();
+        // Replaced in place; a nested key or a string value of the same name is left alone.
+        assert_eq!(
+            set("{\n  \"a\": {\"theme_mode\": 1},\n  \"theme_mode\" :  \"dark\",\n  \"b\": \"theme_mode\"\n}\n"),
+            "{\n  \"a\": {\"theme_mode\": 1},\n  \"theme_mode\" :  \"light\",\n  \"b\": \"theme_mode\"\n}\n"
+        );
+        // Added to a file from before the key existed.
+        assert_eq!(
+            set("{\n  \"font_size\": 14\n}"),
+            "{\n  \"theme_mode\": \"light\",\n  \"font_size\": 14\n}"
+        );
+        assert_eq!(set("{}"), "{\n  \"theme_mode\": \"light\"\n}");
+        // Every repeat is replaced, whichever the parser would keep.
+        assert_eq!(
+            set(r#"{"theme_mode":"dark","theme_mode":"dark"}"#),
+            r#"{"theme_mode":"light","theme_mode":"light"}"#
+        );
+        for bad in ["{", "[]", ""] {
+            assert!(
+                with_string_key(bad, "theme_mode", "light").is_err(),
+                "{bad}"
+            );
+        }
     }
 
     #[test]

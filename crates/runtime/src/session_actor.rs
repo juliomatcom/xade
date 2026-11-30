@@ -1,5 +1,6 @@
 //! One task per live session: the only place provider events become writes and `AppEvent`s.
 
+use std::collections::VecDeque;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
@@ -79,6 +80,11 @@ pub(crate) struct Actor {
     team: Option<(UnboundedSender<MemberSignal>, u64)>,
     /// Latest team dispatch sequence received by this actor (echoed on `Status` signals).
     dispatch_seq: u64,
+    /// True after a non-empty `TextDelta` and until the block finalizes or the turn ends.
+    has_live_text: bool,
+    /// `(seq, created_at)` slots reserved before a steered user message while text was streaming,
+    /// so the finalizing `AssistantText` persists above the steer in SQLite.
+    pre_steer_slots: VecDeque<(i64, OffsetDateTime)>,
 }
 
 impl Actor {
@@ -110,6 +116,8 @@ impl Actor {
             announce_stored: false,
             team: None,
             dispatch_seq: 0,
+            has_live_text: false,
+            pre_steer_slots: VecDeque::new(),
         }
     }
 
@@ -210,10 +218,22 @@ impl Actor {
     }
 
     fn insert_message(&mut self, role: Role, text: String) -> Message {
-        let m = Message {
+        let seq = self.next_seq;
+        self.next_seq += 1;
+        self.message_at(role, text, seq, OffsetDateTime::now_utc())
+    }
+
+    fn message_at(
+        &self,
+        role: Role,
+        text: String,
+        seq: i64,
+        created_at: OffsetDateTime,
+    ) -> Message {
+        Message {
             id: Uuid::new_v4(),
             session_id: self.session.id,
-            seq: self.next_seq,
+            seq,
             role,
             content_text: text,
             thinking_text: None,
@@ -221,12 +241,10 @@ impl Actor {
             tool_use_id: None,
             tool_payload_json: None,
             is_error: false,
-            created_at: OffsetDateTime::now_utc(),
+            created_at,
             provider_id: None,
             sender_handle: None,
-        };
-        self.next_seq += 1;
-        m
+        }
     }
 
     /// Stores a message, after the session's row when this is its first.
@@ -395,6 +413,15 @@ impl Actor {
                 self.write(op);
             }
         }
+        if self.has_live_text {
+            // Reserve a slot ahead of the steered user prompt so the streaming assistant text
+            // persists above it once finalized.
+            let seq = self.next_seq;
+            self.next_seq += 1;
+            self.pre_steer_slots
+                .push_back((seq, OffsetDateTime::now_utc()));
+            self.has_live_text = false;
+        }
         let mut msg = self.insert_message(Role::User, text.clone());
         msg.tool_name = delivery.map(|d| d.tag().to_string());
         if self.session.multi_session_id.is_some() {
@@ -509,7 +536,13 @@ impl Actor {
                 }
             }
             ProviderEvent::AssistantText { text } => {
-                let m = self.insert_message(Role::Assistant, text.clone());
+                self.has_live_text = false;
+                let m = match self.pre_steer_slots.pop_front() {
+                    Some((seq, created_at)) => {
+                        self.message_at(Role::Assistant, text.clone(), seq, created_at)
+                    }
+                    None => self.insert_message(Role::Assistant, text.clone()),
+                };
                 self.store_message(m);
                 if let (Some((tx, generation)), Some(multi_id)) =
                     (&self.team, self.session.multi_session_id)
@@ -551,6 +584,8 @@ impl Actor {
                 return true;
             }
             ProviderEvent::TurnComplete { usage, .. } => {
+                self.has_live_text = false;
+                self.pre_steer_slots.clear();
                 if let Some(h) = self.handoff_sent.take() {
                     // The turn ended without any output: the provider may never have seen it.
                     self.handoff = Some(h);
@@ -583,9 +618,12 @@ impl Actor {
                 self.set_status(SessionStatus::Error(msg));
                 return false;
             }
-            ProviderEvent::TextDelta(_)
-            | ProviderEvent::ThinkingProgress { .. }
-            | ProviderEvent::Subagent { .. } => {}
+            ProviderEvent::TextDelta(t) => {
+                if !t.is_empty() {
+                    self.has_live_text = true;
+                }
+            }
+            ProviderEvent::ThinkingProgress { .. } | ProviderEvent::Subagent { .. } => {}
         }
         self.emit(AppEventKind::Provider(ev));
         true
@@ -659,4 +697,152 @@ fn is_slash_command(text: &str) -> bool {
     text.strip_prefix('/')
         .and_then(|rest| rest.split(char::is_whitespace).next())
         .is_some_and(|name| !name.is_empty() && !name.contains('/'))
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod tests {
+    use super::*;
+    use tokio::sync::mpsc;
+    use xade_core::{ModelOption, ProviderError, ProviderId, UsageTotals, Workspace, WorkspaceId};
+    use xade_store::{StoreReader, StoreWriter};
+
+    struct DummyProvider;
+    impl AgentProvider for DummyProvider {
+        fn id(&self) -> ProviderId {
+            ProviderId::Antigravity
+        }
+        fn display_name(&self) -> &'static str {
+            "Dummy"
+        }
+        fn models(&self) -> Vec<ModelOption> {
+            Vec::new()
+        }
+        fn default_model(&self) -> String {
+            "m".into()
+        }
+        fn effort_levels(&self) -> Vec<Effort> {
+            Vec::new()
+        }
+        fn preflight(&self) -> Result<(), ProviderError> {
+            Ok(())
+        }
+        fn spawn(&self, _: SpawnConfig) -> Result<SessionHandle, ProviderError> {
+            Err(ProviderError::Spawn("unused".into()))
+        }
+    }
+
+    #[tokio::test]
+    async fn steering_while_streaming_persists_assistant_text_above_the_steered_prompt() {
+        let dir = std::env::temp_dir().join(format!("xade-actor-steer-{}", Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let db = dir.join("workspace.db");
+        let writer = StoreWriter::spawn(&db).unwrap();
+        let reader = StoreReader::open(&db).unwrap();
+        let ws = WorkspaceId::new();
+        writer
+            .send(WriteOp::UpsertWorkspace(Workspace {
+                id: ws,
+                root_path: dir.clone(),
+                display_name: "w".into(),
+                last_opened_at: OffsetDateTime::now_utc(),
+                is_open: true,
+            }))
+            .unwrap();
+
+        let now = OffsetDateTime::now_utc();
+        let sid = SessionId::new();
+        let session = Session {
+            id: sid,
+            workspace_id: ws,
+            origin: xade_core::SessionOrigin::Xade,
+            provider_id: ProviderId::Antigravity,
+            provider_session_id: None,
+            title: String::new(),
+            preview_snippet: String::new(),
+            model_id: "m".into(),
+            effort: Effort::Default,
+            sent_model_id: String::new(),
+            sent_effort: Effort::Default,
+            auto_mode: false,
+            usage: UsageTotals::default(),
+            created_at: now,
+            updated_at: now,
+            multi_session_id: None,
+            agent_handle: None,
+        };
+        let (cmd_tx, _cmd_rx) = mpsc::unbounded_channel();
+        let (ev_tx, ev_rx) = mpsc::unbounded_channel();
+        let (out_tx, _out_rx) = mpsc::unbounded_channel();
+        let handle = SessionHandle {
+            commands: cmd_tx,
+            events: ev_rx,
+        };
+        let mut actor = Actor::new(
+            session,
+            dir.clone(),
+            Arc::new(DummyProvider),
+            writer.clone(),
+            out_tx,
+            handle,
+            1,
+        )
+        .unstored();
+
+        // 1. User sends initial prompt; assistant streams partial text via TextDelta.
+        actor
+            .on_cmd(ActorCmd::Send("initial".into(), None, None))
+            .await;
+        actor
+            .on_event(ProviderEvent::TextDelta("before steer".into()))
+            .await;
+        // 2. User steers before AssistantText has been finalized.
+        actor
+            .on_cmd(ActorCmd::Send(
+                "steered".into(),
+                Some(Delivery::Steered),
+                None,
+            ))
+            .await;
+        // 3. Provider flushes the pre-steer text, then replies to the steer and finishes.
+        actor
+            .on_event(ProviderEvent::AssistantText {
+                text: "before steer".into(),
+            })
+            .await;
+        actor
+            .on_event(ProviderEvent::TextDelta("after steer".into()))
+            .await;
+        actor
+            .on_event(ProviderEvent::AssistantText {
+                text: "after steer".into(),
+            })
+            .await;
+        actor
+            .on_event(ProviderEvent::TurnComplete {
+                usage: UsageTotals::default(),
+                is_error: false,
+                interrupted: false,
+            })
+            .await;
+        drop(ev_tx);
+
+        crate::flush(&writer).await;
+        let (_, msgs) = reader.load_session(sid).await.unwrap();
+        let summary: Vec<(Role, &str)> = msgs
+            .iter()
+            .map(|m| (m.role, m.content_text.as_str()))
+            .collect();
+        assert_eq!(
+            summary,
+            vec![
+                (Role::User, "initial"),
+                (Role::Assistant, "before steer"),
+                (Role::User, "steered"),
+                (Role::Assistant, "after steer"),
+            ]
+        );
+        assert!(msgs[1].seq < msgs[2].seq);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

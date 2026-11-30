@@ -267,7 +267,7 @@ pub fn modal(ctx: &egui::Context, queue: &ErrorQueue) -> ModalAction {
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let dismiss = egui::Button::new(
-                    RichText::new(icons::with(icons::CLOSE, "Dismiss")).color(theme::text()),
+                    RichText::new(icons::with(icons::CLOSE, "Dismiss")).color(theme::on_accent()),
                 )
                 .fill(theme::accent());
                 if ui.add(dismiss).clicked() {

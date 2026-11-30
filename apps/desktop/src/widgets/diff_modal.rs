@@ -106,7 +106,7 @@ pub fn show(
                         action = ModalAction::Cancel;
                     }
                     let accept = |t: &str| {
-                        egui::Button::new(RichText::new(t).color(theme::text()))
+                        egui::Button::new(RichText::new(t).color(theme::on_accent()))
                             .fill(theme::accent())
                     };
                     if ui

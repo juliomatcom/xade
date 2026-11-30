@@ -159,7 +159,7 @@ fn output_lang(name: &str, input_json: &str) -> &'static str {
 fn status_icon(ui: &mut egui::Ui, status: CardStatus) {
     match status {
         CardStatus::Running => {
-            crate::widgets::spinner(ui, 12.0, None);
+            crate::widgets::spinner(ui, 12.0);
         }
         CardStatus::Unknown => {
             ui.allocate_space(egui::vec2(12.0, 12.0));

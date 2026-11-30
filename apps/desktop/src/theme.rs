@@ -1,5 +1,5 @@
-//! Dark theme tokens; the only place that names colors. Each one can be overridden in the `theme`
-//! block of settings.json.
+//! Theme tokens, dark and light; the only place that names colors. Each one can be overridden in
+//! settings.json: the `theme` block for dark, `theme_light` for light.
 
 use std::sync::{LazyLock, RwLock};
 
@@ -31,17 +31,65 @@ fn parse_hex(text: &str) -> Option<Color32> {
     })
 }
 
-/// The palette in use; replaced when settings.json is (re)loaded.
-static PALETTE: LazyLock<RwLock<Palette>> = LazyLock::new(|| RwLock::new(Palette::default()));
-
-pub fn set_palette(palette: Palette) {
-    *PALETTE.write().unwrap_or_else(|e| e.into_inner()) = palette;
+/// Which preset is shown (`theme_mode` in settings.json).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Mode {
+    #[default]
+    Dark,
+    Light,
 }
 
-/// Declares every color once: the key it has in `settings.json`'s `theme` block (also the name of
-/// the function that reads it) and its default.
+impl Mode {
+    pub const ALL: [Mode; 2] = [Mode::Dark, Mode::Light];
+
+    /// The `theme_mode` value in settings.json.
+    pub fn key(self) -> &'static str {
+        match self {
+            Mode::Dark => "dark",
+            Mode::Light => "light",
+        }
+    }
+
+    /// The name the menu shows.
+    pub fn label(self) -> &'static str {
+        match self {
+            Mode::Dark => "Dark",
+            Mode::Light => "Light",
+        }
+    }
+
+    /// The settings.json object holding this preset's colors.
+    pub fn block(self) -> &'static str {
+        match self {
+            Mode::Dark => "theme",
+            Mode::Light => "theme_light",
+        }
+    }
+
+    fn egui(self) -> Theme {
+        match self {
+            Mode::Dark => Theme::Dark,
+            Mode::Light => Theme::Light,
+        }
+    }
+}
+
+/// The preset and palette in use; replaced when settings.json is (re)loaded.
+static PALETTE: LazyLock<RwLock<(Mode, Palette)>> =
+    LazyLock::new(|| RwLock::new((Mode::default(), Palette::default())));
+
+pub fn set_palette(mode: Mode, palette: Palette) {
+    *PALETTE.write().unwrap_or_else(|e| e.into_inner()) = (mode, palette);
+}
+
+pub fn mode() -> Mode {
+    PALETTE.read().unwrap_or_else(|e| e.into_inner()).0
+}
+
+/// Declares every color once: the key it has in settings.json's theme blocks (also the name of
+/// the function that reads it) and its dark and light defaults.
 macro_rules! palette {
-    ($($(#[$doc:meta])* $name:ident = $hex:literal;)*) => {
+    ($($(#[$doc:meta])* $name:ident = $dark:literal, $light:literal;)*) => {
         #[derive(Clone, Debug, PartialEq)]
         pub struct Palette {
             $(pub $name: Color32,)*
@@ -49,29 +97,44 @@ macro_rules! palette {
 
         impl Default for Palette {
             fn default() -> Self {
-                Palette {
-                    $($name: parse_hex($hex).unwrap_or(Color32::MAGENTA),)*
-                }
+                Palette::preset(Mode::Dark)
             }
         }
 
         impl Palette {
-            /// Every color as hex, keyed as in settings.json and in the order declared.
-            pub fn default_entries() -> Vec<(&'static str, String)> {
-                let defaults = Palette::default();
+            /// The shipped colors of `mode`.
+            pub fn preset(mode: Mode) -> Palette {
+                let pick = |dark, light| {
+                    let hex = match mode {
+                        Mode::Dark => dark,
+                        Mode::Light => light,
+                    };
+                    parse_hex(hex).unwrap_or(Color32::MAGENTA)
+                };
+                Palette {
+                    $($name: pick($dark, $light),)*
+                }
+            }
+
+            /// Every color of `mode`'s preset as hex, keyed as in settings.json and in the order
+            /// declared.
+            pub fn default_entries(mode: Mode) -> Vec<(&'static str, String)> {
+                let defaults = Palette::preset(mode);
                 vec![$((stringify!($name), to_hex(defaults.$name)),)*]
             }
 
-            /// Colors missing from `map` keep their defaults; unknown keys are ignored.
-            pub fn parse(map: &Map<String, Value>) -> Result<Palette, String> {
-                let mut palette = Palette::default();
+            /// `mode`'s block of settings.json: colors missing from `map` keep the preset's;
+            /// unknown keys are ignored.
+            pub fn parse(mode: Mode, map: &Map<String, Value>) -> Result<Palette, String> {
+                let mut palette = Palette::preset(mode);
+                let block = mode.block();
                 $(
                     if let Some(value) = map.get(stringify!($name)) {
                         let text = value.as_str().ok_or_else(|| {
-                            format!("theme.{} must be a hex color like \"#1a1919\"", stringify!($name))
+                            format!("{block}.{} must be a hex color like \"#1a1919\"", stringify!($name))
                         })?;
                         palette.$name = parse_hex(text).ok_or_else(|| {
-                            format!("theme.{}: \"{}\" is not a hex color (#rrggbb)", stringify!($name), text)
+                            format!("{block}.{}: \"{}\" is not a hex color (#rrggbb)", stringify!($name), text)
                         })?;
                     }
                 )*
@@ -82,79 +145,81 @@ macro_rules! palette {
         $(
             $(#[$doc])*
             pub fn $name() -> Color32 {
-                PALETTE.read().unwrap_or_else(|e| e.into_inner()).$name
+                PALETTE.read().unwrap_or_else(|e| e.into_inner()).1.$name
             }
         )*
     };
 }
 
 palette! {
-    bg_app = "#0f1216";
+    bg_app = "#0f1216", "#f6f7f9";
     /// Left sidebar fill.
-    bg_sidebar = "#161a20";
+    bg_sidebar = "#161a20", "#f0f2f4";
     /// Bottom status bar fill.
-    bg_status = "#0c1714";
-    bg_panel = "#161a20";
+    bg_status = "#0c1714", "#e4f2ec";
+    bg_panel = "#161a20", "#e9ebee";
     /// Session window frame and body.
-    bg_window = "#141313";
-    /// Header strip of the focused window: a darker take on `accent`.
-    bg_header_focus = "#0b4a39";
-    /// File (editor) window frame and body: a bit darker than `bg_window`.
-    bg_file = "#0f0e0e";
-    bg_raised = "#1f1e1e";
-    /// Hover fill, one step above `bg_raised`.
-    bg_hover = "#2a2828";
+    bg_window = "#141313", "#f8f8f7";
+    /// Header strip of the focused window: a jade tint of the window.
+    bg_header_focus = "#0b4a39", "#bfe8d8";
+    /// File (editor) window frame and body: a step further from the surroundings than
+    /// `bg_window`.
+    bg_file = "#0f0e0e", "#ffffff";
+    bg_raised = "#1f1e1e", "#ffffff";
+    /// Hover fill, one step away from `bg_raised`.
+    bg_hover = "#2a2828", "#e9ebee";
     /// Tool and command cards and code blocks in the chat: darker than the window around them.
-    bg_terminal = "#0d0c0c";
-    border = "#2e2c2c";
+    bg_terminal = "#0d0c0c", "#eef0f2";
+    border = "#2e2c2c", "#d3d7dc";
     /// Border of the message input: clearly visible against `bg_hover`.
-    border_strong = "#4a4848";
-    /// Whitish outline of the user's message bubbles.
-    border_light = "#bfb9b9";
-    text = "#d6dae1";
-    text_muted = "#8a93a1";
+    border_strong = "#4a4848", "#a4aab2";
+    /// High-contrast outline of the user's message bubbles.
+    border_light = "#bfb9b9", "#6e747d";
+    text = "#d6dae1", "#1f2328";
+    text_muted = "#8a93a1", "#59636e";
     /// Brand jade; primary buttons, selection, links.
-    accent = "#059669";
+    accent = "#059669", "#047857";
     /// Hover and active fills of accent widgets.
-    accent_hover = "#10b981";
-    ok = "#34d399";
+    accent_hover = "#10b981", "#34d399";
+    /// Text on accent and Stop buttons.
+    on_accent = "#d6dae1", "#ffffff";
+    ok = "#34d399", "#057a55";
     /// Muted fill behind OK-colored text (e.g. Auto: ON), avoiding a glowing solid mint.
-    ok_bg = "#123b2f";
-    warn = "#d29922";
-    danger = "#f85149";
+    ok_bg = "#123b2f", "#d5f2e5";
+    warn = "#d29922", "#8f5b00";
+    danger = "#f85149", "#c4232d";
     /// Prompt-cache "N min left" text: a muted jade readable on card fills.
-    cache_fresh = "#4fae8e";
-    /// Find (Cmd+F) in files: every match (faint white-mint), then the current word (jade, black text).
-    find_match = "#cdf3e035";
-    find_current = "#34d399";
+    cache_fresh = "#4fae8e", "#1f7a5a";
+    /// Find (Cmd+F) in files: every match (a faint tint), then the current word (jade, black text).
+    find_match = "#cdf3e035", "#05966938";
+    find_current = "#34d399", "#34d399";
     /// Find (Cmd+F) in chats: the tint behind the current message only.
-    find_block = "#cdf3e02a";
+    find_block = "#cdf3e02a", "#05966924";
     /// Markers for spaces and tabs in file windows (when `show_whitespace` is on): barely there.
-    whitespace = "#3a3838";
-    diff_add_bg = "#1a3d2a";
-    diff_del_bg = "#4b1d22";
+    whitespace = "#3a3838", "#d0d4d9";
+    diff_add_bg = "#1a3d2a", "#d4f4dc";
+    diff_del_bg = "#4b1d22", "#ffdedb";
     /// Model-to-model broadcast container fill and border in Multi-Session views.
-    broadcast_bg = "#141d29";
-    broadcast_border = "#2e4d70";
+    broadcast_bg = "#141d29", "#e7f0fc";
+    broadcast_border = "#2e4d70", "#8db1e0";
     /// Behind SVGs in chat and canvases in the browser: dark strokes and text stay readable.
-    media_bg = "#ffffff";
-    claude = "#d97757";
+    media_bg = "#ffffff", "#ffffff";
+    claude = "#d97757", "#b0512f";
 }
 
-/// Applied once at startup; dark only.
+/// Applied once at startup; `refresh` then follows the configured preset.
 pub fn apply(ctx: &egui::Context) {
-    ctx.set_theme(Theme::Dark);
-    ctx.set_visuals_of(Theme::Dark, visuals());
-    ctx.style_mut_of(Theme::Dark, |s| {
+    ctx.all_styles_mut(|s| {
         s.spacing.item_spacing = egui::vec2(8.0, 6.0);
         s.spacing.button_padding = egui::vec2(10.0, 4.0);
     });
+    refresh(ctx);
     set_font_size(ctx, crate::config::DEFAULT_FONT_SIZE);
 }
 
 /// Text styles from the body size: small is 2 pt below it, code 1 pt below.
 pub fn set_font_size(ctx: &egui::Context, body: f32) {
-    ctx.style_mut_of(Theme::Dark, |s| {
+    ctx.all_styles_mut(|s| {
         s.text_styles
             .insert(TextStyle::Body, FontId::proportional(body));
         s.text_styles
@@ -166,13 +231,18 @@ pub fn set_font_size(ctx: &egui::Context, body: f32) {
     });
 }
 
-/// Re-applies the palette to egui's own widgets; call after `set_palette`.
+/// Re-applies the preset and palette to egui's own widgets; call after `set_palette`.
 pub fn refresh(ctx: &egui::Context) {
-    ctx.set_visuals_of(Theme::Dark, visuals());
+    let mode = mode();
+    ctx.set_theme(mode.egui());
+    ctx.set_visuals_of(mode.egui(), visuals(mode));
 }
 
-fn visuals() -> Visuals {
-    let mut v = Visuals::dark();
+fn visuals(mode: Mode) -> Visuals {
+    let mut v = match mode {
+        Mode::Dark => Visuals::dark(),
+        Mode::Light => Visuals::light(),
+    };
     v.panel_fill = bg_panel();
     v.window_fill = bg_raised();
     v.extreme_bg_color = bg_raised();
@@ -269,25 +339,82 @@ mod palette_tests {
 
     #[test]
     fn the_default_palette_round_trips_through_its_settings_block() {
-        let map: Map<String, Value> = Palette::default_entries()
-            .into_iter()
-            .map(|(key, hex)| (key.to_string(), hex.into()))
-            .collect();
-        assert!(map
-            .values()
-            .all(|v| v.as_str().is_some_and(|s| s.starts_with('#'))));
-        assert_eq!(Palette::parse(&map).unwrap(), Palette::default());
-        assert_eq!(map["bg_window"], "#141313");
-        // File windows sit a step darker than session windows.
+        for mode in Mode::ALL {
+            let map: Map<String, Value> = Palette::default_entries(mode)
+                .into_iter()
+                .map(|(key, hex)| (key.to_string(), hex.into()))
+                .collect();
+            assert!(map
+                .values()
+                .all(|v| v.as_str().is_some_and(|s| s.starts_with('#'))));
+            assert_eq!(Palette::parse(mode, &map).unwrap(), Palette::preset(mode));
+        }
         let p = Palette::default();
-        let lum = |c: Color32| u32::from(c.r()) + u32::from(c.g()) + u32::from(c.b());
-        assert!(lum(p.bg_file) < lum(p.bg_window));
+        assert_eq!(p, Palette::preset(Mode::Dark));
+        assert_eq!(to_hex(p.bg_window), "#141313");
+        // File windows sit a step darker than session windows.
+        assert!(luminance(p.bg_file) < luminance(p.bg_window));
+    }
+
+    /// WCAG relative luminance of an opaque color.
+    fn luminance(c: Color32) -> f32 {
+        let linear = |v: u8| {
+            let v = f32::from(v) / 255.0;
+            if v <= 0.04045 {
+                v / 12.92
+            } else {
+                ((v + 0.055) / 1.055).powf(2.4)
+            }
+        };
+        0.2126 * linear(c.r()) + 0.7152 * linear(c.g()) + 0.0722 * linear(c.b())
+    }
+
+    #[test]
+    fn the_light_preset_keeps_text_readable_on_its_surfaces() {
+        let p = Palette::preset(Mode::Light);
+        let contrast = |a, b| {
+            let (a, b) = (luminance(a), luminance(b));
+            (a.max(b) + 0.05) / (a.min(b) + 0.05)
+        };
+        let surfaces = [
+            p.bg_app,
+            p.bg_sidebar,
+            p.bg_status,
+            p.bg_panel,
+            p.bg_window,
+            p.bg_header_focus,
+            p.bg_file,
+            p.bg_raised,
+            p.bg_hover,
+            p.bg_terminal,
+            p.diff_add_bg,
+            p.diff_del_bg,
+            p.broadcast_bg,
+        ];
+        for bg in surfaces {
+            assert!(contrast(p.text, bg) >= 7.0, "text on {}", to_hex(bg));
+        }
+        for bg in [
+            p.bg_app,
+            p.bg_sidebar,
+            p.bg_window,
+            p.bg_raised,
+            p.bg_terminal,
+        ] {
+            for fg in [p.text_muted, p.accent, p.ok, p.warn, p.danger, p.claude] {
+                let (fg_hex, bg_hex) = (to_hex(fg), to_hex(bg));
+                assert!(contrast(fg, bg) >= 4.4, "{fg_hex} on {bg_hex}");
+            }
+        }
+        assert!(contrast(p.on_accent, p.accent) >= 4.5);
+        assert!(contrast(p.on_accent, p.danger) >= 4.5);
+        assert!(contrast(p.ok, p.ok_bg) >= 4.0);
     }
 
     #[test]
     fn a_partial_block_overrides_only_what_it_names() {
         let map = serde_json::json!({"bg_window": "#342c2c", "unknown": 1});
-        let p = Palette::parse(map.as_object().unwrap()).unwrap();
+        let p = Palette::parse(Mode::Dark, map.as_object().unwrap()).unwrap();
         assert_eq!(p.bg_window, Color32::from_rgb(0x34, 0x2c, 0x2c));
         assert_eq!(p.bg_raised, Palette::default().bg_raised);
     }
@@ -295,11 +422,15 @@ mod palette_tests {
     #[test]
     fn a_bad_color_names_its_key() {
         let map = serde_json::json!({"accent": "green"});
-        let e = Palette::parse(map.as_object().unwrap()).unwrap_err();
+        let e = Palette::parse(Mode::Dark, map.as_object().unwrap()).unwrap_err();
         assert!(e.contains("theme.accent") && e.contains("green"), "{e}");
         let map = serde_json::json!({"text": 5});
-        assert!(Palette::parse(map.as_object().unwrap())
+        assert!(Palette::parse(Mode::Dark, map.as_object().unwrap())
             .unwrap_err()
             .contains("theme.text"));
+        let map = serde_json::json!({"text": 5});
+        assert!(Palette::parse(Mode::Light, map.as_object().unwrap())
+            .unwrap_err()
+            .contains("theme_light.text"));
     }
 }

@@ -33,8 +33,10 @@ pub const HELP: &str = "?";
 pub const OPEN_SESSION: &str = "\u{1F4C2}";
 pub const SHORTCUTS: &str = "\u{2328}";
 pub const SETTINGS: &str = "\u{2699}";
+pub const THEME: &str = "\u{1F3A8}";
 pub const WARNING: &str = "\u{26A0}";
 pub const COPY: &str = "\u{1F4CB}";
+pub const QUOTE: &str = "\u{201C}";
 pub const BUG: &str = "\u{1F41B}";
 pub const TRASH: &str = "\u{1F5D1}";
 pub const EXIT: &str = CLOSE;
@@ -86,7 +88,9 @@ mod tests {
             SHORTCUTS,
             SETTINGS,
             WARNING,
+            THEME,
             COPY,
+            QUOTE,
             BUG,
             TRASH,
             GUIDE,

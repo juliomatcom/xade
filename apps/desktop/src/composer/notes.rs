@@ -99,7 +99,7 @@ pub(super) fn subagent_badge(ui: &mut egui::Ui, count: usize, active: bool) -> b
         .inner_margin(egui::Margin::symmetric(6, 0))
         .show(ui, |ui| {
             ui.horizontal(|ui| {
-                crate::widgets::spinner(ui, 10.0, Some(theme::claude()));
+                crate::widgets::spinner(ui, 10.0);
                 let text = if count == 1 {
                     "Subagent running".to_string()
                 } else {

@@ -1,5 +1,7 @@
 //! Opening a file and working with it.
 
+use std::time::Duration;
+
 use egui::{Key, Modifiers};
 use egui_kittest::kittest::Queryable;
 
@@ -17,7 +19,9 @@ fn a_markdown_file_opens_previews_wrapped_and_is_searchable() {
         ui.query_by_label_contains("notes.md").is_some()
     });
     x.press(Modifiers::NONE, Key::Enter);
-    x.wait_for("the file window", |ui| {
+    // The first markdown file highlights off-thread and compiles two-face's markdown grammar
+    // (slow in unoptimized debug builds under parallel CI load).
+    x.wait_up_to(Duration::from_secs(30), "the file window", |ui| {
         ui.query_by_label("Preview").is_some()
     });
 

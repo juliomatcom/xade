@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Token colors for code on the light preset. No background here: the block keeps its own. -->
+<plist version="1.0">
+<dict>
+  <key>name</key><string>xade-code-light</string>
+  <key>settings</key>
+  <array>
+    <dict>
+      <key>settings</key>
+      <dict>
+        <key>foreground</key><string>#24292F</string>
+        <key>caret</key><string>#24292F</string>
+        <key>selection</key><string>#B6D9CB</string>
+      </dict>
+    </dict>
+    <dict><key>scope</key><string>comment, punctuation.definition.comment</string>
+      <key>settings</key><dict><key>foreground</key><string>#6E7781</string></dict></dict>
+    <dict><key>scope</key><string>string, constant.other.symbol</string>
+      <key>settings</key><dict><key>foreground</key><string>#0A5C2E</string></dict></dict>
+    <dict><key>scope</key><string>constant.numeric, constant.language, constant.character</string>
+      <key>settings</key><dict><key>foreground</key><string>#9A4A00</string></dict></dict>
+    <dict><key>scope</key><string>keyword, storage, storage.type</string>
+      <key>settings</key><dict><key>foreground</key><string>#8B2C85</string></dict></dict>
+    <dict><key>scope</key><string>entity.name.function, support.function, variable.function</string>
+      <key>settings</key><dict><key>foreground</key><string>#0550AE</string></dict></dict>
+    <dict><key>scope</key><string>entity.name.class, entity.name.type, support.class, support.type</string>
+      <key>settings</key><dict><key>foreground</key><string>#7A5200</string></dict></dict>
+    <dict><key>scope</key><string>variable, variable.parameter, entity.name.tag, meta.tag</string>
+      <key>settings</key><dict><key>foreground</key><string>#A3262E</string></dict></dict>
+    <dict><key>scope</key><string>keyword.operator, punctuation, support.constant</string>
+      <key>settings</key><dict><key>foreground</key><string>#1B6B72</string></dict></dict>
+  </array>
+</dict>
+</plist>

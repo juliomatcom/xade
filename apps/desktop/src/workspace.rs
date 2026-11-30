@@ -302,6 +302,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     let mut pressed = None;
     let mut prev_min = area.min;
     let mut errors = Vec::new();
+    let mut highlights = Vec::new();
     let pointer_down = ctx.input(|i| i.pointer.any_pressed());
     let press_layer = ctx
         .pointer_interact_pos()
@@ -389,6 +390,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                     );
                     out = o.view;
                     errors.extend(o.error);
+                    highlights.extend(o.highlight);
                 }
                 Taken::Guide(vm) => {
                     out = guide::show(ui, vm, &guide_rows, is_maximized, focused);
@@ -545,6 +547,9 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             }
             Taken::Guide(vm) => app.guide = Some(vm),
         }
+    }
+    for job in highlights {
+        app.highlight_later(job);
     }
     if let Some(e) = errors.pop() {
         app.report(crate::errors::ErrorReport::new(
@@ -790,6 +795,7 @@ mod tests {
                 ),
             ],
             live_text: "streaming ```".into(),
+            pre_steer_assistant: Default::default(),
             thinking_tokens: Some(42),
             pending_permission: Some(PendingPermission {
                 request_id: "r".into(),
@@ -809,7 +815,6 @@ mod tests {
                 }
             }),
             changes: Default::default(),
-            settings_pending: true,
             turn_base: None,
             turn_snapshotting: false,
             turn_files: Default::default(),

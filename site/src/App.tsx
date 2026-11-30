@@ -3,6 +3,7 @@ import LazyLogo from "./LazyLogo";
 import LazyFire from "./LazyFire";
 import Carousel from "./Carousel";
 import Backdrop from "./Backdrop";
+import ScrollArrows from "./ScrollArrows";
 import { CliRow } from "./Clis";
 import { faq } from "./faq";
 import { Footer, GitHubIcon, Header, INSTALL, RELEASES, REPO } from "./Layout";
@@ -99,7 +100,7 @@ export default function App() {
           <div className="relative">
             <LazyFire />
             <div className="mt-8 flex flex-wrap justify-center gap-3">
-              <a href="#download" className="rounded-lg bg-jade-deep px-6 py-3 text-sm font-semibold text-white shadow-[0_6px_22px_rgb(0_0_0/0.65)] ring-1 ring-emerald-400/40 transition hover:bg-emerald-600">Download Xade</a>
+              <a href="#install" className="rounded-lg bg-jade-deep px-6 py-3 text-sm font-semibold text-white shadow-[0_6px_22px_rgb(0_0_0/0.65)] ring-1 ring-emerald-400/40 transition hover:bg-emerald-600">Install Xade</a>
               <a href={REPO} rel="noopener" className="flex items-center gap-2 rounded-lg border border-edge bg-ink/85 px-6 py-3 text-sm font-semibold text-white shadow-[0_6px_22px_rgb(0_0_0/0.65)] transition hover:border-slate-500">
                 <GitHubIcon /> Star on GitHub
               </a>
@@ -202,36 +203,36 @@ export default function App() {
 
         <section id="install" className="scroll-mt-24 pb-24">
           <h2 className="text-3xl font-semibold tracking-tight text-white">Install</h2>
-          <p className="mt-3 text-slate-400">macOS (Apple Silicon) and Linux (x86_64, aarch64). Run it again to update.</p>
-          <div className="mt-6 flex items-center gap-3 overflow-x-auto rounded-xl border border-edge bg-slab p-4">
-            <code className="flex-1 whitespace-nowrap font-mono text-sm text-emerald-200">$ {INSTALL}</code>
+          <p className="mt-3 text-slate-400">One command for macOS (Apple Silicon) and Linux (x86_64, aarch64). Run it again to update.</p>
+          <div className="mt-6 flex items-center gap-3 rounded-xl border border-jade-deep bg-slab p-4">
+            <code className="min-w-0 flex-1 overflow-x-auto whitespace-nowrap font-mono text-sm text-emerald-200">$ {INSTALL}</code>
             <Copy text={INSTALL} />
           </div>
           <p className="mt-4 text-sm text-slate-400">
             Requires git and at least one of these, installed and signed in: Claude Code, Codex (<code className="font-mono">codex</code>), Antigravity (<code className="font-mono">agy</code>) or OpenCode (<code className="font-mono">opencode</code>). VS Code with the <code className="font-mono">code</code> command is optional. Linux needs a Vulkan-capable GPU driver.
           </p>
-        </section>
 
-        <section id="download" className="scroll-mt-24 pb-24">
-          <h2 className="text-3xl font-semibold tracking-tight text-white">Download</h2>
-          <p className="mt-3 text-slate-400">Builds are published on every push to main.</p>
-          <div className="mt-6 grid gap-4 sm:grid-cols-3">
-            {downloads.map(([os, arch, file]) => (
-              <a key={file} href={`${REPO}/releases/latest/download/${file}`} className="group rounded-xl border border-edge bg-slab/60 p-6 transition hover:border-jade">
-                <div className="flex items-center gap-3 text-white">
-                  {os === "macOS" ? <AppleIcon /> : <LinuxIcon />}
-                  <span className="text-lg font-semibold">{os}</span>
-                </div>
-                <div className="mt-1 text-sm text-slate-400">{arch}</div>
-                <div className="mt-4 font-mono text-xs text-slate-400 group-hover:text-jade">{file} ↓</div>
+          <div id="download" className="scroll-mt-24 pt-12">
+            <h3 className="text-xl font-semibold text-white">Or download a build</h3>
+            <p className="mt-2 text-slate-400">Builds are published on every push to main.</p>
+            <div className="mt-6 grid gap-4 sm:grid-cols-3">
+              {downloads.map(([os, arch, file]) => (
+                <a key={file} href={`${REPO}/releases/latest/download/${file}`} className="group rounded-xl border border-edge bg-slab/60 p-6 transition hover:border-jade">
+                  <div className="flex items-center gap-3 text-white">
+                    {os === "macOS" ? <AppleIcon /> : <LinuxIcon />}
+                    <span className="text-lg font-semibold">{os}</span>
+                  </div>
+                  <div className="mt-1 text-sm text-slate-400">{arch}</div>
+                  <div className="mt-4 font-mono text-xs text-slate-400 group-hover:text-jade">{file} ↓</div>
+                </a>
+              ))}
+            </div>
+            <div className="mt-6 flex flex-wrap items-center gap-4 text-sm text-slate-400">
+              <a href={RELEASES} className="flex items-center gap-2 rounded-lg border border-edge px-4 py-2 font-medium text-white transition hover:border-slate-500">
+                <GitHubIcon className="size-4" /> All releases
               </a>
-            ))}
-          </div>
-          <div className="mt-6 flex flex-wrap items-center gap-4 text-sm text-slate-400">
-            <a href={RELEASES} className="flex items-center gap-2 rounded-lg border border-edge px-4 py-2 font-medium text-white transition hover:border-slate-500">
-              <GitHubIcon className="size-4" /> All releases
-            </a>
-            <span>The macOS build is unsigned: right-click Xade.app, then Open the first time.</span>
+              <span>The macOS build is unsigned: right-click Xade.app, then Open the first time.</span>
+            </div>
           </div>
         </section>
 
@@ -282,6 +283,7 @@ export default function App() {
       </main>
 
       <Footer />
+      <ScrollArrows />
     </div>
   );
 }
