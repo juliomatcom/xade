@@ -70,6 +70,17 @@ pub fn header(
         });
 }
 
+/// An on/off button on a header. On, it takes the accent fill: egui's selected fill is the
+/// focused header's own color, where it cannot be seen.
+pub fn toggle(ui: &mut egui::Ui, on: bool, label: &str) -> egui::Response {
+    let button = if on {
+        egui::Button::new(RichText::new(label).color(theme::on_accent())).fill(theme::accent())
+    } else {
+        egui::Button::new(label)
+    };
+    ui.add(button)
+}
+
 /// Corner radius of every badge: the square UI keeps them as pills.
 pub const BADGE_RADIUS: u8 = 8;
 

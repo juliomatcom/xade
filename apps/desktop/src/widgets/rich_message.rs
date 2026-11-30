@@ -394,7 +394,7 @@ fn skeleton(ui: &mut egui::Ui, svg: bool, known: Option<(Vec2, bool)>) -> egui::
             ui.allocate_ui_with_layout(size, layout, |ui| {
                 ui.set_min_size(size);
                 ui.add_space((size.y / 2.0 - 18.0).max(0.0));
-                crate::widgets::spinner(ui, 12.0, None);
+                crate::widgets::spinner(ui, 12.0);
                 ui.label(RichText::new(label).color(theme::text_muted()));
             });
         })
@@ -487,7 +487,7 @@ pub fn lightbox(ctx: &egui::Context, media: &MediaCache) {
             }
             None | Some(MediaState::Loading) => {
                 let size = ui.spacing().interact_size.y;
-                crate::widgets::spinner(ui, size, None);
+                crate::widgets::spinner(ui, size);
             }
         });
     });

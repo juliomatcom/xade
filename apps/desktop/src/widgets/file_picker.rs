@@ -12,8 +12,6 @@ use crate::theme;
 
 /// Rows ranked and listed; the list scrolls.
 const SHOWN: usize = 100;
-/// Shorter queries match too much to be useful, so nothing is listed for them.
-const MIN_CHARS: usize = 2;
 
 struct Root {
     name: String,
@@ -102,18 +100,14 @@ impl FilePicker {
         }
         let query = self.query.trim();
         (self.matches, self.file_total, self.dir_total) = match &self.listed {
-            Some(l) if self.long_enough() => {
+            Some(l) => {
                 let (rows, files) = mention::rank_counted(&l.paths, query, SHOWN);
                 (rows, files, mention::rank_counted(&l.dirs, query, 0).1)
             }
-            _ => (Vec::new(), 0, 0),
+            None => (Vec::new(), 0, 0),
         };
         self.ranked_for = Some(self.query.clone());
         self.selected = 0;
-    }
-
-    fn long_enough(&self) -> bool {
-        self.query.trim().chars().count() >= MIN_CHARS
     }
 
     /// "161 files, 12 folders match", with a nudge when the list is cut.
@@ -121,14 +115,17 @@ impl FilePicker {
         let (f, d) = (self.file_total, self.dir_total);
         let plural =
             |n: usize, one: &str, many: &str| format!("{n} {}", if n == 1 { one } else { many });
+        let typed = !self.query.trim().is_empty();
         let mut text = format!(
-            "{}, {} match",
+            "{}, {}{}",
             plural(f, "file", "files"),
-            plural(d, "folder", "folders")
+            plural(d, "folder", "folders"),
+            if typed { " match" } else { "" }
         );
         if f > self.matches.len() {
             text.push_str(&format!(
-                " \u{2014} showing the best {}, type more to narrow",
+                " \u{2014} showing the {} {}, type more to narrow",
+                if typed { "best" } else { "first" },
                 self.matches.len()
             ));
         }
@@ -177,7 +174,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
         .then(|| st.matches.get(st.selected).copied())
         .flatten();
     let resp = crate::widgets::modal(ctx, egui::Id::unique("file_picker")).show(ctx, |ui| {
-        ui.set_width(560.0);
+        ui.set_width(640.0);
         ui.label(RichText::new(st.title()).strong().size(16.0));
         let edit = ui.add(
             egui::TextEdit::singleline(&mut st.query)
@@ -187,6 +184,8 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
         if !edit.has_focus() {
             edit.request_focus();
         }
+        // Again, so the rows follow what was typed in this frame.
+        st.rank();
         ui.add_space(4.0);
         if st.roots.is_empty() {
             ui.label(
@@ -195,11 +194,6 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
             );
         } else if st.listed.is_none() {
             ui.label(RichText::new("Listing files...").color(theme::text_muted()));
-        } else if !st.long_enough() {
-            ui.label(
-                RichText::new(format!("Type at least {MIN_CHARS} characters."))
-                    .color(theme::text_muted()),
-            );
         } else if st.matches.is_empty() {
             ui.label(RichText::new("No files or folders match.").color(theme::text_muted()));
         } else {
@@ -209,24 +203,21 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                     .color(theme::text_muted()),
             );
         }
-        egui::ScrollArea::vertical()
-            .max_height(360.0)
-            .auto_shrink([false, true])
-            .show(ui, |ui| {
-                let Some(listed) = &st.listed else { return };
-                for (n, &i) in st.matches.iter().enumerate() {
-                    let selected = n == st.selected;
-                    let workspace = (!st.scoped && st.roots.len() > 1)
-                        .then(|| st.roots[listed.owner[i]].name.as_str());
-                    let r = row(ui, &listed.paths[i], workspace, selected);
-                    if selected && moved {
-                        r.scroll_to_me(None);
-                    }
-                    if r.clicked() {
-                        open = Some(i);
-                    }
+        crate::widgets::result_list().show(ui, |ui| {
+            let Some(listed) = &st.listed else { return };
+            for (n, &i) in st.matches.iter().enumerate() {
+                let selected = n == st.selected;
+                let workspace = (!st.scoped && st.roots.len() > 1)
+                    .then(|| st.roots[listed.owner[i]].name.as_str());
+                let r = row(ui, &listed.paths[i], workspace, selected);
+                if selected && moved {
+                    r.scroll_to_me(None);
                 }
-            });
+                if r.clicked() {
+                    open = Some(i);
+                }
+            }
+        });
     });
     if open.is_some() || resp.should_close() {
         if let Some(path) = open.and_then(|i| st.path_of(i)) {
@@ -248,7 +239,7 @@ fn row(ui: &mut egui::Ui, path: &str, workspace: Option<&str>, selected: bool) -
         .inner_margin(egui::Margin::symmetric(8, 5))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            crate::widgets::result_line(ui, |ui| {
                 if let Some(name) = workspace {
                     ui.label(RichText::new(name).small().color(theme::text_muted()));
                 }
@@ -314,7 +305,7 @@ mod tests {
     }
 
     #[test]
-    fn counts_files_and_folders_and_waits_for_enough_characters() {
+    fn counts_files_and_folders_from_the_first_frame() {
         let mut p = picker(&[("one", "/r1")], true);
         p.set_files(vec![vec![
             "docs/notes/2026-01.md".into(),
@@ -322,9 +313,9 @@ mod tests {
             "docs/2025/a.md".into(),
             "src/main.rs".into(),
         ]]);
-        p.query = "2".into();
         p.rank();
-        assert!(p.matches.is_empty() && p.file_total == 0 && !p.long_enough());
+        assert_eq!(p.matches.len(), 4);
+        assert_eq!(p.summary(), "4 files, 4 folders");
         p.query = "2026".into();
         p.rank();
         assert_eq!((p.file_total, p.dir_total), (2, 0));
@@ -338,6 +329,57 @@ mod tests {
         p.query = "src".into();
         p.rank();
         assert_eq!(p.summary(), "1 file, 1 folder match");
+    }
+
+    /// The list keeps its height from the first frame: sized from its content, it stayed one
+    /// row tall once the files arrived after the modal had opened.
+    #[test]
+    fn at_least_five_results_stay_visible_after_the_files_arrive() {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap();
+        let dir = std::env::temp_dir().join(format!("xade-fpicker-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let ctx = egui::Context::default();
+        crate::theme::apply(&ctx);
+        let mut app = App::for_test(&ctx, rt.handle().clone(), &dir.join("workspace.db"));
+        app.file_picker = Some(picker(&[("proj", "/proj")], true));
+        let frame = |app: &mut App| {
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(1280.0, 760.0),
+                )),
+                ..Default::default()
+            };
+            let mut out = ctx.run_pass(input, |ctx| show(app, ctx));
+            out.textures_delta.clear();
+            out
+        };
+        // Open while still listing, as in the app.
+        for _ in 0..3 {
+            frame(&mut app);
+        }
+        let files = (0..20).map(|i| format!("note{i:02}.md")).collect();
+        app.file_picker.as_mut().unwrap().set_files(vec![files]);
+        frame(&mut app);
+        let out = frame(&mut app);
+        fn visible(shape: &egui::Shape, clip: egui::Rect, n: &mut usize) {
+            match shape {
+                egui::Shape::Text(t) if t.galley.text().starts_with("note") => {
+                    let r = t.galley.rect.translate(t.pos.to_vec2());
+                    *n += usize::from(clip.contains_rect(r));
+                }
+                egui::Shape::Vec(v) => v.iter().for_each(|s| visible(s, clip, n)),
+                _ => {}
+            }
+        }
+        let mut rows = 0;
+        for c in &out.shapes {
+            visible(&c.shape, c.clip_rect, &mut rows);
+        }
+        assert!(rows >= 5, "only {rows} result rows visible");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

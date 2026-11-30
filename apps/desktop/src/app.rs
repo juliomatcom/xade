@@ -36,6 +36,7 @@ use crate::widgets::about_modal;
 use crate::widgets::delete_modal::{self, PendingDelete, PendingDeleteTarget};
 use crate::widgets::file_picker::{self, FilePicker};
 use crate::widgets::keymaps_modal;
+use crate::widgets::loading;
 use crate::widgets::multi_modal::{self, MultiCreateState};
 use crate::widgets::path_links::PathLinks;
 use crate::widgets::quit_modal;
@@ -142,10 +143,17 @@ pub enum UiMsg {
         session: SessionId,
         paths: Vec<PathBuf>,
     },
-    /// A file picked with Open File, read (or decoded, for images) off the UI thread.
+    /// A file picked in the Open File dialog.
+    FilePicked(PathBuf),
+    /// A file an editor window waits for, read and highlighted off the UI thread.
     FileOpened {
         path: PathBuf,
-        content: Result<editor::FileContent, String>,
+        content: Result<Box<editor::Loaded>, String>,
+    },
+    /// An `editor::HighlightJob` finished.
+    Highlighted {
+        id: EditorId,
+        done: Box<editor::Highlighted>,
     },
     /// A poll of the open files finished; holds only the ones whose mtime changed.
     EditorsChecked(Vec<(EditorId, SystemTime, editor::DiskChange)>),
@@ -153,8 +161,11 @@ pub enum UiMsg {
     /// mtime changed.
     ConfigChecked {
         mtime: Option<SystemTime>,
-        loaded: Option<(Config, Option<String>)>,
+        // Boxed: two palettes make it far larger than any other message.
+        loaded: Option<Box<(Config, Option<String>)>>,
     },
+    /// The sessions ended after a quit, or `SHUTDOWN_LIMIT` passed.
+    ShutdownDone,
     /// A folder read for the file tree finished.
     DirListed {
         path: PathBuf,
@@ -166,6 +177,28 @@ pub enum UiMsg {
         revision: u64,
         outcome: SaveOutcome,
     },
+}
+
+/// How long quitting waits for the sessions to end.
+const SHUTDOWN_LIMIT: Duration = Duration::from_secs(5);
+
+/// Quitting: the sessions end behind the loading overlay, and the window closes after them.
+#[derive(Default)]
+struct Quit {
+    /// The sessions ended, or `SHUTDOWN_LIMIT` passed.
+    done: bool,
+    /// The frame the overlay was first drawn in.
+    shown: Option<u64>,
+    /// The window was told to close.
+    closing: bool,
+}
+
+/// A config with another theme, applied once the loading overlay is on screen: the frame after
+/// rebuilds the font atlas and highlights open files again, which can take seconds.
+struct PendingTheme {
+    config: Config,
+    /// The frame the overlay was first drawn in.
+    shown: Option<u64>,
 }
 
 /// Sends to the UI thread and wakes it.
@@ -392,9 +425,10 @@ pub struct App {
     pub pending_delete: Option<PendingDelete>,
     /// Awaiting confirmation to quit while sessions are mid-turn.
     pub pending_quit: bool,
-    quit_confirmed: bool,
-    /// Frames drawn with the "Saving workspaces…" overlay; the real close waits for it to paint.
-    saving_frames: Option<u8>,
+    /// Set once quitting started.
+    quit: Option<Quit>,
+    /// A theme change waiting for the loading overlay to be on screen.
+    pending_theme: Option<PendingTheme>,
     /// Text selected in a chat and where the pointer left it: the Copy / Quote popup.
     pub selection_menu: Option<crate::widgets::selection_menu::Pending>,
     running_checked: Option<Instant>,
@@ -532,8 +566,8 @@ impl App {
             pending_open: None,
             pending_delete: None,
             pending_quit: false,
-            quit_confirmed: false,
-            saving_frames: None,
+            quit: None,
+            pending_theme: None,
             selection_menu: None,
             running_checked: None,
             tree_checked: None,
@@ -637,8 +671,8 @@ impl App {
             pending_open: None,
             pending_delete: None,
             pending_quit: false,
-            quit_confirmed: false,
-            saving_frames: None,
+            quit: None,
+            pending_theme: None,
             selection_menu: None,
             running_checked: None,
             tree_checked: None,
@@ -716,6 +750,7 @@ impl App {
             egui::CentralPanel::default().show(ui, |_| {});
         }
         self.error_modal(&ui.ctx().clone());
+        self.loading_overlay(&ui.ctx().clone());
     }
 
     /// Shows the first queued error and carries out the button pressed.
@@ -754,7 +789,7 @@ impl App {
     /// Applies `next`; fonts are rebuilt only when the family changed (or at startup with one).
     fn apply_config(&mut self, ctx: &egui::Context, next: Config) {
         theme::set_font_size(ctx, next.font_size);
-        theme::set_palette(next.theme.clone());
+        theme::set_palette(next.theme_mode, next.palette().clone());
         theme::refresh(ctx);
         keymap::set_current(next.shortcuts.clone());
         if next.font_family != self.config.font_family {
@@ -801,7 +836,7 @@ impl App {
                     loaded: None,
                 });
             } else {
-                let loaded = Some(config::load(&path));
+                let loaded = Some(Box::new(config::load(&path)));
                 bridge.send(UiMsg::ConfigChecked { mtime, loaded });
             }
         });
@@ -811,20 +846,19 @@ impl App {
     fn on_config_checked(
         &mut self,
         mtime: Option<SystemTime>,
-        loaded: Option<(Config, Option<String>)>,
+        loaded: Option<Box<(Config, Option<String>)>>,
     ) {
         if let Some(watch) = self.config_watch.as_mut() {
             watch.landed(mtime);
         }
-        let Some((next, error)) = loaded else {
+        let Some((next, error)) = loaded.map(|b| *b) else {
             return;
         };
         tracing::info!("settings.json reloaded");
         if let Some(e) = error {
             self.warn(e);
         }
-        let ctx = self.bridge.ctx.clone();
-        self.apply_config(&ctx, next);
+        self.change_config(next);
         self.load_preamble(false);
     }
 
@@ -878,6 +912,47 @@ impl App {
         }
     }
 
+    /// Applies `next`, behind the loading overlay when it changes the theme.
+    fn change_config(&mut self, next: Config) {
+        let ctx = self.bridge.ctx.clone();
+        match &mut self.pending_theme {
+            Some(pending) => pending.config = next,
+            None if next.theme_mode != self.config.theme_mode => {
+                self.pending_theme = Some(PendingTheme {
+                    config: next,
+                    shown: None,
+                });
+            }
+            None => self.apply_config(&ctx, next),
+        }
+        ctx.request_repaint();
+    }
+
+    /// Switches to the `mode` preset and records it in `settings.json` off the UI thread.
+    pub fn set_theme_mode(&mut self, mode: theme::Mode) {
+        let latest = self
+            .pending_theme
+            .as_ref()
+            .map_or(&self.config, |p| &p.config);
+        if latest.theme_mode == mode {
+            return;
+        }
+        let next = Config {
+            theme_mode: mode,
+            ..latest.clone()
+        };
+        self.change_config(next);
+        let Some(path) = self.config_watch.as_ref().map(|w| w.path().to_path_buf()) else {
+            return;
+        };
+        let bridge = self.bridge.clone();
+        self.rt.spawn_blocking(move || {
+            if let Err(e) = config::save_theme_mode(&path, mode) {
+                bridge.send(UiMsg::Warn(format!("Theme not saved: {e}")));
+            }
+        });
+    }
+
     /// Opens `settings.json` in Xade's own editor, focusing the window when it is already open.
     pub fn open_settings(&mut self) {
         if let Some(path) = self.config_watch.as_ref().map(|w| w.path().to_path_buf()) {
@@ -903,17 +978,33 @@ impl App {
         }
     }
 
-    /// Opens a file in Xade's editor: focuses the window when it is already open, else reads it
-    /// off the UI thread.
+    /// Opens a file in Xade's editor: focuses the window when it is already open, else shows its
+    /// window at once, under a loading overlay, while the file is read off the UI thread.
     pub fn open_path(&mut self, path: PathBuf) {
         if let Some(id) = self.editors.find_path(&path) {
             self.focus(WindowKind::Editor(id));
             return;
         }
+        let id = self.editors.create_loading(path.clone());
+        self.focus(WindowKind::Editor(id));
+        let (bridge, style) = (self.bridge.clone(), self.bridge.ctx.global_style());
+        self.rt.spawn_blocking(move || {
+            let content = editor::Loaded::read(&path, &style).map(Box::new);
+            bridge.send(UiMsg::FileOpened { path, content });
+        });
+    }
+
+    /// Runs the highlightings editor windows asked for, off the UI thread.
+    pub fn highlight_later(&self, job: editor::HighlightJob) {
         let bridge = self.bridge.clone();
         self.rt.spawn_blocking(move || {
-            let content = editor::read_entry(&path);
-            bridge.send(UiMsg::FileOpened { path, content });
+            let id = job.id;
+            if let Some(done) = job.run() {
+                bridge.send(UiMsg::Highlighted {
+                    id,
+                    done: Box::new(done),
+                });
+            }
         });
     }
 
@@ -1952,7 +2043,7 @@ impl App {
         self.focus(WindowKind::Editor(id));
     }
 
-    /// Cmd+O: a file dialog, then the read, both off the UI thread.
+    /// Cmd+O: a file dialog off the UI thread, then `open_path`.
     pub fn open_file_dialog(&self) {
         let (dir, bridge) = (self.target_dir(), self.bridge.clone());
         self.rt.spawn(async move {
@@ -1963,33 +2054,29 @@ impl App {
             else {
                 return;
             };
-            let path = file.path().to_path_buf();
-            let read = path.clone();
-            let content = tokio::task::spawn_blocking(move || editor::read_entry(&read))
-                .await
-                .unwrap_or_else(|e| Err(e.to_string()));
-            bridge.send(UiMsg::FileOpened { path, content });
+            bridge.send(UiMsg::FilePicked(file.path().to_path_buf()));
         });
     }
 
-    fn on_file_opened(&mut self, path: PathBuf, content: Result<editor::FileContent, String>) {
+    fn on_file_opened(&mut self, path: PathBuf, content: Result<Box<editor::Loaded>, String>) {
         let restoring = self.restoring.remove(&Saved::File(path.clone()));
+        // A window closed while its file was read waits for nothing.
+        let Some(id) = self.editors.find_loading(&path) else {
+            return;
+        };
         match content {
-            Err(e) if restoring => {
-                tracing::warn!(error = %e, "skipping a window that did not reopen")
+            Ok(loaded) => {
+                if let Some(vm) = self.editors.map.get_mut(&id) {
+                    vm.finish_loading(*loaded);
+                }
             }
-            Err(e) => self.report(ErrorReport::new("Could not open the file", e)),
-            Ok(content) => {
-                let id = match self.editors.find_path(&path) {
-                    Some(id) => id,
-                    None => match content {
-                        editor::FileContent::Text(text) => self.editors.create(Some(path), text),
-                        editor::FileContent::Image(pixels) => {
-                            self.editors.create_image(path, pixels)
-                        }
-                    },
-                };
-                self.focus(WindowKind::Editor(id));
+            Err(e) => {
+                self.close_editor(id);
+                if restoring {
+                    tracing::warn!(error = %e, "skipping a window that did not reopen");
+                } else {
+                    self.report(ErrorReport::new("Could not open the file", e));
+                }
             }
         }
     }
@@ -2016,7 +2103,8 @@ impl App {
             .editors
             .map
             .get_mut(&id)
-            .filter(|vm| !vm.busy && !vm.is_image())
+            // A loading editor holds no text yet: saving it would empty the file.
+            .filter(|vm| !vm.busy && !vm.loading && !vm.is_image())
         else {
             return;
         };
@@ -2153,7 +2241,7 @@ impl App {
         self.editors.checked = Some(Instant::now());
         let mut jobs = Vec::new();
         for (&id, vm) in &mut self.editors.map {
-            let Some(path) = vm.path.clone().filter(|_| !vm.busy) else {
+            let Some(path) = vm.path.clone().filter(|_| !vm.busy && !vm.loading) else {
                 continue;
             };
             let image = match vm.image.as_mut() {
@@ -2279,6 +2367,52 @@ impl App {
         standalone + multi
     }
 
+    /// Whether `action` would do something now; the menu greys out the ones that would not.
+    pub fn action_enabled(&self, action: Action) -> bool {
+        let in_workspace = self.view == View::Workspace;
+        let focused = self.focused.filter(|k| self.window_exists(*k));
+        match action {
+            Action::NewSession | Action::NewMultiSession => {
+                self.home.scope.is_some() && self.new_provider().is_some()
+            }
+            Action::Save | Action::SaveAs => matches!(focused, Some(WindowKind::Editor(_))),
+            Action::Find | Action::CloseWindow | Action::Maximize => {
+                in_workspace && focused.is_some()
+            }
+            Action::NextWindow | Action::PrevWindow => {
+                focused.is_some() && self.open_windows.len() > 1
+            }
+            Action::Retile => in_workspace && !self.open_windows.is_empty(),
+            Action::ToggleView => in_workspace || !self.open_windows.is_empty(),
+            Action::Stop => {
+                let streaming = |vm: &SessionVm| vm.status == SessionStatus::Streaming;
+                match (self.focused_session(), self.focused_multi_session()) {
+                    (Some(id), _) => self.sessions.get(&id).is_some_and(streaming),
+                    (None, Some(mid)) => self
+                        .sessions
+                        .values()
+                        .any(|vm| vm.session.multi_session_id == Some(mid) && streaming(vm)),
+                    (None, None) => false,
+                }
+            }
+            Action::ToggleAuto => self
+                .auto_target()
+                .is_some_and(|id| self.sessions.contains_key(&id)),
+            _ => true,
+        }
+    }
+
+    /// The session Auto mode toggles: the focused one, or the member tab a multi-session shows.
+    fn auto_target(&self) -> Option<SessionId> {
+        self.focused_session().or_else(|| {
+            let mid = self.focused_multi_session()?;
+            match self.multi_sessions.get(&mid)?.active_tab {
+                MultiTab::Member(sid) => Some(sid),
+                MultiTab::Team => None,
+            }
+        })
+    }
+
     /// Runs one shortcut. Actions that need a focused session do nothing without one.
     pub fn run_action(&mut self, action: Action) {
         let focused = self.focused_session();
@@ -2399,14 +2533,8 @@ impl App {
                 }
             }
             Action::ToggleAuto => {
-                let target_sid = focused.or_else(|| {
-                    let mid = self.focused_multi_session()?;
-                    match self.multi_sessions.get(&mid)?.active_tab {
-                        MultiTab::Member(sid) => Some(sid),
-                        MultiTab::Team => None,
-                    }
-                });
-                if let Some(vm) = target_sid.and_then(|id| self.sessions.get_mut(&id)) {
+                let target = self.auto_target();
+                if let Some(vm) = target.and_then(|id| self.sessions.get_mut(&id)) {
                     vm.session.auto_mode = !vm.session.auto_mode;
                     let _ = self.cmd_tx.send(ManagerCmd::SetAutoMode {
                         session_id: vm.session.id,
@@ -2509,7 +2637,13 @@ impl App {
                     composer::insert_mentions(vm, &paths);
                 }
             }
+            UiMsg::FilePicked(path) => self.open_path(path),
             UiMsg::FileOpened { path, content } => self.on_file_opened(path, content),
+            UiMsg::Highlighted { id, done } => {
+                if let Some(vm) = self.editors.map.get_mut(&id) {
+                    vm.highlighted(*done);
+                }
+            }
             UiMsg::EditorsChecked(changed) => self.on_editors_checked(changed),
             UiMsg::ConfigChecked { mtime, loaded } => self.on_config_checked(mtime, loaded),
             UiMsg::DirListed { path, result } => self.tree.loaded(&path, result),
@@ -2565,6 +2699,11 @@ impl App {
             UiMsg::LastProvider(p) => self.home.last_provider = p,
             UiMsg::Report(report) => self.report(report),
             UiMsg::Warn(message) => self.warn(message),
+            UiMsg::ShutdownDone => {
+                if let Some(quit) = &mut self.quit {
+                    quit.done = true;
+                }
+            }
             UiMsg::MediaLoaded(loaded) => self.media.on_loaded(&self.bridge.ctx, loaded),
             UiMsg::CanvasOpened(done) => self.on_canvas_opened(done),
             UiMsg::ForkPrompt {
@@ -3008,12 +3147,17 @@ impl App {
             .count()
     }
 
-    /// Cancels a window close while sessions are busy and asks first.
+    /// Cancels a window close: busy sessions are asked about first, and every close waits for
+    /// the sessions to end.
     fn guard_close(&mut self, ctx: &egui::Context) {
-        if !ctx.input(|i| i.viewport().close_requested()) || self.quit_confirmed {
+        let closing = self.quit.as_ref().is_some_and(|q| q.closing);
+        if !ctx.input(|i| i.viewport().close_requested()) || closing {
             return;
         }
         ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+        if self.quit.is_some() {
+            return;
+        }
         if self.busy_sessions() > 0 {
             self.pending_quit = true;
         } else {
@@ -3021,37 +3165,64 @@ impl App {
         }
     }
 
-    /// Quit confirmed: shows the saving overlay first, because shutting down blocks the UI.
+    /// Quits although sessions are busy.
     pub fn confirm_quit(&mut self, ctx: &egui::Context) {
         self.pending_quit = false;
         self.begin_exit(ctx);
     }
 
+    /// Ends the sessions off the UI thread, so the loading overlay keeps moving meanwhile.
     fn begin_exit(&mut self, ctx: &egui::Context) {
-        self.quit_confirmed = true;
-        self.saving_frames = Some(0);
+        self.quit = Some(Quit::default());
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        // A manager that is gone drops `tx`, which ends the wait at once.
+        let _ = self.cmd_tx.send(ManagerCmd::ShutdownAll(tx));
+        let bridge = self.bridge.clone();
+        self.rt.spawn(async move {
+            if tokio::time::timeout(SHUTDOWN_LIMIT, rx).await.is_err() {
+                tracing::warn!("sessions did not shut down in time");
+            }
+            bridge.send(UiMsg::ShutdownDone);
+        });
         ctx.request_repaint();
     }
 
-    /// Paints the overlay for two frames, then lets the close through (`on_exit` blocks).
-    fn saving_overlay(&mut self, ctx: &egui::Context) {
-        let Some(frames) = self.saving_frames else {
+    /// Closes the window once the sessions have ended and the overlay has had a frame on
+    /// screen. Part of the update, which a hidden window gets too, though it is never drawn.
+    fn close_after_quit(&mut self, ctx: &egui::Context) {
+        let frame = ctx.cumulative_frame_nr();
+        let Some(quit) = self.quit.as_mut().filter(|q| q.done && !q.closing) else {
             return;
         };
-        crate::widgets::modal(ctx, egui::Id::unique("saving_workspaces")).show(ctx, |ui| {
-            ui.label(
-                egui::RichText::new("Saving workspaces…")
-                    .strong()
-                    .size(18.0),
-            );
-        });
-        if frames >= 2 {
-            self.saving_frames = None;
+        if quit.shown.is_none_or(|shown| frame > shown) {
+            quit.closing = true;
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
         } else {
-            self.saving_frames = Some(frames + 1);
             ctx.request_repaint();
         }
+    }
+
+    /// Draws the loading overlay while quitting or changing themes, and applies a pending theme
+    /// once it is on screen. Runs after everything else, so nothing drawn in this frame sees
+    /// the new theme.
+    fn loading_overlay(&mut self, ctx: &egui::Context) {
+        let frame = ctx.cumulative_frame_nr();
+        if let Some(quit) = self.quit.as_mut() {
+            loading::show(ctx, "Saving workspaces…");
+            quit.shown.get_or_insert(frame);
+        } else if let Some(pending) = self.pending_theme.as_mut() {
+            loading::show(ctx, "Applying theme…");
+            let shown = *pending.shown.get_or_insert(frame);
+            // A later frame, in a pass egui will not throw away.
+            if frame > shown && !ctx.will_discard() {
+                if let Some(pending) = self.pending_theme.take() {
+                    self.apply_config(ctx, pending.config);
+                }
+            }
+        } else {
+            return;
+        }
+        ctx.request_repaint();
     }
 
     fn on_provider_event(&mut self, id: SessionId, ev: ProviderEvent) {
@@ -3308,20 +3479,24 @@ impl eframe::App for App {
     }
 
     /// eframe calls this on the window close button and on Cmd+Q (via `exiting`),
-    /// possibly twice; a repeat `ShutdownAll` returns at once.
+    /// possibly twice; a repeat `ShutdownAll` returns at once. A window close has already
+    /// waited behind the loading overlay; only a quit that skips it waits here, blocking.
     fn on_exit(&mut self) {
         let dirty = self.editors.map.values().filter(|vm| vm.dirty).count();
         if dirty > 0 {
             tracing::warn!(dirty, "exiting with unsaved editors");
+        }
+        if self.quit.as_ref().is_some_and(|q| q.done) {
+            return;
         }
         let (tx, rx) = tokio::sync::oneshot::channel();
         if self.cmd_tx.send(ManagerCmd::ShutdownAll(tx)).is_ok() {
             // The timer must be built inside the runtime; on this thread there is none.
             let waited = self
                 .rt
-                .block_on(async { tokio::time::timeout(Duration::from_secs(5), rx).await });
+                .block_on(async { tokio::time::timeout(SHUTDOWN_LIMIT, rx).await });
             if waited.is_err() {
-                tracing::warn!("sessions did not shut down within 5 s");
+                tracing::warn!("sessions did not shut down in time");
             }
         }
     }
@@ -3357,6 +3532,18 @@ impl App {
             } else {
                 ctx.request_repaint_after(left);
             }
+        }
+        if self.quit.is_some() {
+            // Only the end of the shutdown matters now: folding session events or polling
+            // could rewrite what the next launch restores.
+            while let Ok(msg) = self.events_rx.try_recv() {
+                if matches!(msg, UiMsg::ShutdownDone) {
+                    self.on_msg(msg);
+                }
+            }
+            self.close_after_quit(ctx);
+            self.guard_close(ctx);
+            return;
         }
         while let Ok(msg) = self.events_rx.try_recv() {
             self.on_msg(msg);
@@ -3466,6 +3653,8 @@ impl App {
 
     /// Draws the whole window except the error modal.
     fn draw(&mut self, ui: &mut egui::Ui) {
+        // Keeps the editors' galleys valid across views that draw none (Home, a Preview).
+        editor::atlas_stamp(ui);
         crate::find::update(self, ui.ctx());
         home::top_bar(self, ui);
         status_bar::show(self, ui);
@@ -3496,7 +3685,6 @@ impl App {
         multi_modal::show(self, &ctx);
         quit_modal::show(self, &ctx);
         crate::widgets::selection_menu::show(self, &ctx);
-        self.saving_overlay(&ctx);
         about_modal::show(self, &ctx);
         crate::widgets::status_modal::show(self, &ctx);
         crate::widgets::help_modal::show(self, &ctx);
@@ -3646,12 +3834,8 @@ mod tests {
         let file = config::path(&dir);
         config::load(&file);
         app.config_watch = Some(config::Watch::new(file.clone()));
-        let text = std::fs::read_to_string(&file).unwrap();
-        // What `open_settings` sends once the file is read.
-        app.on_msg(UiMsg::FileOpened {
-            path: file.clone(),
-            content: Ok(editor::FileContent::Text(text)),
-        });
+        app.open_settings();
+        pump(&mut app);
         let id = app.editors.find_path(&file).expect("editor opened");
         assert_eq!(app.focused, Some(WindowKind::Editor(id)));
         app.view = View::Home;
@@ -3819,7 +4003,9 @@ mod tests {
         });
         app.on_msg(UiMsg::FileOpened {
             path: present.clone(),
-            content: Ok(editor::FileContent::Text("fn main() {}".into())),
+            content: Ok(Box::new(
+                editor::FileContent::Text("fn main() {}".into()).into(),
+            )),
         });
         // Only the failed ones went, with no error shown; the rest kept their place.
         assert!(app.errors.current().is_none());
@@ -4147,6 +4333,99 @@ mod tests {
             started.elapsed() < Duration::from_secs(4),
             "did not wait for the ack"
         );
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// One frame of the update, and of the overlay when the window is `drawn`, as a close
+    /// request arrives or not; returns the window commands it sent.
+    fn quit_frame(
+        app: &mut App,
+        ctx: &egui::Context,
+        drawn: bool,
+        close_requested: bool,
+    ) -> Vec<egui::ViewportCommand> {
+        let mut input = egui::RawInput::default();
+        if close_requested {
+            let root = input.viewports.entry(egui::ViewportId::ROOT).or_default();
+            root.events.push(egui::ViewportEvent::Close);
+        }
+        let mut out = ctx.run_ui(input, |ui| {
+            app.update(ui.ctx());
+            if drawn {
+                app.loading_overlay(ui.ctx());
+            }
+        });
+        out.textures_delta.clear();
+        out.viewport_output[&egui::ViewportId::ROOT]
+            .commands
+            .clone()
+    }
+
+    #[test]
+    fn a_close_waits_behind_the_overlay_until_the_sessions_end() {
+        use egui::ViewportCommand::{CancelClose, Close};
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        // A hidden window is updated but never drawn, and has to close all the same.
+        for drawn in [true, false] {
+            let dir = std::env::temp_dir().join(format!("xade-app-{}", uuid::Uuid::new_v4()));
+            std::fs::create_dir_all(&dir).unwrap();
+            let ctx = egui::Context::default();
+            let mut app = App::for_test(&ctx, rt.handle().clone(), &dir.join("workspace.db"));
+            let (tx, mut cmds) = tokio::sync::mpsc::unbounded_channel();
+            app.cmd_tx = tx;
+            assert!(quit_frame(&mut app, &ctx, drawn, true).contains(&CancelClose));
+            let done = loop {
+                match cmds.try_recv() {
+                    Ok(ManagerCmd::ShutdownAll(done)) => break done,
+                    Ok(_) => {}
+                    Err(e) => panic!("no shutdown was asked for: {e}"),
+                }
+            };
+            // Still ending: the window stays, also when asked to close again.
+            for close_requested in [false, true, false] {
+                let sent = quit_frame(&mut app, &ctx, drawn, close_requested);
+                assert!(!sent.contains(&Close), "{sent:?}");
+                assert_eq!(sent.contains(&CancelClose), close_requested);
+            }
+            done.send(()).unwrap();
+            let started = Instant::now();
+            while !quit_frame(&mut app, &ctx, drawn, false).contains(&Close) {
+                assert!(started.elapsed() < Duration::from_secs(4), "never closed");
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            assert!(!quit_frame(&mut app, &ctx, drawn, true).contains(&CancelClose));
+            // The wait is over, so `on_exit` asks for no second one.
+            while cmds.try_recv().is_ok() {}
+            eframe::App::on_exit(&mut app);
+            assert!(cmds.try_recv().is_err());
+            let _ = std::fs::remove_dir_all(dir);
+        }
+    }
+
+    #[test]
+    fn a_file_gets_its_window_before_it_is_read_and_cannot_be_saved_until_then() {
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let (mut app, dir) = test_app(&rt);
+        let path = dir.join("note.md");
+        std::fs::write(&path, "kept").unwrap();
+        app.open_path(path.clone());
+        let id = app.editors.find_path(&path).expect("a window at once");
+        assert!(app.editors.map[&id].loading);
+        assert_eq!(app.focused, Some(WindowKind::Editor(id)));
+        // Saving now would write the empty window over the file.
+        app.save_editor(id, false, false);
+        assert!(!app.editors.map[&id].busy);
+        pump(&mut app);
+        let vm = &app.editors.map[&id];
+        assert!(!vm.loading && vm.text == "kept");
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "kept");
+        // Closed while it is read: the result opens nothing.
+        app.request_close_editor(id);
+        app.open_path(path.clone());
+        let id = app.editors.find_path(&path).unwrap();
+        app.request_close_editor(id);
+        pump(&mut app);
+        assert!(app.editors.map.is_empty() && app.open_windows.is_empty());
         let _ = std::fs::remove_dir_all(dir);
     }
 

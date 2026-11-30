@@ -282,7 +282,7 @@ pub fn show(
                 }
                 if let (Some(n), true) = (*thinking_tokens, live_text.is_empty()) {
                     ui.horizontal(|ui| {
-                        crate::widgets::spinner(ui, 12.0, None);
+                        crate::widgets::spinner(ui, 12.0);
                         ui.label(
                             RichText::new(format!("Thinking… ~{n} tokens"))
                                 .color(theme::text_muted()),
@@ -836,10 +836,12 @@ pub(crate) fn symbol_tint(provider: ProviderId) -> egui::Color32 {
 }
 
 /// Tint applied when drawing a provider's company symbol: Anomaly's PNG is white on opaque black,
-/// so only OpenAI's white-on-transparent mark is tinted.
+/// so only OpenAI's white-on-transparent mark is tinted, and on the light theme Anthropic's
+/// off-white one.
 pub(crate) fn company_symbol_tint(provider: ProviderId) -> egui::Color32 {
     match provider {
         ProviderId::Codex => theme::text(),
+        ProviderId::Claude if theme::mode() == theme::Mode::Light => theme::text(),
         ProviderId::Claude | ProviderId::Antigravity | ProviderId::OpenCode => egui::Color32::WHITE,
     }
 }

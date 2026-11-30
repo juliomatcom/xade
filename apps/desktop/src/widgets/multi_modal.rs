@@ -320,7 +320,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                     .add_enabled(
                         can_start,
                         egui::Button::new(
-                            RichText::new("Start Multi-Session").color(theme::text()),
+                            RichText::new("Start Multi-Session").color(theme::on_accent()),
                         )
                         .fill(theme::accent()),
                     )

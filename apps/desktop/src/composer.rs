@@ -157,7 +157,9 @@ pub fn show(ui: &mut egui::Ui, vm: &mut SessionVm, env: &Env) -> ComposerOut {
                     ui.horizontal(|ui| {
                         let can_send = (idle || running) && !vm.input.trim().is_empty();
                         let btn = egui::Button::new(
-                            RichText::new(icons::SEND).size(26.0).color(theme::text()),
+                            RichText::new(icons::SEND)
+                                .size(26.0)
+                                .color(theme::on_accent()),
                         )
                         .fill(theme::accent())
                         .min_size(egui::vec2(BUTTON_SIZE, BUTTON_SIZE));
@@ -174,7 +176,7 @@ pub fn show(ui: &mut egui::Ui, vm: &mut SessionVm, env: &Env) -> ComposerOut {
                         if streaming {
                             let stop = egui::Button::new(
                                 RichText::new(icons::with(icons::STOP, "Stop"))
-                                    .color(theme::text()),
+                                    .color(theme::on_accent()),
                             )
                             .fill(theme::danger())
                             .min_size(egui::vec2(0.0, BUTTON_SIZE));

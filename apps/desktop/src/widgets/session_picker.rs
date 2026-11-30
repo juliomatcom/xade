@@ -1,6 +1,6 @@
 //! Quick-open popup (Cmd+Shift+P): fuzzy search over every session; Enter opens the selection.
 
-use egui::{Align, Key, Layout, Modifiers, RichText};
+use egui::{Key, Modifiers, RichText};
 use xade_store::SessionCard;
 
 use crate::app::App;
@@ -78,31 +78,28 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
         if st.results.is_empty() && files.is_empty() {
             ui.label(RichText::new("No sessions found.").color(theme::text_muted()));
         }
-        egui::ScrollArea::vertical()
-            .max_height(360.0)
-            .auto_shrink([false, true])
-            .show(ui, |ui| {
-                for (i, card) in st.results.iter().enumerate() {
-                    let selected = i == st.selected;
-                    let r = row(app, ui, card, selected);
-                    if selected && moved {
-                        r.scroll_to_me(None);
-                    }
-                    if r.clicked() {
-                        open = Some(card.clone());
-                    }
+        crate::widgets::result_list().show(ui, |ui| {
+            for (i, card) in st.results.iter().enumerate() {
+                let selected = i == st.selected;
+                let r = row(app, ui, card, selected);
+                if selected && moved {
+                    r.scroll_to_me(None);
                 }
-                for (i, (id, name)) in files.iter().enumerate() {
-                    let selected = sessions + i == st.selected;
-                    let r = file_row(ui, name, selected);
-                    if selected && moved {
-                        r.scroll_to_me(None);
-                    }
-                    if r.clicked() {
-                        open_file = Some(*id);
-                    }
+                if r.clicked() {
+                    open = Some(card.clone());
                 }
-            });
+            }
+            for (i, (id, name)) in files.iter().enumerate() {
+                let selected = sessions + i == st.selected;
+                let r = file_row(ui, name, selected);
+                if selected && moved {
+                    r.scroll_to_me(None);
+                }
+                if r.clicked() {
+                    open_file = Some(*id);
+                }
+            }
+        });
     });
     if open.is_some() || open_file.is_some() || resp.should_close() {
         if let Some(card) = open {
@@ -132,7 +129,7 @@ fn file_row(ui: &mut egui::Ui, name: &str, selected: bool) -> egui::Response {
         .inner_margin(egui::Margin::symmetric(8, 5))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            crate::widgets::result_line(ui, |ui| {
                 crate::chrome::file_badge(ui);
                 ui.add(egui::Label::new(name).truncate());
             });
@@ -153,7 +150,7 @@ fn row(app: &App, ui: &mut egui::Ui, card: &SessionCard, selected: bool) -> egui
         .inner_margin(egui::Margin::symmetric(8, 5))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            crate::widgets::result_line(ui, |ui| {
                 ui.label(
                     RichText::new(home::relative_time(card.updated_at))
                         .small()

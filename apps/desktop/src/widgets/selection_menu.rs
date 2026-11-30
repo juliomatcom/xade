@@ -142,7 +142,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
             egui::Frame::popup(ui.style()).show(ui, |ui| {
                 ui.horizontal(|ui| {
                     copy = ui.button(icons::with(icons::COPY, "Copy")).clicked();
-                    quote = ui.button("\u{275D} Quote").clicked();
+                    quote = ui.button(icons::with(icons::QUOTE, "Quote")).clicked();
                 });
             });
         });

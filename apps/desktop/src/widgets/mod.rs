@@ -7,6 +7,7 @@ pub mod diff_modal;
 pub mod file_picker;
 pub mod help_modal;
 pub mod keymaps_modal;
+pub mod loading;
 pub mod markdown;
 pub mod multi_modal;
 pub mod path_links;
@@ -24,17 +25,22 @@ pub mod working;
 /// Redraw interval of a spinner on screen.
 pub const SPINNER_FRAME: std::time::Duration = std::time::Duration::from_millis(50);
 
-/// egui's spinner, drawn the same way, but it asks for a frame every `SPINNER_FRAME` and none
-/// while off screen; egui's asks for every frame, which redraws every window at the monitor rate.
-pub fn spinner(ui: &mut egui::Ui, size: f32, color: Option<egui::Color32>) -> egui::Response {
+/// egui's spinner, drawn the same way in the accent color, but it asks for a frame every
+/// `SPINNER_FRAME` and none while off screen; egui's asks for every frame, which redraws every
+/// window at the monitor rate.
+pub fn spinner(ui: &mut egui::Ui, size: f32) -> egui::Response {
     let (rect, response) = ui.allocate_exact_size(egui::vec2(size, size), egui::Sense::hover());
-    if !ui.is_rect_visible(rect) {
-        return response;
+    if ui.is_rect_visible(rect) {
+        paint_spinner(ui.painter(), rect);
     }
-    let color = color.unwrap_or_else(|| ui.visuals().strong_text_color());
-    let radius = size * 0.5 - 2.0;
+    response
+}
+
+/// One frame of `spinner` filling the square `rect`; asks for the next.
+pub fn paint_spinner(painter: &egui::Painter, rect: egui::Rect) {
+    let radius = rect.height() * 0.5 - 2.0;
     let n_points = (radius.round() as u32).clamp(8, 128);
-    let time = ui.input(|i| i.time);
+    let time = painter.ctx().input(|i| i.time);
     let start = time * std::f64::consts::TAU;
     let end = start + 240f64.to_radians() * time.sin();
     let points = (0..n_points)
@@ -44,14 +50,36 @@ pub fn spinner(ui: &mut egui::Ui, size: f32, color: Option<egui::Color32>) -> eg
             rect.center() + radius * egui::vec2(cos as f32, sin as f32)
         })
         .collect();
-    ui.painter()
-        .add(egui::Shape::line(points, egui::Stroke::new(3.0, color)));
-    ui.ctx().request_repaint_after(SPINNER_FRAME);
-    response
+    painter.add(egui::Shape::line(
+        points,
+        egui::Stroke::new(3.0, crate::theme::accent()),
+    ));
+    painter.ctx().request_repaint_after(SPINNER_FRAME);
 }
 
 /// Space between a modal's edge and its content, so dialogs do not feel tight.
 pub const MODAL_MARGIN: i8 = 24;
+
+/// Height of a picker's result list: about ten rows.
+const RESULTS_HEIGHT: f32 = 360.0;
+
+/// The scrolling result list of a picker modal, always `RESULTS_HEIGHT` tall. A modal sizes
+/// itself from the last frame, so a list sized from its content stays as short as it began (one
+/// row, when the results arrive after the modal opened).
+pub fn result_list() -> egui::ScrollArea {
+    egui::ScrollArea::vertical()
+        .max_height(RESULTS_HEIGHT)
+        .min_scrolled_height(RESULTS_HEIGHT)
+        .auto_shrink([false, false])
+}
+
+/// The content of one `result_list` row, laid out from the right and one line tall: the list
+/// has height to spare, which a plain layout would stretch the row over.
+pub fn result_line(ui: &mut egui::Ui, content: impl FnOnce(&mut egui::Ui)) {
+    let size = egui::vec2(ui.available_width(), ui.spacing().interact_size.y);
+    let layout = egui::Layout::right_to_left(egui::Align::Center);
+    ui.allocate_ui_with_layout(size, layout, content);
+}
 
 /// A modal with the project's padding; every dialog starts here.
 pub fn modal(ctx: &egui::Context, id: egui::Id) -> egui::Modal {
@@ -81,7 +109,7 @@ mod tests {
         for _ in 0..3 {
             let full = ctx.run_ui(input(), |ui| {
                 ui.add_space(y);
-                spinner(ui, 12.0, None);
+                spinner(ui, 12.0);
             });
             out = full
                 .viewport_output
