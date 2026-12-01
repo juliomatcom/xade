@@ -1,6 +1,6 @@
 //! Copy / Quote popup that follows a text selection in a chat message.
 
-use egui::{Id, Pos2, Rect};
+use egui::{Event, Id, Key, PointerButton, Pos2, Rect};
 
 use crate::app::{App, View};
 use crate::icons;
@@ -17,15 +17,60 @@ pub struct Pending {
     rect: Option<Rect>,
 }
 
-/// Catches egui's "selection settled" output (labels only) so the app can react to it.
-pub struct SelectionWatcher;
+/// Catches egui's "selection settled" output so the app can react to it. egui also sends it for a
+/// plain click on a label (a link too), with the label's whole text, so it is passed on only after
+/// input that selects: a drag, a double or triple click, shift, or select all.
+#[derive(Default)]
+pub struct SelectionWatcher {
+    /// Where the primary button last went down.
+    pressed_at: Option<Pos2>,
+    /// The latest pointer or key input could have selected text.
+    selecting: bool,
+}
 
 impl egui::Plugin for SelectionWatcher {
     fn debug_name(&self) -> &'static str {
         "XadeSelectionWatcher"
     }
 
+    fn on_begin_pass(&mut self, ui: &mut egui::Ui) {
+        let slop = ui.ctx().options(|o| o.input_options.max_click_dist);
+        ui.input(|i| {
+            for event in &i.events {
+                match *event {
+                    Event::PointerButton {
+                        pos,
+                        button: PointerButton::Primary,
+                        pressed,
+                        modifiers,
+                    } => {
+                        if pressed {
+                            self.pressed_at = Some(pos);
+                            self.selecting = modifiers.shift;
+                        } else if let Some(from) = self.pressed_at {
+                            self.selecting |= from.distance(pos) > slop;
+                        }
+                    }
+                    Event::Key {
+                        key,
+                        pressed: true,
+                        modifiers,
+                        ..
+                    } if modifiers.shift || (modifiers.command && key == Key::A) => {
+                        self.selecting = true;
+                    }
+                    _ => {}
+                }
+            }
+            self.selecting |= i.pointer.button_double_clicked(PointerButton::Primary)
+                || i.pointer.button_triple_clicked(PointerButton::Primary);
+        });
+    }
+
     fn output_hook(&mut self, ctx: &egui::Context, output: &mut egui::FullOutput) {
+        if !self.selecting {
+            return;
+        }
         for cmd in &output.platform_output.commands {
             if let egui::OutputCommand::TextSelectionSettled(text) = cmd {
                 ctx.data_mut(|d| d.insert_temp(Id::unique(SETTLED), text.clone()));
@@ -190,13 +235,12 @@ mod tests {
         assert_eq!(s, "hi\n\n> x\n\n");
     }
 
-    /// Drags from the first paragraph into the second and returns what egui reported.
-    fn drag_report(text: &str) -> Option<String> {
-        use egui::{Event, PointerButton, Pos2, RawInput};
+    /// Presses at `a`, moves to `b` and releases, `clicks` times; returns what was reported.
+    fn report(text: &str, a: Pos2, b: Pos2, clicks: usize) -> Option<String> {
+        use egui::RawInput;
         let ctx = egui::Context::default();
-        ctx.add_plugin(SelectionWatcher);
+        ctx.add_plugin(SelectionWatcher::default());
         let mut cache = crate::widgets::markdown::new_cache();
-        let mut release_repaint = false;
         let mut run = |events: Vec<Event>| -> bool {
             let mut input = RawInput {
                 screen_rect: Some(egui::Rect::from_min_size(
@@ -222,20 +266,37 @@ mod tests {
             pressed,
             modifiers: Default::default(),
         };
-        let (a, b) = (Pos2::new(12.0, 8.0), Pos2::new(60.0, 70.0));
         run(vec![]);
         run(vec![Event::PointerMoved(a)]);
-        run(vec![btn(a, true)]);
-        run(vec![Event::PointerMoved(b)]);
-        run(vec![Event::PointerMoved(Pos2::new(61.0, 71.0))]);
-        release_repaint |= run(vec![btn(Pos2::new(61.0, 71.0), false)]);
-        assert!(
-            release_repaint,
-            "the release frame must ask for another frame"
-        );
+        for _ in 0..clicks {
+            run(vec![btn(a, true)]);
+            run(vec![Event::PointerMoved(b)]);
+            let repaint = run(vec![btn(b, false)]);
+            assert!(repaint, "the release frame must ask for another frame");
+        }
         run(vec![]);
         run(vec![]);
         ctx.data_mut(|d| d.remove_temp::<String>(Id::unique(SETTLED)))
+    }
+
+    /// Drags from the first paragraph into the second and returns what was reported.
+    fn drag_report(text: &str) -> Option<String> {
+        report(text, Pos2::new(12.0, 8.0), Pos2::new(61.0, 71.0), 1)
+    }
+
+    #[test]
+    fn a_plain_click_on_text_or_a_link_reports_nothing() {
+        let at = Pos2::new(12.0, 8.0);
+        for text in ["alpha beta gamma", "[alpha beta](https://example.com)"] {
+            assert_eq!(report(text, at, at, 1), None, "{text}");
+        }
+    }
+
+    #[test]
+    fn a_double_click_reports_the_word() {
+        let at = Pos2::new(12.0, 8.0);
+        let got = report("alpha beta gamma", at, at, 2);
+        assert_eq!(got.as_deref(), Some("alpha"));
     }
 
     #[test]
@@ -257,14 +318,14 @@ mod tests {
 
     #[test]
     fn selection_menu_only_opens_inside_an_open_window() {
-        use egui::{Event, RawInput};
+        use egui::RawInput;
         let rt = tokio::runtime::Builder::new_current_thread()
             .build()
             .unwrap();
         let dir = std::env::temp_dir().join(format!("xade-sel-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
         let ctx = egui::Context::default();
-        ctx.add_plugin(SelectionWatcher);
+        ctx.add_plugin(SelectionWatcher::default());
         crate::theme::apply(&ctx);
         let mut app = App::for_test(&ctx, rt.handle().clone(), &dir.join("workspace.db"));
         let now = time::OffsetDateTime::now_utc();

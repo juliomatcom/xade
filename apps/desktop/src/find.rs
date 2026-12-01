@@ -495,9 +495,8 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
     }
 }
 
-/// Fills one match in `galley` (drawn at `pos`); in a file the current one is jade with its glyphs
-/// redrawn in black, in a chat the matched text alone is relaid out in black. Matches wrapped over two rows are
-/// skipped.
+/// Fills one match in `galley` (drawn at `pos`); the current one is jade with its glyphs redrawn
+/// in black. Matches wrapped over two rows are skipped.
 pub fn paint_word(
     painter: &egui::Painter,
     galley: &std::sync::Arc<egui::Galley>,
@@ -522,33 +521,20 @@ pub fn paint_word(
         theme::find_match()
     };
     painter.rect_filled(rect, 0.0, color);
-    if current && in_chat {
-        // Redrawing the whole galley would paint inline code's own background back over the
-        // fill, so lay out just the matched text in the font of its first glyph.
-        let height = galley
-            .rows
-            .iter()
-            .find(|r| r.rect().min.y >= a.min.y - 0.5)
-            .and_then(|r| r.glyphs.first())
-            .map_or(0.0, |g| g.font_height);
-        let word: String = galley.text().chars().skip(start).take(len).collect();
-        let font = [
-            egui::TextStyle::Body,
-            egui::TextStyle::Monospace,
-            egui::TextStyle::Small,
-            egui::TextStyle::Button,
-            egui::TextStyle::Heading,
-        ]
-        .into_iter()
-        .filter_map(|s| painter.ctx().global_style().text_styles.get(&s).cloned())
-        .find(|f| (painter.ctx().fonts_mut(|fs| fs.row_height(f)) - height).abs() < 0.5)
-        .unwrap_or_else(|| egui::FontId::monospace(height.max(8.0)));
-        let text = painter.layout_no_wrap(word, font, egui::Color32::BLACK);
-        painter.galley(rect.min, text, egui::Color32::BLACK);
-    } else if current {
-        painter
-            .with_clip_rect(rect.intersect(painter.clip_rect()))
-            .galley_with_override_text_color(pos, galley.clone(), egui::Color32::BLACK);
+    if current {
+        let painter = painter.with_clip_rect(rect.intersect(painter.clip_rect()));
+        if in_chat {
+            // Redrawing the galley as it is would paint inline code's own background back over
+            // the fill, so lay its job out again without backgrounds: same fonts, same places.
+            let mut job = (*galley.job).clone();
+            for section in &mut job.sections {
+                section.format.color = egui::Color32::BLACK;
+                section.format.background = egui::Color32::TRANSPARENT;
+            }
+            painter.galley(pos, painter.layout_job(job), egui::Color32::BLACK);
+        } else {
+            painter.galley_with_override_text_color(pos, galley.clone(), egui::Color32::BLACK);
+        }
     }
 }
 
@@ -736,6 +722,39 @@ mod tests {
             assert_eq!(texts, ["one", "three"]);
         })
         .drop_without_applying_deltas();
+    }
+
+    #[test]
+    fn the_current_chat_match_is_redrawn_in_its_own_font_and_place() {
+        let ctx = egui::Context::default();
+        crate::theme::apply(&ctx);
+        for _ in 0..2 {
+            ctx.run_ui(egui::RawInput::default(), |ui| {
+                crate::theme::chat_text(ui);
+                let from = next_shape(ui);
+                ui.horizontal_wrapped(|ui| {
+                    ui.label("open ");
+                    ui.code("a draft");
+                    ui.label(" draft pr");
+                });
+                let drawn = text_shapes(ui, from, &[]);
+                let after = next_shape(ui);
+                paint_message_words(ui, from, &[], "draft", 1);
+                let redrawn = text_shapes(ui, after, &[]);
+                let [(black, pos, _)] = redrawn.as_slice() else {
+                    panic!("one match is redrawn, not {}", redrawn.len());
+                };
+                let (original, at, _) = &drawn[2];
+                assert_eq!(pos, at);
+                assert_eq!(black.rect, original.rect);
+                let fonts = |g: &egui::Galley| {
+                    let each = g.job.sections.iter().map(|s| s.format.font_id.clone());
+                    each.collect::<Vec<_>>()
+                };
+                assert_eq!(fonts(black), fonts(original));
+            })
+            .drop_without_applying_deltas();
+        }
     }
 
     #[test]

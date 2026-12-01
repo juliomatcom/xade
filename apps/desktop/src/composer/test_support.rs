@@ -143,6 +143,60 @@ pub(super) fn render(input: String) -> egui::Rect {
     out
 }
 
+/// Left and right edge of the message box in a 700 wide composer.
+pub(super) fn box_sides(status: SessionStatus) -> (f32, f32) {
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+    let env = Env {
+        cmd_tx: &tx,
+        providers: &[],
+        fork_targets: &[],
+        vscode: None,
+        maximized: None,
+        send_mode: crate::config::SendMode::Queue,
+        send_on_enter: false,
+        break_all: true,
+        ide_context: None,
+        focused: false,
+        media: &Default::default(),
+    };
+    let mut v = vm(String::new());
+    v.status = status;
+    let mut sides = (f32::NAN, f32::NAN);
+    for _ in 0..4 {
+        let raw = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(700.0, 900.0),
+            )),
+            ..Default::default()
+        };
+        ctx.run_ui(raw, |ui| {
+            egui::CentralPanel::default()
+                .frame(egui::Frame::NONE)
+                .show(ui, |ui| {
+                    let from = crate::find::next_shape(ui);
+                    show(ui, &mut v, &env);
+                    ui.ctx().graphics(|g| {
+                        let list = g.get(ui.layer_id()).into_iter();
+                        let boxed = list.flat_map(|l| l.all_entries().skip(from)).find_map(|c| {
+                            match &c.shape {
+                                egui::Shape::Rect(r) if r.stroke.width == 1.5 => Some(r.rect),
+                                _ => None,
+                            }
+                        });
+                        if let Some(r) = boxed {
+                            sides = (r.left(), r.right());
+                        }
+                    });
+                });
+        })
+        .drop_without_applying_deltas();
+    }
+    sides
+}
+
 /// One frame of the composer with `events` fed in; returns what it asked of the app.
 pub(super) fn frame(
     ctx: &egui::Context,

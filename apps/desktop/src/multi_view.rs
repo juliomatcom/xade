@@ -29,7 +29,6 @@ use crate::{chrome, composer, conversation, icons, theme};
 /// Matches standalone `composer.rs` input sizing and button geometry.
 const INPUT_MIN_ROWS: usize = 2;
 const INPUT_MAX_ROWS: usize = 10;
-const BUTTON_SIZE: f32 = 48.0;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub enum MultiTab {
@@ -1150,9 +1149,10 @@ fn unified_composer(
 
     // Input box matching standalone `composer.rs`: same min/max rows, frame, and right-aligned
     // 48x48 Send button + Stop All button.
+    let stop_label = any_busy.then(|| icons::with(icons::STOP, "Stop All"));
     let input_box = chrome::message_box().show(ui, |ui| {
         ui.horizontal_top(|ui| {
-            let w = (ui.available_width() - if any_busy { 176.0 } else { 64.0 }).max(40.0);
+            let w = composer::input_width(ui, stop_label.as_deref());
             let max_h = INPUT_MAX_ROWS as f32 * ui.text_style_height(&egui::TextStyle::Body);
             let input_h = ui
                 .allocate_ui(egui::vec2(w, max_h), |ui| {
@@ -1180,48 +1180,44 @@ fn unified_composer(
                 .response
                 .rect
                 .height();
-            let pad = ((input_h - BUTTON_SIZE) / 2.0).max(0.0);
-            ui.vertical(|ui| {
-                ui.add_space(pad);
-                ui.horizontal(|ui| {
-                    let btn = chrome::primary_button(RichText::new(icons::SEND).size(26.0))
-                        .min_size(egui::vec2(BUTTON_SIZE, BUTTON_SIZE));
-                    let mut resp =
-                        ui.add_enabled(can_send, btn)
-                            .on_disabled_hover_text(if !target_alive {
-                                "Target model is not running"
-                            } else {
-                                "Type a message to send"
-                            });
-                    if target_busy {
-                        let other = keymap::send_other_hint_key(env.send_on_enter);
-                        resp = resp.on_hover_text(match env.send_mode {
-                            SendMode::Queue => {
-                                format!("Queue: sent when the turn ends ({other} to steer)")
-                            }
-                            SendMode::Steer => {
-                                format!("Steer: sent into the running turn ({other} to queue)")
-                            }
+            composer::side_buttons(ui, input_h, |ui| {
+                if let Some(label) = stop_label.clone() {
+                    let stop =
+                        chrome::stop_button(label).min_size(egui::vec2(0.0, composer::BUTTON_SIZE));
+                    if ui
+                        .add(stop)
+                        .on_hover_text("Stop all running models and clear queued broadcasts")
+                        .clicked()
+                    {
+                        let _ = env.cmd_tx.send(ManagerCmd::InterruptMultiAll {
+                            multi_id: vm.multi.id,
                         });
                     }
-                    if resp.clicked() {
-                        do_send = true;
-                        steer = env.send_mode == SendMode::Steer;
-                    }
-                    if any_busy {
-                        let stop = chrome::stop_button(icons::with(icons::STOP, "Stop All"))
-                            .min_size(egui::vec2(0.0, BUTTON_SIZE));
-                        if ui
-                            .add(stop)
-                            .on_hover_text("Stop all running models and clear queued broadcasts")
-                            .clicked()
-                        {
-                            let _ = env.cmd_tx.send(ManagerCmd::InterruptMultiAll {
-                                multi_id: vm.multi.id,
-                            });
+                }
+                let btn = chrome::primary_button(RichText::new(icons::SEND).size(26.0))
+                    .min_size(egui::vec2(composer::BUTTON_SIZE, composer::BUTTON_SIZE));
+                let mut resp =
+                    ui.add_enabled(can_send, btn)
+                        .on_disabled_hover_text(if !target_alive {
+                            "Target model is not running"
+                        } else {
+                            "Type a message to send"
+                        });
+                if target_busy {
+                    let other = keymap::send_other_hint_key(env.send_on_enter);
+                    resp = resp.on_hover_text(match env.send_mode {
+                        SendMode::Queue => {
+                            format!("Queue: sent when the turn ends ({other} to steer)")
                         }
-                    }
-                });
+                        SendMode::Steer => {
+                            format!("Steer: sent into the running turn ({other} to queue)")
+                        }
+                    });
+                }
+                if resp.clicked() {
+                    do_send = true;
+                    steer = env.send_mode == SendMode::Steer;
+                }
             });
         });
     });

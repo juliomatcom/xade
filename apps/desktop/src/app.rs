@@ -494,7 +494,7 @@ impl App {
             );
         }
         cc.egui_ctx
-            .add_plugin(crate::widgets::selection_menu::SelectionWatcher);
+            .add_plugin(crate::widgets::selection_menu::SelectionWatcher::default());
         // Before the first read: an update may rewrite the settings.
         let mut upgrade = crate::upgrade::run(&config_path, crate::update::CURRENT_VERSION);
         let upgrade_warning = upgrade.warning.take();
