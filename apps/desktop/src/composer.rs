@@ -20,7 +20,9 @@ use xade_runtime::ManagerCmd;
 use crate::app::{push_user_message, SessionVm};
 use crate::config::SendMode;
 use crate::keymap::{self, Action};
-use crate::workspace::Env;
+use crate::memory::{self, SharedMemory};
+use crate::widgets::memory_card;
+use crate::workspace::{Env, WindowKind};
 use crate::{chrome, icons, send_anim, theme};
 use controls::controls;
 use mention_popup::{mention_popup_show, mention_popup_start};
@@ -88,6 +90,7 @@ pub fn show(ui: &mut egui::Ui, vm: &mut SessionVm, env: &Env) -> ComposerOut {
             note_frame(ui, text);
         }
     }
+    memory_card::notice(ui, WindowKind::Session(id));
     let agents = running_subagents(vm);
     if agents == 0 {
         vm.view_subagents = false;
@@ -200,7 +203,20 @@ pub fn show(ui: &mut egui::Ui, vm: &mut SessionVm, env: &Env) -> ComposerOut {
         });
     });
     mention_popup_show(ui, vm, input_id, input_box.response.rect, popup);
+    // `/remember` and `/forget` are Xade's own: no turn, no message, no queue.
+    if send.is_some() && memory::is_command(ui.ctx(), &vm.input) {
+        send = None;
+        let _ = env.cmd_tx.send(ManagerCmd::Send {
+            session_id: id,
+            text: std::mem::take(&mut vm.input),
+            delivery: None,
+            context: None,
+        });
+    }
     if let Some(other) = send {
+        if let Some(memory) = SharedMemory::active(ui.ctx()) {
+            memory.lock().clear_notice(WindowKind::Session(id));
+        }
         send_anim::trigger(ui.ctx(), id);
         vm.scroll_to_end = true;
         let text = std::mem::take(&mut vm.input);

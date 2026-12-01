@@ -18,6 +18,7 @@ pub mod icons;
 mod keymap;
 mod logging;
 mod media;
+mod memory;
 mod mention;
 mod multi_view;
 mod running;

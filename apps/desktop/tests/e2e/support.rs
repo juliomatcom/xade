@@ -169,6 +169,30 @@ impl Xade {
         self.settle();
     }
 
+    /// The global memory file's text; empty when there is none.
+    pub fn global_memory(&self) -> String {
+        std::fs::read_to_string(self.dir.join("data/memory/global.md")).unwrap_or_default()
+    }
+
+    /// The workspace memory file's text; empty when there is none.
+    pub fn workspace_memory(&self) -> String {
+        std::fs::read_dir(self.dir.join("data/memory"))
+            .into_iter()
+            .flatten()
+            .map(|e| e.unwrap().path())
+            .find(|p| {
+                let name = p.file_name().unwrap().to_string_lossy().into_owned();
+                name.starts_with("workspace-")
+            })
+            .map(|p| std::fs::read_to_string(p).unwrap())
+            .unwrap_or_default()
+    }
+
+    /// Writes a file into Xade's data folder, such as `settings.json`.
+    pub fn write_data(&self, name: &str, text: &str) {
+        std::fs::write(self.dir.join("data").join(name), text).unwrap();
+    }
+
     /// Writes a binary file (such as an image) into the workspace folder.
     pub fn write_file(&self, name: &str, bytes: &[u8]) {
         std::fs::write(self.dir.join("workspace").join(name), bytes).unwrap();

@@ -12,12 +12,12 @@ use time::OffsetDateTime;
 use tokio::runtime::Handle;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
 use xade_core::{
-    AgentProvider, Delivery, Effort, Message, ModelOption, MultiSessionId, ProviderError,
-    ProviderEvent, ProviderId, QuotaGroup, QuotaKind, QuotaWindow, Role, RunningSession, Session,
-    SessionId, SessionStatus, TeamMessageKind, Workspace, WorkspaceId,
+    AgentProvider, Delivery, Effort, MemoryScope, Message, ModelOption, MultiSessionId,
+    ProviderError, ProviderEvent, ProviderId, QuotaGroup, QuotaKind, QuotaWindow, Role,
+    RunningSession, Session, SessionId, SessionStatus, TeamMessageKind, Workspace, WorkspaceId,
 };
 use xade_runtime::git::{git_status, GitState};
-use xade_runtime::{AppEvent, AppEventKind, ManagerCmd};
+use xade_runtime::{AppEvent, AppEventKind, ManagerCmd, MemoryStore};
 use xade_store::{Page, SessionCard, StoreReader, WriteOp, WriterHandle};
 
 use crate::canvas;
@@ -30,6 +30,7 @@ use crate::guide::GuideVm;
 use crate::home::HomeState;
 use crate::keymap::{self, Action, Chord};
 use crate::media::{self, MediaCache};
+use crate::memory::{self, SharedMemory};
 use crate::multi_view::{MultiSessionVm, MultiTab};
 use crate::running::{self, PendingOpen};
 use crate::widgets::about_modal;
@@ -464,6 +465,10 @@ pub struct App {
     pub update_status: Option<crate::update::UpdateStatus>,
     /// The pictures chat shows, shared by every window.
     pub(crate) media: MediaCache,
+    /// Shared memory as the chats show it.
+    pub(crate) memory: SharedMemory,
+    /// The folder of the memory files, beside `settings.json`.
+    memory_dir: PathBuf,
 }
 
 impl App {
@@ -517,6 +522,7 @@ impl App {
             .map(|p| p.id())
             .filter(|id| !preflight.contains_key(id))
             .collect();
+        let memory = SharedMemory::install(&cc.egui_ctx, cmd_tx.clone());
         let mut app = App {
             view: View::Home,
             home: HomeState {
@@ -597,6 +603,8 @@ impl App {
             git_checked: Instant::now(),
             update_status: None,
             media: MediaCache::default(),
+            memory,
+            memory_dir: config_path.with_file_name("memory"),
         };
         for e in [upgrade_warning, config_error].into_iter().flatten() {
             app.warn(e);
@@ -711,6 +719,8 @@ impl App {
             git_checked: Instant::now(),
             update_status: None,
             media: MediaCache::default(),
+            memory: SharedMemory::default(),
+            memory_dir: db.with_file_name("memory"),
         }
     }
 
@@ -808,6 +818,10 @@ impl App {
         theme::set_palette(next.theme_mode, next.palette().clone());
         theme::refresh(ctx);
         keymap::set_current(next.shortcuts.clone());
+        self.memory.lock().set_enabled(next.shared_memory);
+        let _ = self
+            .cmd_tx
+            .send(ManagerCmd::SetMemoryEnabled(next.shared_memory));
         if next.font_family != self.config.font_family
             || next.code_font_family != self.config.code_font_family
         {
@@ -970,6 +984,90 @@ impl App {
     pub fn open_settings(&mut self) {
         if let Some(path) = self.config_watch.as_ref().map(|w| w.path().to_path_buf()) {
             self.open_path(path);
+        }
+    }
+
+    /// The window a memory change came from, and where it works.
+    fn memory_window(
+        &self,
+        session_id: Option<SessionId>,
+        multi_id: Option<MultiSessionId>,
+    ) -> Option<(WindowKind, memory::Place)> {
+        if let Some(id) = multi_id {
+            let team = self.multi_sessions.get(&id)?;
+            let place = memory::Place {
+                workspace_id: team.multi.workspace_id,
+                cwd: team.cwd.clone(),
+            };
+            return Some((WindowKind::MultiSession(id), place));
+        }
+        let vm = self.sessions.get(&session_id?)?;
+        let place = memory::Place {
+            workspace_id: vm.session.workspace_id,
+            cwd: vm.cwd.clone(),
+        };
+        Some((WindowKind::Session(vm.session.id), place))
+    }
+
+    /// The workspace `Memory -> Workspace memory` opens: the focused chat's, else the one
+    /// selected in the sidebar.
+    pub(crate) fn memory_workspace(&self) -> Option<memory::Place> {
+        let focused = self
+            .focused_session()
+            .and_then(|id| self.memory_window(Some(id), None))
+            .or_else(|| {
+                let id = self.focused_multi_session()?;
+                self.memory_window(None, Some(id))
+            })
+            .map(|(_, place)| place);
+        focused.or_else(|| {
+            let id = self.home.scope?;
+            let ws = self.home.workspaces.iter().find(|w| w.id == id)?;
+            Some(memory::Place {
+                workspace_id: id,
+                cwd: ws.root_path.clone(),
+            })
+        })
+    }
+
+    /// Opens a memory file in Xade's editor, first creating a missing one off the UI thread.
+    /// `place` picks the workspace file; the global one needs none.
+    pub(crate) fn open_memory(&self, scope: MemoryScope, place: Option<memory::Place>) {
+        let place = place.unwrap_or_else(|| memory::Place {
+            workspace_id: WorkspaceId::new(),
+            cwd: PathBuf::new(),
+        });
+        let (store, bridge) = (
+            MemoryStore::new(self.memory_dir.clone()),
+            self.bridge.clone(),
+        );
+        self.rt.spawn_blocking(move || {
+            match store.ensure_file(scope, place.workspace_id, &place.cwd) {
+                Ok(path) => bridge.send(UiMsg::FilePicked(path)),
+                Err(e) => bridge.send(UiMsg::Report(ErrorReport::new(
+                    "Could not open the memory file",
+                    e.to_string(),
+                ))),
+            }
+        });
+    }
+
+    /// After the user saved a memory file, the cards ask what the files hold now.
+    fn refresh_memory(&self, saved: &Path) {
+        if saved.parent() != Some(file_tree::normalize_path(&self.memory_dir).as_path()) {
+            return;
+        }
+        let known = self.memory.lock().workspaces();
+        for ws in self
+            .home
+            .workspaces
+            .iter()
+            .filter(|w| known.contains(&w.id))
+        {
+            let _ = self.cmd_tx.send(ManagerCmd::ReadMemorySnapshot {
+                workspace_id: ws.id,
+                cwd: ws.root_path.clone(),
+            });
         }
     }
 
@@ -2273,10 +2371,11 @@ impl App {
                 }
                 vm.disk_mtime = editor::mtime(&path);
                 vm.disk_changed = false;
-                vm.path = Some(path);
+                vm.path = Some(path.clone());
                 if close && !vm.dirty {
                     self.close_editor(id);
                 }
+                self.refresh_memory(&path);
             }
             SaveOutcome::Cancelled => {}
             SaveOutcome::Failed(e) => self.report(ErrorReport::new("Could not save the file", e)),
@@ -3184,6 +3283,17 @@ impl App {
                     mvm.paused_hops = hops;
                 }
             }
+            (_, AppEventKind::MemorySnapshot(snapshot)) => {
+                self.memory.lock().on_snapshot(snapshot);
+            }
+            (id, AppEventKind::MemoryUpdated(update)) => {
+                let window = self.memory_window(id, update.multi_id);
+                self.memory.lock().on_updated(update, window);
+            }
+            (id, AppEventKind::MemoryRejected(refusal)) => {
+                let window = self.memory_window(id, refusal.multi_id);
+                self.memory.lock().on_rejected(refusal, window);
+            }
             (_, AppEventKind::MultiClosed { multi_id }) => self.drop_multi_session(multi_id),
             (_, AppEventKind::MultiDeleted { multi_id }) => {
                 self.drop_multi_session(multi_id);
@@ -3706,6 +3816,10 @@ impl App {
         }
         while let Ok(msg) = self.events_rx.try_recv() {
             self.on_msg(msg);
+        }
+        let opens = self.memory.lock().take_opens();
+        for (scope, place) in opens {
+            self.open_memory(scope, Some(place));
         }
         self.guard_close(ctx);
         self.handle_shortcuts(ctx);

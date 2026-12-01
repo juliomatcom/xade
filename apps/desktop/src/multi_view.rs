@@ -16,14 +16,16 @@ use crate::app::SessionVm;
 use crate::config::SendMode;
 use crate::keymap::{self, Action};
 use crate::media::MediaCache;
+use crate::memory::{self, Place, SharedMemory};
 use crate::session_view::{self, ViewOut};
+use crate::widgets::memory_card::{self, Chat};
 use crate::widgets::path_links::PathLinks;
 use crate::widgets::rich_blocks::RichBlocksCache;
 use crate::widgets::rich_message::RichView;
 use crate::widgets::scroll_list::{self, RowSpec};
 use crate::widgets::scroll_nav;
 use crate::widgets::working;
-use crate::workspace::Env;
+use crate::workspace::{Env, WindowKind};
 use crate::{chrome, composer, conversation, icons, theme};
 
 /// Matches standalone `composer.rs` input sizing and button geometry.
@@ -727,6 +729,10 @@ fn team_feed(
     media: &MediaCache,
 ) -> Option<PathBuf> {
     let entries = combined_feed(vm, members);
+    let place = Place {
+        workspace_id: vm.multi.workspace_id,
+        cwd: vm.cwd.clone(),
+    };
     let any_live = vm.member_ids.iter().any(|sid| {
         members
             .get(sid)
@@ -793,7 +799,7 @@ fn team_feed(
                                 unsearched: find_mark.is_some().then_some(&mut unsearched),
                             };
                             let drawn = ui.scope(|ui| {
-                                combined_entry_row(ui, &mut view, entry, shapes_before)
+                                combined_entry_row(ui, &mut view, &place, entry, shapes_before)
                             });
                             if open_file.is_none() {
                                 open_file = drawn.inner;
@@ -895,6 +901,7 @@ fn team_feed(
 fn combined_entry_row(
     ui: &mut egui::Ui,
     view: &mut RichView<'_>,
+    place: &Place,
     entry: &CombinedEntry,
     shapes_before: usize,
 ) -> Option<PathBuf> {
@@ -936,7 +943,11 @@ fn combined_entry_row(
                             .color(theme::text()),
                     );
                     skip_header(ui, view);
-                    view.message(ui, entry.id, &entry.text)
+                    let chat = Chat {
+                        place,
+                        session_id: None,
+                    };
+                    memory_card::message(ui, view, &chat, entry.id, &entry.text)
                 })
                 .inner
             })
@@ -1150,6 +1161,7 @@ fn unified_composer(
     // Input box matching standalone `composer.rs`: same min/max rows, frame, and right-aligned
     // 48x48 Send button + Stop All button.
     let stop_label = any_busy.then(|| icons::with(icons::STOP, "Stop All"));
+    memory_card::notice(ui, WindowKind::MultiSession(vm.multi.id));
     let input_box = chrome::message_box().show(ui, |ui| {
         ui.horizontal_top(|ui| {
             let w = composer::input_width(ui, stop_label.as_deref());
@@ -1288,12 +1300,18 @@ fn unified_composer(
     if do_send && target_alive {
         let (target, body) = parse_user_target(&vm.input, handles);
         if !body.is_empty() {
+            // `/remember` and `/forget` are Xade's own: nothing is sent to the team.
+            let command = memory::is_command(ui.ctx(), body);
+            if let (false, Some(memory)) = (command, SharedMemory::active(ui.ctx())) {
+                let window = WindowKind::MultiSession(vm.multi.id);
+                memory.lock().clear_notice(window);
+            }
             let text = std::mem::take(&mut vm.input);
             vm.handle_popup_dismissed = false;
             // Team feed scrolls when `MultiTeamMessage` arrives; if the user is on a targeted
             // member tab whose turn is queued, scroll it now too instead of waiting for drain.
             if let MultiTab::Member(sid) = vm.active_tab {
-                if let Some(member) = members.get_mut(&sid) {
+                if let Some(member) = members.get_mut(&sid).filter(|_| !command) {
                     let targeted = target
                         .as_deref()
                         .is_none_or(|t| member.session.agent_handle.as_deref() == Some(t));

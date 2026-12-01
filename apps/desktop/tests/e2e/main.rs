@@ -11,6 +11,7 @@ mod chat;
 mod fake_provider;
 mod files;
 mod history;
+mod memory;
 mod multi_session;
 mod rich_output;
 mod support;

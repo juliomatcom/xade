@@ -9,8 +9,8 @@ use egui::{Align, Layout, RichText};
 use egui_commonmark::CommonMarkCache;
 use time::OffsetDateTime;
 use xade_core::{
-    ProviderError, ProviderId, QuotaGroup, QuotaKind, QuotaWindow, SessionOrigin, SessionStatus,
-    Workspace, WorkspaceId,
+    MemoryScope, ProviderError, ProviderId, QuotaGroup, QuotaKind, QuotaWindow, SessionOrigin,
+    SessionStatus, Workspace, WorkspaceId,
 };
 use xade_runtime::git::GitState;
 use xade_store::SessionCard;
@@ -811,6 +811,20 @@ fn app_menu(app: &mut App, ui: &mut egui::Ui) {
             action_item(app, ui, "Next Window", Action::NextWindow);
             action_item(app, ui, "Previous Window", Action::PrevWindow);
             action_item(app, ui, "Close Window", Action::CloseWindow);
+        });
+        ui.menu_button(icons::with(icons::MEMORY, "Memory"), |ui| {
+            if ui.button("Global memory").clicked() {
+                app.open_memory(MemoryScope::Global, None);
+                ui.close();
+            }
+            let workspace = app.memory_workspace();
+            let button = egui::Button::new("Workspace memory");
+            let response = ui.add_enabled(workspace.is_some(), button);
+            if response.clicked() {
+                app.open_memory(MemoryScope::Workspace, workspace);
+                ui.close();
+            }
+            response.on_disabled_hover_text("Select a workspace in the sidebar first.");
         });
         ui.menu_button(icons::with(icons::THEME, "Theme"), |ui| {
             for mode in theme::Mode::ALL {

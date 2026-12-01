@@ -19,6 +19,11 @@ const RICH_OUTPUT: &str = include_str!("../../../../assets/prompts/rich-output.m
 /// How the memory note, on by default, ends.
 const END_OF_MEMORY: &str = "[End Xade Memory]";
 
+/// A prompt with this is answered by saving a workspace memory.
+pub const REMEMBER_PROMPT: &str = "REMEMBER_TABS";
+/// A prompt with this is answered by suggesting a global memory.
+pub const SUGGEST_PROMPT: &str = "SUGGEST_LINT";
+
 /// A prompt with this is answered by streaming `RICH_CHUNKS`, waiting at the gate after each.
 pub const RICH_PROMPT: &str = "DRAW_RICH";
 pub const RICH_CHUNKS: [&str; 3] = [
@@ -121,6 +126,12 @@ impl AgentProvider for FakeProvider {
                                 gate.notified().await;
                             }
                             RICH_CHUNKS.concat()
+                        } else if text.contains(REMEMBER_PROMPT) {
+                            "<memory key=\"indent\" scope=\"workspace\" mode=\"save\">use tabs\
+                             </memory>"
+                                .to_string()
+                        } else if text.contains(SUGGEST_PROMPT) {
+                            "<memory key=\"lint\" scope=\"global\">run clippy</memory>".to_string()
                         } else if text.contains("[Team broadcast |") {
                             "Received team broadcast!".to_string()
                         } else if text.contains("TRIGGER_BROADCAST") {

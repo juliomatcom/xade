@@ -9,6 +9,7 @@ pub mod help_modal;
 pub mod keymaps_modal;
 pub mod loading;
 pub mod markdown;
+pub mod memory_card;
 pub mod multi_modal;
 pub mod path_links;
 pub mod quit_modal;

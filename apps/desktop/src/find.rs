@@ -5,6 +5,7 @@
 use std::ops::Range;
 use std::sync::Arc;
 
+use crate::memory::Part;
 use egui::epaint::text::cursor::CCursor;
 use egui::epaint::text::ByteRangeExt;
 use egui::{Align, Align2, Key, RichText};
@@ -270,6 +271,7 @@ fn find_messages(
     query: &str,
     rich: &mut RichBlocksCache,
     team: bool,
+    memory: bool,
 ) -> Vec<usize> {
     let mut found = Vec::new();
     if query.is_empty() {
@@ -285,12 +287,19 @@ fn find_messages(
                     Vec::new()
                 };
                 if segments.is_empty() {
-                    markdown_matches(rich, m.id, &m.content_text, query)
+                    reply_matches(rich, m.id, &m.content_text, query, memory)
                 } else {
-                    let each = segments.iter().enumerate().map(|(k, segment)| {
-                        let (TextSegment::Plain(body) | TextSegment::Broadcast(body)) = segment;
-                        markdown_matches(rich, segment_id(m.id, k), body, query)
-                    });
+                    let each = segments
+                        .iter()
+                        .enumerate()
+                        .map(|(k, segment)| match segment {
+                            TextSegment::Plain(body) => {
+                                reply_matches(rich, segment_id(m.id, k), body, query, memory)
+                            }
+                            TextSegment::Broadcast(body) => {
+                                markdown_matches(rich, segment_id(m.id, k), body, query)
+                            }
+                        });
                     each.sum()
                 }
             }
@@ -311,15 +320,37 @@ fn markdown_matches(rich: &mut RichBlocksCache, id: Uuid, text: &str, query: &st
         .sum()
 }
 
-fn session_matches(vm: &mut SessionVm, query: &str) -> Vec<usize> {
+/// Matches in an assistant's text as the chat draws it: with `memory` on, its memory tags are
+/// cards, which are not searched.
+fn reply_matches(
+    rich: &mut RichBlocksCache,
+    id: Uuid,
+    text: &str,
+    query: &str,
+    memory: bool,
+) -> usize {
+    match memory.then(|| crate::memory::parts(id, text)).flatten() {
+        Some(parts) => parts
+            .iter()
+            .map(|part| match part {
+                Part::Text(id, body) => markdown_matches(rich, *id, body, query),
+                Part::Card(..) => 0,
+            })
+            .sum(),
+        None => markdown_matches(rich, id, text, query),
+    }
+}
+
+fn session_matches(vm: &mut SessionVm, query: &str, memory: bool) -> Vec<usize> {
     let team = vm.session.multi_session_id.is_some();
-    find_messages(&vm.messages, query, &mut vm.rich_blocks, team)
+    find_messages(&vm.messages, query, &mut vm.rich_blocks, team, memory)
 }
 
 fn team_matches(
     vm: &mut crate::multi_view::MultiSessionVm,
     members: &std::collections::HashMap<xade_core::SessionId, SessionVm>,
     query: &str,
+    memory: bool,
 ) -> Vec<usize> {
     let mut found = Vec::new();
     if query.is_empty() {
@@ -329,8 +360,10 @@ fn team_matches(
     for (i, entry) in entries.iter().enumerate() {
         let n = match entry.kind {
             crate::multi_view::CombinedKind::User { .. } => find_chars(&entry.text, query).len(),
-            crate::multi_view::CombinedKind::MemberReply { .. }
-            | crate::multi_view::CombinedKind::Broadcast { .. } => {
+            crate::multi_view::CombinedKind::MemberReply { .. } => {
+                reply_matches(&mut vm.rich_blocks, entry.id, &entry.text, query, memory)
+            }
+            crate::multi_view::CombinedKind::Broadcast { .. } => {
                 markdown_matches(&mut vm.rich_blocks, entry.id, &entry.text, query)
             }
         };
@@ -347,6 +380,7 @@ pub fn update(app: &mut App, ctx: &egui::Context) {
         return;
     };
     let target = app.focused;
+    let memory = app.config.shared_memory;
     let tab = match target {
         Some(WindowKind::MultiSession(id)) => app.multi_sessions.get(&id).map(|m| m.active_tab),
         _ => None,
@@ -392,16 +426,16 @@ pub fn update(app: &mut App, ctx: &egui::Context) {
             Some(WindowKind::Session(id)) => app
                 .sessions
                 .get_mut(&id)
-                .map(|vm| session_matches(vm, &f.query)),
+                .map(|vm| session_matches(vm, &f.query, memory)),
             Some(WindowKind::MultiSession(id)) => match tab {
                 Some(crate::multi_view::MultiTab::Member(sid)) => app
                     .sessions
                     .get_mut(&sid)
-                    .map(|vm| session_matches(vm, &f.query)),
+                    .map(|vm| session_matches(vm, &f.query, memory)),
                 Some(crate::multi_view::MultiTab::Team) => app
                     .multi_sessions
                     .get_mut(&id)
-                    .map(|m| team_matches(m, &app.sessions, &f.query)),
+                    .map(|m| team_matches(m, &app.sessions, &f.query, memory)),
                 None => None,
             },
             Some(WindowKind::Guide) | None => None,
@@ -695,14 +729,24 @@ mod tests {
         let mut rich = RichBlocksCache::default();
         // Yours as typed; of the reply the prose and the ordinary code block.
         for team in [false, true] {
-            let found = find_messages(&messages, "needle", &mut rich, team);
+            let found = find_messages(&messages, "needle", &mut rich, team, true);
             assert_eq!(found, [0, 1, 1], "{team}");
         }
         // A member's broadcast is drawn apart from the text around it.
         let framed = "<broadcast>\n![needle](a.png)\n</broadcast>\nneedle";
         let messages = [message(Role::Assistant, framed)];
-        assert_eq!(find_messages(&messages, "needle", &mut rich, true), [0]);
-        assert!(find_messages(&messages, "", &mut rich, true).is_empty());
+        assert_eq!(
+            find_messages(&messages, "needle", &mut rich, true, true),
+            [0]
+        );
+        assert!(find_messages(&messages, "", &mut rich, true, true).is_empty());
+        // A memory tag is a card, not searched; its source is while memory is off.
+        let tagged = "needle <memory key=\"a\" scope=\"global\">needle</memory> needle";
+        let messages = [message(Role::Assistant, tagged)];
+        for team in [false, true] {
+            let on = find_messages(&messages, "needle", &mut rich, team, true);
+            assert_eq!(on, [0, 0], "{team}");
+        }
     }
 
     #[test]

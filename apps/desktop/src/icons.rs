@@ -48,6 +48,7 @@ pub const WHATS_NEW: &str = "\u{10E6A2}"; // sparkle
 pub const FOLDER: &str = "\u{10E24A}"; // folder
 pub const FOLDER_OPEN: &str = OPEN_SESSION;
 pub const FILE: &str = "\u{10E23A}"; // file-text
+pub const MEMORY: &str = GUIDE;
 pub const COLLAPSED: &str = NEXT;
 pub const EXPANDED: &str = "\u{10E136}"; // caret-down
 pub const COLLAPSE_TREE: &str = "\u{10ED4C}"; // minus-square
