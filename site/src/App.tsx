@@ -9,6 +9,7 @@ import MultiSession from "./MultiSession";
 import { CliRow } from "./Clis";
 import { faq } from "./faq";
 import { callout } from "./memoryContent";
+import { callout as teamsCallout } from "./teamsContent";
 import { Footer, GitHubIcon, Header, INSTALL, RELEASES, REPO } from "./Layout";
 
 
@@ -204,6 +205,14 @@ export default function App() {
                 <span>The macOS build is unsigned: right-click Xade.app, then Open the first time.</span>
               </div>
             </div>
+          </div>
+        </section>
+
+        <section className="pb-24" aria-labelledby="teams-title">
+          <div className="rounded-3xl border border-edge bg-gradient-to-br from-slab/90 via-slab/90 to-ink/90 p-8 md:p-12">
+            <h2 id="teams-title" className="text-3xl font-semibold tracking-tight text-white">{teamsCallout.title}</h2>
+            <p className="mt-3 max-w-2xl leading-relaxed text-slate-300">{teamsCallout.body}</p>
+            <a href="/teams/" className="mt-6 inline-block rounded-lg bg-jade px-6 py-3 text-sm font-semibold text-ink transition hover:bg-emerald-300">{teamsCallout.link}</a>
           </div>
         </section>
 

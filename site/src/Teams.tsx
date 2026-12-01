@@ -1,0 +1,125 @@
+import { Footer, GitHubIcon, Header, REPO } from "./Layout";
+import { CliRow } from "./Clis";
+import Backdrop from "./Backdrop";
+import { Card } from "./T3Art";
+import { columns, docsLink, example, heading, headingAccent, intro, manage, manageTitle, memoryLink, problem, questions, rows, steps, stepsTitle, tableTitle } from "./teamsContent";
+
+// One accent per entry of `steps`.
+const stepAccents = ["#34d399", "#22d3ee", "#a78bfa", "#fbbf24", "#f472b6", "#60a5fa"];
+
+export default function Teams() {
+  return (
+    <div className="relative overflow-x-clip">
+      <Backdrop />
+      <Header />
+      <main className="relative mx-auto max-w-6xl px-6">
+        <section className="relative pb-16 pt-10 text-center md:pt-16">
+          <h1 className="mx-auto max-w-3xl text-balance text-4xl font-semibold leading-[1.08] tracking-tight text-white sm:text-6xl">
+            {heading}{" "}
+            <span className="bg-gradient-to-r from-emerald-300 via-cyan-300 to-violet-300 bg-clip-text text-transparent">{headingAccent}</span>
+          </h1>
+          <p className="mx-auto mt-6 max-w-2xl text-lg text-slate-300">{intro}</p>
+          <div className="mt-8 flex flex-wrap justify-center gap-3">
+            <a href="/#install" className="rounded-lg bg-jade px-6 py-3 text-sm font-semibold text-ink shadow-[0_0_40px_-6px_#10b981] transition hover:scale-105 hover:bg-emerald-300">Install Xade</a>
+            <a href={REPO} rel="noopener" className="flex items-center gap-2 rounded-lg border border-edge bg-ink/70 px-6 py-3 text-sm font-semibold text-white transition hover:scale-105 hover:border-slate-500">
+              <GitHubIcon /> Star on GitHub
+            </a>
+          </div>
+          <CliRow />
+        </section>
+
+        <section className="mx-auto max-w-3xl pb-20 text-center" aria-labelledby="problem">
+          <h2 id="problem" className="text-3xl font-semibold tracking-tight text-white sm:text-4xl">{problem.title}</h2>
+          <p className="mt-4 leading-relaxed text-slate-300">{problem.body}</p>
+        </section>
+
+        <section className="pb-20" aria-labelledby="how">
+          <h2 id="how" className="text-center text-3xl font-semibold tracking-tight text-white sm:text-4xl">{stepsTitle}</h2>
+          <div className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            {steps.map(([title, text], n) => (
+              <Card key={title} accent={stepAccents[n % stepAccents.length]} className="p-7">
+                <h3 className="text-xl font-semibold text-white">{title}</h3>
+                <p className="mt-2 text-sm leading-relaxed text-slate-300">{text}</p>
+              </Card>
+            ))}
+          </div>
+          <div className="mx-auto mt-10 grid max-w-4xl gap-5 lg:grid-cols-2">
+            <figure className="rounded-2xl border border-edge bg-ink/85 p-6">
+              <figcaption className="text-sm font-semibold text-white">{example.title}</figcaption>
+              <pre className="mt-4 whitespace-pre-wrap break-words rounded-xl border border-edge bg-ink p-4 font-mono text-sm leading-relaxed text-emerald-200">{example.file}</pre>
+            </figure>
+            <div className="rounded-2xl border border-edge bg-ink/85 p-6">
+              <h3 className="text-sm font-semibold text-white">{manageTitle}</h3>
+              <dl className="mt-2">
+                {manage.map(([what, how]) => (
+                  <div key={what} className="border-b border-edge py-3 last:border-b-0 last:pb-0">
+                    <dt className="text-sm font-medium text-emerald-200">{what}</dt>
+                    <dd className="mt-1 text-sm text-slate-400">{how}</dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
+          </div>
+        </section>
+
+        <section className="pb-20" aria-labelledby="keeps">
+          <h2 id="keeps" className="text-3xl font-semibold tracking-tight text-white">{tableTitle}</h2>
+          <div className="mt-8 overflow-x-auto rounded-2xl border border-edge bg-ink/85">
+            <table className="w-full min-w-[36rem] text-left text-sm leading-relaxed">
+              <thead className="bg-slab text-white">
+                <tr>
+                  {columns.map((column) => (
+                    <th key={column} scope="col" className="p-4 font-semibold">{column}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-edge">
+                {rows.map(([item, kept, note]) => (
+                  <tr key={item} className="align-top">
+                    <th scope="row" className="p-4 font-medium text-white">{item}</th>
+                    <td className={`p-4 ${kept === "Yes" ? "text-jade" : "text-slate-400"}`}>{kept}</td>
+                    <td className="p-4 text-slate-400">{note}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section className="pb-20" aria-labelledby="memory-link">
+          <div className="rounded-3xl border border-edge bg-gradient-to-br from-emerald-950/90 via-slab/90 to-ink/90 p-8 md:p-12">
+            <h2 id="memory-link" className="text-3xl font-semibold tracking-tight text-white">{memoryLink.title}</h2>
+            <p className="mt-3 max-w-2xl leading-relaxed text-slate-300">{memoryLink.body}</p>
+            <div className="mt-6 flex flex-wrap items-center gap-4">
+              <a href="/shared-memory/" className="inline-block rounded-lg bg-jade px-6 py-3 text-sm font-semibold text-ink transition hover:bg-emerald-300">{memoryLink.link}</a>
+              <a href={docsLink.url} rel="noopener" className="text-sm text-slate-300 underline hover:text-white">{docsLink.label}</a>
+            </div>
+          </div>
+        </section>
+
+        <section className="pb-20" aria-labelledby="questions">
+          <h2 id="questions" className="text-3xl font-semibold tracking-tight text-white">Common questions</h2>
+          <div className="mt-8 divide-y divide-edge rounded-2xl border border-edge bg-ink/85">
+            {questions.map(([q, a]) => (
+              <article key={q} className="p-6">
+                <h3 className="text-lg font-medium text-white">{q}</h3>
+                <p className="mt-2 leading-relaxed text-slate-400">{a}</p>
+              </article>
+            ))}
+          </div>
+          <script
+            type="application/ld+json"
+            dangerouslySetInnerHTML={{
+              __html: JSON.stringify({
+                "@context": "https://schema.org",
+                "@type": "FAQPage",
+                mainEntity: questions.map(([q, a]) => ({ "@type": "Question", name: q, acceptedAnswer: { "@type": "Answer", text: a } })),
+              }),
+            }}
+          />
+        </section>
+      </main>
+      <Footer />
+    </div>
+  );
+}

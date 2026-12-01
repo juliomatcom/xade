@@ -16,7 +16,7 @@ export const stepsTitle = "How it works";
 
 export const steps: [title: string, text: string][] = [
   ["Four CLIs, one memory", "The same memory reaches Claude Code, Codex, Antigravity and OpenCode, in single sessions and Multi-Session teams created in Xade. There is no MCP server, no database, no extra service and no account, and the vendor CLIs are not patched."],
-  ["Plain files on your disk", "Memory is Markdown in your Xade data folder: one file for all workspaces and one file per workspace. Headings and other text are your own notes. Open the files in Xade or in any editor."],
+  ["Plain files on your disk", "Memory is Markdown in your Xade data folder: one file for all workspaces, one per workspace and one per saved team. Headings and other text are your own notes. Open the files in Xade or in any editor."],
   ["Read once, cache-safe", "Memory is read when a new provider conversation starts and goes in front of its first prompt. Resumed and imported sessions do not get it. Running sessions do not change, so provider prompt caches stay intact, and new sessions see the latest memory."],
   ["Proposals, Save and Undo", "When a model asks to remember something, Xade shows a card. A workspace save or removal that the model marks as requested by you, in a turn you started, is applied at once, with Undo. Anything else waits for a click on Save or Dismiss."],
   ["Secret guard and limits", "A guard refuses invalid keys and text that looks like a secret, such as API keys, tokens and private keys. It is a heuristic, not a guarantee. Each scope holds up to 4 KB of entries, and a save over the limit is refused, never cut silently."],
@@ -37,6 +37,8 @@ export const commands: [command: string, meaning: string][] = [
   ["/remember -g <text>", "Save a global memory, shared by all workspaces."],
   ["/forget <key>", "Remove a workspace memory by its key."],
   ["/forget -g <key>", "Remove a global memory by its key."],
+  ["/remember -t <text>", "Save a team memory for the saved team this session uses. It is shared by that team in every workspace and applies at once."],
+  ["/forget -t <key>", "Remove a team memory by its key."],
 ];
 
 export const comparisonTitle = "How it compares";
@@ -88,7 +90,7 @@ export const rows: [topic: string, xade: string, claudeCode: string, claudeMem: 
   ],
   [
     "Size and scale",
-    "4 KB of entries per scope, 8 KB across global and workspace. A full scope refuses saves. No search or semantic retrieval.",
+    "4 KB of entries per scope: 8 KB across global and workspace, up to 12 KB with a team scope. A full scope refuses saves. No search or semantic retrieval.",
     "Only the startup load is limited. No total size cap is stated, and topic files load on demand.",
     "SQLite storage with Chroma for semantic search. Its observation limit value is not stated.",
     "Hosted services with memory search tools, not limited to one machine. No limits are stated on these pages.",
@@ -96,11 +98,11 @@ export const rows: [topic: string, xade: string, claudeCode: string, claudeMem: 
 ];
 
 export const questions: [question: string, answer: string][] = [
-  ["Where is the memory stored?", "In plain Markdown files in Xade's data folder: global.md for all workspaces, and one file per workspace. Only lines that start with \"- key: content\" are memory. Your other notes in those files are kept and never sent to a model."],
+  ["Where is the memory stored?", "In plain Markdown files in Xade's data folder: global.md for all workspaces, one file per workspace, and one file per saved team. Only lines that start with \"- key: content\" are memory. Your other notes in those files are kept and never sent to a model."],
   ["Does it change prompt caching or cost tokens?", "It adds the memory text, capped at 4 KB per scope, to the first prompt of a new conversation, so those tokens are spent once. Running sessions get no updates, which keeps provider prompt caches intact. Commands use no tokens."],
-  ["Can a model save without asking?", "Only in the workspace file, and only when the model marks a save or forget as requested by you in a turn you started. Those changes are applied at once and show an Undo card. Everything else, including any global change and anything a teammate's broadcast or the CLI starts, is a proposal that is saved only after you click Save."],
-  ["How do I turn it off?", "Set shared_memory to false in settings.json. The memory note, the reply tags and the /remember and /forget commands stop. The files stay on disk, and the top-left Memory menu still opens them."],
-  ["Does it work in Multi-Session?", "Yes. Sessions created in Xade get it, Multi-Session members included. Resumed and imported sessions do not. Changes triggered by a teammate's broadcast are proposals, not automatic saves."],
+  ["Can a model save without asking?", "Only in the workspace file, and only when the model marks a save or forget as requested by you in a turn you started. Those changes are applied at once and show an Undo card. Everything else, including any global or team change and anything a teammate's broadcast or the CLI starts, is a proposal that is saved only after you click Save. Changes you type yourself with /remember or /forget, in any scope, apply at once, and edits made in the Teams dialog apply at once too."],
+  ["How do I turn it off?", "Set shared_memory to false in settings.json. The memory note, the reply tags and the /remember and /forget commands stop. The files stay on disk, and the top-left Memory menu still opens them. Saved teams keep their members and instructions, but their team memory is not sent."],
+  ["Does it work in Multi-Session?", "Yes. Sessions created in Xade get it, Multi-Session members included. Resumed and imported sessions do not. Saved teams also have a team memory of their own, shared in every workspace. Changes triggered by a teammate's broadcast are proposals, not automatic saves."],
 ];
 
 export const disclaimer =

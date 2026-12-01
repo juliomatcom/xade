@@ -2,6 +2,7 @@ import { Footer, GitHubIcon, Header, REPO } from "./Layout";
 import { CliRow } from "./Clis";
 import Backdrop from "./Backdrop";
 import { Card } from "./T3Art";
+import { fromMemory } from "./teamsContent";
 import { checked, columns, commands, comparisonTitle, disclaimer, example, heading, headingAccent, intro, problem, questions, rows, sources, steps, stepsTitle } from "./memoryContent";
 
 // One accent per entry of `steps`.
@@ -82,6 +83,14 @@ export default function SharedMemory() {
                 ))}
               </tbody>
             </table>
+          </div>
+        </section>
+
+        <section className="pb-20" aria-labelledby="teams-link">
+          <div className="rounded-3xl border border-edge bg-gradient-to-br from-emerald-950/90 via-slab/90 to-ink/90 p-8 md:p-12">
+            <h2 id="teams-link" className="text-3xl font-semibold tracking-tight text-white">{fromMemory.title}</h2>
+            <p className="mt-3 max-w-2xl leading-relaxed text-slate-300">{fromMemory.body}</p>
+            <a href="/teams/" className="mt-6 inline-block rounded-lg bg-jade px-6 py-3 text-sm font-semibold text-ink transition hover:bg-emerald-300">{fromMemory.link}</a>
           </div>
         </section>
 
