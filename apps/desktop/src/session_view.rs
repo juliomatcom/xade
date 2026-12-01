@@ -11,7 +11,7 @@ use crate::media::MediaCache;
 use crate::workspace::Env;
 use crate::{chrome, composer, conversation, home, icons, running, send_anim, theme};
 
-pub const HEADER_HEIGHT: f32 = 34.0;
+pub const HEADER_HEIGHT: f32 = 36.0;
 
 #[derive(Default)]
 pub struct ViewOut {

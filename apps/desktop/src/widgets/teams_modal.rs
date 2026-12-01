@@ -543,15 +543,16 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
             });
         });
         ui.add_space(8.0);
-        crate::widgets::modal_actions(ui, |ui| {
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            ui.spacing_mut().button_padding += egui::vec2(3.0, 2.0);
             if modal.leaving.is_some() {
-                ui.label(RichText::new("Unsaved changes.").color(theme::warn()));
-                if ui.button("Discard").clicked() {
-                    actions.push(Action::Discard);
-                }
                 if ui.button("Keep editing").clicked() {
                     actions.push(Action::KeepEditing);
                 }
+                if ui.button("Discard").clicked() {
+                    actions.push(Action::Discard);
+                }
+                ui.label(RichText::new("Unsaved changes.").color(theme::warn()));
             } else if ui.button("Close").clicked() {
                 actions.push(Action::Go(Leave::Close));
             }
@@ -575,6 +576,57 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
     }
 }
 
+/// One selectable row in the left teams list; highlights the active team with an accent bar.
+fn team_row(ui: &mut egui::Ui, name: &str, handles: &str, picked: bool) -> egui::Response {
+    let width = ui.available_width();
+    let frame = egui::Frame::new()
+        .fill(if picked {
+            theme::bg_hover()
+        } else {
+            egui::Color32::TRANSPARENT
+        })
+        .inner_margin(egui::Margin {
+            left: 10,
+            right: 8,
+            top: 6,
+            bottom: 6,
+        });
+    let resp = frame
+        .show(ui, |ui| {
+            ui.set_min_width((width - 18.0).max(0.0));
+            ui.style_mut().interaction.selectable_labels = false;
+            let title = if picked {
+                RichText::new(name).strong().color(theme::accent())
+            } else {
+                RichText::new(name).color(theme::text())
+            };
+            ui.add(egui::Label::new(title).truncate());
+            if !handles.is_empty() {
+                ui.add(egui::Label::new(muted(handles)).truncate());
+            }
+        })
+        .response;
+    let click = ui
+        .interact(resp.rect, ui.scope_id().with(name), egui::Sense::click())
+        .on_hover_cursor(egui::CursorIcon::PointingHand);
+    if !picked && click.hovered() {
+        ui.painter().rect_stroke(
+            resp.rect,
+            0.0,
+            egui::Stroke::new(1.0, theme::border()),
+            egui::StrokeKind::Inside,
+        );
+    }
+    if picked {
+        let bar = egui::Rect::from_min_max(
+            resp.rect.min,
+            egui::pos2(resp.rect.left() + 2.5, resp.rect.bottom()),
+        );
+        ui.painter().rect_filled(bar, 0.0, theme::accent());
+    }
+    click
+}
+
 /// The saved teams, and what can be done with the whole of one.
 fn list(app: &App, ui: &mut egui::Ui, modal: &mut TeamsModal, actions: &mut Vec<Action>) {
     egui::ScrollArea::vertical()
@@ -587,26 +639,18 @@ fn list(app: &App, ui: &mut egui::Ui, modal: &mut TeamsModal, actions: &mut Vec<
             }
             for team in &app.saved_teams {
                 let picked = modal.selected == Some(team.id);
-                if picked {
-                    let edit = named(
-                        ui.add(
-                            egui::TextEdit::singleline(&mut modal.name)
-                                .id_salt("team_name")
-                                .desired_width(f32::INFINITY),
-                        ),
-                        "Rename team",
-                    );
-                    if edit.lost_focus() {
-                        actions.push(Action::Rename);
+                let label = if picked { &modal.name } else { &team.name };
+                ui.push_id(team.id, |ui| {
+                    if team_row(ui, label, &teams::handle_list(&team.members), picked).clicked()
+                        && !picked
+                    {
+                        actions.push(Action::Go(Leave::Select(team.id)));
                     }
-                } else if ui.selectable_label(false, &team.name).clicked() {
-                    actions.push(Action::Go(Leave::Select(team.id)));
-                }
-                ui.add(egui::Label::new(muted(teams::handle_list(&team.members))).truncate());
-                ui.add_space(6.0);
+                });
+                ui.add_space(4.0);
             }
             if modal.selected.is_none() && modal.form.is_some() {
-                ui.label(RichText::new("New team (unsaved)").strong());
+                let _ = team_row(ui, "New team (unsaved)", "", true);
             }
         });
     ui.horizontal(|ui| {
@@ -637,6 +681,25 @@ fn detail(app: &App, ui: &mut egui::Ui, modal: &mut TeamsModal, actions: &mut Ve
         return;
     }
     let saved = modal.selected.is_some();
+    ui.horizontal(|ui| {
+        ui.label(RichText::new(icons::MULTI).color(theme::accent()));
+        if saved {
+            let edit = named(
+                ui.add(
+                    egui::TextEdit::singleline(&mut modal.name)
+                        .id_salt("team_name")
+                        .desired_width(260.0),
+                ),
+                "Rename team",
+            );
+            if edit.lost_focus() {
+                actions.push(Action::Rename);
+            }
+        } else {
+            ui.label(RichText::new("New team").strong().color(theme::accent()));
+        }
+    });
+    ui.add_space(6.0);
     ui.horizontal(|ui| {
         for (tab, label) in [
             (Tab::Members, "Members"),
@@ -692,7 +755,7 @@ fn members(app: &App, ui: &mut egui::Ui, modal: &mut TeamsModal, actions: &mut V
     let mut remove = None;
     egui::ScrollArea::vertical()
         .id_salt("team_members")
-        .max_height(BODY_HEIGHT - 150.0)
+        .max_height(BODY_HEIGHT - 180.0)
         .auto_shrink([false, true])
         .show(ui, |ui| {
             for (i, member) in form.members.iter_mut().enumerate() {
@@ -800,7 +863,7 @@ fn instructions(ui: &mut egui::Ui, modal: &mut TeamsModal, actions: &mut Vec<Act
     }
     egui::ScrollArea::vertical()
         .id_salt("team_instructions")
-        .max_height(BODY_HEIGHT - 120.0)
+        .max_height(BODY_HEIGHT - 150.0)
         .auto_shrink([false, false])
         .show(ui, |ui| {
             named(
@@ -808,7 +871,7 @@ fn instructions(ui: &mut egui::Ui, modal: &mut TeamsModal, actions: &mut Vec<Act
                     egui::TextEdit::multiline(&mut i.text)
                         .font(egui::TextStyle::Monospace)
                         .desired_width(f32::INFINITY)
-                        .desired_rows(20)
+                        .desired_rows(18)
                         .hint_text(
                             "Who does what, who leads, how to work together.\n\
                          For example: #opus-1 leads and reviews; #sonnet-1 implements.",
@@ -893,7 +956,7 @@ fn memory(ui: &mut egui::Ui, modal: &mut TeamsModal, actions: &mut Vec<Action>) 
     }));
     egui::ScrollArea::vertical()
         .id_salt("team_memory")
-        .max_height(BODY_HEIGHT - 140.0)
+        .max_height(BODY_HEIGHT - 170.0)
         .auto_shrink([false, false])
         .show(ui, |ui| {
             named(
@@ -901,7 +964,7 @@ fn memory(ui: &mut egui::Ui, modal: &mut TeamsModal, actions: &mut Vec<Action>) 
                     egui::TextEdit::multiline(&mut doc.text)
                         .font(egui::TextStyle::Monospace)
                         .desired_width(f32::INFINITY)
-                        .desired_rows(18)
+                        .desired_rows(16)
                         .hint_text(
                             "Shared notes this team remembers across sessions (plain markdown).\n\
                              For example: how to run tests, staging access steps, or recurring conventions.",

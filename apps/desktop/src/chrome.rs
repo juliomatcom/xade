@@ -44,11 +44,16 @@ pub fn header_with_menu(
         focused,
     } = state;
     let resp = egui::Frame::new()
-        .inner_margin(egui::Margin::symmetric(10, 6))
+        .inner_margin(egui::Margin {
+            left: 10,
+            right: 10,
+            top: 8,
+            bottom: 6,
+        })
         .show(ui, |ui| {
             // The bar's text is chrome, not content: selecting it must not offer Copy / Quote.
             ui.style_mut().interaction.selectable_labels = false;
-            ui.set_height(HEADER_HEIGHT - 12.0);
+            ui.set_height(HEADER_HEIGHT - 14.0);
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 if ui
                     .small_button(icons::CLOSE)

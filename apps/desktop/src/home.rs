@@ -322,7 +322,7 @@ fn session_controls(app: &mut App, ui: &mut egui::Ui) {
 }
 
 /// A provider's CLI symbol sized for a text row, tinted like everywhere else.
-fn provider_icon(ctx: &egui::Context, id: ProviderId) -> Option<egui::Image<'static>> {
+pub(crate) fn provider_icon(ctx: &egui::Context, id: ProviderId) -> Option<egui::Image<'static>> {
     let tex = crate::conversation::cli_symbol(ctx, id)?;
     let size = egui::vec2(PROVIDER_ICON_SIZE, PROVIDER_ICON_SIZE);
     Some(

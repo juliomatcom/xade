@@ -131,18 +131,45 @@ fn effort_label(e: Effort) -> &'static str {
     }
 }
 
-/// A `×` remove button centered inside `COL_REMOVE × ROW_HEIGHT`.
+/// A `×` remove button painted dead-center inside `COL_REMOVE × ROW_HEIGHT`.
 pub(super) fn remove_button(ui: &mut egui::Ui, enabled: bool) -> egui::Response {
-    ui.allocate_ui_with_layout(
-        egui::vec2(COL_REMOVE, ROW_HEIGHT),
-        Layout::centered_and_justified(egui::Direction::LeftToRight),
-        |ui| {
-            ui.spacing_mut().button_padding = egui::vec2(0.0, 0.0);
-            ui.add_enabled(enabled, egui::Button::new(icons::CLOSE))
-                .on_hover_text("Remove model")
-        },
-    )
-    .inner
+    let sense = if enabled {
+        egui::Sense::click()
+    } else {
+        egui::Sense::hover()
+    };
+    let (rect, mut resp) = ui.allocate_exact_size(egui::vec2(COL_REMOVE, ROW_HEIGHT), sense);
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, "Remove model"));
+    if enabled {
+        resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
+    }
+    if ui.is_rect_visible(rect) {
+        let visuals = if enabled {
+            ui.style().interact(&resp)
+        } else {
+            &ui.visuals().widgets.noninteractive
+        };
+        ui.painter().rect(
+            rect,
+            theme::BUTTON_RADIUS,
+            visuals.bg_fill,
+            visuals.bg_stroke,
+            egui::StrokeKind::Inside,
+        );
+        let color = if enabled {
+            visuals.text_color()
+        } else {
+            theme::text_muted().gamma_multiply(0.5)
+        };
+        ui.painter().text(
+            rect.center(),
+            egui::Align2::CENTER_CENTER,
+            icons::CLOSE,
+            egui::TextStyle::Button.resolve(ui.style()),
+            color,
+        );
+    }
+    resp.on_hover_text("Remove model")
 }
 
 pub(super) fn cell(ui: &mut egui::Ui, width: f32, add: impl FnOnce(&mut egui::Ui)) {
@@ -227,6 +254,20 @@ pub(super) fn usable(
     models.is_empty() || models.iter().any(|m| m.id == model_id)
 }
 
+/// `label` prefixed with `pid`'s CLI icon, for ComboBox selected values and dropdown rows.
+fn with_provider_icon<'a>(
+    ctx: &egui::Context,
+    pid: ProviderId,
+    label: impl Into<egui::WidgetText>,
+) -> egui::Atoms<'a> {
+    use egui::IntoAtoms as _;
+    let text: egui::WidgetText = label.into();
+    match crate::home::provider_icon(ctx, pid) {
+        Some(icon) => (icon, text).into_atoms(),
+        None => text.into_atoms(),
+    }
+}
+
 /// The provider, model and thinking pickers of roster row `i`.
 pub(super) fn member_fields(
     app: &App,
@@ -240,12 +281,18 @@ pub(super) fn member_fields(
         cell(ui, COL_PROVIDER, |ui| {
             let prev = *row.provider_id;
             egui::ComboBox::from_id_salt(("multi_prov", i))
-                .selected_text(app.provider_name(prev))
+                .selected_text(with_provider_icon(ui.ctx(), prev, app.provider_name(prev)))
                 .width(COL_PROVIDER)
                 .truncate()
                 .show_ui(ui, |ui| {
                     for &pid in providers {
-                        ui.selectable_value(row.provider_id, pid, app.provider_name(pid));
+                        let atoms = with_provider_icon(ui.ctx(), pid, app.provider_name(pid));
+                        if ui
+                            .add(egui::Button::selectable(*row.provider_id == pid, atoms))
+                            .clicked()
+                        {
+                            *row.provider_id = pid;
+                        }
                     }
                 });
             if *row.provider_id != prev {
@@ -260,8 +307,13 @@ pub(super) fn member_fields(
         .find(|m| m.id == *row.model_id)
         .map_or_else(|| row.model_id.clone(), |m| m.label.clone());
     cell(ui, columns.model, |ui| {
+        let selected = if columns.provider {
+            egui::IntoAtoms::into_atoms(model_label)
+        } else {
+            with_provider_icon(ui.ctx(), *row.provider_id, model_label)
+        };
         egui::ComboBox::from_id_salt(("multi_model", i))
-            .selected_text(model_label)
+            .selected_text(selected)
             .width(columns.model)
             .truncate()
             .show_ui(ui, |ui| {
