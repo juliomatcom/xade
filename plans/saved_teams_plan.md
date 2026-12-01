@@ -90,7 +90,7 @@ Reviewers: `#neon-1` and `#opus-1` (one-round full review after T5); `#neon-1` f
    - Blocking methods (called via `spawn_blocking`):
      - `list(&self) -> Result<Vec<SavedTeam>, TeamStoreError>`: scans `teams_dir`, reads `*/team.json` (skips malformed files with warning), sorted by name (case-insensitive) then id.
      - `get(&self, id: TeamId) -> Result<Option<SavedTeam>, TeamStoreError>`
-     - `save(&self, team: &SavedTeam) -> Result<SavedTeam, TeamStoreError>`: validates, acquires shared lock, writes `team.json` atomically (renaming dir lazily if slug changed).
+     - `save(&self, team: &SavedTeam) -> Result<SavedTeam, TeamStoreError>`: validates, acquires shared lock, writes `team.json` atomically (keeps the folder's original slug so open `instructions.md` editor tabs stay valid).
      - `copy(&self, source_id: TeamId, members_override: Option<Vec<SavedTeamMember>>) -> Result<SavedTeam, TeamStoreError>`: acquires shared lock, creates new `TeamId` + `"<name> copy"`, writes new `team.json`, copies `instructions.md` if present, copies `memory/team-*-<old8>.md` → `memory/team-<new-slug>-<new8>.md` if present.
      - `delete(&self, id: TeamId) -> Result<(), TeamStoreError>`: acquires shared lock, removes team directory (`team.json` + `instructions.md`) **first**, then removes `memory/team-*-<id8>.md` if present.
      - `read_instructions(&self, id: TeamId) -> Result<(String, u64), TeamStoreError>`: reads `instructions.md` (missing = empty string) + content hash for conflict detection in the Teams modal.

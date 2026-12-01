@@ -3369,6 +3369,11 @@ impl App {
                     modal.on_detail(team_id, instructions, instructions_hash, memory);
                 }
             }
+            (_, AppEventKind::TeamDetailFailed { team_id, message }) => {
+                if let Some(modal) = &mut self.teams_modal {
+                    modal.on_detail_failed(team_id, message);
+                }
+            }
             (_, AppEventKind::TeamInstructionsSaved { team_id, hash }) => {
                 if let Some(modal) = &mut self.teams_modal {
                     modal.on_instructions_saved(team_id, hash);

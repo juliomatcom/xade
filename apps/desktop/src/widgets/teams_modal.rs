@@ -79,6 +79,8 @@ pub struct TeamsModal {
     tab: Option<Tab>,
     instructions: Option<Instructions>,
     memory: Option<Vec<MemoryEntry>>,
+    /// Set when `ReadTeamDetail` fails so the tabs show a Retry instead of spinning forever.
+    detail_error: Option<String>,
     /// The memory entry being edited: its key and new content.
     editing: Option<(String, String)>,
     add_key: String,
@@ -120,6 +122,7 @@ impl TeamsModal {
     fn clear_detail(&mut self) {
         self.instructions = None;
         self.memory = None;
+        self.detail_error = None;
         self.editing = None;
         self.add_key.clear();
         self.add_content.clear();
@@ -147,6 +150,7 @@ impl TeamsModal {
         if self.selected != Some(team_id) {
             return;
         }
+        self.detail_error = None;
         // Unsaved typing is never replaced.
         if self.instructions.as_ref().is_none_or(|i| i.text == i.saved) {
             self.instructions = Some(Instructions {
@@ -250,6 +254,12 @@ impl TeamsModal {
             self.add_content.clear();
         }
         self.refusal = None;
+    }
+
+    pub fn on_detail_failed(&mut self, team_id: TeamId, message: String) {
+        if self.selected == Some(team_id) {
+            self.detail_error = Some(message);
+        }
     }
 
     pub fn on_error(&mut self) {
@@ -390,6 +400,8 @@ impl App {
             Action::Reload => {
                 if let Some(id) = modal.selected {
                     modal.instructions = None;
+                    modal.memory = None;
+                    modal.detail_error = None;
                     send(ManagerCmd::ReadTeamDetail(id));
                 }
             }
@@ -740,9 +752,22 @@ fn members(app: &App, ui: &mut egui::Ui, modal: &mut TeamsModal, actions: &mut V
     ));
 }
 
+fn show_detail_error(ui: &mut egui::Ui, message: &str, actions: &mut Vec<Action>) {
+    ui.add_space(16.0);
+    ui.label(RichText::new(message).color(theme::danger()));
+    ui.add_space(8.0);
+    if ui.button("Retry").clicked() {
+        actions.push(Action::Reload);
+    }
+}
+
 fn instructions(ui: &mut egui::Ui, modal: &mut TeamsModal, actions: &mut Vec<Action>) {
     let Some(i) = modal.instructions.as_mut() else {
-        loading::show_over(ui, ui.available_rect_before_wrap(), "Loading the team");
+        if let Some(err) = &modal.detail_error {
+            show_detail_error(ui, err, actions);
+        } else {
+            loading::show_over(ui, ui.available_rect_before_wrap(), "Loading the team");
+        }
         return;
     };
     if i.conflict {
@@ -812,6 +837,7 @@ fn instructions(ui: &mut egui::Ui, modal: &mut TeamsModal, actions: &mut Vec<Act
 fn memory(ui: &mut egui::Ui, modal: &mut TeamsModal, actions: &mut Vec<Action>) {
     let TeamsModal {
         memory,
+        detail_error,
         editing,
         add_key,
         add_content,
@@ -819,7 +845,11 @@ fn memory(ui: &mut egui::Ui, modal: &mut TeamsModal, actions: &mut Vec<Action>) 
         ..
     } = modal;
     let Some(entries) = memory else {
-        loading::show_over(ui, ui.available_rect_before_wrap(), "Loading the team");
+        if let Some(err) = detail_error {
+            show_detail_error(ui, err, actions);
+        } else {
+            loading::show_over(ui, ui.available_rect_before_wrap(), "Loading the team");
+        }
         return;
     };
     let kib = |bytes: usize| bytes as f32 / 1024.0;

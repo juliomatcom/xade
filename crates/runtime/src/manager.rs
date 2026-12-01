@@ -367,7 +367,7 @@ impl SessionManager {
                     }
                 }
                 ManagerCmd::ReadMemorySnapshot { place } => self.push_memory_snapshot(place),
-                ManagerCmd::ListTeams => self.list_teams(),
+                ManagerCmd::ListTeams => self.list_teams().await,
                 ManagerCmd::SaveTeam(team) => self.save_team(team).await,
                 ManagerCmd::CopyTeam {
                     source_id,
@@ -382,7 +382,7 @@ impl SessionManager {
                 ManagerCmd::LinkMultiTeam { multi_id, team_id } => {
                     self.link_multi_team(multi_id, team_id).await
                 }
-                ManagerCmd::ReadTeamDetail(id) => self.read_team_detail(id),
+                ManagerCmd::ReadTeamDetail(id) => self.read_team_detail(id).await,
                 ManagerCmd::WriteTeamInstructions {
                     team_id,
                     text,
@@ -1088,22 +1088,10 @@ impl SessionManager {
         })
     }
 
-    fn list_teams(&self) {
-        let Some(store) = self.teams_on_disk.clone() else {
-            return;
-        };
-        let events = self.events.clone();
-        tokio::spawn(async move {
-            let kind = match tokio::task::spawn_blocking(move || store.list()).await {
-                Ok(Ok(teams)) => AppEventKind::TeamsListed(teams),
-                Ok(Err(e)) => AppEventKind::Error(format!("Could not list teams: {e}")),
-                Err(e) => AppEventKind::Error(format!("Could not list teams: {e}")),
-            };
-            let _ = events.send(AppEvent {
-                session_id: None,
-                kind,
-            });
-        });
+    async fn list_teams(&self) {
+        if let Some(teams) = self.team_task("list teams", |teams| teams.list()).await {
+            self.emit(None, AppEventKind::TeamsListed(teams));
+        }
     }
 
     /// The members of the open multi-sessions linked to `team_id`.
@@ -1176,49 +1164,57 @@ impl SessionManager {
         }
     }
 
-    fn read_team_detail(&self, id: TeamId) {
+    async fn read_team_detail(&self, id: TeamId) {
         let (Some(store), Some(memory)) = (self.teams_on_disk.clone(), self.memory.clone()) else {
             return;
         };
-        let events = self.events.clone();
-        tokio::spawn(async move {
-            let read = tokio::task::spawn_blocking(move || {
-                let name = store.get(id)?.ok_or(TeamStoreError::NotFound)?.name;
-                let (instructions, hash) = store.read_instructions(id)?;
-                Ok::<_, TeamStoreError>((TeamRef { id, name }, instructions, hash))
-            })
-            .await;
-            let (team, instructions, instructions_hash) = match read {
-                Ok(Ok(found)) => found,
-                Ok(Err(e)) => {
-                    let _ = events.send(AppEvent {
-                        session_id: None,
-                        kind: AppEventKind::Error(format!("Could not read the team: {e}")),
-                    });
-                    return;
-                }
-                Err(e) => {
-                    let _ = events.send(AppEvent {
-                        session_id: None,
-                        kind: AppEventKind::Error(format!("Could not read the team: {e}")),
-                    });
-                    return;
-                }
-            };
-            let kind = match memory.team_entries(team).await {
-                Ok(memory) => AppEventKind::TeamDetailLoaded {
+        let read = tokio::task::spawn_blocking(move || {
+            let name = store.get(id)?.ok_or(TeamStoreError::NotFound)?.name;
+            let (instructions, hash) = store.read_instructions(id)?;
+            Ok::<_, TeamStoreError>((TeamRef { id, name }, instructions, hash))
+        })
+        .await;
+        let (team, instructions, instructions_hash) = match read {
+            Ok(Ok(found)) => found,
+            Ok(Err(e)) => {
+                self.emit(
+                    None,
+                    AppEventKind::TeamDetailFailed {
+                        team_id: id,
+                        message: format!("Could not read the team: {e}"),
+                    },
+                );
+                return;
+            }
+            Err(e) => {
+                self.emit(
+                    None,
+                    AppEventKind::TeamDetailFailed {
+                        team_id: id,
+                        message: format!("Could not read the team: {e}"),
+                    },
+                );
+                return;
+            }
+        };
+        match memory.team_entries(team).await {
+            Ok(memory) => self.emit(
+                None,
+                AppEventKind::TeamDetailLoaded {
                     team_id: id,
                     instructions,
                     instructions_hash,
                     memory,
                 },
-                Err(e) => AppEventKind::Error(e),
-            };
-            let _ = events.send(AppEvent {
-                session_id: None,
-                kind,
-            });
-        });
+            ),
+            Err(message) => self.emit(
+                None,
+                AppEventKind::TeamDetailFailed {
+                    team_id: id,
+                    message,
+                },
+            ),
+        }
     }
 
     async fn write_team_instructions(&self, id: TeamId, text: String, expected: Option<u64>) {

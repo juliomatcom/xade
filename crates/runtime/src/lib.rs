@@ -321,6 +321,11 @@ pub enum AppEventKind {
         instructions_hash: u64,
         memory: Vec<MemoryEntry>,
     },
+    /// `ReadTeamDetail` failed; the Teams modal shows this with a Retry instead of spinning.
+    TeamDetailFailed {
+        team_id: TeamId,
+        message: String,
+    },
     TeamInstructionsSaved {
         team_id: TeamId,
         hash: u64,

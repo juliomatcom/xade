@@ -73,7 +73,7 @@ A one-off team has no instructions or team memory until you save it. After you s
 
 Saved teams live in Xade's data folder, next to the memory folder:
 
-- `teams/<name-slug>-<id8>/team.json` holds the team's name, id and roster, and `instructions.md` holds the instructions.
+- `teams/<name-slug>-<id8>/team.json` holds the team's name, id and roster, and `instructions.md` holds the instructions (the slug comes from the name when the team is created and stays fixed across renames).
 - `memory/team-<name-slug>-<id8>.md` holds the team memory.
 
 `instructions.md` can be edited in Xade or in any editor.
