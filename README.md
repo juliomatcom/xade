@@ -101,12 +101,6 @@ Settings live in `settings.json` in the data folder; open it with Cmd+, (Ctrl+, 
 cargo test --workspace
 ```
 
-The demo video and screenshots are recorded from the real app with scripted models. To record them again (needs ffmpeg and ImageMagick):
-
-```sh
-./scripts/record-demo.sh
-```
-
 Project notes for contributors and AI agents live in `wiki-llm/`. Start at `wiki-llm/index.md`.
 
 ## License

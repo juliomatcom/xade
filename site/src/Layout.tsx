@@ -78,6 +78,8 @@ export function Footer() {
               <li><a href={REPO} rel="noopener" className="hover:text-white">GitHub</a></li>
               <li><a href={RELEASES} rel="noopener" className="hover:text-white">Releases</a></li>
               <li><a href={`${REPO}/issues`} rel="noopener" className="hover:text-white">Report an issue</a></li>
+              <li><a href="/privacy/" className="hover:text-white">Privacy</a></li>
+              <li><a href="/terms/" className="hover:text-white">Terms</a></li>
               <li><a href={`${REPO}/blob/main/LICENSE`} rel="noopener" className="hover:text-white">MIT License</a></li>
             </ul>
           </nav>

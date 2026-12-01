@@ -14,6 +14,7 @@ mod highlight;
 use highlight::{syntax_token, HighlightKey, TextGalley};
 pub use highlight::{HighlightJob, Highlighted, Loaded};
 
+use crate::keymap::{self, Action};
 use crate::session_view::ViewOut;
 use crate::widgets::markdown::preview_virtual;
 use crate::widgets::scroll_list::VirtualHeights;
@@ -645,7 +646,10 @@ fn content(
     };
     let is_image = vm.is_image();
     let markdown_file = !is_image && vm.is_markdown();
-    chrome::header(
+    let path = vm.path.clone();
+    let mut reveal_in_sidebar = None;
+    let mut reveal_in_explorer = None;
+    chrome::header_with_menu(
         ui,
         chrome::HeaderState {
             maximized,
@@ -675,7 +679,32 @@ fn content(
                 vm.switching.get_or_insert(frame);
             }
         },
+        |ui| {
+            let reveal_btn = egui::Button::new("Reveal in sidebar")
+                .shortcut_text(keymap::shortcut_text(Action::RevealInSidebar));
+            if ui
+                .add_enabled(path.is_some(), reveal_btn)
+                .on_disabled_hover_text("Save this file first")
+                .clicked()
+            {
+                reveal_in_sidebar = path.clone();
+                ui.close();
+            }
+            if let Some(p) = &path {
+                if ui.button("View in explorer").clicked() {
+                    reveal_in_explorer = Some(p.parent().unwrap_or(p).to_path_buf());
+                    ui.close();
+                }
+                if ui.button("Copy full path").clicked() {
+                    ui.ctx().copy_text(p.display().to_string());
+                    ui.close();
+                }
+            }
+            ui.separator();
+        },
     );
+    out.view.reveal_in_sidebar = reveal_in_sidebar;
+    out.view.reveal_in_explorer = reveal_in_explorer;
     if vm.collapsed {
         return out;
     }

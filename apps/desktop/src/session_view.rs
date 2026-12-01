@@ -23,6 +23,10 @@ pub struct ViewOut {
     pub reload: bool,
     /// A file path clicked in the transcript, to open in Xade's editor.
     pub open_file: Option<std::path::PathBuf>,
+    /// Reveal this file in the sidebar file tree.
+    pub reveal_in_sidebar: Option<std::path::PathBuf>,
+    /// Show this directory in the system file manager.
+    pub reveal_in_explorer: Option<std::path::PathBuf>,
     /// The attach button was clicked: pick files to mention.
     pub attach: bool,
     /// The `@` popup needs the folder's file list built.

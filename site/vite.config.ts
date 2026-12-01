@@ -5,5 +5,11 @@ import tailwindcss from "@tailwindcss/vite";
 export default defineConfig(({ isSsrBuild }) => ({
   plugins: [react(), tailwindcss()],
   // One HTML entry per page; the SSR build takes its entry from the command line.
-  build: isSsrBuild ? {} : { rollupOptions: { input: ["index.html", "t3-code-alternative/index.html"] } },
+  build: isSsrBuild
+    ? {}
+    : {
+        rollupOptions: {
+          input: ["index.html", "t3-code-alternative/index.html", "privacy/index.html", "terms/index.html"],
+        },
+      },
 }));

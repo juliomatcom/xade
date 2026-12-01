@@ -6,8 +6,7 @@ use egui::{Align, Layout, RichText};
 use xade_runtime::GitState;
 
 use crate::app::App;
-use crate::keymap;
-use crate::theme;
+use crate::{chrome, icons, keymap, theme, update};
 
 /// Width reserved for the FPS text, wide enough for "~999+ fps" in any font.
 const FPS_SLOT_WIDTH: f32 = 64.0;
@@ -126,8 +125,18 @@ pub fn show(app: &App, ui: &mut egui::Ui) {
     egui::Panel::bottom("status_bar")
         .frame(frame)
         .show(ui, |ui| {
+            let area = ui.max_rect();
             ui.horizontal(|ui| {
                 left(app, ui);
+                let left_end = ui.min_rect().right();
+                let right_start = if app.config.show_fps {
+                    area.right() - FPS_SLOT_WIDTH - 8.0
+                } else {
+                    area.right()
+                };
+                if let Some(version) = app.update_available.as_deref() {
+                    update_badge(ui, area, left_end, right_start, version);
+                }
                 if app.config.show_fps {
                     // Rightmost, in a fixed-width slot so the number never shifts anything.
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -151,6 +160,56 @@ pub fn show(app: &App, ui: &mut egui::Ui) {
                 }
             });
         });
+}
+
+/// Clickable update pill centered in the status bar when room permits, clamped into the gap
+/// between the left cluster and the right-side FPS slot so it never overlaps either.
+fn update_badge(
+    ui: &mut egui::Ui,
+    area: egui::Rect,
+    left_end: f32,
+    right_start: f32,
+    version: &str,
+) {
+    let id = egui::Id::unique("status_update_badge_width");
+    let width = ui.data(|d| d.get_temp::<f32>(id)).unwrap_or(170.0);
+    let lo = left_end + 12.0;
+    let hi = right_start - 12.0;
+    if hi - lo < width {
+        return;
+    }
+    let half = width / 2.0;
+    let x = area.center().x.clamp(lo + half, hi - half);
+    let rect = egui::Rect::from_center_size(
+        egui::pos2(x, area.center().y),
+        egui::vec2(width, area.height()),
+    );
+    let mut child = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(rect)
+            .layout(Layout::left_to_right(Align::Center)),
+    );
+    let label = format!("Update available: v{version} {}", icons::EXTERNAL_LINK);
+    let btn = egui::Button::new(RichText::new(&label).small().color(theme::ok()))
+        .fill(theme::ok_bg())
+        .stroke(egui::Stroke::new(1.0, theme::ok()))
+        .corner_radius(chrome::BADGE_RADIUS);
+    let resp = child
+        .add(btn)
+        .on_hover_cursor(egui::CursorIcon::PointingHand)
+        .on_hover_text(format!(
+            "Download Xade v{version} ({})",
+            update::INSTALL_URL
+        ));
+    if resp.clicked() {
+        ui.ctx()
+            .open_url(egui::OpenUrl::new_tab(update::INSTALL_URL));
+    }
+    let actual = resp.rect.width();
+    if (actual - width).abs() > 1.0 {
+        ui.ctx().request_repaint();
+    }
+    ui.data_mut(|d| d.insert_temp(id, actual));
 }
 
 /// One green dot and name per available provider; any other (missing, failing, still
@@ -543,5 +602,53 @@ mod tests {
         let last = rects.last().unwrap();
         assert!(last.1.max.x <= w, "{last:?}");
         assert!(provider.1.min.x < 40.0, "{provider:?}");
+    }
+
+    #[test]
+    #[allow(clippy::unwrap_used)]
+    fn update_badge_appears_near_center_without_overlap() {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap();
+        let dir = std::env::temp_dir().join(format!("xade-bar-upd-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let ctx = egui::Context::default();
+        crate::theme::apply(&ctx);
+        let mut app = App::for_test(&ctx, rt.handle().clone(), &dir.join("workspace.db"));
+        app.config.show_fps = true;
+        app.update_available = Some("0.11.0".into());
+        let w = crate::MIN_WINDOW_SIZE[0];
+        let input = || egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(w, 760.0),
+            )),
+            ..Default::default()
+        };
+        let mut out = ctx.run_ui(input(), |ui| show(&app, ui));
+        out.textures_delta.clear();
+        let mut out = ctx.run_ui(input(), |ui| show(&app, ui));
+        out.textures_delta.clear();
+        let _ = std::fs::remove_dir_all(&dir);
+        fn walk(s: &egui::Shape, v: &mut Vec<(String, egui::Rect)>) {
+            match s {
+                egui::Shape::Text(t) => v.push((
+                    t.galley.text().to_string(),
+                    t.galley.rect.translate(t.pos.to_vec2()),
+                )),
+                egui::Shape::Vec(l) => l.iter().for_each(|s| walk(s, v)),
+                _ => {}
+            }
+        }
+        let mut texts = Vec::new();
+        out.shapes.iter().for_each(|c| walk(&c.shape, &mut texts));
+        let (_, badge) = texts
+            .iter()
+            .find(|(t, _)| t.contains("Update available: v0.11.0"))
+            .expect("update badge drawn");
+        assert!(
+            (badge.center().x - w / 2.0).abs() < 40.0,
+            "badge should sit near the center: {badge:?}"
+        );
     }
 }

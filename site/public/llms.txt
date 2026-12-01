@@ -5,6 +5,8 @@
 ## Links
 - [Website](https://xade.pro/)
 - [Xade vs T3 Code: a T3 Code alternative](https://xade.pro/t3-code-alternative/)
+- [Privacy](https://xade.pro/privacy/)
+- [Terms of Service](https://xade.pro/terms/)
 - [Source code](https://github.com/juliomatcom/xade)
 - [Download the latest release](https://github.com/juliomatcom/xade/releases/latest)
 - [Multi-Session guide](https://github.com/juliomatcom/xade/blob/main/docs/multi-session.md)

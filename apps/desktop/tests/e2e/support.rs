@@ -60,7 +60,11 @@ impl Xade {
         // The folder as `xade <folder>` resolves it, so history lands in the same workspace.
         let workspace = std::fs::canonicalize(workspace).unwrap();
         for (name, text) in files {
-            std::fs::write(workspace.join(name), text).unwrap();
+            let p = workspace.join(name);
+            if let Some(parent) = p.parent() {
+                std::fs::create_dir_all(parent).unwrap();
+            }
+            std::fs::write(p, text).unwrap();
         }
         let provider = FakeProvider::new(&workspace, history);
         let gate = provider.gate.clone();

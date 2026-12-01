@@ -2,11 +2,11 @@
 
 use egui::RichText;
 
-use crate::keymap::{self, Show, GROUPS};
+use crate::keymap::{self, Action, Show, GROUPS};
 use crate::theme;
 
 /// Draws the modal; returns true when it should close.
-pub fn show(ctx: &egui::Context) -> bool {
+pub fn show(ctx: &egui::Context, send_on_enter: bool) -> bool {
     let mac = cfg!(target_os = "macos");
     let km = keymap::current();
     let resp = crate::widgets::modal(ctx, egui::Id::unique("keymaps")).show(ctx, |ui| {
@@ -25,11 +25,18 @@ pub fn show(ctx: &egui::Context) -> bool {
                         .filter(|b| b.group == group && b.show != Show::Hidden)
                     {
                         ui.label(b.title);
+                        let key_label = match b.action {
+                            Action::Send if send_on_enter => "Enter".to_string(),
+                            Action::SendOther if send_on_enter => {
+                                keymap::send_other_label(&km, send_on_enter, mac)
+                            }
+                            _ => km.label(b, mac),
+                        };
                         egui::Frame::new()
                             .fill(theme::bg_hover())
                             .inner_margin(egui::Margin::symmetric(6, 1))
                             .show(ui, |ui| {
-                                ui.label(RichText::new(km.label(b, mac)).monospace());
+                                ui.label(RichText::new(key_label).monospace());
                             });
                         ui.end_row();
                     }
@@ -61,7 +68,7 @@ mod tests {
                 ..Default::default()
             };
             let mut closed = false;
-            ctx.run_pass(input, |ctx| closed = show(ctx))
+            ctx.run_pass(input, |ctx| closed = show(ctx, true))
                 .drop_without_applying_deltas();
             closed
         };

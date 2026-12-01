@@ -4,6 +4,7 @@ use std::collections::HashMap;
 use std::panic::{catch_unwind, resume_unwind, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use egui::{Id, Order, Rect};
 use tokio::sync::mpsc::UnboundedSender;
@@ -27,6 +28,10 @@ const CASCADE: f32 = 28.0;
 const MIN_TILE: [f32; 2] = [380.0, 300.0];
 /// How far a window may drift from its tile before auto-tiling turns off.
 const MOVE_TOLERANCE: f32 = 3.0;
+/// How long after the sidebar stops moving before windows re-tile.
+pub const SIDEBAR_RETILE_DEBOUNCE: Duration = Duration::from_millis(120);
+/// Minimum sidebar edge shift that counts as a move (ignores subpixel noise).
+const SIDEBAR_MOVE_EPS: f32 = 0.5;
 
 /// An open window: a session, multi-session, editor or the guide, tiled alike in open order.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -118,11 +123,26 @@ pub struct Env<'a> {
     pub media: &'a MediaCache,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum SidebarRetile {
+    Idle,
+    /// Sidebar moved recently; wait for it to settle before re-tiling.
+    Waiting(Duration),
+    /// Debounce settled: re-tile now even if auto-tiling had been turned off.
+    Fire,
+}
+
 /// Auto-tiling state: windows are re-tiled while `auto` and the set of windows or the area changes.
+/// Any sidebar movement (resize drag or show/hide toggle) schedules a debounced re-tile so windows
+/// always reflow cleanly once the sidebar settles.
 pub struct Tiling {
     pub auto: bool,
     ids: Vec<WindowKind>,
     area: Rect,
+    /// Last observed `area.left()` (the sidebar's right edge).
+    sidebar_edge: Option<f32>,
+    /// When `area.left()` last moved; cleared once the debounced re-tile fires.
+    sidebar_moved_at: Option<Instant>,
 }
 
 impl Default for Tiling {
@@ -131,6 +151,8 @@ impl Default for Tiling {
             auto: true,
             ids: Vec::new(),
             area: Rect::NOTHING,
+            sidebar_edge: None,
+            sidebar_moved_at: None,
         }
     }
 }
@@ -140,6 +162,34 @@ impl Tiling {
     pub fn retile(&mut self) {
         self.auto = true;
         self.ids.clear();
+        self.sidebar_moved_at = None;
+    }
+
+    /// Tracks `area_left` (the sidebar's right edge) and debounces re-tiling when it moves.
+    fn poll_sidebar(&mut self, area_left: f32, now: Instant) -> SidebarRetile {
+        match self.sidebar_edge {
+            None => {
+                self.sidebar_edge = Some(area_left);
+                SidebarRetile::Idle
+            }
+            Some(prev) if (area_left - prev).abs() > SIDEBAR_MOVE_EPS => {
+                self.sidebar_edge = Some(area_left);
+                self.sidebar_moved_at = Some(now);
+                SidebarRetile::Waiting(SIDEBAR_RETILE_DEBOUNCE)
+            }
+            Some(_) => {
+                let Some(at) = self.sidebar_moved_at else {
+                    return SidebarRetile::Idle;
+                };
+                let elapsed = now.saturating_duration_since(at);
+                if elapsed >= SIDEBAR_RETILE_DEBOUNCE {
+                    self.retile();
+                    SidebarRetile::Fire
+                } else {
+                    SidebarRetile::Waiting(SIDEBAR_RETILE_DEBOUNCE - elapsed)
+                }
+            }
+        }
     }
 }
 
@@ -267,13 +317,24 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         app.maximized
             .and_then(|m| kinds.iter().position(|k| *k == m)),
     );
+    let sidebar_retile = app.tiling.poll_sidebar(area.left(), Instant::now());
+    if let SidebarRetile::Waiting(wait) = sidebar_retile {
+        ctx.request_repaint_after(wait);
+    }
+    let sidebar_waiting = matches!(sidebar_retile, SidebarRetile::Waiting(_));
+    let area_changed = if sidebar_waiting {
+        (app.tiling.area.right() - area.right()).abs() > MOVE_TOLERANCE
+            || (app.tiling.area.top() - area.top()).abs() > MOVE_TOLERANCE
+            || (app.tiling.area.bottom() - area.bottom()).abs() > MOVE_TOLERANCE
+    } else {
+        differs(app.tiling.area, area)
+    };
     let retile = app.tiling.auto
-        && (app.tiling.ids != kinds
-            || differs(app.tiling.area, area)
-            || app.tiling.area.is_negative());
+        && (app.tiling.ids != kinds || area_changed || app.tiling.area.is_negative());
     if retile {
         app.tiling.ids = kinds.clone();
         app.tiling.area = area;
+        app.tiling.sidebar_moved_at = None;
         for (kind, (rect, collapsed)) in kinds.iter().zip(&tiles) {
             if let Some((c, _, apply)) = geom_of(app, *kind) {
                 *apply = Some(*rect);
@@ -297,6 +358,8 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     let mut opens = Vec::new();
     // Kept apart: a web page linked in chat opens in the browser.
     let mut chat_links = Vec::new();
+    let mut reveals = Vec::new();
+    let mut explorers = Vec::new();
     let mut toggle_max = None;
     let mut user_moved = false;
     let mut pressed = None;
@@ -304,6 +367,23 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     let mut errors = Vec::new();
     let mut highlights = Vec::new();
     let pointer_down = ctx.input(|i| i.pointer.any_pressed());
+    let (hover_pos, press_origin, primary_down, primary_pressed, non_primary_down) =
+        ctx.input(|i| {
+            (
+                i.pointer.hover_pos(),
+                i.pointer.press_origin(),
+                i.pointer.primary_down(),
+                i.pointer.primary_pressed(),
+                i.pointer.secondary_down() || i.pointer.middle_down(),
+            )
+        });
+    let (side_grab, corner_grab) = {
+        let style = ctx.global_style();
+        (
+            style.interaction.resize_grab_radius_side,
+            style.interaction.resize_grab_radius_corner,
+        )
+    };
     let press_layer = ctx
         .pointer_interact_pos()
         .filter(|_| pointer_down)
@@ -359,6 +439,29 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         };
         let is_maximized = app.maximized == Some(*kind);
         let collapsed = *taken.geom().0;
+        let wid = win_id(*kind);
+        let known_rect = ctx.memory(|m| m.area_rect(wid)).or(*taken.geom().1);
+        // Decide movability at press (or hover) and latch it until release so moving or resizing
+        // the window away from `press_origin` never cancels an in-flight drag.
+        let latch_id = wid.with("drag_allowed");
+        let movable = if non_primary_down {
+            false
+        } else if primary_down && !primary_pressed {
+            ctx.data(|d| d.get_temp::<bool>(latch_id)).unwrap_or(false)
+        } else {
+            let allowed = window_movable(
+                known_rect,
+                collapsed,
+                side_grab,
+                corner_grab,
+                hover_pos,
+                press_origin,
+                primary_down,
+                non_primary_down,
+            );
+            ctx.data_mut(|d| d.insert_temp(latch_id, allowed));
+            allowed
+        };
         let applying = taken.geom().2.take();
         let default_pos = if i > 0 {
             prev_min + egui::vec2(CASCADE, CASCADE)
@@ -371,7 +474,15 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             }
             WindowKind::Editor(_) => theme::bg_file(),
         };
-        let win = window(win_id(*kind), fill, collapsed, area, applying, default_pos);
+        let win = window(
+            win_id(*kind),
+            fill,
+            collapsed,
+            movable,
+            area,
+            applying,
+            default_pos,
+        );
         let mut out = session_view::ViewOut::default();
         let shown = catch_unwind(AssertUnwindSafe(|| {
             win.show(&ctx, |ui| match &mut taken {
@@ -426,7 +537,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             prev_min = rect.min;
             if applying.is_none() && !collapsed {
                 window_rect = Some(rect);
-                if app.tiling.auto && !retile && differs(rect, tiles[i].0) {
+                if app.tiling.auto && !retile && !sidebar_waiting && differs(rect, tiles[i].0) {
                     user_moved = true;
                 }
             }
@@ -477,6 +588,8 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             indexes.push(id);
         }
         chat_links.extend(out.open_file.take());
+        reveals.extend(out.reveal_in_sidebar.take());
+        explorers.extend(out.reveal_in_explorer.take());
         guide_action = guide_action.or(out.guide);
         {
             let (c, w, a) = taken.geom();
@@ -613,8 +726,55 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     for path in chat_links {
         app.open_chat_link(path);
     }
+    for path in reveals {
+        app.reveal_file_in_sidebar(&path);
+    }
+    for dir in explorers {
+        crate::logging::open_dir(&dir);
+    }
     for path in opens {
         app.open_path(path);
+    }
+}
+
+/// Whether this window's `Area` should accept drag-to-move this frame: only on a left-button
+/// interaction on the custom top bar, or on the left/top resize borders (which egui gates on
+/// `movable` for `LEFT_TOP`-pivoted windows). Body drags and right/middle-button drags never move
+/// the window.
+#[allow(clippy::too_many_arguments)]
+fn window_movable(
+    win_rect: Option<Rect>,
+    collapsed: bool,
+    side_grab: f32,
+    corner_grab: f32,
+    hover_pos: Option<egui::Pos2>,
+    press_origin: Option<egui::Pos2>,
+    primary_down: bool,
+    non_primary_down: bool,
+) -> bool {
+    if non_primary_down {
+        return false;
+    }
+    let Some(rect) = win_rect else {
+        return false;
+    };
+    let header_bottom = (rect.min.y + session_view::HEADER_HEIGHT + 2.0).min(rect.max.y);
+    let header = Rect::from_min_max(rect.min, egui::pos2(rect.max.x, header_bottom));
+    let on_resize_edge = |p: egui::Pos2| {
+        if collapsed {
+            return false;
+        }
+        let left = Rect::from_min_max(rect.left_top(), rect.left_bottom())
+            .expand2(egui::vec2(side_grab, corner_grab));
+        let top = Rect::from_min_max(rect.left_top(), rect.right_top())
+            .expand2(egui::vec2(corner_grab, side_grab));
+        left.contains(p) || top.contains(p)
+    };
+    let allowed = |p: egui::Pos2| header.contains(p) || on_resize_edge(p);
+    if primary_down {
+        press_origin.is_some_and(allowed)
+    } else {
+        hover_pos.is_some_and(allowed)
     }
 }
 
@@ -623,6 +783,7 @@ fn window<'a>(
     id: Id,
     fill: egui::Color32,
     collapsed: bool,
+    movable: bool,
     area: Rect,
     applying: Option<Rect>,
     default_pos: egui::Pos2,
@@ -630,6 +791,7 @@ fn window<'a>(
     let win = egui::Window::new("session")
         .id(id)
         .title_bar(false)
+        .movable(movable)
         // While the size is being forced the window's previous size may still be wrong, and
         // constraining against it would shove the window off its tile.
         .constrain(false)
@@ -957,6 +1119,7 @@ mod tests {
                         win_id(WindowKind::Session(vm.session.id)),
                         theme::bg_window(),
                         false,
+                        false,
                         area,
                         applying,
                         area.min,
@@ -1005,6 +1168,7 @@ mod tests {
                     win_id(WindowKind::Session(v.session.id)),
                     theme::bg_window(),
                     v.collapsed,
+                    false,
                     area,
                     None,
                     area.min,
@@ -1404,5 +1568,246 @@ mod tests {
         ] {
             assert!(!header_selection_settles(origin), "{origin:?}");
         }
+    }
+
+    #[test]
+    fn sidebar_move_debounces_and_always_retiles_even_when_auto_is_off() {
+        let mut t = Tiling::default();
+        let t0 = Instant::now();
+        assert_eq!(t.poll_sidebar(220.0, t0), SidebarRetile::Idle);
+        // Sub-epsilon noise stays idle.
+        assert_eq!(
+            t.poll_sidebar(220.2, t0 + Duration::from_millis(10)),
+            SidebarRetile::Idle
+        );
+
+        // User previously dragged a window, turning auto-tiling off.
+        t.auto = false;
+
+        // Sidebar drag across multiple frames keeps resetting the debounce window.
+        let t1 = t0 + Duration::from_millis(20);
+        assert!(matches!(
+            t.poll_sidebar(240.0, t1),
+            SidebarRetile::Waiting(_)
+        ));
+        let t2 = t1 + Duration::from_millis(80);
+        assert!(matches!(
+            t.poll_sidebar(280.0, t2),
+            SidebarRetile::Waiting(_)
+        ));
+        // Still within debounce since t2.
+        let t3 = t2 + Duration::from_millis(80);
+        assert!(matches!(
+            t.poll_sidebar(280.0, t3),
+            SidebarRetile::Waiting(_)
+        ));
+        assert!(!t.auto);
+
+        // Once settled past SIDEBAR_RETILE_DEBOUNCE, Fire re-enables auto and re-tiles.
+        let t4 = t2 + SIDEBAR_RETILE_DEBOUNCE;
+        assert_eq!(t.poll_sidebar(280.0, t4), SidebarRetile::Fire);
+        assert!(t.auto);
+        assert_eq!(
+            t.poll_sidebar(280.0, t4 + Duration::from_millis(50)),
+            SidebarRetile::Idle
+        );
+    }
+
+    #[test]
+    fn editor_header_right_click_opens_menu_and_reveals_in_sidebar() {
+        let ctx = egui::Context::default();
+        crate::theme::apply(&ctx);
+        let mut editors = crate::editor::Editors::default();
+        let path = PathBuf::from("/w/proj/src/lib.rs");
+        let id = editors.create(Some(path.clone()), "fn main() {}".into());
+        let mut vm = editors.map.remove(&id).unwrap();
+        let mut md = CommonMarkCache::default();
+        let screen = Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(600.0, 300.0));
+
+        let mut run = |events: Vec<egui::Event>| {
+            let input = egui::RawInput {
+                screen_rect: Some(screen),
+                events,
+                ..Default::default()
+            };
+            let mut view_out = None;
+            let out = ctx.run_ui(input, |ui| {
+                let o = crate::editor::show(ui, &mut vm, &mut md, false, true, false);
+                view_out = Some(o.view);
+            });
+            let mut texts = Vec::new();
+            fn walk(s: &egui::Shape, v: &mut Vec<(String, Rect)>) {
+                match s {
+                    egui::Shape::Text(t) => v.push((
+                        t.galley.text().to_string(),
+                        t.galley.rect.translate(t.pos.to_vec2()),
+                    )),
+                    egui::Shape::Vec(l) => l.iter().for_each(|c| walk(c, v)),
+                    _ => {}
+                }
+            }
+            out.shapes.iter().for_each(|c| walk(&c.shape, &mut texts));
+            out.drop_without_applying_deltas();
+            (view_out.unwrap(), texts)
+        };
+
+        run(vec![]);
+        let header_pos = egui::pos2(100.0, 14.0);
+        let rclick = |pressed| egui::Event::PointerButton {
+            pos: header_pos,
+            button: egui::PointerButton::Secondary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        run(vec![egui::Event::PointerMoved(header_pos), rclick(true)]);
+        run(vec![rclick(false)]);
+        let (_, texts) = run(vec![]);
+        let (_, reveal_rect) = texts
+            .iter()
+            .find(|(t, _)| t == "Reveal in sidebar")
+            .expect("header context menu shows Reveal in sidebar");
+        let pos = reveal_rect.center();
+        let lclick = |pressed| egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        run(vec![egui::Event::PointerMoved(pos), lclick(true)]);
+        let (out, _) = run(vec![lclick(false)]);
+        assert_eq!(out.reveal_in_sidebar, Some(path));
+    }
+
+    #[test]
+    #[allow(clippy::unwrap_used)]
+    fn windows_drag_only_by_left_dragging_the_top_bar() {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap();
+        let dir = std::env::temp_dir().join(format!("xade-drag-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let ctx = egui::Context::default();
+        crate::theme::apply(&ctx);
+        let mut app = App::for_test(&ctx, rt.handle().clone(), &dir.join("workspace.db"));
+        let eid = app.editors.create(None, String::new());
+        app.open_windows.push(WindowKind::Editor(eid));
+        let screen = Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1000.0, 700.0));
+        // Shrink the window so it has room to move inside `screen`.
+        let frame = |app: &mut App, events: Vec<egui::Event>| {
+            let input = egui::RawInput {
+                screen_rect: Some(screen),
+                events,
+                ..Default::default()
+            };
+            ctx.run_ui(input, |ui| show(app, ui))
+                .drop_without_applying_deltas();
+        };
+        for _ in 0..3 {
+            frame(&mut app, vec![]);
+        }
+        // Give the window a smaller rect with space around it on all sides.
+        let initial = Rect::from_min_size(egui::pos2(200.0, 200.0), egui::vec2(400.0, 260.0));
+        app.tiling.auto = false;
+        app.editors.map.get_mut(&eid).unwrap().apply_rect = Some(initial);
+        frame(&mut app, vec![]);
+        frame(&mut app, vec![]);
+        let before = app.editors.map[&eid].window_rect.unwrap();
+
+        let drag =
+            |app: &mut App, start: egui::Pos2, delta: egui::Vec2, button: egui::PointerButton| {
+                let btn = |pos, pressed| egui::Event::PointerButton {
+                    pos,
+                    button,
+                    pressed,
+                    modifiers: egui::Modifiers::NONE,
+                };
+                frame(app, vec![egui::Event::PointerMoved(start)]);
+                frame(app, vec![btn(start, true)]);
+                let steps = 50;
+                for s in 1..=steps {
+                    let p = start + delta * (s as f32 / steps as f32);
+                    frame(app, vec![egui::Event::PointerMoved(p)]);
+                }
+                let end = start + delta;
+                frame(app, vec![btn(end, false)]);
+                frame(app, vec![]);
+            };
+
+        // 1. Left-dragging inside the body must not move the window.
+        let body = before.center();
+        drag(
+            &mut app,
+            body,
+            egui::vec2(120.0, 120.0),
+            egui::PointerButton::Primary,
+        );
+        assert_eq!(app.editors.map[&eid].window_rect.unwrap().min, before.min);
+
+        // 2. Right-dragging the top bar must not move the window.
+        let bar = egui::pos2(before.min.x + 120.0, before.min.y + 14.0);
+        drag(
+            &mut app,
+            bar,
+            egui::vec2(120.0, 120.0),
+            egui::PointerButton::Secondary,
+        );
+        assert_eq!(app.editors.map[&eid].window_rect.unwrap().min, before.min);
+
+        // 3. Left-dragging the top bar travels the full delta across 50 small steps (down & up).
+        drag(
+            &mut app,
+            bar,
+            egui::vec2(100.0, 150.0),
+            egui::PointerButton::Primary,
+        );
+        let down = app.editors.map[&eid].window_rect.unwrap();
+        assert!(
+            (down.min.x - (before.min.x + 100.0)).abs() <= 4.0
+                && (down.min.y - (before.min.y + 150.0)).abs() <= 4.0,
+            "header drag down should travel full delta: before={before:?} down={down:?}"
+        );
+
+        let bar_down = egui::pos2(down.min.x + 120.0, down.min.y + 14.0);
+        drag(
+            &mut app,
+            bar_down,
+            egui::vec2(-60.0, -150.0),
+            egui::PointerButton::Primary,
+        );
+        let up = app.editors.map[&eid].window_rect.unwrap();
+        assert!(
+            (up.min.x - (down.min.x - 60.0)).abs() <= 4.0
+                && (up.min.y - (down.min.y - 150.0)).abs() <= 4.0,
+            "header drag up should travel full delta: down={down:?} up={up:?}"
+        );
+
+        // 4. Left-edge and top-edge resizing travel the full delta.
+        let left_edge = egui::pos2(up.left(), up.center().y);
+        drag(
+            &mut app,
+            left_edge,
+            egui::vec2(-80.0, 0.0),
+            egui::PointerButton::Primary,
+        );
+        let widened = app.editors.map[&eid].window_rect.unwrap();
+        assert!(
+            (widened.width() - (up.width() + 80.0)).abs() <= 4.0,
+            "left-edge resize should widen by ~80: up={up:?} widened={widened:?}"
+        );
+
+        let top_edge = egui::pos2(widened.center().x, widened.top());
+        drag(
+            &mut app,
+            top_edge,
+            egui::vec2(0.0, -60.0),
+            egui::PointerButton::Primary,
+        );
+        let taller = app.editors.map[&eid].window_rect.unwrap();
+        assert!(
+            (taller.height() - (widened.height() + 60.0)).abs() <= 4.0,
+            "top-edge resize should heighten by ~60: widened={widened:?} taller={taller:?}"
+        );
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -14,4 +14,16 @@
     <priority>0.8</priority>
     <image:image><image:loc>https://xade.pro/app.webp</image:loc></image:image>
   </url>
+  <url>
+    <loc>https://xade.pro/privacy/</loc>
+    <lastmod>2026-12-01</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.6</priority>
+  </url>
+  <url>
+    <loc>https://xade.pro/terms/</loc>
+    <lastmod>2026-12-01</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.5</priority>
+  </url>
 </urlset>

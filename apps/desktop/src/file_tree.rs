@@ -1,7 +1,8 @@
 //! Sidebar file tree: lazy `read_dir` per expanded folder, re-read every few seconds while expanded.
 
+use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 use egui::text::{LayoutJob, TextWrapping};
 use egui::{Sense, TextStyle};
@@ -54,11 +55,36 @@ pub enum TreeAction {
 #[derive(Default)]
 pub struct FileTree {
     nodes: HashMap<PathBuf, Node>,
+    /// File row waiting to be scrolled into view once its parent folder loads.
+    scroll_to: Option<PathBuf>,
 }
 
 impl FileTree {
     pub fn is_expanded(&self, path: &Path) -> bool {
         self.nodes.contains_key(path)
+    }
+
+    pub fn has_expanded(&self) -> bool {
+        !self.nodes.is_empty()
+    }
+
+    pub fn scroll_target(&self) -> Option<&Path> {
+        self.scroll_to.as_deref()
+    }
+
+    /// Marks `path` to be scrolled into view once its parent folder is drawn.
+    pub fn set_scroll_target(&mut self, path: PathBuf) {
+        self.scroll_to = Some(path);
+    }
+
+    pub fn clear_scroll(&mut self) {
+        self.scroll_to = None;
+    }
+
+    /// Collapses every expanded folder and clears any pending reveal scroll.
+    pub fn collapse_all(&mut self) {
+        self.nodes.clear();
+        self.scroll_to = None;
     }
 
     /// Every expanded folder, with the listing it shows once loaded.
@@ -75,11 +101,29 @@ impl FileTree {
             .collect()
     }
 
+    /// Ensures `path` is expanded without collapsing an already-expanded folder. Returns `true`
+    /// when newly marked loading and the caller should read the directory.
+    pub fn expand(&mut self, path: &Path) -> bool {
+        if self.is_expanded(path) {
+            false
+        } else {
+            self.nodes.insert(path.to_path_buf(), Node::Loading);
+            true
+        }
+    }
+
     /// Collapses an expanded folder (dropping its cache and its subfolders') and returns
     /// `false`; otherwise marks it loading and returns `true`: the caller reads the directory.
     pub fn toggle(&mut self, path: &Path) -> bool {
         if self.is_expanded(path) {
             self.nodes.retain(|p, _| !p.starts_with(path));
+            if self
+                .scroll_to
+                .as_deref()
+                .is_some_and(|p| p.starts_with(path))
+            {
+                self.scroll_to = None;
+            }
             false
         } else {
             self.nodes.insert(path.to_path_buf(), Node::Loading);
@@ -90,12 +134,92 @@ impl FileTree {
     /// Stores a read result; dropped when the folder was collapsed meanwhile.
     pub fn loaded(&mut self, path: &Path, result: Result<Listing, String>) {
         if let Some(node) = self.nodes.get_mut(path) {
+            let clear_scroll = self.scroll_to.as_deref().is_some_and(|target| {
+                target.parent() == Some(path)
+                    && match &result {
+                        Ok(l) => !l.entries.iter().any(|e| e.path == target),
+                        Err(_) => true,
+                    }
+            });
             *node = match result {
                 Ok(l) => Node::Loaded(l),
                 Err(e) => Node::Failed(e),
             };
+            if clear_scroll {
+                self.scroll_to = None;
+            }
         }
     }
+}
+
+/// Resolves `.` and `..` components: when `..` is present (which can follow a symlink on Unix),
+/// prefers `std::fs::canonicalize` and falls back to lexical normalization if the path is not on
+/// disk. Paths without `.` or `..` are returned unchanged without touching the filesystem.
+pub fn normalize_path(path: &Path) -> PathBuf {
+    let has_parent = path.components().any(|c| matches!(c, Component::ParentDir));
+    if has_parent {
+        return std::fs::canonicalize(path).unwrap_or_else(|_| normalize_lexical(path));
+    }
+    if path.components().any(|c| matches!(c, Component::CurDir)) {
+        return normalize_lexical(path);
+    }
+    path.to_path_buf()
+}
+
+/// Resolves `.` and `..` components lexically without touching the filesystem.
+pub fn normalize_lexical(path: &Path) -> PathBuf {
+    let mut out = PathBuf::new();
+    for comp in path.components() {
+        match comp {
+            Component::CurDir => {}
+            Component::ParentDir => match out.components().next_back() {
+                Some(Component::Normal(_)) => {
+                    out.pop();
+                }
+                Some(Component::RootDir | Component::Prefix(_)) => {}
+                _ => out.push(comp),
+            },
+            _ => out.push(comp),
+        }
+    }
+    out
+}
+
+/// Every folder from `root` down to `file`'s parent (inclusive), in root-to-leaf order.
+/// Returns `None` when `file` is not inside `root` (after resolving `.` / `..`).
+pub fn ancestors_within(root: &Path, file: &Path) -> Option<Vec<PathBuf>> {
+    let root = normalize_lexical(root);
+    let file = normalize_lexical(file);
+    let rel = file.strip_prefix(&root).ok()?;
+    let mut dirs = vec![root.clone()];
+    let mut cur = root;
+    if let Some(parent) = rel.parent() {
+        for comp in parent.components() {
+            cur.push(comp);
+            dirs.push(cur.clone());
+        }
+    }
+    Some(dirs)
+}
+
+/// Plans a sidebar reveal of `file` inside `root`: returns `(dirs_to_expand, scroll_row)`.
+/// Because the file tree never follows symlinks, expansion stops before the first symlinked
+/// ancestor below `root` and targets that symlink row instead.
+pub fn reveal_plan(root: &Path, file: &Path) -> Option<(Vec<PathBuf>, PathBuf)> {
+    let file = normalize_lexical(file);
+    let ancestors = ancestors_within(root, &file)?;
+    let mut expand = Vec::with_capacity(ancestors.len());
+    let mut iter = ancestors.into_iter();
+    if let Some(first) = iter.next() {
+        expand.push(first);
+    }
+    for dir in iter {
+        if std::fs::symlink_metadata(&dir).is_ok_and(|m| m.file_type().is_symlink()) {
+            return Some((expand, dir));
+        }
+        expand.push(dir);
+    }
+    Some((expand, file))
 }
 
 /// Folders first, then case-insensitive by name; at most `max` entries kept.
@@ -152,18 +276,34 @@ pub fn reveal_action(e: &Entry) -> TreeAction {
 }
 
 /// Draws the children of the expanded folder `dir` at `depth`, walking only expanded folders.
-/// `dir` is the workspace root: the right-click menu copies paths relative to it.
+/// `dir` is the workspace root: the right-click menu copies paths relative to it. `open_files`
+/// are highlighted with `theme::bg_header_focus()`.
+/// Returns `true` when `tree.scroll_target()` was drawn and scrolled into view.
 pub fn show(
     ui: &mut egui::Ui,
     tree: &FileTree,
     dir: &Path,
     depth: usize,
     changed: Option<&HashSet<PathBuf>>,
+    open_files: &HashSet<Cow<'_, Path>>,
     out: &mut Vec<TreeAction>,
-) {
-    show_in(ui, tree, dir, dir, depth, changed, out);
+) -> bool {
+    let mut scrolled = false;
+    show_in(
+        ui,
+        tree,
+        dir,
+        dir,
+        depth,
+        changed,
+        open_files,
+        out,
+        &mut scrolled,
+    );
+    scrolled
 }
 
+#[allow(clippy::too_many_arguments)]
 fn show_in(
     ui: &mut egui::Ui,
     tree: &FileTree,
@@ -171,7 +311,9 @@ fn show_in(
     dir: &Path,
     depth: usize,
     changed: Option<&HashSet<PathBuf>>,
+    open_files: &HashSet<Cow<'_, Path>>,
     out: &mut Vec<TreeAction>,
+    scrolled: &mut bool,
 ) {
     match tree.nodes.get(dir) {
         None => {}
@@ -181,9 +323,23 @@ fn show_in(
             for e in &l.entries {
                 let open = e.kind == Kind::Dir && tree.is_expanded(&e.path);
                 let dirty = changed.is_some_and(|c| c.contains(&e.path));
-                out.extend(row(ui, root, depth, e, open, dirty));
+                let opened = open_files.contains(e.path.as_path());
+                let scroll_to = tree.scroll_target() == Some(e.path.as_path());
+                let (action, did_scroll) = row(ui, root, depth, e, open, dirty, opened, scroll_to);
+                *scrolled |= did_scroll;
+                out.extend(action);
                 if open {
-                    show_in(ui, tree, root, &e.path, depth + 1, changed, out);
+                    show_in(
+                        ui,
+                        tree,
+                        root,
+                        &e.path,
+                        depth + 1,
+                        changed,
+                        open_files,
+                        out,
+                        scrolled,
+                    );
                 }
             }
             if l.more > 0 {
@@ -217,6 +373,7 @@ fn note(ui: &mut egui::Ui, depth: usize, text: &str) {
 
 /// One entry row and what the user asked of it. Rows scrolled out of view are allocated, not
 /// painted. `dirty`: the entry (or a file inside it) has uncommitted changes.
+#[allow(clippy::too_many_arguments)]
 fn row(
     ui: &mut egui::Ui,
     root: &Path,
@@ -224,10 +381,18 @@ fn row(
     e: &Entry,
     open: bool,
     dirty: bool,
-) -> Option<TreeAction> {
+    highlighted: bool,
+    scroll_to: bool,
+) -> (Option<TreeAction>, bool) {
     let (rect, resp) = row_rect(ui, Sense::click());
+    if scroll_to {
+        resp.scroll_to_me(Some(egui::Align::Center));
+    }
     if ui.is_rect_visible(rect) {
-        if resp.hovered() {
+        if highlighted {
+            ui.painter()
+                .rect_filled(rect, 0.0, theme::bg_header_focus());
+        } else if resp.hovered() {
             ui.painter().rect_filled(rect, 0.0, theme::bg_hover());
         }
         let x = rect.left() + INDENT * depth as f32;
@@ -276,7 +441,7 @@ fn row(
     if resp.clicked() {
         action = Some(click_action(e));
     }
-    action
+    (action, scroll_to)
 }
 
 /// `(relative to root, full)` text of an entry's path.
@@ -438,7 +603,10 @@ mod tests {
                 ..Default::default()
             };
             let mut out = Vec::new();
-            let mut full = ctx.run_ui(input, |ui| show(ui, &tree, &root, 0, None, &mut out));
+            let empty = HashSet::new();
+            let mut full = ctx.run_ui(input, |ui| {
+                show(ui, &tree, &root, 0, None, &empty, &mut out);
+            });
             full.textures_delta.clear();
             out
         };
@@ -454,5 +622,139 @@ mod tests {
         frame(vec![button(true)]);
         let out = frame(vec![button(false)]);
         assert_eq!(out, vec![TreeAction::Open(file.path)]);
+    }
+
+    #[test]
+    fn ancestors_within_walks_root_to_parent_and_rejects_outside() {
+        let root = Path::new("/w/proj");
+        assert_eq!(
+            ancestors_within(root, Path::new("/w/proj/a/b/c.rs")),
+            Some(vec![
+                PathBuf::from("/w/proj"),
+                PathBuf::from("/w/proj/a"),
+                PathBuf::from("/w/proj/a/b"),
+            ])
+        );
+        assert_eq!(
+            ancestors_within(root, Path::new("/w/proj/README.md")),
+            Some(vec![PathBuf::from("/w/proj")])
+        );
+        // Lexical `..` normalization: escaping root is rejected; staying inside resolves cleanly.
+        assert_eq!(
+            ancestors_within(root, Path::new("/w/proj/../other/c.rs")),
+            None
+        );
+        assert_eq!(
+            ancestors_within(root, Path::new("/w/proj/sub/../c.rs")),
+            Some(vec![PathBuf::from("/w/proj")])
+        );
+        assert_eq!(ancestors_within(root, Path::new("/elsewhere/c.rs")), None);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn reveal_plan_stops_at_symlinked_ancestor() {
+        let root = std::env::temp_dir().join(format!("xade-reveal-sym-{}", uuid::Uuid::new_v4()));
+        let target_dir = root.join("real/deep");
+        std::fs::create_dir_all(&target_dir).unwrap();
+        std::fs::write(target_dir.join("a.rs"), "").unwrap();
+        let link = root.join("link");
+        std::os::unix::fs::symlink(root.join("real"), &link).unwrap();
+
+        let (expand, row) = reveal_plan(&root, &link.join("deep/a.rs")).unwrap();
+        assert_eq!(expand, vec![root.clone()]);
+        assert_eq!(row, link);
+
+        // `..` after a symlink resolves through the symlink target via canonicalize.
+        let sibling = root.join("real/sibling.rs");
+        std::fs::write(&sibling, "").unwrap();
+        assert_eq!(
+            normalize_path(&link.join("deep/../sibling.rs")),
+            std::fs::canonicalize(&sibling).unwrap()
+        );
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn expand_reveal_and_collapse_all_manage_nodes_and_targets() {
+        let mut t = FileTree::default();
+        let root = PathBuf::from("/r");
+        let sub = root.join("sub");
+        let file = sub.join("a.rs");
+        assert!(t.expand(&root));
+        assert!(!t.expand(&root), "expand must not collapse an open folder");
+        assert!(t.expand(&sub));
+        assert!(t.has_expanded());
+
+        t.set_scroll_target(file.clone());
+        assert_eq!(t.scroll_target(), Some(file.as_path()));
+
+        // Missing file in parent listing clears pending scroll.
+        t.loaded(&sub, Ok(Listing::default()));
+        assert_eq!(t.scroll_target(), None);
+
+        // Collapse clears everything.
+        t.set_scroll_target(file.clone());
+        t.collapse_all();
+        assert!(!t.has_expanded());
+        assert_eq!(t.scroll_target(), None);
+    }
+
+    #[test]
+    fn opened_file_row_is_highlighted_distinctly_from_hover_in_both_themes() {
+        let mut tree = FileTree::default();
+        let root = PathBuf::from("/r");
+        tree.toggle(&root);
+        let open_file = entry("open.rs", Kind::File);
+        let other_file = entry("other.rs", Kind::File);
+        tree.loaded(
+            &root,
+            Ok(Listing {
+                entries: vec![open_file.clone(), other_file],
+                more: 0,
+            }),
+        );
+        let open_set: HashSet<Cow<'_, Path>> = [Cow::Borrowed(open_file.path.as_path())]
+            .into_iter()
+            .collect();
+        for mode in theme::Mode::ALL {
+            let palette = theme::Palette::preset(mode);
+            assert_ne!(
+                palette.bg_header_focus, palette.bg_hover,
+                "opened highlight must differ from hover in {mode:?}"
+            );
+            assert_ne!(
+                palette.bg_header_focus, palette.bg_sidebar,
+                "opened highlight must differ from sidebar fill in {mode:?}"
+            );
+        }
+        let ctx = egui::Context::default();
+        theme::apply(&ctx);
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(300.0, 200.0),
+            )),
+            ..Default::default()
+        };
+        let mut out = Vec::new();
+        let full = ctx.run_ui(input, |ui| {
+            show(ui, &tree, &root, 0, None, &open_set, &mut out);
+        });
+        fn has_fill(s: &egui::Shape, color: egui::Color32) -> bool {
+            match s {
+                egui::Shape::Rect(r) => r.fill == color,
+                egui::Shape::Vec(v) => v.iter().any(|c| has_fill(c, color)),
+                _ => false,
+            }
+        }
+        assert!(
+            full.shapes
+                .iter()
+                .any(|c| has_fill(&c.shape, theme::bg_header_focus())),
+            "opened file row fill missing"
+        );
+        full.drop_without_applying_deltas();
     }
 }

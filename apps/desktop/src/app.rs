@@ -171,6 +171,8 @@ pub enum UiMsg {
         path: PathBuf,
         result: Result<Listing, String>,
     },
+    /// A newer version of Xade is published on GitHub (e.g. `"0.11.0"`).
+    UpdateAvailable(String),
     /// A save finished; `revision` is the text version that was written.
     Saved {
         id: EditorId,
@@ -455,6 +457,8 @@ pub struct App {
     git_stale: HashSet<PathBuf>,
     git_dir: Option<PathBuf>,
     git_checked: Instant,
+    /// A newer released version found at startup (e.g. `"0.11.0"`), if any.
+    pub update_available: Option<String>,
     /// The pictures chat shows, shared by every window.
     pub(crate) media: MediaCache,
 }
@@ -587,6 +591,7 @@ impl App {
             git_stale: HashSet::new(),
             git_dir: None,
             git_checked: Instant::now(),
+            update_available: None,
             media: MediaCache::default(),
         };
         if let Some(e) = config_error {
@@ -695,6 +700,7 @@ impl App {
             git_stale: HashSet::new(),
             git_dir: None,
             git_checked: Instant::now(),
+            update_available: None,
             media: MediaCache::default(),
         }
     }
@@ -982,6 +988,7 @@ impl App {
     /// Opens a file in Xade's editor: focuses the window when it is already open, else shows its
     /// window at once, under a loading overlay, while the file is read off the UI thread.
     pub fn open_path(&mut self, path: PathBuf) {
+        let path = file_tree::normalize_path(&path);
         if let Some(id) = self.editors.find_path(&path) {
             self.focus(WindowKind::Editor(id));
             return;
@@ -1014,11 +1021,62 @@ impl App {
         if !self.tree.toggle(path) {
             return;
         }
-        let (path, bridge) = (path.to_path_buf(), self.bridge.clone());
+        self.read_tree_dir(path.to_path_buf());
+    }
+
+    /// Ensures a tree folder is expanded, reading it in the background if not already open.
+    fn expand_dir(&mut self, path: &std::path::Path) {
+        if self.tree.expand(path) {
+            self.read_tree_dir(path.to_path_buf());
+        }
+    }
+
+    fn read_tree_dir(&self, path: PathBuf) {
+        let bridge = self.bridge.clone();
         self.rt.spawn_blocking(move || {
             let result = file_tree::read_listing(&path);
             bridge.send(UiMsg::DirListed { path, result });
         });
+    }
+
+    /// Shows the sidebar, recursively expands the containing open workspace down to `path`'s
+    /// parent folder (stopping before any symlinked ancestor, since the tree never follows
+    /// symlinks), and schedules a scroll to the row once loaded.
+    pub fn reveal_file_in_sidebar(&mut self, path: &Path) {
+        let find_root = |target: &Path| {
+            self.home
+                .workspaces
+                .iter()
+                .filter(|w| w.is_open && target.starts_with(&w.root_path))
+                .max_by_key(|w| w.root_path.as_os_str().len())
+                .map(|w| w.root_path.clone())
+        };
+        let clean = file_tree::normalize_path(path);
+        let (root, target) = match find_root(&clean) {
+            Some(root) => (root, clean),
+            None => match std::fs::canonicalize(&clean)
+                .ok()
+                .and_then(|canon| find_root(&canon).map(|r| (r, canon)))
+            {
+                Some(found) => found,
+                None => {
+                    self.warn("This file is not inside an open workspace.");
+                    return;
+                }
+            },
+        };
+        if let Some((dirs, scroll_row)) = file_tree::reveal_plan(&root, &target) {
+            self.sidebar_visible = true;
+            self.tree.set_scroll_target(scroll_row);
+            for dir in dirs {
+                self.expand_dir(&dir);
+            }
+        }
+    }
+
+    /// Collapses every expanded folder in the sidebar file tree.
+    pub fn collapse_file_tree(&mut self) {
+        self.tree.collapse_all();
     }
 
     /// Re-reads every expanded folder (at most once per `running::POLL`) so files and folders
@@ -1053,6 +1111,22 @@ impl App {
     }
 
     // ----- background work -----
+
+    /// Checks once on startup (in a detached thread so a slow request never delays quit)
+    /// whether a newer release is published.
+    pub fn check_for_updates(&self) {
+        let bridge = self.bridge.clone();
+        if let Err(e) = std::thread::Builder::new()
+            .name("xade-update-check".into())
+            .spawn(move || {
+                if let Some(version) = crate::update::check_latest() {
+                    bridge.send(UiMsg::UpdateAvailable(version));
+                }
+            })
+        {
+            tracing::debug!(error = %e, "could not start update check thread");
+        }
+    }
 
     pub fn refresh_workspaces(&self) {
         let (reader, bridge) = (self.reader.clone(), self.bridge.clone());
@@ -2377,6 +2451,15 @@ impl App {
                 self.home.scope.is_some() && self.new_provider().is_some()
             }
             Action::Save | Action::SaveAs => matches!(focused, Some(WindowKind::Editor(_))),
+            Action::RevealInSidebar => {
+                in_workspace
+                    && matches!(
+                        focused,
+                        Some(WindowKind::Editor(id))
+                            if self.editors.map.get(&id).is_some_and(|vm| vm.path.is_some())
+                    )
+            }
+            Action::CollapseTree => self.tree.has_expanded(),
             Action::Find | Action::CloseWindow | Action::Maximize => {
                 in_workspace && focused.is_some()
             }
@@ -2466,6 +2549,15 @@ impl App {
                     self.open_file_picker();
                 }
             }
+            Action::RevealInSidebar => {
+                if let (true, Some(id)) = (in_workspace, focused_editor) {
+                    match self.editors.map.get(&id).and_then(|vm| vm.path.clone()) {
+                        Some(path) => self.reveal_file_in_sidebar(&path),
+                        None => self.warn("Save this file before revealing it in the sidebar."),
+                    }
+                }
+            }
+            Action::CollapseTree => self.collapse_file_tree(),
             Action::Stop => {
                 if let Some(vm) = focused.and_then(|id| self.sessions.get(&id)) {
                     if vm.status == SessionStatus::Streaming {
@@ -2648,6 +2740,7 @@ impl App {
             UiMsg::EditorsChecked(changed) => self.on_editors_checked(changed),
             UiMsg::ConfigChecked { mtime, loaded } => self.on_config_checked(mtime, loaded),
             UiMsg::DirListed { path, result } => self.tree.loaded(&path, result),
+            UiMsg::UpdateAvailable(version) => self.update_available = Some(version),
             UiMsg::Saved {
                 id,
                 revision,
@@ -3728,7 +3821,7 @@ impl App {
         crate::widgets::help_modal::show(self, &ctx);
         crate::find::show(self, &ctx);
         self.editor_modal(&ctx);
-        if self.keymaps_open && keymaps_modal::show(&ctx) {
+        if self.keymaps_open && keymaps_modal::show(&ctx, self.config.send_on_enter) {
             self.keymaps_open = false;
         }
         rich_message::lightbox(&ctx, &self.media);
@@ -5440,6 +5533,76 @@ mod tests {
                 (Role::Assistant, "after steer"),
             ]
         );
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn reveal_file_expands_ancestors_shows_sidebar_and_collapse_clears() {
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let (mut app, dir) = test_app(&rt);
+        let ws_root = dir.join("proj");
+        let deep_dir = ws_root.join("src").join("nested");
+        std::fs::create_dir_all(&deep_dir).unwrap();
+        let deep_file = deep_dir.join("main.rs");
+        std::fs::write(&deep_file, "fn main() {}").unwrap();
+
+        app.home.workspaces.push(Workspace {
+            id: WorkspaceId::new(),
+            root_path: ws_root.clone(),
+            display_name: "proj".into(),
+            last_opened_at: OffsetDateTime::now_utc(),
+            is_open: true,
+        });
+        let eid = app
+            .editors
+            .create(Some(deep_file.clone()), "fn main() {}".into());
+        app.open_windows.push(WindowKind::Editor(eid));
+        app.focused = Some(WindowKind::Editor(eid));
+        app.view = View::Workspace;
+        app.sidebar_visible = false;
+
+        assert!(app.action_enabled(Action::RevealInSidebar));
+        assert!(!app.action_enabled(Action::CollapseTree));
+
+        app.run_action(Action::RevealInSidebar);
+        assert!(app.sidebar_visible, "reveal opens a hidden sidebar");
+        assert!(app.tree.is_expanded(&ws_root));
+        assert!(app.tree.is_expanded(&ws_root.join("src")));
+        assert!(app.tree.is_expanded(&deep_dir));
+        assert_eq!(app.tree.scroll_target(), Some(deep_file.as_path()));
+        assert!(app.action_enabled(Action::CollapseTree));
+
+        app.run_action(Action::CollapseTree);
+        assert!(!app.tree.has_expanded());
+        assert_eq!(app.tree.scroll_target(), None);
+        assert!(!app.action_enabled(Action::CollapseTree));
+
+        // Paths containing `..` are normalized before workspace containment checks.
+        let sibling_dir = dir.join("other");
+        std::fs::create_dir_all(&sibling_dir).unwrap();
+        let escaped = ws_root.join("../other/out.rs");
+        std::fs::write(&escaped, "").unwrap();
+        app.reveal_file_in_sidebar(&escaped);
+        assert!(
+            !app.tree.has_expanded(),
+            "escaped path must not expand proj"
+        );
+        assert!(app
+            .warning_text()
+            .is_some_and(|w| w.contains("not inside an open workspace")));
+
+        let normalized_inside = ws_root.join("src/nested/../nested/main.rs");
+        app.reveal_file_in_sidebar(&normalized_inside);
+        assert!(app.tree.is_expanded(&ws_root));
+        assert!(app.tree.is_expanded(&deep_dir));
+        assert_eq!(app.tree.scroll_target(), Some(deep_file.as_path()));
+
+        // `open_path` normalizes `..` so opening via a relative-style path focuses the existing
+        // editor instead of opening a second window.
+        let count_before = app.editors.map.len();
+        app.open_path(ws_root.join("src/nested/../nested/main.rs"));
+        assert_eq!(app.editors.map.len(), count_before);
 
         let _ = std::fs::remove_dir_all(&dir);
     }
