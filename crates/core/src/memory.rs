@@ -450,9 +450,11 @@ pub fn check_secret(text: &str) -> Result<(), MemoryRejectReason> {
         .collect();
     let bearer = words.windows(2).any(|pair| {
         let token = pair[1].trim_end_matches('.');
+        let has_digit = token.bytes().any(|b| b.is_ascii_digit());
+        let mixed_case = token.bytes().any(|b| b.is_ascii_lowercase())
+            && token.bytes().any(|b| b.is_ascii_uppercase());
         pair[0].eq_ignore_ascii_case("bearer")
-            && (token.len() >= 16 && !token.bytes().all(|b| b.is_ascii_alphabetic())
-                || token.len() >= 8 && token.bytes().any(|b| b.is_ascii_digit()))
+            && (token.len() >= 16 && (has_digit || mixed_case) || token.len() >= 8 && has_digit)
     });
     let secret = bearer
         || words.iter().any(|word| {
@@ -951,6 +953,7 @@ mod tests {
             "Use the task-runner and keep risk-assessment notes",
             "Locale is sk-SK",
             "Send a Bearer token; Bearer authentication is required",
+            "use a bearer refresh-token-rotation",
             "Tests live in apps/desktop/tests/e2e/fake_provider.rs",
             "Docs: https://github.com/example/project/blob/main/docs/settings.md",
             "Fixtures are under crates/antigravity/fixtures/stream-with-tool-calls",

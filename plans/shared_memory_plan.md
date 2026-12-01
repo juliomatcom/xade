@@ -134,8 +134,8 @@ Reviewers: `#neon-1` and `#opus-1` (one-round full review after M4); `#neon-1` f
      - `MemoryUpdated { scope: MemoryScope, workspace_id: Option<WorkspaceId>, path: PathBuf, entries: Vec<MemoryEntry>, outcome: MemoryActionNotice }` (carries the refreshed entries for that scope so `App` caches them in memory for zero-I/O card rendering, plus feedback for auto-applied saves / slash commands / refusals).
      - `MemorySnapshot { workspace_id: WorkspaceId, global: Vec<MemoryEntry>, workspace: Vec<MemoryEntry>, global_path: PathBuf, workspace_path: PathBuf }` (pushed on session open/create or startup so UI knows current entries).
      - `MemoryRejected { scope: MemoryScope, key: String, reason: MemoryRejectReason, path: PathBuf }` (surfaced for invalid key, secret guard, or 4 KB cap refusal).
-3. **Turn-1 Injection (`crates/runtime/src/manager.rs`):**
-   - At a session's **first spawn** (when `origin == SessionOrigin::Xade && provider_session_id.is_none() && self.memory_enabled`), read `(global, workspace)` via `tokio::task::spawn_blocking` inside the async spawn path and append `format_memory_preamble(global, workspace)` to the session's `handoff` (alongside `[Xade Rich Output]` and, for teams, `[Team Session Instructions]`).
+3. **Turn-1 Injection (`crates/runtime/src/session_actor.rs`):**
+   - On a session's **first real prompt** (when `origin == SessionOrigin::Xade && provider_session_id.is_none() && memory.is_enabled()`, after any leading slash command), read `(global, workspace)` via `tokio::task::spawn_blocking` and append `format_memory_preamble(global, workspace)` to the session's `handoff` (alongside `[Xade Rich Output]` and, for teams, `[Team Session Instructions]`).
    - Works for `Create`, waking a dormant `CreateMulti` member on its first message, and fresh `Fork` targets (`provider_session_id == None`).
    - **Never** injected on resumed or imported sessions, and **never** injected mid-session into running single or Multi-Session actors.
 4. **Provenance-Gated Tag Interception (`crates/runtime/src/session_actor.rs` & `manager.rs`):**

@@ -110,6 +110,7 @@ export const sources: [label: string, url: string][] = [
   ["Claude Code memory docs", "https://code.claude.com/docs/en/memory"],
   ["claude-mem on GitHub", "https://github.com/thedotmack/claude-mem"],
   ["Mem0 MCP docs", "https://docs.mem0.ai/platform/mem0-mcp"],
+  ["OpenMemory MCP docs", "https://docs.mem0.ai/openmemory/overview"],
   ["Supermemory MCP introduction", "https://supermemory.ai/docs/supermemory-mcp/introduction"],
   ["Supermemory MCP setup", "https://supermemory.ai/docs/supermemory-mcp/setup.md"],
 ];
