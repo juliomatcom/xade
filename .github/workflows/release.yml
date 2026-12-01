@@ -1,0 +1,81 @@
+name: Release
+
+# Manual only: Actions > Release > Run workflow, on main after CI is green. Builds every asset and
+# publishes one GitHub release. scripts/release.sh is the local alternative.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build-macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - name: Bundle Xade.app
+        run: |
+          mkdir -p dist
+          ./scripts/bundle-macos.sh "$PWD/dist"
+      - name: Zip
+        run: ditto -c -k --keepParent dist/Xade.app Xade-macos-arm64.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: xade-macos
+          path: Xade-macos-arm64.zip
+          if-no-files-found: error
+
+  build-linux:
+    strategy:
+      matrix:
+        include:
+          - runner: ubuntu-latest
+            arch: x86_64
+          - runner: ubuntu-24.04-arm
+            arch: aarch64
+    # eframe and rfd load wayland/xkbcommon/X11/GL libraries at runtime; the -dev packages
+    # are a safety net for the build.
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libxkbcommon-dev libwayland-dev pkg-config
+      - name: Bundle Xade-linux-${{ matrix.arch }}.tar.gz
+        run: ./scripts/bundle-linux.sh "$PWD/dist"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: xade-linux-${{ matrix.arch }}
+          path: dist/Xade-linux-${{ matrix.arch }}.tar.gz
+          if-no-files-found: error
+
+  publish:
+    needs: [build-macos, build-linux]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: assets
+          merge-multiple: true
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION="$(grep -m1 '^version' apps/desktop/Cargo.toml | cut -d'"' -f2)"
+          TAG="v${VERSION}-build.${{ github.run_number }}"
+          gh release create "$TAG" assets/Xade-macos-arm64.zip assets/Xade-linux-x86_64.tar.gz \
+            assets/Xade-linux-aarch64.tar.gz \
+            --target "${{ github.sha }}" \
+            --title "Xade $VERSION (build ${{ github.run_number }})" \
+            --notes "Automated build of ${{ github.sha }}. Unsigned: right-click Xade.app > Open the first time."

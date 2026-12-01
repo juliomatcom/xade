@@ -63,7 +63,7 @@ xade <path>    # opens that folder as a workspace in a new window; `xade .` for 
 
 ### Downloads
 
-Builds are published on every push to main at https://github.com/juliomatcom/xade/releases/latest: `Xade-macos-arm64.zip` (unsigned: right-click Xade.app > Open the first time) and `Xade-linux-x86_64.tar.gz` / `Xade-linux-aarch64.tar.gz` (unpack, run `./xade`).
+Releases are published at https://github.com/juliomatcom/xade/releases/latest: `Xade-macos-arm64.zip` (unsigned: right-click Xade.app > Open the first time) and `Xade-linux-x86_64.tar.gz` / `Xade-linux-aarch64.tar.gz` (unpack, run `./xade`).
 
 Linux needs a Vulkan-capable GPU driver and, for file dialogs, xdg-desktop-portal.
 

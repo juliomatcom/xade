@@ -56,8 +56,7 @@ jobs:
 
   e2e:
     # The real app, driven like a person (apps/desktop/tests/e2e). Its own job so a broken core
-    # flow shows as its own stage and can be a required check; build-macos and publish wait
-    # for it, so a red e2e ships nothing.
+    # flow shows as its own stage and can be a required check.
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
@@ -66,28 +65,8 @@ jobs:
       - name: E2E
         run: cargo test --locked -p xade --test e2e
 
-  build-macos:
-    # Every push to main builds Xade.app; the publish job attaches it to the release.
-    if: github.event_name == 'push'
-    needs: [build-and-test, e2e]
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v4
-      - run: rustup toolchain install
-      - uses: Swatinem/rust-cache@v2
-      - name: Bundle Xade.app
-        run: |
-          mkdir -p dist
-          ./scripts/bundle-macos.sh "$PWD/dist"
-      - name: Zip
-        run: ditto -c -k --keepParent dist/Xade.app Xade-macos-arm64.zip
-      - uses: actions/upload-artifact@v4
-        with:
-          name: xade-macos
-          path: Xade-macos-arm64.zip
-          if-no-files-found: error
-
   build-linux:
+    if: github.event_name == 'pull_request'
     strategy:
       matrix:
         include:
@@ -95,7 +74,8 @@ jobs:
             arch: x86_64
           - runner: ubuntu-24.04-arm
             arch: aarch64
-    # Runs on pull requests too, so a Linux build break never blocks the release after merge.
+    # Pull requests only, so a Linux build break shows before merge. Releases are built by
+    # release.yml, on request.
     # eframe and rfd load wayland/xkbcommon/X11/GL libraries at runtime; the -dev packages
     # are a safety net for the build.
     runs-on: ${{ matrix.runner }}
@@ -109,33 +89,3 @@ jobs:
           sudo apt-get install -y --no-install-recommends libxkbcommon-dev libwayland-dev pkg-config
       - name: Bundle Xade-linux-${{ matrix.arch }}.tar.gz
         run: ./scripts/bundle-linux.sh "$PWD/dist"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: xade-linux-${{ matrix.arch }}
-          path: dist/Xade-linux-${{ matrix.arch }}.tar.gz
-          if-no-files-found: error
-
-  publish:
-    # One release per push to main carries every asset.
-    if: github.event_name == 'push'
-    needs: [build-macos, build-linux]
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          path: assets
-          merge-multiple: true
-      - name: Publish release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          VERSION="$(grep -m1 '^version' apps/desktop/Cargo.toml | cut -d'"' -f2)"
-          TAG="v${VERSION}-build.${{ github.run_number }}"
-          gh release create "$TAG" assets/Xade-macos-arm64.zip assets/Xade-linux-x86_64.tar.gz \
-            assets/Xade-linux-aarch64.tar.gz \
-            --target "${{ github.sha }}" \
-            --title "Xade $VERSION (build ${{ github.run_number }})" \
-            --notes "Automated build of ${{ github.sha }}. Unsigned: right-click Xade.app > Open the first time."
