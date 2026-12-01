@@ -8,16 +8,16 @@ function TeamContrastFigure() {
     <figure className="mt-10 overflow-hidden rounded-2xl border border-edge bg-ink/85">
       <div className="grid divide-y divide-edge lg:grid-cols-2 lg:divide-x lg:divide-y-0">
         <div className="p-6">
-          <p className="pb-4 font-mono text-xs uppercase tracking-widest text-slate-500">Every new session today</p>
+          <p className="pb-4 font-mono text-xs uppercase tracking-widest text-slate-500">How most people work today</p>
           <ul className="space-y-3 text-sm leading-relaxed text-slate-400">
             <li className="border-l-2 border-edge pl-3">
-              <span className="font-medium text-slate-300">Re-pick the roster</span> — choose providers, models and thinking levels again.
+              <span className="font-medium text-slate-300">One window per model</span> — trapped in isolated VS Code plugins or terminal tabs, copy-pasting handoffs between them.
             </li>
             <li className="border-l-2 border-edge pl-3">
-              <span className="font-medium text-slate-300">Re-explain the roles</span> — write out who leads, who builds and who reviews.
+              <span className="font-medium text-slate-300">No lasting roles</span> — re-picking models and re-explaining who plans, who builds and who reviews on every task.
             </li>
             <li className="border-l-2 border-edge pl-3">
-              <span className="font-medium text-slate-300">Re-teach conventions</span> — repeat test commands, error rules and style habits.
+              <span className="font-medium text-slate-300">Amnesia every session</span> — repeating the same test commands, error rules and conventions from scratch.
             </li>
           </ul>
         </div>
