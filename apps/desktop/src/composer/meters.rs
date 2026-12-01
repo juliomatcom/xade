@@ -5,8 +5,8 @@ use xade_core::UsageTotals;
 
 use crate::theme;
 
-const DONUT_SIZE: f32 = 16.0;
-const DONUT_STROKE: f32 = 3.0;
+const DONUT_SIZE: f32 = 20.0;
+const DONUT_STROKE: f32 = 4.5;
 
 /// Share of the context window in use; `None` while the window size is unknown.
 fn context_fraction(u: &UsageTotals) -> Option<f32> {
@@ -15,16 +15,22 @@ fn context_fraction(u: &UsageTotals) -> Option<f32> {
     })
 }
 
-/// Points along a clockwise arc from the top covering `fraction` of the circle.
-fn arc_points(center: egui::Pos2, radius: f32, fraction: f32) -> Vec<egui::Pos2> {
-    let steps = ((fraction * 64.0).ceil() as usize).max(1);
+/// Points along a clockwise arc from `from` to `to` (fractions of a turn from the top).
+fn arc_segment(center: egui::Pos2, radius: f32, from: f32, to: f32) -> Vec<egui::Pos2> {
+    let span = (to - from).max(0.0);
+    let steps = ((span * 64.0).ceil() as usize).max(2);
     (0..=steps)
         .map(|i| {
-            let angle = -std::f32::consts::FRAC_PI_2
-                + std::f32::consts::TAU * fraction * i as f32 / steps as f32;
+            let frac = from + span * i as f32 / steps as f32;
+            let angle = -std::f32::consts::FRAC_PI_2 + std::f32::consts::TAU * frac;
             center + radius * egui::vec2(angle.cos(), angle.sin())
         })
         .collect()
+}
+
+/// Points along a clockwise arc from the top covering `fraction` of the circle.
+fn arc_points(center: egui::Pos2, radius: f32, fraction: f32) -> Vec<egui::Pos2> {
+    arc_segment(center, radius, 0.0, fraction)
 }
 
 /// The context ring and token totals, right-aligned in the rest of the row; the text is cut with
@@ -51,16 +57,29 @@ fn context_donut(ui: &mut egui::Ui, u: &UsageTotals) {
     let center = rect.center();
     let radius = (DONUT_SIZE - DONUT_STROKE) / 2.0;
     let painter = ui.painter();
-    painter.circle_stroke(
-        center,
-        radius,
-        egui::Stroke::new(DONUT_STROKE, theme::border_strong()),
-    );
-    if let Some(f) = context_fraction(u).filter(|f| *f > 0.0) {
-        painter.add(egui::Shape::line(
-            arc_points(center, radius, f),
-            egui::Stroke::new(DONUT_STROKE, theme::usage_color(f)),
-        ));
+    let track = egui::Stroke::new(DONUT_STROKE, theme::border_strong());
+    match context_fraction(u).filter(|f| *f > 0.0) {
+        None => {
+            painter.circle_stroke(center, radius, track);
+        }
+        Some(f) if f >= 1.0 => {
+            painter.circle_stroke(
+                center,
+                radius,
+                egui::Stroke::new(DONUT_STROKE, theme::usage_color(1.0)),
+            );
+        }
+        Some(f) => {
+            // Draw track and fill as disjoint arcs so the track never fringes behind the fill.
+            painter.add(egui::Shape::line(
+                arc_segment(center, radius, f, 1.0),
+                track,
+            ));
+            painter.add(egui::Shape::line(
+                arc_points(center, radius, f),
+                egui::Stroke::new(DONUT_STROKE, theme::usage_color(f)),
+            ));
+        }
     }
     resp.on_hover_text(context_text(u));
 }

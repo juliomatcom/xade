@@ -39,12 +39,14 @@ pub fn spinner(ui: &mut egui::Ui, size: f32) -> egui::Response {
 
 /// One frame of `spinner` filling the square `rect`; asks for the next.
 pub fn paint_spinner(painter: &egui::Painter, rect: egui::Rect) {
-    let radius = rect.height() * 0.5 - 2.0;
-    let n_points = (radius.round() as u32).clamp(8, 128);
+    let stroke_w = (rect.height() * 0.18).clamp(2.0, 3.0);
+    let radius = (rect.height() - stroke_w) * 0.5 - 0.5;
+    let n_points = ((radius * 4.0).round() as u32).clamp(24, 128);
     let time = painter.ctx().input(|i| i.time);
     let start = time * std::f64::consts::TAU;
-    let end = start + 240f64.to_radians() * time.sin();
-    let points = (0..n_points)
+    let span = 45f64.to_radians() + 210f64.to_radians() * (0.5 + 0.5 * time.sin());
+    let end = start + span;
+    let points = (0..=n_points)
         .map(|i| {
             let angle = egui::lerp(start..=end, f64::from(i) / f64::from(n_points));
             let (sin, cos) = angle.sin_cos();
@@ -53,7 +55,7 @@ pub fn paint_spinner(painter: &egui::Painter, rect: egui::Rect) {
         .collect();
     painter.add(egui::Shape::line(
         points,
-        egui::Stroke::new(3.0, crate::theme::accent()),
+        egui::Stroke::new(stroke_w, crate::theme::accent()),
     ));
     painter.ctx().request_repaint_after(SPINNER_FRAME);
 }

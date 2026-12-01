@@ -107,8 +107,12 @@ pub fn header_with_menu(
 
 /// The frame of a chat's message box, the same in single and multi-session windows.
 pub fn message_box() -> egui::Frame {
+    let fill = match theme::mode() {
+        theme::Mode::Dark => theme::bg_hover(),
+        theme::Mode::Light => theme::bg_raised(),
+    };
     egui::Frame::new()
-        .fill(theme::bg_hover())
+        .fill(fill)
         .stroke(egui::Stroke::new(1.5, theme::border_strong()))
         .corner_radius(theme::MESSAGE_BOX_RADIUS)
         .inner_margin(egui::Margin::same(6))

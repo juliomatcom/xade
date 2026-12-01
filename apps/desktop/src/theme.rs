@@ -159,67 +159,67 @@ macro_rules! palette {
 }
 
 palette! {
-    bg_app = "#0f1216", "#f6f7f9";
+    bg_app = "#0f1216", "#e4e6e9";
     /// Left sidebar fill.
-    bg_sidebar = "#161a20", "#f0f2f4";
+    bg_sidebar = "#161a20", "#dfe2e6";
     /// Bottom status bar fill.
-    bg_status = "#161a20", "#f0f2f4";
-    bg_panel = "#161a20", "#e9ebee";
+    bg_status = "#161a20", "#dfe2e6";
+    bg_panel = "#161a20", "#d8dce1";
     /// Session window frame and body.
-    bg_window = "#141313", "#f8f8f7";
+    bg_window = "#141313", "#ebecef";
     /// Selected toggles, targets and text: a jade tint.
-    bg_selected = "#0b4a39", "#bfe8d8";
+    bg_selected = "#0b4a39", "#b2dccb";
     /// Faint fill of a selected row in the sidebar: the workspace and the focused file.
     bg_row_selected = "#10b98124", "#05966924";
     /// File (editor) window frame and body: a step further from the surroundings than
     /// `bg_window`.
-    bg_file = "#0f0e0e", "#ffffff";
-    bg_raised = "#1f1e1e", "#ffffff";
+    bg_file = "#0f0e0e", "#f1f2f4";
+    bg_raised = "#1f1e1e", "#f1f2f4";
     /// Hover fill, one step away from `bg_raised` and `bg_button`.
-    bg_hover = "#2a2828", "#dadde2";
+    bg_hover = "#2a2828", "#c9ced6";
     /// Fill of a button at rest.
-    bg_button = "#1f1e1e", "#e6e9ec";
+    bg_button = "#1f1e1e", "#d6dae0";
     /// Faint fill behind inline code.
     bg_code_inline = "#ffffff12", "#0000000f";
     /// Tool and command cards and code blocks in the chat: darker than the window around them.
-    bg_terminal = "#0d0c0c", "#eef0f2";
-    border = "#2e2c2c", "#d3d7dc";
+    bg_terminal = "#0d0c0c", "#dfe2e7";
+    border = "#2e2c2c", "#c0c5cd";
     /// Border of the message input: clearly visible against `bg_hover`.
-    border_strong = "#4a4848", "#a4aab2";
+    border_strong = "#4a4848", "#8d949f";
     /// High-contrast outline of the user's message bubbles.
-    border_light = "#bfb9b9", "#6e747d";
-    text = "#d6dae1", "#1f2328";
-    text_muted = "#8a93a1", "#59636e";
+    border_light = "#bfb9b9", "#5e6570";
+    text = "#d6dae1", "#161a1f";
+    text_muted = "#8a93a1", "#4a535e";
     /// Brand jade; links, focus and tab lines, and accent-colored text.
-    accent = "#059669", "#047857";
+    accent = "#059669", "#03684c";
     /// Fill of primary buttons: darker than `accent`, so `on_accent` stays readable.
     accent_fill = "#047857", "#047857";
     /// Hover and active fills of accent widgets.
     accent_hover = "#10b981", "#34d399";
     /// Text on primary buttons.
     on_accent = "#ffffff", "#ffffff";
-    ok = "#34d399", "#057a55";
+    ok = "#34d399", "#046b4a";
     /// Muted fill behind OK-colored text (e.g. Auto: ON), avoiding a glowing solid mint.
-    ok_bg = "#123b2f", "#d5f2e5";
-    warn = "#d29922", "#8f5b00";
-    danger = "#f85149", "#c4232d";
+    ok_bg = "#123b2f", "#c7e6d8";
+    warn = "#d29922", "#805000";
+    danger = "#f85149", "#b81e28";
     /// Prompt-cache "N min left" text: a muted jade readable on card fills.
-    cache_fresh = "#4fae8e", "#1f7a5a";
+    cache_fresh = "#4fae8e", "#196b4e";
     /// Find (Cmd+F) in files: every match (a faint tint), then the current word (jade, black text).
     find_match = "#cdf3e035", "#05966938";
     find_current = "#34d399", "#34d399";
     /// Find (Cmd+F) in chats: the tint behind the current message only.
     find_block = "#cdf3e02a", "#05966924";
     /// Markers for spaces and tabs in file windows (when `show_whitespace` is on): barely there.
-    whitespace = "#3a3838", "#d0d4d9";
-    diff_add_bg = "#1a3d2a", "#d4f4dc";
-    diff_del_bg = "#4b1d22", "#ffdedb";
+    whitespace = "#3a3838", "#bcc1ca";
+    diff_add_bg = "#1a3d2a", "#c9e9d2";
+    diff_del_bg = "#4b1d22", "#f2d1ce";
     /// Model-to-model broadcast container fill and border in Multi-Session views.
-    broadcast_bg = "#141d29", "#e7f0fc";
-    broadcast_border = "#2e4d70", "#8db1e0";
+    broadcast_bg = "#141d29", "#dae5f5";
+    broadcast_border = "#2e4d70", "#7ca2d4";
     /// Behind SVGs in chat and canvases in the browser: dark strokes and text stay readable.
     media_bg = "#ffffff", "#ffffff";
-    claude = "#d97757", "#b0512f";
+    claude = "#d97757", "#a14726";
 }
 
 /// Corner radius of buttons and dropdown triggers; windows, panels, menus and other inputs are
@@ -282,6 +282,8 @@ pub fn apply(ctx: &egui::Context) {
     ctx.all_styles_mut(|s| {
         s.spacing.item_spacing = egui::vec2(8.0, 6.0);
         s.spacing.button_padding = egui::vec2(10.0, 4.0);
+        // Scrollbar handles read `widgets.*.bg_fill` (our accent color) rather than `fg_stroke`.
+        s.spacing.scroll.foreground_color = false;
     });
     // The default fonts from the first frame, so icons and the named families always exist;
     // `settings.json` may then pick another family.
@@ -337,6 +339,13 @@ fn visuals(mode: Mode) -> Visuals {
         Mode::Dark => Visuals::dark(),
         Mode::Light => Visuals::light(),
     };
+    // Subpixel binning blurs vertical stems on 1x/fractional-DPI displays; snap glyphs instead.
+    v.text_options.subpixel_binning = false;
+    if mode == Mode::Light {
+        // Linear coverage (`Off`) makes dark-on-light stems look thin and washed out in sRGB.
+        v.text_options.color_transfer_function =
+            egui::epaint::FontColorTransferFunction::Gamma(0.78);
+    }
     v.panel_fill = bg_panel();
     v.window_fill = bg_raised();
     v.extreme_bg_color = bg_raised();
@@ -355,12 +364,12 @@ fn visuals(mode: Mode) -> Visuals {
     w.noninteractive.bg_stroke = Stroke::new(1.0, border());
     w.noninteractive.fg_stroke = Stroke::new(1.0, text());
     for s in [&mut w.inactive, &mut w.open] {
-        s.bg_fill = bg_raised();
+        s.bg_fill = accent();
         s.weak_bg_fill = bg_button();
         s.bg_stroke = Stroke::new(1.0, border());
         s.fg_stroke = Stroke::new(1.0, text());
     }
-    w.hovered.bg_fill = bg_hover();
+    w.hovered.bg_fill = accent_hover();
     w.hovered.weak_bg_fill = bg_hover();
     w.hovered.bg_stroke = Stroke::new(1.0, text_muted());
     w.hovered.fg_stroke = Stroke::new(1.0, text());

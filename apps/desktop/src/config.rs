@@ -616,7 +616,7 @@ pub fn chat_family() -> FontFamily {
 pub fn font_definitions(family: Option<&str>, code: &str) -> (FontDefinitions, Option<String>) {
     let mut defs = FontDefinitions::default();
     add_font(&mut defs, ICON_FONT, FontData::from_static(ICON_FONT_DATA));
-    add_font(&mut defs, MONO_FONT, FontData::from_static(MONO_FONT_DATA));
+    add_text_font(&mut defs, MONO_FONT, FontData::from_static(MONO_FONT_DATA));
     // The installed fonts, scanned only when a family is not bundled.
     let mut installed = None;
     let mut errors = Vec::new();
@@ -633,14 +633,14 @@ pub fn font_definitions(family: Option<&str>, code: &str) -> (FontDefinitions, O
     let text = chain(primary.as_deref(), &egui_text);
     let (mut semibold, mut chat) = (text.clone(), text.clone());
     if primary.as_deref() == Some(BUNDLED_FONT) {
-        add_font(
+        add_text_font(
             &mut defs,
             SEMIBOLD_FONT,
             FontData::from_static(INTER_SEMIBOLD_DATA),
         );
         semibold = chain(Some(SEMIBOLD_FONT), &egui_text);
         if let Some(data) = with_row_height(INTER_DATA, CHAT_ROW_EM) {
-            add_font(&mut defs, CHAT_FONT, FontData::from_owned(data));
+            add_text_font(&mut defs, CHAT_FONT, FontData::from_owned(data));
             chat = chain(Some(CHAT_FONT), &egui_text);
         }
     }
@@ -672,6 +672,17 @@ fn add_font(defs: &mut FontDefinitions, name: &str, data: FontData) {
         .insert(name.to_string(), std::sync::Arc::new(data));
 }
 
+/// Adds a text font with horizontal + vertical pixel-grid hinting so stems stay crisp.
+fn add_text_font(defs: &mut FontDefinitions, name: &str, mut data: FontData) {
+    use egui::epaint::text::{HintingTarget, SmoothHinting};
+    data.tweak.hinting_target = HintingTarget::Smooth(SmoothHinting {
+        light: false,
+        symmetric_rendering: false,
+        preserve_linear_metrics: false,
+    });
+    add_font(defs, name, data);
+}
+
 /// Adds `family`'s data to `defs` and returns the name it is listed under.
 fn load_family(
     defs: &mut FontDefinitions,
@@ -679,7 +690,7 @@ fn load_family(
     family: &str,
 ) -> Result<String, String> {
     if family.eq_ignore_ascii_case(BUNDLED_FONT) {
-        add_font(defs, BUNDLED_FONT, FontData::from_static(INTER_DATA));
+        add_text_font(defs, BUNDLED_FONT, FontData::from_static(INTER_DATA));
         return Ok(BUNDLED_FONT.to_string());
     }
     if family.eq_ignore_ascii_case(MONO_FONT) {
@@ -704,7 +715,7 @@ fn load_family(
     let mut data = FontData::from_owned(bytes);
     data.index = index;
     tracing::info!(family, "font resolved");
-    add_font(defs, family, data);
+    add_text_font(defs, family, data);
     Ok(family.to_string())
 }
 
