@@ -26,6 +26,7 @@ mod session_view;
 mod status_bar;
 mod theme;
 mod turn_files;
+mod update;
 mod widgets;
 mod windows_state;
 mod workspace;
@@ -187,7 +188,11 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     eframe::run_native(
         "Xade",
         options,
-        Box::new(move |cc| Ok(Box::new(launch.into_app(cc, initial_workspace)))),
+        Box::new(move |cc| {
+            let app = launch.into_app(cc, initial_workspace);
+            app.check_for_updates();
+            Ok(Box::new(app))
+        }),
     )?;
     // Bounded: a blocking import or quota call on a hung CLI must not stall quit.
     rt.shutdown_timeout(std::time::Duration::from_secs(2));

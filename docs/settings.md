@@ -12,8 +12,8 @@ Xade reads `settings.json` from its data folder (`<data dir>/xade/`, or `XADE_DA
 | `show_fps` | `false` | Show the frame rate at the right of the status bar. |
 | `restore_windows` | `true` | Reopen the session and file windows left open when Xade starts without a path. |
 | `input_break_all` | `true` | The session text box breaks long words anywhere (like CSS `word-break: break-all`), saving space; `false` wraps only at word boundaries. |
-| `send_on_enter` | `true` | When `true`, pressing Enter sends the prompt and Shift+Enter inserts a newline; set to `false` to require the `send` shortcut (Cmd+Enter). |
-| `send_while_running` | `"queue"` | What Cmd+Enter does while a turn runs: `"queue"` sends it when the turn ends, `"steer"` sends it at once. Cmd+Shift+Enter does the other one. |
+| `send_on_enter` | `true` | When `true`, pressing Enter sends the prompt, Shift+Enter inserts a newline, and the `send` shortcut (Cmd+Enter) sends the other way while a turn runs; set to `false` to require `send` (Cmd+Enter) and `send_other` (Cmd+Shift+Enter). |
+| `send_while_running` | `"queue"` | Default action when sending while a turn runs: `"queue"` sends it when the turn ends, `"steer"` sends it at once. Press Cmd+Enter (or `send_other` when `send_on_enter` is `false`) to do the other one. |
 | `rich_output_prompt` | `"prompts/rich-output.md"` | File with the short note sent in front of the first prompt of a new provider conversation, telling the model that chat renders visuals. Resumed and imported sessions never get it, and a first prompt that is a slash command goes alone (the note follows with the next one). Same path rules and first-run file as `fork_handoff_prompt`; it is read at startup and when `settings.json` changes. A missing or unreadable file shows a status-bar warning and the bundled note is used. `null`, `""` or an empty file sends nothing. |
 | `fork_handoff_prompt` | `"prompts/fork-handoff.md"` | File with the prompt a fork asks the source provider to write its state hand-off with. A relative path is relative to the data folder; absolute paths work too. Xade creates the default file on first run and never overwrites it, so edit it freely. A missing, empty or unreadable file shows a status-bar warning and the bundled prompt is used. |
 | `fork_resume_prompt` | `"prompts/fork-resume.md"` | File with the short instruction placed after the hand-off file in a fork's first prompt, so the new provider continues the conversation instead of talking about the file. Same path rules, first-run file and fallback as `fork_handoff_prompt`. |
@@ -45,6 +45,8 @@ The `shortcuts` object maps an action name to its keys: `"cmd+t"`, or two keys f
 | `save` | `cmd+s` | Save the focused file |
 | `save_as` | `cmd+shift+s` | Save the focused file as |
 | `quick_open` | `cmd+p` | Open file by name or path |
+| `reveal_in_sidebar` | `cmd+shift+r` | Reveal file in sidebar |
+| `collapse_tree` | `cmd+shift+c` | Collapse file tree |
 
 **Chat**
 

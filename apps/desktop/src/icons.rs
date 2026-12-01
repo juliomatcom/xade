@@ -47,6 +47,7 @@ pub const FOLDER_OPEN: &str = OPEN_SESSION;
 pub const FILE: &str = "\u{1F4C4}";
 pub const COLLAPSED: &str = "\u{23F5}";
 pub const EXPANDED: &str = "\u{23F7}";
+pub const COLLAPSE_TREE: &str = "\u{229F}";
 
 /// `"{icon} {label}"`.
 pub fn with(icon: &str, label: &str) -> String {
@@ -101,6 +102,7 @@ mod tests {
             FILE,
             COLLAPSED,
             EXPANDED,
+            COLLAPSE_TREE,
         ];
         let ctx = egui::Context::default();
         // Fonts are installed on the first pass.

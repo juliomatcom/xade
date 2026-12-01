@@ -4,8 +4,7 @@ use egui::RichText;
 use xade_core::{ProviderError, ProviderId};
 
 use crate::app::App;
-use crate::icons;
-use crate::theme;
+use crate::{conversation, icons, theme};
 
 #[derive(Debug, PartialEq, Eq)]
 enum State {
@@ -70,6 +69,13 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                         let (rect, _) =
                             ui.allocate_exact_size(egui::vec2(10.0, 10.0), egui::Sense::hover());
                         ui.painter().circle_filled(rect.center(), 4.0, *color);
+                        if let Some(tex) = conversation::cli_symbol(ui.ctx(), *id) {
+                            ui.add(
+                                egui::Image::new(&tex)
+                                    .tint(conversation::symbol_tint(*id))
+                                    .fit_to_exact_size(egui::vec2(14.0, 14.0)),
+                            );
+                        }
                         ui.label(*name);
                     });
                     ui.label(RichText::new(text).color(theme::text_muted()));
@@ -152,14 +158,25 @@ mod tests {
                 events,
                 ..Default::default()
             };
-            ctx.run_pass(input, |ctx| show(app, ctx))
-                .drop_without_applying_deltas();
+            let out = ctx.run_pass(input, |ctx| show(app, ctx));
+            fn count_images(s: &egui::Shape) -> usize {
+                match s {
+                    egui::Shape::Rect(r) if r.fill_texture_id() != egui::TextureId::default() => 1,
+                    egui::Shape::Mesh(m) if m.texture_id != egui::TextureId::default() => 1,
+                    egui::Shape::Vec(v) => v.iter().map(count_images).sum(),
+                    _ => 0,
+                }
+            }
+            let images: usize = out.shapes.iter().map(|c| count_images(&c.shape)).sum();
+            out.drop_without_applying_deltas();
+            images
         };
         frame(&mut app, vec![]);
         assert!(!app.status_open);
         app.status_open = true;
         frame(&mut app, vec![]);
-        frame(&mut app, vec![]);
+        let icons = frame(&mut app, vec![]);
+        assert_eq!(icons, 2, "each provider row should draw its CLI icon");
         assert!(app.status_open);
         frame(
             &mut app,

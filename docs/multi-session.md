@@ -20,7 +20,7 @@ Select a workspace in the sidebar, then click **Multi** in the top bar or press 
 
 - A message goes to every member.
 - Start it with `#handle:` to send it to one, for example `#opus-1: plan this and hand off the tests`. Typing `#` suggests handles, and the **To:** buttons under the box set the target.
-- If a member is busy, your message follows the [`send_while_running` setting](settings.md#general-keys): it is queued, or it steers the running turn. Cmd+Shift+Enter does the other one.
+- If a member is busy, your message follows the [`send_while_running` setting](settings.md#general-keys): it is queued, or it steers the running turn. Cmd+Enter (or `send_other` when `send_on_enter` is `false`) does the other one.
 
 ## How the models talk
 

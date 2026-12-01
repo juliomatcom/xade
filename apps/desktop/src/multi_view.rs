@@ -1132,15 +1132,17 @@ fn unified_composer(
         ui.fonts_mut(|f| f.layout_job(job))
     };
 
-    let hint = format!(
-        "Message all models or #handle: ({} to {})",
-        keymap::send_hint_key(env.send_on_enter),
-        if target_busy {
-            "queue or steer"
-        } else {
-            "send"
-        }
-    );
+    let hint = if target_busy {
+        format!(
+            "Message all models or #handle: ({})",
+            keymap::running_send_hint(env.send_on_enter, env.send_mode)
+        )
+    } else {
+        format!(
+            "Message all models or #handle: ({} to send)",
+            keymap::send_hint_key(env.send_on_enter)
+        )
+    };
     let has_body = !parse_user_target(&vm.input, handles).1.is_empty();
     let can_send = has_body && target_alive;
 
@@ -1199,15 +1201,14 @@ fn unified_composer(
                             },
                         );
                         if target_busy {
+                            let other = keymap::send_other_hint_key(env.send_on_enter);
                             resp = resp.on_hover_text(match env.send_mode {
-                                SendMode::Queue => format!(
-                                    "Queue: sent when the turn ends ({} to steer)",
-                                    keymap::shortcut_text(Action::SendOther)
-                                ),
-                                SendMode::Steer => format!(
-                                    "Steer: sent into the running turn ({} to queue)",
-                                    keymap::shortcut_text(Action::SendOther)
-                                ),
+                                SendMode::Queue => {
+                                    format!("Queue: sent when the turn ends ({other} to steer)")
+                                }
+                                SendMode::Steer => {
+                                    format!("Steer: sent into the running turn ({other} to queue)")
+                                }
                             });
                         }
                         if resp.clicked() {
@@ -1270,22 +1271,17 @@ fn unified_composer(
                 }
             }
             if target_busy {
+                let other = keymap::send_other_hint_key(env.send_on_enter);
                 let (alt_label, alt_steer, alt_tip) = match env.send_mode {
                     SendMode::Queue => (
                         "Steer",
                         true,
-                        format!(
-                            "Send immediately into running turn ({})",
-                            keymap::shortcut_text(Action::SendOther)
-                        ),
+                        format!("Send immediately into running turn ({other})"),
                     ),
                     SendMode::Steer => (
                         "Queue",
                         false,
-                        format!(
-                            "Queue until running turn finishes ({})",
-                            keymap::shortcut_text(Action::SendOther)
-                        ),
+                        format!("Queue until running turn finishes ({other})"),
                     ),
                 };
                 if ui

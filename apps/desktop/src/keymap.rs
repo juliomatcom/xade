@@ -21,6 +21,8 @@ pub enum Action {
     OpenPicker,
     SearchSessions,
     QuickOpen,
+    RevealInSidebar,
+    CollapseTree,
     Find,
     Send,
     /// While a turn runs: queue instead of steer, or the reverse.
@@ -223,6 +225,20 @@ static DEFS: &[Def] = &[
         Group::Files,
         "Open file by name or path",
         "cmd+p",
+    ),
+    row(
+        "reveal_in_sidebar",
+        Action::RevealInSidebar,
+        Group::Files,
+        "Reveal file in sidebar",
+        "cmd+shift+r",
+    ),
+    row(
+        "collapse_tree",
+        Action::CollapseTree,
+        Group::Files,
+        "Collapse file tree",
+        "cmd+shift+c",
     ),
     row(
         "close_window",
@@ -489,10 +505,26 @@ fn hits(s: &Stroke, mods: Modifiers, key: Key) -> bool {
     s.key == key && mods.matches_exact(s.mods)
 }
 
+const PLAIN_ENTER: Stroke = Stroke {
+    mods: Modifiers::NONE,
+    key: Key::Enter,
+};
+
+/// Whether the `send` shortcut acts as `SendOther` (true when `send_on_enter` makes plain Enter
+/// the primary send key and `send` itself is not bound to plain Enter).
+fn send_acts_as_other(km: &Keymap, send_on_enter: bool) -> bool {
+    send_on_enter
+        && km
+            .find(Action::Send)
+            .and_then(|b| b.keys.first())
+            .is_some_and(|s| *s != PLAIN_ENTER)
+}
+
 /// Consumes this frame's press of the local Send or SendOther key (the composer reads these
 /// itself); the stroke with more modifiers goes first because `consume_key` ignores extra
-/// Shift and Alt. When `send_on_enter` is true, a plain unmodified Enter also sends (while
-/// Shift+Enter stays unconsumed so the multiline text box inserts a newline).
+/// Shift and Alt. When `send_on_enter` is true, plain unmodified Enter sends (while
+/// Shift+Enter stays unconsumed for newlines), and a modified `send` shortcut (default
+/// Cmd+Enter) acts as `SendOther` so both queue and steer stay one shortcut away.
 pub fn take_send(input: &mut egui::InputState, send_on_enter: bool) -> Option<Action> {
     let km = current();
     let mut strokes: Vec<(Action, Stroke)> = [Action::Send, Action::SendOther]
@@ -501,12 +533,17 @@ pub fn take_send(input: &mut egui::InputState, send_on_enter: bool) -> Option<Ac
         .collect();
     let weight = |m: Modifiers| [m.shift, m.alt, m.ctrl, m.command, m.mac_cmd].map(u8::from);
     strokes.sort_by_key(|(_, s)| std::cmp::Reverse(weight(s.mods).iter().sum::<u8>()));
-    if let Some(action) = strokes
+    if let Some((action, stroke)) = strokes
         .into_iter()
         .find(|(_, s)| input.consume_key(s.mods, s.key))
-        .map(|(a, _)| a)
     {
-        return Some(action);
+        return Some(
+            if send_on_enter && action == Action::Send && stroke != PLAIN_ENTER {
+                Action::SendOther
+            } else {
+                action
+            },
+        );
     }
     if send_on_enter {
         let mut consumed = false;
@@ -542,6 +579,36 @@ pub fn send_hint_key(send_on_enter: bool) -> String {
     } else {
         shortcut_text(Action::Send)
     }
+}
+
+/// Label for sending the other way (steer vs queue) for `km`, falling back to `SendOther` when
+/// `send` is explicitly bound to plain Enter.
+pub fn send_other_label(km: &Keymap, send_on_enter: bool, mac: bool) -> String {
+    let action = if send_acts_as_other(km, send_on_enter) {
+        Action::Send
+    } else {
+        Action::SendOther
+    };
+    km.find(action)
+        .map(|b| km.label(b, mac))
+        .unwrap_or_default()
+}
+
+/// Hint label for sending the other way (steer vs queue) while a turn runs.
+pub fn send_other_hint_key(send_on_enter: bool) -> String {
+    let km = current();
+    send_other_label(&km, send_on_enter, cfg!(target_os = "macos"))
+}
+
+/// Composer hint while a turn is streaming: names both the default key and the opposite one.
+pub fn running_send_hint(send_on_enter: bool, mode: crate::config::SendMode) -> String {
+    let primary = send_hint_key(send_on_enter);
+    let other = send_other_hint_key(send_on_enter);
+    let (first, second) = match mode {
+        crate::config::SendMode::Queue => ("queue", "steer"),
+        crate::config::SendMode::Steer => ("steer", "queue"),
+    };
+    format!("{primary} to {first}, {other} to {second}")
 }
 
 /// What one key press did to the chord state.
@@ -972,7 +1039,41 @@ mod tests {
         assert_eq!(input.events.len(), 1, "Shift+Enter stays for newline");
 
         input.events.clear();
+        input.events.push(key_ev(CMD));
+        assert_eq!(
+            take_send(&mut input, true),
+            Some(Action::SendOther),
+            "Cmd+Enter sends the other way when Enter is primary"
+        );
+
+        input.events.clear();
+        input.events.push(key_ev(CMD));
+        assert_eq!(
+            take_send(&mut input, false),
+            Some(Action::Send),
+            "Cmd+Enter stays primary when send_on_enter is false"
+        );
+
+        input.events.clear();
         input.events.push(key_ev(CMD_SHIFT));
         assert_eq!(take_send(&mut input, true), Some(Action::SendOther));
+
+        let q = running_send_hint(true, crate::config::SendMode::Queue);
+        assert!(
+            q.starts_with("Enter to queue, ") && q.ends_with(" to steer"),
+            "{q}"
+        );
+        let s = running_send_hint(true, crate::config::SendMode::Steer);
+        assert!(
+            s.starts_with("Enter to steer, ") && s.ends_with(" to queue"),
+            "{s}"
+        );
+
+        // When `send` is explicitly rebound to plain Enter, the alternate label falls back to
+        // `send_other` instead of showing "Enter" for both.
+        let km_plain = with(json!({"send": "enter"})).unwrap();
+        let other_label = send_other_label(&km_plain, true, true);
+        assert_ne!(other_label, "Enter");
+        assert_eq!(other_label, "Shift+\u{2318}Enter");
     }
 }

@@ -3,7 +3,8 @@
 use egui::RichText;
 
 use crate::app::App;
-use crate::theme;
+use crate::update::{self, UpdateStatus};
+use crate::{icons, theme};
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 const COMMIT: &str = env!("XADE_COMMIT");
@@ -24,7 +25,26 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
             .spacing([16.0, 6.0])
             .show(ui, |ui| {
                 ui.label(RichText::new("Version").color(theme::text_muted()));
-                ui.label(VERSION);
+                ui.horizontal(|ui| {
+                    ui.label(VERSION);
+                    match &app.update_status {
+                        Some(UpdateStatus::Available(latest)) => {
+                            ui.label(
+                                RichText::new(format!("(v{latest} available)"))
+                                    .small()
+                                    .color(theme::ok()),
+                            );
+                        }
+                        Some(UpdateStatus::UpToDate) => {
+                            ui.label(
+                                RichText::new("(Up to date)")
+                                    .small()
+                                    .color(theme::text_muted()),
+                            );
+                        }
+                        None => {}
+                    }
+                });
                 ui.end_row();
                 ui.label(RichText::new("Commit").color(theme::text_muted()));
                 if COMMIT == "unknown" {
@@ -38,7 +58,26 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                 ui.end_row();
             });
         ui.add_space(12.0);
-        close = ui.button("Close").clicked();
+        ui.horizontal(|ui| {
+            if let Some(latest) = app
+                .update_status
+                .as_ref()
+                .and_then(UpdateStatus::available_version)
+            {
+                let label = format!("Update to v{latest} {}", icons::EXTERNAL_LINK);
+                let btn = egui::Button::new(RichText::new(label).color(theme::on_accent()))
+                    .fill(theme::accent());
+                if ui
+                    .add(btn)
+                    .on_hover_text(format!("Open {}", update::INSTALL_URL))
+                    .clicked()
+                {
+                    ui.ctx()
+                        .open_url(egui::OpenUrl::new_tab(update::INSTALL_URL));
+                }
+            }
+            close = ui.button("Close").clicked();
+        });
     });
     if close || resp.should_close() {
         app.about_open = false;
@@ -89,6 +128,79 @@ mod tests {
             }],
         );
         assert!(!app.about_open);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn shows_update_button_only_when_newer_version_is_available() {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap();
+        let dir = std::env::temp_dir().join(format!("xade-about-upd-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let ctx = egui::Context::default();
+        crate::theme::apply(&ctx);
+        let mut app = App::for_test(&ctx, rt.handle().clone(), &dir.join("workspace.db"));
+        app.about_open = true;
+
+        let texts = |app: &mut App| {
+            let input = || egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(1280.0, 800.0),
+                )),
+                ..Default::default()
+            };
+            ctx.run_pass(input(), |ctx| show(app, ctx))
+                .drop_without_applying_deltas();
+            let out = ctx.run_pass(input(), |ctx| show(app, ctx));
+            let mut v = Vec::new();
+            fn walk(s: &egui::Shape, v: &mut Vec<String>) {
+                match s {
+                    egui::Shape::Text(t) => v.push(t.galley.text().to_string()),
+                    egui::Shape::Vec(l) => l.iter().for_each(|s| walk(s, v)),
+                    _ => {}
+                }
+            }
+            out.shapes.iter().for_each(|c| walk(&c.shape, &mut v));
+            out.drop_without_applying_deltas();
+            v
+        };
+
+        // Unknown / not checked yet: neither Up to date nor Update button.
+        let unknown_texts = texts(&mut app);
+        assert!(
+            !unknown_texts.iter().any(|t| t == "(Up to date)"),
+            "unknown state must not claim Up to date: {unknown_texts:?}"
+        );
+        assert!(
+            !unknown_texts.iter().any(|t| t.contains("Update to")),
+            "no update button when unknown: {unknown_texts:?}"
+        );
+
+        // Verified up to date: shows Up to date and no button.
+        app.update_status = Some(UpdateStatus::UpToDate);
+        let current_texts = texts(&mut app);
+        assert!(
+            current_texts.iter().any(|t| t == "(Up to date)"),
+            "expected Up to date note when verified current: {current_texts:?}"
+        );
+        assert!(
+            !current_texts.iter().any(|t| t.contains("Update to")),
+            "no update button when up to date: {current_texts:?}"
+        );
+
+        // Newer release available: shows available note and Update button.
+        app.update_status = Some(UpdateStatus::Available("0.12.0".into()));
+        let upd_texts = texts(&mut app);
+        assert!(
+            !upd_texts.iter().any(|t| t == "(Up to date)"),
+            "Up to date should hide when update available: {upd_texts:?}"
+        );
+        assert!(
+            upd_texts.iter().any(|t| t.contains("Update to v0.12.0")),
+            "update button missing: {upd_texts:?}"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

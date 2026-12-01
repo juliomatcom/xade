@@ -3,6 +3,7 @@
 use egui::{Align, Layout, RichText};
 
 use crate::icons;
+use crate::keymap::{self, Action};
 use crate::session_view::{ViewOut, HEADER_HEIGHT};
 use crate::theme;
 
@@ -14,7 +15,7 @@ pub struct HeaderState {
 }
 
 /// The header: maximize / collapse / close on the right, then `badge` (the window's kind) right
-/// beside them, and `left` fills the rest.
+/// beside them, and `left` fills the rest. Right-clicking opens the window's header menu.
 pub fn header(
     ui: &mut egui::Ui,
     state: HeaderState,
@@ -22,6 +23,19 @@ pub fn header(
     out: &mut ViewOut,
     badge: &dyn Fn(&mut egui::Ui),
     left: impl FnOnce(&mut egui::Ui),
+) {
+    header_with_menu(ui, state, close_tip, out, badge, left, |_| {});
+}
+
+/// Like [`header`], adding `menu` items at the top of the right-click context menu.
+pub fn header_with_menu(
+    ui: &mut egui::Ui,
+    state: HeaderState,
+    close_tip: &str,
+    out: &mut ViewOut,
+    badge: &dyn Fn(&mut egui::Ui),
+    left: impl FnOnce(&mut egui::Ui),
+    menu: impl FnOnce(&mut egui::Ui),
 ) {
     let HeaderState {
         maximized,
@@ -33,7 +47,7 @@ pub fn header(
     } else {
         egui::Color32::TRANSPARENT
     };
-    egui::Frame::new()
+    let resp = egui::Frame::new()
         .fill(fill)
         .inner_margin(egui::Margin::symmetric(10, 6))
         .show(ui, |ui| {
@@ -67,7 +81,29 @@ pub fn header(
                 badge(ui);
                 ui.with_layout(Layout::left_to_right(Align::Center), left);
             });
-        });
+        })
+        .response;
+    resp.container_context_menu(|ui| {
+        menu(ui);
+        let max_label = if maximized { "Restore" } else { "Maximize" };
+        let max_btn =
+            egui::Button::new(max_label).shortcut_text(keymap::shortcut_text(Action::Maximize));
+        if ui.add(max_btn).clicked() {
+            out.maximize = true;
+            ui.close();
+        }
+        let col_label = if collapsed { "Expand" } else { "Collapse" };
+        if ui.button(col_label).clicked() {
+            out.collapse = true;
+            ui.close();
+        }
+        let close_btn =
+            egui::Button::new(close_tip).shortcut_text(keymap::shortcut_text(Action::CloseWindow));
+        if ui.add(close_btn).clicked() {
+            out.close = true;
+            ui.close();
+        }
+    });
 }
 
 /// An on/off button on a header. On, it takes the accent fill: egui's selected fill is the

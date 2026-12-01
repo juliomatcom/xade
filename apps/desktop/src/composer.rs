@@ -139,11 +139,25 @@ pub fn show(ui: &mut egui::Ui, vm: &mut SessionVm, env: &Env) -> ComposerOut {
                                         .desired_width(f32::INFINITY)
                                         .desired_rows(INPUT_MIN_ROWS)
                                         .layouter(&mut layouter)
-                                        .hint_text(format!(
-                                            "Message ({} to {})",
-                                            keymap::send_hint_key(env.send_on_enter),
-                                            if running { "queue or steer" } else { "send" }
-                                        )),
+                                        .hint_text(if streaming {
+                                            format!(
+                                                "Message ({})",
+                                                keymap::running_send_hint(
+                                                    env.send_on_enter,
+                                                    env.send_mode
+                                                )
+                                            )
+                                        } else if running {
+                                            format!(
+                                                "Message ({} to queue)",
+                                                keymap::send_hint_key(env.send_on_enter)
+                                            )
+                                        } else {
+                                            format!(
+                                                "Message ({} to send)",
+                                                keymap::send_hint_key(env.send_on_enter)
+                                            )
+                                        }),
                                 );
                             });
                     })
@@ -164,11 +178,18 @@ pub fn show(ui: &mut egui::Ui, vm: &mut SessionVm, env: &Env) -> ComposerOut {
                         .fill(theme::accent())
                         .min_size(egui::vec2(BUTTON_SIZE, BUTTON_SIZE));
                         let mut resp = ui.add_enabled(can_send, btn);
-                        if running {
+                        if streaming {
+                            let other = keymap::send_other_hint_key(env.send_on_enter);
                             resp = resp.on_hover_text(match env.send_mode {
-                                SendMode::Queue => "Queue: sent when the turn ends",
-                                SendMode::Steer => "Steer: sent into the running turn",
+                                SendMode::Queue => {
+                                    format!("Queue: sent when the turn ends ({other} to steer)")
+                                }
+                                SendMode::Steer => {
+                                    format!("Steer: sent into the running turn ({other} to queue)")
+                                }
                             });
+                        } else if running {
+                            resp = resp.on_hover_text("Queue: sent when the turn ends");
                         }
                         if resp.clicked() {
                             send = Some(false);
@@ -371,5 +392,89 @@ mod tests {
             "uncapped: {one:?} {many:?}"
         );
         assert!(many.width() <= 700.0);
+    }
+
+    #[test]
+    fn enter_and_cmd_enter_do_default_and_opposite_while_streaming() {
+        use xade_core::{Delivery, SessionStatus};
+        let run_key = |send_mode: SendMode, modifiers: egui::Modifiers| {
+            let ctx = egui::Context::default();
+            crate::theme::apply(&ctx);
+            let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+            let env = Env {
+                cmd_tx: &tx,
+                providers: &[],
+                fork_targets: &[],
+                vscode: None,
+                maximized: None,
+                send_mode,
+                send_on_enter: true,
+                break_all: true,
+                ide_context: None,
+                focused: true,
+                media: &Default::default(),
+            };
+            let mut v = vm("follow-up".into());
+            v.status = SessionStatus::Streaming;
+            v.focus_input = true;
+            let pass = |v: &mut SessionVm, events: Vec<egui::Event>| {
+                let input = egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(600.0, 200.0),
+                    )),
+                    events,
+                    ..Default::default()
+                };
+                ctx.run_ui(input, |ui| {
+                    show(ui, v, &env);
+                })
+                .drop_without_applying_deltas();
+            };
+            // Frame 1 focuses the input box; frame 2 delivers the key press.
+            pass(&mut v, vec![]);
+            pass(
+                &mut v,
+                vec![egui::Event::Key {
+                    key: egui::Key::Enter,
+                    physical_key: None,
+                    pressed: true,
+                    repeat: false,
+                    modifiers,
+                }],
+            );
+            let sent = rx.try_recv().ok();
+            (v.queued.len(), sent)
+        };
+
+        // Queue default: Enter queues, Cmd+Enter steers.
+        let (queued, sent) = run_key(SendMode::Queue, egui::Modifiers::NONE);
+        assert_eq!(queued, 1);
+        assert!(sent.is_none());
+
+        let (queued, sent) = run_key(SendMode::Queue, egui::Modifiers::COMMAND);
+        assert_eq!(queued, 0);
+        assert!(matches!(
+            sent,
+            Some(ManagerCmd::Send {
+                delivery: Some(Delivery::Steered),
+                ..
+            })
+        ));
+
+        // Steer default: Enter steers, Cmd+Enter queues.
+        let (queued, sent) = run_key(SendMode::Steer, egui::Modifiers::NONE);
+        assert_eq!(queued, 0);
+        assert!(matches!(
+            sent,
+            Some(ManagerCmd::Send {
+                delivery: Some(Delivery::Steered),
+                ..
+            })
+        ));
+
+        let (queued, sent) = run_key(SendMode::Steer, egui::Modifiers::COMMAND);
+        assert_eq!(queued, 1);
+        assert!(sent.is_none());
     }
 }

@@ -601,6 +601,7 @@ pub fn sidebar(app: &mut App, ui: &mut egui::Ui) {
                         heading(ui, "Workspaces");
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                             sidebar_toggle(app, ui, icons::PREV, "Hide sidebar");
+                            collapse_tree_button(app, ui);
                         });
                     });
                     if ui
@@ -623,6 +624,28 @@ pub fn sidebar(app: &mut App, ui: &mut egui::Ui) {
                     // uneven row heights rule out `show_rows`.
                     let mut actions = Vec::new();
                     let mut close = None;
+                    let mut next_scope = None;
+                    let mut scrolled = false;
+                    let open_files: std::collections::HashSet<
+                        std::borrow::Cow<'_, std::path::Path>,
+                    > = app
+                        .editors
+                        .map
+                        .values()
+                        .filter_map(|vm| vm.path.as_deref())
+                        .map(|p| {
+                            if p.components().any(|c| {
+                                matches!(
+                                    c,
+                                    std::path::Component::CurDir | std::path::Component::ParentDir
+                                )
+                            }) {
+                                std::borrow::Cow::Owned(file_tree::normalize_lexical(p))
+                            } else {
+                                std::borrow::Cow::Borrowed(p)
+                            }
+                        })
+                        .collect();
                     egui::ScrollArea::vertical()
                         .id_salt("workspaces")
                         .auto_shrink([false, false])
@@ -643,7 +666,7 @@ pub fn sidebar(app: &mut App, ui: &mut egui::Ui) {
                                 let resp =
                                     ui.add(egui::Button::selectable(selected, text).truncate());
                                 if resp.clicked() {
-                                    set_scope(app, Some(*id));
+                                    next_scope = Some(*id);
                                     actions.push(TreeAction::Toggle(root.clone()));
                                 }
                                 resp.context_menu(|ui| {
@@ -660,9 +683,23 @@ pub fn sidebar(app: &mut App, ui: &mut egui::Ui) {
                                     Some(GitState::Repo { changed, .. }) => Some(changed),
                                     _ => None,
                                 };
-                                file_tree::show(ui, &app.tree, root, 1, changed, &mut actions);
+                                scrolled |= file_tree::show(
+                                    ui,
+                                    &app.tree,
+                                    root,
+                                    1,
+                                    changed,
+                                    &open_files,
+                                    &mut actions,
+                                );
                             }
                         });
+                    if let Some(id) = next_scope {
+                        set_scope(app, Some(id));
+                    }
+                    if scrolled {
+                        app.tree.clear_scroll();
+                    }
                     for action in actions {
                         app.tree_action(action);
                     }
@@ -672,6 +709,25 @@ pub fn sidebar(app: &mut App, ui: &mut egui::Ui) {
                 });
             });
         });
+}
+
+/// The button that collapses every expanded folder in the sidebar file tree.
+fn collapse_tree_button(app: &mut App, ui: &mut egui::Ui) {
+    let enabled = app.tree.has_expanded();
+    let tip = format!(
+        "Collapse file tree ({})",
+        keymap::shortcut_text(Action::CollapseTree)
+    );
+    let resp = ui
+        .add_enabled(enabled, egui::Button::new(icons::COLLAPSE_TREE).small())
+        .on_hover_text(&tip)
+        .on_disabled_hover_text(&tip);
+    resp.widget_info(|| {
+        egui::WidgetInfo::labeled(egui::Role::Button, enabled, "Collapse file tree")
+    });
+    if resp.clicked() {
+        app.collapse_file_tree();
+    }
 }
 
 /// The arrow that hides the sidebar, or shows it again from the collapsed strip.
@@ -746,6 +802,8 @@ fn app_menu(app: &mut App, ui: &mut egui::Ui) {
             action_item(app, ui, "New File", Action::NewFile);
             action_item(app, ui, "Open File", Action::OpenFile);
             action_item(app, ui, "Open File by Name", Action::QuickOpen);
+            action_item(app, ui, "Reveal in Sidebar", Action::RevealInSidebar);
+            action_item(app, ui, "Collapse File Tree", Action::CollapseTree);
             ui.separator();
             action_item(app, ui, "Save", Action::Save);
             action_item(app, ui, "Save As", Action::SaveAs);

@@ -55,7 +55,7 @@ fn with_key(text: &str, action: Action) -> String {
 }
 
 /// The entries, left column first; `data` is the data folder, shown where it helps.
-fn entries(data: &str) -> (Vec<Entry>, Vec<Entry>) {
+fn entries(data: &str, send_on_enter: bool) -> (Vec<Entry>, Vec<Entry>) {
     let left = vec![
         Entry {
             question: "How do I report a bug?",
@@ -136,10 +136,10 @@ fn entries(data: &str) -> (Vec<Entry>, Vec<Entry>) {
         Entry {
             question: "Can I send while the agent is working?",
             answer: format!(
-                "Yes. By default the message waits in a queue until the turn ends; \
-                 send_while_running in settings makes it steer the running turn instead. {} \
-                 does the other one.",
-                with_key("Sending the other way", Action::SendOther)
+                "Yes. {} sends the default way (queued until the turn ends, or steering when \
+                 send_while_running is \"steer\" in settings); {} does the other one.",
+                keymap::send_hint_key(send_on_enter),
+                keymap::send_other_hint_key(send_on_enter),
             ),
             actions: &[],
         },
@@ -197,7 +197,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
         || "the data folder".to_string(),
         |d| crate::errors::redact(&d.display().to_string(), dirs::home_dir().as_deref()),
     );
-    let (left, right) = entries(&data);
+    let (left, right) = entries(&data, app.config.send_on_enter);
     let mut close = false;
     let mut action = None;
     let resp = crate::widgets::modal(ctx, egui::Id::unique("help")).show(ctx, |ui| {
@@ -278,7 +278,7 @@ mod tests {
 
     #[test]
     fn answers_name_the_data_folder_and_both_columns_are_filled() {
-        let (left, right) = entries("~/.local/share/xade");
+        let (left, right) = entries("~/.local/share/xade", true);
         assert!(!left.is_empty() && !right.is_empty());
         let logs = left.iter().find(|e| e.question.contains("logs")).unwrap();
         assert!(logs.answer.contains("~/.local/share/xade/logs"));
