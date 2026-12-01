@@ -1,7 +1,36 @@
-import { Footer, GitHubIcon, Header, REPO } from "./Layout";
-import { CliRow } from "./Clis";
+import { Footer, Header } from "./Layout";
+import { clis } from "./Clis";
 import Backdrop from "./Backdrop";
 import { columns, docsLink, example, heading, headingAccent, intro, manage, manageTitle, memoryLink, problem, questions, rows, steps, stepsTitle, tableTitle } from "./teamsContent";
+
+const scatteredClis = [
+  { ...clis.claude, handle: "#opus-1", color: "#fb923c", pos: "md:left-2 md:top-8 lg:left-6", tilt: "-rotate-3" },
+  { ...clis.antigravity, handle: "#neon-1", color: "#22d3ee", pos: "md:right-4 md:top-4 lg:right-10", tilt: "rotate-2" },
+  { ...clis.codex, handle: "#codex-1", color: "#a78bfa", pos: "md:left-10 md:bottom-6 lg:left-20", tilt: "rotate-2" },
+  { ...clis.opencode, handle: "#opencode-1", color: "#34d399", pos: "md:right-8 md:bottom-8 lg:right-20", tilt: "-rotate-2" },
+];
+
+function ScatteredClis() {
+  return (
+    <ul aria-label="Supported agent CLIs" className="mt-8 flex flex-wrap justify-center gap-3 md:mt-0">
+      {scatteredClis.map(({ name, icon, handle, color, pos, tilt }) => (
+        <li
+          key={name}
+          className={`flex items-center gap-2.5 rounded-full border border-edge bg-ink/90 px-3.5 py-2 font-mono text-xs shadow-lg backdrop-blur md:absolute ${pos} ${tilt}`}
+          style={{ boxShadow: `0 12px 32px -14px ${color}` }}
+        >
+          <span className="flex size-7 items-center justify-center rounded-full border bg-slab" style={{ borderColor: color }}>
+            <img src={icon} alt="" width={16} height={16} className="size-4" />
+          </span>
+          <span className="text-left leading-tight">
+            <span className="block font-semibold" style={{ color }}>{handle}</span>
+            <span className="block text-[11px] text-slate-400">{name}</span>
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 function TeamContrastFigure() {
   return (
@@ -57,19 +86,14 @@ export default function Teams() {
       <Backdrop />
       <Header />
       <main className="relative mx-auto max-w-6xl px-6">
-        <section className="relative pb-16 pt-10 text-center md:pt-16">
-          <h1 className="mx-auto max-w-3xl text-balance text-4xl font-semibold leading-[1.08] tracking-tight text-white sm:text-6xl">
+        <section className="relative pb-20 pt-12 text-center md:py-24">
+          <p className="mb-4 font-mono text-xs uppercase tracking-[0.2em] text-jade">Teams</p>
+          <h1 className="mx-auto max-w-2xl text-balance text-4xl font-semibold leading-[1.08] tracking-tight text-white sm:text-6xl">
             {heading}{" "}
             <span className="bg-gradient-to-r from-emerald-300 via-cyan-300 to-violet-300 bg-clip-text text-transparent">{headingAccent}</span>
           </h1>
-          <p className="mx-auto mt-6 max-w-2xl text-lg text-slate-300">{intro}</p>
-          <div className="mt-8 flex flex-wrap justify-center gap-3">
-            <a href="/#install" className="rounded-lg bg-jade px-6 py-3 text-sm font-semibold text-ink shadow-[0_0_40px_-6px_#10b981] transition hover:scale-105 hover:bg-emerald-300">Install Xade</a>
-            <a href={REPO} rel="noopener" className="flex items-center gap-2 rounded-lg border border-edge bg-ink/70 px-6 py-3 text-sm font-semibold text-white transition hover:scale-105 hover:border-slate-500">
-              <GitHubIcon /> Star on GitHub
-            </a>
-          </div>
-          <CliRow />
+          <p className="mx-auto mt-6 max-w-xl text-lg text-slate-300">{intro}</p>
+          <ScatteredClis />
         </section>
 
         <section className="mx-auto max-w-3xl pb-20 text-center" aria-labelledby="problem">
