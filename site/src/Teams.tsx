@@ -87,7 +87,7 @@ export default function Teams() {
       <Header />
       <main className="relative mx-auto max-w-6xl px-6">
         <section className="relative pb-20 pt-12 text-center md:py-24">
-          <p className="mb-4 font-mono text-xs uppercase tracking-[0.2em] text-jade">Teams</p>
+          <p className="mb-5 font-mono text-base font-medium uppercase tracking-[0.2em] text-jade sm:text-xl">Teams</p>
           <h1 className="mx-auto max-w-2xl text-balance text-4xl font-semibold leading-[1.08] tracking-tight text-white sm:text-6xl">
             {heading}{" "}
             <span className="bg-gradient-to-r from-emerald-300 via-cyan-300 to-violet-300 bg-clip-text text-transparent">{headingAccent}</span>
