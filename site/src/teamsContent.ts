@@ -62,7 +62,7 @@ export const memoryLink: { title: string; body: string; link: string } = {
 };
 
 export const docsLink: { label: string; url: string } = {
-  label: "Read the Saved Teams guide",
+  label: "Read the Teams guide",
   url: "https://github.com/juliomatcom/xade/blob/main/docs/teams.md",
 };
 
@@ -75,9 +75,9 @@ export const questions: [q: string, a: string][] = [
 ];
 
 export const fromMemory: { title: string; body: string; link: string } = {
-  title: "Saved Teams",
-  body: "A saved team can have its own memory, shared by that team in every workspace. Its members and instructions.md are saved with it too.",
-  link: "Read about Saved Teams",
+  title: "Teams",
+  body: "Each team can keep its own memory, shared in every workspace, alongside its models, thinking levels and instructions.md.",
+  link: "Explore Teams",
 };
 
 export const callout: { title: string; body: string; link: string } = {

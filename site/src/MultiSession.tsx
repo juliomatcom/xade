@@ -30,7 +30,7 @@ function PickArt() {
   return (
     <div className="w-full space-y-2">
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-jade-deep/60 bg-emerald-950/50 px-3 py-1.5 text-[11px]">
-        <span className="font-semibold text-emerald-200">Saved team: Core Trio</span>
+        <span className="font-semibold text-emerald-200">Team: Core Trio</span>
         <span className="text-slate-400">instructions.md · team memory</span>
       </div>
       {(
@@ -140,7 +140,7 @@ export default function MultiSession() {
       <div className="text-center">
         <p className="font-mono text-sm uppercase tracking-widest text-jade">New: Teams & Shared Memory</p>
         <h2 id="multi-session-title" className="mx-auto mt-3 max-w-3xl text-balance text-4xl font-bold tracking-tight text-white sm:text-5xl">
-          A <span className="bg-gradient-to-r from-emerald-300 via-cyan-300 to-violet-400 bg-clip-text text-transparent">saved team of models</span>, ready in any repo
+          A <span className="bg-gradient-to-r from-emerald-300 via-cyan-300 to-violet-400 bg-clip-text text-transparent">team of models</span>, ready in any repo
         </h2>
         <p className="mx-auto mt-4 max-w-2xl text-lg text-slate-400">
           Put several models on the same task in the same folder—and save the roster, your instructions.md and shared memory so the next session starts ready.
@@ -170,9 +170,9 @@ export default function MultiSession() {
 
       <div className="mx-auto mt-8 flex max-w-2xl flex-wrap items-center justify-center gap-x-6 gap-y-2 text-center text-sm text-slate-400">
         <span>Open with Multi or Cmd+Shift+T.</span>
-        <a href="/teams/" className="font-medium text-jade underline decoration-jade/40 underline-offset-4 hover:text-emerald-300">Saved Teams →</a>
+        <a href="/teams/" className="font-medium text-jade underline decoration-jade/40 underline-offset-4 hover:text-emerald-300">Teams →</a>
         <a href="/shared-memory/" className="font-medium text-jade underline decoration-jade/40 underline-offset-4 hover:text-emerald-300">Shared Memory →</a>
-        <a href={`${REPO}/blob/main/docs/multi-session.md`} rel="noopener" className="underline underline-offset-4 hover:text-white">Multi-Session guide</a>
+        <a href={`${REPO}/blob/main/docs/teams.md`} rel="noopener" className="underline underline-offset-4 hover:text-white">Teams guide</a>
       </div>
     </section>
   );

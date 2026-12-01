@@ -6,7 +6,7 @@
 - [Website](https://xade.pro/)
 - [Xade vs T3 Code: a T3 Code alternative](https://xade.pro/t3-code-alternative/)
 - [Shared Memory](https://xade.pro/shared-memory/)
-- [Saved Teams](https://xade.pro/teams/)
+- [Teams](https://xade.pro/teams/)
 - [Privacy](https://xade.pro/privacy/)
 - [Terms of Service](https://xade.pro/terms/)
 - [Source code](https://github.com/juliomatcom/xade)

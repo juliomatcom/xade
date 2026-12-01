@@ -8,7 +8,7 @@ function TeamContrastFigure() {
     <figure className="mt-10 overflow-hidden rounded-2xl border border-edge bg-ink/85">
       <div className="grid divide-y divide-edge lg:grid-cols-2 lg:divide-x lg:divide-y-0">
         <div className="p-6">
-          <p className="pb-4 font-mono text-xs uppercase tracking-widest text-slate-500">Every new team today</p>
+          <p className="pb-4 font-mono text-xs uppercase tracking-widest text-slate-500">Every new session today</p>
           <ul className="space-y-3 text-sm leading-relaxed text-slate-400">
             <li className="border-l-2 border-edge pl-3">
               <span className="font-medium text-slate-300">Re-pick the roster</span> — choose providers, models and thinking levels again.
@@ -23,7 +23,7 @@ function TeamContrastFigure() {
         </div>
 
         <div className="bg-slab/30 p-6">
-          <p className="pb-4 font-mono text-xs uppercase tracking-widest text-jade">With a saved team</p>
+          <p className="pb-4 font-mono text-xs uppercase tracking-widest text-jade">With a Xade Team</p>
           <ol className="space-y-2 font-mono text-xs">
             <li className="border-l-2 border-emerald-400 bg-emerald-950/30 px-3 py-2 text-emerald-200">
               <span className="font-semibold">[Team Instructions]</span>
