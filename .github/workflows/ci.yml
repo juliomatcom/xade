@@ -3,8 +3,28 @@ name: CI
 on:
   push:
     branches: [main]
+    paths:
+      - apps/desktop/**
+      - crates/**
+      - assets/**
+      - Cargo.toml
+      - Cargo.lock
+      - rust-toolchain.toml
+      - CHANGELOG.md
+      - scripts/bundle-*.sh
+      - .github/workflows/ci.yml
   pull_request:
     branches: [main]
+    paths:
+      - apps/desktop/**
+      - crates/**
+      - assets/**
+      - Cargo.toml
+      - Cargo.lock
+      - rust-toolchain.toml
+      - CHANGELOG.md
+      - scripts/bundle-*.sh
+      - .github/workflows/ci.yml
 
 permissions:
   contents: read

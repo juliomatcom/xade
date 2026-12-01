@@ -6,23 +6,25 @@
 
 **Kill the handoff.md.** Your agents share one window and talk to each other: they plan, build and review together while you lead the team. Or run them in separate windows, all in a native Rust app with no Electron. **100% free and open source (MIT), no subscription required.**
 
-Works with Claude Code, Codex, Antigravity and OpenCode. Local models are coming soon.
+Works with Claude Code, Codex, Antigravity and OpenCode. Windows and local models are coming soon.
 
 <p align="center"><a href="https://xade.pro/"><img src="docs/images/multi-session.webp" alt="Xade demo: Antigravity, Claude Code and OpenCode on one Multi-Session team plan, code and test a feature while a solo session runs beside them" width="100%"></a></p>
 
 ## Why Xade
 
-- **A team of models.** A [Multi-Session](docs/multi-session.md) puts several models in one window and one folder. Message all of them or one `#handle`, and they hand work to each other.
+- **Teams of models.** Put several models in one window and one folder with [Multi-Session](docs/multi-session.md), and save reusable [Teams](docs/teams.md) with their own roster, `instructions.md`, and team memory. Message everyone or one `#handle`, and they hand work to each other.
+- **Shared memory across models.** Plain markdown memory files (workspace, global, and per team) are injected on turn 1 across every provider. Edit them directly, use `/remember` and `/forget`, or approve/undo changes proposed by your agents, with built-in secret guards.
 - **Native Rust.** A GPU-rendered app, with no Electron and no web runtime.
 - **Your setup, as is.** Xade drives your installed Claude Code (`claude`), Codex (`codex`), Antigravity (`agy`) and OpenCode (`opencode`) CLIs: your login, settings, instruction files, MCP servers, skills and permission rules all apply (with Auto off, OpenCode asks where one of your rules would deny; see [its guide](docs/opencode.md)). No Xade account and no API keys to paste.
 - **Hit a limit? Switch providers.** Fork a session to another provider; the new agent starts from a summary of the work.
-- **No telemetry.** Session history is saved on your machine. The agents still send prompts and code to their model providers.
+- **No telemetry.** Session history, teams and memory live on your machine. The agents still send prompts and code to their model providers.
 
 **Simple. Opinionated. Really fast.** Xade does one thing well, makes the choices for you, and never trades speed for features. These three rules lead every change to the project.
 
 ## What else it does
 
-- Run multiple sessions in side-by-side windows.
+- Run multiple sessions, teams, and file editors in side-by-side windows.
+- Attach files and screenshots (`+`, clipboard paste, or `@` mentions) in solo and team chats.
 - Import and resume your existing Claude Code and Codex sessions.
 - Search saved sessions. Typos are fine in titles.
 - Review code changes in a side-by-side diff before they are applied, and open any file in VS Code.
@@ -35,13 +37,13 @@ Works with Claude Code, Codex, Antigravity and OpenCode. Local models are coming
 
 ## How it works
 
-Xade runs the official CLIs you already have installed and logged in, and never reads or touches your credentials: Claude Code over its JSON streaming mode, Codex through `codex app-server`, Antigravity through `agy acp` and OpenCode through `opencode acp`. Sessions are stored in a local SQLite file.
+Xade runs the official CLIs you already have installed and logged in, and never reads or touches your credentials: Claude Code over its JSON streaming mode, Codex through `codex app-server`, Antigravity through `agy acp` and OpenCode through `opencode acp`. Sessions are stored in a local SQLite file; teams and shared memory live as plain markdown files in the Xade data directory.
 
 The name is short for X-provider Agentic Development Environment (pronounced "zade").
 
 ## Status
 
-Early MVP. macOS and Linux (x86_64, aarch64). Provider guides: [Codex](docs/codex.md), [Antigravity](docs/antigravity.md) and [OpenCode](docs/opencode.md). Local models are coming soon.
+**Beta.** Actively developed and shipping improvements quickly. macOS and Linux (x86_64, aarch64). Windows and local models are coming soon.
 
 ## Install
 
@@ -102,6 +104,10 @@ cargo test --workspace
 ```
 
 Project notes for contributors and AI agents live in `wiki-llm/`. Start at `wiki-llm/index.md`.
+
+## Contributing
+
+Contributions are welcome: bug reports, ideas, docs, or PRs. Please open an [issue](https://github.com/juliomatcom/xade/issues) before sending a PR; most of the time our agents can ship it faster once we agree on the direction.
 
 ## License
 
