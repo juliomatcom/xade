@@ -6,8 +6,8 @@ import { columns, docsLink, example, heading, headingAccent, intro, manage, mana
 const scatteredClis = [
   { ...clis.claude, handle: "#opus-1", color: "#fb923c", pos: "md:left-2 md:top-8 lg:left-6", tilt: "-rotate-3" },
   { ...clis.antigravity, handle: "#neon-1", color: "#22d3ee", pos: "md:right-4 md:top-4 lg:right-10", tilt: "rotate-2" },
-  { ...clis.codex, handle: "#codex-1", color: "#a78bfa", pos: "md:left-10 md:bottom-6 lg:left-20", tilt: "rotate-2" },
-  { ...clis.opencode, handle: "#opencode-1", color: "#34d399", pos: "md:right-8 md:bottom-8 lg:right-20", tilt: "-rotate-2" },
+  { ...clis.codex, handle: "#gpt-sol-1", color: "#a78bfa", pos: "md:left-10 md:bottom-6 lg:left-20", tilt: "rotate-2" },
+  { ...clis.opencode, handle: "#glm-flash-1", color: "#34d399", pos: "md:right-8 md:bottom-8 lg:right-20", tilt: "-rotate-2" },
 ];
 
 function ScatteredClis() {
