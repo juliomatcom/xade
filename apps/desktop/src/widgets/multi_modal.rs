@@ -340,6 +340,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
             cwd: st.cwd,
             title: st.title,
             members: st.rows,
+            team_id: None,
         });
         return;
     }

@@ -1,21 +1,23 @@
 //! Session manager and per-session actors between the UI and the providers.
 
 mod fork;
+mod fsutil;
 pub mod git;
 mod handoff;
 mod manager;
 mod memory;
 mod multi;
 mod session_actor;
+mod team;
 mod transcript;
 
 use std::path::PathBuf;
 
 use tokio::sync::oneshot;
 use xade_core::{
-    Delivery, Effort, MemoryOp, MemoryScope, Message, MultiMemberSpec, MultiSession,
-    MultiSessionId, ProviderEvent, ProviderId, QuotaWindow, Session, SessionId, SessionStatus,
-    TeamMessage, WorkspaceId,
+    Delivery, Effort, MemoryEntry, MemoryOp, MemoryScope, Message, MultiMemberSpec, MultiSession,
+    MultiSessionId, ProviderEvent, ProviderId, QuotaWindow, SavedTeam, SavedTeamMember, Session,
+    SessionId, SessionStatus, TeamId, TeamMessage, WorkspaceId,
 };
 use xade_store::WriterHandle;
 
@@ -24,8 +26,9 @@ pub use handoff::private_temp_dir;
 pub use manager::SessionManager;
 pub use memory::{
     MemoryMutation, MemoryRefusal, MemorySnapshot, MemorySource, MemoryStore, MemoryStoreError,
-    MemoryUpdate,
+    MemoryUpdate, Place as MemoryPlace, TeamRef,
 };
+pub use team::{TeamStore, TeamStoreError};
 pub use transcript::transcript;
 
 pub enum ManagerCmd {
@@ -116,14 +119,41 @@ pub enum ManagerCmd {
     ApplyMemoryOp {
         session_id: Option<SessionId>,
         scope: MemoryScope,
-        workspace_id: WorkspaceId,
-        cwd: PathBuf,
+        place: memory::Place,
         op: MemoryOp,
     },
-    /// Re-reads a workspace's memory; replies with `AppEventKind::MemorySnapshot`.
+    /// Re-reads a place's memory; replies with `AppEventKind::MemorySnapshot`.
     ReadMemorySnapshot {
-        workspace_id: WorkspaceId,
-        cwd: PathBuf,
+        place: memory::Place,
+    },
+    /// Replies with `TeamsListed`. This and the other saved-team commands do nothing without a
+    /// data folder; a failure is an `Error`.
+    ListTeams,
+    /// Creates or updates a saved team; replies with `TeamSaved`.
+    SaveTeam(SavedTeam),
+    /// Copies a saved team, with its instructions and memory, optionally over another roster;
+    /// replies with `TeamCopied`.
+    CopyTeam {
+        source_id: TeamId,
+        members_override: Option<Vec<SavedTeamMember>>,
+    },
+    /// Deletes a saved team, its instructions and memory; chats stay. Replies with
+    /// `TeamDeleted`.
+    DeleteTeam(TeamId),
+    /// Makes a stored multi-session one of a saved team's; replies with `MultiTeamLinked`. Open
+    /// members use the team's memory from now on; nothing is sent to a running conversation.
+    LinkMultiTeam {
+        multi_id: MultiSessionId,
+        team_id: TeamId,
+    },
+    /// Replies with `TeamDetailLoaded`.
+    ReadTeamDetail(TeamId),
+    /// Replaces a team's `instructions.md` unless it changed since `expected_hash` was read.
+    /// Replies with `TeamInstructionsSaved` or `TeamInstructionsConflict`.
+    WriteTeamInstructions {
+        team_id: TeamId,
+        text: String,
+        expected_hash: Option<u64>,
     },
     /// Creates a multi-session team; members start dormant and spawn lazily on first message.
     CreateMulti {
@@ -131,6 +161,8 @@ pub enum ManagerCmd {
         cwd: PathBuf,
         title: String,
         members: Vec<MultiMemberSpec>,
+        /// The saved team it starts from.
+        team_id: Option<TeamId>,
     },
     /// Opens a stored multi-session; members open dormant until addressed or broadcast to.
     OpenMulti {
@@ -273,6 +305,29 @@ pub enum AppEventKind {
     MemoryUpdated(MemoryUpdate),
     /// A memory change was refused and nothing was written.
     MemoryRejected(MemoryRefusal),
+    /// Every saved team.
+    TeamsListed(Vec<SavedTeam>),
+    TeamSaved(SavedTeam),
+    TeamCopied(SavedTeam),
+    TeamDeleted(TeamId),
+    MultiTeamLinked {
+        multi_id: MultiSessionId,
+        team_id: TeamId,
+    },
+    TeamDetailLoaded {
+        team_id: TeamId,
+        instructions: String,
+        /// Sent back with the next write to catch changes made elsewhere.
+        instructions_hash: u64,
+        memory: Vec<MemoryEntry>,
+    },
+    TeamInstructionsSaved {
+        team_id: TeamId,
+        hash: u64,
+    },
+    TeamInstructionsConflict {
+        team_id: TeamId,
+    },
     Error(String),
 }
 

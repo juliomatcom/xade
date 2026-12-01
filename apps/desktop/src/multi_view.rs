@@ -732,6 +732,7 @@ fn team_feed(
     let place = Place {
         workspace_id: vm.multi.workspace_id,
         cwd: vm.cwd.clone(),
+        team: None,
     };
     let any_live = vm.member_ids.iter().any(|sid| {
         members

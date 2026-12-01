@@ -3,7 +3,6 @@
 //! so every chat draws its cards from it.
 
 use std::collections::{HashMap, HashSet};
-use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -21,12 +20,8 @@ use crate::workspace::WindowKind;
 /// How long the answer to a `/remember` or `/forget` stays above the message box.
 pub const NOTICE_TTL: Duration = Duration::from_secs(10);
 
-/// Where a chat works: what picks its workspace memory.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Place {
-    pub workspace_id: WorkspaceId,
-    pub cwd: PathBuf,
-}
+/// Where a chat works: what picks its workspace and team memory.
+pub use xade_runtime::MemoryPlace as Place;
 
 /// A tag's card: the id of the text it is in, and its place among that text's tags.
 pub type CardId = (Uuid, usize);
@@ -254,8 +249,7 @@ impl MemoryState {
         let cmd = ManagerCmd::ApplyMemoryOp {
             session_id,
             scope,
-            workspace_id: place.workspace_id,
-            cwd: place.cwd.clone(),
+            place: place.clone(),
             op,
         };
         if self
@@ -396,6 +390,7 @@ pub fn parts(id: Uuid, text: &str) -> Option<Vec<Part>> {
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+    use std::path::PathBuf;
     use xade_core::MemoryMode;
 
     fn entry(key: &str, content: &str) -> MemoryEntry {
@@ -423,6 +418,7 @@ mod tests {
         MemoryUpdate {
             scope: MemoryScope::Workspace,
             workspace_id: Some(workspace_id),
+            team_id: None,
             multi_id: None,
             source,
             path: PathBuf::new(),
@@ -447,6 +443,7 @@ mod tests {
         let place = Place {
             workspace_id: ws,
             cwd: "/w".into(),
+            team: None,
         };
         let card: CardId = (Uuid::new_v4(), 0);
         let tag = save("new\nvalue");
@@ -458,6 +455,9 @@ mod tests {
             workspace: vec![entry("k", "old")],
             global_path: PathBuf::new(),
             workspace_path: PathBuf::new(),
+            team_id: None,
+            team: Vec::new(),
+            team_path: None,
         });
         let proposal = CardState::Proposal {
             current: Some("old".into()),
@@ -511,6 +511,7 @@ mod tests {
         let place = Place {
             workspace_id: ws,
             cwd: "/w".into(),
+            team: None,
         };
         state.on_updated(
             update(ws, MemorySource::Command, None, None),
@@ -521,6 +522,7 @@ mod tests {
             MemoryRefusal {
                 scope: MemoryScope::Workspace,
                 workspace_id: Some(ws),
+                team_id: None,
                 multi_id: None,
                 source: MemorySource::Command,
                 path: PathBuf::new(),
@@ -553,6 +555,9 @@ mod tests {
             }],
             global_path: PathBuf::new(),
             workspace_path: PathBuf::new(),
+            team_id: None,
+            team: Vec::new(),
+            team_path: None,
         });
         let old_save = MemoryTag::Save {
             key: "k".into(),

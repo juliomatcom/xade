@@ -429,7 +429,7 @@ fn load_multi_session(
     let key = id.0.to_string();
     let multi = tx
         .query_row(
-            "SELECT id, workspace_id, title, preview_snippet, created_at, updated_at
+            "SELECT id, workspace_id, title, preview_snippet, created_at, updated_at, team_id
              FROM multi_sessions WHERE id = ?1",
             [&key],
             |r| {
@@ -440,7 +440,8 @@ fn load_multi_session(
                     preview_snippet: r.get(3)?,
                     created_at: schema::parse_ts(4, &r.get::<_, String>(4)?)?,
                     updated_at: schema::parse_ts(5, &r.get::<_, String>(5)?)?,
-                    team_id: None,
+                    // An unreadable id is no team, like one deleted since.
+                    team_id: r.get::<_, Option<String>>(6)?.and_then(|t| t.parse().ok()),
                 })
             },
         )

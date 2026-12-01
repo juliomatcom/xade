@@ -998,6 +998,7 @@ impl App {
             let place = memory::Place {
                 workspace_id: team.multi.workspace_id,
                 cwd: team.cwd.clone(),
+                team: None,
             };
             return Some((WindowKind::MultiSession(id), place));
         }
@@ -1005,6 +1006,7 @@ impl App {
         let place = memory::Place {
             workspace_id: vm.session.workspace_id,
             cwd: vm.cwd.clone(),
+            team: None,
         };
         Some((WindowKind::Session(vm.session.id), place))
     }
@@ -1026,6 +1028,7 @@ impl App {
             Some(memory::Place {
                 workspace_id: id,
                 cwd: ws.root_path.clone(),
+                team: None,
             })
         })
     }
@@ -1036,20 +1039,20 @@ impl App {
         let place = place.unwrap_or_else(|| memory::Place {
             workspace_id: WorkspaceId::new(),
             cwd: PathBuf::new(),
+            team: None,
         });
         let (store, bridge) = (
             MemoryStore::new(self.memory_dir.clone()),
             self.bridge.clone(),
         );
-        self.rt.spawn_blocking(move || {
-            match store.ensure_file(scope, place.workspace_id, &place.cwd) {
+        self.rt
+            .spawn_blocking(move || match store.ensure_file(scope, &place) {
                 Ok(path) => bridge.send(UiMsg::FilePicked(path)),
                 Err(e) => bridge.send(UiMsg::Report(ErrorReport::new(
                     "Could not open the memory file",
                     e.to_string(),
                 ))),
-            }
-        });
+            });
     }
 
     /// After the user saved a memory file, the cards ask what the files hold now.
@@ -1080,9 +1083,12 @@ impl App {
             }
         }
         for (workspace_id, cwd) in places {
-            let _ = self
-                .cmd_tx
-                .send(ManagerCmd::ReadMemorySnapshot { workspace_id, cwd });
+            let place = memory::Place {
+                workspace_id,
+                cwd,
+                team: None,
+            };
+            let _ = self.cmd_tx.send(ManagerCmd::ReadMemorySnapshot { place });
         }
     }
 

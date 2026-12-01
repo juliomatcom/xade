@@ -247,6 +247,7 @@ async fn lazy_spawn_targeted_send_and_broadcast_routing() {
             spec(ProviderId::Claude, "claude-sonnet-4-6"),
             spec(ProviderId::Antigravity, "gemini-4-neon"),
         ],
+        team_id: None,
     })
     .unwrap();
     let evs = h
@@ -347,6 +348,7 @@ async fn members_get_the_preamble_after_the_team_instructions() {
         cwd: h.cwd.clone(),
         title: String::new(),
         members: vec![spec(ProviderId::Claude, "claude-opus-4-6")],
+        team_id: None,
     })
     .unwrap();
     let evs = h
@@ -407,6 +409,7 @@ async fn broadcasts_queue_and_coalesce_while_user_can_steer() {
             spec(ProviderId::Claude, "claude-opus-4-6"),
             spec(ProviderId::Claude, "claude-sonnet-4-6"),
         ],
+        team_id: None,
     })
     .unwrap();
     let evs = h
@@ -514,6 +517,7 @@ async fn hop_cap_pauses_broadcast_loops_and_interrupt_clears_queues() {
             spec(ProviderId::Claude, "claude-opus-4-6"),
             spec(ProviderId::Claude, "claude-sonnet-4-6"),
         ],
+        team_id: None,
     })
     .unwrap();
     let evs = h
@@ -570,6 +574,7 @@ async fn close_reopen_model_lock_and_delete_multi() {
             spec(ProviderId::Claude, "claude-opus-4-6"),
             spec(ProviderId::Claude, "claude-sonnet-4-6"),
         ],
+        team_id: None,
     })
     .unwrap();
     let evs = h
@@ -705,6 +710,7 @@ async fn queued_user_beats_broadcasts_and_member_guards_reject_bypass() {
             spec(ProviderId::Claude, "claude-opus-4-6"),
             spec(ProviderId::Claude, "claude-sonnet-4-6"),
         ],
+        team_id: None,
     })
     .unwrap();
     let evs = h

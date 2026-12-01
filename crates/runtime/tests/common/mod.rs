@@ -1,5 +1,7 @@
 #![allow(dead_code, clippy::expect_used, clippy::unwrap_used)]
 
+pub mod rig;
+
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;

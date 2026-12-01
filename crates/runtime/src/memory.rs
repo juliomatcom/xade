@@ -3,21 +3,36 @@
 
 use std::ffi::OsString;
 use std::fs::File;
-use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 use xade_core::memory::{workspace_memory_filename, workspace_memory_suffix};
+use xade_core::team::team_memory_filename;
 use xade_core::{
     apply_memory_op, format_memory_preamble, parse_memory_entries, MemoryEntry, MemoryOp,
-    MemoryRejectReason, MemoryScope, MultiSessionId, WorkspaceId,
+    MemoryRejectReason, MemoryScope, MultiSessionId, TeamId, WorkspaceId,
 };
 
-use crate::AppEventKind;
+use crate::{fsutil, team, AppEventKind};
 
 const GLOBAL_FILE: &str = "global.md";
-const LOCK_FILE: &str = ".lock";
+pub(crate) const LOCK_FILE: &str = ".lock";
+
+/// The saved team a session belongs to. The name only names a memory file not yet written.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TeamRef {
+    pub id: TeamId,
+    pub name: String,
+}
+
+/// Where a chat works: what picks its workspace memory, and its team's.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Place {
+    pub workspace_id: WorkspaceId,
+    pub cwd: PathBuf,
+    pub team: Option<TeamRef>,
+}
 
 #[derive(Debug, thiserror::Error)]
 pub enum MemoryStoreError {
@@ -30,7 +45,7 @@ pub enum MemoryStoreError {
     Rejected(#[from] MemoryRejectReason),
 }
 
-/// Both scopes as one session sees them.
+/// Every scope as one session sees them.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MemorySnapshot {
     pub workspace_id: WorkspaceId,
@@ -38,6 +53,10 @@ pub struct MemorySnapshot {
     pub workspace: Vec<MemoryEntry>,
     pub global_path: PathBuf,
     pub workspace_path: PathBuf,
+    /// The saved team read, with its memory.
+    pub team_id: Option<TeamId>,
+    pub team: Vec<MemoryEntry>,
+    pub team_path: Option<PathBuf>,
 }
 
 /// Who asked for a change.
@@ -55,8 +74,10 @@ pub enum MemorySource {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MemoryUpdate {
     pub scope: MemoryScope,
-    /// `None` for the global scope.
+    /// Set for the workspace scope only.
     pub workspace_id: Option<WorkspaceId>,
+    /// Set for the team scope only.
+    pub team_id: Option<TeamId>,
     /// The multi-session a command or reply came from.
     pub multi_id: Option<MultiSessionId>,
     pub source: MemorySource,
@@ -76,8 +97,10 @@ pub struct MemoryUpdate {
 pub struct MemoryRefusal {
     pub scope: MemoryScope,
     pub workspace_id: Option<WorkspaceId>,
+    pub team_id: Option<TeamId>,
     pub multi_id: Option<MultiSessionId>,
     pub source: MemorySource,
+    /// Empty when the change had no file to go to.
     pub path: PathBuf,
     pub key: String,
     pub reason: MemoryRejectReason,
@@ -104,12 +127,18 @@ impl MemoryStore {
         Self { dir }
     }
 
-    /// The scope's file. A workspace keeps the file it has whatever its folder is now called.
-    pub fn path(&self, scope: MemoryScope, workspace_id: WorkspaceId, cwd: &Path) -> PathBuf {
-        if scope == MemoryScope::Global {
-            return self.dir.join(GLOBAL_FILE);
+    /// The scope's file. A workspace or team keeps the file it has whatever it is now called;
+    /// `None` for the team scope without a saved team.
+    pub fn path(&self, scope: MemoryScope, place: &Place) -> Option<PathBuf> {
+        match scope {
+            MemoryScope::Global => Some(self.dir.join(GLOBAL_FILE)),
+            MemoryScope::Workspace => Some(self.workspace_path(place)),
+            MemoryScope::Team => place.team.as_ref().map(|t| self.team_path(t)),
         }
-        let suffix = workspace_memory_suffix(workspace_id);
+    }
+
+    fn workspace_path(&self, place: &Place) -> PathBuf {
+        let suffix = workspace_memory_suffix(place.workspace_id);
         let mut found: Vec<OsString> = match std::fs::read_dir(&self.dir) {
             Ok(entries) => entries
                 .filter_map(Result::ok)
@@ -129,25 +158,66 @@ impl MemoryStore {
         found.sort();
         match found.into_iter().next() {
             Some(name) => self.dir.join(name),
-            None => self.dir.join(workspace_memory_filename(cwd, workspace_id)),
+            None => self
+                .dir
+                .join(workspace_memory_filename(&place.cwd, place.workspace_id)),
         }
     }
 
-    /// Reads both files; a missing one is empty and is not created.
-    pub fn snapshot(
-        &self,
-        workspace_id: WorkspaceId,
-        cwd: &Path,
-    ) -> Result<MemorySnapshot, MemoryStoreError> {
-        let global_path = self.path(MemoryScope::Global, workspace_id, cwd);
-        let workspace_path = self.path(MemoryScope::Workspace, workspace_id, cwd);
+    fn team_path(&self, team: &TeamRef) -> PathBuf {
+        let found = team::memory_files(&self.dir, team.id).unwrap_or_else(|e| {
+            tracing::warn!(error = %e, "memory folder not readable");
+            Vec::new()
+        });
+        found
+            .into_iter()
+            .next()
+            .unwrap_or_else(|| self.dir.join(team_memory_filename(&team.name, team.id)))
+    }
+
+    /// The scope's file, refusing the team scope unless the team is still saved.
+    fn target(&self, scope: MemoryScope, place: &Place) -> Result<PathBuf, MemoryStoreError> {
+        let refused = || MemoryStoreError::from(MemoryRejectReason::NotASavedTeam);
+        if let (MemoryScope::Team, Some(t)) = (scope, &place.team) {
+            let teams = self.dir.with_file_name("teams");
+            match team::find_team(&teams, t.id) {
+                Ok(_) => {}
+                Err(team::TeamStoreError::NotFound) => return Err(refused()),
+                Err(e) => {
+                    return Err(MemoryStoreError::Io {
+                        path: teams,
+                        source: std::io::Error::other(e),
+                    })
+                }
+            }
+        }
+        self.path(scope, place).ok_or_else(refused)
+    }
+
+    /// Reads the files; a missing one is empty and is not created.
+    pub fn snapshot(&self, place: &Place) -> Result<MemorySnapshot, MemoryStoreError> {
+        let global_path = self.dir.join(GLOBAL_FILE);
+        let workspace_path = self.workspace_path(place);
+        let team_path = place.team.as_ref().map(|t| self.team_path(t));
+        let team = match &team_path {
+            Some(path) => parse_memory_entries(&read(path)?),
+            None => Vec::new(),
+        };
         Ok(MemorySnapshot {
-            workspace_id,
+            workspace_id: place.workspace_id,
             global: parse_memory_entries(&read(&global_path)?),
             workspace: parse_memory_entries(&read(&workspace_path)?),
             global_path,
             workspace_path,
+            team_id: place.team.as_ref().map(|t| t.id),
+            team,
+            team_path,
         })
+    }
+
+    /// A saved team's memory entries on their own.
+    pub fn team_entries(&self, team: &TeamRef) -> Result<Vec<MemoryEntry>, MemoryStoreError> {
+        Ok(parse_memory_entries(&read(&self.team_path(team))?))
     }
 
     /// Applies `op` under the folder's lock, so sessions and other Xade processes never lose each
@@ -155,17 +225,13 @@ impl MemoryStore {
     pub fn mutate(
         &self,
         scope: MemoryScope,
-        workspace_id: WorkspaceId,
-        cwd: &Path,
+        place: &Place,
         op: &MemoryOp,
     ) -> Result<MemoryMutation, MemoryStoreError> {
-        if scope == MemoryScope::Team {
-            return Err(MemoryRejectReason::NotASavedTeam.into());
-        }
         let _lock = self.lock()?;
-        let path = self.path(scope, workspace_id, cwd);
+        let path = self.target(scope, place)?;
         let existing = read(&path)?;
-        let header = header(scope, cwd);
+        let header = header(scope, &place.cwd);
         let outcome = apply_memory_op(&existing, header.as_deref(), op)?;
         if outcome.changed {
             replace(&path, &outcome.new_file)?;
@@ -188,13 +254,12 @@ impl MemoryStore {
     pub fn ensure_file(
         &self,
         scope: MemoryScope,
-        workspace_id: WorkspaceId,
-        cwd: &Path,
+        place: &Place,
     ) -> Result<PathBuf, MemoryStoreError> {
         let _lock = self.lock()?;
-        let path = self.path(scope, workspace_id, cwd);
+        let path = self.target(scope, place)?;
         if !path.exists() {
-            replace(&path, &header(scope, cwd).unwrap_or_default())?;
+            replace(&path, &header(scope, &place.cwd).unwrap_or_default())?;
         }
         Ok(path)
     }
@@ -202,19 +267,7 @@ impl MemoryStore {
     /// Held until the file is dropped.
     fn lock(&self) -> Result<File, MemoryStoreError> {
         let path = self.dir.join(LOCK_FILE);
-        let io = |source| MemoryStoreError::Io {
-            path: path.clone(),
-            source,
-        };
-        std::fs::create_dir_all(&self.dir).map_err(io)?;
-        let file = File::options()
-            .create(true)
-            .truncate(false)
-            .write(true)
-            .open(&path)
-            .map_err(io)?;
-        file.lock().map_err(io)?;
-        Ok(file)
+        fsutil::lock(&path).map_err(|source| MemoryStoreError::Io { path, source })
     }
 }
 
@@ -233,41 +286,11 @@ fn read(path: &Path) -> Result<String, MemoryStoreError> {
     }
 }
 
-/// Writes a sibling temp file and renames it over `path`. A linked file (dotfiles) keeps its link:
-/// the target is what gets replaced.
 fn replace(path: &Path, text: &str) -> Result<(), MemoryStoreError> {
-    let target = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
-    let mut name = OsString::from(".");
-    name.push(target.file_name().unwrap_or_default());
-    name.push(format!(".{}.tmp", std::process::id()));
-    let temp = target.with_file_name(name);
-    let write = || {
-        let mut file = File::create(&temp)?;
-        file.write_all(text.as_bytes())?;
-        if let Ok(meta) = std::fs::metadata(&target) {
-            file.set_permissions(meta.permissions())?;
-        }
-        file.sync_all()?;
-        std::fs::rename(&temp, &target)
-    };
-    write().map_err(|source| {
-        if let Err(e) = std::fs::remove_file(&temp) {
-            if e.kind() != std::io::ErrorKind::NotFound {
-                tracing::warn!(error = %e, "memory temp file not removed");
-            }
-        }
-        MemoryStoreError::Io {
-            path: path.to_path_buf(),
-            source,
-        }
+    fsutil::replace(path, text).map_err(|source| MemoryStoreError::Io {
+        path: path.to_path_buf(),
+        source,
     })
-}
-
-/// Where a session works: what picks its workspace memory.
-#[derive(Debug, Clone)]
-pub(crate) struct Place {
-    pub workspace_id: WorkspaceId,
-    pub cwd: PathBuf,
 }
 
 /// The store and the user's on/off switch, shared by the manager and its session actors.
@@ -295,8 +318,7 @@ impl Memory {
 
     pub async fn snapshot(&self, place: Place) -> Result<MemorySnapshot, String> {
         let store = self.store.clone();
-        let read =
-            tokio::task::spawn_blocking(move || store.snapshot(place.workspace_id, &place.cwd));
+        let read = tokio::task::spawn_blocking(move || store.snapshot(&place));
         match read.await {
             Ok(Ok(snapshot)) => Ok(snapshot),
             Ok(Err(e)) => Err(format!("Could not read memory: {e}")),
@@ -306,8 +328,20 @@ impl Memory {
 
     /// The `[Xade Memory]` note for a new provider conversation.
     pub async fn note(&self, place: Place) -> Result<String, String> {
+        let in_team = place.team.is_some();
         let s = self.snapshot(place).await?;
-        Ok(format_memory_preamble(&s.global, &s.workspace, None))
+        let team = in_team.then_some(s.team.as_slice());
+        Ok(format_memory_preamble(&s.global, &s.workspace, team))
+    }
+
+    pub async fn team_entries(&self, team: TeamRef) -> Result<Vec<MemoryEntry>, String> {
+        let store = self.store.clone();
+        let read = tokio::task::spawn_blocking(move || store.team_entries(&team));
+        match read.await {
+            Ok(Ok(entries)) => Ok(entries),
+            Ok(Err(e)) => Err(format!("Could not read memory: {e}")),
+            Err(e) => Err(format!("Could not read memory: {e}")),
+        }
     }
 
     /// Applies `op` and says how it went: `MemoryUpdated`, `MemoryRejected` or `Error`.
@@ -321,12 +355,17 @@ impl Memory {
     ) -> AppEventKind {
         let store = self.store.clone();
         let workspace_id = (scope == MemoryScope::Workspace).then_some(place.workspace_id);
+        let team_id = place
+            .team
+            .as_ref()
+            .filter(|_| scope == MemoryScope::Team)
+            .map(|t| t.id);
         let key = op.key().to_string();
         let done = tokio::task::spawn_blocking(move || {
-            let result = store.mutate(scope, place.workspace_id, &place.cwd, &op);
+            let result = store.mutate(scope, &place, &op);
             let path = match &result {
                 Ok(m) => m.path.clone(),
-                Err(_) => store.path(scope, place.workspace_id, &place.cwd),
+                Err(_) => store.path(scope, &place).unwrap_or_default(),
             };
             (result, path)
         });
@@ -334,6 +373,7 @@ impl Memory {
             Ok((Ok(m), path)) => AppEventKind::MemoryUpdated(MemoryUpdate {
                 scope,
                 workspace_id,
+                team_id,
                 multi_id,
                 source,
                 path,
@@ -347,6 +387,7 @@ impl Memory {
                 AppEventKind::MemoryRejected(MemoryRefusal {
                     scope,
                     workspace_id,
+                    team_id,
                     multi_id,
                     source,
                     path,
@@ -365,6 +406,14 @@ impl Memory {
 mod tests {
     use super::*;
 
+    fn at(workspace_id: WorkspaceId, cwd: &Path) -> Place {
+        Place {
+            workspace_id,
+            cwd: cwd.to_path_buf(),
+            team: None,
+        }
+    }
+
     fn upsert(key: &str) -> MemoryOp {
         MemoryOp::Upsert {
             key: key.into(),
@@ -378,12 +427,12 @@ mod tests {
         let store = MemoryStore::new(root.path().join("memory"));
         let ws = WorkspaceId::new();
         let first = root.path().join("first");
-        let snapshot = store.snapshot(ws, &first).unwrap();
+        let snapshot = store.snapshot(&at(ws, &first)).unwrap();
         assert!(snapshot.global.is_empty() && snapshot.workspace.is_empty());
         assert!(!root.path().join("memory").exists());
 
         let made = store
-            .mutate(MemoryScope::Workspace, ws, &first, &upsert("a"))
+            .mutate(MemoryScope::Workspace, &at(ws, &first), &upsert("a"))
             .unwrap();
         let text = std::fs::read_to_string(&made.path).unwrap();
         assert_eq!(
@@ -393,7 +442,7 @@ mod tests {
         // The folder was renamed: same workspace, same file.
         let renamed = root.path().join("second");
         let again = store
-            .mutate(MemoryScope::Workspace, ws, &renamed, &upsert("b"))
+            .mutate(MemoryScope::Workspace, &at(ws, &renamed), &upsert("b"))
             .unwrap();
         assert_eq!(again.path, made.path);
         assert_eq!(again.entries.len(), 2);
@@ -414,8 +463,7 @@ mod tests {
         let (ws, cwd) = (WorkspaceId::new(), root.path());
         let refused = store.mutate(
             MemoryScope::Global,
-            ws,
-            cwd,
+            &at(ws, cwd),
             &MemoryOp::Upsert {
                 key: "a".into(),
                 content: "ghp_0123456789abcdef".into(),
@@ -430,8 +478,7 @@ mod tests {
         let missing = store
             .mutate(
                 MemoryScope::Global,
-                ws,
-                cwd,
+                &at(ws, cwd),
                 &MemoryOp::Delete { key: "a".into() },
             )
             .unwrap();
@@ -440,7 +487,7 @@ mod tests {
         // Bytes that are not text are never overwritten.
         std::fs::write(&missing.path, [0xff, 0xfe]).unwrap();
         assert!(store
-            .mutate(MemoryScope::Global, ws, cwd, &upsert("a"))
+            .mutate(MemoryScope::Global, &at(ws, cwd), &upsert("a"))
             .is_err());
         assert_eq!(std::fs::read(&missing.path).unwrap(), [0xff, 0xfe]);
     }
@@ -460,8 +507,7 @@ mod tests {
                         store
                             .mutate(
                                 MemoryScope::Workspace,
-                                ws,
-                                cwd,
+                                &at(ws, cwd),
                                 &upsert(&format!("t{t}-{i}")),
                             )
                             .unwrap();
@@ -469,7 +515,9 @@ mod tests {
                 });
             }
         });
-        let all = MemoryStore::new(dir).snapshot(ws, root.path()).unwrap();
+        let all = MemoryStore::new(dir)
+            .snapshot(&at(ws, root.path()))
+            .unwrap();
         assert_eq!(all.workspace.len(), 80);
     }
 
@@ -485,8 +533,7 @@ mod tests {
         MemoryStore::new(dir.clone())
             .mutate(
                 MemoryScope::Global,
-                WorkspaceId::new(),
-                root.path(),
+                &at(WorkspaceId::new(), root.path()),
                 &upsert("a"),
             )
             .unwrap();

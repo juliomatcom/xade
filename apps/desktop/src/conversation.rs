@@ -39,6 +39,7 @@ pub fn show(
     let place = Place {
         workspace_id: vm.session.workspace_id,
         cwd: vm.cwd.clone(),
+        team: None,
     };
     let mut review = None;
     let mut open = None;

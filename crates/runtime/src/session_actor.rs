@@ -10,13 +10,15 @@ use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
 use tokio::time::timeout;
 use uuid::Uuid;
 use xade_core::{
-    extract_memory_tags, AgentProvider, Delivery, Effort, Message, ProviderEvent, Role, Session,
-    SessionCommand, SessionHandle, SessionId, SessionOrigin, SessionStatus, SpawnConfig,
+    extract_memory_tags, format_team_instructions, AgentProvider, Delivery, Effort, Message,
+    ProviderEvent, Role, Session, SessionCommand, SessionHandle, SessionId, SessionOrigin,
+    SessionStatus, SpawnConfig,
 };
 use xade_store::{WriteOp, WriterHandle};
 
-use crate::memory::{Memory, MemorySource, Place};
+use crate::memory::{Memory, MemorySource, Place, TeamRef};
 use crate::multi::{format_broadcast_prompt, MemberSignal, PendingBroadcast, PendingUserMsg};
+use crate::team::{TeamStore, TeamStoreError};
 use crate::{AppEvent, AppEventKind};
 
 pub(crate) enum ActorCmd {
@@ -48,6 +50,8 @@ pub(crate) enum ActorCmd {
     SetModel(String),
     SetEffort(Effort),
     Rename(String),
+    /// The saved team the session belongs to from now on.
+    LinkTeam(Option<TeamRef>),
     Close,
 }
 
@@ -87,8 +91,10 @@ pub(crate) struct Actor {
     /// so the finalizing `AssistantText` persists above the steer in SQLite.
     pre_steer_slots: VecDeque<(i64, OffsetDateTime)>,
     memory: Option<Memory>,
-    /// True once the turn-1 `[Xade Memory]` note has been considered for this actor.
-    memory_note_added: bool,
+    /// True once the first prompt's team instructions and memory have been considered.
+    first_context_added: bool,
+    teams: Option<TeamStore>,
+    saved_team: Option<TeamRef>,
     /// The running turn started with the user's own prompt, not a teammate's broadcast or the
     /// CLI by itself. Only such a turn may change memory without asking.
     human_turn: bool,
@@ -126,7 +132,9 @@ impl Actor {
             has_live_text: false,
             pre_steer_slots: VecDeque::new(),
             memory: None,
-            memory_note_added: false,
+            first_context_added: false,
+            teams: None,
+            saved_team: None,
             human_turn: false,
         }
     }
@@ -151,6 +159,17 @@ impl Actor {
 
     pub(crate) fn with_memory(mut self, memory: Option<Memory>) -> Self {
         self.memory = memory;
+        self
+    }
+
+    /// The saved team of a multi-session member, and where teams are kept.
+    pub(crate) fn with_saved_team(
+        mut self,
+        teams: Option<TeamStore>,
+        saved_team: Option<TeamRef>,
+    ) -> Self {
+        self.teams = teams;
+        self.saved_team = saved_team;
         self
     }
 
@@ -194,24 +213,31 @@ impl Actor {
         Place {
             workspace_id: self.session.workspace_id,
             cwd: self.cwd.clone(),
+            team: self.saved_team.clone(),
         }
     }
 
-    /// Adds memory, as it is now, to the hand-off of a provider conversation that does not exist
-    /// yet. Called lazily on the first real prompt so idle sessions created before a memory write
-    /// still see fresh memory, and never called again after turn 1 so prompt caches stay intact.
-    async fn add_memory_note(&mut self) {
-        if self.memory_note_added {
+    /// Puts the saved team's instructions at the very top of the hand-off, and memory as it is
+    /// now at its end, for a provider conversation that does not exist yet. Called on the first
+    /// real prompt and never again, so a running or resumed conversation is never told anything
+    /// new and its prompt cache stays as it was.
+    async fn add_first_context(&mut self) {
+        if std::mem::replace(&mut self.first_context_added, true) {
             return;
         }
-        self.memory_note_added = true;
-        let Some(memory) = self.memory.as_ref().filter(|m| m.is_enabled()) else {
-            return;
-        };
         if self.session.provider_session_id.is_some() || self.session.origin != SessionOrigin::Xade
         {
             return;
         }
+        if let Some(instructions) = self.team_instructions().await {
+            self.handoff = Some(match self.handoff.take() {
+                Some(handoff) => format!("{instructions}\n\n{handoff}"),
+                None => instructions,
+            });
+        }
+        let Some(memory) = self.memory.as_ref().filter(|m| m.is_enabled()) else {
+            return;
+        };
         match memory.note(self.place()).await {
             Ok(note) => {
                 self.handoff = Some(match self.handoff.take() {
@@ -221,6 +247,22 @@ impl Actor {
             }
             Err(e) => self.emit(AppEventKind::Error(e)),
         }
+    }
+
+    /// The saved team's `[Team Instructions]` note, whether shared memory is on or not.
+    async fn team_instructions(&self) -> Option<String> {
+        let (teams, id) = (self.teams.clone()?, self.saved_team.as_ref()?.id);
+        let error = match tokio::task::spawn_blocking(move || teams.read_instructions(id)).await {
+            Ok(Ok((text, _))) => return format_team_instructions(&text),
+            // Deleted since: the session is a one-off now.
+            Ok(Err(TeamStoreError::NotFound)) => return None,
+            Ok(Err(e)) => e.to_string(),
+            Err(e) => e.to_string(),
+        };
+        self.emit(AppEventKind::Error(format!(
+            "Could not read the team instructions: {error}"
+        )));
+        None
     }
 
     /// Writes the reply's memory tags that need no approval; the others wait in the message for
@@ -455,6 +497,7 @@ impl Actor {
                 }
                 self.write(op);
             }
+            ActorCmd::LinkTeam(team) => self.saved_team = team,
             ActorCmd::Close => {
                 self.shutdown_child().await;
                 self.set_status(SessionStatus::Closed);
@@ -527,7 +570,7 @@ impl Actor {
         if context.is_none() && is_slash_command(&text) {
             return text;
         }
-        self.add_memory_note().await;
+        self.add_first_context().await;
         let handoff = self.handoff.take();
         if handoff.is_some() {
             self.handoff_sent.clone_from(&handoff);
