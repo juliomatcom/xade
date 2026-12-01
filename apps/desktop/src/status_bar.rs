@@ -134,7 +134,11 @@ pub fn show(app: &App, ui: &mut egui::Ui) {
                 } else {
                     area.right()
                 };
-                if let Some(version) = app.update_available.as_deref() {
+                if let Some(version) = app
+                    .update_status
+                    .as_ref()
+                    .and_then(update::UpdateStatus::available_version)
+                {
                     update_badge(ui, area, left_end, right_start, version);
                 }
                 if app.config.show_fps {
@@ -616,7 +620,7 @@ mod tests {
         crate::theme::apply(&ctx);
         let mut app = App::for_test(&ctx, rt.handle().clone(), &dir.join("workspace.db"));
         app.config.show_fps = true;
-        app.update_available = Some("0.11.0".into());
+        app.update_status = Some(update::UpdateStatus::Available("0.11.0".into()));
         let w = crate::MIN_WINDOW_SIZE[0];
         let input = || egui::RawInput {
             screen_rect: Some(egui::Rect::from_min_size(

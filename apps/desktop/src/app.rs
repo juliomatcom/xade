@@ -171,8 +171,8 @@ pub enum UiMsg {
         path: PathBuf,
         result: Result<Listing, String>,
     },
-    /// A newer version of Xade is published on GitHub (e.g. `"0.11.0"`).
-    UpdateAvailable(String),
+    /// Verified outcome of the startup release check.
+    UpdateChecked(crate::update::UpdateStatus),
     /// A save finished; `revision` is the text version that was written.
     Saved {
         id: EditorId,
@@ -457,8 +457,8 @@ pub struct App {
     git_stale: HashSet<PathBuf>,
     git_dir: Option<PathBuf>,
     git_checked: Instant,
-    /// A newer released version found at startup (e.g. `"0.11.0"`), if any.
-    pub update_available: Option<String>,
+    /// Verified startup release check outcome; `None` while in flight or if check failed.
+    pub update_status: Option<crate::update::UpdateStatus>,
     /// The pictures chat shows, shared by every window.
     pub(crate) media: MediaCache,
 }
@@ -591,7 +591,7 @@ impl App {
             git_stale: HashSet::new(),
             git_dir: None,
             git_checked: Instant::now(),
-            update_available: None,
+            update_status: None,
             media: MediaCache::default(),
         };
         if let Some(e) = config_error {
@@ -700,7 +700,7 @@ impl App {
             git_stale: HashSet::new(),
             git_dir: None,
             git_checked: Instant::now(),
-            update_available: None,
+            update_status: None,
             media: MediaCache::default(),
         }
     }
@@ -1119,8 +1119,8 @@ impl App {
         if let Err(e) = std::thread::Builder::new()
             .name("xade-update-check".into())
             .spawn(move || {
-                if let Some(version) = crate::update::check_latest() {
-                    bridge.send(UiMsg::UpdateAvailable(version));
+                if let Some(status) = crate::update::check_latest() {
+                    bridge.send(UiMsg::UpdateChecked(status));
                 }
             })
         {
@@ -2740,7 +2740,7 @@ impl App {
             UiMsg::EditorsChecked(changed) => self.on_editors_checked(changed),
             UiMsg::ConfigChecked { mtime, loaded } => self.on_config_checked(mtime, loaded),
             UiMsg::DirListed { path, result } => self.tree.loaded(&path, result),
-            UiMsg::UpdateAvailable(version) => self.update_available = Some(version),
+            UiMsg::UpdateChecked(status) => self.update_status = Some(status),
             UiMsg::Saved {
                 id,
                 revision,
