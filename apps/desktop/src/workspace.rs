@@ -20,6 +20,7 @@ use crate::multi_view::{self, MultiSessionVm};
 use crate::session_view;
 use crate::theme;
 use crate::widgets::diff_modal::{self, ModalAction};
+use crate::widgets::teams_modal::Tab;
 
 const GAP: f32 = 6.0;
 const DEFAULT_SIZE: [f32; 2] = [520.0, 640.0];
@@ -394,6 +395,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         None => Vec::new(),
     };
     let mut guide_action = None;
+    let mut edit_team = None;
     for (i, kind) in kinds.iter().enumerate() {
         let taken = match *kind {
             WindowKind::Session(id) => app
@@ -594,6 +596,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         reveals.extend(out.reveal_in_sidebar.take());
         explorers.extend(out.reveal_in_explorer.take());
         guide_action = guide_action.or(out.guide);
+        edit_team = edit_team.or(out.edit_team);
         {
             let (c, w, a) = taken.geom();
             *c = collapsed;
@@ -699,6 +702,9 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             WindowKind::Editor(id) => app.request_close_editor(id),
             WindowKind::Guide => app.close_guide(),
         }
+    }
+    if let Some(team) = edit_team {
+        app.open_teams(Some(team), Tab::Members);
     }
     match guide_action {
         Some(guide::GuideAction::CheckAgain) => app.recheck_providers(),

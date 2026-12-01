@@ -28,7 +28,9 @@ fn memory_is_saved_undone_proposed_and_typed() {
     x.wait_for("the undone note", |ui| {
         ui.query_by_label("Memory change undone · indent").is_some()
     });
-    wait_for_file(&mut x, |x| !x.workspace_memory().contains("indent"));
+    x.wait_until("the file without it", |x| {
+        !x.workspace_memory().contains("indent")
+    });
 
     x.write(SUGGEST_PROMPT);
     x.send(Modifiers::COMMAND, Key::Enter);
@@ -87,17 +89,4 @@ fn memory_is_saved_undone_proposed_and_typed() {
 fn editor_text<'a>(ui: &'a Harness<'static, App>) -> Option<Node<'a>> {
     ui.get_all_by_role(egui::accesskit::Role::MultilineTextInput)
         .find(|n| n.value().is_some_and(|v| v.contains("- lint")))
-}
-
-/// Waits for a write that changes nothing else on screen.
-fn wait_for_file(x: &mut Xade, done: impl Fn(&Xade) -> bool) {
-    let start = std::time::Instant::now();
-    while !done(x) {
-        assert!(
-            start.elapsed().as_secs() < 5,
-            "the memory file did not change"
-        );
-        std::thread::sleep(std::time::Duration::from_millis(20));
-        x.ui.run_ok();
-    }
 }

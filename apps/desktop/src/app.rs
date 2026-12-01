@@ -14,11 +14,11 @@ use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
 use xade_core::{
     AgentProvider, Delivery, Effort, MemoryScope, Message, ModelOption, MultiSessionId,
     ProviderError, ProviderEvent, ProviderId, QuotaGroup, QuotaKind, QuotaWindow, Role,
-    RunningSession, SavedTeam, Session, SessionId, SessionStatus, TeamMessageKind, Workspace,
-    WorkspaceId,
+    RunningSession, SavedTeam, Session, SessionId, SessionStatus, TeamId, TeamMessageKind,
+    Workspace, WorkspaceId,
 };
 use xade_runtime::git::{git_status, GitState};
-use xade_runtime::{AppEvent, AppEventKind, ManagerCmd, MemoryStore};
+use xade_runtime::{AppEvent, AppEventKind, ManagerCmd, MemoryStore, TeamStore};
 use xade_store::{Page, SessionCard, StoreReader, WriteOp, WriterHandle};
 
 use crate::canvas;
@@ -45,6 +45,7 @@ use crate::widgets::quit_modal;
 use crate::widgets::rich_blocks::RichBlocksCache;
 use crate::widgets::rich_message;
 use crate::widgets::session_picker::{self, PickerState};
+use crate::widgets::teams_modal::{self, TeamsModal};
 use crate::widgets::whats_new::{self, WhatsNew};
 use crate::windows_state::Saved;
 use crate::workspace::{Tiling, WindowKind};
@@ -468,6 +469,8 @@ pub struct App {
     pub(crate) media: MediaCache,
     /// Every saved team, as last reported.
     pub(crate) saved_teams: Vec<SavedTeam>,
+    /// The Teams dialog, while open.
+    pub(crate) teams_modal: Option<TeamsModal>,
     /// Shared memory as the chats show it.
     pub(crate) memory: SharedMemory,
     /// The folder of the memory files, beside `settings.json`.
@@ -607,6 +610,7 @@ impl App {
             update_status: None,
             media: MediaCache::default(),
             saved_teams: Vec::new(),
+            teams_modal: None,
             memory,
             memory_dir: config_path.with_file_name("memory"),
         };
@@ -725,6 +729,7 @@ impl App {
             update_status: None,
             media: MediaCache::default(),
             saved_teams: Vec::new(),
+            teams_modal: None,
             memory: SharedMemory::default(),
             memory_dir: db.with_file_name("memory"),
         }
@@ -1056,6 +1061,22 @@ impl App {
                 Ok(path) => bridge.send(UiMsg::FilePicked(path)),
                 Err(e) => bridge.send(UiMsg::Report(ErrorReport::new(
                     "Could not open the memory file",
+                    e.to_string(),
+                ))),
+            });
+    }
+
+    /// Opens a team's `instructions.md` in Xade's editor, creating it empty when missing.
+    pub(crate) fn open_team_instructions(&self, id: TeamId) {
+        let (store, bridge) = (
+            TeamStore::beside(self.memory_dir.clone()),
+            self.bridge.clone(),
+        );
+        self.rt
+            .spawn_blocking(move || match store.ensure_instructions(id) {
+                Ok(path) => bridge.send(UiMsg::FilePicked(path)),
+                Err(e) => bridge.send(UiMsg::Report(ErrorReport::new(
+                    "Could not open the instructions",
                     e.to_string(),
                 ))),
             });
@@ -2819,7 +2840,12 @@ impl App {
         self.chord.expire(now);
         let actions = ctx.input_mut(|i| keymap::poll(i, &mut self.chord, now));
         for action in actions {
-            self.run_action(action);
+            if self.teams_modal.is_none() {
+                self.run_action(action);
+            } else if action == Action::Save {
+                // The dialog is on top: the shortcut saves there, and the rest wait.
+                self.save_in_teams_modal();
+            }
         }
         if let Some(left) = self.chord.remaining(now) {
             ctx.request_repaint_after(left);
@@ -2829,7 +2855,7 @@ impl App {
                 .iter()
                 .any(|e| matches!(e, egui::Event::Text(t) if t == "?"))
         });
-        if typed_help && !ctx.egui_wants_keyboard_input() {
+        if typed_help && self.teams_modal.is_none() && !ctx.egui_wants_keyboard_input() {
             self.keymaps_open = true;
         }
     }
@@ -3323,21 +3349,52 @@ impl App {
                 }
             }
             (_, AppEventKind::TeamsListed(teams)) => self.on_teams_listed(teams),
-            (_, AppEventKind::TeamSaved(team) | AppEventKind::TeamCopied(team)) => {
-                self.on_team_saved(team);
+            (_, AppEventKind::TeamSaved(team)) => self.on_team_saved(team),
+            (_, AppEventKind::TeamCopied(team)) => self.on_team_copied(team),
+            (
+                _,
+                AppEventKind::TeamDetailLoaded {
+                    team_id,
+                    instructions,
+                    instructions_hash,
+                    memory,
+                },
+            ) => {
+                if let Some(modal) = &mut self.teams_modal {
+                    modal.on_detail(team_id, instructions, instructions_hash, memory);
+                }
+            }
+            (_, AppEventKind::TeamInstructionsSaved { team_id, hash }) => {
+                if let Some(modal) = &mut self.teams_modal {
+                    modal.on_instructions_saved(team_id, hash);
+                }
+            }
+            (_, AppEventKind::TeamInstructionsConflict { team_id }) => {
+                if let Some(modal) = &mut self.teams_modal {
+                    modal.on_instructions_conflict(team_id);
+                }
             }
             (_, AppEventKind::TeamDeleted(id)) => self.on_team_deleted(id),
             (_, AppEventKind::MultiTeamLinked { multi_id, team_id }) => {
                 self.on_multi_team_linked(multi_id, team_id);
             }
             (_, AppEventKind::MemorySnapshot(snapshot)) => {
+                if let (Some(modal), Some(team)) = (&mut self.teams_modal, snapshot.team_id) {
+                    modal.on_memory(team, &snapshot.team);
+                }
                 self.memory.lock().on_snapshot(snapshot);
             }
             (id, AppEventKind::MemoryUpdated(update)) => {
+                if let Some(modal) = &mut self.teams_modal {
+                    modal.on_memory_updated(&update);
+                }
                 let window = self.memory_window(id, update.multi_id);
                 self.memory.lock().on_updated(update, window);
             }
             (id, AppEventKind::MemoryRejected(refusal)) => {
+                if let Some(modal) = &mut self.teams_modal {
+                    modal.on_memory_rejected(&refusal);
+                }
                 let window = self.memory_window(id, refusal.multi_id);
                 self.memory.lock().on_rejected(refusal, window);
             }
@@ -4005,8 +4062,10 @@ impl App {
         session_picker::show(self, &ctx);
         file_picker::show(self, &ctx);
         running::confirm_modal(self, &ctx);
-        delete_modal::show(self, &ctx);
         multi_modal::show(self, &ctx);
+        teams_modal::show(self, &ctx);
+        // Last, so its question is on top of the dialog that asked it.
+        delete_modal::show(self, &ctx);
         quit_modal::show(self, &ctx);
         crate::widgets::selection_menu::show(self, &ctx);
         about_modal::show(self, &ctx);

@@ -11,16 +11,17 @@ use xade_core::{
 use xade_runtime::ManagerCmd;
 
 use crate::app::App;
+use crate::widgets::teams_modal::Tab;
 use crate::{chrome, icons, teams, theme};
 
 const MIN_WIDTH: f32 = 760.0;
-const COL_HANDLE: f32 = 116.0;
+pub(super) const COL_HANDLE: f32 = 116.0;
 const COL_PROVIDER: f32 = 132.0;
 const COL_MODEL: f32 = 228.0;
 const COL_EFFORT: f32 = 96.0;
 const COL_AUTO: f32 = 96.0;
-const COL_REMOVE: f32 = 28.0;
-const ROW_HEIGHT: f32 = 24.0;
+pub(super) const COL_REMOVE: f32 = 28.0;
+pub(super) const ROW_HEIGHT: f32 = 24.0;
 
 pub struct MultiCreateState {
     pub workspace_id: WorkspaceId,
@@ -36,7 +37,7 @@ pub struct MultiCreateState {
 impl MultiCreateState {
     /// Picks a saved team (its roster replaces the rows) or goes back to a one-off, which keeps
     /// them. Auto mode is not part of a team: members start as new ones do.
-    fn pick(&mut self, team: Option<&SavedTeam>) {
+    pub(crate) fn pick(&mut self, team: Option<&SavedTeam>) {
         self.team = team.map(|t| t.id);
         self.save_as.clear();
         if let Some(team) = team {
@@ -66,7 +67,7 @@ impl MultiCreateState {
     }
 
     /// Whether the rows no longer say what `team` does.
-    fn edits(&self, team: &SavedTeam) -> bool {
+    pub(crate) fn edits(&self, team: &SavedTeam) -> bool {
         team.members.len() != self.rows.len()
             || team.members.iter().zip(&self.rows).any(|(m, r)| {
                 m.provider_id != r.provider_id || m.model_id != r.model_id || m.effort != r.effort
@@ -101,7 +102,7 @@ impl MultiCreateState {
     }
 }
 
-fn default_spec(app: &App, provider_id: ProviderId) -> MultiMemberSpec {
+pub(super) fn default_spec(app: &App, provider_id: ProviderId) -> MultiMemberSpec {
     let models = app.provider_models(provider_id);
     let default_id = app.provider_default_model(provider_id);
     let model_id = if !default_id.is_empty()
@@ -130,7 +131,7 @@ fn effort_label(e: Effort) -> &'static str {
     }
 }
 
-fn cell(ui: &mut egui::Ui, width: f32, add: impl FnOnce(&mut egui::Ui)) {
+pub(super) fn cell(ui: &mut egui::Ui, width: f32, add: impl FnOnce(&mut egui::Ui)) {
     ui.allocate_ui_with_layout(
         egui::vec2(width, ROW_HEIGHT),
         Layout::left_to_right(Align::Center),
@@ -169,6 +170,108 @@ fn auto_toggle_button(ui: &mut egui::Ui, on: &mut bool) {
     {
         *on = !*on;
     }
+}
+
+/// Which pickers a roster shows and how wide the model's is.
+#[derive(Clone, Copy)]
+pub(super) struct Columns {
+    pub provider: bool,
+    pub model: f32,
+}
+
+impl Columns {
+    /// `model` wide beside the provider picker, and over its room too without one.
+    pub fn new(provider: bool, model: f32) -> Self {
+        let model = if provider {
+            model
+        } else {
+            model + COL_PROVIDER + 8.0
+        };
+        Self { provider, model }
+    }
+}
+
+/// What one roster row picks.
+pub(super) struct MemberFields<'a> {
+    pub provider_id: &'a mut ProviderId,
+    pub model_id: &'a mut String,
+    pub effort: &'a mut Effort,
+}
+
+/// Whether a member can run here: its provider is usable and still lists its model (one that
+/// lists none yet is trusted).
+pub(super) fn usable(
+    app: &App,
+    providers: &[ProviderId],
+    provider_id: ProviderId,
+    model_id: &str,
+) -> bool {
+    if !providers.contains(&provider_id) {
+        return false;
+    }
+    let models = app.provider_models(provider_id);
+    models.is_empty() || models.iter().any(|m| m.id == model_id)
+}
+
+/// The provider, model and thinking pickers of roster row `i`.
+pub(super) fn member_fields(
+    app: &App,
+    ui: &mut egui::Ui,
+    i: usize,
+    providers: &[ProviderId],
+    columns: Columns,
+    row: MemberFields<'_>,
+) {
+    if columns.provider {
+        cell(ui, COL_PROVIDER, |ui| {
+            let prev = *row.provider_id;
+            egui::ComboBox::from_id_salt(("multi_prov", i))
+                .selected_text(app.provider_name(prev))
+                .width(COL_PROVIDER)
+                .truncate()
+                .show_ui(ui, |ui| {
+                    for &pid in providers {
+                        ui.selectable_value(row.provider_id, pid, app.provider_name(pid));
+                    }
+                });
+            if *row.provider_id != prev {
+                *row.model_id = default_spec(app, *row.provider_id).model_id;
+                *row.effort = Effort::Default;
+            }
+        });
+    }
+    let models = app.provider_models(*row.provider_id);
+    let model_label = models
+        .iter()
+        .find(|m| m.id == *row.model_id)
+        .map_or_else(|| row.model_id.clone(), |m| m.label.clone());
+    cell(ui, columns.model, |ui| {
+        egui::ComboBox::from_id_salt(("multi_model", i))
+            .selected_text(model_label)
+            .width(columns.model)
+            .truncate()
+            .show_ui(ui, |ui| {
+                for m in &models {
+                    ui.selectable_value(row.model_id, m.id.clone(), &m.label);
+                }
+            });
+    });
+    let efforts = app.model_effort_levels(*row.provider_id, row.model_id);
+    // A member that cannot run here keeps what it says until it is replaced.
+    if !efforts.contains(row.effort) && usable(app, providers, *row.provider_id, row.model_id) {
+        *row.effort = Effort::Default;
+    }
+    cell(ui, COL_EFFORT, |ui| {
+        egui::ComboBox::from_id_salt(("multi_effort", i))
+            .selected_text(effort_label(*row.effort))
+            .width(COL_EFFORT)
+            .truncate()
+            .show_ui(ui, |ui| {
+                for e in efforts {
+                    ui.selectable_value(row.effort, e, effort_label(e));
+                }
+            });
+    });
 }
 
 /// The `Team:` dropdown; returns a new choice (`Some(None)` is a one-off).
@@ -227,11 +330,8 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
     // A team can name a provider that is not usable here; its picker must show to replace it.
     let show_provider =
         providers.len() > 1 || st.rows.iter().any(|r| !providers.contains(&r.provider_id));
-    let model_col = if show_provider {
-        COL_MODEL
-    } else {
-        COL_MODEL + COL_PROVIDER + 8.0
-    };
+    let columns = Columns::new(show_provider, COL_MODEL);
+    let model_col = columns.model;
     let mut start = false;
     let mut cancel = false;
     let mut add_row = false;
@@ -239,6 +339,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
     let mut update_team = false;
     let mut picked = None;
     let mut unavailable = false;
+    let mut manage = false;
 
     let resp =
         crate::widgets::modal(ctx, egui::Id::unique("create_multi_session")).show(ctx, |ui| {
@@ -255,6 +356,10 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
             ui.horizontal(|ui| {
                 ui.label("Team:");
                 picked = team_picker(app, ui, st.team);
+                manage = ui
+                    .button("Manage\u{2026}")
+                    .on_hover_text("Edit saved teams, their instructions and memory")
+                    .clicked();
             });
             ui.add_space(6.0);
             ui.horizontal(|ui| {
@@ -299,9 +404,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                     for (i, row) in st.rows.iter_mut().enumerate() {
                         let handle = handles.get(i).map_or("agent", String::as_str);
                         // A saved member keeps what it says until the user replaces it.
-                        let models = app.provider_models(row.provider_id);
-                        let usable = providers.contains(&row.provider_id)
-                            && (models.is_empty() || models.iter().any(|m| m.id == row.model_id));
+                        let usable = usable(app, &providers, row.provider_id, &row.model_id);
                         unavailable |= !usable;
                         egui::Frame::new()
                             .fill(theme::bg_raised())
@@ -320,68 +423,12 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                                             .truncate(),
                                         );
                                     });
-                                    if show_provider {
-                                        cell(ui, COL_PROVIDER, |ui| {
-                                            let prev = row.provider_id;
-                                            egui::ComboBox::from_id_salt(("multi_prov", i))
-                                                .selected_text(app.provider_name(row.provider_id))
-                                                .width(COL_PROVIDER)
-                                                .truncate()
-                                                .show_ui(ui, |ui| {
-                                                    for &pid in &providers {
-                                                        ui.selectable_value(
-                                                            &mut row.provider_id,
-                                                            pid,
-                                                            app.provider_name(pid),
-                                                        );
-                                                    }
-                                                });
-                                            if row.provider_id != prev {
-                                                let next = default_spec(app, row.provider_id);
-                                                row.model_id = next.model_id;
-                                                row.effort = Effort::Default;
-                                            }
-                                        });
-                                    }
-                                    let model_label = models
-                                        .iter()
-                                        .find(|m| m.id == row.model_id)
-                                        .map_or_else(|| row.model_id.clone(), |m| m.label.clone());
-                                    cell(ui, model_col, |ui| {
-                                        egui::ComboBox::from_id_salt(("multi_model", i))
-                                            .selected_text(model_label)
-                                            .width(model_col)
-                                            .truncate()
-                                            .show_ui(ui, |ui| {
-                                                for m in &models {
-                                                    ui.selectable_value(
-                                                        &mut row.model_id,
-                                                        m.id.clone(),
-                                                        &m.label,
-                                                    );
-                                                }
-                                            });
-                                    });
-                                    let efforts =
-                                        app.model_effort_levels(row.provider_id, &row.model_id);
-                                    if usable && !efforts.contains(&row.effort) {
-                                        row.effort = Effort::Default;
-                                    }
-                                    cell(ui, COL_EFFORT, |ui| {
-                                        egui::ComboBox::from_id_salt(("multi_effort", i))
-                                            .selected_text(effort_label(row.effort))
-                                            .width(COL_EFFORT)
-                                            .truncate()
-                                            .show_ui(ui, |ui| {
-                                                for e in efforts {
-                                                    ui.selectable_value(
-                                                        &mut row.effort,
-                                                        e,
-                                                        effort_label(e),
-                                                    );
-                                                }
-                                            });
-                                    });
+                                    let fields = MemberFields {
+                                        provider_id: &mut row.provider_id,
+                                        model_id: &mut row.model_id,
+                                        effort: &mut row.effort,
+                                    };
+                                    member_fields(app, ui, i, &providers, columns, fields);
                                     cell(ui, COL_AUTO, |ui| {
                                         auto_toggle_button(ui, &mut row.auto_mode);
                                     });
@@ -473,6 +520,9 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                 members: st.roster(),
             }));
         }
+    }
+    if manage {
+        app.open_teams(st.team, Tab::Members);
     }
     if let Some(choice) = picked {
         let team = choice.and_then(|id| app.saved_team(id));

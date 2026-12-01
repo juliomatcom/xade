@@ -49,6 +49,19 @@ impl App {
     }
 
     pub(crate) fn on_team_saved(&mut self, team: SavedTeam) {
+        let before = self.saved_team(team.id).cloned();
+        let cmd_tx = self.cmd_tx.clone();
+        if let Some(modal) = &mut self.teams_modal {
+            modal.on_team_saved(before.as_ref(), &team, &|c| {
+                let _ = cmd_tx.send(c);
+            });
+        }
+        // A roster the New dialog took from this team and left alone follows it.
+        if let (Some(dialog), Some(before)) = (&mut self.multi_create, &before) {
+            if dialog.team == Some(team.id) && !dialog.edits(before) {
+                dialog.pick(Some(&team));
+            }
+        }
         self.saved_teams.retain(|t| t.id != team.id);
         let at = self
             .saved_teams
@@ -58,8 +71,24 @@ impl App {
         self.sync_team_links();
     }
 
+    pub(crate) fn on_team_copied(&mut self, copy: SavedTeam) {
+        let cmd_tx = self.cmd_tx.clone();
+        if let Some(modal) = &mut self.teams_modal {
+            modal.on_team_copied(&copy, &|c| {
+                let _ = cmd_tx.send(c);
+            });
+        }
+        self.on_team_saved(copy);
+    }
+
     pub(crate) fn on_team_deleted(&mut self, id: TeamId) {
         self.saved_teams.retain(|t| t.id != id);
+        let cmd_tx = self.cmd_tx.clone();
+        if let Some(modal) = &mut self.teams_modal {
+            modal.on_team_deleted(id, &self.saved_teams, &|c| {
+                let _ = cmd_tx.send(c);
+            });
+        }
         for multi in self.multi_sessions.values_mut() {
             if multi.multi.team_id == Some(id) {
                 multi.multi.team_id = None;
@@ -94,6 +123,13 @@ impl App {
             }
         }
         self.memory.lock().set_team_links(links);
+    }
+
+    /// The saved team of the focused multi-session.
+    pub(crate) fn focused_team(&self) -> Option<TeamId> {
+        let id = self.focused_multi_session()?;
+        let team = self.multi_sessions.get(&id)?.saved_team.as_ref()?;
+        Some(team.id)
     }
 
     pub(crate) fn list_teams(&self) {

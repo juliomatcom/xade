@@ -20,6 +20,7 @@ pub mod scroll_nav;
 pub mod selection_menu;
 pub mod session_picker;
 pub mod status_modal;
+pub mod teams_modal;
 pub mod tool_card;
 pub mod whats_new;
 pub mod working;

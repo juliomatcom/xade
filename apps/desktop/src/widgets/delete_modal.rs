@@ -1,7 +1,7 @@
 //! Confirm modal before deleting a session or multi-session forever.
 
 use egui::RichText;
-use xade_core::{MultiSessionId, ProviderId, SessionId};
+use xade_core::{MultiSessionId, ProviderId, SessionId, TeamId};
 use xade_runtime::ManagerCmd;
 
 use crate::app::App;
@@ -14,6 +14,8 @@ const MIN_WIDTH: f32 = 480.0;
 pub enum PendingDeleteTarget {
     Session(SessionId),
     Multi(MultiSessionId),
+    /// A saved team; its chats stay.
+    Team(TeamId),
 }
 
 /// A session or multi-session waiting for the user to confirm its deletion.
@@ -48,7 +50,16 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
     } else {
         &p.title
     };
-    let (heading, body) = if is_multi {
+    let (heading, body) = if matches!(p.target, PendingDeleteTarget::Team(_)) {
+        (
+            "Delete team forever?",
+            format!(
+                "\u{201c}{}\u{201d} will be deleted, with its instructions.md and its team \
+                 memory file. Past chats stay. This can't be undone.",
+                p.title
+            ),
+        )
+    } else if is_multi {
         (
             "Delete multi-session forever?",
             format!(
@@ -94,6 +105,9 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                 }
                 PendingDeleteTarget::Multi(id) => {
                     let _ = app.cmd_tx.send(ManagerCmd::DeleteMulti { multi_id: id });
+                }
+                PendingDeleteTarget::Team(id) => {
+                    let _ = app.cmd_tx.send(ManagerCmd::DeleteTeam(id));
                 }
             }
         }

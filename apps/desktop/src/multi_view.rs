@@ -312,6 +312,7 @@ fn header(
     let cli_providers = header_cli_providers(&vm.member_ids, members);
     let badge = |ui: &mut egui::Ui| chrome::header_badge(ui, "Multi");
     let mut renamed = None;
+    let mut edit_team = None;
     chrome::header(
         ui,
         chrome::HeaderState {
@@ -337,11 +338,12 @@ fn header(
                     );
                 }
             }
-            team_controls(ui, vm, members, env);
+            edit_team = team_controls(ui, vm, members, env);
             renamed = multi_title_label(ui, vm, &title);
         },
     );
     out.rename = renamed;
+    out.edit_team = edit_team;
 }
 
 fn naming_id(multi_id: MultiSessionId) -> egui::Id {
@@ -351,14 +353,16 @@ fn naming_id(multi_id: MultiSessionId) -> egui::Id {
 /// Longest team name the header badge shows whole.
 const TEAM_BADGE_CHARS: usize = 24;
 
-/// The header's saved-team controls: the team's menu, or Save team and its name field.
+/// The header's saved-team controls: the team's menu, or Save team and its name field. Returns
+/// the team to edit when asked.
 fn team_controls(
     ui: &mut egui::Ui,
     vm: &mut MultiSessionVm,
     members: &HashMap<SessionId, SessionVm>,
     env: &Env,
-) {
+) -> Option<TeamId> {
     if let Some(team) = &vm.saved_team {
+        let mut edit = None;
         let mut name: String = team.name.chars().take(TEAM_BADGE_CHARS).collect();
         if name.len() < team.name.len() {
             name.push('\u{2026}');
@@ -370,6 +374,14 @@ fn team_controls(
                     .small()
                     .color(theme::text_muted()),
             );
+            if ui
+                .button("Edit team")
+                .on_hover_text("Members, instructions and memory")
+                .clicked()
+            {
+                edit = Some(team.id);
+                ui.close();
+            }
             if ui
                 .button("Update team")
                 .on_hover_text("Save these models and efforts to the team")
@@ -394,7 +406,7 @@ fn team_controls(
                 ui.close();
             }
         });
-        return;
+        return edit;
     }
     let id = naming_id(vm.multi.id);
     let Some(name) = vm.naming_team.as_mut() else {
@@ -405,7 +417,7 @@ fn team_controls(
         {
             vm.begin_naming_team();
         }
-        return;
+        return None;
     };
     crate::widgets::selection_menu::mark_text_box(ui.ctx());
     let edit = ui.add(
@@ -417,10 +429,10 @@ fn team_controls(
     // The field takes the keyboard as it appears.
     if std::mem::take(&mut vm.focus_team_name) {
         edit.request_focus();
-        return;
+        return None;
     }
     if !edit.lost_focus() {
-        return;
+        return None;
     }
     if ui.input(|i| i.key_pressed(Key::Escape)) {
         vm.naming_team = None;
@@ -438,6 +450,7 @@ fn team_controls(
         });
         vm.naming_team = None;
     }
+    None
 }
 
 fn multi_title_label(ui: &mut egui::Ui, vm: &mut MultiSessionVm, title: &str) -> Option<String> {

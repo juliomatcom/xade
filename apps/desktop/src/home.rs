@@ -19,6 +19,7 @@ use crate::app::{App, View};
 use crate::file_tree::{self, TreeAction};
 use crate::keymap::{self, Action};
 use crate::widgets::markdown::markdown;
+use crate::widgets::teams_modal::Tab;
 use crate::workspace::WindowKind;
 use crate::{chrome, icons, running, theme};
 
@@ -825,7 +826,22 @@ fn app_menu(app: &mut App, ui: &mut egui::Ui) {
                 ui.close();
             }
             response.on_disabled_hover_text("Select a workspace in the sidebar first.");
+            let team = app.focused_team();
+            let button = egui::Button::new("Team memory");
+            let response = ui.add_enabled(team.is_some(), button);
+            if response.clicked() {
+                app.open_teams(team, Tab::Memory);
+                ui.close();
+            }
+            response.on_disabled_hover_text("Focus a saved team's Multi-Session first.");
         });
+        if ui
+            .button(icons::with(icons::MULTI, "Teams\u{2026}"))
+            .clicked()
+        {
+            app.open_teams(app.focused_team(), Tab::Members);
+            ui.close();
+        }
         ui.menu_button(icons::with(icons::THEME, "Theme"), |ui| {
             for mode in theme::Mode::ALL {
                 if ui

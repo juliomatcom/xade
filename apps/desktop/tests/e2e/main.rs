@@ -15,4 +15,5 @@ mod memory;
 mod multi_session;
 mod rich_output;
 mod support;
+mod teams;
 mod workspace;

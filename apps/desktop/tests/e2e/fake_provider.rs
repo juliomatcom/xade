@@ -4,7 +4,7 @@
 
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use time::OffsetDateTime;
 use tokio::sync::{mpsc, Notify};
@@ -37,6 +37,8 @@ pub struct FakeProvider {
     next_id: AtomicU64,
     /// Let one chunk of a rich turn through per `notify_one`.
     pub gate: Arc<Notify>,
+    /// Every prompt received, in order.
+    pub prompts: Arc<Mutex<Vec<String>>>,
 }
 
 impl FakeProvider {
@@ -72,6 +74,7 @@ impl FakeProvider {
             history,
             next_id: AtomicU64::new(1),
             gate: Arc::default(),
+            prompts: Arc::default(),
         }
     }
 }
@@ -110,12 +113,17 @@ impl AgentProvider for FakeProvider {
         });
         let model_id = cfg.model_id.clone();
         let gate = self.gate.clone();
+        let prompts = self.prompts.clone();
         let (commands, mut cmd_rx) = mpsc::unbounded_channel();
         let (ev_tx, events) = mpsc::unbounded_channel();
         tokio::spawn(async move {
             while let Some(cmd) = cmd_rx.recv().await {
                 match cmd {
                     SessionCommand::SendPrompt(text) => {
+                        prompts
+                            .lock()
+                            .unwrap_or_else(PoisonError::into_inner)
+                            .push(text.clone());
                         let _ = ev_tx.send(ProviderEvent::Started {
                             provider_session_id: psid.clone(),
                             model_id: model_id.clone(),
