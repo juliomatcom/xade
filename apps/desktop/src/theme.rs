@@ -247,9 +247,23 @@ impl StyleProvider<ButtonStyle> for ButtonLook {
             args.state,
             WidgetState::Inactive | WidgetState::Noninteractive
         );
+        let in_menu = args
+            .stack
+            .iter()
+            .any(|node| matches!(node.kind(), Some(UiKind::Menu | UiKind::Popup)));
+        let in_modal = !in_menu
+            && args
+                .stack
+                .iter()
+                .any(|node| node.kind() == Some(UiKind::Modal));
         if idle {
             // Only the color: the width keeps the layout still on hover.
-            frame.stroke.color = Color32::TRANSPARENT;
+            // Modal buttons sit on `bg_raised` (same as `bg_button` in dark), so keep an outline.
+            frame.stroke.color = if in_modal && frame.fill == bg_button() {
+                border_strong()
+            } else {
+                Color32::TRANSPARENT
+            };
         }
         if args.classes.has_class(ROW_CLASS.as_str()) {
             if args.classes.has_class(Button::CLASS_SELECTED.as_str()) {
@@ -257,10 +271,6 @@ impl StyleProvider<ButtonStyle> for ButtonLook {
             }
             return style;
         }
-        let in_menu = args
-            .stack
-            .iter()
-            .any(|node| matches!(node.kind(), Some(UiKind::Menu | UiKind::Popup)));
         if !in_menu {
             frame.corner_radius = CornerRadius::same(BUTTON_RADIUS);
         }
