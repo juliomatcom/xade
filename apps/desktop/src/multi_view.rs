@@ -50,6 +50,8 @@ pub struct MultiSessionVm {
     pub handle_popup_sel: usize,
     pub handle_popup_dismissed: bool,
     pub handle_popup_rect: Option<egui::Rect>,
+    pub mention: crate::mention::MentionState,
+    pub attach_note: Option<(String, std::time::Instant)>,
     pub broadcasts_paused: bool,
     pub paused_hops: u32,
     pub renaming: Option<String>,
@@ -98,6 +100,8 @@ impl MultiSessionVm {
             handle_popup_sel: 0,
             handle_popup_dismissed: false,
             handle_popup_rect: None,
+            mention: crate::mention::MentionState::default(),
+            attach_note: None,
             broadcasts_paused: false,
             paused_hops: 0,
             renaming: None,
@@ -192,7 +196,7 @@ pub fn show(
                     composer::cost_notes(ui, member, env);
                 }
             }
-            unified_composer(ui, vm, &handles, members, any_busy, env);
+            unified_composer(ui, vm, &handles, members, any_busy, env, &mut out);
         });
 
     egui::CentralPanel::default()
@@ -410,11 +414,15 @@ fn team_controls(
     }
     let id = naming_id(vm.multi.id);
     let Some(name) = vm.naming_team.as_mut() else {
-        if ui
-            .small_button("Save team")
-            .on_hover_text("Reuse these models, with instructions and memory")
-            .clicked()
-        {
+        let clicked = ui
+            .scope(|ui| {
+                ui.spacing_mut().button_padding = egui::vec2(7.0, 2.0);
+                ui.add(egui::Button::new(RichText::new("Save team").small()))
+                    .on_hover_text("Reuse these models, with instructions and memory")
+                    .clicked()
+            })
+            .inner;
+        if clicked {
             vm.begin_naming_team();
         }
         return None;
@@ -1137,6 +1145,7 @@ fn unified_composer(
     members: &mut HashMap<SessionId, SessionVm>,
     any_busy: bool,
     env: &Env,
+    out: &mut ViewOut,
 ) {
     let (parsed_target, _) = parse_user_target(&vm.input, handles);
     let edit_id = egui::Id::unique(("multi_input", vm.multi.id));
@@ -1145,6 +1154,14 @@ fn unified_composer(
     // Only suppress the Copy/Quote popup when this text box actually has focus.
     if input_focused {
         crate::widgets::selection_menu::mark_text_box(ui.ctx());
+        if let Some(files) =
+            ui.input_mut(|i| composer::take_pasted_files(&mut i.events, composer::clipboard_files))
+        {
+            if let Some(msg) = composer::append_mentions(&mut vm.input, &vm.cwd, &files) {
+                vm.attach_note = Some((msg, std::time::Instant::now()));
+            }
+        }
+        out.pasted_image = ui.input_mut(|i| composer::take_pasted_image(&mut i.events));
     }
 
     // Check status of the *targeted* member(s) specifically.
@@ -1238,6 +1255,14 @@ fn unified_composer(
         vm.handle_popup_rect = None;
     }
 
+    let mention_popup = composer::mention_popup_start_for(
+        ui,
+        &mut vm.input,
+        &mut vm.mention,
+        edit_id,
+        input_focused,
+        &mut out.index_files,
+    );
     let pressed = if input_focused {
         ui.input_mut(|i| keymap::take_send(i, env.send_on_enter))
     } else {
@@ -1290,6 +1315,7 @@ fn unified_composer(
     // Input box matching standalone `composer.rs`: same min/max rows, frame, and right-aligned
     // 48x48 Send button + Stop All button.
     let stop_label = any_busy.then(|| icons::with(icons::STOP, "Stop All"));
+    composer::show_attach_note(ui, &mut vm.attach_note);
     memory_card::notice(ui, WindowKind::MultiSession(vm.multi.id));
     let input_box = chrome::message_box().show(ui, |ui| {
         ui.horizontal_top(|ui| {
@@ -1362,6 +1388,15 @@ fn unified_composer(
             });
         });
     });
+    composer::mention_popup_show_for(
+        ui,
+        egui::Id::unique(("multi_mention_popup", vm.multi.id)),
+        &mut vm.input,
+        &mut vm.mention,
+        edit_id,
+        input_box.response.rect,
+        mention_popup,
+    );
 
     // Quick target pills sit directly under the input box (same row position as standalone
     // composer controls). A member tab adds that session's stats; the Team tab has none.
@@ -1373,6 +1408,9 @@ fn unified_composer(
     ui.add_space(4.0);
     composer::controls_row(ui, box_width, |ui| {
         ui.horizontal_wrapped(|ui| {
+            if composer::attach_button(ui) {
+                out.attach = true;
+            }
             ui.label(RichText::new("To:").small().color(theme::text_muted()));
             let is_all = parsed_target.is_none();
             if ui
@@ -1436,6 +1474,7 @@ fn unified_composer(
                 memory.lock().clear_notice(window);
             }
             let text = std::mem::take(&mut vm.input);
+            vm.attach_note = None;
             vm.handle_popup_dismissed = false;
             // Team feed scrolls when `MultiTeamMessage` arrives; if the user is on a targeted
             // member tab whose turn is queued, scroll it now too instead of waiting for drain.

@@ -86,11 +86,27 @@ pub fn result_line(ui: &mut egui::Ui, content: impl FnOnce(&mut egui::Ui)) {
     ui.allocate_ui_with_layout(size, layout, content);
 }
 
-/// A modal with the project's padding; every dialog starts here.
-pub fn modal(ctx: &egui::Context, id: egui::Id) -> egui::Modal {
-    egui::Modal::new(id).frame(
+/// A modal with the project's padding and breathing room for dialog buttons; every dialog starts
+/// here.
+pub struct Modal(egui::Modal);
+
+impl Modal {
+    pub fn show<R>(
+        self,
+        ctx: &egui::Context,
+        add_contents: impl FnOnce(&mut egui::Ui) -> R,
+    ) -> egui::ModalResponse<R> {
+        self.0.show(ctx, |ui| {
+            ui.spacing_mut().button_padding += egui::vec2(3.0, 2.0);
+            add_contents(ui)
+        })
+    }
+}
+
+pub fn modal(ctx: &egui::Context, id: egui::Id) -> Modal {
+    Modal(egui::Modal::new(id).frame(
         egui::Frame::popup(&ctx.global_style()).inner_margin(egui::Margin::same(MODAL_MARGIN)),
-    )
+    ))
 }
 
 #[cfg(test)]

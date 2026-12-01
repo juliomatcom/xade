@@ -132,19 +132,19 @@ pub enum UiMsg {
         roots: Vec<PathBuf>,
         files: Vec<Vec<String>>,
     },
-    /// A session folder's file list for `@` autocomplete.
+    /// A session or multi-session folder's file list for `@` autocomplete.
     Files {
-        session: SessionId,
+        target: WindowKind,
         files: Vec<String>,
     },
-    /// A pasted image could not be saved; shown above the session's input.
+    /// A pasted image could not be saved; shown above the input.
     AttachFailed {
-        session: SessionId,
+        target: WindowKind,
         message: String,
     },
-    /// Files picked with a session's attach button, or a saved pasted image.
+    /// Files picked with the attach button, or a saved pasted image.
     Attached {
-        session: SessionId,
+        target: WindowKind,
         paths: Vec<PathBuf>,
     },
     /// A file picked in the Open File dialog.
@@ -2195,23 +2195,36 @@ impl App {
             .unwrap_or_else(|| PathBuf::from("."))
     }
 
-    /// Lists the session folder's files in the background for `@` autocomplete.
-    pub fn index_files(&mut self, session: SessionId) {
-        let Some(vm) = self.sessions.get_mut(&session) else {
-            return;
+    /// Lists a session or multi-session folder's files in the background for `@` autocomplete.
+    pub fn index_files_for(&mut self, target: WindowKind) {
+        let root = match target {
+            WindowKind::Session(id) => {
+                let Some(vm) = self.sessions.get_mut(&id) else {
+                    return;
+                };
+                vm.mention.files = crate::mention::Files::Loading;
+                vm.cwd.clone()
+            }
+            WindowKind::MultiSession(id) => {
+                let Some(vm) = self.multi_sessions.get_mut(&id) else {
+                    return;
+                };
+                vm.mention.files = crate::mention::Files::Loading;
+                vm.cwd.clone()
+            }
+            _ => return,
         };
-        vm.mention.files = crate::mention::Files::Loading;
-        let (root, bridge) = (vm.cwd.clone(), self.bridge.clone());
+        let bridge = self.bridge.clone();
         self.rt.spawn(async move {
             let listed =
                 tokio::task::spawn_blocking(move || crate::mention::list_files(&root)).await;
             match listed {
-                Ok(files) => bridge.send(UiMsg::Files { session, files }),
+                Ok(files) => bridge.send(UiMsg::Files { target, files }),
                 Err(e) => {
                     let report = ErrorReport::new("Could not list files", e.to_string());
                     bridge.send(UiMsg::Report(report));
                     bridge.send(UiMsg::Files {
-                        session,
+                        target,
                         files: Vec::new(),
                     });
                 }
@@ -2262,31 +2275,36 @@ impl App {
 
     /// Encodes and saves a pasted clipboard image off the UI thread; it comes back as an
     /// `Attached` mention.
-    pub fn attach_image(&self, session: SessionId, image: std::sync::Arc<egui::ColorImage>) {
+    pub fn attach_image_for(&self, target: WindowKind, image: std::sync::Arc<egui::ColorImage>) {
         let bridge = self.bridge.clone();
         self.rt.spawn(async move {
             let saved =
                 tokio::task::spawn_blocking(move || crate::attach::save_pasted_image(&image)).await;
             match saved {
                 Ok(Ok(path)) => bridge.send(UiMsg::Attached {
-                    session,
+                    target,
                     paths: vec![path],
                 }),
-                Ok(Err(message)) => bridge.send(UiMsg::AttachFailed { session, message }),
+                Ok(Err(message)) => bridge.send(UiMsg::AttachFailed { target, message }),
                 Err(e) => bridge.send(UiMsg::AttachFailed {
-                    session,
+                    target,
                     message: format!("Could not save the image: {e}"),
                 }),
             }
         });
     }
 
-    /// A multi-file dialog starting in the session's folder; the picks become mentions.
-    pub fn attach_dialog(&self, session: SessionId) {
-        let Some(vm) = self.sessions.get(&session) else {
+    /// A multi-file dialog starting in the session or multi-session folder; picks become mentions.
+    pub fn attach_dialog_for(&self, target: WindowKind) {
+        let dir = match target {
+            WindowKind::Session(id) => self.sessions.get(&id).map(|vm| vm.cwd.clone()),
+            WindowKind::MultiSession(id) => self.multi_sessions.get(&id).map(|vm| vm.cwd.clone()),
+            _ => None,
+        };
+        let Some(dir) = dir else {
             return;
         };
-        let (dir, bridge) = (vm.cwd.clone(), self.bridge.clone());
+        let bridge = self.bridge.clone();
         self.rt.spawn(async move {
             let Some(files) = rfd::AsyncFileDialog::new()
                 .set_directory(dir)
@@ -2296,7 +2314,7 @@ impl App {
                 return;
             };
             let paths = files.iter().map(|f| f.path().to_path_buf()).collect();
-            bridge.send(UiMsg::Attached { session, paths });
+            bridge.send(UiMsg::Attached { target, paths });
         });
     }
 
@@ -2908,21 +2926,52 @@ impl App {
                     }
                 }
             }
-            UiMsg::Files { session, files } => {
-                if let Some(vm) = self.sessions.get_mut(&session) {
-                    vm.mention.set_files(files);
+            UiMsg::Files { target, files } => match target {
+                WindowKind::Session(id) => {
+                    if let Some(vm) = self.sessions.get_mut(&id) {
+                        vm.mention.set_files(files);
+                    }
                 }
-            }
-            UiMsg::AttachFailed { session, message } => {
-                if let Some(vm) = self.sessions.get_mut(&session) {
-                    composer::set_attach_note(vm, message);
+                WindowKind::MultiSession(id) => {
+                    if let Some(vm) = self.multi_sessions.get_mut(&id) {
+                        vm.mention.set_files(files);
+                    }
                 }
-            }
-            UiMsg::Attached { session, paths } => {
-                if let Some(vm) = self.sessions.get_mut(&session) {
-                    composer::insert_mentions(vm, &paths);
+                _ => {}
+            },
+            UiMsg::AttachFailed { target, message } => match target {
+                WindowKind::Session(id) => {
+                    if let Some(vm) = self.sessions.get_mut(&id) {
+                        composer::set_attach_note(vm, message);
+                    }
                 }
-            }
+                WindowKind::MultiSession(id) => {
+                    if let Some(vm) = self.multi_sessions.get_mut(&id) {
+                        vm.attach_note = Some((message, std::time::Instant::now()));
+                    }
+                }
+                _ => {}
+            },
+            UiMsg::Attached { target, paths } => match target {
+                WindowKind::Session(id) => {
+                    if let Some(vm) = self.sessions.get_mut(&id) {
+                        composer::insert_mentions(vm, &paths);
+                    }
+                }
+                WindowKind::MultiSession(id) => {
+                    if let Some(vm) = self.multi_sessions.get_mut(&id) {
+                        let before = vm.input.len();
+                        if let Some(msg) = composer::append_mentions(&mut vm.input, &vm.cwd, &paths)
+                        {
+                            vm.attach_note = Some((msg, std::time::Instant::now()));
+                        }
+                        if vm.input.len() > before {
+                            vm.focus_input = true;
+                        }
+                    }
+                }
+                _ => {}
+            },
             UiMsg::FilePicked(path) => self.open_path(path),
             UiMsg::FileOpened { path, content } => self.on_file_opened(path, content),
             UiMsg::Highlighted { id, done } => {
@@ -4032,7 +4081,7 @@ impl App {
                         mvm.focus_input = true;
                     }
                     if let Some(msg) = rejected {
-                        self.warn(msg);
+                        mvm.attach_note = Some((msg, std::time::Instant::now()));
                     }
                     return;
                 }

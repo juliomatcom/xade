@@ -583,14 +583,16 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         if let (Some(title), WindowKind::MultiSession(id)) = (out.rename.take(), *kind) {
             multi_renames.push((id, title));
         }
-        if let (true, WindowKind::Session(id)) = (out.attach, *kind) {
-            attaches.push(id);
+        if out.attach && matches!(kind, WindowKind::Session(_) | WindowKind::MultiSession(_)) {
+            attaches.push(*kind);
         }
-        if let (Some(img), WindowKind::Session(id)) = (out.pasted_image.take(), *kind) {
-            images.push((id, img));
+        if let Some(img) = out.pasted_image.take() {
+            if matches!(kind, WindowKind::Session(_) | WindowKind::MultiSession(_)) {
+                images.push((*kind, img));
+            }
         }
-        if let (true, WindowKind::Session(id)) = (out.index_files, *kind) {
-            indexes.push(id);
+        if out.index_files && matches!(kind, WindowKind::Session(_) | WindowKind::MultiSession(_)) {
+            indexes.push(*kind);
         }
         chat_links.extend(out.open_file.take());
         reveals.extend(out.reveal_in_sidebar.take());
@@ -714,14 +716,14 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     for (id, title) in multi_renames {
         app.rename_multi_session(id, title);
     }
-    for (id, img) in images {
-        app.attach_image(id, img);
+    for (target, img) in images {
+        app.attach_image_for(target, img);
     }
-    for id in indexes {
-        app.index_files(id);
+    for target in indexes {
+        app.index_files_for(target);
     }
-    for id in attaches {
-        app.attach_dialog(id);
+    for target in attaches {
+        app.attach_dialog_for(target);
     }
     for id in reloads {
         app.reload_session(id);

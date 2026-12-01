@@ -8,10 +8,15 @@ mod paste;
 #[cfg(test)]
 pub(super) mod test_support;
 
-pub(crate) use controls::effort_choices;
+pub(crate) use controls::{attach_button, effort_choices};
 pub use mention_popup::{append_mentions, insert_mentions};
+pub(crate) use mention_popup::{
+    show_for as mention_popup_show_for, start_for as mention_popup_start_for,
+};
 pub(crate) use meters::session_stats;
 pub use notes::set_attach_note;
+pub(crate) use notes::show_attach_note;
+pub(crate) use paste::{clipboard_files, take_pasted_files, take_pasted_image};
 
 use egui::RichText;
 use xade_core::{Delivery, SessionStatus};
@@ -26,10 +31,7 @@ use crate::workspace::{Env, WindowKind};
 use crate::{chrome, icons, send_anim, theme};
 use controls::controls;
 use mention_popup::{mention_popup_show, mention_popup_start};
-use notes::{
-    note_frame, running_subagents, send_note, settings_note, subagent_badge, ATTACH_NOTE_TTL,
-};
-use paste::{clipboard_files, take_pasted_files, take_pasted_image};
+use notes::{note_frame, running_subagents, send_note, settings_note, subagent_badge};
 
 /// The input grows with its text between these row counts, then scrolls.
 const INPUT_MIN_ROWS: usize = 2;
@@ -81,15 +83,7 @@ pub fn show(ui: &mut egui::Ui, vm: &mut SessionVm, env: &Env) -> ComposerOut {
     };
     let hotkey_other = pressed == Some(Action::SendOther);
     let hotkey = pressed == Some(Action::Send);
-    if let Some((text, at)) = &vm.attach_note {
-        if at.elapsed() >= ATTACH_NOTE_TTL {
-            vm.attach_note = None;
-        } else {
-            ui.ctx()
-                .request_repaint_after(ATTACH_NOTE_TTL.saturating_sub(at.elapsed()));
-            note_frame(ui, text);
-        }
-    }
+    show_attach_note(ui, &mut vm.attach_note);
     memory_card::notice(ui, WindowKind::Session(id));
     let agents = running_subagents(vm);
     if agents == 0 {
