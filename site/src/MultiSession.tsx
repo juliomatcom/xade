@@ -2,10 +2,10 @@ import type { CSSProperties, ReactNode } from "react";
 import { clis } from "./Clis";
 import { REPO } from "./Layout";
 
-// The three team members shown in the cards, each with an accent colour.
-const opus = { ...clis.claude, handle: "#opus-1", color: "#fb923c" };
-const neon = { ...clis.antigravity, handle: "#neon-1", color: "#22d3ee" };
-const sol = { ...clis.codex, handle: "#gpt-sol-1", color: "#a78bfa" };
+// The three team members shown in the cards, in tones of jade.
+const opus = { ...clis.claude, handle: "#opus-1", color: "#6ee7b7" };
+const neon = { ...clis.antigravity, handle: "#neon-1", color: "#34d399" };
+const sol = { ...clis.codex, handle: "#gpt-sol-1", color: "#10b981" };
 type Member = typeof opus;
 
 function Avatar({ member, className = "size-9" }: { member: Member; className?: string }) {
@@ -128,10 +128,10 @@ function ChargeArt() {
 }
 
 const steps: [title: string, text: string, accent: string, art: () => ReactNode][] = [
-  ["Pick or save a team", "Mix models and providers, or pick a saved team you already built. Each member keeps its handle and thinking level, plus your instructions.md and team memory.", "#10b981", PickArt],
-  ["Talk to all, or one", "A message goes to everyone. Start it with #handle: to brief just one, such as a lead who plans and hands off.", "#fb923c", TalkArt],
-  ["They talk to each other", "A reply is for your eyes only. What a model marks as a broadcast reaches its teammates, so plans, API contracts and test results move without you copy-pasting.", "#22d3ee", ShareArt],
-  ["You stay in charge", "The Team feed shows every reply and broadcast, and each model's tab shows its tool calls and edits. Stop All halts everyone, and long model-to-model chains pause for you.", "#a78bfa", ChargeArt],
+  ["Pick or save a team", "Mix models and providers, or pick a saved team you already built. Each member keeps its handle and thinking level, plus your instructions.md and team memory.", "#34d399", PickArt],
+  ["Talk to all, or one", "A message goes to everyone. Start it with #handle: to brief just one, such as a lead who plans and hands off.", "#10b981", TalkArt],
+  ["They talk to each other", "A reply is for your eyes only. What a model marks as a broadcast reaches its teammates, so plans, API contracts and test results move without you copy-pasting.", "#059669", ShareArt],
+  ["You stay in charge", "The Team feed shows every reply and broadcast, and each model's tab shows its tool calls and edits. Stop All halts everyone, and long model-to-model chains pause for you.", "#047857", ChargeArt],
 ];
 
 export default function MultiSession() {
@@ -140,7 +140,7 @@ export default function MultiSession() {
       <div className="text-center">
         <p className="font-mono text-sm uppercase tracking-widest text-jade">New: Teams & Shared Memory</p>
         <h2 id="multi-session-title" className="mx-auto mt-3 max-w-3xl text-balance text-4xl font-bold tracking-tight text-white sm:text-5xl">
-          A <span className="bg-gradient-to-r from-emerald-300 via-cyan-300 to-violet-400 bg-clip-text text-transparent">team of models</span>, ready in any repo
+          A <span className="bg-gradient-to-r from-emerald-300 to-jade-deep bg-clip-text text-transparent">team of models</span>, ready in any repo
         </h2>
         <p className="mx-auto mt-4 max-w-2xl text-lg text-slate-400">
           Put several models on the same task in the same folder—and save the roster, your instructions.md and shared memory so the next session starts ready.

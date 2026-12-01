@@ -23,13 +23,19 @@ export const steps: [title: string, text: string][] = [
 ];
 
 export const example: { title: string; file: string } = {
-  title: "An instructions.md file",
+  title: "instructions.md",
   file: `# Team roles
-- #opus-1 leads: it plans the work and splits it into tasks.
-- #sonnet-1 builds: it writes the code for the task it is given.
-- #opus-2 reviews: it reads every change before a task is reported as done.
+- **#opus-1** leads: designs the architecture, splits work into phases and reviews every diff.
+- **#neon-1** builds: implements each phase cleanly and keeps tests passing.
+- **#gpt-sol-1** verifies: writes edge-case tests and checks for regressions.
 
-Keep changes small. Run the tests before reporting a task as done.`,
+## Workflow
+1. Agree on a short phased plan before editing files.
+2. Keep each phase focused on one small, reviewable change.
+3. Run \`cargo test --workspace\` and \`cargo clippy -- -D warnings\` before reporting done.
+
+## Rules
+> Keep changes small, native and fast. Never leave \`unwrap()\` outside tests.`,
 };
 
 export const manageTitle = "Manage a team";
@@ -39,7 +45,7 @@ export const manage: [what: string, how: string][] = [
   ["Reuse", "Pick the team in the Team dropdown of the New Multi-Session dialog. Its members fill the rows, and you can change them before you start."],
   ["Update", "Update team, in the header menu of a session started from the team, saves this session's members and thinking levels to the team."],
   ["Copy", "Copy in the Teams dialog makes a second team from the selected one. Copy as new team in a session's header menu makes one from that session's roster."],
-  ["Delete", "Delete asks for confirmation. It removes the team, its instructions.md and its team memory. Past chats stay and reopen as one-off sessions."],
+  ["Delete", "Removes the team, its instructions.md and its team memory. Past chats stay and reopen as one-off sessions."],
 ];
 
 export const tableTitle = "What a saved team keeps";
