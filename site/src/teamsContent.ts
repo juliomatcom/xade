@@ -1,7 +1,7 @@
 // Copy for the Saved Teams page (site/teams), its links, and the sections on the Shared Memory page and the landing page.
 
-export const heading = "Save a team of models";
-export const headingAccent = "and start it again";
+export const heading = "Save a";
+export const headingAccent = "team of models";
 
 export const intro =
   "A saved team keeps its members, their thinking levels, an instructions.md you write and its own team memory. Pick the team and the same roster starts in one window and one folder, with the same instructions and memory.";
