@@ -1,12 +1,8 @@
 import { Footer, GitHubIcon, Header, REPO } from "./Layout";
 import { CliRow } from "./Clis";
 import Backdrop from "./Backdrop";
-import { Card } from "./T3Art";
 import { fromMemory } from "./teamsContent";
 import { checked, columns, commands, comparisonTitle, disclaimer, example, heading, headingAccent, intro, problem, questions, rows, sources, steps, stepsTitle } from "./memoryContent";
-
-// One accent per entry of `steps`.
-const stepAccents = ["#34d399", "#22d3ee", "#a78bfa", "#fbbf24", "#f472b6", "#60a5fa"];
 
 export default function SharedMemory() {
   return (
@@ -36,22 +32,22 @@ export default function SharedMemory() {
 
         <section className="pb-20" aria-labelledby="how">
           <h2 id="how" className="text-center text-3xl font-semibold tracking-tight text-white sm:text-4xl">{stepsTitle}</h2>
-          <div className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-            {steps.map(([title, text], n) => (
-              <Card key={title} accent={stepAccents[n % stepAccents.length]} className="p-7">
-                <h3 className="text-xl font-semibold text-white">{title}</h3>
-                <p className="mt-2 text-sm leading-relaxed text-slate-300">{text}</p>
-              </Card>
+          <dl className="mt-10 grid gap-x-10 divide-y divide-edge border-y border-edge md:grid-cols-2">
+            {steps.map(([title, text]) => (
+              <div key={title} className="py-5">
+                <dt className="text-base font-semibold text-white">{title}</dt>
+                <dd className="mt-1.5 text-sm leading-relaxed text-slate-400">{text}</dd>
+              </div>
             ))}
-          </div>
-          <div className="mx-auto mt-10 grid max-w-4xl gap-5 lg:grid-cols-2">
-            <figure className="rounded-2xl border border-edge bg-ink/85 p-6">
+          </dl>
+          <div className="mx-auto mt-12 grid max-w-4xl gap-8 lg:grid-cols-2">
+            <figure>
               <figcaption className="text-sm font-semibold text-white">{example.title}</figcaption>
-              <pre className="mt-4 whitespace-pre-wrap break-words rounded-xl border border-edge bg-ink p-4 font-mono text-sm leading-relaxed text-emerald-200">{example.file}</pre>
+              <pre className="mt-3 whitespace-pre-wrap break-words rounded-xl border border-edge bg-ink/85 p-4 font-mono text-sm leading-relaxed text-emerald-200">{example.file}</pre>
             </figure>
-            <dl className="rounded-2xl border border-edge bg-ink/85 p-6">
+            <dl className="divide-y divide-edge border-t border-edge">
               {commands.map(([command, meaning]) => (
-                <div key={command} className="border-b border-edge py-3 first:pt-0 last:border-b-0 last:pb-0">
+                <div key={command} className="py-3">
                   <dt><code className="font-mono text-sm text-emerald-200">{command}</code></dt>
                   <dd className="mt-1 text-sm text-slate-400">{meaning}</dd>
                 </div>
@@ -86,11 +82,13 @@ export default function SharedMemory() {
           </div>
         </section>
 
-        <section className="pb-20" aria-labelledby="teams-link">
-          <div className="rounded-3xl border border-edge bg-gradient-to-br from-emerald-950/90 via-slab/90 to-ink/90 p-8 md:p-12">
-            <h2 id="teams-link" className="text-3xl font-semibold tracking-tight text-white">{fromMemory.title}</h2>
-            <p className="mt-3 max-w-2xl leading-relaxed text-slate-300">{fromMemory.body}</p>
-            <a href="/teams/" className="mt-6 inline-block rounded-lg bg-jade px-6 py-3 text-sm font-semibold text-ink transition hover:bg-emerald-300">{fromMemory.link}</a>
+        <section className="border-t border-edge py-12" aria-labelledby="teams-link">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h2 id="teams-link" className="text-xl font-semibold text-white">{fromMemory.title}</h2>
+              <p className="mt-1 max-w-2xl text-sm leading-relaxed text-slate-400">{fromMemory.body}</p>
+            </div>
+            <a href="/teams/" className="shrink-0 text-sm font-medium text-jade underline decoration-jade/40 underline-offset-4 hover:text-emerald-300">{fromMemory.link} →</a>
           </div>
         </section>
 

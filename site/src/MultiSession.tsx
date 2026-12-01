@@ -29,6 +29,10 @@ const panel = "rounded-xl border border-edge bg-ink/85 shadow-lg";
 function PickArt() {
   return (
     <div className="w-full space-y-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-jade-deep/60 bg-emerald-950/50 px-3 py-1.5 text-[11px]">
+        <span className="font-semibold text-emerald-200">Saved team: Core Trio</span>
+        <span className="text-slate-400">instructions.md · team memory</span>
+      </div>
       {(
         [
           [opus, "Opus 5.5"],
@@ -124,7 +128,7 @@ function ChargeArt() {
 }
 
 const steps: [title: string, text: string, accent: string, art: () => ReactNode][] = [
-  ["Pick the team", "Mix models and providers, or run the same model twice. Each one gets a handle, like #opus-1 or #neon-1, with its own thinking level and Auto setting.", "#10b981", PickArt],
+  ["Pick or save a team", "Mix models and providers, or pick a saved team you already built. Each member keeps its handle and thinking level, plus your instructions.md and team memory.", "#10b981", PickArt],
   ["Talk to all, or one", "A message goes to everyone. Start it with #handle: to brief just one, such as a lead who plans and hands off.", "#fb923c", TalkArt],
   ["They talk to each other", "A reply is for your eyes only. What a model marks as a broadcast reaches its teammates, so plans, API contracts and test results move without you copy-pasting.", "#22d3ee", ShareArt],
   ["You stay in charge", "The Team feed shows every reply and broadcast, and each model's tab shows its tool calls and edits. Stop All halts everyone, and long model-to-model chains pause for you.", "#a78bfa", ChargeArt],
@@ -134,12 +138,12 @@ export default function MultiSession() {
   return (
     <section id="multi-session" aria-labelledby="multi-session-title" className="scroll-mt-24 pb-24">
       <div className="text-center">
-        <p className="font-mono text-sm uppercase tracking-widest text-jade">New: Multi-Session</p>
+        <p className="font-mono text-sm uppercase tracking-widest text-jade">New: Teams & Shared Memory</p>
         <h2 id="multi-session-title" className="mx-auto mt-3 max-w-3xl text-balance text-4xl font-bold tracking-tight text-white sm:text-5xl">
-          A <span className="bg-gradient-to-r from-emerald-300 via-cyan-300 to-violet-400 bg-clip-text text-transparent">team of models</span>, working in one window
+          A <span className="bg-gradient-to-r from-emerald-300 via-cyan-300 to-violet-400 bg-clip-text text-transparent">saved team of models</span>, ready in any repo
         </h2>
         <p className="mx-auto mt-4 max-w-2xl text-lg text-slate-400">
-          Put several models on the same task in the same folder. One plans, others build and test, and they hand work to each other while you watch.
+          Put several models on the same task in the same folder—and save the roster, your instructions.md and shared memory so the next session starts ready.
         </p>
       </div>
 
@@ -164,10 +168,12 @@ export default function MultiSession() {
         ))}
       </ol>
 
-      <p className="mx-auto mt-8 max-w-2xl text-center text-sm text-slate-400">
-        Open it with the Multi button, or Cmd+Shift+T (Ctrl+Shift+T on Linux). All members share one working folder.{" "}
-        <a href={`${REPO}/blob/main/docs/multi-session.md`} rel="noopener" className="underline hover:text-white">Read the guide</a>
-      </p>
+      <div className="mx-auto mt-8 flex max-w-2xl flex-wrap items-center justify-center gap-x-6 gap-y-2 text-center text-sm text-slate-400">
+        <span>Open with Multi or Cmd+Shift+T.</span>
+        <a href="/teams/" className="font-medium text-jade underline decoration-jade/40 underline-offset-4 hover:text-emerald-300">Saved Teams →</a>
+        <a href="/shared-memory/" className="font-medium text-jade underline decoration-jade/40 underline-offset-4 hover:text-emerald-300">Shared Memory →</a>
+        <a href={`${REPO}/blob/main/docs/multi-session.md`} rel="noopener" className="underline underline-offset-4 hover:text-white">Multi-Session guide</a>
+      </div>
     </section>
   );
 }

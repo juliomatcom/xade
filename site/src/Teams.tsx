@@ -1,11 +1,76 @@
 import { Footer, GitHubIcon, Header, REPO } from "./Layout";
 import { CliRow } from "./Clis";
 import Backdrop from "./Backdrop";
-import { Card } from "./T3Art";
 import { columns, docsLink, example, heading, headingAccent, intro, manage, manageTitle, memoryLink, problem, questions, rows, steps, stepsTitle, tableTitle } from "./teamsContent";
 
-// One accent per entry of `steps`.
-const stepAccents = ["#34d399", "#22d3ee", "#a78bfa", "#fbbf24", "#f472b6", "#60a5fa"];
+function FirstPromptFigure() {
+  return (
+    <figure className="mt-10 overflow-hidden rounded-2xl border border-edge bg-ink/85">
+      <div className="grid divide-y divide-edge lg:grid-cols-[1fr_auto_1.15fr] lg:divide-x lg:divide-y-0">
+        <div className="divide-y divide-edge p-6">
+          <p className="pb-3 font-mono text-xs uppercase tracking-widest text-slate-400">Saved once with the team</p>
+          <div className="py-4">
+            <div className="flex items-center justify-between gap-2">
+              <code className="font-mono text-sm font-semibold text-emerald-300">instructions.md</code>
+              <span className="font-mono text-xs text-slate-500">you write it</span>
+            </div>
+            <p className="mt-1.5 font-mono text-xs leading-relaxed text-slate-300">
+              #opus-1 leads and reviews. #sonnet-1 builds. Run tests before reporting done.
+            </p>
+          </div>
+          <div className="py-4">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-mono text-sm font-semibold text-cyan-300">Roster &amp; thinking</span>
+              <span className="font-mono text-xs text-slate-500">fixed order</span>
+            </div>
+            <p className="mt-1.5 font-mono text-xs leading-relaxed text-slate-300">
+              #opus-1 (High) · #neon-1 (Medium) · #sonnet-1 (Default)
+            </p>
+          </div>
+          <div className="pt-4">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-mono text-sm font-semibold text-violet-300">Team memory</span>
+              <span className="font-mono text-xs text-slate-500">up to 4 KB</span>
+            </div>
+            <p className="mt-1.5 font-mono text-xs leading-relaxed text-slate-300">
+              - test-cmd: cargo test --workspace<br />
+              - errors: no unwrap outside tests
+            </p>
+          </div>
+        </div>
+
+        <div aria-hidden="true" className="hidden items-center justify-center bg-slab/40 px-4 font-mono text-lg text-slate-500 lg:flex">
+          →
+        </div>
+
+        <div className="bg-slab/30 p-6">
+          <p className="pb-3 font-mono text-xs uppercase tracking-widest text-slate-400">Turn-1 prompt, assembled</p>
+          <ol className="space-y-2 font-mono text-xs">
+            <li className="border-l-2 border-emerald-400 bg-emerald-950/30 px-3 py-2 text-emerald-200">
+              <span className="font-semibold">[Team Instructions]</span>
+              <span className="ml-2 text-slate-400">always first, even with memory off</span>
+            </li>
+            <li className="border-l-2 border-cyan-400 bg-cyan-950/30 px-3 py-2 text-cyan-200">
+              <span className="font-semibold">[Team Session Instructions]</span>
+              <span className="ml-2 text-slate-400">handles &amp; &lt;broadcast&gt; rules</span>
+            </li>
+            <li className="border-l-2 border-violet-400 bg-violet-950/30 px-3 py-2 text-violet-200">
+              <span className="font-semibold">[Xade Memory]</span>
+              <span className="ml-2 text-slate-400">global + workspace + team</span>
+            </li>
+            <li className="border-l-2 border-slate-500 bg-ink/80 px-3 py-2 text-slate-200">
+              <span className="font-semibold">Your first prompt</span>
+              <span className="ml-2 text-slate-400">“Ship the checkout flow”</span>
+            </li>
+          </ol>
+        </div>
+      </div>
+      <figcaption className="border-t border-edge bg-slab/50 px-6 py-3 text-center text-xs text-slate-400">
+        Sent once at the start of a new team session · stays in the provider prompt cache · works in any repo.
+      </figcaption>
+    </figure>
+  );
+}
 
 export default function Teams() {
   return (
@@ -35,24 +100,25 @@ export default function Teams() {
 
         <section className="pb-20" aria-labelledby="how">
           <h2 id="how" className="text-center text-3xl font-semibold tracking-tight text-white sm:text-4xl">{stepsTitle}</h2>
-          <div className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-            {steps.map(([title, text], n) => (
-              <Card key={title} accent={stepAccents[n % stepAccents.length]} className="p-7">
-                <h3 className="text-xl font-semibold text-white">{title}</h3>
-                <p className="mt-2 text-sm leading-relaxed text-slate-300">{text}</p>
-              </Card>
+          <FirstPromptFigure />
+          <dl className="mt-12 grid gap-x-10 divide-y divide-edge border-y border-edge md:grid-cols-2">
+            {steps.map(([title, text]) => (
+              <div key={title} className="py-5">
+                <dt className="text-base font-semibold text-white">{title}</dt>
+                <dd className="mt-1.5 text-sm leading-relaxed text-slate-400">{text}</dd>
+              </div>
             ))}
-          </div>
-          <div className="mx-auto mt-10 grid max-w-4xl gap-5 lg:grid-cols-2">
-            <figure className="rounded-2xl border border-edge bg-ink/85 p-6">
+          </dl>
+          <div className="mx-auto mt-12 grid max-w-4xl gap-8 lg:grid-cols-2">
+            <figure>
               <figcaption className="text-sm font-semibold text-white">{example.title}</figcaption>
-              <pre className="mt-4 whitespace-pre-wrap break-words rounded-xl border border-edge bg-ink p-4 font-mono text-sm leading-relaxed text-emerald-200">{example.file}</pre>
+              <pre className="mt-3 whitespace-pre-wrap break-words rounded-xl border border-edge bg-ink/85 p-4 font-mono text-sm leading-relaxed text-emerald-200">{example.file}</pre>
             </figure>
-            <div className="rounded-2xl border border-edge bg-ink/85 p-6">
+            <div>
               <h3 className="text-sm font-semibold text-white">{manageTitle}</h3>
-              <dl className="mt-2">
+              <dl className="mt-3 divide-y divide-edge border-t border-edge">
                 {manage.map(([what, how]) => (
-                  <div key={what} className="border-b border-edge py-3 last:border-b-0 last:pb-0">
+                  <div key={what} className="py-3">
                     <dt className="text-sm font-medium text-emerald-200">{what}</dt>
                     <dd className="mt-1 text-sm text-slate-400">{how}</dd>
                   </div>
@@ -86,13 +152,15 @@ export default function Teams() {
           </div>
         </section>
 
-        <section className="pb-20" aria-labelledby="memory-link">
-          <div className="rounded-3xl border border-edge bg-gradient-to-br from-emerald-950/90 via-slab/90 to-ink/90 p-8 md:p-12">
-            <h2 id="memory-link" className="text-3xl font-semibold tracking-tight text-white">{memoryLink.title}</h2>
-            <p className="mt-3 max-w-2xl leading-relaxed text-slate-300">{memoryLink.body}</p>
-            <div className="mt-6 flex flex-wrap items-center gap-4">
-              <a href="/shared-memory/" className="inline-block rounded-lg bg-jade px-6 py-3 text-sm font-semibold text-ink transition hover:bg-emerald-300">{memoryLink.link}</a>
-              <a href={docsLink.url} rel="noopener" className="text-sm text-slate-300 underline hover:text-white">{docsLink.label}</a>
+        <section className="border-t border-edge py-12" aria-labelledby="memory-link">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h2 id="memory-link" className="text-xl font-semibold text-white">{memoryLink.title}</h2>
+              <p className="mt-1 max-w-2xl text-sm leading-relaxed text-slate-400">{memoryLink.body}</p>
+            </div>
+            <div className="flex shrink-0 flex-wrap items-center gap-4 text-sm">
+              <a href="/shared-memory/" className="font-medium text-jade underline decoration-jade/40 underline-offset-4 hover:text-emerald-300">{memoryLink.link} →</a>
+              <a href={docsLink.url} rel="noopener" className="text-slate-300 underline underline-offset-4 hover:text-white">{docsLink.label}</a>
             </div>
           </div>
         </section>
