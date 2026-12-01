@@ -121,6 +121,12 @@ fn card(ui: &mut egui::Ui, memory: &SharedMemory, chat: &Chat<'_>, id: CardId, t
                 theme::text_muted(),
             )
         }
+        CardState::Superseded { .. } => (
+            "MEMORY",
+            format!("Changed since · {key}"),
+            theme::border_light(),
+            theme::text_muted(),
+        ),
         CardState::Loading | CardState::Dismissed { .. } => (
             "MEMORY",
             key.to_string(),
@@ -154,6 +160,9 @@ fn card(ui: &mut egui::Ui, memory: &SharedMemory, chat: &Chat<'_>, id: CardId, t
         if let (CardState::Proposal { current: Some(now) }, false) = (&state, forget) {
             ui.add(egui::Label::new(muted(format!("Replaces: {now}"))).wrap());
         }
+        if let CardState::Superseded { current: now } = &state {
+            ui.add(egui::Label::new(muted(format!("Now: {now}"))).wrap());
+        }
         ui.horizontal(|ui| match state {
             CardState::Proposal { .. } => {
                 let verb = if forget { "Forget" } else { "Save" };
@@ -174,7 +183,7 @@ fn card(ui: &mut egui::Ui, memory: &SharedMemory, chat: &Chat<'_>, id: CardId, t
                     ui.ctx().request_repaint();
                 }
             }
-            CardState::Refused(_) => {
+            CardState::Refused(_) | CardState::Superseded { .. } => {
                 if ui.button("Open").clicked() {
                     memory.lock().open(scope, chat.place.clone());
                     ui.ctx().request_repaint();

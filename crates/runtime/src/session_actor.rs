@@ -87,6 +87,8 @@ pub(crate) struct Actor {
     /// so the finalizing `AssistantText` persists above the steer in SQLite.
     pre_steer_slots: VecDeque<(i64, OffsetDateTime)>,
     memory: Option<Memory>,
+    /// True once the turn-1 `[Xade Memory]` note has been considered for this actor.
+    memory_note_added: bool,
     /// The running turn started with the user's own prompt, not a teammate's broadcast or the
     /// CLI by itself. Only such a turn may change memory without asking.
     human_turn: bool,
@@ -124,6 +126,7 @@ impl Actor {
             has_live_text: false,
             pre_steer_slots: VecDeque::new(),
             memory: None,
+            memory_note_added: false,
             human_turn: false,
         }
     }
@@ -162,7 +165,6 @@ impl Actor {
     }
 
     pub(crate) async fn run(mut self, mut cmds: UnboundedReceiver<ActorCmd>) {
-        self.add_memory_note().await;
         loop {
             let keep_going = tokio::select! {
                 cmd = cmds.recv() => match cmd {
@@ -196,9 +198,13 @@ impl Actor {
     }
 
     /// Adds memory, as it is now, to the hand-off of a provider conversation that does not exist
-    /// yet. This is the only time a session is told about memory: a resumed or imported one never
-    /// is, so its prompt cache stays as it was.
+    /// yet. Called lazily on the first real prompt so idle sessions created before a memory write
+    /// still see fresh memory, and never called again after turn 1 so prompt caches stay intact.
     async fn add_memory_note(&mut self) {
+        if self.memory_note_added {
+            return;
+        }
+        self.memory_note_added = true;
         let Some(memory) = self.memory.as_ref().filter(|m| m.is_enabled()) else {
             return;
         };
@@ -333,7 +339,7 @@ impl Actor {
                     self.emit(AppEventKind::Error("session is busy".into()));
                     return true;
                 }
-                self.dispatch_user_send(text, delivery, context);
+                self.dispatch_user_send(text, delivery, context).await;
             }
             ActorCmd::SendTeamUser {
                 text,
@@ -361,7 +367,7 @@ impl Actor {
                     }
                     return true;
                 }
-                self.dispatch_user_send(text, delivery, context);
+                self.dispatch_user_send(text, delivery, context).await;
             }
             ActorCmd::SendBroadcast {
                 batch,
@@ -395,7 +401,7 @@ impl Actor {
                 self.mark_sent_if_changed();
                 self.human_turn = false;
                 self.set_status(SessionStatus::Streaming);
-                let prompt = self.build_prompt(None, prompt_text);
+                let prompt = self.build_prompt(None, prompt_text).await;
                 self.command(SessionCommand::SendPrompt(prompt));
             }
             ActorCmd::Interrupt => self.command(SessionCommand::Interrupt),
@@ -458,7 +464,7 @@ impl Actor {
         true
     }
 
-    fn dispatch_user_send(
+    async fn dispatch_user_send(
         &mut self,
         text: String,
         delivery: Option<Delivery>,
@@ -496,7 +502,7 @@ impl Actor {
             self.human_turn = true;
             self.set_status(SessionStatus::Streaming);
         }
-        let prompt = self.build_prompt(context, text);
+        let prompt = self.build_prompt(context, text).await;
         self.command(SessionCommand::SendPrompt(prompt));
     }
 
@@ -516,11 +522,12 @@ impl Actor {
         }
     }
 
-    fn build_prompt(&mut self, context: Option<String>, text: String) -> String {
+    async fn build_prompt(&mut self, context: Option<String>, text: String) -> String {
         // A CLI reads a slash command only at the very start: the hand-off waits for the next one.
         if context.is_none() && is_slash_command(&text) {
             return text;
         }
+        self.add_memory_note().await;
         let handoff = self.handoff.take();
         if handoff.is_some() {
             self.handoff_sent.clone_from(&handoff);

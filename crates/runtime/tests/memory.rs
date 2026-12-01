@@ -542,3 +542,32 @@ async fn the_windows_own_changes_and_snapshots() {
         if s.global.len() == 1 && s.workspace.is_empty())
     );
 }
+
+#[tokio::test]
+async fn idle_created_session_reads_memory_saved_before_its_first_prompt() {
+    let mut rig = rig().await;
+    rig.script.say("m", &["ok"]);
+    // Create the session while memory is still empty.
+    let id = rig.session("m").await;
+    // Save memory via /remember before the session's first real prompt.
+    rig.h
+        .tx
+        .send(ManagerCmd::Send {
+            session_id: id,
+            text: "/remember build-cmd: use just test".into(),
+            delivery: None,
+            context: None,
+        })
+        .unwrap();
+    let ev = rig.memory_event().await;
+    assert!(matches!(ev.kind, AppEventKind::MemoryUpdated(_)));
+    // First real prompt should receive the freshly saved memory.
+    rig.turn(id, "hello").await;
+    let prompts = rig.script.prompts_for("m");
+    assert_eq!(prompts.len(), 1);
+    assert!(
+        prompts[0].contains("- build-cmd: use just test"),
+        "expected fresh memory in turn-1 prompt, got: {}",
+        prompts[0]
+    );
+}

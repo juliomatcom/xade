@@ -331,6 +331,7 @@ impl SessionManager {
                     if let Some(tx) = self.live.remove(&session_id) {
                         let _ = tx.send(ActorCmd::Close);
                     }
+                    self.places.remove(&session_id);
                 }
                 ManagerCmd::DeleteSession { session_id } => self.delete(session_id).await,
                 ManagerCmd::Fork {
@@ -889,6 +890,7 @@ impl SessionManager {
                 tracing::warn!(error = %e, "fork file cleanup failed");
             }
         }
+        self.places.remove(&id);
         self.emit(Some(id), AppEventKind::SessionDeleted { session_id: id });
     }
 
@@ -1838,6 +1840,7 @@ impl SessionManager {
                     self.closing_members.insert(m.session_id, tx);
                 }
             }
+            self.places.remove(&m.session_id);
         }
         self.emit(None, AppEventKind::MultiClosed { multi_id });
     }

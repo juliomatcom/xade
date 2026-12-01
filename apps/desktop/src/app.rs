@@ -1054,20 +1054,35 @@ impl App {
 
     /// After the user saved a memory file, the cards ask what the files hold now.
     fn refresh_memory(&self, saved: &Path) {
-        if saved.parent() != Some(file_tree::normalize_path(&self.memory_dir).as_path()) {
+        let saved_dir = saved.parent().map(file_tree::normalize_path);
+        if saved_dir.as_deref() != Some(file_tree::normalize_path(&self.memory_dir).as_path()) {
             return;
         }
-        let known = self.memory.lock().workspaces();
-        for ws in self
-            .home
-            .workspaces
-            .iter()
-            .filter(|w| known.contains(&w.id))
-        {
-            let _ = self.cmd_tx.send(ManagerCmd::ReadMemorySnapshot {
-                workspace_id: ws.id,
-                cwd: ws.root_path.clone(),
-            });
+        let known: HashSet<WorkspaceId> = self.memory.lock().workspaces().into_iter().collect();
+        let mut places: HashMap<WorkspaceId, PathBuf> = HashMap::new();
+        for ws in &self.home.workspaces {
+            if known.contains(&ws.id) {
+                places.entry(ws.id).or_insert_with(|| ws.root_path.clone());
+            }
+        }
+        for vm in self.sessions.values() {
+            if known.contains(&vm.session.workspace_id) {
+                places
+                    .entry(vm.session.workspace_id)
+                    .or_insert_with(|| vm.cwd.clone());
+            }
+        }
+        for team in self.multi_sessions.values() {
+            if known.contains(&team.multi.workspace_id) {
+                places
+                    .entry(team.multi.workspace_id)
+                    .or_insert_with(|| team.cwd.clone());
+            }
+        }
+        for (workspace_id, cwd) in places {
+            let _ = self
+                .cmd_tx
+                .send(ManagerCmd::ReadMemorySnapshot { workspace_id, cwd });
         }
     }
 

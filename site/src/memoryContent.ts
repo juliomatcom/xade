@@ -56,7 +56,7 @@ export const rows: [topic: string, xade: string, claudeCode: string, claudeMem: 
     "None. Built into Xade. Files stay on this machine unless you sync them.",
     "Built in and on by default in local sessions. No database or service.",
     "Plugin or npx install, a local background worker run by Bun, SQLite and Chroma, and Node 20.19+ or 22.12+.",
-    "Mem0 is hosted and needs an account, with sign-in or an API key. Supermemory is a hosted remote server with OAuth.",
+    "Mem0 offers a hosted service (account or API key) and self-hosted OpenMemory MCP. Supermemory is a hosted remote server with OAuth.",
   ],
   [
     "Extra tokens and calls",

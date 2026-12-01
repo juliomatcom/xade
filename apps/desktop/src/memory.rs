@@ -11,8 +11,8 @@ use tokio::sync::mpsc::UnboundedSender;
 use uuid::Uuid;
 use xade_core::memory::{check_secret, normalize_content, validate_key};
 use xade_core::{
-    parse_memory_slash_cmd, split_memory_segments, MemoryEntry, MemoryOp, MemoryRejectReason,
-    MemoryScope, MemorySegment, MemoryTag, SessionId, WorkspaceId,
+    parse_memory_slash_cmd, split_memory_segments, MemoryEntry, MemoryMode, MemoryOp,
+    MemoryRejectReason, MemoryScope, MemorySegment, MemoryTag, SessionId, WorkspaceId,
 };
 use xade_runtime::{ManagerCmd, MemoryRefusal, MemorySnapshot, MemorySource, MemoryUpdate};
 
@@ -58,6 +58,11 @@ pub enum CardState {
     /// Waits for the user; `current` is what the key holds now.
     Proposal {
         current: Option<String>,
+    },
+    /// An older workspace `mode="save"` tag whose key now holds a newer value; never offers to
+    /// overwrite it with the stale text.
+    Superseded {
+        current: String,
     },
     Dismissed {
         /// Taken back with Undo, rather than never accepted.
@@ -213,6 +218,19 @@ impl MemoryState {
         }
         if let Some(&reason) = self.refusals.get(&target) {
             return CardState::Refused(reason);
+        }
+        if let (
+            Some(now),
+            MemoryTag::Save {
+                mode: MemoryMode::Save,
+                scope: MemoryScope::Workspace,
+                ..
+            },
+        ) = (current, tag)
+        {
+            return CardState::Superseded {
+                current: now.to_string(),
+            };
         }
         CardState::Proposal {
             current: current.map(str::to_string),
@@ -518,6 +536,42 @@ mod tests {
         );
         state.clear_notice(window);
         assert!(state.notice(window).is_none());
+    }
+
+    #[test]
+    fn superseded_workspace_save_does_not_reoffer_stale_value() {
+        let mut state = MemoryState::default();
+        let ws = WorkspaceId::new();
+        let card: CardId = (Uuid::new_v4(), 0);
+        state.on_snapshot(MemorySnapshot {
+            workspace_id: ws,
+            global: Vec::new(),
+            workspace: vec![MemoryEntry {
+                key: "k".into(),
+                content: "newer".into(),
+            }],
+            global_path: PathBuf::new(),
+            workspace_path: PathBuf::new(),
+        });
+        let old_save = MemoryTag::Save {
+            key: "k".into(),
+            scope: MemoryScope::Workspace,
+            mode: MemoryMode::Save,
+            content: "older".into(),
+        };
+        assert_eq!(
+            state.card(ws, card, &old_save),
+            CardState::Superseded {
+                current: "newer".into()
+            }
+        );
+        // A proactive proposal to update an existing key still shows as a proposal with Replaces.
+        assert_eq!(
+            state.card(ws, card, &save("proposed-update")),
+            CardState::Proposal {
+                current: Some("newer".into())
+            }
+        );
     }
 
     #[test]
