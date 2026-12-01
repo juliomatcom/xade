@@ -5560,6 +5560,7 @@ mod tests {
             preview_snippet: String::new(),
             created_at: now,
             updated_at: now,
+            team_id: None,
         };
         let mut member = crate::composer::test_support::vm(String::new()).session;
         member.id = member_id;

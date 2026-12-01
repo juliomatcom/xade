@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use crate::ids::{MultiSessionId, ProviderId, WorkspaceId};
+use crate::ids::{MultiSessionId, ProviderId, TeamId, WorkspaceId};
 use crate::model::Effort;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -17,6 +17,9 @@ pub struct MultiSession {
     pub preview_snippet: String,
     pub created_at: OffsetDateTime,
     pub updated_at: OffsetDateTime,
+    /// The saved team it was started from or saved as; one deleted since leaves it a one-off.
+    #[serde(default)]
+    pub team_id: Option<TeamId>,
 }
 
 /// One member requested when creating a multi-session.

@@ -965,6 +965,7 @@ mod tests {
             preview_snippet: String::new(),
             created_at: now,
             updated_at: now,
+            team_id: None,
         };
         let team_msgs = vec![
             xade_core::TeamMessage {

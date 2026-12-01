@@ -1041,6 +1041,7 @@ impl SessionManager {
             preview_snippet: String::new(),
             created_at: now,
             updated_at: now,
+            team_id: None,
         };
         let model_ids: Vec<&str> = resolved.iter().map(|(s, _)| s.model_id.as_str()).collect();
         let handles = assign_handles(&model_ids);

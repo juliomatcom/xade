@@ -5,6 +5,7 @@ use std::path::Path;
 
 use crate::ids::WorkspaceId;
 use crate::multi::{is_closing_fence, opening_fence, starts_with_ci};
+use crate::slug::{slug, words};
 
 pub const MAX_KEY_LEN: usize = 40;
 pub const MAX_CONTENT_LEN: usize = 200;
@@ -17,6 +18,8 @@ const MAX_TAG_BODY_BYTES: usize = 2000;
 pub enum MemoryScope {
     Workspace,
     Global,
+    /// A saved team's own memory, in every workspace it works in.
+    Team,
 }
 
 impl MemoryScope {
@@ -24,6 +27,7 @@ impl MemoryScope {
         match self {
             Self::Workspace => "workspace",
             Self::Global => "global",
+            Self::Team => "team",
         }
     }
 }
@@ -132,6 +136,8 @@ pub enum MemoryRejectReason {
     ReservedMarker,
     #[error("Memory full: remove entries to make room")]
     ScopeFull,
+    #[error("Save this team first to store team memory")]
+    NotASavedTeam,
 }
 
 /// A `/remember` or `/forget` the user typed.
@@ -282,6 +288,7 @@ fn parse_tag(s: &str) -> Option<(usize, MemoryTag)> {
     let scope = match attr("scope")?.to_ascii_lowercase().as_str() {
         "workspace" => MemoryScope::Workspace,
         "global" => MemoryScope::Global,
+        "team" => MemoryScope::Team,
         _ => return None,
     };
     if !is_memory {
@@ -642,38 +649,44 @@ pub fn workspace_memory_suffix(workspace_id: WorkspaceId) -> String {
 pub fn workspace_memory_filename(cwd: &Path, workspace_id: WorkspaceId) -> String {
     let name = cwd
         .file_name()
-        .map(|n| n.to_string_lossy().to_ascii_lowercase())
+        .map(|n| n.to_string_lossy())
         .unwrap_or_default();
-    let mut slug = slug_words(&name).collect::<Vec<_>>().join("-");
-    slug.truncate(MAX_KEY_LEN);
-    let slug = match slug.trim_end_matches('-') {
-        "" => "workspace",
-        slug => slug,
-    };
-    format!("{slug}{}", workspace_memory_suffix(workspace_id))
-}
-
-/// The ASCII alphanumeric words of an already lower-cased text.
-fn slug_words(text: &str) -> impl Iterator<Item = &str> {
-    text.split(|c: char| !c.is_ascii_alphanumeric())
-        .filter(|w| !w.is_empty())
+    format!(
+        "{}{}",
+        slug(&name, "workspace"),
+        workspace_memory_suffix(workspace_id)
+    )
 }
 
 // ---- prompt and slash commands ---------------------------------------------------------------
 
-const PROTOCOL: &str = "\
-To change memory, put a tag in your reply, outside code:
-<memory key=\"kebab-slug\" scope=\"workspace|global\" mode=\"save\">one line, 200 characters at most</memory>
-<forget key=\"kebab-slug\" scope=\"workspace|global\"/>
-Use mode=\"save\" or <forget> only when the user explicitly asks in this turn to remember, update or forget something. To suggest a memory yourself, use mode=\"propose\"; the user decides. Keep only stable preferences, conventions, commands and recurring facts, never secrets, credentials or tokens.";
+/// How the model asks for a change; `scopes` are the ones this session has.
+fn protocol(scopes: &str) -> String {
+    format!(
+        "To change memory, put a tag in your reply, outside code:\n\
+<memory key=\"kebab-slug\" scope=\"{scopes}\" mode=\"save\">one line, 200 characters at most</memory>\n\
+<forget key=\"kebab-slug\" scope=\"{scopes}\"/>\n\
+Use mode=\"save\" or <forget> only when the user explicitly asks in this turn to remember, update or forget something. To suggest a memory yourself, use mode=\"propose\"; the user decides. Keep only stable preferences, conventions, commands and recurring facts, never secrets, credentials or tokens."
+    )
+}
 
-/// The `[Xade Memory]` note a new provider conversation starts with.
-pub fn format_memory_preamble(global: &[MemoryEntry], workspace: &[MemoryEntry]) -> String {
+/// The `[Xade Memory]` note a new provider conversation starts with. `team` is the saved team's
+/// memory; without one the note does not mention that scope.
+pub fn format_memory_preamble(
+    global: &[MemoryEntry],
+    workspace: &[MemoryEntry],
+    team: Option<&[MemoryEntry]>,
+) -> String {
     let mut out = String::from("[Xade Memory]\n");
-    if !global.is_empty() || !workspace.is_empty() {
+    let scopes = [
+        ("Global", global),
+        ("Workspace", workspace),
+        ("Team", team.unwrap_or_default()),
+    ];
+    if scopes.iter().any(|(_, entries)| !entries.is_empty()) {
         out.push_str("Saved from earlier sessions:\n");
     }
-    for (title, entries) in [("Global", global), ("Workspace", workspace)] {
+    for (title, entries) in scopes {
         if entries.is_empty() {
             continue;
         }
@@ -693,13 +706,20 @@ pub fn format_memory_preamble(global: &[MemoryEntry], workspace: &[MemoryEntry])
             out.push_str(&format!("- {}: {}\n", entry.key, entry.content));
         }
     }
-    out.push_str(PROTOCOL);
+    if team.is_some() {
+        out.push_str(&protocol("workspace|global|team"));
+        out.push_str(
+            "\nscope=\"team\" is this saved team's own memory in every project; the user approves each change to it.",
+        );
+    } else {
+        out.push_str(&protocol("workspace|global"));
+    }
     out.push_str("\n[End Xade Memory]");
     out
 }
 
-/// `/remember [-g] <text>` or `/forget [-g] <key>`. A missing argument still parses, so the
-/// command is refused here instead of reaching the model.
+/// `/remember [-g|-t] <text>` or `/forget [-g|-t] <key>` (global, saved team; else workspace).
+/// A missing argument still parses, so the command is refused here instead of reaching the model.
 pub fn parse_memory_slash_cmd(text: &str) -> Option<MemorySlashCmd> {
     let text = text.trim();
     let (name, args) = text.split_once(char::is_whitespace).unwrap_or((text, ""));
@@ -708,10 +728,14 @@ pub fn parse_memory_slash_cmd(text: &str) -> Option<MemorySlashCmd> {
     }
     let mut args = args.trim();
     let mut scope = MemoryScope::Workspace;
-    if let Some(rest) = args.strip_prefix("-g") {
+    for (flag, flagged) in [("-g", MemoryScope::Global), ("-t", MemoryScope::Team)] {
+        let Some(rest) = args.strip_prefix(flag) else {
+            continue;
+        };
         if rest.is_empty() || rest.starts_with(char::is_whitespace) {
-            scope = MemoryScope::Global;
+            scope = flagged;
             args = rest.trim_start();
+            break;
         }
     }
     if name == "/forget" {
@@ -738,7 +762,7 @@ pub fn parse_memory_slash_cmd(text: &str) -> Option<MemorySlashCmd> {
 fn derive_key(text: &str) -> String {
     let lower = text.to_ascii_lowercase();
     let mut key = String::new();
-    for word in slug_words(&lower).take(6) {
+    for word in words(&lower).take(6) {
         let separator = usize::from(!key.is_empty());
         if key.len() + separator + word.len() > MAX_KEY_LEN {
             if key.is_empty() {
@@ -850,7 +874,7 @@ mod tests {
         for text in [
             "<memory>no attributes</memory>",
             "<memory key=\"a\">no scope</memory>",
-            "<memory key=\"a\" scope=\"team\">x</memory>",
+            "<memory key=\"a\" scope=\"project\">x</memory>",
             "<memory key=\"a\" scope=\"workspace|global\">x</memory>",
             "<memory key=\"a\" scope=\"workspace\" mode=\"force\">x</memory>",
             "<memory key=\"a\" scope=\"workspace\">unclosed",
@@ -883,6 +907,38 @@ mod tests {
         assert!(forget(Workspace).auto_applies(true));
         assert!(!forget(Workspace).auto_applies(false));
         assert!(!forget(Global).auto_applies(true));
+    }
+
+    #[test]
+    fn team_memory_is_always_proposed_and_has_its_own_flag() {
+        let tags = extract_memory_tags(
+            "<memory key=\"a\" scope=\"team\" mode=\"save\">x</memory>\
+             <forget key=\"a\" scope=\"team\"/>",
+        );
+        assert_eq!(tags.len(), 2);
+        for tag in &tags {
+            assert_eq!(tag.scope(), MemoryScope::Team);
+            assert!(!tag.auto_applies(true));
+        }
+        assert_eq!(
+            parse_memory_slash_cmd("/remember -t lead: opus"),
+            Some(MemorySlashCmd::Remember {
+                scope: MemoryScope::Team,
+                key: "lead".into(),
+                content: "opus".into(),
+            })
+        );
+        assert_eq!(
+            parse_memory_slash_cmd("/forget -t lead"),
+            Some(MemorySlashCmd::Forget {
+                scope: MemoryScope::Team,
+                key: "lead".into(),
+            })
+        );
+        assert_eq!(
+            parse_memory_slash_cmd("/forget -tidy").map(|c| c.scope()),
+            Some(MemoryScope::Workspace)
+        );
     }
 
     #[test]
@@ -1045,21 +1101,28 @@ mod tests {
         assert!(apply_memory_op(&file, None, &delete("k0")).is_ok());
         let over: String = (0..40).map(|i| format!("- h{i}: {content}\n")).collect();
         assert!(apply_memory_op(&over, None, &upsert("h0", "short")).is_ok());
-        let note = format_memory_preamble(&parse_memory_entries(&over), &[]);
+        let note = format_memory_preamble(&parse_memory_entries(&over), &[], None);
         assert!(note.contains("more entries left out"));
         assert!(note.len() < MAX_SCOPE_BYTES + 1000);
     }
 
     #[test]
     fn the_note_lists_both_scopes_and_its_examples_are_not_tags() {
-        let empty = format_memory_preamble(&[], &[]);
+        let empty = format_memory_preamble(&[], &[], None);
         assert!(empty.starts_with("[Xade Memory]\n") && !empty.contains("Global:"));
         assert!(extract_memory_tags(&empty).is_empty());
         let entry = |k: &str| MemoryEntry {
             key: k.into(),
             content: "v".into(),
         };
-        let note = format_memory_preamble(&[entry("g")], &[entry("w")]);
+        let note = format_memory_preamble(&[entry("g")], &[entry("w")], None);
+        assert!(!note.contains("team"));
+        let team = format_memory_preamble(&[], &[], Some(&[entry("t")]));
+        assert!(team.contains("Team:\n- t: v\n") && team.contains("workspace|global|team"));
+        assert!(extract_memory_tags(&team).is_empty());
+        // A saved team with nothing yet still hears of its scope.
+        let blank = format_memory_preamble(&[], &[], Some(&[]));
+        assert!(!blank.contains("Team:") && blank.contains("workspace|global|team"));
         assert!(note.contains("Global:\n- g: v\nWorkspace:\n- w: v\n"));
         assert!(note.ends_with("[End Xade Memory]"));
     }

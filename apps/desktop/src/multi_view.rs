@@ -1412,6 +1412,7 @@ mod tests {
             preview_snippet: String::new(),
             created_at: now,
             updated_at: now,
+            team_id: None,
         };
         let mut vm = MultiSessionVm::new(multi, "/tmp".into(), vec![sid], Vec::new());
         if tab != MultiTab::Team {
@@ -1511,6 +1512,7 @@ mod tests {
             preview_snippet: String::new(),
             created_at: now,
             updated_at: now,
+            team_id: None,
         };
         let team_msg = |seq: i64, kind: TeamMessageKind, text: &str| TeamMessage {
             id: uuid::Uuid::new_v4(),
@@ -1691,6 +1693,7 @@ mod tests {
             preview_snippet: String::new(),
             created_at: now,
             updated_at: now,
+            team_id: None,
         };
         let team_msg = |text: &str| TeamMessage {
             id: uuid::Uuid::new_v4(),
@@ -1788,6 +1791,7 @@ mod tests {
             preview_snippet: String::new(),
             created_at: now,
             updated_at: now,
+            team_id: None,
         };
         let team: Vec<_> = (0..50)
             .map(|i| TeamMessage {

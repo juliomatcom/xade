@@ -1331,6 +1331,7 @@ fn multi_session_roundtrip_order_search_and_cascade_delete() {
         preview_snippet: String::new(),
         created_at: now,
         updated_at: now,
+        team_id: None,
     };
     let mut m1 = session(f.ws, "opus-1", now);
     m1.provider_id = ProviderId::Claude;

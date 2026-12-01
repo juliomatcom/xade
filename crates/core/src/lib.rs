@@ -7,10 +7,12 @@ pub mod memory;
 pub mod model;
 pub mod multi;
 pub mod provider;
+mod slug;
+pub mod team;
 
 pub use error::{panic_message, unexpected_exit_message, ProviderError};
 pub use events::{ProviderEvent, SessionCommand};
-pub use ids::{MultiSessionId, ProviderId, SessionId, WorkspaceId};
+pub use ids::{MultiSessionId, ProviderId, SessionId, TeamId, WorkspaceId};
 pub use memory::{
     apply_memory_op, extract_memory_tags, format_memory_preamble, parse_memory_entries,
     parse_memory_slash_cmd, split_memory_segments, MemoryApplyOutcome, MemoryEntry, MemoryMode,
@@ -27,3 +29,6 @@ pub use multi::{
     TeamMessageKind, TextSegment,
 };
 pub use provider::{AgentProvider, SessionHandle};
+pub use team::{
+    format_team_instructions, validate_team, SavedTeam, SavedTeamMember, TeamValidationError,
+};

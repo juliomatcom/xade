@@ -159,6 +159,9 @@ impl MemoryStore {
         cwd: &Path,
         op: &MemoryOp,
     ) -> Result<MemoryMutation, MemoryStoreError> {
+        if scope == MemoryScope::Team {
+            return Err(MemoryRejectReason::NotASavedTeam.into());
+        }
         let _lock = self.lock()?;
         let path = self.path(scope, workspace_id, cwd);
         let existing = read(&path)?;
@@ -304,7 +307,7 @@ impl Memory {
     /// The `[Xade Memory]` note for a new provider conversation.
     pub async fn note(&self, place: Place) -> Result<String, String> {
         let s = self.snapshot(place).await?;
-        Ok(format_memory_preamble(&s.global, &s.workspace))
+        Ok(format_memory_preamble(&s.global, &s.workspace, None))
     }
 
     /// Applies `op` and says how it went: `MemoryUpdated`, `MemoryRejected` or `Error`.

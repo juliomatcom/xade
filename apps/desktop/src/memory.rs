@@ -190,6 +190,7 @@ impl MemoryState {
         let entries = match scope {
             MemoryScope::Global => self.global.as_ref(),
             MemoryScope::Workspace => self.workspaces.get(&workspace_id),
+            MemoryScope::Team => None,
         }?;
         // A repeated key reads as its first line, like the writer treats it.
         let found = entries.iter().find(|e| e.key == key);

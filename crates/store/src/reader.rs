@@ -440,6 +440,7 @@ fn load_multi_session(
                     preview_snippet: r.get(3)?,
                     created_at: schema::parse_ts(4, &r.get::<_, String>(4)?)?,
                     updated_at: schema::parse_ts(5, &r.get::<_, String>(5)?)?,
+                    team_id: None,
                 })
             },
         )
