@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use egui::{Color32, RichText};
 use uuid::Uuid;
-use xade_core::{MemoryTag, SessionId};
+use xade_core::{MemoryRejectReason, MemoryScope, MemoryTag, MultiSessionId, SessionId};
 
 use super::rich_message::RichView;
 use crate::memory::{parts, CardId, CardState, Outcome, Part, Place, SharedMemory, NOTICE_TTL};
@@ -18,6 +18,8 @@ pub struct Chat<'a> {
     pub place: &'a Place,
     /// `None` in a team's shared feed.
     pub session_id: Option<SessionId>,
+    /// Set in a multi-session's chats.
+    pub multi_id: Option<MultiSessionId>,
 }
 
 #[derive(Default)]
@@ -88,7 +90,7 @@ fn muted(text: impl Into<String>) -> RichText {
 }
 
 fn card(ui: &mut egui::Ui, memory: &SharedMemory, chat: &Chat<'_>, id: CardId, tag: &MemoryTag) {
-    let state = memory.lock().card(chat.place.workspace_id, id, tag);
+    let state = memory.lock().card(chat.place, id, tag);
     let (key, scope) = (tag.key(), tag.scope());
     if let CardState::Dismissed { undone } = state {
         let what = if undone {
@@ -111,6 +113,12 @@ fn card(ui: &mut egui::Ui, memory: &SharedMemory, chat: &Chat<'_>, id: CardId, t
                 theme::accent(),
             )
         }
+        CardState::Refused(MemoryRejectReason::NotASavedTeam) => (
+            "MEMORY",
+            "Not a saved team".to_string(),
+            theme::warn(),
+            theme::warn(),
+        ),
         CardState::Refused(reason) => ("MEMORY", reason.to_string(), theme::warn(), theme::warn()),
         CardState::Applied { .. } => {
             let verb = if forget { "Forgotten" } else { "Remembered" };
@@ -183,6 +191,15 @@ fn card(ui: &mut egui::Ui, memory: &SharedMemory, chat: &Chat<'_>, id: CardId, t
                     ui.ctx().request_repaint();
                 }
             }
+            CardState::Refused(MemoryRejectReason::NotASavedTeam) => {
+                // A single chat has no team to save.
+                if let Some(multi_id) = chat.multi_id {
+                    if ui.button("Save team").clicked() {
+                        memory.lock().request_team_save(multi_id);
+                        ui.ctx().request_repaint();
+                    }
+                }
+            }
             CardState::Refused(_) | CardState::Superseded { .. } => {
                 if ui.button("Open").clicked() {
                     memory.lock().open(scope, chat.place.clone());
@@ -224,7 +241,9 @@ pub fn notice(ui: &mut egui::Ui, window: WindowKind) {
                 state.undo(None, &notice.place, notice.scope, key, None);
                 state.clear_notice(window);
             }
-            if ui.small_button("Open").clicked() {
+            // Without a saved team there is no team file to open.
+            let has_file = notice.scope != MemoryScope::Team || notice.place.team.is_some();
+            if has_file && ui.small_button("Open").clicked() {
                 memory.lock().open(notice.scope, notice.place.clone());
                 ui.ctx().request_repaint();
             }

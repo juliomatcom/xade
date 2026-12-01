@@ -1,0 +1,161 @@
+//! Saved teams as the window holds them: the list the runtime last reported (never read from
+//! disk here) and which open multi-sessions belong to one.
+
+use std::collections::HashMap;
+
+use xade_core::{MultiSessionId, SavedTeam, SavedTeamMember, SessionId, TeamId};
+use xade_runtime::{ManagerCmd, TeamRef};
+
+use crate::app::{App, SessionVm};
+use crate::workspace::WindowKind;
+
+/// The order the store lists teams in.
+fn sort_key(team: &SavedTeam) -> (String, uuid::Uuid) {
+    (team.name.to_lowercase(), team.id.0)
+}
+
+/// A multi-session's members as a team would save them, in roster order. Auto mode stays out.
+pub fn live_roster(
+    member_ids: &[SessionId],
+    members: &HashMap<SessionId, SessionVm>,
+) -> Vec<SavedTeamMember> {
+    member_ids
+        .iter()
+        .filter_map(|id| members.get(id))
+        .map(|vm| SavedTeamMember {
+            provider_id: vm.session.provider_id,
+            model_id: vm.session.model_id.clone(),
+            effort: vm.session.effort,
+        })
+        .collect()
+}
+
+/// `#opus-1 · #neon-1`: the handles a roster gets.
+pub fn handle_list(members: &[SavedTeamMember]) -> String {
+    let models: Vec<&str> = members.iter().map(|m| m.model_id.as_str()).collect();
+    let handles = xade_core::assign_handles(&models);
+    let tagged: Vec<String> = handles.iter().map(|h| format!("#{h}")).collect();
+    tagged.join(" \u{b7} ")
+}
+
+impl App {
+    pub fn saved_team(&self, id: TeamId) -> Option<&SavedTeam> {
+        self.saved_teams.iter().find(|t| t.id == id)
+    }
+
+    pub(crate) fn on_teams_listed(&mut self, teams: Vec<SavedTeam>) {
+        self.saved_teams = teams;
+        self.sync_team_links();
+    }
+
+    pub(crate) fn on_team_saved(&mut self, team: SavedTeam) {
+        self.saved_teams.retain(|t| t.id != team.id);
+        let at = self
+            .saved_teams
+            .binary_search_by_key(&sort_key(&team), sort_key)
+            .unwrap_or_else(|at| at);
+        self.saved_teams.insert(at, team);
+        self.sync_team_links();
+    }
+
+    pub(crate) fn on_team_deleted(&mut self, id: TeamId) {
+        self.saved_teams.retain(|t| t.id != id);
+        for multi in self.multi_sessions.values_mut() {
+            if multi.multi.team_id == Some(id) {
+                multi.multi.team_id = None;
+            }
+        }
+        self.memory.lock().forget_team(id);
+        self.sync_team_links();
+    }
+
+    pub(crate) fn on_multi_team_linked(&mut self, multi_id: MultiSessionId, team_id: TeamId) {
+        if let Some(multi) = self.multi_sessions.get_mut(&multi_id) {
+            multi.multi.team_id = Some(team_id);
+            multi.naming_team = None;
+        }
+        self.sync_team_links();
+    }
+
+    /// Gives every open multi-session its saved team, after either side changed. A team that no
+    /// longer exists leaves a one-off.
+    pub(crate) fn sync_team_links(&mut self) {
+        let mut links = HashMap::new();
+        for (id, vm) in &mut self.multi_sessions {
+            vm.saved_team = vm.multi.team_id.and_then(|team| {
+                let saved = self.saved_teams.iter().find(|t| t.id == team)?;
+                Some(TeamRef {
+                    id: team,
+                    name: saved.name.clone(),
+                })
+            });
+            if let Some(team) = &vm.saved_team {
+                links.insert(*id, team.clone());
+            }
+        }
+        self.memory.lock().set_team_links(links);
+    }
+
+    pub(crate) fn list_teams(&self) {
+        let _ = self.cmd_tx.send(ManagerCmd::ListTeams);
+    }
+
+    /// A memory card asked to save its one-off team: the header asks for the name.
+    pub(crate) fn start_saving_team(&mut self, multi_id: MultiSessionId) {
+        let Some(vm) = self.multi_sessions.get_mut(&multi_id) else {
+            return;
+        };
+        vm.begin_naming_team();
+        self.focus(WindowKind::MultiSession(multi_id));
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+    use xade_core::{Effort, ProviderId};
+
+    #[test]
+    fn handles_follow_roster_order() {
+        let member = |model: &str| SavedTeamMember {
+            provider_id: ProviderId::Claude,
+            model_id: model.into(),
+            effort: Effort::Default,
+        };
+        let roster = [member("claude-opus-4-6"), member("claude-opus-4-6")];
+        assert_eq!(handle_list(&roster), "#opus-1 \u{b7} #opus-2");
+    }
+
+    #[test]
+    fn the_team_list_stays_in_store_order() {
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let dir = std::env::temp_dir().join(format!("xade-teams-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let ctx = egui::Context::default();
+        let mut app = App::for_test(&ctx, rt.handle().clone(), &dir.join("db"));
+        let team = |name: &str| SavedTeam {
+            id: TeamId::new(),
+            name: name.into(),
+            members: Vec::new(),
+        };
+        let (b, a, mut c) = (team("beta"), team("Alpha"), team("gamma"));
+        for t in [&b, &a, &c] {
+            app.on_team_saved(t.clone());
+        }
+        let names = |app: &App| {
+            app.saved_teams
+                .iter()
+                .map(|t| t.name.clone())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(names(&app), ["Alpha", "beta", "gamma"]);
+        c.name = "aaa".into();
+        app.on_team_saved(c);
+        assert_eq!(names(&app), ["aaa", "Alpha", "beta"]);
+        app.on_team_deleted(a.id);
+        assert_eq!(names(&app), ["aaa", "beta"]);
+        assert!(app.saved_team(b.id).is_some());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

@@ -7,10 +7,10 @@ use std::sync::Arc;
 use egui::{Key, Modifiers, RichText};
 use egui_commonmark::CommonMarkCache;
 use xade_core::{
-    parse_user_target, split_broadcast_segments, Effort, MultiSession, ProviderId, Role, SessionId,
-    SessionStatus, TeamMessage, TeamMessageKind, TextSegment,
+    parse_user_target, split_broadcast_segments, Effort, MultiSession, MultiSessionId, ProviderId,
+    Role, SavedTeam, SessionId, SessionStatus, TeamId, TeamMessage, TeamMessageKind, TextSegment,
 };
-use xade_runtime::ManagerCmd;
+use xade_runtime::{ManagerCmd, TeamRef};
 
 use crate::app::SessionVm;
 use crate::config::SendMode;
@@ -26,7 +26,7 @@ use crate::widgets::scroll_list::{self, RowSpec};
 use crate::widgets::scroll_nav;
 use crate::widgets::working;
 use crate::workspace::{Env, WindowKind};
-use crate::{chrome, composer, conversation, icons, theme};
+use crate::{chrome, composer, conversation, icons, teams, theme};
 
 /// Matches standalone `composer.rs` input sizing and button geometry.
 const INPUT_MIN_ROWS: usize = 2;
@@ -53,6 +53,12 @@ pub struct MultiSessionVm {
     pub broadcasts_paused: bool,
     pub paused_hops: u32,
     pub renaming: Option<String>,
+    /// The saved team this is one of, kept by `App::sync_team_links`.
+    pub saved_team: Option<TeamRef>,
+    /// The name being typed to save this one-off team.
+    pub naming_team: Option<String>,
+    /// The name field takes the keyboard on its next frame.
+    focus_team_name: bool,
     pub path_links: PathLinks,
     pub rich_blocks: RichBlocksCache,
     pub scroll_to_end: bool,
@@ -67,6 +73,15 @@ pub struct MultiSessionVm {
 }
 
 impl MultiSessionVm {
+    /// Opens the header's name field, filled with the title.
+    pub fn begin_naming_team(&mut self) {
+        if self.saved_team.is_none() && self.naming_team.is_none() {
+            self.naming_team = Some(self.multi.title.clone());
+            self.collapsed = false;
+            self.focus_team_name = true;
+        }
+    }
+
     pub fn new(
         multi: MultiSession,
         cwd: PathBuf,
@@ -86,6 +101,9 @@ impl MultiSessionVm {
             broadcasts_paused: false,
             paused_hops: 0,
             renaming: None,
+            saved_team: None,
+            naming_team: None,
+            focus_team_name: false,
             path_links: PathLinks::default(),
             rich_blocks: RichBlocksCache::default(),
             scroll_to_end: false,
@@ -319,10 +337,107 @@ fn header(
                     );
                 }
             }
+            team_controls(ui, vm, members, env);
             renamed = multi_title_label(ui, vm, &title);
         },
     );
     out.rename = renamed;
+}
+
+fn naming_id(multi_id: MultiSessionId) -> egui::Id {
+    egui::Id::unique(("save_team_name", multi_id))
+}
+
+/// Longest team name the header badge shows whole.
+const TEAM_BADGE_CHARS: usize = 24;
+
+/// The header's saved-team controls: the team's menu, or Save team and its name field.
+fn team_controls(
+    ui: &mut egui::Ui,
+    vm: &mut MultiSessionVm,
+    members: &HashMap<SessionId, SessionVm>,
+    env: &Env,
+) {
+    if let Some(team) = &vm.saved_team {
+        let mut name: String = team.name.chars().take(TEAM_BADGE_CHARS).collect();
+        if name.len() < team.name.len() {
+            name.push('\u{2026}');
+        }
+        ui.menu_button(RichText::new(format!("Team: {name}")).small(), |ui| {
+            let roster = teams::live_roster(&vm.member_ids, members);
+            ui.label(
+                RichText::new(teams::handle_list(&roster))
+                    .small()
+                    .color(theme::text_muted()),
+            );
+            if ui
+                .button("Update team")
+                .on_hover_text("Save these models and efforts to the team")
+                .clicked()
+            {
+                let _ = env.cmd_tx.send(ManagerCmd::SaveTeam(SavedTeam {
+                    id: team.id,
+                    name: team.name.clone(),
+                    members: roster.clone(),
+                }));
+                ui.close();
+            }
+            if ui
+                .button("Copy as new team")
+                .on_hover_text("These models, with this team's instructions and memory")
+                .clicked()
+            {
+                let _ = env.cmd_tx.send(ManagerCmd::CopyTeam {
+                    source_id: team.id,
+                    members_override: Some(roster),
+                });
+                ui.close();
+            }
+        });
+        return;
+    }
+    let id = naming_id(vm.multi.id);
+    let Some(name) = vm.naming_team.as_mut() else {
+        if ui
+            .small_button("Save team")
+            .on_hover_text("Reuse these models, with instructions and memory")
+            .clicked()
+        {
+            vm.begin_naming_team();
+        }
+        return;
+    };
+    crate::widgets::selection_menu::mark_text_box(ui.ctx());
+    let edit = ui.add(
+        egui::TextEdit::singleline(name)
+            .id(id)
+            .hint_text("Team name")
+            .desired_width(160.0),
+    );
+    // The field takes the keyboard as it appears.
+    if std::mem::take(&mut vm.focus_team_name) {
+        edit.request_focus();
+        return;
+    }
+    if !edit.lost_focus() {
+        return;
+    }
+    if ui.input(|i| i.key_pressed(Key::Escape)) {
+        vm.naming_team = None;
+    } else if ui.input(|i| i.key_pressed(Key::Enter)) && !name.trim().is_empty() {
+        let team = SavedTeam {
+            id: TeamId::new(),
+            name: name.trim().to_string(),
+            members: teams::live_roster(&vm.member_ids, members),
+        };
+        let team_id = team.id;
+        let _ = env.cmd_tx.send(ManagerCmd::SaveTeam(team));
+        let _ = env.cmd_tx.send(ManagerCmd::LinkMultiTeam {
+            multi_id: vm.multi.id,
+            team_id,
+        });
+        vm.naming_team = None;
+    }
 }
 
 fn multi_title_label(ui: &mut egui::Ui, vm: &mut MultiSessionVm, title: &str) -> Option<String> {
@@ -732,7 +847,7 @@ fn team_feed(
     let place = Place {
         workspace_id: vm.multi.workspace_id,
         cwd: vm.cwd.clone(),
-        team: None,
+        team: vm.saved_team.clone(),
     };
     let any_live = vm.member_ids.iter().any(|sid| {
         members
@@ -800,7 +915,8 @@ fn team_feed(
                                 unsearched: find_mark.is_some().then_some(&mut unsearched),
                             };
                             let drawn = ui.scope(|ui| {
-                                combined_entry_row(ui, &mut view, &place, entry, shapes_before)
+                                let chat = (&place, vm.multi.id);
+                                combined_entry_row(ui, &mut view, chat, entry, shapes_before)
                             });
                             if open_file.is_none() {
                                 open_file = drawn.inner;
@@ -902,7 +1018,7 @@ fn team_feed(
 fn combined_entry_row(
     ui: &mut egui::Ui,
     view: &mut RichView<'_>,
-    place: &Place,
+    (place, multi_id): (&Place, MultiSessionId),
     entry: &CombinedEntry,
     shapes_before: usize,
 ) -> Option<PathBuf> {
@@ -947,6 +1063,7 @@ fn combined_entry_row(
                     let chat = Chat {
                         place,
                         session_id: None,
+                        multi_id: Some(multi_id),
                     };
                     memory_card::message(ui, view, &chat, entry.id, &entry.text)
                 })

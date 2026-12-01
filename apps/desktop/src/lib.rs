@@ -25,6 +25,7 @@ mod running;
 mod send_anim;
 mod session_view;
 mod status_bar;
+mod teams;
 mod theme;
 mod turn_files;
 mod update;

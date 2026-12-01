@@ -10,7 +10,7 @@ use xade_core::{Delivery, Message, ProviderId, Role, SessionId, SessionStatus};
 
 use crate::app::SessionVm;
 use crate::media::MediaCache;
-use crate::memory::Place;
+use crate::memory::{Place, SharedMemory};
 use crate::theme;
 use crate::widgets::changes_summary;
 use crate::widgets::memory_card::{self, Chat};
@@ -36,10 +36,11 @@ pub fn show(
     let session_id = vm.session.id;
     let provider = vm.session.provider_id;
     let vm_multi = vm.session.multi_session_id.is_some();
+    let multi_id = vm.session.multi_session_id;
     let place = Place {
         workspace_id: vm.session.workspace_id,
         cwd: vm.cwd.clone(),
-        team: None,
+        team: multi_id.and_then(|id| SharedMemory::active(ui.ctx())?.lock().team_of(id)),
     };
     let mut review = None;
     let mut open = None;
@@ -163,6 +164,7 @@ pub fn show(
                                             let chat = Chat {
                                                 place: &place,
                                                 session_id: Some(session_id),
+                                                multi_id,
                                             };
                                             if is_multi {
                                                 render_multi_assistant(

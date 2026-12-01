@@ -14,7 +14,8 @@ use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
 use xade_core::{
     AgentProvider, Delivery, Effort, MemoryScope, Message, ModelOption, MultiSessionId,
     ProviderError, ProviderEvent, ProviderId, QuotaGroup, QuotaKind, QuotaWindow, Role,
-    RunningSession, Session, SessionId, SessionStatus, TeamMessageKind, Workspace, WorkspaceId,
+    RunningSession, SavedTeam, Session, SessionId, SessionStatus, TeamMessageKind, Workspace,
+    WorkspaceId,
 };
 use xade_runtime::git::{git_status, GitState};
 use xade_runtime::{AppEvent, AppEventKind, ManagerCmd, MemoryStore};
@@ -465,6 +466,8 @@ pub struct App {
     pub update_status: Option<crate::update::UpdateStatus>,
     /// The pictures chat shows, shared by every window.
     pub(crate) media: MediaCache,
+    /// Every saved team, as last reported.
+    pub(crate) saved_teams: Vec<SavedTeam>,
     /// Shared memory as the chats show it.
     pub(crate) memory: SharedMemory,
     /// The folder of the memory files, beside `settings.json`.
@@ -603,6 +606,7 @@ impl App {
             git_checked: Instant::now(),
             update_status: None,
             media: MediaCache::default(),
+            saved_teams: Vec::new(),
             memory,
             memory_dir: config_path.with_file_name("memory"),
         };
@@ -614,6 +618,7 @@ impl App {
         for id in pending {
             app.retry_preflight(id);
         }
+        app.list_teams();
         app.refresh_workspaces();
         app.refresh_cards();
         app.load_saved_quota();
@@ -719,6 +724,7 @@ impl App {
             git_checked: Instant::now(),
             update_status: None,
             media: MediaCache::default(),
+            saved_teams: Vec::new(),
             memory: SharedMemory::default(),
             memory_dir: db.with_file_name("memory"),
         }
@@ -998,7 +1004,7 @@ impl App {
             let place = memory::Place {
                 workspace_id: team.multi.workspace_id,
                 cwd: team.cwd.clone(),
-                team: None,
+                team: team.saved_team.clone(),
             };
             return Some((WindowKind::MultiSession(id), place));
         }
@@ -1089,6 +1095,17 @@ impl App {
                 team: None,
             };
             let _ = self.cmd_tx.send(ManagerCmd::ReadMemorySnapshot { place });
+        }
+        // A team's file is read through a multi-session that belongs to it.
+        for multi in self.multi_sessions.values() {
+            if multi.saved_team.is_some() {
+                let place = memory::Place {
+                    workspace_id: multi.multi.workspace_id,
+                    cwd: multi.cwd.clone(),
+                    team: multi.saved_team.clone(),
+                };
+                let _ = self.cmd_tx.send(ManagerCmd::ReadMemorySnapshot { place });
+            }
         }
     }
 
@@ -3067,6 +3084,7 @@ impl App {
         }
         let mvm = MultiSessionVm::new(multi, cwd, member_ids, team_messages);
         self.multi_sessions.insert(mid, mvm);
+        self.sync_team_links();
         if self.background_multi.remove(&mid) {
             self.add_window(WindowKind::MultiSession(mid));
         } else {
@@ -3303,6 +3321,14 @@ impl App {
                     mvm.broadcasts_paused = paused;
                     mvm.paused_hops = hops;
                 }
+            }
+            (_, AppEventKind::TeamsListed(teams)) => self.on_teams_listed(teams),
+            (_, AppEventKind::TeamSaved(team) | AppEventKind::TeamCopied(team)) => {
+                self.on_team_saved(team);
+            }
+            (_, AppEventKind::TeamDeleted(id)) => self.on_team_deleted(id),
+            (_, AppEventKind::MultiTeamLinked { multi_id, team_id }) => {
+                self.on_multi_team_linked(multi_id, team_id);
             }
             (_, AppEventKind::MemorySnapshot(snapshot)) => {
                 self.memory.lock().on_snapshot(snapshot);
@@ -3841,6 +3867,10 @@ impl App {
         let opens = self.memory.lock().take_opens();
         for (scope, place) in opens {
             self.open_memory(scope, Some(place));
+        }
+        let team_saves = self.memory.lock().take_team_saves();
+        for multi_id in team_saves {
+            self.start_saving_team(multi_id);
         }
         self.guard_close(ctx);
         self.handle_shortcuts(ctx);

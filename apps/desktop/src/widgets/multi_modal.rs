@@ -4,11 +4,14 @@
 use std::path::PathBuf;
 
 use egui::{Align, Layout, RichText};
-use xade_core::{assign_handles, Effort, MultiMemberSpec, ProviderId, WorkspaceId};
+use xade_core::{
+    assign_handles, Effort, MultiMemberSpec, ProviderId, SavedTeam, SavedTeamMember, TeamId,
+    WorkspaceId,
+};
 use xade_runtime::ManagerCmd;
 
 use crate::app::App;
-use crate::{chrome, icons, theme};
+use crate::{chrome, icons, teams, theme};
 
 const MIN_WIDTH: f32 = 760.0;
 const COL_HANDLE: f32 = 116.0;
@@ -24,6 +27,51 @@ pub struct MultiCreateState {
     pub cwd: PathBuf,
     pub title: String,
     pub rows: Vec<MultiMemberSpec>,
+    /// The saved team picked; `None` is a one-off.
+    pub team: Option<TeamId>,
+    /// A name here saves a one-off team when it starts.
+    pub save_as: String,
+}
+
+impl MultiCreateState {
+    /// Picks a saved team (its roster replaces the rows) or goes back to a one-off, which keeps
+    /// them. Auto mode is not part of a team: members start as new ones do.
+    fn pick(&mut self, team: Option<&SavedTeam>) {
+        self.team = team.map(|t| t.id);
+        self.save_as.clear();
+        if let Some(team) = team {
+            self.rows = team
+                .members
+                .iter()
+                .map(|m| MultiMemberSpec {
+                    provider_id: m.provider_id,
+                    model_id: m.model_id.clone(),
+                    effort: m.effort,
+                    auto_mode: true,
+                })
+                .collect();
+        }
+    }
+
+    /// The rows as a team saves them.
+    fn roster(&self) -> Vec<SavedTeamMember> {
+        self.rows
+            .iter()
+            .map(|r| SavedTeamMember {
+                provider_id: r.provider_id,
+                model_id: r.model_id.clone(),
+                effort: r.effort,
+            })
+            .collect()
+    }
+
+    /// Whether the rows no longer say what `team` does.
+    fn edits(&self, team: &SavedTeam) -> bool {
+        team.members.len() != self.rows.len()
+            || team.members.iter().zip(&self.rows).any(|(m, r)| {
+                m.provider_id != r.provider_id || m.model_id != r.model_id || m.effort != r.effort
+            })
+    }
 }
 
 impl MultiCreateState {
@@ -47,6 +95,8 @@ impl MultiCreateState {
             cwd,
             title: String::new(),
             rows,
+            team: None,
+            save_as: String::new(),
         })
     }
 }
@@ -121,6 +171,38 @@ fn auto_toggle_button(ui: &mut egui::Ui, on: &mut bool) {
     }
 }
 
+/// The `Team:` dropdown; returns a new choice (`Some(None)` is a one-off).
+fn team_picker(app: &App, ui: &mut egui::Ui, current: Option<TeamId>) -> Option<Option<TeamId>> {
+    const ONE_OFF: &str = "New (one-off)";
+    let selected = current
+        .and_then(|id| app.saved_team(id))
+        .map_or(ONE_OFF, |t| t.name.as_str());
+    let mut choice = None;
+    egui::ComboBox::from_id_salt("multi_team")
+        .selected_text(selected)
+        .width(COL_MODEL + COL_PROVIDER)
+        .truncate()
+        .show_ui(ui, |ui| {
+            if ui.selectable_label(current.is_none(), ONE_OFF).clicked() {
+                choice = Some(None);
+            }
+            for team in &app.saved_teams {
+                let members = teams::handle_list(&team.members);
+                let mut label = egui::text::LayoutJob::default();
+                let font = egui::TextStyle::Button.resolve(ui.style());
+                let name = egui::TextFormat::simple(font.clone(), theme::text());
+                label.append(&team.name, 0.0, name);
+                let muted = egui::TextFormat::simple(font, theme::text_muted());
+                label.append(&format!("   {members}"), 0.0, muted);
+                let picked = current == Some(team.id);
+                if ui.selectable_label(picked, label).clicked() {
+                    choice = Some(Some(team.id));
+                }
+            }
+        });
+    choice.filter(|c| *c != current)
+}
+
 /// Draws the creation modal when open; Start sends `ManagerCmd::CreateMulti`.
 pub fn show(app: &mut App, ctx: &egui::Context) {
     let Some(mut st) = app.multi_create.take() else {
@@ -136,9 +218,15 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
         return;
     }
     let ws_name = app.workspace_name(st.workspace_id);
+    // Deleted while the dialog was open: the rows stay, as a one-off.
+    if st.team.is_some_and(|id| app.saved_team(id).is_none()) {
+        st.team = None;
+    }
     let model_ids: Vec<&str> = st.rows.iter().map(|r| r.model_id.as_str()).collect();
     let handles = assign_handles(&model_ids);
-    let show_provider = providers.len() > 1;
+    // A team can name a provider that is not usable here; its picker must show to replace it.
+    let show_provider =
+        providers.len() > 1 || st.rows.iter().any(|r| !providers.contains(&r.provider_id));
     let model_col = if show_provider {
         COL_MODEL
     } else {
@@ -148,6 +236,9 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
     let mut cancel = false;
     let mut add_row = false;
     let mut remove_idx = None;
+    let mut update_team = false;
+    let mut picked = None;
+    let mut unavailable = false;
 
     let resp =
         crate::widgets::modal(ctx, egui::Id::unique("create_multi_session")).show(ctx, |ui| {
@@ -161,6 +252,11 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                 .color(theme::text_muted()),
             );
             ui.add_space(10.0);
+            ui.horizontal(|ui| {
+                ui.label("Team:");
+                picked = team_picker(app, ui, st.team);
+            });
+            ui.add_space(6.0);
             ui.horizontal(|ui| {
                 ui.label("Title:");
                 ui.add(
@@ -202,6 +298,11 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                 .show(ui, |ui| {
                     for (i, row) in st.rows.iter_mut().enumerate() {
                         let handle = handles.get(i).map_or("agent", String::as_str);
+                        // A saved member keeps what it says until the user replaces it.
+                        let models = app.provider_models(row.provider_id);
+                        let usable = providers.contains(&row.provider_id)
+                            && (models.is_empty() || models.iter().any(|m| m.id == row.model_id));
+                        unavailable |= !usable;
                         egui::Frame::new()
                             .fill(theme::bg_raised())
                             .stroke(egui::Stroke::new(1.0, theme::border()))
@@ -242,7 +343,6 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                                             }
                                         });
                                     }
-                                    let models = app.provider_models(row.provider_id);
                                     let model_label = models
                                         .iter()
                                         .find(|m| m.id == row.model_id)
@@ -264,7 +364,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                                     });
                                     let efforts =
                                         app.model_effort_levels(row.provider_id, &row.model_id);
-                                    if !efforts.contains(&row.effort) {
+                                    if usable && !efforts.contains(&row.effort) {
                                         row.effort = Effort::Default;
                                     }
                                     cell(ui, COL_EFFORT, |ui| {
@@ -299,6 +399,15 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                                         }
                                     });
                                 });
+                                if !usable {
+                                    ui.label(
+                                        RichText::new(
+                                            "Not available here: pick another provider or model.",
+                                        )
+                                        .small()
+                                        .color(theme::warn()),
+                                    );
+                                }
                             });
                         ui.add_space(6.0);
                     }
@@ -312,10 +421,33 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                 add_row = true;
             }
 
+            ui.add_space(10.0);
+            match st.team.and_then(|id| app.saved_team(id)) {
+                None => {
+                    ui.horizontal(|ui| {
+                        ui.label("Save as team:");
+                        ui.add(
+                            egui::TextEdit::singleline(&mut st.save_as)
+                                .hint_text("Name (blank keeps it a one-off)")
+                                .desired_width(f32::INFINITY),
+                        );
+                    });
+                }
+                Some(team) if st.edits(team) => {
+                    let complete = st.rows.iter().all(|r| !r.model_id.is_empty());
+                    update_team = ui
+                        .add_enabled(complete, egui::Button::new("Update team"))
+                        .on_hover_text("Save these members to the team; Start alone does not")
+                        .clicked();
+                }
+                Some(_) => {}
+            }
+
             ui.add_space(14.0);
             ui.horizontal(|ui| {
-                let can_start =
-                    !st.rows.is_empty() && st.rows.iter().all(|r| !r.model_id.is_empty());
+                let can_start = !unavailable
+                    && !st.rows.is_empty()
+                    && st.rows.iter().all(|r| !r.model_id.is_empty());
                 start = ui
                     .add_enabled(can_start, chrome::primary_button("Start Multi-Session"))
                     .clicked();
@@ -333,14 +465,35 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
         st.rows.push(default_spec(app, pid));
     }
 
-    let valid = !st.rows.is_empty() && st.rows.iter().all(|r| !r.model_id.is_empty());
-    if start && valid {
+    if update_team {
+        if let Some(team) = st.team.and_then(|id| app.saved_team(id)) {
+            let _ = app.cmd_tx.send(ManagerCmd::SaveTeam(SavedTeam {
+                id: team.id,
+                name: team.name.clone(),
+                members: st.roster(),
+            }));
+        }
+    }
+    if let Some(choice) = picked {
+        let team = choice.and_then(|id| app.saved_team(id));
+        st.pick(team);
+    } else if start {
+        let name = st.save_as.trim();
+        if st.team.is_none() && !name.is_empty() {
+            let team = SavedTeam {
+                id: TeamId::new(),
+                name: name.to_string(),
+                members: st.roster(),
+            };
+            st.team = Some(team.id);
+            let _ = app.cmd_tx.send(ManagerCmd::SaveTeam(team));
+        }
         let _ = app.cmd_tx.send(ManagerCmd::CreateMulti {
             workspace_id: st.workspace_id,
             cwd: st.cwd,
             title: st.title,
             members: st.rows,
-            team_id: None,
+            team_id: st.team,
         });
         return;
     }
