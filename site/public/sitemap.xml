@@ -15,6 +15,13 @@
     <image:image><image:loc>https://xade.pro/app.webp</image:loc></image:image>
   </url>
   <url>
+    <loc>https://xade.pro/shared-memory/</loc>
+    <lastmod>2026-12-01</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+    <image:image><image:loc>https://xade.pro/og.png</image:loc></image:image>
+  </url>
+  <url>
     <loc>https://xade.pro/privacy/</loc>
     <lastmod>2026-12-01</lastmod>
     <changefreq>monthly</changefreq>

@@ -67,6 +67,7 @@ export function Footer() {
             <ul className="mt-4 space-y-3 text-sm text-slate-400">
               <li><a href="/#multi-session" className="hover:text-white">Multi-Session</a></li>
               <li><a href="/#why" className="hover:text-white">Why Xade</a></li>
+              <li><a href="/shared-memory/" className="hover:text-white">Shared Memory</a></li>
               <li><a href="/#install" className="hover:text-white">Install</a></li>
               <li><a href="/#faq" className="hover:text-white">FAQ</a></li>
               <li><a href="/t3-code-alternative/" className="hover:text-white">T3 Code alternative</a></li>
