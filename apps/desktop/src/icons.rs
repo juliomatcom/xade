@@ -113,7 +113,7 @@ mod tests {
         // Every font the app can set, including the one it falls back to when a family fails.
         for family in [None, Some(config::BUNDLED_FONT), Some("No Such Family")] {
             let ctx = egui::Context::default();
-            ctx.set_fonts(config::font_definitions(family).0);
+            ctx.set_fonts(config::font_definitions(family, config::MONO_FONT).0);
             // Fonts are installed on the first pass.
             ctx.run_pass(egui::RawInput::default(), |_| {})
                 .drop_without_applying_deltas();

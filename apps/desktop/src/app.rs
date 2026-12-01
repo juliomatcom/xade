@@ -808,8 +808,11 @@ impl App {
         theme::set_palette(next.theme_mode, next.palette().clone());
         theme::refresh(ctx);
         keymap::set_current(next.shortcuts.clone());
-        if next.font_family != self.config.font_family {
-            let (defs, error) = config::font_definitions(next.font_family.as_deref());
+        if next.font_family != self.config.font_family
+            || next.code_font_family != self.config.code_font_family
+        {
+            let (defs, error) =
+                config::font_definitions(next.font_family.as_deref(), &next.code_font_family);
             if let Some(e) = error {
                 self.warn(format!("settings.json: {e}"));
             }

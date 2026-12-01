@@ -280,6 +280,10 @@ mod tests {
         let cfg = Config::parse(&dir.read("settings.json")).unwrap();
         let fresh = Config::default();
         assert_eq!(cfg.font_family, fresh.font_family);
+        // The new font key is written where the user will look for it.
+        assert!(dir
+            .read("settings.json")
+            .contains("\"font_family\": \"Inter\",\n  \"code_font_family\": \"JetBrains Mono\","));
         assert_eq!(
             (&cfg.theme, &cfg.theme_light),
             (&fresh.theme, &fresh.theme_light)
@@ -287,6 +291,9 @@ mod tests {
         // Every other choice stays.
         assert_eq!(cfg.font_size, 15.0);
         assert!(!cfg.show_whitespace);
+        assert!(dir
+            .read("settings.json")
+            .contains("\"show_whitespace\": false,\n  \"word_wrap\": true,"));
         assert_eq!(cfg.theme_mode, crate::theme::Mode::Light);
         // The next launch announces nothing, keeps later changes and still knows the backup.
         std::fs::write(dir.settings(), "{\"font_family\": \"Menlo\"}").unwrap();

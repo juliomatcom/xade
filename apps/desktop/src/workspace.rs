@@ -422,7 +422,10 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         let Some(mut taken) = taken else {
             continue;
         };
-        let show_whitespace = app.config.show_whitespace;
+        let text_options = editor::TextOptions {
+            show_whitespace: app.config.show_whitespace,
+            word_wrap: app.config.word_wrap,
+        };
         let focused = app.focused == Some(*kind);
         let env = Env {
             cmd_tx: &app.cmd_tx,
@@ -497,7 +500,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                         &mut app.md_cache,
                         is_maximized,
                         focused,
-                        show_whitespace,
+                        text_options,
                     );
                     out = o.view;
                     errors.extend(o.error);
@@ -1632,7 +1635,8 @@ mod tests {
             };
             let mut view_out = None;
             let out = ctx.run_ui(input, |ui| {
-                let o = crate::editor::show(ui, &mut vm, &mut md, false, true, false);
+                let options = crate::editor::TextOptions::default();
+                let o = crate::editor::show(ui, &mut vm, &mut md, false, true, options);
                 view_out = Some(o.view);
             });
             let mut texts = Vec::new();

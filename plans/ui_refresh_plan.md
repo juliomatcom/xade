@@ -24,7 +24,7 @@ Status: implemented in 0.12.0; not released. All phases ship in one release. Out
 
 ## P4 — UI font
 - Embed Inter Regular and SemiBold (SIL OFL); Inter becomes the `font_family` default.
-- Use bundled JetBrains Mono for the monospace family (code, editor). No new setting.
+- Use bundled JetBrains Mono for the monospace family (code, editor), configurable as `code_font_family`.
 - SemiBold headings, more line spacing in chat.
 - Recheck headless layouts at `MIN_WINDOW_SIZE`.
 
@@ -33,7 +33,7 @@ Status: implemented in 0.12.0; not released. All phases ship in one release. Out
 - Keep the marker in `<data dir>/ui_state.json`, not `settings.json`, so a restored backup is not migrated again.
 - No `settings.json`: new install; record the marker, nothing else.
 - Back up to `settings.json.pre-<version>.bak`; never overwrite an existing one (second process or retry); leave `settings.json.bak` to Restore defaults.
-- Reset only `font_family`, `theme`, `theme_light`; keep all other text. Write atomically, following a symlink.
+- Reset only `font_family`, `code_font_family` (written beside it), `theme`, `theme_light`; keep all other text. Write atomically, following a symlink.
 - Backup or write failure, or invalid JSON: report it, leave the marker unset, retry next launch.
 - Record the backup path in `ui_state.json`.
 
@@ -44,6 +44,9 @@ Status: implemented in 0.12.0; not released. All phases ship in one release. Out
 - Show the backup path with Copy and Open buttons when a migration made one.
 - Mark seen when shown, so parallel processes do not repeat it.
 - Add "What's new" to the top-left menu; it reopens the modal, backup path included.
+
+## Follow-up fixes
+- `code_font_family` setting; the sidebar marks only the focused file; file windows wrap long lines (`word_wrap`, default on).
 
 ## P7 — Legal name
 - Use `Julio César Martín Cabrera` in every legal page and notice: `LICENSE` (`Copyright (c) 2026 Julio César Martín Cabrera`), `README.md`, site footer, Terms and author metadata.

@@ -19,6 +19,7 @@ use crate::app::{App, View};
 use crate::file_tree::{self, TreeAction};
 use crate::keymap::{self, Action};
 use crate::widgets::markdown::markdown;
+use crate::workspace::WindowKind;
 use crate::{chrome, icons, running, theme};
 
 /// The home grid is `GRID` x `GRID` tiles per page.
@@ -622,26 +623,7 @@ pub fn sidebar(app: &mut App, ui: &mut egui::Ui) {
                     let mut close = None;
                     let mut next_scope = None;
                     let mut scrolled = false;
-                    let open_files: std::collections::HashSet<
-                        std::borrow::Cow<'_, std::path::Path>,
-                    > = app
-                        .editors
-                        .map
-                        .values()
-                        .filter_map(|vm| vm.path.as_deref())
-                        .map(|p| {
-                            if p.components().any(|c| {
-                                matches!(
-                                    c,
-                                    std::path::Component::CurDir | std::path::Component::ParentDir
-                                )
-                            }) {
-                                std::borrow::Cow::Owned(file_tree::normalize_lexical(p))
-                            } else {
-                                std::borrow::Cow::Borrowed(p)
-                            }
-                        })
-                        .collect();
+                    let selected_file = focused_file(app);
                     egui::ScrollArea::vertical()
                         .id_salt("workspaces")
                         .auto_shrink([false, false])
@@ -687,7 +669,7 @@ pub fn sidebar(app: &mut App, ui: &mut egui::Ui) {
                                     root,
                                     1,
                                     changed,
-                                    &open_files,
+                                    selected_file.as_deref(),
                                     &mut actions,
                                 );
                             }
@@ -729,6 +711,16 @@ fn collapse_tree_button(app: &mut App, ui: &mut egui::Ui) {
 }
 
 /// The arrow that hides the sidebar, or shows it again from the collapsed strip.
+/// The focused window's file, as the sidebar tree spells it: the one row it marks. Other open
+/// files are not selected, so they stay unmarked.
+fn focused_file(app: &App) -> Option<PathBuf> {
+    let WindowKind::Editor(id) = app.focused? else {
+        return None;
+    };
+    let path = app.editors.map.get(&id)?.path.as_deref()?;
+    Some(file_tree::normalize_lexical(path))
+}
+
 fn sidebar_toggle(app: &mut App, ui: &mut egui::Ui, arrow: &str, tip: &str) {
     let tip = format!("{tip} ({})", keymap::shortcut_text(Action::ToggleSidebar));
     if ui
@@ -2213,6 +2205,27 @@ mod tests {
                 .all(|t| (t.width() - tiles[0].width()).abs() < 0.01));
             assert!(tiles.windows(2).all(|p| !p[0].intersects(p[1])));
         }
+    }
+
+    #[test]
+    fn only_the_focused_file_is_marked_in_the_sidebar() {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap();
+        let dir = std::env::temp_dir().join(format!("xade-marked-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let ctx = egui::Context::default();
+        let mut app = App::for_test(&ctx, rt.handle().clone(), &dir.join("workspace.db"));
+        let (a, b) = (dir.join("a.rs"), dir.join("b.rs"));
+        app.open_path(a.clone());
+        app.open_path(b.clone());
+        assert_eq!(focused_file(&app), Some(b));
+        app.open_path(a.clone());
+        assert_eq!(focused_file(&app), Some(a));
+        // A focused chat window selects no file, however many are open.
+        app.focused = Some(WindowKind::Session(xade_core::SessionId::new()));
+        assert_eq!(focused_file(&app), None);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

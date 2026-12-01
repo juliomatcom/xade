@@ -6,9 +6,11 @@ Xade reads `settings.json` from its data folder (`<data dir>/xade/`, or `XADE_DA
 
 | Key | Default | Meaning |
 |---|---|---|
-| `font_family` | `"Inter"` | The interface and chat font: `"Inter"` or `"JetBrains Mono"` (both bundled), an installed family name, or `null` for egui's default font. Code and file windows always use JetBrains Mono. |
+| `font_family` | `"Inter"` | The interface and chat font: `"Inter"` or `"JetBrains Mono"` (both bundled) or an installed family name. |
+| `code_font_family` | `"JetBrains Mono"` | The font of code and file windows, with the same choices. |
 | `font_size` | `13.5` | Text size, clamped to 9-28. |
 | `show_whitespace` | `true` | Mark every space (dot) and tab (dash) in file windows. Colored by `theme.whitespace`. |
+| `word_wrap` | `true` | Wrap long lines in file windows at word boundaries; `false` scrolls them sideways. |
 | `show_fps` | `false` | Show the frame rate at the right of the status bar. |
 | `restore_windows` | `true` | Reopen the session and file windows left open when Xade starts without a path. |
 | `input_break_all` | `true` | The session text box breaks long words anywhere (like CSS `word-break: break-all`), saving space; `false` wraps only at word boundaries. |
@@ -24,7 +26,7 @@ Xade reads `settings.json` from its data folder (`<data dir>/xade/`, or `XADE_DA
 
 ## Updates
 
-An update that changes the default look resets `font_family`, `theme` and `theme_light` once, for everyone, after copying the file to `settings.json.pre-<version>.bak` (numbered if that name is taken). All other keys stay as written. The release notes show the backup's path, then and later under **What's new** in the top-left menu. To get your look back, copy the backup over `settings.json`; it is not reset again. Which notes you have seen is kept in `ui_state.json` beside it.
+An update that changes the default look resets `font_family`, `code_font_family`, `theme` and `theme_light` once, for everyone, after copying the file to `settings.json.pre-<version>.bak` (numbered if that name is taken). All other keys stay as written. The release notes show the backup's path, then and later under **What's new** in the top-left menu. To get your look back, copy the backup over `settings.json`; it is not reset again. Which notes you have seen is kept in `ui_state.json` beside it.
 
 ## Shortcuts
 
@@ -93,7 +95,7 @@ The `shortcuts` object maps an action name to its keys: `"cmd+t"`, or two keys f
 | `bg_panel` | `#161a20` | `#e9ebee` | Main panel behind the Home grid. |
 | `bg_window` | `#141313` | `#f8f8f7` | Session window frame and body. |
 | `bg_selected` | `#0b4a39` | `#bfe8d8` | Selected toggles and targets, and the background of selected text: a tint of `accent`. |
-| `bg_row_selected` | `#10b98124` | `#05966924` | The selected workspace and open files in the sidebar: a faint, translucent fill. |
+| `bg_row_selected` | `#10b98124` | `#05966924` | The selected workspace and the focused window's file in the sidebar: a faint, translucent fill. |
 | `bg_file` | `#0f0e0e` | `#ffffff` | File (editor) window frame and body: a bit darker than `bg_window`. |
 | `bg_raised` | `#1f1e1e` | `#ffffff` | Cards, message bubbles and other raised surfaces. |
 | `bg_hover` | `#2a2828` | `#dadde2` | Hover fill, one step away from `bg_raised` and `bg_button`. |

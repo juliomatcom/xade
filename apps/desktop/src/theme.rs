@@ -169,7 +169,7 @@ palette! {
     bg_window = "#141313", "#f8f8f7";
     /// Selected toggles, targets and text: a jade tint.
     bg_selected = "#0b4a39", "#bfe8d8";
-    /// Faint fill of a selected or opened row in the sidebar.
+    /// Faint fill of a selected row in the sidebar: the workspace and the focused file.
     bg_row_selected = "#10b98124", "#05966924";
     /// File (editor) window frame and body: a step further from the surroundings than
     /// `bg_window`.
@@ -285,7 +285,8 @@ pub fn apply(ctx: &egui::Context) {
     });
     // The default fonts from the first frame, so icons and the named families always exist;
     // `settings.json` may then pick another family.
-    ctx.set_fonts(config::font_definitions(Some(config::BUNDLED_FONT)).0);
+    let defaults = config::font_definitions(Some(config::BUNDLED_FONT), config::MONO_FONT);
+    ctx.set_fonts(defaults.0);
     refresh(ctx);
     set_font_size(ctx, config::DEFAULT_FONT_SIZE);
 }

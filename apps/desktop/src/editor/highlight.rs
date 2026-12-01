@@ -464,16 +464,29 @@ impl HighlightedDoc {
         }
     }
 
+    /// Forgets the line galleys that would be laid out differently at `wrap`: those over
+    /// several rows, or wider than it. The rest are reused, so a resize costs the long lines only.
+    fn clear_rewrapped_galleys(&mut self, wrap: f32) {
+        for line in &mut self.lines {
+            if line.galley.as_ref().is_some_and(|(g, includes_nl)| {
+                g.rows.len() > 1 + usize::from(*includes_nl) || g.size().x > wrap
+            }) {
+                line.galley = None;
+            }
+        }
+    }
+
     /// Builds or updates the whole-file `Galley` by laying out only lines whose cached galley is
     /// missing (or whose trailing-newline status flipped) and stitching them with `Galley::concat`.
-    fn build_galley(&mut self, ui: &egui::Ui, ppp: f32) -> Arc<egui::Galley> {
+    /// Lines wrap at `wrap` points (infinite for none).
+    fn build_galley(&mut self, ui: &egui::Ui, ppp: f32, wrap: f32) -> Arc<egui::Galley> {
         let font = self.key.style.font_id();
         let fallback = plain_color(ui.style());
 
         if self.lines.len() <= 1 {
             let job = match self.lines.first() {
-                Some(line) => line_layout_job(&self.text, &line.spans, &font, fallback),
-                None => LayoutJob::simple(String::new(), font, fallback, f32::INFINITY),
+                Some(line) => line_layout_job(&self.text, &line.spans, &font, fallback, wrap),
+                None => LayoutJob::simple(String::new(), font, fallback, wrap),
             };
             return ui.fonts_mut(|f| f.layout_job(job));
         }
@@ -502,13 +515,13 @@ impl HighlightedDoc {
             } else {
                 line_text
             };
-            let job = line_layout_job(para_text, &self.lines[i].spans, &font, fallback);
+            let job = line_layout_job(para_text, &self.lines[i].spans, &font, fallback, wrap);
             let g = ui.fonts_mut(|f| f.layout_job(job));
             self.lines[i].galley = Some((Arc::clone(&g), include_nl));
             child_galleys.push(g);
         }
 
-        let full_job = LayoutJob::simple(self.text.clone(), font, fallback, f32::INFINITY);
+        let full_job = LayoutJob::simple(self.text.clone(), font, fallback, wrap);
         Arc::new(egui::Galley::concat(
             Arc::new(full_job),
             &child_galleys,
@@ -524,16 +537,19 @@ fn line_layout_job(
     spans: &[TokenSpan],
     font: &FontId,
     fallback: Color32,
+    wrap: f32,
 ) -> LayoutJob {
     if para_text.is_empty() {
         let color = spans.first().map_or(fallback, |s| s.color);
-        return LayoutJob::simple(String::new(), font.clone(), color, f32::INFINITY);
+        return LayoutJob::simple(String::new(), font.clone(), color, wrap);
     }
     let mut job = LayoutJob {
         text: para_text.to_owned(),
+        // Spaces typed at the end of a row stay where the cursor can reach them.
+        keep_trailing_whitespace: true,
         ..Default::default()
     };
-    job.wrap.max_width = f32::INFINITY;
+    job.wrap.max_width = wrap;
     let limit = para_text.len();
     let mut pos = 0usize;
     for span in spans {
@@ -812,8 +828,9 @@ pub(super) struct TextGalley {
     cancel: Option<Arc<AtomicBool>>,
     /// Cached stitched whole-file galley for unchanged frames.
     pub(super) galley: Option<Arc<egui::Galley>>,
-    /// The pixels per point and `atlas_stamp` `galley` and line galleys were laid out under.
-    laid: Option<(u32, Arc<egui::Galley>)>,
+    /// The pixels per point, wrap width and `atlas_stamp` `galley` and the line galleys were
+    /// laid out under.
+    laid: Option<(u32, u32, Arc<egui::Galley>)>,
 }
 
 impl TextGalley {
@@ -825,6 +842,7 @@ impl TextGalley {
         key: HighlightKey,
         focused: bool,
         buf: &str,
+        wrap: f32,
     ) -> Arc<egui::Galley> {
         let ppp_f32 = ui.ctx().pixels_per_point();
         let ppp = ppp_f32.to_bits();
@@ -832,7 +850,11 @@ impl TextGalley {
         let same_atlas = self
             .laid
             .as_ref()
-            .is_some_and(|(at, stamp)| *at == ppp && Arc::ptr_eq(stamp, &atlas));
+            .is_some_and(|(at, _, stamp)| *at == ppp && Arc::ptr_eq(stamp, &atlas));
+        let same_wrap = self
+            .laid
+            .as_ref()
+            .is_some_and(|(_, at, _)| *at == wrap.to_bits());
 
         let style_matches = self
             .doc
@@ -844,7 +866,7 @@ impl TextGalley {
                 .doc
                 .as_ref()
                 .is_some_and(|doc| doc.key == key && (!focused || doc.text == buf));
-            if text_unchanged && same_atlas {
+            if text_unchanged && same_atlas && same_wrap {
                 if let Some(g) = &self.galley {
                     return Arc::clone(g);
                 }
@@ -852,14 +874,16 @@ impl TextGalley {
             if let Some(doc) = &mut self.doc {
                 if !same_atlas {
                     doc.clear_line_galleys();
+                } else if !same_wrap {
+                    doc.clear_rewrapped_galleys(wrap);
                 }
                 if !text_unchanged {
                     doc.apply_edit(buf, plain_color(ui.style()), INLINE_EDIT_BUDGET);
                     doc.key = key;
                 }
-                let g = doc.build_galley(ui, ppp_f32);
+                let g = doc.build_galley(ui, ppp_f32, wrap);
                 self.galley = Some(Arc::clone(&g));
-                self.laid = Some((ppp, atlas));
+                self.laid = Some((ppp, wrap.to_bits(), atlas));
                 return g;
             }
         }
@@ -875,10 +899,10 @@ impl TextGalley {
                     dirty_from: None,
                 }
             });
-        let g = doc.build_galley(ui, ppp_f32);
+        let g = doc.build_galley(ui, ppp_f32, wrap);
         self.doc = Some(doc);
         self.galley = Some(Arc::clone(&g));
-        self.laid = Some((ppp, atlas));
+        self.laid = Some((ppp, wrap.to_bits(), atlas));
         g
     }
 
@@ -1164,7 +1188,7 @@ mod tests {
 
         ctx.run_ui(egui::RawInput::default(), |ui| {
             let key = HighlightKey::new(ui.style(), 0, text.len(), "rs".into());
-            let _ = tg.layout(ui, key, true, &text);
+            let _ = tg.layout(ui, key, true, &text, f32::INFINITY);
             before_ptrs = tg
                 .doc
                 .as_ref()
@@ -1175,7 +1199,7 @@ mod tests {
                 .collect();
 
             let key2 = HighlightKey::new(ui.style(), 0, edited.len(), "rs".into());
-            let g2 = tg.layout(ui, key2, true, &edited);
+            let g2 = tg.layout(ui, key2, true, &edited, f32::INFINITY);
             assert_eq!(g2.text(), edited);
             after_ptrs = tg
                 .doc
@@ -1198,6 +1222,35 @@ mod tests {
             .map(|(i, _)| i)
             .collect();
         assert_eq!(changed, vec![50], "only line 50 should re-layout");
+    }
+
+    #[test]
+    fn a_new_wrap_width_lays_out_only_the_lines_it_changes() {
+        let ctx = egui::Context::default();
+        crate::theme::apply(&ctx);
+        let text = format!("short\n{}\nend\n", "word ".repeat(60));
+        ctx.run_ui(egui::RawInput::default(), |ui| {
+            let mut tg = TextGalley::default();
+            let key = HighlightKey::new(ui.style(), 0, text.len(), "txt".into());
+            let lines = |tg: &TextGalley| {
+                let doc = tg.doc.as_ref().unwrap();
+                doc.lines
+                    .iter()
+                    .map(|l| Arc::clone(&l.galley.as_ref().unwrap().0))
+                    .collect::<Vec<_>>()
+            };
+            let wide = tg.layout(ui, key.clone(), false, &text, 400.0);
+            let before = lines(&tg);
+            let narrow = tg.layout(ui, key.clone(), false, &text, 200.0);
+            let after = lines(&tg);
+            assert!(narrow.rows.len() > wide.rows.len());
+            assert!(Arc::ptr_eq(&before[0], &after[0]), "a short line");
+            assert!(!Arc::ptr_eq(&before[1], &after[1]), "the long line");
+            assert!(Arc::ptr_eq(&before[2], &after[2]), "the last line");
+            let unwrapped = tg.layout(ui, key, false, &text, f32::INFINITY);
+            assert_eq!(unwrapped.rows.len(), 4);
+        })
+        .drop_without_applying_deltas();
     }
 
     #[test]
@@ -1300,7 +1353,7 @@ mod tests {
             for text in samples {
                 let mut tg = TextGalley::default();
                 let key = HighlightKey::new(ui.style(), 0, text.len(), "rs".into());
-                let split = tg.layout(ui, key, false, text);
+                let split = tg.layout(ui, key, false, text, f32::INFINITY);
                 let whole = ui.fonts_mut(|f| {
                     f.layout_job(LayoutJob::simple(
                         text.to_owned(),

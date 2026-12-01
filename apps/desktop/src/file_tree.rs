@@ -1,6 +1,5 @@
 //! Sidebar file tree: lazy `read_dir` per expanded folder, re-read every few seconds while expanded.
 
-use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::path::{Component, Path, PathBuf};
 
@@ -276,8 +275,8 @@ pub fn reveal_action(e: &Entry) -> TreeAction {
 }
 
 /// Draws the children of the expanded folder `dir` at `depth`, walking only expanded folders.
-/// `dir` is the workspace root: the right-click menu copies paths relative to it. `open_files`
-/// are highlighted with `theme::bg_row_selected()`.
+/// `dir` is the workspace root: the right-click menu copies paths relative to it. The row of
+/// `selected`, the focused window's file, is highlighted with `theme::bg_row_selected()`.
 /// Returns `true` when `tree.scroll_target()` was drawn and scrolled into view.
 pub fn show(
     ui: &mut egui::Ui,
@@ -285,7 +284,7 @@ pub fn show(
     dir: &Path,
     depth: usize,
     changed: Option<&HashSet<PathBuf>>,
-    open_files: &HashSet<Cow<'_, Path>>,
+    selected: Option<&Path>,
     out: &mut Vec<TreeAction>,
 ) -> bool {
     let mut scrolled = false;
@@ -296,7 +295,7 @@ pub fn show(
         dir,
         depth,
         changed,
-        open_files,
+        selected,
         out,
         &mut scrolled,
     );
@@ -311,7 +310,7 @@ fn show_in(
     dir: &Path,
     depth: usize,
     changed: Option<&HashSet<PathBuf>>,
-    open_files: &HashSet<Cow<'_, Path>>,
+    selected: Option<&Path>,
     out: &mut Vec<TreeAction>,
     scrolled: &mut bool,
 ) {
@@ -323,9 +322,10 @@ fn show_in(
             for e in &l.entries {
                 let open = e.kind == Kind::Dir && tree.is_expanded(&e.path);
                 let dirty = changed.is_some_and(|c| c.contains(&e.path));
-                let opened = open_files.contains(e.path.as_path());
+                let highlighted = selected == Some(e.path.as_path());
                 let scroll_to = tree.scroll_target() == Some(e.path.as_path());
-                let (action, did_scroll) = row(ui, root, depth, e, open, dirty, opened, scroll_to);
+                let (action, did_scroll) =
+                    row(ui, root, depth, e, open, dirty, highlighted, scroll_to);
                 *scrolled |= did_scroll;
                 out.extend(action);
                 if open {
@@ -336,7 +336,7 @@ fn show_in(
                         &e.path,
                         depth + 1,
                         changed,
-                        open_files,
+                        selected,
                         out,
                         scrolled,
                     );
@@ -603,9 +603,8 @@ mod tests {
                 ..Default::default()
             };
             let mut out = Vec::new();
-            let empty = HashSet::new();
             let mut full = ctx.run_ui(input, |ui| {
-                show(ui, &tree, &root, 0, None, &empty, &mut out);
+                show(ui, &tree, &root, 0, None, None, &mut out);
             });
             full.textures_delta.clear();
             out
@@ -715,9 +714,6 @@ mod tests {
                 more: 0,
             }),
         );
-        let open_set: HashSet<Cow<'_, Path>> = [Cow::Borrowed(open_file.path.as_path())]
-            .into_iter()
-            .collect();
         for mode in theme::Mode::ALL {
             let palette = theme::Palette::preset(mode);
             assert_ne!(
@@ -740,7 +736,8 @@ mod tests {
         };
         let mut out = Vec::new();
         let full = ctx.run_ui(input, |ui| {
-            show(ui, &tree, &root, 0, None, &open_set, &mut out);
+            let selected = Some(open_file.path.as_path());
+            show(ui, &tree, &root, 0, None, selected, &mut out);
         });
         fn has_fill(s: &egui::Shape, color: egui::Color32) -> bool {
             match s {
