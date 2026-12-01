@@ -1,8 +1,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use std::path::PathBuf;
-use std::sync::Arc;
 use std::sync::Once;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use egui::{Event, Key, Modifiers, Vec2};
@@ -33,6 +33,7 @@ pub struct Xade {
     dir: PathBuf,
     /// The mocked model's gate (see `advance`).
     gate: Arc<Notify>,
+    prompts: Arc<Mutex<Vec<String>>>,
     // The session manager runs on this; it must outlive the window.
     _rt: tokio::runtime::Runtime,
 }
@@ -68,6 +69,7 @@ impl Xade {
         }
         let provider = FakeProvider::new(&workspace, history);
         let gate = provider.gate.clone();
+        let prompts = provider.prompts.clone();
         let providers: Vec<Arc<dyn AgentProvider>> = vec![Arc::new(provider)];
         let (rt, launch) =
             xade::backend_with(&dir.join("data"), providers).expect("backend starts");
@@ -83,6 +85,7 @@ impl Xade {
             ui,
             dir,
             gate,
+            prompts,
             _rt: rt,
         };
         // The workspace is added by a background task; every flow starts once its session window
@@ -167,6 +170,78 @@ impl Xade {
     pub fn type_text(&mut self, text: &str) {
         self.ui.event(Event::Text(text.to_string()));
         self.settle();
+    }
+
+    /// The global memory file's text; empty when there is none.
+    pub fn global_memory(&self) -> String {
+        std::fs::read_to_string(self.dir.join("data/memory/global.md")).unwrap_or_default()
+    }
+
+    /// The workspace memory file's text; empty when there is none.
+    pub fn workspace_memory(&self) -> String {
+        std::fs::read_dir(self.dir.join("data/memory"))
+            .into_iter()
+            .flatten()
+            .map(|e| e.unwrap().path())
+            .find(|p| {
+                let name = p.file_name().unwrap().to_string_lossy().into_owned();
+                name.starts_with("workspace-")
+            })
+            .map(|p| std::fs::read_to_string(p).unwrap())
+            .unwrap_or_default()
+    }
+
+    /// Every prompt the mocked model received.
+    pub fn prompts(&self) -> Vec<String> {
+        self.prompts.lock().unwrap().clone()
+    }
+
+    /// The text of the file called `name` in each saved team's folder that has one.
+    pub fn team_files(&self, name: &str) -> Vec<String> {
+        std::fs::read_dir(self.dir.join("data/teams"))
+            .into_iter()
+            .flatten()
+            .filter_map(|e| std::fs::read_to_string(e.unwrap().path().join(name)).ok())
+            .collect()
+    }
+
+    /// The text of each team memory file.
+    pub fn team_memories(&self) -> Vec<String> {
+        std::fs::read_dir(self.dir.join("data/memory"))
+            .into_iter()
+            .flatten()
+            .map(|e| e.unwrap().path())
+            .filter(|p| {
+                let name = p.file_name().unwrap().to_string_lossy().into_owned();
+                name.starts_with("team-")
+            })
+            .map(|p| std::fs::read_to_string(p).unwrap())
+            .collect()
+    }
+
+    /// Waits like `wait_for`, for something outside the window such as a file.
+    pub fn wait_until(&mut self, what: &str, done: impl Fn(&Xade) -> bool) {
+        let start = Instant::now();
+        while !done(self) {
+            assert!(
+                start.elapsed() < Duration::from_secs(5),
+                "timed out waiting for {what}"
+            );
+            std::thread::sleep(Duration::from_millis(20));
+            self.ui.run_ok();
+        }
+    }
+
+    /// Clicks the field known by `label` (its hint) and types `text`.
+    pub fn fill(&mut self, label: &str, text: &str) {
+        self.ui.get_by_label(label).click();
+        self.settle();
+        self.type_text(text);
+    }
+
+    /// Writes a file into Xade's data folder, such as `settings.json`.
+    pub fn write_data(&self, name: &str, text: &str) {
+        std::fs::write(self.dir.join("data").join(name), text).unwrap();
     }
 
     /// Writes a binary file (such as an image) into the workspace folder.

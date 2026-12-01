@@ -10,6 +10,8 @@ Select a workspace in the sidebar, then click **Multi** in the top bar or press 
 
 ![The New Multi-Session dialog with three members](images/multi-session-new.webp)
 
+To keep a team for next time, save it; see [Saved Teams](teams.md).
+
 - Each row is one member: provider, model, thinking level and Auto. Members can mix providers, use only one, or repeat a model.
 - Each member gets a handle from its model name and a number, such as `#opus-1`, `#sonnet-1` or `#opus-2`.
 - The members and their models are fixed once the team starts. Thinking level and Auto can still be changed.

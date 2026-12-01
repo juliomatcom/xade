@@ -1,0 +1,276 @@
+#![allow(clippy::expect_used, clippy::unwrap_used)]
+
+mod common;
+
+use common::rig::{refusals, rig, updates, Rig};
+use xade_core::{
+    Effort, MemoryRejectReason, MemoryScope, ProviderId, SavedTeam, SavedTeamMember, TeamId,
+};
+use xade_runtime::{AppEvent, AppEventKind, ManagerCmd, TeamStore};
+
+const TEAM_SAVE: &str = "<memory key=\"lead\" scope=\"team\" mode=\"save\">opus leads</memory>";
+
+fn roster(name: &str) -> SavedTeam {
+    SavedTeam {
+        id: TeamId::new(),
+        name: name.into(),
+        members: ["a", "b"]
+            .map(|m| SavedTeamMember {
+                provider_id: ProviderId::Claude,
+                model_id: m.into(),
+                effort: Effort::Default,
+            })
+            .to_vec(),
+    }
+}
+
+impl Rig {
+    fn store(&self) -> TeamStore {
+        TeamStore::beside(self.memory.clone())
+    }
+
+    async fn event(&mut self, wanted: fn(&AppEventKind) -> bool) -> AppEvent {
+        self.h.until(5, |e| wanted(&e.kind)).await.pop().unwrap()
+    }
+
+    /// Saves a team the way the window does, with `instructions`.
+    async fn saved(&mut self, name: &str, instructions: &str) -> SavedTeam {
+        let team = roster(name);
+        self.h.tx.send(ManagerCmd::SaveTeam(team.clone())).unwrap();
+        self.event(|k| matches!(k, AppEventKind::TeamSaved(_)))
+            .await;
+        self.store()
+            .write_instructions(team.id, instructions, None)
+            .unwrap();
+        team
+    }
+}
+
+#[tokio::test]
+async fn a_saved_teams_first_prompt_leads_with_its_instructions() {
+    let mut rig = rig().await;
+    let team = rig.saved("QA", "#a-1 leads.").await;
+    rig.h
+        .tx
+        .send(ManagerCmd::SetPreamble(Some("[Xade Rich Output]".into())))
+        .unwrap();
+    std::fs::create_dir_all(&rig.memory).unwrap();
+    std::fs::write(
+        rig.memory
+            .join(xade_core::team::team_memory_filename("QA", team.id)),
+        "- style: be terse\n",
+    )
+    .unwrap();
+
+    let (multi, ids) = rig.team_of(&["a", "b"], Some(team.id)).await;
+    rig.send_team(multi, "#a-1: go");
+    rig.idle(ids[0]).await;
+    let prompt = rig.script.prompts_for("a")[0].clone();
+    let at = |what: &str| {
+        prompt
+            .find(what)
+            .unwrap_or_else(|| panic!("no {what} in {prompt}"))
+    };
+    assert_eq!(at("[Team Instructions]\n#a-1 leads."), 0);
+    assert!(at("[Team Session Instructions]") < at("[Xade Rich Output]"));
+    assert!(at("[Xade Rich Output]") < at("[Xade Memory]"));
+    assert!(prompt.contains("Team:\n- style: be terse\n"), "{prompt}");
+    assert!(prompt.contains("workspace|global|team"));
+    assert!(prompt.ends_with("go"));
+
+    // Once only, whatever changes meanwhile.
+    rig.store()
+        .write_instructions(team.id, "new rules", None)
+        .unwrap();
+    rig.send_team(multi, "#a-1: more");
+    rig.idle(ids[0]).await;
+    assert_eq!(rig.script.prompts_for("a")[1], "more");
+}
+
+#[tokio::test]
+async fn instructions_are_sent_with_shared_memory_off() {
+    let mut rig = rig().await;
+    let team = rig.saved("QA", "be careful").await;
+    rig.h.tx.send(ManagerCmd::SetMemoryEnabled(false)).unwrap();
+    let (multi, ids) = rig.team_of(&["a"], Some(team.id)).await;
+    rig.send_team(multi, "go");
+    rig.idle(ids[0]).await;
+    let prompt = &rig.script.prompts_for("a")[0];
+    assert!(prompt.starts_with("[Team Instructions]\nbe careful"));
+    assert!(!prompt.contains("[Xade Memory]"), "{prompt}");
+}
+
+#[tokio::test]
+async fn team_memory_is_only_proposed_by_models_and_typed_by_the_user() {
+    let mut rig = rig().await;
+    let team = rig.saved("QA", "").await;
+    rig.script.say("a", &[TEAM_SAVE]);
+    let (multi, ids) = rig.team_of(&["a"], Some(team.id)).await;
+    rig.send_team(multi, "remember who leads");
+    let seen = rig.idle(ids[0]).await;
+    assert!(updates(&seen).is_empty());
+    assert!(!rig.script.prompts_for("a")[0].contains("[Team Instructions]"));
+
+    rig.send_team(multi, "/remember -t review: two passes");
+    let ev = rig.memory_event().await;
+    assert!(matches!(&ev.kind, AppEventKind::MemoryUpdated(u)
+        if u.scope == MemoryScope::Team && u.team_id == Some(team.id) && u.workspace_id.is_none()));
+    rig.send_team(multi, "/forget -t review");
+    let ev = rig.memory_event().await;
+    assert!(matches!(&ev.kind, AppEventKind::MemoryUpdated(u) if u.content.is_none()));
+    assert_eq!(rig.script.prompts_for("a").len(), 1);
+}
+
+#[tokio::test]
+async fn a_one_off_team_has_team_memory_once_saved() {
+    let mut rig = rig().await;
+    let (multi, ids) = rig.team(&["a", "b"]).await;
+    rig.send_team(multi, "#a-1: hi");
+    rig.idle(ids[0]).await;
+    rig.send_team(multi, "/remember -t k: v");
+    let ev = rig.memory_event().await;
+    assert_eq!(refusals(&[ev])[0].reason, MemoryRejectReason::NotASavedTeam);
+
+    let team = rig.saved("Fresh", "rules").await;
+    rig.h
+        .tx
+        .send(ManagerCmd::LinkMultiTeam {
+            multi_id: multi,
+            team_id: team.id,
+        })
+        .unwrap();
+    rig.event(|k| matches!(k, AppEventKind::MultiTeamLinked { .. }))
+        .await;
+    rig.send_team(multi, "/remember -t k: v");
+    let ev = rig.memory_event().await;
+    assert!(matches!(&ev.kind, AppEventKind::MemoryUpdated(u) if u.changed));
+    // The member already talking hears nothing; the one that starts now gets it all.
+    rig.send_team(multi, "#a-1: again");
+    rig.idle(ids[0]).await;
+    assert_eq!(rig.script.prompts_for("a")[1], "again");
+    rig.send_team(multi, "#b-1: start");
+    rig.idle(ids[1]).await;
+    let first = &rig.script.prompts_for("b")[0];
+    assert!(first.starts_with("[Team Instructions]\nrules"), "{first}");
+    assert!(first.contains("Team:\n- k: v\n"));
+    xade_runtime::flush(&rig.h.writer).await;
+    let stored = rig.h.reader.load_multi_session(multi).await.unwrap();
+    assert_eq!(stored.multi.team_id, Some(team.id));
+}
+
+#[tokio::test]
+async fn copies_take_everything_and_a_deleted_team_leaves_its_chats() {
+    let mut rig = rig().await;
+    let team = rig.saved("QA", "rules").await;
+    let (multi, ids) = rig.team_of(&["a"], Some(team.id)).await;
+    rig.send_team(multi, "/remember -t k: v");
+    rig.memory_event().await;
+
+    rig.h
+        .tx
+        .send(ManagerCmd::CopyTeam {
+            source_id: team.id,
+            members_override: None,
+        })
+        .unwrap();
+    let ev = rig
+        .event(|k| matches!(k, AppEventKind::TeamCopied(_)))
+        .await;
+    let AppEventKind::TeamCopied(copy) = ev.kind else {
+        unreachable!()
+    };
+    rig.h.tx.send(ManagerCmd::ReadTeamDetail(copy.id)).unwrap();
+    let ev = rig
+        .event(|k| matches!(k, AppEventKind::TeamDetailLoaded { .. }))
+        .await;
+    let AppEventKind::TeamDetailLoaded {
+        instructions,
+        instructions_hash,
+        memory,
+        ..
+    } = ev.kind
+    else {
+        unreachable!()
+    };
+    assert_eq!(instructions.as_str(), "rules");
+    assert!(memory.contains("- k: v"), "{memory}");
+
+    rig.store()
+        .write_instructions(copy.id, "outside", None)
+        .unwrap();
+    for (expected_hash, conflict) in [(Some(instructions_hash), true), (None, false)] {
+        rig.h
+            .tx
+            .send(ManagerCmd::WriteTeamInstructions {
+                team_id: copy.id,
+                text: "mine".into(),
+                expected_hash,
+            })
+            .unwrap();
+        let ev = rig
+            .event(|k| {
+                matches!(
+                    k,
+                    AppEventKind::TeamInstructionsSaved { .. }
+                        | AppEventKind::TeamInstructionsConflict { .. }
+                )
+            })
+            .await;
+        assert_eq!(
+            matches!(ev.kind, AppEventKind::TeamInstructionsConflict { .. }),
+            conflict
+        );
+    }
+
+    rig.h.tx.send(ManagerCmd::DeleteTeam(team.id)).unwrap();
+    rig.event(|k| matches!(k, AppEventKind::TeamDeleted(_)))
+        .await;
+    // The open chat is a one-off now: no instructions, no team memory.
+    rig.send_team(multi, "/remember -t k: w");
+    let ev = rig.memory_event().await;
+    assert_eq!(refusals(&[ev])[0].reason, MemoryRejectReason::NotASavedTeam);
+    rig.send_team(multi, "go");
+    rig.idle(ids[0]).await;
+    let prompt = &rig.script.prompts_for("a")[0];
+    assert!(!prompt.contains("[Team Instructions]") && !prompt.contains("Team:\n"));
+    // And it reopens as one.
+    rig.h
+        .tx
+        .send(ManagerCmd::CloseMulti { multi_id: multi })
+        .unwrap();
+    rig.h
+        .tx
+        .send(ManagerCmd::OpenMulti { multi_id: multi })
+        .unwrap();
+    rig.event(|k| matches!(k, AppEventKind::MultiOpened { .. }))
+        .await;
+    assert_eq!(rig.store().list().unwrap(), [copy]);
+}
+
+#[tokio::test]
+async fn rename_keeps_instructions_path_and_unknown_team_id_falls_back_to_ephemeral() {
+    let mut rig = rig().await;
+    let store = rig.store();
+    let mut team = SavedTeam {
+        id: TeamId::new(),
+        name: "Alpha".into(),
+        members: vec![SavedTeamMember {
+            provider_id: ProviderId::Claude,
+            model_id: "a".into(),
+            effort: Effort::Default,
+        }],
+    };
+    store.save(&team).unwrap();
+    let path_before = store.ensure_instructions(team.id).unwrap();
+    team.name = "Beta".into();
+    store.save(&team).unwrap();
+    let path_after = store.ensure_instructions(team.id).unwrap();
+    assert_eq!(path_before, path_after);
+
+    // Creating a multi-session with a non-existent team_id (e.g. after a failed SaveTeam)
+    // must persist `team_id: None`, not a dangling id.
+    let (multi, _) = rig.team_of(&["a"], Some(TeamId::new())).await;
+    xade_runtime::flush(&rig.h.writer).await;
+    let loaded = rig.h.reader.load_multi_session(multi).await.unwrap();
+    assert_eq!(loaded.multi.team_id, None);
+}

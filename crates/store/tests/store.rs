@@ -1331,7 +1331,9 @@ fn multi_session_roundtrip_order_search_and_cascade_delete() {
         preview_snippet: String::new(),
         created_at: now,
         updated_at: now,
+        team_id: Some(xade_core::TeamId::new()),
     };
+    let saved_team = multi.team_id;
     let mut m1 = session(f.ws, "opus-1", now);
     m1.provider_id = ProviderId::Claude;
     m1.model_id = "claude-opus-4-6".into();
@@ -1390,6 +1392,7 @@ fn multi_session_roundtrip_order_search_and_cascade_delete() {
         loaded_multi.team_messages,
     );
     assert_eq!(loaded.title, "Build Feature X");
+    assert_eq!(loaded.team_id, saved_team);
     assert_eq!(members.len(), 2);
     assert_eq!(members[0].0.id, m1_id);
     assert_eq!(members[0].0.agent_handle.as_deref(), Some("opus-1"));
@@ -1443,6 +1446,18 @@ fn multi_session_roundtrip_order_search_and_cascade_delete() {
         .unwrap();
     f.writer.flush().unwrap();
     assert_eq!(f.titles("Renamed"), ["Renamed Team"]);
+
+    // The team link changes on its own, without counting as activity.
+    let before = block_on(f.reader.load_multi_session(mid)).unwrap().multi;
+    for team_id in [None, Some(xade_core::TeamId::new())] {
+        f.writer
+            .send(WriteOp::SetMultiTeamId { id: mid, team_id })
+            .unwrap();
+        f.writer.flush().unwrap();
+        let linked = block_on(f.reader.load_multi_session(mid)).unwrap().multi;
+        assert_eq!(linked.team_id, team_id);
+        assert_eq!(linked.updated_at, before.updated_at);
+    }
 
     // Deleting an individual member via DeleteSession is ignored while it belongs to a team.
     f.writer.send(WriteOp::DeleteSession(m1_id)).unwrap();

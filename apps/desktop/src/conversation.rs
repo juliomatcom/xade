@@ -10,8 +10,10 @@ use xade_core::{Delivery, Message, ProviderId, Role, SessionId, SessionStatus};
 
 use crate::app::SessionVm;
 use crate::media::MediaCache;
+use crate::memory::{Place, SharedMemory};
 use crate::theme;
 use crate::widgets::changes_summary;
+use crate::widgets::memory_card::{self, Chat};
 use crate::widgets::path_links::PathLinks;
 use crate::widgets::rich_message::RichView;
 use crate::widgets::scroll_list::{self, RowSpec};
@@ -34,6 +36,12 @@ pub fn show(
     let session_id = vm.session.id;
     let provider = vm.session.provider_id;
     let vm_multi = vm.session.multi_session_id.is_some();
+    let multi_id = vm.session.multi_session_id;
+    let place = Place {
+        workspace_id: vm.session.workspace_id,
+        cwd: vm.cwd.clone(),
+        team: multi_id.and_then(|id| SharedMemory::active(ui.ctx())?.lock().team_of(id)),
+    };
     let mut review = None;
     let mut open = None;
     let mut changes_review = None;
@@ -153,10 +161,17 @@ pub fn show(
                                                     .is_some()
                                                     .then_some(&mut unsearched),
                                             };
+                                            let chat = Chat {
+                                                place: &place,
+                                                session_id: Some(session_id),
+                                                multi_id,
+                                            };
                                             if is_multi {
-                                                render_multi_assistant(ui, &mut view, id, text)
+                                                render_multi_assistant(
+                                                    ui, &mut view, &chat, id, text,
+                                                )
                                             } else {
-                                                view.message(ui, id, text)
+                                                memory_card::message(ui, &mut view, &chat, id, text)
                                             }
                                         })
                                     });
@@ -744,6 +759,7 @@ impl egui::cache::ComputerMut<&str, std::sync::Arc<Vec<xade_core::TextSegment>>>
 fn render_multi_assistant(
     ui: &mut egui::Ui,
     view: &mut RichView<'_>,
+    chat: &Chat<'_>,
     id: uuid::Uuid,
     text: &str,
 ) -> Option<PathBuf> {
@@ -754,13 +770,15 @@ fn render_multi_assistant(
             .clone()
     });
     if segs.is_empty() {
-        return view.message(ui, id, text);
+        return memory_card::message(ui, view, chat, id, text);
     }
     let mut clicked = None;
     for (idx, seg) in segs.iter().enumerate() {
         let seg_id = segment_id(id, idx);
         let seg_clicked = match seg {
-            xade_core::TextSegment::Plain(body) => view.message(ui, seg_id, body),
+            xade_core::TextSegment::Plain(body) => {
+                memory_card::message(ui, view, chat, seg_id, body)
+            }
             xade_core::TextSegment::Broadcast(body) => {
                 egui::Frame::new()
                     .fill(theme::broadcast_bg())

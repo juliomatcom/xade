@@ -85,6 +85,8 @@ pub struct Config {
     pub input_break_all: bool,
     /// Whether a plain launch reopens the windows left open (they are saved only while true).
     pub restore_windows: bool,
+    /// Memory that sessions share, kept in `memory/` beside this file.
+    pub shared_memory: bool,
     /// File with the prompt a fork asks the source provider; relative to the data dir unless
     /// absolute.
     pub fork_handoff_prompt: PathBuf,
@@ -124,6 +126,7 @@ impl Default for Config {
             word_wrap: true,
             input_break_all: true,
             restore_windows: true,
+            shared_memory: true,
             fork_handoff_prompt: PathBuf::from(DEFAULT_FORK_PROMPT_FILE),
             fork_resume_prompt: PathBuf::from(DEFAULT_FORK_RESUME_PROMPT_FILE),
             rich_output_prompt: Some(PathBuf::from(DEFAULT_RICH_OUTPUT_PROMPT_FILE)),
@@ -198,6 +201,11 @@ impl Config {
             None => {}
             Some(Value::Bool(b)) => cfg.restore_windows = *b,
             Some(_) => return Err("restore_windows must be true or false".into()),
+        }
+        match obj.get("shared_memory") {
+            None => {}
+            Some(Value::Bool(b)) => cfg.shared_memory = *b,
+            Some(_) => return Err("shared_memory must be true or false".into()),
         }
         match obj.get("fork_handoff_prompt") {
             None => {}
@@ -279,6 +287,7 @@ fn defaults_json() -> String {
         ("word_wrap", value(true)),
         ("show_fps", value(false)),
         ("restore_windows", value(true)),
+        ("shared_memory", value(true)),
         ("input_break_all", value(true)),
         ("send_on_enter", value(true)),
         ("send_while_running", value("queue")),
@@ -860,6 +869,18 @@ mod tests {
         assert!(!Config::parse(r#"{"word_wrap":false}"#).unwrap().word_wrap);
         assert!(Config::parse(r#"{"word_wrap":1}"#).is_err());
         assert!(Config::parse(r#"{"word_wrap":null}"#).is_err());
+    }
+
+    #[test]
+    fn shared_memory_defaults_to_true_and_must_be_a_bool() {
+        assert!(Config::default().shared_memory);
+        assert!(
+            !Config::parse(r#"{"shared_memory":false}"#)
+                .unwrap()
+                .shared_memory
+        );
+        assert!(Config::parse(r#"{"shared_memory":"no"}"#).is_err());
+        assert!(Config::parse(r#"{"shared_memory":null}"#).is_err());
     }
 
     #[test]

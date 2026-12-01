@@ -12,6 +12,38 @@ use crate::{conversation, icons, theme};
 /// Side of the CLI mark before the model picker.
 const CLI_MARK: f32 = 16.0;
 
+/// The `+` attach button shared by single-session and multi-session composers.
+pub(crate) fn attach_button(ui: &mut egui::Ui) -> bool {
+    // A big "+" in a normal button would stretch the row, so the glyph is painted inside a
+    // control-height box.
+    let (rect, resp) = ui.allocate_exact_size(
+        egui::vec2(30.0, ui.spacing().interact_size.y),
+        egui::Sense::click(),
+    );
+    let visuals = ui.style().interact(&resp);
+    let stroke = if resp.hovered() {
+        visuals.bg_stroke
+    } else {
+        egui::Stroke::NONE
+    };
+    ui.painter().rect(
+        rect,
+        theme::BUTTON_RADIUS,
+        visuals.weak_bg_fill,
+        stroke,
+        egui::StrokeKind::Inside,
+    );
+    ui.painter().text(
+        rect.center(),
+        egui::Align2::CENTER_CENTER,
+        "+",
+        egui::FontId::proportional(20.0),
+        visuals.fg_stroke.color,
+    );
+    resp.on_hover_text("Attach files (or type @ or drop files here): adds @path mentions")
+        .clicked()
+}
+
 /// Returns whether the attach button was clicked.
 pub(super) fn controls(ui: &mut egui::Ui, vm: &mut SessionVm, env: &Env) -> bool {
     let id = vm.session.id;
@@ -27,35 +59,7 @@ pub(super) fn controls(ui: &mut egui::Ui, vm: &mut SessionVm, env: &Env) -> bool
         ui.text_style_height(&egui::TextStyle::Button) + 2.0 * ui.spacing().button_padding.y;
     ui.spacing_mut().interact_size.y = height.max(ui.spacing().interact_size.y);
     ui.horizontal(|ui| {
-        // A big "+" in a normal button would stretch the row, so the glyph is painted inside a
-        // control-height box.
-        let (rect, resp) = ui.allocate_exact_size(
-            egui::vec2(30.0, ui.spacing().interact_size.y),
-            egui::Sense::click(),
-        );
-        let visuals = ui.style().interact(&resp);
-        let stroke = if resp.hovered() {
-            visuals.bg_stroke
-        } else {
-            egui::Stroke::NONE
-        };
-        ui.painter().rect(
-            rect,
-            theme::BUTTON_RADIUS,
-            visuals.weak_bg_fill,
-            stroke,
-            egui::StrokeKind::Inside,
-        );
-        ui.painter().text(
-            rect.center(),
-            egui::Align2::CENTER_CENTER,
-            "+",
-            egui::FontId::proportional(20.0),
-            visuals.fg_stroke.color,
-        );
-        let attach = resp
-            .on_hover_text("Attach files (or type @ or drop files here): adds @path mentions")
-            .clicked();
+        let attach = attach_button(ui);
         if let Some(tex) = conversation::cli_symbol(ui.ctx(), vm.session.provider_id) {
             ui.add(
                 egui::Image::new(&tex)

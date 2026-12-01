@@ -9,6 +9,7 @@ pub mod help_modal;
 pub mod keymaps_modal;
 pub mod loading;
 pub mod markdown;
+pub mod memory_card;
 pub mod multi_modal;
 pub mod path_links;
 pub mod quit_modal;
@@ -19,6 +20,7 @@ pub mod scroll_nav;
 pub mod selection_menu;
 pub mod session_picker;
 pub mod status_modal;
+pub mod teams_modal;
 pub mod tool_card;
 pub mod whats_new;
 pub mod working;
@@ -89,6 +91,15 @@ pub fn modal(ctx: &egui::Context, id: egui::Id) -> egui::Modal {
     egui::Modal::new(id).frame(
         egui::Frame::popup(&ctx.global_style()).inner_margin(egui::Margin::same(MODAL_MARGIN)),
     )
+}
+
+/// A modal's bottom CTA row: gives primary and secondary action buttons extra breathing room
+/// without changing inputs, pickers, or inline row buttons elsewhere in the dialog.
+pub fn modal_actions(ui: &mut egui::Ui, add_contents: impl FnOnce(&mut egui::Ui)) {
+    ui.horizontal(|ui| {
+        ui.spacing_mut().button_padding += egui::vec2(3.0, 2.0);
+        add_contents(ui);
+    });
 }
 
 #[cfg(test)]

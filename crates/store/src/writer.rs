@@ -10,7 +10,8 @@ use rusqlite::{params, Connection, OptionalExtension, Transaction, TransactionBe
 use time::OffsetDateTime;
 use xade_core::{
     panic_message, Effort, Message, MultiSession, MultiSessionId, QuotaWindow, Role, Session,
-    SessionId, SessionOrigin, TeamMessage, TeamMessageKind, UsageTotals, Workspace, WorkspaceId,
+    SessionId, SessionOrigin, TeamId, TeamMessage, TeamMessageKind, UsageTotals, Workspace,
+    WorkspaceId,
 };
 
 use crate::schema::{self, fmt_ts, to_i64};
@@ -87,6 +88,12 @@ pub enum WriteOp {
     UpdateMultiSessionTitle {
         id: MultiSessionId,
         title: String,
+    },
+    /// Links a multi-session to a saved team, or unlinks it. Not activity: the order of
+    /// multi-sessions stays.
+    SetMultiTeamId {
+        id: MultiSessionId,
+        team_id: Option<TeamId>,
     },
     /// Deletes the multi-session; member sessions, messages, team_messages and search rows cascade.
     DeleteMultiSession(MultiSessionId),
@@ -416,8 +423,8 @@ fn apply(conn: &mut Connection, op: WriteOp) -> rusqlite::Result<()> {
             }
             tx.execute(
                 "INSERT INTO multi_sessions (id, workspace_id, title, preview_snippet,
-                    created_at, updated_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                    created_at, updated_at, team_id)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
                 params![
                     multi.id.0.to_string(),
                     multi.workspace_id.0.to_string(),
@@ -425,6 +432,7 @@ fn apply(conn: &mut Connection, op: WriteOp) -> rusqlite::Result<()> {
                     multi.preview_snippet,
                     fmt_ts(multi.created_at),
                     fmt_ts(multi.updated_at),
+                    multi.team_id.map(|t| t.to_string()),
                 ],
             )?;
             for (idx, member) in members.iter().enumerate() {
@@ -473,6 +481,12 @@ fn apply(conn: &mut Connection, op: WriteOp) -> rusqlite::Result<()> {
             tx.execute(
                 "UPDATE multi_sessions SET title = ?2, updated_at = ?3 WHERE id = ?1",
                 params![id.0.to_string(), title, now],
+            )?;
+        }
+        WriteOp::SetMultiTeamId { id, team_id } => {
+            tx.execute(
+                "UPDATE multi_sessions SET team_id = ?2 WHERE id = ?1",
+                params![id.0.to_string(), team_id.map(|t| t.to_string())],
             )?;
         }
         WriteOp::DeleteMultiSession(id) => {

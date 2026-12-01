@@ -1,0 +1,79 @@
+# Saved Teams
+
+A saved team is a Multi-Session team you keep under a name. It stores the members, in order, with their provider, model and thinking level; an `instructions.md` you write; and its own team memory. You start it again from the New Multi-Session dialog, and the same roster starts in one window and one folder.
+
+A saved team does not keep Auto mode or chats. See [Multi-Session](multi-session.md) for how a team works once it runs.
+
+## Save a team
+
+There are three ways:
+
+- **From the New Multi-Session dialog.** Choose **New (one-off)**, type a name in **Save as team**, then click **Start**.
+- **From a running or reopened one-off session.** Click **Save team** in its header, type a name and press Enter.
+- **In the Teams dialog.** Open it from the top-left menu (**Teams…**), click **New**, name the team and click **Save**.
+
+Two teams may share a name. Each team has its own id, so the name is only a label.
+
+## Use a team
+
+Open the New Multi-Session dialog and pick the team in the **Team:** dropdown. Its members fill the rows. You can still change them before you start.
+
+Starting with changes keeps the link to the team, but does not change the saved team. To save your changes, use **Update team** in the session's header menu.
+
+A member whose provider or model is no longer available is kept as saved and marked. **Start** stays off until you replace it.
+
+## Handles
+
+Each member gets a handle made from its model and its place in the saved order, such as `#opus-1`, `#sonnet-1` or `#opus-2`. The dialogs show each member's handle. Use it to address a member in a message (`#opus-1: plan this`), and in instructions (`#opus-1 leads`).
+
+## The Teams dialog
+
+The Teams dialog lists your teams on the left, with **New**, **Copy** and **Delete** buttons. The selected team's name is editable. Three tabs show the selected team:
+
+- **Members**: the providers, models and thinking levels, in order.
+- **Instructions**: the editor for `instructions.md`.
+- **Memory**: the team's memory entries, with **Add**, **Edit** and **Delete**, a usage line out of 4 KB, and **Open file**.
+
+Unsaved changes are asked about before you leave.
+
+## Instructions
+
+`instructions.md` is text you write. Xade sends it once, at the top of each member's first prompt in a new team session. This happens whether shared memory is on or off. A blank file sends nothing. There is no size cap.
+
+- Edits apply only to team sessions started afterwards. Running and resumed sessions are never sent anything new, which keeps provider prompt caches intact.
+- Save with **Save** or Cmd+S (Ctrl+S off macOS). **Open in editor** opens the file in your editor.
+- If the file changed on disk after Xade loaded it, choose **Reload** or **Overwrite**.
+- Xade has no tag or command that lets a model change `instructions.md`. A CLI's own file tools could still edit it if you allow that.
+
+## Team memory
+
+Team memory is part of [Shared Memory](settings.md#shared-memory). It uses the same `- key: content` format, with up to 200 characters per entry and a 4 KB cap for the team. It is shared by that team in every workspace.
+
+- A model can only propose a change. The proposal is a card with **Save** or **Forget**, and **Dismiss**. Nothing is written without a click.
+- `/remember -t <text>` and `/forget -t <key>` apply at once. Edits in the Teams dialog apply at once too.
+- With `shared_memory` off, a saved team still works with its members and instructions. Its team memory is not sent, and the tags and commands are off.
+
+## Update, copy and rename
+
+- **Edit team** (session header menu) opens the Teams dialog on that team.
+- **Update team** (session header menu) saves this session's members and thinking levels to the team.
+- **Copy as new team** (session header menu) makes a new team from this session's roster, with the team's instructions and memory. The session stays linked to the original.
+- **Copy** in the Teams dialog makes a copy of the selected team.
+- To rename a team, edit its name in the Teams dialog.
+
+## Save mid-session
+
+A one-off team has no instructions or team memory until you save it. After you save a running session, team memory works at once. Members that are already talking are told nothing. Members that have not started yet receive the instructions and memory with their first prompt.
+
+## Delete
+
+**Delete** asks for confirmation. It removes the team, its `instructions.md` and its team memory. Past chats stay and reopen as one-off sessions.
+
+## Files
+
+Saved teams live in Xade's data folder, next to the memory folder:
+
+- `teams/<name-slug>-<id8>/team.json` holds the team's name, id and roster, and `instructions.md` holds the instructions (the slug comes from the name when the team is created and stays fixed across renames).
+- `memory/team-<name-slug>-<id8>.md` holds the team memory.
+
+`instructions.md` can be edited in Xade or in any editor.

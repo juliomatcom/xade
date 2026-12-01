@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use crate::ids::{MultiSessionId, ProviderId, WorkspaceId};
+use crate::ids::{MultiSessionId, ProviderId, TeamId, WorkspaceId};
 use crate::model::Effort;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -17,6 +17,9 @@ pub struct MultiSession {
     pub preview_snippet: String,
     pub created_at: OffsetDateTime,
     pub updated_at: OffsetDateTime,
+    /// The saved team it was started from or saved as; one deleted since leaves it a one-off.
+    #[serde(default)]
+    pub team_id: Option<TeamId>,
 }
 
 /// One member requested when creating a multi-session.
@@ -291,7 +294,7 @@ pub fn parse_user_target<'a>(text: &'a str, handles: &[String]) -> (Option<Strin
     (None, trimmed)
 }
 
-fn opening_fence(trimmed_start: &str) -> Option<(char, usize)> {
+pub(crate) fn opening_fence(trimmed_start: &str) -> Option<(char, usize)> {
     let first = trimmed_start.chars().next()?;
     if first != '`' && first != '~' {
         return None;
@@ -307,13 +310,13 @@ fn opening_fence(trimmed_start: &str) -> Option<(char, usize)> {
     Some((first, count))
 }
 
-fn is_closing_fence(trimmed_start: &str, fch: char, flen: usize) -> bool {
+pub(crate) fn is_closing_fence(trimmed_start: &str, fch: char, flen: usize) -> bool {
     let count = trimmed_start.chars().take_while(|&c| c == fch).count();
     count >= flen && trimmed_start[count..].trim().is_empty()
 }
 
 /// Case-insensitive ASCII prefix match.
-fn starts_with_ci(haystack: &str, needle_lower: &str) -> bool {
+pub(crate) fn starts_with_ci(haystack: &str, needle_lower: &str) -> bool {
     let h = haystack.as_bytes();
     let n = needle_lower.as_bytes();
     h.len() >= n.len()

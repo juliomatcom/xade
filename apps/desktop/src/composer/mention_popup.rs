@@ -9,7 +9,7 @@ use crate::{attach, mention, theme};
 use egui::{Key, Modifiers, RichText};
 
 /// A mention being typed at the cursor, while the popup is showing.
-pub(super) struct Typing {
+pub(crate) struct Typing {
     start: usize,
     cursor: usize,
 }
@@ -23,36 +23,53 @@ pub(super) fn mention_popup_start(
     focused: bool,
     out: &mut ComposerOut,
 ) -> Option<Typing> {
+    start_for(
+        ui,
+        &mut vm.input,
+        &mut vm.mention,
+        input_id,
+        focused,
+        &mut out.index,
+    )
+}
+
+pub(crate) fn start_for(
+    ui: &egui::Ui,
+    input: &mut String,
+    mention: &mut mention::MentionState,
+    input_id: egui::Id,
+    focused: bool,
+    needs_index: &mut bool,
+) -> Option<Typing> {
     let ctx = ui.ctx();
     let cursor = egui::TextEdit::load_state(ctx, input_id)
         .and_then(|s| s.cursor.char_range())
         .map(|r| r.primary.index.0);
     let pointer = ui.input(|i| i.pointer.latest_pos());
-    let on_popup = vm
-        .mention
+    let on_popup = mention
         .popup_rect
         .zip(pointer)
         .is_some_and(|(r, p)| r.contains(p));
     let found = cursor
         .filter(|_| focused || on_popup)
-        .and_then(|c| mention::active(&vm.input, c).map(|a| (a, c)));
+        .and_then(|c| mention::active(input, c).map(|a| (a, c)));
     let Some((active, cursor)) = found else {
-        vm.mention.dismissed = None;
-        vm.mention.popup_rect = None;
+        mention.dismissed = None;
+        mention.popup_rect = None;
         return None;
     };
-    if vm.mention.dismissed == Some(active.start) {
-        vm.mention.popup_rect = None;
+    if mention.dismissed == Some(active.start) {
+        mention.popup_rect = None;
         return None;
     }
-    if vm.mention.needs_index() {
-        out.index = true;
+    if mention.needs_index() {
+        *needs_index = true;
     }
-    vm.mention.update(&active.query);
+    mention.update(&active.query);
     let (esc, up, down, accept) = ui.input_mut(|i| {
         let none = Modifiers::NONE;
         let esc = i.consume_key(none, Key::Escape);
-        let has = !vm.mention.matches.is_empty();
+        let has = !mention.matches.is_empty();
         (
             esc,
             has && i.consume_key(none, Key::ArrowUp),
@@ -61,42 +78,43 @@ pub(super) fn mention_popup_start(
         )
     });
     if esc {
-        vm.mention.dismissed = Some(active.start);
-        vm.mention.popup_rect = None;
+        mention.dismissed = Some(active.start);
+        mention.popup_rect = None;
         return None;
     }
     if up {
-        vm.mention.step(false);
+        mention.step(false);
     }
     if down {
-        vm.mention.step(true);
+        mention.step(true);
     }
     let typing = Typing {
         start: active.start,
         cursor,
     };
     if accept {
-        let picked = vm.mention.selected;
-        accept_mention(ctx, vm, input_id, &typing, picked);
-        vm.mention.popup_rect = None;
+        let picked = mention.selected;
+        accept_mention_for(ctx, input, mention, input_id, &typing, picked);
+        mention.popup_rect = None;
         return None;
     }
     Some(typing)
 }
 
 /// Replaces the typed `@query` with the `idx`-th match and puts the cursor after it.
-fn accept_mention(
+fn accept_mention_for(
     ctx: &egui::Context,
-    vm: &mut SessionVm,
+    input: &mut String,
+    mention: &mention::MentionState,
     input_id: egui::Id,
     typing: &Typing,
     idx: usize,
 ) {
-    let Some(path) = vm.mention.matches.get(idx).cloned() else {
+    let Some(path) = mention.matches.get(idx).cloned() else {
         return;
     };
-    let (text, cursor) = mention::apply(&vm.input, typing.start, typing.cursor, &path);
-    vm.input = text;
+    let (text, cursor) = mention::apply(input, typing.start, typing.cursor, &path);
+    *input = text;
     let mut state = egui::TextEdit::load_state(ctx, input_id).unwrap_or_default();
     state
         .cursor
@@ -115,29 +133,49 @@ pub(super) fn mention_popup_show(
     input_box: egui::Rect,
     typing: Option<Typing>,
 ) {
+    show_for(
+        ui,
+        egui::Id::unique(("mention_popup", vm.session.id)),
+        &mut vm.input,
+        &mut vm.mention,
+        input_id,
+        input_box,
+        typing,
+    );
+}
+
+pub(crate) fn show_for(
+    ui: &egui::Ui,
+    popup_id: egui::Id,
+    input: &mut String,
+    mention: &mut mention::MentionState,
+    input_id: egui::Id,
+    input_box: egui::Rect,
+    typing: Option<Typing>,
+) {
     let Some(typing) = typing else {
         return;
     };
     let ctx = ui.ctx().clone();
     let width = input_box.width().min(560.0);
     let mut clicked = None;
-    let area = egui::Area::new(egui::Id::unique(("mention_popup", vm.session.id)))
+    let area = egui::Area::new(popup_id)
         .order(egui::Order::Foreground)
         .pivot(egui::Align2::LEFT_BOTTOM)
         .fixed_pos(input_box.left_top() - egui::vec2(0.0, 4.0))
         .show(&ctx, |ui| {
             egui::Frame::popup(ui.style()).show(ui, |ui| {
                 ui.set_width(width - 16.0);
-                if vm.mention.matches.is_empty() {
-                    let msg = if matches!(vm.mention.files, mention::Files::Ready { .. }) {
+                if mention.matches.is_empty() {
+                    let msg = if matches!(mention.files, mention::Files::Ready { .. }) {
                         "No matching files"
                     } else {
                         "Listing files\u{2026}"
                     };
                     ui.label(RichText::new(msg).small().color(theme::text_muted()));
                 }
-                for (i, path) in vm.mention.matches.iter().enumerate() {
-                    let row = egui::Button::selectable(i == vm.mention.selected, path)
+                for (i, path) in mention.matches.iter().enumerate() {
+                    let row = egui::Button::selectable(i == mention.selected, path)
                         .truncate()
                         .min_size(egui::vec2(ui.available_width(), 0.0));
                     if ui.add(row).clicked() {
@@ -146,10 +184,10 @@ pub(super) fn mention_popup_show(
                 }
             });
         });
-    vm.mention.popup_rect = Some(area.response.rect);
+    mention.popup_rect = Some(area.response.rect);
     if let Some(i) = clicked {
-        accept_mention(&ctx, vm, input_id, &typing, i);
-        vm.mention.popup_rect = None;
+        accept_mention_for(&ctx, input, mention, input_id, &typing, i);
+        mention.popup_rect = None;
     }
 }
 

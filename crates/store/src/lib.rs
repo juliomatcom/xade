@@ -88,6 +88,8 @@ pub struct SessionCard {
     pub provider_id: ProviderId,
     /// Ordered team roster for multi-session cards; empty for standalone sessions.
     pub members: Vec<MultiMemberBadge>,
+    /// Saved team linked to a multi-session card; `None` for standalone or one-off sessions.
+    pub team_id: Option<xade_core::TeamId>,
 }
 
 impl SessionCard {

@@ -8,10 +8,15 @@ mod paste;
 #[cfg(test)]
 pub(super) mod test_support;
 
-pub(crate) use controls::effort_choices;
+pub(crate) use controls::{attach_button, effort_choices};
 pub use mention_popup::{append_mentions, insert_mentions};
+pub(crate) use mention_popup::{
+    show_for as mention_popup_show_for, start_for as mention_popup_start_for,
+};
 pub(crate) use meters::session_stats;
 pub use notes::set_attach_note;
+pub(crate) use notes::show_attach_note;
+pub(crate) use paste::{clipboard_files, take_pasted_files, take_pasted_image};
 
 use egui::RichText;
 use xade_core::{Delivery, SessionStatus};
@@ -20,14 +25,13 @@ use xade_runtime::ManagerCmd;
 use crate::app::{push_user_message, SessionVm};
 use crate::config::SendMode;
 use crate::keymap::{self, Action};
-use crate::workspace::Env;
+use crate::memory::{self, SharedMemory};
+use crate::widgets::memory_card;
+use crate::workspace::{Env, WindowKind};
 use crate::{chrome, icons, send_anim, theme};
 use controls::controls;
 use mention_popup::{mention_popup_show, mention_popup_start};
-use notes::{
-    note_frame, running_subagents, send_note, settings_note, subagent_badge, ATTACH_NOTE_TTL,
-};
-use paste::{clipboard_files, take_pasted_files, take_pasted_image};
+use notes::{note_frame, running_subagents, send_note, settings_note, subagent_badge};
 
 /// The input grows with its text between these row counts, then scrolls.
 const INPUT_MIN_ROWS: usize = 2;
@@ -79,15 +83,8 @@ pub fn show(ui: &mut egui::Ui, vm: &mut SessionVm, env: &Env) -> ComposerOut {
     };
     let hotkey_other = pressed == Some(Action::SendOther);
     let hotkey = pressed == Some(Action::Send);
-    if let Some((text, at)) = &vm.attach_note {
-        if at.elapsed() >= ATTACH_NOTE_TTL {
-            vm.attach_note = None;
-        } else {
-            ui.ctx()
-                .request_repaint_after(ATTACH_NOTE_TTL.saturating_sub(at.elapsed()));
-            note_frame(ui, text);
-        }
-    }
+    show_attach_note(ui, &mut vm.attach_note);
+    memory_card::notice(ui, WindowKind::Session(id));
     let agents = running_subagents(vm);
     if agents == 0 {
         vm.view_subagents = false;
@@ -200,7 +197,20 @@ pub fn show(ui: &mut egui::Ui, vm: &mut SessionVm, env: &Env) -> ComposerOut {
         });
     });
     mention_popup_show(ui, vm, input_id, input_box.response.rect, popup);
+    // `/remember` and `/forget` are Xade's own: no turn, no message, no queue.
+    if send.is_some() && memory::is_command(ui.ctx(), &vm.input) {
+        send = None;
+        let _ = env.cmd_tx.send(ManagerCmd::Send {
+            session_id: id,
+            text: std::mem::take(&mut vm.input),
+            delivery: None,
+            context: None,
+        });
+    }
     if let Some(other) = send {
+        if let Some(memory) = SharedMemory::active(ui.ctx()) {
+            memory.lock().clear_notice(WindowKind::Session(id));
+        }
         send_anim::trigger(ui.ctx(), id);
         vm.scroll_to_end = true;
         let text = std::mem::take(&mut vm.input);

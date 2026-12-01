@@ -247,7 +247,7 @@ pub fn modal(ctx: &egui::Context, queue: &ErrorQueue) -> ModalAction {
                 );
             });
         ui.add_space(8.0);
-        ui.horizontal(|ui| {
+        crate::widgets::modal_actions(ui, |ui| {
             if ui.button(icons::with(icons::COPY, "Copy")).clicked() {
                 action = ModalAction::Copy;
             }

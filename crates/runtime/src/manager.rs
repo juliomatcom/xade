@@ -12,20 +12,22 @@ use tokio::task::JoinHandle;
 use tokio::time::timeout;
 use uuid::Uuid;
 use xade_core::{
-    assign_handles, extract_broadcasts, panic_message, parse_user_target, AgentProvider, Delivery,
-    Effort, ImportedSession, Message, MultiMemberSpec, MultiSession, MultiSessionId, ProviderId,
-    Role, Session, SessionId, SessionOrigin, SessionStatus, SpawnConfig, TeamMessage,
-    TeamMessageKind, UsageTotals, WorkspaceId,
+    assign_handles, extract_broadcasts, panic_message, parse_memory_slash_cmd, parse_user_target,
+    AgentProvider, Delivery, Effort, ImportedSession, MemorySlashCmd, Message, MultiMemberSpec,
+    MultiSession, MultiSessionId, ProviderId, Role, SavedTeam, Session, SessionId, SessionOrigin,
+    SessionStatus, SpawnConfig, TeamId, TeamMessage, TeamMessageKind, UsageTotals, WorkspaceId,
 };
 use xade_store::{throwaway, StoreReader, WriteOp, WriterHandle};
 
 use crate::fork::{ForkJob, Throwaways};
 use crate::handoff;
+use crate::memory::{Memory, MemorySource, Place, TeamRef};
 use crate::multi::{
     team_preamble, MemberSignal, PendingBroadcast, PendingUserMsg, TeamMember, TeamState,
     MAX_BROADCAST_HOPS,
 };
 use crate::session_actor::{Actor, ActorCmd};
+use crate::team::{TeamStore, TeamStoreError};
 use crate::transcript::transcript;
 use crate::{flush, AppEvent, AppEventKind, ManagerCmd};
 
@@ -63,6 +65,12 @@ pub struct SessionManager {
     fork_cancel: watch::Sender<bool>,
     /// See `ManagerCmd::SetPreamble`.
     preamble: Option<String>,
+    /// Shared memory; `None` when the manager was given no folder for it.
+    memory: Option<Memory>,
+    /// Where each opened or created session works, for its `/remember` and `/forget`.
+    places: HashMap<SessionId, Place>,
+    /// Saved teams, kept beside the memory folder; `None` without one.
+    teams_on_disk: Option<TeamStore>,
 }
 
 /// An opened session with no provider process yet: resuming one is how the CLI touches the
@@ -86,7 +94,7 @@ impl SessionManager {
         writer: WriterHandle,
         reader: StoreReader,
     ) -> (UnboundedSender<ManagerCmd>, UnboundedReceiver<AppEvent>) {
-        Self::start_with(providers, writer, reader, handoff::default_dir())
+        Self::start_with(providers, writer, reader, handoff::default_dir(), None)
     }
 
     /// Like `start`, with fork hand-off files in `forks_dir` instead of the temp folder.
@@ -96,14 +104,33 @@ impl SessionManager {
         reader: StoreReader,
         forks_dir: PathBuf,
     ) -> (UnboundedSender<ManagerCmd>, UnboundedReceiver<AppEvent>) {
-        Self::start_with(providers, writer, reader, Some(forks_dir))
+        Self::start_with(providers, writer, reader, Some(forks_dir), None)
     }
 
-    fn start_with(
+    /// Like `start`, with shared memory kept in `memory_dir`.
+    pub fn start_with_memory(
+        providers: Vec<Arc<dyn AgentProvider>>,
+        writer: WriterHandle,
+        reader: StoreReader,
+        memory_dir: PathBuf,
+    ) -> (UnboundedSender<ManagerCmd>, UnboundedReceiver<AppEvent>) {
+        Self::start_with(
+            providers,
+            writer,
+            reader,
+            handoff::default_dir(),
+            Some(memory_dir),
+        )
+    }
+
+    /// Both folders chosen by the caller. Without `forks_dir` fork hand-offs go inline; without
+    /// `memory_dir` there is no shared memory.
+    pub fn start_with(
         providers: Vec<Arc<dyn AgentProvider>>,
         writer: WriterHandle,
         reader: StoreReader,
         forks_dir: Option<PathBuf>,
+        memory_dir: Option<PathBuf>,
     ) -> (UnboundedSender<ManagerCmd>, UnboundedReceiver<AppEvent>) {
         let (cmd_tx, cmd_rx) = mpsc::unbounded_channel();
         let (events, event_rx) = mpsc::unbounded_channel();
@@ -142,6 +169,9 @@ impl SessionManager {
             throwaways,
             fork_cancel: watch::channel(false).0,
             preamble: None,
+            teams_on_disk: memory_dir.clone().map(TeamStore::beside),
+            memory: memory_dir.map(Memory::new),
+            places: HashMap::new(),
         };
         let task = tokio::spawn(manager.run(cmd_rx, import_rx, team_rx));
         tokio::spawn(supervise(
@@ -223,6 +253,19 @@ impl SessionManager {
                         );
                         continue;
                     }
+                    if let Some(cmd) = self.memory_command(&text) {
+                        match self.places.get(&session_id).cloned() {
+                            Some(place) => {
+                                self.run_memory_command(Some(session_id), None, place, cmd)
+                                    .await
+                            }
+                            None => self.emit(
+                                Some(session_id),
+                                AppEventKind::Error("session is not running".into()),
+                            ),
+                        }
+                        continue;
+                    }
                     self.forward(session_id, ActorCmd::Send(text, delivery, context));
                 }
                 ManagerCmd::Interrupt { session_id } => {
@@ -292,6 +335,7 @@ impl SessionManager {
                     if let Some(tx) = self.live.remove(&session_id) {
                         let _ = tx.send(ActorCmd::Close);
                     }
+                    self.places.remove(&session_id);
                 }
                 ManagerCmd::DeleteSession { session_id } => self.delete(session_id).await,
                 ManagerCmd::Fork {
@@ -303,19 +347,78 @@ impl SessionManager {
                 ManagerCmd::Import => self.start_import(None),
                 ManagerCmd::ImportProvider(id) => self.start_import(Some(id)),
                 ManagerCmd::SetPreamble(preamble) => self.preamble = preamble,
+                ManagerCmd::SetMemoryEnabled(on) => {
+                    if let Some(memory) = &self.memory {
+                        memory.set_enabled(on);
+                    }
+                }
+                ManagerCmd::ApplyMemoryOp {
+                    session_id,
+                    scope,
+                    place,
+                    op,
+                } => {
+                    if let Some(memory) = &self.memory {
+                        let multi_id =
+                            session_id.and_then(|id| self.member_to_team.get(&id).copied());
+                        let source = MemorySource::Request;
+                        let kind = memory.apply(place, scope, op, source, multi_id).await;
+                        self.emit(session_id, kind);
+                    }
+                }
+                ManagerCmd::ReadMemorySnapshot { place } => self.push_memory_snapshot(place),
+                ManagerCmd::ListTeams => self.list_teams().await,
+                ManagerCmd::SaveTeam(team) => self.save_team(team).await,
+                ManagerCmd::CopyTeam {
+                    source_id,
+                    members_override,
+                } => {
+                    let copy = move |teams: TeamStore| teams.copy(source_id, members_override);
+                    if let Some(team) = self.team_task("copy the team", copy).await {
+                        self.emit(None, AppEventKind::TeamCopied(team));
+                    }
+                }
+                ManagerCmd::DeleteTeam(id) => self.delete_team(id).await,
+                ManagerCmd::LinkMultiTeam { multi_id, team_id } => {
+                    self.link_multi_team(multi_id, team_id).await
+                }
+                ManagerCmd::ReadTeamDetail(id) => self.read_team_detail(id).await,
+                ManagerCmd::WriteTeamInstructions {
+                    team_id,
+                    text,
+                    expected_hash,
+                } => {
+                    self.write_team_instructions(team_id, text, expected_hash)
+                        .await
+                }
+                ManagerCmd::WriteTeamMemory {
+                    team_id,
+                    text,
+                    expected_hash,
+                } => self.write_team_memory(team_id, text, expected_hash).await,
                 ManagerCmd::CreateMulti {
                     workspace_id,
                     cwd,
                     title,
                     members,
-                } => self.create_multi(workspace_id, cwd, title, members).await,
+                    team_id,
+                } => {
+                    self.create_multi(workspace_id, cwd, title, members, team_id)
+                        .await
+                }
                 ManagerCmd::OpenMulti { multi_id } => self.open_multi(multi_id).await,
                 ManagerCmd::SendMulti {
                     multi_id,
                     text,
                     steer,
                     context,
-                } => self.send_multi(multi_id, text, steer, context),
+                } => match self.team_memory_command(multi_id, &text) {
+                    Some((place, cmd)) => {
+                        self.run_memory_command(None, Some(multi_id), place, cmd)
+                            .await
+                    }
+                    None => self.send_multi(multi_id, text, steer, context),
+                },
                 ManagerCmd::InterruptMultiAll { multi_id } => self.interrupt_multi_all(multi_id),
                 ManagerCmd::ResumeMultiBroadcasts { multi_id } => {
                     self.resume_multi_broadcasts(multi_id)
@@ -369,7 +472,11 @@ impl SessionManager {
                     return self.configure_dormant(id, cmd);
                 }
                 // Nothing runs, so there is nothing to interrupt or approve.
-                ActorCmd::Interrupt | ActorCmd::Respond { .. } | ActorCmd::Close => return,
+                // A dormant session takes its team from `places` when it wakes.
+                ActorCmd::Interrupt
+                | ActorCmd::Respond { .. }
+                | ActorCmd::LinkTeam(_)
+                | ActorCmd::Close => return,
             }
         }
         let sent = self.live.get(&id).map(|tx| tx.send(cmd).is_ok());
@@ -407,7 +514,12 @@ impl SessionManager {
                     d.next_seq,
                 )
                 .with_handoff(handoff)
-                .with_team(d.team);
+                .with_team(d.team)
+                .with_memory(self.memory.clone())
+                .with_saved_team(
+                    self.teams_on_disk.clone(),
+                    self.places.get(&id).and_then(|p| p.team.clone()),
+                );
                 self.start_actor(actor);
                 true
             }
@@ -424,6 +536,76 @@ impl SessionManager {
                 false
             }
         }
+    }
+
+    /// `text` as `/remember` or `/forget`, which Xade answers itself while memory is on.
+    fn memory_command(&self, text: &str) -> Option<MemorySlashCmd> {
+        self.memory.as_ref().filter(|m| m.is_enabled())?;
+        parse_memory_slash_cmd(text)
+    }
+
+    /// A memory command typed in a team's message box, with or without a `#handle:` target.
+    fn team_memory_command(
+        &self,
+        multi_id: MultiSessionId,
+        text: &str,
+    ) -> Option<(Place, MemorySlashCmd)> {
+        let team = self.teams.get(&multi_id)?;
+        let (_, body) = parse_user_target(text, &team.handles());
+        let cmd = self.memory_command(body)?;
+        let member = team.members.first()?;
+        Some((self.places.get(&member.session_id)?.clone(), cmd))
+    }
+
+    /// Writes the command's change; the provider never hears of it.
+    async fn run_memory_command(
+        &self,
+        session_id: Option<SessionId>,
+        multi_id: Option<MultiSessionId>,
+        place: Place,
+        cmd: MemorySlashCmd,
+    ) {
+        if let Some(memory) = &self.memory {
+            let source = MemorySource::Command;
+            let kind = memory
+                .apply(place, cmd.scope(), cmd.op(), source, multi_id)
+                .await;
+            self.emit(session_id, kind);
+        }
+    }
+
+    /// Tells the UI what memory holds, read off the manager task.
+    fn push_memory_snapshot(&self, place: Place) {
+        let Some(memory) = self.memory.clone() else {
+            return;
+        };
+        let events = self.events.clone();
+        tokio::spawn(async move {
+            let kind = match memory.snapshot(place).await {
+                Ok(snapshot) => AppEventKind::MemorySnapshot(snapshot),
+                Err(e) => AppEventKind::Error(e),
+            };
+            let _ = events.send(AppEvent {
+                session_id: None,
+                kind,
+            });
+        });
+    }
+
+    /// Records where a session works.
+    fn settle(
+        &mut self,
+        id: SessionId,
+        workspace_id: WorkspaceId,
+        cwd: &std::path::Path,
+        team: Option<TeamRef>,
+    ) {
+        let place = Place {
+            workspace_id,
+            cwd: cwd.to_path_buf(),
+            team,
+        };
+        self.places.insert(id, place);
     }
 
     /// `handoff` followed by the preamble when `session` has no provider conversation yet. A
@@ -673,6 +855,7 @@ impl SessionManager {
             .send(WriteOp::TouchWorkspace(session.workspace_id));
         flush(&self.writer).await;
         let id = session.id;
+        let (workspace_id, place_cwd) = (session.workspace_id, cwd.clone());
         self.emit(Some(id), AppEventKind::SessionCreated(session.clone()));
         let handoff = self.with_preamble(&session, None);
         let actor = Actor::new(
@@ -685,7 +868,14 @@ impl SessionManager {
             1,
         )
         .unstored()
-        .with_handoff(handoff);
+        .with_handoff(handoff)
+        .with_memory(self.memory.clone());
+        self.settle(id, workspace_id, &place_cwd, None);
+        self.push_memory_snapshot(Place {
+            workspace_id,
+            cwd: place_cwd,
+            team: None,
+        });
         self.start_actor(actor);
         self.emit(Some(id), AppEventKind::Status(SessionStatus::Idle));
     }
@@ -749,6 +939,7 @@ impl SessionManager {
                 tracing::warn!(error = %e, "fork file cleanup failed");
             }
         }
+        self.places.remove(&id);
         self.emit(Some(id), AppEventKind::SessionDeleted { session_id: id });
     }
 
@@ -839,6 +1030,12 @@ impl SessionManager {
         );
         match (cwd, self.provider(session.provider_id)) {
             (Some(cwd), Some(provider)) => {
+                self.settle(id, session.workspace_id, &cwd, None);
+                self.push_memory_snapshot(Place {
+                    workspace_id: session.workspace_id,
+                    cwd: cwd.clone(),
+                    team: None,
+                });
                 self.dormant.insert(
                     id,
                     Dormant {
@@ -863,6 +1060,185 @@ impl SessionManager {
         }
     }
 
+    // ---- saved teams -------------------------------------------------------------------------
+
+    /// Runs one team store call off the manager task, reporting a failure to do `what`.
+    async fn team_task<T: Send + 'static>(
+        &self,
+        what: &str,
+        call: impl FnOnce(TeamStore) -> Result<T, TeamStoreError> + Send + 'static,
+    ) -> Option<T> {
+        let teams = self.teams_on_disk.clone()?;
+        let error = match tokio::task::spawn_blocking(move || call(teams)).await {
+            Ok(Ok(done)) => return Some(done),
+            Ok(Err(e)) => e.to_string(),
+            Err(e) => e.to_string(),
+        };
+        self.emit(
+            None,
+            AppEventKind::Error(format!("Could not {what}: {error}")),
+        );
+        None
+    }
+
+    /// The saved team `id` names, if it still exists.
+    async fn resolve_team(&self, id: Option<TeamId>) -> Option<TeamRef> {
+        let id = id?;
+        let team = self
+            .team_task("read the team", move |teams| teams.get(id))
+            .await??;
+        Some(TeamRef {
+            id,
+            name: team.name,
+        })
+    }
+
+    async fn list_teams(&self) {
+        if let Some(teams) = self.team_task("list teams", |teams| teams.list()).await {
+            self.emit(None, AppEventKind::TeamsListed(teams));
+        }
+    }
+
+    /// The members of the open multi-sessions linked to `team_id`.
+    fn members_of(&self, team_id: TeamId) -> Vec<SessionId> {
+        self.teams
+            .values()
+            .filter(|t| t.multi.team_id == Some(team_id))
+            .flat_map(|t| t.members.iter().map(|m| m.session_id))
+            .collect()
+    }
+
+    /// Gives `sessions` their saved team, for their commands, tags and first prompt.
+    fn set_saved_team(&mut self, sessions: &[SessionId], team: Option<&TeamRef>) {
+        for id in sessions {
+            if let Some(place) = self.places.get_mut(id) {
+                place.team = team.cloned();
+            }
+            if let Some(tx) = self.live.get(id) {
+                let _ = tx.send(ActorCmd::LinkTeam(team.cloned()));
+            }
+        }
+    }
+
+    async fn save_team(&mut self, team: SavedTeam) {
+        let save = move |teams: TeamStore| teams.save(&team);
+        let Some(saved) = self.team_task("save the team", save).await else {
+            return;
+        };
+        let team = TeamRef {
+            id: saved.id,
+            name: saved.name.clone(),
+        };
+        self.set_saved_team(&self.members_of(saved.id), Some(&team));
+        self.emit(None, AppEventKind::TeamSaved(saved));
+    }
+
+    /// Open multi-sessions of a deleted team carry on as one-offs; stored ids that now name
+    /// nothing read the same.
+    async fn delete_team(&mut self, id: TeamId) {
+        let delete = move |teams: TeamStore| teams.delete(id);
+        if self.team_task("delete the team", delete).await.is_none() {
+            return;
+        }
+        self.set_saved_team(&self.members_of(id), None);
+        for team in self.teams.values_mut() {
+            if team.multi.team_id == Some(id) {
+                team.multi.team_id = None;
+            }
+        }
+        self.emit(None, AppEventKind::TeamDeleted(id));
+    }
+
+    async fn link_multi_team(&mut self, multi_id: MultiSessionId, team_id: TeamId) {
+        let Some(saved) = self.resolve_team(Some(team_id)).await else {
+            return;
+        };
+        self.write(WriteOp::SetMultiTeamId {
+            id: multi_id,
+            team_id: Some(team_id),
+        });
+        let mut members = Vec::new();
+        if let Some(team) = self.teams.get_mut(&multi_id) {
+            team.multi.team_id = Some(team_id);
+            members = team.members.iter().map(|m| m.session_id).collect();
+        }
+        self.set_saved_team(&members, Some(&saved));
+        self.emit(None, AppEventKind::MultiTeamLinked { multi_id, team_id });
+        if let Some(place) = members.first().and_then(|id| self.places.get(id)) {
+            self.push_memory_snapshot(place.clone());
+        }
+    }
+
+    async fn read_team_detail(&self, id: TeamId) {
+        let Some(store) = self.teams_on_disk.clone() else {
+            return;
+        };
+        let read = tokio::task::spawn_blocking(move || {
+            let (instructions, instructions_hash) = store.read_instructions(id)?;
+            let (memory, memory_hash) = store.read_memory(id)?;
+            Ok::<_, TeamStoreError>((instructions, instructions_hash, memory, memory_hash))
+        })
+        .await;
+        match read {
+            Ok(Ok((instructions, instructions_hash, memory, memory_hash))) => self.emit(
+                None,
+                AppEventKind::TeamDetailLoaded {
+                    team_id: id,
+                    instructions,
+                    instructions_hash,
+                    memory,
+                    memory_hash,
+                },
+            ),
+            Ok(Err(e)) => self.emit(
+                None,
+                AppEventKind::TeamDetailFailed {
+                    team_id: id,
+                    message: format!("Could not read the team: {e}"),
+                },
+            ),
+            Err(e) => self.emit(
+                None,
+                AppEventKind::TeamDetailFailed {
+                    team_id: id,
+                    message: format!("Could not read the team: {e}"),
+                },
+            ),
+        }
+    }
+
+    async fn write_team_instructions(&self, id: TeamId, text: String, expected: Option<u64>) {
+        let write = move |teams: TeamStore| match teams.write_instructions(id, &text, expected) {
+            Ok(hash) => Ok(Some(hash)),
+            Err(TeamStoreError::Conflict) => Ok(None),
+            Err(e) => Err(e),
+        };
+        let Some(written) = self.team_task("save the instructions", write).await else {
+            return;
+        };
+        let kind = match written {
+            Some(hash) => AppEventKind::TeamInstructionsSaved { team_id: id, hash },
+            None => AppEventKind::TeamInstructionsConflict { team_id: id },
+        };
+        self.emit(None, kind);
+    }
+
+    async fn write_team_memory(&self, id: TeamId, text: String, expected: Option<u64>) {
+        let write = move |teams: TeamStore| match teams.write_memory(id, &text, expected) {
+            Ok(hash) => Ok(Some(hash)),
+            Err(TeamStoreError::Conflict) => Ok(None),
+            Err(e) => Err(e),
+        };
+        let Some(written) = self.team_task("save the team memory", write).await else {
+            return;
+        };
+        let kind = match written {
+            Some(hash) => AppEventKind::TeamMemorySaved { team_id: id, hash },
+            None => AppEventKind::TeamMemoryConflict { team_id: id },
+        };
+        self.emit(None, kind);
+    }
+
     // ---- multi-session coordination ----------------------------------------------------------
 
     async fn create_multi(
@@ -871,6 +1247,7 @@ impl SessionManager {
         cwd: PathBuf,
         title: String,
         specs: Vec<MultiMemberSpec>,
+        team_id: Option<TeamId>,
     ) {
         if specs.is_empty() {
             return self.emit(
@@ -887,6 +1264,8 @@ impl SessionManager {
         }
         let now = OffsetDateTime::now_utc();
         let multi_id = MultiSessionId::new();
+        // Resolve before persisting so a failed preceding SaveTeam never leaves a dangling id.
+        let saved_team = self.resolve_team(team_id).await;
         let multi = MultiSession {
             id: multi_id,
             workspace_id,
@@ -894,6 +1273,7 @@ impl SessionManager {
             preview_snippet: String::new(),
             created_at: now,
             updated_at: now,
+            team_id: saved_team.as_ref().map(|t| t.id),
         };
         let model_ids: Vec<&str> = resolved.iter().map(|(s, _)| s.model_id.as_str()).collect();
         let handles = assign_handles(&model_ids);
@@ -964,6 +1344,7 @@ impl SessionManager {
         for ((session, (_, provider)), handle) in sessions.iter().zip(resolved).zip(handles.iter())
         {
             self.member_to_team.insert(session.id, multi_id);
+            self.settle(session.id, workspace_id, &cwd, saved_team.clone());
             self.dormant.insert(
                 session.id,
                 Dormant {
@@ -998,6 +1379,11 @@ impl SessionManager {
         for sid in member_ids {
             self.emit(Some(sid), AppEventKind::Status(SessionStatus::Idle));
         }
+        self.push_memory_snapshot(Place {
+            workspace_id,
+            cwd,
+            team: saved_team,
+        });
     }
 
     async fn open_multi(&mut self, multi_id: MultiSessionId) {
@@ -1066,6 +1452,7 @@ impl SessionManager {
 
         let generation = self.next_team_gen;
         self.next_team_gen += 1;
+        let saved_team = self.resolve_team(loaded.multi.team_id).await;
 
         let mut team_members = Vec::with_capacity(loaded.members.len());
         let mut status_events = Vec::with_capacity(loaded.members.len());
@@ -1084,6 +1471,12 @@ impl SessionManager {
                 None
             };
             self.member_to_team.insert(session.id, multi_id);
+            self.settle(
+                session.id,
+                loaded.multi.workspace_id,
+                &cwd,
+                saved_team.clone(),
+            );
             let status = match self.provider(session.provider_id) {
                 Some(provider) => {
                     self.dormant.insert(
@@ -1115,6 +1508,11 @@ impl SessionManager {
             });
         }
         self.write(WriteOp::TouchWorkspace(loaded.multi.workspace_id));
+        self.push_memory_snapshot(Place {
+            workspace_id: loaded.multi.workspace_id,
+            cwd,
+            team: saved_team,
+        });
         self.teams.insert(
             multi_id,
             TeamState {
@@ -1686,6 +2084,7 @@ impl SessionManager {
                     self.closing_members.insert(m.session_id, tx);
                 }
             }
+            self.places.remove(&m.session_id);
         }
         self.emit(None, AppEventKind::MultiClosed { multi_id });
     }

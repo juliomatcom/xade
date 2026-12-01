@@ -9,8 +9,8 @@ use egui::{Align, Layout, RichText};
 use egui_commonmark::CommonMarkCache;
 use time::OffsetDateTime;
 use xade_core::{
-    ProviderError, ProviderId, QuotaGroup, QuotaKind, QuotaWindow, SessionOrigin, SessionStatus,
-    Workspace, WorkspaceId,
+    MemoryScope, ProviderError, ProviderId, QuotaGroup, QuotaKind, QuotaWindow, SessionOrigin,
+    SessionStatus, Workspace, WorkspaceId,
 };
 use xade_runtime::git::GitState;
 use xade_store::SessionCard;
@@ -19,6 +19,7 @@ use crate::app::{App, View};
 use crate::file_tree::{self, TreeAction};
 use crate::keymap::{self, Action};
 use crate::widgets::markdown::markdown;
+use crate::widgets::teams_modal::Tab;
 use crate::workspace::WindowKind;
 use crate::{chrome, icons, running, theme};
 
@@ -321,7 +322,7 @@ fn session_controls(app: &mut App, ui: &mut egui::Ui) {
 }
 
 /// A provider's CLI symbol sized for a text row, tinted like everywhere else.
-fn provider_icon(ctx: &egui::Context, id: ProviderId) -> Option<egui::Image<'static>> {
+pub(crate) fn provider_icon(ctx: &egui::Context, id: ProviderId) -> Option<egui::Image<'static>> {
     let tex = crate::conversation::cli_symbol(ctx, id)?;
     let size = egui::vec2(PROVIDER_ICON_SIZE, PROVIDER_ICON_SIZE);
     Some(
@@ -812,6 +813,35 @@ fn app_menu(app: &mut App, ui: &mut egui::Ui) {
             action_item(app, ui, "Previous Window", Action::PrevWindow);
             action_item(app, ui, "Close Window", Action::CloseWindow);
         });
+        ui.menu_button(icons::with(icons::MEMORY, "Memory"), |ui| {
+            if ui.button("Global memory").clicked() {
+                app.open_memory(MemoryScope::Global, None);
+                ui.close();
+            }
+            let workspace = app.memory_workspace();
+            let button = egui::Button::new("Workspace memory");
+            let response = ui.add_enabled(workspace.is_some(), button);
+            if response.clicked() {
+                app.open_memory(MemoryScope::Workspace, workspace);
+                ui.close();
+            }
+            response.on_disabled_hover_text("Select a workspace in the sidebar first.");
+            let team = app.focused_team();
+            let button = egui::Button::new("Team memory");
+            let response = ui.add_enabled(team.is_some(), button);
+            if response.clicked() {
+                app.open_teams(team, Tab::Memory);
+                ui.close();
+            }
+            response.on_disabled_hover_text("Focus a saved team's Multi-Session first.");
+        });
+        if ui
+            .button(icons::with(icons::MULTI, "Teams\u{2026}"))
+            .clicked()
+        {
+            app.open_teams(app.focused_team(), Tab::Members);
+            ui.close();
+        }
         ui.menu_button(icons::with(icons::THEME, "Theme"), |ui| {
             for mode in theme::Mode::ALL {
                 if ui
@@ -1268,6 +1298,13 @@ fn card_ui(
                 .show(ui, |ui| {
                     ui.label(RichText::new("Multi").small().color(theme::accent()));
                 });
+            if let Some(team) = card.team_id.and_then(|id| app.saved_team(id)) {
+                let mut label: String = team.name.chars().take(18).collect();
+                if label.len() < team.name.len() {
+                    label.push('\u{2026}');
+                }
+                crate::chrome::badge(ui, &label, theme::accent());
+            }
             ui.label(
                 RichText::new(app.workspace_name(card.workspace_id))
                     .small()
@@ -1723,6 +1760,7 @@ mod tests {
             provider_session_id: provider_session_id.map(Into::into),
             provider_id: ProviderId::Claude,
             members: Vec::new(),
+            team_id: None,
         }
     }
 
@@ -2290,6 +2328,7 @@ mod tests {
             excerpt: None,
             updated_at: now,
             members: Vec::new(),
+            team_id: None,
         };
         assert_eq!(card_cli_providers(&single), vec![ProviderId::Antigravity]);
 
@@ -2304,6 +2343,7 @@ mod tests {
             preview_snippet: String::new(),
             excerpt: None,
             updated_at: now,
+            team_id: None,
             members: vec![
                 xade_core::MultiMemberBadge {
                     handle: "opus-1".into(),

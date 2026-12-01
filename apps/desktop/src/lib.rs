@@ -18,12 +18,14 @@ pub mod icons;
 mod keymap;
 mod logging;
 mod media;
+mod memory;
 mod mention;
 mod multi_view;
 mod running;
 mod send_anim;
 mod session_view;
 mod status_bar;
+mod teams;
 mod theme;
 mod turn_files;
 mod update;
@@ -269,7 +271,12 @@ pub fn backend_with(
     let preflight = run_preflights(&providers);
     let (cmd_tx, event_rx) = {
         let _guard = rt.enter();
-        SessionManager::start(providers.clone(), writer.clone(), reader.clone())
+        SessionManager::start_with_memory(
+            providers.clone(),
+            writer.clone(),
+            reader.clone(),
+            dir.join("memory"),
+        )
     };
     let launch = Launch {
         handle: rt.handle().clone(),

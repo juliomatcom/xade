@@ -3,14 +3,14 @@
 use std::path::PathBuf;
 
 /// Files on the system clipboard (e.g. copied in Finder), if any.
-pub(super) fn clipboard_files() -> Option<Vec<PathBuf>> {
+pub(crate) fn clipboard_files() -> Option<Vec<PathBuf>> {
     let files = arboard::Clipboard::new().ok()?.get().file_list().ok()?;
     (!files.is_empty()).then_some(files)
 }
 
 /// When the events hold a paste and `files` finds copied files, drops the paste (it would
 /// only insert the file names as text) and returns them.
-pub(super) fn take_pasted_files(
+pub(crate) fn take_pasted_files(
     events: &mut Vec<egui::Event>,
     files: impl FnOnce() -> Option<Vec<PathBuf>>,
 ) -> Option<Vec<PathBuf>> {
@@ -25,7 +25,7 @@ pub(super) fn take_pasted_files(
 }
 
 /// When the events hold a pasted image, drops them and returns the image.
-pub(super) fn take_pasted_image(
+pub(crate) fn take_pasted_image(
     events: &mut Vec<egui::Event>,
 ) -> Option<std::sync::Arc<egui::ColorImage>> {
     let mut image = None;

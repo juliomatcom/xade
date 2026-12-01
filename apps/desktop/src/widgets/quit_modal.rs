@@ -30,7 +30,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
         ui.add_space(6.0);
         ui.label(body);
         ui.add_space(12.0);
-        ui.horizontal(|ui| {
+        crate::widgets::modal_actions(ui, |ui| {
             quit = ui
                 .add(
                     egui::Button::new(RichText::new("Quit").color(theme::bg_app()))

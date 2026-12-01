@@ -12,12 +12,13 @@ use time::OffsetDateTime;
 use tokio::runtime::Handle;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
 use xade_core::{
-    AgentProvider, Delivery, Effort, Message, ModelOption, MultiSessionId, ProviderError,
-    ProviderEvent, ProviderId, QuotaGroup, QuotaKind, QuotaWindow, Role, RunningSession, Session,
-    SessionId, SessionStatus, TeamMessageKind, Workspace, WorkspaceId,
+    AgentProvider, Delivery, Effort, MemoryScope, Message, ModelOption, MultiSessionId,
+    ProviderError, ProviderEvent, ProviderId, QuotaGroup, QuotaKind, QuotaWindow, Role,
+    RunningSession, SavedTeam, Session, SessionId, SessionStatus, TeamId, TeamMessageKind,
+    Workspace, WorkspaceId,
 };
 use xade_runtime::git::{git_status, GitState};
-use xade_runtime::{AppEvent, AppEventKind, ManagerCmd};
+use xade_runtime::{AppEvent, AppEventKind, ManagerCmd, MemoryStore, TeamStore};
 use xade_store::{Page, SessionCard, StoreReader, WriteOp, WriterHandle};
 
 use crate::canvas;
@@ -30,6 +31,7 @@ use crate::guide::GuideVm;
 use crate::home::HomeState;
 use crate::keymap::{self, Action, Chord};
 use crate::media::{self, MediaCache};
+use crate::memory::{self, SharedMemory};
 use crate::multi_view::{MultiSessionVm, MultiTab};
 use crate::running::{self, PendingOpen};
 use crate::widgets::about_modal;
@@ -43,6 +45,7 @@ use crate::widgets::quit_modal;
 use crate::widgets::rich_blocks::RichBlocksCache;
 use crate::widgets::rich_message;
 use crate::widgets::session_picker::{self, PickerState};
+use crate::widgets::teams_modal::{self, TeamsModal};
 use crate::widgets::whats_new::{self, WhatsNew};
 use crate::windows_state::Saved;
 use crate::workspace::{Tiling, WindowKind};
@@ -129,19 +132,19 @@ pub enum UiMsg {
         roots: Vec<PathBuf>,
         files: Vec<Vec<String>>,
     },
-    /// A session folder's file list for `@` autocomplete.
+    /// A session or multi-session folder's file list for `@` autocomplete.
     Files {
-        session: SessionId,
+        target: WindowKind,
         files: Vec<String>,
     },
-    /// A pasted image could not be saved; shown above the session's input.
+    /// A pasted image could not be saved; shown above the input.
     AttachFailed {
-        session: SessionId,
+        target: WindowKind,
         message: String,
     },
-    /// Files picked with a session's attach button, or a saved pasted image.
+    /// Files picked with the attach button, or a saved pasted image.
     Attached {
-        session: SessionId,
+        target: WindowKind,
         paths: Vec<PathBuf>,
     },
     /// A file picked in the Open File dialog.
@@ -464,6 +467,14 @@ pub struct App {
     pub update_status: Option<crate::update::UpdateStatus>,
     /// The pictures chat shows, shared by every window.
     pub(crate) media: MediaCache,
+    /// Every saved team, as last reported.
+    pub(crate) saved_teams: Vec<SavedTeam>,
+    /// The Teams dialog, while open.
+    pub(crate) teams_modal: Option<TeamsModal>,
+    /// Shared memory as the chats show it.
+    pub(crate) memory: SharedMemory,
+    /// The folder of the memory files, beside `settings.json`.
+    memory_dir: PathBuf,
 }
 
 impl App {
@@ -517,6 +528,7 @@ impl App {
             .map(|p| p.id())
             .filter(|id| !preflight.contains_key(id))
             .collect();
+        let memory = SharedMemory::install(&cc.egui_ctx, cmd_tx.clone());
         let mut app = App {
             view: View::Home,
             home: HomeState {
@@ -597,6 +609,10 @@ impl App {
             git_checked: Instant::now(),
             update_status: None,
             media: MediaCache::default(),
+            saved_teams: Vec::new(),
+            teams_modal: None,
+            memory,
+            memory_dir: config_path.with_file_name("memory"),
         };
         for e in [upgrade_warning, config_error].into_iter().flatten() {
             app.warn(e);
@@ -606,6 +622,7 @@ impl App {
         for id in pending {
             app.retry_preflight(id);
         }
+        app.list_teams();
         app.refresh_workspaces();
         app.refresh_cards();
         app.load_saved_quota();
@@ -711,6 +728,10 @@ impl App {
             git_checked: Instant::now(),
             update_status: None,
             media: MediaCache::default(),
+            saved_teams: Vec::new(),
+            teams_modal: None,
+            memory: SharedMemory::default(),
+            memory_dir: db.with_file_name("memory"),
         }
     }
 
@@ -808,6 +829,10 @@ impl App {
         theme::set_palette(next.theme_mode, next.palette().clone());
         theme::refresh(ctx);
         keymap::set_current(next.shortcuts.clone());
+        self.memory.lock().set_enabled(next.shared_memory);
+        let _ = self
+            .cmd_tx
+            .send(ManagerCmd::SetMemoryEnabled(next.shared_memory));
         if next.font_family != self.config.font_family
             || next.code_font_family != self.config.code_font_family
         {
@@ -970,6 +995,138 @@ impl App {
     pub fn open_settings(&mut self) {
         if let Some(path) = self.config_watch.as_ref().map(|w| w.path().to_path_buf()) {
             self.open_path(path);
+        }
+    }
+
+    /// The window a memory change came from, and where it works.
+    fn memory_window(
+        &self,
+        session_id: Option<SessionId>,
+        multi_id: Option<MultiSessionId>,
+    ) -> Option<(WindowKind, memory::Place)> {
+        if let Some(id) = multi_id {
+            let team = self.multi_sessions.get(&id)?;
+            let place = memory::Place {
+                workspace_id: team.multi.workspace_id,
+                cwd: team.cwd.clone(),
+                team: team.saved_team.clone(),
+            };
+            return Some((WindowKind::MultiSession(id), place));
+        }
+        let vm = self.sessions.get(&session_id?)?;
+        let place = memory::Place {
+            workspace_id: vm.session.workspace_id,
+            cwd: vm.cwd.clone(),
+            team: None,
+        };
+        Some((WindowKind::Session(vm.session.id), place))
+    }
+
+    /// The workspace `Memory -> Workspace memory` opens: the focused chat's, else the one
+    /// selected in the sidebar.
+    pub(crate) fn memory_workspace(&self) -> Option<memory::Place> {
+        let focused = self
+            .focused_session()
+            .and_then(|id| self.memory_window(Some(id), None))
+            .or_else(|| {
+                let id = self.focused_multi_session()?;
+                self.memory_window(None, Some(id))
+            })
+            .map(|(_, place)| place);
+        focused.or_else(|| {
+            let id = self.home.scope?;
+            let ws = self.home.workspaces.iter().find(|w| w.id == id)?;
+            Some(memory::Place {
+                workspace_id: id,
+                cwd: ws.root_path.clone(),
+                team: None,
+            })
+        })
+    }
+
+    /// Opens a memory file in Xade's editor, first creating a missing one off the UI thread.
+    /// `place` picks the workspace file; the global one needs none.
+    pub(crate) fn open_memory(&self, scope: MemoryScope, place: Option<memory::Place>) {
+        let place = place.unwrap_or_else(|| memory::Place {
+            workspace_id: WorkspaceId::new(),
+            cwd: PathBuf::new(),
+            team: None,
+        });
+        let (store, bridge) = (
+            MemoryStore::new(self.memory_dir.clone()),
+            self.bridge.clone(),
+        );
+        self.rt
+            .spawn_blocking(move || match store.ensure_file(scope, &place) {
+                Ok(path) => bridge.send(UiMsg::FilePicked(path)),
+                Err(e) => bridge.send(UiMsg::Report(ErrorReport::new(
+                    "Could not open the memory file",
+                    e.to_string(),
+                ))),
+            });
+    }
+
+    /// Opens a team's `instructions.md` in Xade's editor, creating it empty when missing.
+    pub(crate) fn open_team_instructions(&self, id: TeamId) {
+        let (store, bridge) = (
+            TeamStore::beside(self.memory_dir.clone()),
+            self.bridge.clone(),
+        );
+        self.rt
+            .spawn_blocking(move || match store.ensure_instructions(id) {
+                Ok(path) => bridge.send(UiMsg::FilePicked(path)),
+                Err(e) => bridge.send(UiMsg::Report(ErrorReport::new(
+                    "Could not open the instructions",
+                    e.to_string(),
+                ))),
+            });
+    }
+
+    /// After the user saved a memory file, the cards ask what the files hold now.
+    fn refresh_memory(&self, saved: &Path) {
+        let saved_dir = saved.parent().map(file_tree::normalize_path);
+        if saved_dir.as_deref() != Some(file_tree::normalize_path(&self.memory_dir).as_path()) {
+            return;
+        }
+        let known: HashSet<WorkspaceId> = self.memory.lock().workspaces().into_iter().collect();
+        let mut places: HashMap<WorkspaceId, PathBuf> = HashMap::new();
+        for ws in &self.home.workspaces {
+            if known.contains(&ws.id) {
+                places.entry(ws.id).or_insert_with(|| ws.root_path.clone());
+            }
+        }
+        for vm in self.sessions.values() {
+            if known.contains(&vm.session.workspace_id) {
+                places
+                    .entry(vm.session.workspace_id)
+                    .or_insert_with(|| vm.cwd.clone());
+            }
+        }
+        for team in self.multi_sessions.values() {
+            if known.contains(&team.multi.workspace_id) {
+                places
+                    .entry(team.multi.workspace_id)
+                    .or_insert_with(|| team.cwd.clone());
+            }
+        }
+        for (workspace_id, cwd) in places {
+            let place = memory::Place {
+                workspace_id,
+                cwd,
+                team: None,
+            };
+            let _ = self.cmd_tx.send(ManagerCmd::ReadMemorySnapshot { place });
+        }
+        // A team's file is read through a multi-session that belongs to it.
+        for multi in self.multi_sessions.values() {
+            if multi.saved_team.is_some() {
+                let place = memory::Place {
+                    workspace_id: multi.multi.workspace_id,
+                    cwd: multi.cwd.clone(),
+                    team: multi.saved_team.clone(),
+                };
+                let _ = self.cmd_tx.send(ManagerCmd::ReadMemorySnapshot { place });
+            }
         }
     }
 
@@ -1469,6 +1626,8 @@ impl App {
 
     /// Opens the "New Multi-Session" dialog for the currently selected workspace.
     pub fn open_multi_create(&mut self) {
+        // Another Xade window may have saved teams since the list was read.
+        self.list_teams();
         let Some(ws_id) = self.home.scope else {
             return;
         };
@@ -2036,23 +2195,36 @@ impl App {
             .unwrap_or_else(|| PathBuf::from("."))
     }
 
-    /// Lists the session folder's files in the background for `@` autocomplete.
-    pub fn index_files(&mut self, session: SessionId) {
-        let Some(vm) = self.sessions.get_mut(&session) else {
-            return;
+    /// Lists a session or multi-session folder's files in the background for `@` autocomplete.
+    pub fn index_files_for(&mut self, target: WindowKind) {
+        let root = match target {
+            WindowKind::Session(id) => {
+                let Some(vm) = self.sessions.get_mut(&id) else {
+                    return;
+                };
+                vm.mention.files = crate::mention::Files::Loading;
+                vm.cwd.clone()
+            }
+            WindowKind::MultiSession(id) => {
+                let Some(vm) = self.multi_sessions.get_mut(&id) else {
+                    return;
+                };
+                vm.mention.files = crate::mention::Files::Loading;
+                vm.cwd.clone()
+            }
+            _ => return,
         };
-        vm.mention.files = crate::mention::Files::Loading;
-        let (root, bridge) = (vm.cwd.clone(), self.bridge.clone());
+        let bridge = self.bridge.clone();
         self.rt.spawn(async move {
             let listed =
                 tokio::task::spawn_blocking(move || crate::mention::list_files(&root)).await;
             match listed {
-                Ok(files) => bridge.send(UiMsg::Files { session, files }),
+                Ok(files) => bridge.send(UiMsg::Files { target, files }),
                 Err(e) => {
                     let report = ErrorReport::new("Could not list files", e.to_string());
                     bridge.send(UiMsg::Report(report));
                     bridge.send(UiMsg::Files {
-                        session,
+                        target,
                         files: Vec::new(),
                     });
                 }
@@ -2103,31 +2275,36 @@ impl App {
 
     /// Encodes and saves a pasted clipboard image off the UI thread; it comes back as an
     /// `Attached` mention.
-    pub fn attach_image(&self, session: SessionId, image: std::sync::Arc<egui::ColorImage>) {
+    pub fn attach_image_for(&self, target: WindowKind, image: std::sync::Arc<egui::ColorImage>) {
         let bridge = self.bridge.clone();
         self.rt.spawn(async move {
             let saved =
                 tokio::task::spawn_blocking(move || crate::attach::save_pasted_image(&image)).await;
             match saved {
                 Ok(Ok(path)) => bridge.send(UiMsg::Attached {
-                    session,
+                    target,
                     paths: vec![path],
                 }),
-                Ok(Err(message)) => bridge.send(UiMsg::AttachFailed { session, message }),
+                Ok(Err(message)) => bridge.send(UiMsg::AttachFailed { target, message }),
                 Err(e) => bridge.send(UiMsg::AttachFailed {
-                    session,
+                    target,
                     message: format!("Could not save the image: {e}"),
                 }),
             }
         });
     }
 
-    /// A multi-file dialog starting in the session's folder; the picks become mentions.
-    pub fn attach_dialog(&self, session: SessionId) {
-        let Some(vm) = self.sessions.get(&session) else {
+    /// A multi-file dialog starting in the session or multi-session folder; picks become mentions.
+    pub fn attach_dialog_for(&self, target: WindowKind) {
+        let dir = match target {
+            WindowKind::Session(id) => self.sessions.get(&id).map(|vm| vm.cwd.clone()),
+            WindowKind::MultiSession(id) => self.multi_sessions.get(&id).map(|vm| vm.cwd.clone()),
+            _ => None,
+        };
+        let Some(dir) = dir else {
             return;
         };
-        let (dir, bridge) = (vm.cwd.clone(), self.bridge.clone());
+        let bridge = self.bridge.clone();
         self.rt.spawn(async move {
             let Some(files) = rfd::AsyncFileDialog::new()
                 .set_directory(dir)
@@ -2137,7 +2314,7 @@ impl App {
                 return;
             };
             let paths = files.iter().map(|f| f.path().to_path_buf()).collect();
-            bridge.send(UiMsg::Attached { session, paths });
+            bridge.send(UiMsg::Attached { target, paths });
         });
     }
 
@@ -2273,10 +2450,11 @@ impl App {
                 }
                 vm.disk_mtime = editor::mtime(&path);
                 vm.disk_changed = false;
-                vm.path = Some(path);
+                vm.path = Some(path.clone());
                 if close && !vm.dirty {
                     self.close_editor(id);
                 }
+                self.refresh_memory(&path);
             }
             SaveOutcome::Cancelled => {}
             SaveOutcome::Failed(e) => self.report(ErrorReport::new("Could not save the file", e)),
@@ -2682,7 +2860,12 @@ impl App {
         self.chord.expire(now);
         let actions = ctx.input_mut(|i| keymap::poll(i, &mut self.chord, now));
         for action in actions {
-            self.run_action(action);
+            if self.teams_modal.is_none() {
+                self.run_action(action);
+            } else if action == Action::Save {
+                // The dialog is on top: the shortcut saves there, and the rest wait.
+                self.save_in_teams_modal();
+            }
         }
         if let Some(left) = self.chord.remaining(now) {
             ctx.request_repaint_after(left);
@@ -2692,7 +2875,7 @@ impl App {
                 .iter()
                 .any(|e| matches!(e, egui::Event::Text(t) if t == "?"))
         });
-        if typed_help && !ctx.egui_wants_keyboard_input() {
+        if typed_help && self.teams_modal.is_none() && !ctx.egui_wants_keyboard_input() {
             self.keymaps_open = true;
         }
     }
@@ -2743,21 +2926,52 @@ impl App {
                     }
                 }
             }
-            UiMsg::Files { session, files } => {
-                if let Some(vm) = self.sessions.get_mut(&session) {
-                    vm.mention.set_files(files);
+            UiMsg::Files { target, files } => match target {
+                WindowKind::Session(id) => {
+                    if let Some(vm) = self.sessions.get_mut(&id) {
+                        vm.mention.set_files(files);
+                    }
                 }
-            }
-            UiMsg::AttachFailed { session, message } => {
-                if let Some(vm) = self.sessions.get_mut(&session) {
-                    composer::set_attach_note(vm, message);
+                WindowKind::MultiSession(id) => {
+                    if let Some(vm) = self.multi_sessions.get_mut(&id) {
+                        vm.mention.set_files(files);
+                    }
                 }
-            }
-            UiMsg::Attached { session, paths } => {
-                if let Some(vm) = self.sessions.get_mut(&session) {
-                    composer::insert_mentions(vm, &paths);
+                _ => {}
+            },
+            UiMsg::AttachFailed { target, message } => match target {
+                WindowKind::Session(id) => {
+                    if let Some(vm) = self.sessions.get_mut(&id) {
+                        composer::set_attach_note(vm, message);
+                    }
                 }
-            }
+                WindowKind::MultiSession(id) => {
+                    if let Some(vm) = self.multi_sessions.get_mut(&id) {
+                        vm.attach_note = Some((message, std::time::Instant::now()));
+                    }
+                }
+                _ => {}
+            },
+            UiMsg::Attached { target, paths } => match target {
+                WindowKind::Session(id) => {
+                    if let Some(vm) = self.sessions.get_mut(&id) {
+                        composer::insert_mentions(vm, &paths);
+                    }
+                }
+                WindowKind::MultiSession(id) => {
+                    if let Some(vm) = self.multi_sessions.get_mut(&id) {
+                        let before = vm.input.len();
+                        if let Some(msg) = composer::append_mentions(&mut vm.input, &vm.cwd, &paths)
+                        {
+                            vm.attach_note = Some((msg, std::time::Instant::now()));
+                        }
+                        if vm.input.len() > before {
+                            vm.focus_input = true;
+                        }
+                    }
+                }
+                _ => {}
+            },
             UiMsg::FilePicked(path) => self.open_path(path),
             UiMsg::FileOpened { path, content } => self.on_file_opened(path, content),
             UiMsg::Highlighted { id, done } => {
@@ -2947,6 +3161,7 @@ impl App {
         }
         let mvm = MultiSessionVm::new(multi, cwd, member_ids, team_messages);
         self.multi_sessions.insert(mid, mvm);
+        self.sync_team_links();
         if self.background_multi.remove(&mid) {
             self.add_window(WindowKind::MultiSession(mid));
         } else {
@@ -3033,7 +3248,10 @@ impl App {
                 self.drop_session(id);
             }
             (_, AppEventKind::Error(msg)) => {
-                self.report(ErrorReport::new("Something went wrong", msg))
+                if let Some(modal) = self.teams_modal.as_mut() {
+                    modal.on_error();
+                }
+                self.report(ErrorReport::new("Something went wrong", msg));
             }
             (Some(id), AppEventKind::SessionDeleted { .. }) => {
                 self.drop_session(id);
@@ -3183,6 +3401,74 @@ impl App {
                     mvm.broadcasts_paused = paused;
                     mvm.paused_hops = hops;
                 }
+            }
+            (_, AppEventKind::TeamsListed(teams)) => self.on_teams_listed(teams),
+            (_, AppEventKind::TeamSaved(team)) => self.on_team_saved(team),
+            (_, AppEventKind::TeamCopied(team)) => self.on_team_copied(team),
+            (
+                _,
+                AppEventKind::TeamDetailLoaded {
+                    team_id,
+                    instructions,
+                    instructions_hash,
+                    memory,
+                    memory_hash,
+                },
+            ) => {
+                if let Some(modal) = &mut self.teams_modal {
+                    modal.on_detail(
+                        team_id,
+                        instructions,
+                        instructions_hash,
+                        memory,
+                        memory_hash,
+                    );
+                }
+            }
+            (_, AppEventKind::TeamDetailFailed { team_id, message }) => {
+                if let Some(modal) = &mut self.teams_modal {
+                    modal.on_detail_failed(team_id, message);
+                }
+            }
+            (_, AppEventKind::TeamInstructionsSaved { team_id, hash }) => {
+                if let Some(modal) = &mut self.teams_modal {
+                    modal.on_instructions_saved(team_id, hash);
+                }
+            }
+            (_, AppEventKind::TeamInstructionsConflict { team_id }) => {
+                if let Some(modal) = &mut self.teams_modal {
+                    modal.on_instructions_conflict(team_id);
+                }
+            }
+            (_, AppEventKind::TeamMemorySaved { team_id, hash }) => {
+                if let Some(modal) = &mut self.teams_modal {
+                    modal.on_memory_saved(team_id, hash);
+                }
+            }
+            (_, AppEventKind::TeamMemoryConflict { team_id }) => {
+                if let Some(modal) = &mut self.teams_modal {
+                    modal.on_memory_conflict(team_id);
+                }
+            }
+            (_, AppEventKind::TeamDeleted(id)) => self.on_team_deleted(id),
+            (_, AppEventKind::MultiTeamLinked { multi_id, team_id }) => {
+                self.on_multi_team_linked(multi_id, team_id);
+            }
+            (_, AppEventKind::MemorySnapshot(snapshot)) => {
+                self.memory.lock().on_snapshot(snapshot);
+            }
+            (id, AppEventKind::MemoryUpdated(update)) => {
+                if let (Some(modal), Some(team_id)) = (&self.teams_modal, update.team_id) {
+                    if modal.is_selected(team_id) {
+                        let _ = self.cmd_tx.send(ManagerCmd::ReadTeamDetail(team_id));
+                    }
+                }
+                let window = self.memory_window(id, update.multi_id);
+                self.memory.lock().on_updated(update, window);
+            }
+            (id, AppEventKind::MemoryRejected(refusal)) => {
+                let window = self.memory_window(id, refusal.multi_id);
+                self.memory.lock().on_rejected(refusal, window);
             }
             (_, AppEventKind::MultiClosed { multi_id }) => self.drop_multi_session(multi_id),
             (_, AppEventKind::MultiDeleted { multi_id }) => {
@@ -3707,6 +3993,14 @@ impl App {
         while let Ok(msg) = self.events_rx.try_recv() {
             self.on_msg(msg);
         }
+        let opens = self.memory.lock().take_opens();
+        for (scope, place) in opens {
+            self.open_memory(scope, Some(place));
+        }
+        let team_saves = self.memory.lock().take_team_saves();
+        for multi_id in team_saves {
+            self.start_saving_team(multi_id);
+        }
         self.guard_close(ctx);
         self.handle_shortcuts(ctx);
         self.handle_drops(ctx);
@@ -3800,7 +4094,7 @@ impl App {
                         mvm.focus_input = true;
                     }
                     if let Some(msg) = rejected {
-                        self.warn(msg);
+                        mvm.attach_note = Some((msg, std::time::Instant::now()));
                     }
                     return;
                 }
@@ -3840,8 +4134,10 @@ impl App {
         session_picker::show(self, &ctx);
         file_picker::show(self, &ctx);
         running::confirm_modal(self, &ctx);
-        delete_modal::show(self, &ctx);
         multi_modal::show(self, &ctx);
+        teams_modal::show(self, &ctx);
+        // Last, so its question is on top of the dialog that asked it.
+        delete_modal::show(self, &ctx);
         quit_modal::show(self, &ctx);
         crate::widgets::selection_menu::show(self, &ctx);
         about_modal::show(self, &ctx);
@@ -5431,6 +5727,7 @@ mod tests {
             preview_snippet: String::new(),
             created_at: now,
             updated_at: now,
+            team_id: None,
         };
         let mut member = crate::composer::test_support::vm(String::new()).session;
         member.id = member_id;

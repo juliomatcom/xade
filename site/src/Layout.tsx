@@ -33,7 +33,7 @@ export function Header() {
         <RustBadge className="hidden border-l border-edge pl-4 sm:flex" />
       </div>
       <nav aria-label="Main" className="flex items-center gap-5 text-sm font-medium text-white">
-        <a href="/#multi-session" className="hidden transition hover:text-jade md:inline">Multi-Session</a>
+        <a href="/teams/" className="hidden transition hover:text-jade md:inline">Teams</a>
         <a href="/#why" className="hidden transition hover:text-jade sm:inline">Why Xade</a>
         <a href="/#install" className="transition hover:text-jade">Install</a>
         <a href={REPO} rel="noopener" className="flex items-center gap-2 rounded-lg border border-edge px-3 py-1.5 text-white transition hover:border-slate-500">
@@ -65,7 +65,8 @@ export function Footer() {
           <nav aria-label="Product">
             <h2 className="text-sm font-semibold text-white">Product</h2>
             <ul className="mt-4 space-y-3 text-sm text-slate-400">
-              <li><a href="/#multi-session" className="hover:text-white">Multi-Session</a></li>
+              <li><a href="/teams/" className="hover:text-white">Teams</a></li>
+              <li><a href="/shared-memory/" className="hover:text-white">Shared Memory</a></li>
               <li><a href="/#why" className="hover:text-white">Why Xade</a></li>
               <li><a href="/#install" className="hover:text-white">Install</a></li>
               <li><a href="/#faq" className="hover:text-white">FAQ</a></li>

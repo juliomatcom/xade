@@ -27,3 +27,13 @@ body {
   background-size: 44px 44px;
   mask-image: linear-gradient(to bottom, black, transparent 1100px);
 }
+
+/* Syntax colors for highlight.js Markdown blocks (monochrome slate + jade accent). */
+.hljs-section { color: #34d399; font-weight: 600; }
+.hljs-bullet { color: #64748b; }
+.hljs-strong { color: #f8fafc; font-weight: 600; }
+.hljs-emphasis { color: #e2e8f0; font-style: italic; }
+.hljs-code { color: #a7f3d0; background: rgb(15 23 42 / 0.85); padding: 0.1em 0.35em; border-radius: 0.25rem; }
+.hljs-quote { color: #94a3b8; font-style: italic; }
+.hljs-link { color: #34d399; text-decoration: underline; }
+.hljs-string { color: #cbd5e1; }

@@ -223,6 +223,7 @@ mod tests {
             provider_session_id: None,
             provider_id: xade_core::ProviderId::Claude,
             members: Vec::new(),
+            team_id: None,
         }
     }
 

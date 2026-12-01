@@ -13,6 +13,7 @@ Xade reads `settings.json` from its data folder (`<data dir>/xade/`, or `XADE_DA
 | `word_wrap` | `true` | Wrap long lines in file windows at word boundaries; `false` scrolls them sideways. |
 | `show_fps` | `false` | Show the frame rate at the right of the status bar. |
 | `restore_windows` | `true` | Reopen the session and file windows left open when Xade starts without a path. |
+| `shared_memory` | `true` | Shared memory: the memory note and reply tags, and `/remember` and `/forget`. `false` turns them off; the files stay on disk. |
 | `input_break_all` | `true` | The session text box breaks long words anywhere (like CSS `word-break: break-all`), saving space; `false` wraps only at word boundaries. |
 | `send_on_enter` | `true` | When `true`, pressing Enter sends the prompt, Shift+Enter inserts a newline, and the `send` shortcut (Cmd+Enter) sends the other way while a turn runs; set to `false` to require `send` (Cmd+Enter) and `send_other` (Cmd+Shift+Enter). |
 | `send_while_running` | `"queue"` | Default action when sending while a turn runs: `"queue"` sends it when the turn ends, `"steer"` sends it at once. Press Cmd+Enter (or `send_other` when `send_on_enter` is `false`) to do the other one. |
@@ -23,6 +24,20 @@ Xade reads `settings.json` from its data folder (`<data dir>/xade/`, or `XADE_DA
 | `theme_mode` | `"dark"` | `"dark"` or `"light"`. The menu's Theme item writes it. |
 | `theme` | see below | Dark theme colors by key. |
 | `theme_light` | see below | Light theme colors by key. |
+
+## Shared memory
+
+Shared memory keeps notes that every session created in Xade can read: Claude Code, Codex, Antigravity and OpenCode, single sessions and Multi-Session teams alike. It needs no server, account or plugin.
+
+- **Files.** `global.md` holds notes for all workspaces. Each workspace has its own file, `<folder-slug>-<short-id>.md`, whose first line is `# Workspace: <path>`. Each saved team has one more file, `team-<name-slug>-<id8>.md`. They live in a `memory` folder beside `settings.json`. Edit them in Xade (top-left menu, Memory) or in any editor.
+- **Entries.** Only lines of the form `- key: content` are memory. A key is lowercase words joined by hyphens, up to 40 characters; content is one line, up to 200 characters. Headings and other text are your notes: they are kept and never sent to a model.
+- **Limits.** 4 KB of entries per scope. Global and the workspace together hold up to 8 KB, and a saved team's scope adds up to 4 KB, so up to 12 KB in all. A save over the cap is refused with a "Memory full" card; nothing is cut silently. A guard refuses invalid keys and secret-looking text (API keys, tokens, private keys). It is a heuristic, not a guarantee.
+- **What is sent, and when.** Memory is read once, when a new conversation starts, and goes in front of its first prompt with a few lines on how to save. Resumed and imported sessions get none. Running sessions do not see later changes; new sessions do. This keeps provider prompt caches intact.
+- **Saving.** A model proposes changes in its reply. A workspace save or forget that the model marks as requested by you, in a turn you started, is applied at once, with Undo and Open. Everything else, including any global change and anything started by a teammate's broadcast or by the CLI, shows a card with Save or Dismiss, and nothing is written until you click Save. Forget proposals show a Forget button.
+- **Commands.** Typed in the message box and answered by Xade without a model call, so they use no tokens: `/remember <text>`, `/remember -g <text>` (global), `/forget <key>`, `/forget -g <key>`, and for the saved team this session uses, `/remember -t <text>` and `/forget -t <key>`, which apply at once. `/remember some-key: text` sets the key; otherwise the key is made from the first words. A confirmation with Undo and Open appears above the box.
+- **Teams.** Saved teams keep their members and instructions, and each has its own team memory. See [Saved Teams](teams.md).
+- **Menu.** The top-left menu's Memory item opens Global memory or Workspace memory in Xade's editor. It works even when `shared_memory` is `false`. Memory, then Team memory, opens the team's memory in the Teams dialog; it is enabled while a saved team's Multi-Session is focused.
+- **Other limits.** Undo and Dismiss last until Xade closes. Memory reaches only sessions started in Xade. There is no search. The files stay on this machine unless you sync them.
 
 ## Updates
 

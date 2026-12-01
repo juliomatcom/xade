@@ -11,7 +11,7 @@ use crate::media::MediaCache;
 use crate::workspace::Env;
 use crate::{chrome, composer, conversation, home, icons, running, send_anim, theme};
 
-pub const HEADER_HEIGHT: f32 = 34.0;
+pub const HEADER_HEIGHT: f32 = 36.0;
 
 #[derive(Default)]
 pub struct ViewOut {
@@ -37,6 +37,8 @@ pub struct ViewOut {
     pub fork: Option<ProviderId>,
     /// The title the user committed in the header.
     pub rename: Option<String>,
+    /// The header asked to edit this saved team.
+    pub edit_team: Option<xade_core::TeamId>,
     /// A button of the guide window.
     pub guide: Option<crate::guide::GuideAction>,
 }

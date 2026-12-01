@@ -124,7 +124,7 @@ pub(super) fn subagent_badge(ui: &mut egui::Ui, count: usize, active: bool) -> b
     resp.clicked()
 }
 
-pub(super) fn note_frame(ui: &mut egui::Ui, text: &str) {
+pub(crate) fn note_frame(ui: &mut egui::Ui, text: &str) {
     egui::Frame::new()
         .fill(theme::bg_raised())
         .stroke(egui::Stroke::new(1.0, theme::warn()))
@@ -143,11 +143,24 @@ pub(super) fn note_frame(ui: &mut egui::Ui, text: &str) {
 }
 
 /// How long a refused-attachment note stays above the input.
-pub(super) const ATTACH_NOTE_TTL: std::time::Duration = std::time::Duration::from_secs(10);
+pub(crate) const ATTACH_NOTE_TTL: std::time::Duration = std::time::Duration::from_secs(10);
 
 /// Shows `message` above the input for a while.
 pub fn set_attach_note(vm: &mut SessionVm, message: String) {
     vm.attach_note = Some((message, std::time::Instant::now()));
+}
+
+/// Shows an attachment warning above the input box until `ATTACH_NOTE_TTL` passes.
+pub(crate) fn show_attach_note(ui: &mut egui::Ui, note: &mut Option<(String, std::time::Instant)>) {
+    if let Some((text, at)) = note.as_ref() {
+        if at.elapsed() >= ATTACH_NOTE_TTL {
+            *note = None;
+        } else {
+            ui.ctx()
+                .request_repaint_after(ATTACH_NOTE_TTL.saturating_sub(at.elapsed()));
+            note_frame(ui, text);
+        }
+    }
 }
 
 #[cfg(test)]

@@ -15,7 +15,7 @@ use xade_core::{
 use crate::StoreError;
 
 /// Migrations in order; `PRAGMA user_version` is the count already applied.
-const MIGRATIONS: &[&str] = &[V1, V2, V3, V4, V5, V6];
+const MIGRATIONS: &[&str] = &[V1, V2, V3, V4, V5, V6, V7];
 
 pub const SCHEMA_VERSION: u32 = MIGRATIONS.len() as u32;
 
@@ -37,6 +37,12 @@ UPDATE sessions SET sent_model_id = model_id, sent_effort = effort;
 /// The provider that wrote a message when it is not its session's (a fork's copied history).
 const V5: &str = "
 ALTER TABLE messages ADD COLUMN provider_id TEXT;
+";
+
+/// The saved team a multi-session was started from or saved as. Teams live in files, so there is
+/// no reference to enforce: an id without a team is a one-off.
+const V7: &str = "
+ALTER TABLE multi_sessions ADD COLUMN team_id TEXT;
 ";
 
 /// Multi-session teams, member links on sessions, broadcast attribution on messages, and team feed.
@@ -449,6 +455,30 @@ mod tests {
             .pragma_query_value(None, "user_version", |r| r.get(0))
             .unwrap();
         assert_eq!(v, SCHEMA_VERSION);
+    }
+
+    #[test]
+    fn v6_multi_sessions_upgrade_as_one_offs() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        for sql in &MIGRATIONS[..6] {
+            conn.execute_batch(sql).unwrap();
+        }
+        conn.pragma_update(None, "user_version", 6).unwrap();
+        conn.execute_batch(
+            "INSERT INTO workspaces VALUES ('w', '/p', 'p', 't', 0);
+             INSERT INTO multi_sessions (id, workspace_id, title, created_at, updated_at)
+             VALUES ('m', 'w', 'old team', 't', 't');",
+        )
+        .unwrap();
+        migrate(&mut conn).unwrap();
+        let team: Option<String> = conn
+            .query_row(
+                "SELECT team_id FROM multi_sessions WHERE id = 'm'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(team, None);
     }
 
     #[test]
