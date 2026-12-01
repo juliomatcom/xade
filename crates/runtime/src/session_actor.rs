@@ -10,11 +10,12 @@ use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
 use tokio::time::timeout;
 use uuid::Uuid;
 use xade_core::{
-    AgentProvider, Delivery, Effort, Message, ProviderEvent, Role, Session, SessionCommand,
-    SessionHandle, SessionId, SessionStatus, SpawnConfig,
+    extract_memory_tags, AgentProvider, Delivery, Effort, Message, ProviderEvent, Role, Session,
+    SessionCommand, SessionHandle, SessionId, SessionOrigin, SessionStatus, SpawnConfig,
 };
 use xade_store::{WriteOp, WriterHandle};
 
+use crate::memory::{Memory, MemorySource, Place};
 use crate::multi::{format_broadcast_prompt, MemberSignal, PendingBroadcast, PendingUserMsg};
 use crate::{AppEvent, AppEventKind};
 
@@ -85,6 +86,10 @@ pub(crate) struct Actor {
     /// `(seq, created_at)` slots reserved before a steered user message while text was streaming,
     /// so the finalizing `AssistantText` persists above the steer in SQLite.
     pre_steer_slots: VecDeque<(i64, OffsetDateTime)>,
+    memory: Option<Memory>,
+    /// The running turn started with the user's own prompt, not a teammate's broadcast or the
+    /// CLI by itself. Only such a turn may change memory without asking.
+    human_turn: bool,
 }
 
 impl Actor {
@@ -118,6 +123,8 @@ impl Actor {
             dispatch_seq: 0,
             has_live_text: false,
             pre_steer_slots: VecDeque::new(),
+            memory: None,
+            human_turn: false,
         }
     }
 
@@ -139,6 +146,11 @@ impl Actor {
         self
     }
 
+    pub(crate) fn with_memory(mut self, memory: Option<Memory>) -> Self {
+        self.memory = memory;
+        self
+    }
+
     pub(crate) fn id(&self) -> SessionId {
         self.session.id
     }
@@ -150,6 +162,7 @@ impl Actor {
     }
 
     pub(crate) async fn run(mut self, mut cmds: UnboundedReceiver<ActorCmd>) {
+        self.add_memory_note().await;
         loop {
             let keep_going = tokio::select! {
                 cmd = cmds.recv() => match cmd {
@@ -172,6 +185,54 @@ impl Actor {
             if !keep_going {
                 break;
             }
+        }
+    }
+
+    fn place(&self) -> Place {
+        Place {
+            workspace_id: self.session.workspace_id,
+            cwd: self.cwd.clone(),
+        }
+    }
+
+    /// Adds memory, as it is now, to the hand-off of a provider conversation that does not exist
+    /// yet. This is the only time a session is told about memory: a resumed or imported one never
+    /// is, so its prompt cache stays as it was.
+    async fn add_memory_note(&mut self) {
+        let Some(memory) = self.memory.as_ref().filter(|m| m.is_enabled()) else {
+            return;
+        };
+        if self.session.provider_session_id.is_some() || self.session.origin != SessionOrigin::Xade
+        {
+            return;
+        }
+        match memory.note(self.place()).await {
+            Ok(note) => {
+                self.handoff = Some(match self.handoff.take() {
+                    Some(handoff) => format!("{handoff}\n\n{note}"),
+                    None => note,
+                });
+            }
+            Err(e) => self.emit(AppEventKind::Error(e)),
+        }
+    }
+
+    /// Writes the reply's memory tags that need no approval; the others wait in the message for
+    /// the user.
+    async fn apply_memory_tags(&mut self, text: &str) {
+        let Some(memory) = self.memory.clone().filter(Memory::is_enabled) else {
+            return;
+        };
+        let multi_id = self.session.multi_session_id;
+        for tag in extract_memory_tags(text) {
+            if !tag.auto_applies(self.human_turn) {
+                continue;
+            }
+            let source = MemorySource::Reply;
+            let kind = memory
+                .apply(self.place(), tag.scope(), tag.op(), source, multi_id)
+                .await;
+            self.emit(kind);
         }
     }
 
@@ -332,6 +393,7 @@ impl Actor {
                 self.emit(AppEventKind::MemberMessage(msg.clone()));
                 self.store_message(msg);
                 self.mark_sent_if_changed();
+                self.human_turn = false;
                 self.set_status(SessionStatus::Streaming);
                 let prompt = self.build_prompt(None, prompt_text);
                 self.command(SessionCommand::SendPrompt(prompt));
@@ -429,7 +491,9 @@ impl Actor {
         }
         self.store_message(msg);
         self.mark_sent_if_changed();
+        // A message that steers a running turn does not change who started it.
         if self.status != SessionStatus::Streaming {
+            self.human_turn = true;
             self.set_status(SessionStatus::Streaming);
         }
         let prompt = self.build_prompt(context, text);
@@ -497,6 +561,7 @@ impl Actor {
                     | ProviderEvent::ToolUse { .. }
             )
         {
+            self.human_turn = false;
             self.set_status(SessionStatus::Streaming);
         }
         // The provider answering means it processed the prompt, hand-off included.
@@ -554,6 +619,8 @@ impl Actor {
                         text: text.clone(),
                     });
                 }
+                // Before the reply is shown, so the window knows what was saved.
+                self.apply_memory_tags(text).await;
             }
             ProviderEvent::ToolUse {
                 tool_use_id,

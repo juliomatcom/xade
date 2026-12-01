@@ -12,15 +12,16 @@ use tokio::task::JoinHandle;
 use tokio::time::timeout;
 use uuid::Uuid;
 use xade_core::{
-    assign_handles, extract_broadcasts, panic_message, parse_user_target, AgentProvider, Delivery,
-    Effort, ImportedSession, Message, MultiMemberSpec, MultiSession, MultiSessionId, ProviderId,
-    Role, Session, SessionId, SessionOrigin, SessionStatus, SpawnConfig, TeamMessage,
-    TeamMessageKind, UsageTotals, WorkspaceId,
+    assign_handles, extract_broadcasts, panic_message, parse_memory_slash_cmd, parse_user_target,
+    AgentProvider, Delivery, Effort, ImportedSession, MemorySlashCmd, Message, MultiMemberSpec,
+    MultiSession, MultiSessionId, ProviderId, Role, Session, SessionId, SessionOrigin,
+    SessionStatus, SpawnConfig, TeamMessage, TeamMessageKind, UsageTotals, WorkspaceId,
 };
 use xade_store::{throwaway, StoreReader, WriteOp, WriterHandle};
 
 use crate::fork::{ForkJob, Throwaways};
 use crate::handoff;
+use crate::memory::{Memory, MemorySource, Place};
 use crate::multi::{
     team_preamble, MemberSignal, PendingBroadcast, PendingUserMsg, TeamMember, TeamState,
     MAX_BROADCAST_HOPS,
@@ -63,6 +64,10 @@ pub struct SessionManager {
     fork_cancel: watch::Sender<bool>,
     /// See `ManagerCmd::SetPreamble`.
     preamble: Option<String>,
+    /// Shared memory; `None` when the manager was given no folder for it.
+    memory: Option<Memory>,
+    /// Where each opened or created session works, for its `/remember` and `/forget`.
+    places: HashMap<SessionId, Place>,
 }
 
 /// An opened session with no provider process yet: resuming one is how the CLI touches the
@@ -86,7 +91,7 @@ impl SessionManager {
         writer: WriterHandle,
         reader: StoreReader,
     ) -> (UnboundedSender<ManagerCmd>, UnboundedReceiver<AppEvent>) {
-        Self::start_with(providers, writer, reader, handoff::default_dir())
+        Self::start_with(providers, writer, reader, handoff::default_dir(), None)
     }
 
     /// Like `start`, with fork hand-off files in `forks_dir` instead of the temp folder.
@@ -96,14 +101,33 @@ impl SessionManager {
         reader: StoreReader,
         forks_dir: PathBuf,
     ) -> (UnboundedSender<ManagerCmd>, UnboundedReceiver<AppEvent>) {
-        Self::start_with(providers, writer, reader, Some(forks_dir))
+        Self::start_with(providers, writer, reader, Some(forks_dir), None)
     }
 
-    fn start_with(
+    /// Like `start`, with shared memory kept in `memory_dir`.
+    pub fn start_with_memory(
+        providers: Vec<Arc<dyn AgentProvider>>,
+        writer: WriterHandle,
+        reader: StoreReader,
+        memory_dir: PathBuf,
+    ) -> (UnboundedSender<ManagerCmd>, UnboundedReceiver<AppEvent>) {
+        Self::start_with(
+            providers,
+            writer,
+            reader,
+            handoff::default_dir(),
+            Some(memory_dir),
+        )
+    }
+
+    /// Both folders chosen by the caller. Without `forks_dir` fork hand-offs go inline; without
+    /// `memory_dir` there is no shared memory.
+    pub fn start_with(
         providers: Vec<Arc<dyn AgentProvider>>,
         writer: WriterHandle,
         reader: StoreReader,
         forks_dir: Option<PathBuf>,
+        memory_dir: Option<PathBuf>,
     ) -> (UnboundedSender<ManagerCmd>, UnboundedReceiver<AppEvent>) {
         let (cmd_tx, cmd_rx) = mpsc::unbounded_channel();
         let (events, event_rx) = mpsc::unbounded_channel();
@@ -142,6 +166,8 @@ impl SessionManager {
             throwaways,
             fork_cancel: watch::channel(false).0,
             preamble: None,
+            memory: memory_dir.map(Memory::new),
+            places: HashMap::new(),
         };
         let task = tokio::spawn(manager.run(cmd_rx, import_rx, team_rx));
         tokio::spawn(supervise(
@@ -221,6 +247,19 @@ impl SessionManager {
                                 "Send messages to a multi-session via SendMulti.".into(),
                             ),
                         );
+                        continue;
+                    }
+                    if let Some(cmd) = self.memory_command(&text) {
+                        match self.places.get(&session_id).cloned() {
+                            Some(place) => {
+                                self.run_memory_command(Some(session_id), None, place, cmd)
+                                    .await
+                            }
+                            None => self.emit(
+                                Some(session_id),
+                                AppEventKind::Error("session is not running".into()),
+                            ),
+                        }
                         continue;
                     }
                     self.forward(session_id, ActorCmd::Send(text, delivery, context));
@@ -303,6 +342,30 @@ impl SessionManager {
                 ManagerCmd::Import => self.start_import(None),
                 ManagerCmd::ImportProvider(id) => self.start_import(Some(id)),
                 ManagerCmd::SetPreamble(preamble) => self.preamble = preamble,
+                ManagerCmd::SetMemoryEnabled(on) => {
+                    if let Some(memory) = &self.memory {
+                        memory.set_enabled(on);
+                    }
+                }
+                ManagerCmd::ApplyMemoryOp {
+                    session_id,
+                    scope,
+                    workspace_id,
+                    cwd,
+                    op,
+                } => {
+                    if let Some(memory) = &self.memory {
+                        let place = Place { workspace_id, cwd };
+                        let multi_id =
+                            session_id.and_then(|id| self.member_to_team.get(&id).copied());
+                        let source = MemorySource::Request;
+                        let kind = memory.apply(place, scope, op, source, multi_id).await;
+                        self.emit(session_id, kind);
+                    }
+                }
+                ManagerCmd::ReadMemorySnapshot { workspace_id, cwd } => {
+                    self.push_memory_snapshot(Place { workspace_id, cwd });
+                }
                 ManagerCmd::CreateMulti {
                     workspace_id,
                     cwd,
@@ -315,7 +378,13 @@ impl SessionManager {
                     text,
                     steer,
                     context,
-                } => self.send_multi(multi_id, text, steer, context),
+                } => match self.team_memory_command(multi_id, &text) {
+                    Some((place, cmd)) => {
+                        self.run_memory_command(None, Some(multi_id), place, cmd)
+                            .await
+                    }
+                    None => self.send_multi(multi_id, text, steer, context),
+                },
                 ManagerCmd::InterruptMultiAll { multi_id } => self.interrupt_multi_all(multi_id),
                 ManagerCmd::ResumeMultiBroadcasts { multi_id } => {
                     self.resume_multi_broadcasts(multi_id)
@@ -407,7 +476,8 @@ impl SessionManager {
                     d.next_seq,
                 )
                 .with_handoff(handoff)
-                .with_team(d.team);
+                .with_team(d.team)
+                .with_memory(self.memory.clone());
                 self.start_actor(actor);
                 true
             }
@@ -424,6 +494,69 @@ impl SessionManager {
                 false
             }
         }
+    }
+
+    /// `text` as `/remember` or `/forget`, which Xade answers itself while memory is on.
+    fn memory_command(&self, text: &str) -> Option<MemorySlashCmd> {
+        self.memory.as_ref().filter(|m| m.is_enabled())?;
+        parse_memory_slash_cmd(text)
+    }
+
+    /// A memory command typed in a team's message box, with or without a `#handle:` target.
+    fn team_memory_command(
+        &self,
+        multi_id: MultiSessionId,
+        text: &str,
+    ) -> Option<(Place, MemorySlashCmd)> {
+        let team = self.teams.get(&multi_id)?;
+        let (_, body) = parse_user_target(text, &team.handles());
+        let cmd = self.memory_command(body)?;
+        let member = team.members.first()?;
+        Some((self.places.get(&member.session_id)?.clone(), cmd))
+    }
+
+    /// Writes the command's change; the provider never hears of it.
+    async fn run_memory_command(
+        &self,
+        session_id: Option<SessionId>,
+        multi_id: Option<MultiSessionId>,
+        place: Place,
+        cmd: MemorySlashCmd,
+    ) {
+        if let Some(memory) = &self.memory {
+            let source = MemorySource::Command;
+            let kind = memory
+                .apply(place, cmd.scope(), cmd.op(), source, multi_id)
+                .await;
+            self.emit(session_id, kind);
+        }
+    }
+
+    /// Tells the UI what memory holds, read off the manager task.
+    fn push_memory_snapshot(&self, place: Place) {
+        let Some(memory) = self.memory.clone() else {
+            return;
+        };
+        let events = self.events.clone();
+        tokio::spawn(async move {
+            let kind = match memory.snapshot(place).await {
+                Ok(snapshot) => AppEventKind::MemorySnapshot(snapshot),
+                Err(e) => AppEventKind::Error(e),
+            };
+            let _ = events.send(AppEvent {
+                session_id: None,
+                kind,
+            });
+        });
+    }
+
+    /// Records where a session works.
+    fn settle(&mut self, id: SessionId, workspace_id: WorkspaceId, cwd: &std::path::Path) {
+        let place = Place {
+            workspace_id,
+            cwd: cwd.to_path_buf(),
+        };
+        self.places.insert(id, place);
     }
 
     /// `handoff` followed by the preamble when `session` has no provider conversation yet. A
@@ -673,6 +806,7 @@ impl SessionManager {
             .send(WriteOp::TouchWorkspace(session.workspace_id));
         flush(&self.writer).await;
         let id = session.id;
+        let (workspace_id, place_cwd) = (session.workspace_id, cwd.clone());
         self.emit(Some(id), AppEventKind::SessionCreated(session.clone()));
         let handoff = self.with_preamble(&session, None);
         let actor = Actor::new(
@@ -685,7 +819,13 @@ impl SessionManager {
             1,
         )
         .unstored()
-        .with_handoff(handoff);
+        .with_handoff(handoff)
+        .with_memory(self.memory.clone());
+        self.settle(id, workspace_id, &place_cwd);
+        self.push_memory_snapshot(Place {
+            workspace_id,
+            cwd: place_cwd,
+        });
         self.start_actor(actor);
         self.emit(Some(id), AppEventKind::Status(SessionStatus::Idle));
     }
@@ -839,6 +979,11 @@ impl SessionManager {
         );
         match (cwd, self.provider(session.provider_id)) {
             (Some(cwd), Some(provider)) => {
+                self.settle(id, session.workspace_id, &cwd);
+                self.push_memory_snapshot(Place {
+                    workspace_id: session.workspace_id,
+                    cwd: cwd.clone(),
+                });
                 self.dormant.insert(
                     id,
                     Dormant {
@@ -964,6 +1109,7 @@ impl SessionManager {
         for ((session, (_, provider)), handle) in sessions.iter().zip(resolved).zip(handles.iter())
         {
             self.member_to_team.insert(session.id, multi_id);
+            self.settle(session.id, workspace_id, &cwd);
             self.dormant.insert(
                 session.id,
                 Dormant {
@@ -998,6 +1144,7 @@ impl SessionManager {
         for sid in member_ids {
             self.emit(Some(sid), AppEventKind::Status(SessionStatus::Idle));
         }
+        self.push_memory_snapshot(Place { workspace_id, cwd });
     }
 
     async fn open_multi(&mut self, multi_id: MultiSessionId) {
@@ -1084,6 +1231,7 @@ impl SessionManager {
                 None
             };
             self.member_to_team.insert(session.id, multi_id);
+            self.settle(session.id, loaded.multi.workspace_id, &cwd);
             let status = match self.provider(session.provider_id) {
                 Some(provider) => {
                     self.dormant.insert(
@@ -1115,6 +1263,10 @@ impl SessionManager {
             });
         }
         self.write(WriteOp::TouchWorkspace(loaded.multi.workspace_id));
+        self.push_memory_snapshot(Place {
+            workspace_id: loaded.multi.workspace_id,
+            cwd,
+        });
         self.teams.insert(
             multi_id,
             TeamState {

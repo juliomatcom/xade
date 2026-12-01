@@ -16,6 +16,9 @@ use xade_core::{
 /// The note in front of a new conversation's first prompt, as shipped.
 const RICH_OUTPUT: &str = include_str!("../../../../assets/prompts/rich-output.md");
 
+/// How the memory note, on by default, ends.
+const END_OF_MEMORY: &str = "[End Xade Memory]";
+
 /// A prompt with this is answered by streaming `RICH_CHUNKS`, waiting at the gate after each.
 pub const RICH_PROMPT: &str = "DRAW_RICH";
 pub const RICH_CHUNKS: [&str; 3] = [
@@ -124,7 +127,9 @@ impl AgentProvider for FakeProvider {
                             "Private note to user.\n<broadcast>Plan ready from teammate</broadcast>"
                                 .to_string()
                         } else if let Some(rest) = text.strip_prefix(RICH_OUTPUT.trim()) {
-                            // The echo names the note instead of repeating it.
+                            // The echo names the note instead of repeating it, and leaves out
+                            // the memory note that follows.
+                            let rest = rest.split_once(END_OF_MEMORY).map_or(rest, |(_, r)| r);
                             format!("Echo with rich output note: {}", rest.trim_start())
                         } else {
                             format!("Echo: {text}")

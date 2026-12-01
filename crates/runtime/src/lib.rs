@@ -4,6 +4,7 @@ mod fork;
 pub mod git;
 mod handoff;
 mod manager;
+mod memory;
 mod multi;
 mod session_actor;
 mod transcript;
@@ -12,14 +13,19 @@ use std::path::PathBuf;
 
 use tokio::sync::oneshot;
 use xade_core::{
-    Delivery, Effort, Message, MultiMemberSpec, MultiSession, MultiSessionId, ProviderEvent,
-    ProviderId, QuotaWindow, Session, SessionId, SessionStatus, TeamMessage, WorkspaceId,
+    Delivery, Effort, MemoryOp, MemoryScope, Message, MultiMemberSpec, MultiSession,
+    MultiSessionId, ProviderEvent, ProviderId, QuotaWindow, Session, SessionId, SessionStatus,
+    TeamMessage, WorkspaceId,
 };
 use xade_store::WriterHandle;
 
 pub use git::GitState;
 pub use handoff::private_temp_dir;
 pub use manager::SessionManager;
+pub use memory::{
+    MemoryMutation, MemoryRefusal, MemorySnapshot, MemorySource, MemoryStore, MemoryStoreError,
+    MemoryUpdate,
+};
 pub use transcript::transcript;
 
 pub enum ManagerCmd {
@@ -102,6 +108,23 @@ pub enum ManagerCmd {
     /// prompt, after any hand-off: sessions created or woken from now on, never stored. `None`
     /// (the start value) adds nothing.
     SetPreamble(Option<String>),
+    /// Shared memory on or off, from now on: the note new provider conversations get, the memory
+    /// tags in replies and `/remember`/`/forget`. On at start; nothing without a memory folder.
+    SetMemoryEnabled(bool),
+    /// A change the user made in the window (save a proposal, undo). Replies with
+    /// `MemoryUpdated`, `MemoryRejected` or `Error` for `session_id`.
+    ApplyMemoryOp {
+        session_id: Option<SessionId>,
+        scope: MemoryScope,
+        workspace_id: WorkspaceId,
+        cwd: PathBuf,
+        op: MemoryOp,
+    },
+    /// Re-reads a workspace's memory; replies with `AppEventKind::MemorySnapshot`.
+    ReadMemorySnapshot {
+        workspace_id: WorkspaceId,
+        cwd: PathBuf,
+    },
     /// Creates a multi-session team; members start dormant and spawn lazily on first message.
     CreateMulti {
         workspace_id: WorkspaceId,
@@ -243,6 +266,13 @@ pub enum AppEventKind {
     },
     /// A user prompt or delivered broadcast written by the runtime into a multi-session member.
     MemberMessage(Message),
+    /// What memory holds for a workspace: sent when one of its sessions is created or opened,
+    /// and in reply to `ReadMemorySnapshot`. Global event.
+    MemorySnapshot(MemorySnapshot),
+    /// A memory change was written. The session is the one it came from, if any.
+    MemoryUpdated(MemoryUpdate),
+    /// A memory change was refused and nothing was written.
+    MemoryRejected(MemoryRefusal),
     Error(String),
 }
 
