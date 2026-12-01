@@ -5,16 +5,28 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime};
 
+use egui::{FontData, FontDefinitions, FontFamily};
 use serde_json::Value;
 
 use crate::keymap::{self, Keymap};
 use crate::theme::{Mode, Palette};
 
 pub const DEFAULT_FONT_SIZE: f32 = 13.5;
-/// The family shipped inside the app (JetBrains Mono, SIL OFL); it needs no install.
-pub const BUNDLED_FONT: &str = "JetBrains Mono";
-pub const BUNDLED_FONT_DATA: &[u8] =
-    include_bytes!("../../../assets/fonts/JetBrainsMono-Regular.ttf");
+/// The UI family shipped inside the app (Inter, SIL OFL) and the default `font_family`; it needs
+/// no install.
+pub const BUNDLED_FONT: &str = "Inter";
+const INTER_DATA: &[u8] = include_bytes!("../../../assets/fonts/Inter-Regular.ttf");
+const INTER_SEMIBOLD_DATA: &[u8] = include_bytes!("../../../assets/fonts/Inter-SemiBold.ttf");
+/// The family of code and file windows (JetBrains Mono, SIL OFL), shipped too.
+pub const MONO_FONT: &str = "JetBrains Mono";
+pub const MONO_FONT_DATA: &[u8] = include_bytes!("../../../assets/fonts/JetBrainsMono-Regular.ttf");
+/// The glyphs `icons.rs` names (a Phosphor subset, MIT), at codepoints no text font uses.
+const ICON_FONT: &str = "Xade Icons";
+const ICON_FONT_DATA: &[u8] = include_bytes!("../../../assets/fonts/XadeIcons.ttf");
+const SEMIBOLD_FONT: &str = "Inter SemiBold";
+const CHAT_FONT: &str = "Inter Chat";
+/// A row of chat text in ems; Inter's own is 1.21.
+const CHAT_ROW_EM: f32 = 1.45;
 /// The prompt a fork asks the source provider to write its state hand-off with (shipped in the
 /// app, copied to `DEFAULT_FORK_PROMPT_FILE` on first run).
 pub const BUNDLED_FORK_PROMPT: &str = include_str!("../../../assets/prompts/fork-handoff.md");
@@ -54,8 +66,11 @@ impl SendMode {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Config {
-    /// The bundled family or an installed one; `None` keeps egui's default font.
+    /// The interface font, a bundled family or an installed one; `None` (never parsed from the
+    /// file) keeps egui's default.
     pub font_family: Option<String>,
+    /// The font of code and file windows: a bundled family or an installed one.
+    pub code_font_family: String,
     pub font_size: f32,
     pub send_while_running: SendMode,
     /// When true, plain Enter sends the prompt and Shift+Enter inserts a newline.
@@ -64,6 +79,8 @@ pub struct Config {
     pub show_fps: bool,
     /// Whether file windows mark every space and tab (`theme.whitespace` colors them).
     pub show_whitespace: bool,
+    /// Whether file windows wrap long lines instead of scrolling sideways.
+    pub word_wrap: bool,
     /// Whether the session text box breaks long words anywhere (CSS `word-break: break-all`).
     pub input_break_all: bool,
     /// Whether a plain launch reopens the windows left open (they are saved only while true).
@@ -98,11 +115,13 @@ impl Default for Config {
     fn default() -> Self {
         Config {
             font_family: Some(BUNDLED_FONT.to_string()),
+            code_font_family: MONO_FONT.to_string(),
             font_size: DEFAULT_FONT_SIZE,
             send_while_running: SendMode::default(),
             send_on_enter: true,
             show_fps: false,
             show_whitespace: true,
+            word_wrap: true,
             input_break_all: true,
             restore_windows: true,
             fork_handoff_prompt: PathBuf::from(DEFAULT_FORK_PROMPT_FILE),
@@ -124,12 +143,17 @@ impl Config {
         let value: Value = serde_json::from_str(text).map_err(|e| format!("invalid JSON ({e})"))?;
         let obj = value.as_object().ok_or("expected a JSON object")?;
         let mut cfg = Config::default();
-        match obj.get("font_family") {
-            None | Some(Value::Null) => {}
-            Some(Value::String(s)) if !s.trim().is_empty() => {
-                cfg.font_family = Some(s.trim().to_string());
-            }
-            Some(_) => return Err("font_family must be null or a family name".into()),
+        // A font key left out, or null, keeps its default.
+        let family = |key| match obj.get(key) {
+            None | Some(Value::Null) => Ok(None),
+            Some(Value::String(s)) if !s.trim().is_empty() => Ok(Some(s.trim().to_string())),
+            Some(_) => Err(format!("{key} must be null or a family name")),
+        };
+        if let Some(name) = family("font_family")? {
+            cfg.font_family = Some(name);
+        }
+        if let Some(name) = family("code_font_family")? {
+            cfg.code_font_family = name;
         }
         match obj.get("font_size") {
             None => {}
@@ -159,6 +183,11 @@ impl Config {
             None => {}
             Some(Value::Bool(b)) => cfg.show_whitespace = *b,
             Some(_) => return Err("show_whitespace must be true or false".into()),
+        }
+        match obj.get("word_wrap") {
+            None => {}
+            Some(Value::Bool(b)) => cfg.word_wrap = *b,
+            Some(_) => return Err("word_wrap must be true or false".into()),
         }
         match obj.get("input_break_all") {
             None => {}
@@ -242,14 +271,12 @@ fn defaults_json() -> String {
         v.into().to_string()
     }
     let shortcuts = keymap::default_shortcuts();
-    let colors = |mode| {
-        let entries = Palette::default_entries(mode);
-        json_object(entries.into_iter().map(|(k, v)| (k, value(v))))
-    };
     json_object([
         ("font_family", value(BUNDLED_FONT)),
+        ("code_font_family", value(MONO_FONT)),
         ("font_size", value(DEFAULT_FONT_SIZE)),
         ("show_whitespace", value(true)),
+        ("word_wrap", value(true)),
         ("show_fps", value(false)),
         ("restore_windows", value(true)),
         ("input_break_all", value(true)),
@@ -263,9 +290,62 @@ fn defaults_json() -> String {
             "shortcuts",
             json_object(shortcuts.into_iter().map(|(k, v)| (k, value(v)))),
         ),
-        (Mode::Dark.block(), colors(Mode::Dark)),
-        (Mode::Light.block(), colors(Mode::Light)),
+        (Mode::Dark.block(), colors_json(Mode::Dark)),
+        (Mode::Light.block(), colors_json(Mode::Light)),
     ])
+}
+
+/// `mode`'s default colors as the block settings.json holds them.
+fn colors_json(mode: Mode) -> String {
+    let entries = Palette::default_entries(mode);
+    json_object(
+        entries
+            .into_iter()
+            .map(|(key, hex)| (key, Value::from(hex).to_string())),
+    )
+}
+
+/// `text`, a settings file, with the fonts and both color blocks at today's defaults; everything
+/// else stays as written. A key the file lacks already means the default; the update's new keys
+/// are also written beside a related one, where they can be found.
+pub fn reset_appearance(text: &str) -> Result<String, String> {
+    serde_json::from_str::<serde_json::Map<String, Value>>(text)
+        .map_err(|e| format!("settings.json is invalid ({e})"))?;
+    // Indented as a value of the top-level object.
+    let block = |mode| colors_json(mode).replace('\n', "\n  ");
+    let defaults = [
+        ("font_family", Value::from(BUNDLED_FONT).to_string()),
+        ("code_font_family", Value::from(MONO_FONT).to_string()),
+        (Mode::Dark.block(), block(Mode::Dark)),
+        (Mode::Light.block(), block(Mode::Light)),
+    ];
+    let mut out = defaults
+        .iter()
+        .fold(text.to_string(), |text, (key, value)| {
+            replace_values(&text, key, value)
+        });
+    let new_keys = [
+        ("code_font_family", Value::from(MONO_FONT), "font_family"),
+        ("word_wrap", Value::from(true), "show_whitespace"),
+    ];
+    for (key, value, beside) in new_keys {
+        if top_level_values(&out, key).is_empty() {
+            if let Some(span) = top_level_values(&out, beside).pop() {
+                out.insert_str(span.end, &format!(",\n  \"{key}\": {value}"));
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// `text`, a valid JSON object, with every value of the top-level `key` replaced by `value`.
+fn replace_values(text: &str, key: &str, value: &str) -> String {
+    let mut out = text.to_string();
+    // Back to front, so earlier spans keep their positions.
+    for span in top_level_values(text, key).into_iter().rev() {
+        out.replace_range(span, value);
+    }
+    out
 }
 
 /// A pretty-printed object that keeps the order given (a `serde_json::Value` object sorts its
@@ -384,18 +464,13 @@ fn with_string_key(text: &str, key: &str, value: &str) -> Result<String, String>
     let object: serde_json::Map<String, Value> =
         serde_json::from_str(text).map_err(|e| format!("settings.json is invalid ({e})"))?;
     let quoted = Value::from(value).to_string();
-    let spans = top_level_values(text, key);
-    let mut out = text.to_string();
-    if spans.is_empty() {
-        let open = text.find('{').ok_or("settings.json is not an object")? + 1;
-        let comma = if object.is_empty() { "\n" } else { "," };
-        out.insert_str(open, &format!("\n  {}: {quoted}{comma}", Value::from(key)));
-    } else {
-        // Back to front, so earlier spans keep their positions.
-        for span in spans.into_iter().rev() {
-            out.replace_range(span, &quoted);
-        }
+    if !top_level_values(text, key).is_empty() {
+        return Ok(replace_values(text, key, &quoted));
     }
+    let mut out = text.to_string();
+    let open = text.find('{').ok_or("settings.json is not an object")? + 1;
+    let comma = if object.is_empty() { "\n" } else { "," };
+    out.insert_str(open, &format!("\n  {}: {quoted}{comma}", Value::from(key)));
     Ok(out)
 }
 
@@ -525,17 +600,108 @@ pub(crate) fn mtime(path: &Path) -> Option<SystemTime> {
     std::fs::metadata(path).and_then(|m| m.modified()).ok()
 }
 
-/// Egui's default fonts with `family` (bundled or installed) in front of the proportional list.
-pub fn font_definitions(family: &str) -> Result<egui::FontDefinitions, String> {
-    if family.eq_ignore_ascii_case(BUNDLED_FONT) {
-        return Ok(with_front(
-            BUNDLED_FONT,
-            egui::FontData::from_static(BUNDLED_FONT_DATA),
-        ));
+/// The family of titles and headings: SemiBold when the UI font is the bundled one.
+pub fn semibold_family() -> FontFamily {
+    FontFamily::Name("semibold".into())
+}
+
+/// The family of chat messages: the UI font, with a taller row when it is the bundled one.
+pub fn chat_family() -> FontFamily {
+    FontFamily::Name("chat".into())
+}
+
+/// The app's fonts with `family` as the UI font (`None` keeps egui's) and `code` as the
+/// monospace one, each bundled or installed. Icons and the extra families are in every result,
+/// so a family that cannot be loaded still leaves a usable set, returned with the reason.
+pub fn font_definitions(family: Option<&str>, code: &str) -> (FontDefinitions, Option<String>) {
+    let mut defs = FontDefinitions::default();
+    add_font(&mut defs, ICON_FONT, FontData::from_static(ICON_FONT_DATA));
+    add_text_font(&mut defs, MONO_FONT, FontData::from_static(MONO_FONT_DATA));
+    // The installed fonts, scanned only when a family is not bundled.
+    let mut installed = None;
+    let mut errors = Vec::new();
+    let mut load = |defs: &mut FontDefinitions, key: &str, family: &str| {
+        load_family(defs, &mut installed, family)
+            .map_err(|e| errors.push(format!("{key}: {e}")))
+            .ok()
+    };
+    let primary = family.and_then(|f| load(&mut defs, "font_family", f));
+    let code = load(&mut defs, "code_font_family", code).unwrap_or_else(|| MONO_FONT.to_string());
+    let mut egui_family = |family| defs.families.remove(&family).unwrap_or_default();
+    let egui_text = egui_family(FontFamily::Proportional);
+    let egui_code = egui_family(FontFamily::Monospace);
+    let text = chain(primary.as_deref(), &egui_text);
+    let (mut semibold, mut chat) = (text.clone(), text.clone());
+    if primary.as_deref() == Some(BUNDLED_FONT) {
+        add_text_font(
+            &mut defs,
+            SEMIBOLD_FONT,
+            FontData::from_static(INTER_SEMIBOLD_DATA),
+        );
+        semibold = chain(Some(SEMIBOLD_FONT), &egui_text);
+        if let Some(data) = with_row_height(INTER_DATA, CHAT_ROW_EM) {
+            add_text_font(&mut defs, CHAT_FONT, FontData::from_owned(data));
+            chat = chain(Some(CHAT_FONT), &egui_text);
+        }
     }
-    let mut db = fontdb::Database::new();
-    db.load_system_fonts();
-    let name = canonical_family(&db, family).unwrap_or_else(|| family.to_string());
+    defs.families
+        .insert(FontFamily::Monospace, chain(Some(&code), &egui_code));
+    defs.families.insert(FontFamily::Proportional, text);
+    defs.families.insert(semibold_family(), semibold);
+    defs.families.insert(chat_family(), chat);
+    let error = (!errors.is_empty()).then(|| errors.join("; "));
+    (defs, error)
+}
+
+/// The fonts of a family: `first` (else the first of `base`), whose metrics make the rows, then
+/// the icons, JetBrains Mono for the symbols a font lacks, and the rest of `base`.
+fn chain(first: Option<&str>, base: &[String]) -> Vec<String> {
+    let mut rest = base.iter().map(String::as_str);
+    let first = first.or_else(|| rest.next());
+    let mut out: Vec<String> = Vec::new();
+    for name in first.into_iter().chain([ICON_FONT, MONO_FONT]).chain(rest) {
+        if !out.iter().any(|have| have == name) {
+            out.push(name.to_string());
+        }
+    }
+    out
+}
+
+fn add_font(defs: &mut FontDefinitions, name: &str, data: FontData) {
+    defs.font_data
+        .insert(name.to_string(), std::sync::Arc::new(data));
+}
+
+/// Adds a text font with horizontal + vertical pixel-grid hinting so stems stay crisp.
+fn add_text_font(defs: &mut FontDefinitions, name: &str, mut data: FontData) {
+    use egui::epaint::text::{HintingTarget, SmoothHinting};
+    data.tweak.hinting_target = HintingTarget::Smooth(SmoothHinting {
+        light: false,
+        symmetric_rendering: false,
+        preserve_linear_metrics: false,
+    });
+    add_font(defs, name, data);
+}
+
+/// Adds `family`'s data to `defs` and returns the name it is listed under.
+fn load_family(
+    defs: &mut FontDefinitions,
+    installed: &mut Option<fontdb::Database>,
+    family: &str,
+) -> Result<String, String> {
+    if family.eq_ignore_ascii_case(BUNDLED_FONT) {
+        add_text_font(defs, BUNDLED_FONT, FontData::from_static(INTER_DATA));
+        return Ok(BUNDLED_FONT.to_string());
+    }
+    if family.eq_ignore_ascii_case(MONO_FONT) {
+        return Ok(MONO_FONT.to_string());
+    }
+    let db = installed.get_or_insert_with(|| {
+        let mut db = fontdb::Database::new();
+        db.load_system_fonts();
+        db
+    });
+    let name = canonical_family(db, family).unwrap_or_else(|| family.to_string());
     let query = fontdb::Query {
         families: &[fontdb::Family::Name(&name)],
         ..Default::default()
@@ -546,21 +712,35 @@ pub fn font_definitions(family: &str) -> Result<egui::FontDefinitions, String> {
     let (bytes, index) = db
         .with_face_data(id, |data, index| (data.to_vec(), index))
         .ok_or_else(|| format!("font \"{family}\" could not be read"))?;
-    let mut data = egui::FontData::from_owned(bytes);
+    let mut data = FontData::from_owned(bytes);
     data.index = index;
     tracing::info!(family, "font resolved");
-    Ok(with_front(family, data))
+    add_text_font(defs, family, data);
+    Ok(family.to_string())
 }
 
-fn with_front(family: &str, data: egui::FontData) -> egui::FontDefinitions {
-    let mut defs = egui::FontDefinitions::default();
-    defs.font_data
-        .insert(family.to_string(), std::sync::Arc::new(data));
-    defs.families
-        .entry(egui::FontFamily::Proportional)
-        .or_default()
-        .insert(0, family.to_string());
-    defs
+/// A copy of the TrueType font `data` whose line gap makes a row `ems` tall: egui takes the row
+/// height from the font alone. `None` when the tables are not where a font keeps them.
+fn with_row_height(data: &[u8], ems: f32) -> Option<Vec<u8>> {
+    let word = |at: usize| Some(u16::from_be_bytes(data.get(at..at + 2)?.try_into().ok()?));
+    let signed = |at: usize| word(at).map(|v| i32::from(v as i16));
+    let table = |tag: &[u8]| {
+        (0..usize::from(word(4)?)).find_map(|i| {
+            let record = data.get(12 + 16 * i..28 + 16 * i)?;
+            let offset = u32::from_be_bytes(record.get(8..12)?.try_into().ok()?);
+            (record.get(..4)? == tag).then_some(offset as usize)
+        })
+    };
+    let row = (f32::from(word(table(b"head")? + 18)?) * ems).round() as i32;
+    let mut out = data.to_vec();
+    // `hhea`, then the typographic metrics of `OS/2`: (table, ascender, descender, line gap).
+    for (tag, ascender, descender, gap) in [(b"hhea", 4, 6, 8), (b"OS/2", 68, 70, 72)] {
+        let at = table(tag)?;
+        let line_gap = row - (signed(at + ascender)? - signed(at + descender)?);
+        let bytes = i16::try_from(line_gap.max(0)).ok()?.to_be_bytes();
+        out.get_mut(at + gap..at + gap + 2)?.copy_from_slice(&bytes);
+    }
+    Some(out)
 }
 
 /// The database's spelling of `family`, matched ignoring case.
@@ -598,7 +778,8 @@ mod tests {
     fn first_written_file_keeps_related_keys_together_and_blocks_last() {
         let text = defaults_json();
         let at = |key: &str| text.find(&format!("\n  \"{key}\":")).unwrap();
-        assert!(at("font_family") < at("font_size"));
+        assert!(at("font_family") < at("code_font_family"));
+        assert!(at("code_font_family") < at("font_size"));
         assert!(at("send_on_enter") < at("send_while_running"));
         assert!(at("fork_resume_prompt") < at("shortcuts"));
         assert!(at("shortcuts") < at("theme"));
@@ -671,6 +852,14 @@ mod tests {
         );
         assert!(Config::parse(r#"{"show_whitespace":1}"#).is_err());
         assert!(Config::parse(r#"{"show_whitespace":null}"#).is_err());
+    }
+
+    #[test]
+    fn word_wrap_defaults_to_true_and_must_be_a_bool() {
+        assert!(Config::default().word_wrap);
+        assert!(!Config::parse(r#"{"word_wrap":false}"#).unwrap().word_wrap);
+        assert!(Config::parse(r#"{"word_wrap":1}"#).is_err());
+        assert!(Config::parse(r#"{"word_wrap":null}"#).is_err());
     }
 
     #[test]
@@ -855,7 +1044,7 @@ mod tests {
         assert_eq!((cfg, err), (Config::default(), None));
         let written = std::fs::read_to_string(&file).unwrap();
         assert_eq!(Config::parse(&written).unwrap(), Config::default());
-        assert!(written.contains('\n') && written.contains("\"font_family\": \"JetBrains Mono\""));
+        assert!(written.contains('\n') && written.contains("\"font_family\": \"Inter\""));
         assert!(written.contains("\"new_session\": \"cmd+t\""));
 
         std::fs::write(&file, "{ nope").unwrap();
@@ -899,19 +1088,64 @@ mod tests {
     }
 
     #[test]
-    fn the_default_font_ships_with_the_app() {
-        let defs = font_definitions("jetbrains mono").unwrap();
-        assert!(defs.font_data.contains_key(BUNDLED_FONT));
-        assert_eq!(
-            defs.families[&egui::FontFamily::Proportional][0],
-            BUNDLED_FONT
-        );
+    fn the_default_fonts_ship_with_the_app() {
+        use egui::FontFamily::{Monospace, Proportional};
+        let (defs, error) = font_definitions(Some("inter"), "jetbrains mono");
+        assert_eq!(error, None);
+        assert_eq!(defs.families[&Proportional][0], BUNDLED_FONT);
+        assert_eq!(defs.families[&Monospace][0], MONO_FONT);
+        assert_eq!(defs.families[&semibold_family()][0], SEMIBOLD_FONT);
+        assert_eq!(defs.families[&chat_family()][0], CHAT_FONT);
+        // Either bundled family serves either use; the mono one has no other weight.
+        let (defs, error) = font_definitions(Some("jetbrains mono"), "Inter");
+        assert_eq!(error, None);
+        for family in [Proportional, semibold_family(), chat_family()] {
+            assert_eq!(defs.families[&family][0], MONO_FONT);
+        }
+        assert_eq!(defs.families[&Monospace][0], BUNDLED_FONT);
     }
 
     #[test]
-    fn unknown_font_is_reported() {
-        let err = font_definitions("No Such Family \u{1F680}").unwrap_err();
-        assert!(err.contains("not installed"));
+    fn unknown_fonts_are_reported_and_leave_the_icons_and_families() {
+        let missing = "No Such Family \u{1F680}";
+        let (defs, error) = font_definitions(Some(missing), missing);
+        let error = error.unwrap();
+        assert!(error.contains("font_family: ") && error.contains("code_font_family: "));
+        assert!(error.contains("not installed"));
+        assert_eq!(
+            defs.families,
+            font_definitions(None, MONO_FONT).0.families,
+            "egui's UI font, and the bundled code font"
+        );
+        assert!(defs.families[&egui::FontFamily::Proportional].contains(&ICON_FONT.to_string()));
+    }
+
+    #[test]
+    fn the_code_font_has_its_own_key() {
+        let cfg = Config::parse(r#"{"code_font_family":"Menlo"}"#).unwrap();
+        assert_eq!(cfg.code_font_family, "Menlo");
+        assert_eq!(cfg.font_family, Config::default().font_family);
+        let null = Config::parse(r#"{"code_font_family":null}"#).unwrap();
+        assert_eq!(null, Config::default());
+        for bad in [r#"{"code_font_family":3}"#, r#"{"code_font_family":" "}"#] {
+            assert!(Config::parse(bad).unwrap_err().contains("code_font_family"));
+        }
+    }
+
+    #[test]
+    fn only_chat_text_gets_the_taller_row() {
+        let ctx = egui::Context::default();
+        ctx.set_fonts(font_definitions(Some(BUNDLED_FONT), MONO_FONT).0);
+        ctx.run_pass(egui::RawInput::default(), |_| {})
+            .drop_without_applying_deltas();
+        let row = |family| ctx.fonts_mut(|f| f.row_height(&egui::FontId::new(20.0, family)));
+        let plain = row(egui::FontFamily::Proportional);
+        let chat = row(chat_family());
+        assert!(
+            (chat - 20.0 * CHAT_ROW_EM).abs() <= 1.0 && chat > plain + 2.0,
+            "chat {chat}, plain {plain}"
+        );
+        assert_eq!(with_row_height(b"not a font", CHAT_ROW_EM), None);
     }
 
     #[test]

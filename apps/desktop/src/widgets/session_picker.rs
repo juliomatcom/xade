@@ -64,7 +64,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
     let mut changed = false;
     let resp = crate::widgets::modal(ctx, egui::Id::unique("session_picker")).show(ctx, |ui| {
         ui.set_width(560.0);
-        ui.label(RichText::new("Open session").strong().size(16.0));
+        ui.label(theme::title("Open session", 16.0));
         let edit = ui.add(
             egui::TextEdit::singleline(&mut st.query)
                 .hint_text("Search all sessions")

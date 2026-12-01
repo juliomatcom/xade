@@ -1,6 +1,7 @@
 //! Sessions the provider already had: they load from history and can be continued.
 
 use egui_kittest::kittest::Queryable;
+use xade::icons;
 use xade_core::Role;
 
 use crate::support::Xade;
@@ -18,7 +19,7 @@ fn a_session_from_history_loads_and_can_be_continued() {
     )];
     let mut x = Xade::start_with(&[("README.md", "hi")], [1280.0, 800.0], history);
 
-    x.ui.get_by_label("🏠 Home").click();
+    x.ui.get_by_label(&icons::with(icons::HOME, "Home")).click();
     x.wait_for("the imported session on Home", |ui| {
         ui.query_by_label_contains("The token expires too early.")
             .is_some()

@@ -11,6 +11,7 @@ use egui::{Key, Modifiers};
 use egui_kittest::kittest::Queryable;
 use egui_kittest::Harness;
 use time::OffsetDateTime;
+use xade::icons;
 use xade_core::{
     AgentProvider, Effort, ImportedMessage, ImportedSession, MultiMemberSpec, ProviderId, Role,
     UsageTotals,
@@ -201,13 +202,14 @@ pub fn record(out: &Path) {
 
 fn team_and_solo(cam: &mut Camera, out: &Path) {
     cam.run_until_ui("the workspace's session window", |c| {
-        c.ui.query_by_label("🚀 Auto: OFF").is_some()
+        c.ui.query_by_label(&icons::with(icons::AUTO, "Auto: OFF"))
+            .is_some()
     });
     cam.run(30);
 
     // Before the camera rolls: the file tree is open and the solo session is already at work.
     open_tree(cam);
-    cam.click("🚀 Auto: OFF");
+    cam.click(&icons::with(icons::AUTO, "Auto: OFF"));
     cam.ui
         .get_by_role(egui::accesskit::Role::MultilineTextInput)
         .click();
@@ -482,7 +484,7 @@ fn solo_turn(cam: &mut Camera, start: u32) {
 /// Opens the sidebar's file tree down to the folders the sessions change; changed files turn
 /// yellow as they work.
 fn open_tree(cam: &mut Camera) {
-    cam.click("\u{23F5} acme-store  (1)");
+    cam.click(&icons::with(icons::COLLAPSED, "acme-store  (1)"));
     for folder in ["migrations", "src", "routes", "tests", "web"] {
         cam.run_until_ui(folder, |c| c.ui.query_by_label(folder).is_some());
         cam.click(folder);
@@ -492,7 +494,7 @@ fn open_tree(cam: &mut Camera) {
 
 /// The Home grid, with the team listed as one card among older sessions.
 fn home(cam: &mut Camera, out: &Path) {
-    cam.click("🏠 Home");
+    cam.click(&icons::with(icons::HOME, "Home"));
     cam.run(FPS);
     let all = cam
         .ui

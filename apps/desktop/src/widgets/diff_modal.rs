@@ -8,7 +8,7 @@ use egui_extras::syntax_highlighting::{highlight_with, CodeTheme};
 
 use crate::diff::{Cell, DiffData, Kind, Row};
 use crate::editor::SYNTAX;
-use crate::{icons, theme};
+use crate::{chrome, icons, theme};
 
 const GUTTER: f32 = 44.0;
 
@@ -105,18 +105,15 @@ pub fn show(
                     if ui.button(icons::with(icons::CANCEL, "Cancel")).clicked() {
                         action = ModalAction::Cancel;
                     }
-                    let accept = |t: &str| {
-                        egui::Button::new(RichText::new(t).color(theme::on_accent()))
-                            .fill(theme::accent())
-                    };
+                    let accept = |t: String| chrome::primary_button(t);
                     if ui
-                        .add(accept(&icons::with(icons::ACCEPT, "Accept")))
+                        .add(accept(icons::with(icons::ACCEPT, "Accept")))
                         .clicked()
                     {
                         action = ModalAction::Accept;
                     }
                     if ui
-                        .add(accept(&icons::with(icons::ACCEPT, "Accept & Enable Auto")))
+                        .add(accept(icons::with(icons::ACCEPT, "Accept & Enable Auto")))
                         .clicked()
                     {
                         action = ModalAction::AcceptAuto;

@@ -222,9 +222,7 @@ pub fn confirm_modal(app: &mut App, ctx: &egui::Context) {
         crate::widgets::modal(ctx, egui::Id::unique("confirm_open_running")).show(ctx, |ui| {
             ui.set_min_width(MODAL_MIN_WIDTH);
             ui.label(
-                RichText::new(format!("{} Session open elsewhere", icons::WARNING))
-                    .strong()
-                    .size(18.0)
+                theme::title(format!("{} Session open elsewhere", icons::WARNING), 18.0)
                     .color(theme::warn()),
             );
             ui.add_space(6.0);

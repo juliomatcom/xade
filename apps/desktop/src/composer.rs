@@ -21,7 +21,7 @@ use crate::app::{push_user_message, SessionVm};
 use crate::config::SendMode;
 use crate::keymap::{self, Action};
 use crate::workspace::Env;
-use crate::{icons, send_anim, theme};
+use crate::{chrome, icons, send_anim, theme};
 use controls::controls;
 use mention_popup::{mention_popup_show, mention_popup_start};
 use notes::{
@@ -116,107 +116,94 @@ pub fn show(ui: &mut egui::Ui, vm: &mut SessionVm, env: &Env) -> ComposerOut {
         job.wrap.break_anywhere = break_all;
         ui.fonts_mut(|f| f.layout_job(job))
     };
-    let input_box = egui::Frame::new()
-        .fill(theme::bg_hover())
-        .stroke(egui::Stroke::new(1.5, theme::border_strong()))
-        .inner_margin(egui::Margin::same(6))
-        .show(ui, |ui| {
-            ui.horizontal_top(|ui| {
-                let w = (ui.available_width() - if streaming { 130.0 } else { 64.0 }).max(40.0);
-                // A pasted wall of text scrolls inside the box instead of growing the panel.
-                let max_h = INPUT_MAX_ROWS as f32 * ui.text_style_height(&egui::TextStyle::Body);
-                let input_h = ui
-                    .allocate_ui(egui::vec2(w, max_h), |ui| {
-                        egui::ScrollArea::vertical()
-                            .id_salt("composer_scroll")
-                            .max_height(max_h)
-                            .auto_shrink([false, true])
-                            .show(ui, |ui| {
-                                ui.add(
-                                    egui::TextEdit::multiline(&mut vm.input)
-                                        .id(input_id)
-                                        .frame(egui::Frame::NONE)
-                                        .desired_width(f32::INFINITY)
-                                        .desired_rows(INPUT_MIN_ROWS)
-                                        .layouter(&mut layouter)
-                                        .hint_text(if streaming {
-                                            format!(
-                                                "Message ({})",
-                                                keymap::running_send_hint(
-                                                    env.send_on_enter,
-                                                    env.send_mode
-                                                )
+    let input_box = chrome::message_box().show(ui, |ui| {
+        ui.horizontal_top(|ui| {
+            let w = (ui.available_width() - if streaming { 130.0 } else { 64.0 }).max(40.0);
+            // A pasted wall of text scrolls inside the box instead of growing the panel.
+            let max_h = INPUT_MAX_ROWS as f32 * ui.text_style_height(&egui::TextStyle::Body);
+            let input_h = ui
+                .allocate_ui(egui::vec2(w, max_h), |ui| {
+                    egui::ScrollArea::vertical()
+                        .id_salt("composer_scroll")
+                        .max_height(max_h)
+                        .auto_shrink([false, true])
+                        .show(ui, |ui| {
+                            ui.add(
+                                egui::TextEdit::multiline(&mut vm.input)
+                                    .id(input_id)
+                                    .frame(egui::Frame::NONE)
+                                    .desired_width(f32::INFINITY)
+                                    .desired_rows(INPUT_MIN_ROWS)
+                                    .layouter(&mut layouter)
+                                    .hint_text(if streaming {
+                                        format!(
+                                            "Message ({})",
+                                            keymap::running_send_hint(
+                                                env.send_on_enter,
+                                                env.send_mode
                                             )
-                                        } else if running {
-                                            format!(
-                                                "Message ({} to queue)",
-                                                keymap::send_hint_key(env.send_on_enter)
-                                            )
-                                        } else {
-                                            format!(
-                                                "Message ({} to send)",
-                                                keymap::send_hint_key(env.send_on_enter)
-                                            )
-                                        }),
-                                );
-                            });
-                    })
-                    .response
-                    .rect
-                    .height();
-                // The buttons sit in the vertical middle of the input.
-                let pad = ((input_h - BUTTON_SIZE) / 2.0).max(0.0);
-                ui.vertical(|ui| {
-                    ui.add_space(pad);
-                    ui.horizontal(|ui| {
-                        let can_send = (idle || running) && !vm.input.trim().is_empty();
-                        let btn = egui::Button::new(
-                            RichText::new(icons::SEND)
-                                .size(26.0)
-                                .color(theme::on_accent()),
-                        )
-                        .fill(theme::accent())
+                                        )
+                                    } else if running {
+                                        format!(
+                                            "Message ({} to queue)",
+                                            keymap::send_hint_key(env.send_on_enter)
+                                        )
+                                    } else {
+                                        format!(
+                                            "Message ({} to send)",
+                                            keymap::send_hint_key(env.send_on_enter)
+                                        )
+                                    }),
+                            );
+                        });
+                })
+                .response
+                .rect
+                .height();
+            // The buttons sit in the vertical middle of the input.
+            let pad = ((input_h - BUTTON_SIZE) / 2.0).max(0.0);
+            ui.vertical(|ui| {
+                ui.add_space(pad);
+                ui.horizontal(|ui| {
+                    let can_send = (idle || running) && !vm.input.trim().is_empty();
+                    let btn = chrome::primary_button(RichText::new(icons::SEND).size(26.0))
                         .min_size(egui::vec2(BUTTON_SIZE, BUTTON_SIZE));
-                        let mut resp = ui.add_enabled(can_send, btn);
-                        if streaming {
-                            let other = keymap::send_other_hint_key(env.send_on_enter);
-                            resp = resp.on_hover_text(match env.send_mode {
-                                SendMode::Queue => {
-                                    format!("Queue: sent when the turn ends ({other} to steer)")
-                                }
-                                SendMode::Steer => {
-                                    format!("Steer: sent into the running turn ({other} to queue)")
-                                }
-                            });
-                        } else if running {
-                            resp = resp.on_hover_text("Queue: sent when the turn ends");
-                        }
-                        if resp.clicked() {
-                            send = Some(false);
-                        }
-                        if streaming {
-                            let stop = egui::Button::new(
-                                RichText::new(icons::with(icons::STOP, "Stop"))
-                                    .color(theme::on_accent()),
-                            )
-                            .fill(theme::danger())
+                    let mut resp = ui.add_enabled(can_send, btn);
+                    if streaming {
+                        let other = keymap::send_other_hint_key(env.send_on_enter);
+                        resp = resp.on_hover_text(match env.send_mode {
+                            SendMode::Queue => {
+                                format!("Queue: sent when the turn ends ({other} to steer)")
+                            }
+                            SendMode::Steer => {
+                                format!("Steer: sent into the running turn ({other} to queue)")
+                            }
+                        });
+                    } else if running {
+                        resp = resp.on_hover_text("Queue: sent when the turn ends");
+                    }
+                    if resp.clicked() {
+                        send = Some(false);
+                    }
+                    if streaming {
+                        let stop = chrome::stop_button(icons::with(icons::STOP, "Stop"))
                             .min_size(egui::vec2(0.0, BUTTON_SIZE));
-                            if ui.add(stop).clicked() {
-                                vm.queued.clear();
-                                let _ = env.cmd_tx.send(ManagerCmd::Interrupt { session_id: id });
-                            }
+                        if ui.add(stop).clicked() {
+                            vm.queued.clear();
+                            let _ = env.cmd_tx.send(ManagerCmd::Interrupt { session_id: id });
                         }
-                        if can_send {
-                            if hotkey {
-                                send = Some(false);
-                            } else if hotkey_other {
-                                send = Some(true);
-                            }
+                    }
+                    if can_send {
+                        if hotkey {
+                            send = Some(false);
+                        } else if hotkey_other {
+                            send = Some(true);
                         }
-                    });
+                    }
                 });
             });
         });
+    });
     mention_popup_show(ui, vm, input_id, input_box.response.rect, popup);
     if let Some(other) = send {
         send_anim::trigger(ui.ctx(), id);

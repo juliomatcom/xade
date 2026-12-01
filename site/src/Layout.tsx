@@ -1,5 +1,5 @@
 // Legal name shown in the footer.
-const OWNER = "Julio César Martín";
+const OWNER = "Julio César Martín Cabrera";
 export const REPO = "https://github.com/juliomatcom/xade";
 export const RELEASES = `${REPO}/releases/latest`;
 export const INSTALL = `curl -fsSL https://raw.githubusercontent.com/juliomatcom/xade/main/scripts/install.sh | sh`;

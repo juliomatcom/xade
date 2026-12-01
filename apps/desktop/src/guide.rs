@@ -154,7 +154,7 @@ fn body(ui: &mut egui::Ui, rows: &[Row]) -> Option<GuideAction> {
         .filter(|r| r.state == State::Ready)
         .map(|r| setup(r.id).name)
         .collect();
-    ui.label(RichText::new("Welcome to Xade").strong().size(20.0));
+    ui.label(theme::title("Welcome to Xade", 20.0));
     ui.label(
         "Xade runs the coding agent CLIs installed on this computer, with your own login. \
          Set up any one of these in a terminal.",

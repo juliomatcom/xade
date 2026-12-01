@@ -389,14 +389,17 @@ fn tab_item(
     let resp = ui
         .interact(rect, ui.make_persistent_id(id_salt), egui::Sense::click())
         .on_hover_cursor(egui::CursorIcon::PointingHand);
-    if selected {
-        prepared.frame.fill = theme::bg_header_focus();
-        prepared.frame.stroke = egui::Stroke::new(1.0, theme::accent());
-    } else if resp.hovered() {
+    if !selected && resp.hovered() {
         prepared.frame.fill = theme::bg_hover();
-        prepared.frame.stroke = egui::Stroke::new(1.0, theme::border_strong());
     }
     prepared.paint(ui);
+    if selected {
+        let line = egui::Rect::from_min_max(
+            egui::pos2(rect.left(), rect.bottom() - 2.0),
+            rect.right_bottom(),
+        );
+        ui.painter().rect_filled(line, 0.0, theme::accent());
+    }
     resp.clicked()
 }
 
@@ -520,7 +523,7 @@ fn member_subbar(ui: &mut egui::Ui, member: &mut SessionVm, env: &Env) {
                         icons::with(icons::AUTO, "Auto: OFF"),
                         theme::bg_hover(),
                         theme::text(),
-                        theme::border(),
+                        egui::Color32::TRANSPARENT,
                     )
                 };
                 let pill = egui::Button::new(RichText::new(auto_text).small().color(fg))
@@ -537,9 +540,7 @@ fn member_subbar(ui: &mut egui::Ui, member: &mut SessionVm, env: &Env) {
                     member.status,
                     SessionStatus::Streaming | SessionStatus::NeedsApproval
                 ) && ui
-                    .small_button(
-                        RichText::new(icons::with(icons::STOP, "Stop")).color(theme::danger()),
-                    )
+                    .add(chrome::stop_button(icons::with(icons::STOP, "Stop")).small())
                     .clicked()
                 {
                     let _ = env.cmd_tx.send(ManagerCmd::Interrupt {
@@ -753,6 +754,7 @@ fn team_feed(
     let nav_id = ui.make_persistent_id(feed_id);
     let nav = scroll_nav::take(ui.ctx(), nav_id);
     let out = nav.area(feed_id).show_viewport(ui, |ui, viewport| {
+        theme::chat_text(ui);
             let content_top = ui.cursor().min;
             egui::Frame::new()
                 .inner_margin(egui::Margin::same(10))
@@ -1148,96 +1150,81 @@ fn unified_composer(
 
     // Input box matching standalone `composer.rs`: same min/max rows, frame, and right-aligned
     // 48x48 Send button + Stop All button.
-    let input_box = egui::Frame::new()
-        .fill(theme::bg_hover())
-        .stroke(egui::Stroke::new(1.5, theme::border_strong()))
-        .inner_margin(egui::Margin::same(6))
-        .show(ui, |ui| {
-            ui.horizontal_top(|ui| {
-                let w = (ui.available_width() - if any_busy { 176.0 } else { 64.0 }).max(40.0);
-                let max_h = INPUT_MAX_ROWS as f32 * ui.text_style_height(&egui::TextStyle::Body);
-                let input_h = ui
-                    .allocate_ui(egui::vec2(w, max_h), |ui| {
-                        egui::ScrollArea::vertical()
-                            .id_salt(("multi_input_scroll", vm.multi.id))
-                            .max_height(max_h)
-                            .auto_shrink([false, true])
-                            .show(ui, |ui| {
-                                if ui
-                                    .add(
-                                        egui::TextEdit::multiline(&mut vm.input)
-                                            .id(edit_id)
-                                            .frame(egui::Frame::NONE)
-                                            .desired_width(f32::INFINITY)
-                                            .desired_rows(INPUT_MIN_ROWS)
-                                            .layouter(&mut layouter)
-                                            .hint_text(hint),
-                                    )
-                                    .changed()
-                                {
-                                    vm.handle_popup_dismissed = false;
-                                }
-                            });
-                    })
-                    .response
-                    .rect
-                    .height();
-                let pad = ((input_h - BUTTON_SIZE) / 2.0).max(0.0);
-                ui.vertical(|ui| {
-                    ui.add_space(pad);
-                    ui.horizontal(|ui| {
-                        let btn = egui::Button::new(
-                            RichText::new(icons::SEND)
-                                .size(26.0)
-                                .color(theme::on_accent()),
-                        )
-                        .fill(theme::accent())
+    let input_box = chrome::message_box().show(ui, |ui| {
+        ui.horizontal_top(|ui| {
+            let w = (ui.available_width() - if any_busy { 176.0 } else { 64.0 }).max(40.0);
+            let max_h = INPUT_MAX_ROWS as f32 * ui.text_style_height(&egui::TextStyle::Body);
+            let input_h = ui
+                .allocate_ui(egui::vec2(w, max_h), |ui| {
+                    egui::ScrollArea::vertical()
+                        .id_salt(("multi_input_scroll", vm.multi.id))
+                        .max_height(max_h)
+                        .auto_shrink([false, true])
+                        .show(ui, |ui| {
+                            if ui
+                                .add(
+                                    egui::TextEdit::multiline(&mut vm.input)
+                                        .id(edit_id)
+                                        .frame(egui::Frame::NONE)
+                                        .desired_width(f32::INFINITY)
+                                        .desired_rows(INPUT_MIN_ROWS)
+                                        .layouter(&mut layouter)
+                                        .hint_text(hint),
+                                )
+                                .changed()
+                            {
+                                vm.handle_popup_dismissed = false;
+                            }
+                        });
+                })
+                .response
+                .rect
+                .height();
+            let pad = ((input_h - BUTTON_SIZE) / 2.0).max(0.0);
+            ui.vertical(|ui| {
+                ui.add_space(pad);
+                ui.horizontal(|ui| {
+                    let btn = chrome::primary_button(RichText::new(icons::SEND).size(26.0))
                         .min_size(egui::vec2(BUTTON_SIZE, BUTTON_SIZE));
-                        let mut resp = ui.add_enabled(can_send, btn).on_disabled_hover_text(
-                            if !target_alive {
+                    let mut resp =
+                        ui.add_enabled(can_send, btn)
+                            .on_disabled_hover_text(if !target_alive {
                                 "Target model is not running"
                             } else {
                                 "Type a message to send"
-                            },
-                        );
-                        if target_busy {
-                            let other = keymap::send_other_hint_key(env.send_on_enter);
-                            resp = resp.on_hover_text(match env.send_mode {
-                                SendMode::Queue => {
-                                    format!("Queue: sent when the turn ends ({other} to steer)")
-                                }
-                                SendMode::Steer => {
-                                    format!("Steer: sent into the running turn ({other} to queue)")
-                                }
+                            });
+                    if target_busy {
+                        let other = keymap::send_other_hint_key(env.send_on_enter);
+                        resp = resp.on_hover_text(match env.send_mode {
+                            SendMode::Queue => {
+                                format!("Queue: sent when the turn ends ({other} to steer)")
+                            }
+                            SendMode::Steer => {
+                                format!("Steer: sent into the running turn ({other} to queue)")
+                            }
+                        });
+                    }
+                    if resp.clicked() {
+                        do_send = true;
+                        steer = env.send_mode == SendMode::Steer;
+                    }
+                    if any_busy {
+                        let stop = chrome::stop_button(icons::with(icons::STOP, "Stop All"))
+                            .min_size(egui::vec2(0.0, BUTTON_SIZE));
+                        if ui
+                            .add(stop)
+                            .on_hover_text("Stop all running models and clear queued broadcasts")
+                            .clicked()
+                        {
+                            let _ = env.cmd_tx.send(ManagerCmd::InterruptMultiAll {
+                                multi_id: vm.multi.id,
                             });
                         }
-                        if resp.clicked() {
-                            do_send = true;
-                            steer = env.send_mode == SendMode::Steer;
-                        }
-                        if any_busy {
-                            let stop = egui::Button::new(
-                                RichText::new(icons::with(icons::STOP, "Stop All"))
-                                    .color(theme::on_accent()),
-                            )
-                            .fill(theme::danger())
-                            .min_size(egui::vec2(0.0, BUTTON_SIZE));
-                            if ui
-                                .add(stop)
-                                .on_hover_text(
-                                    "Stop all running models and clear queued broadcasts",
-                                )
-                                .clicked()
-                            {
-                                let _ = env.cmd_tx.send(ManagerCmd::InterruptMultiAll {
-                                    multi_id: vm.multi.id,
-                                });
-                            }
-                        }
-                    });
+                    }
                 });
             });
         });
+    });
 
     // Quick target pills sit directly under the input box (same row position as standalone
     // composer controls). A member tab adds that session's stats; the Team tab has none.

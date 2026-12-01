@@ -3,8 +3,15 @@
 
 use std::sync::{LazyLock, RwLock};
 
-use egui::{Color32, CornerRadius, FontId, Stroke, TextStyle, Theme, Visuals};
+use egui::class::{ClassName, HasClasses as _};
+use egui::theme::{DefaultStyle, StyleProvider};
+use egui::widget_style::{ButtonStyle, StyleArgs, WidgetState};
+use egui::{
+    Button, Color32, CornerRadius, FontId, RichText, Stroke, TextStyle, Theme, UiKind, Visuals,
+};
 use serde_json::{Map, Value};
+
+use crate::config;
 
 /// Hex of `c` as written in settings.json: `#rrggbb`, or `#rrggbbaa` when not opaque.
 fn to_hex(c: Color32) -> String {
@@ -152,69 +159,163 @@ macro_rules! palette {
 }
 
 palette! {
-    bg_app = "#0f1216", "#f6f7f9";
+    bg_app = "#0f1216", "#e4e6e9";
     /// Left sidebar fill.
-    bg_sidebar = "#161a20", "#f0f2f4";
+    bg_sidebar = "#161a20", "#dfe2e6";
     /// Bottom status bar fill.
-    bg_status = "#0c1714", "#e4f2ec";
-    bg_panel = "#161a20", "#e9ebee";
+    bg_status = "#161a20", "#dfe2e6";
+    bg_panel = "#161a20", "#d8dce1";
     /// Session window frame and body.
-    bg_window = "#141313", "#f8f8f7";
-    /// Header strip of the focused window: a jade tint of the window.
-    bg_header_focus = "#0b4a39", "#bfe8d8";
+    bg_window = "#141313", "#ebecef";
+    /// Selected toggles, targets and text: a jade tint.
+    bg_selected = "#0b4a39", "#b2dccb";
+    /// Faint fill of a selected row in the sidebar: the workspace and the focused file.
+    bg_row_selected = "#10b98124", "#05966924";
     /// File (editor) window frame and body: a step further from the surroundings than
     /// `bg_window`.
-    bg_file = "#0f0e0e", "#ffffff";
-    bg_raised = "#1f1e1e", "#ffffff";
-    /// Hover fill, one step away from `bg_raised`.
-    bg_hover = "#2a2828", "#e9ebee";
+    bg_file = "#0f0e0e", "#f1f2f4";
+    bg_raised = "#1f1e1e", "#f1f2f4";
+    /// Hover fill, one step away from `bg_raised` and `bg_button`.
+    bg_hover = "#2a2828", "#c9ced6";
+    /// Fill of a button at rest.
+    bg_button = "#1f1e1e", "#d6dae0";
+    /// Faint fill behind inline code.
+    bg_code_inline = "#ffffff12", "#0000000f";
     /// Tool and command cards and code blocks in the chat: darker than the window around them.
-    bg_terminal = "#0d0c0c", "#eef0f2";
-    border = "#2e2c2c", "#d3d7dc";
+    bg_terminal = "#0d0c0c", "#dfe2e7";
+    border = "#2e2c2c", "#c0c5cd";
     /// Border of the message input: clearly visible against `bg_hover`.
-    border_strong = "#4a4848", "#a4aab2";
+    border_strong = "#4a4848", "#8d949f";
     /// High-contrast outline of the user's message bubbles.
-    border_light = "#bfb9b9", "#6e747d";
-    text = "#d6dae1", "#1f2328";
-    text_muted = "#8a93a1", "#59636e";
-    /// Brand jade; primary buttons, selection, links.
-    accent = "#059669", "#047857";
+    border_light = "#bfb9b9", "#5e6570";
+    text = "#d6dae1", "#161a1f";
+    text_muted = "#8a93a1", "#4a535e";
+    /// Brand jade; links, focus and tab lines, and accent-colored text.
+    accent = "#059669", "#03684c";
+    /// Fill of primary buttons: darker than `accent`, so `on_accent` stays readable.
+    accent_fill = "#047857", "#047857";
     /// Hover and active fills of accent widgets.
     accent_hover = "#10b981", "#34d399";
-    /// Text on accent and Stop buttons.
-    on_accent = "#d6dae1", "#ffffff";
-    ok = "#34d399", "#057a55";
+    /// Text on primary buttons.
+    on_accent = "#ffffff", "#ffffff";
+    ok = "#34d399", "#046b4a";
     /// Muted fill behind OK-colored text (e.g. Auto: ON), avoiding a glowing solid mint.
-    ok_bg = "#123b2f", "#d5f2e5";
-    warn = "#d29922", "#8f5b00";
-    danger = "#f85149", "#c4232d";
+    ok_bg = "#123b2f", "#c7e6d8";
+    warn = "#d29922", "#805000";
+    danger = "#f85149", "#b81e28";
     /// Prompt-cache "N min left" text: a muted jade readable on card fills.
-    cache_fresh = "#4fae8e", "#1f7a5a";
+    cache_fresh = "#4fae8e", "#196b4e";
     /// Find (Cmd+F) in files: every match (a faint tint), then the current word (jade, black text).
     find_match = "#cdf3e035", "#05966938";
     find_current = "#34d399", "#34d399";
     /// Find (Cmd+F) in chats: the tint behind the current message only.
     find_block = "#cdf3e02a", "#05966924";
     /// Markers for spaces and tabs in file windows (when `show_whitespace` is on): barely there.
-    whitespace = "#3a3838", "#d0d4d9";
-    diff_add_bg = "#1a3d2a", "#d4f4dc";
-    diff_del_bg = "#4b1d22", "#ffdedb";
+    whitespace = "#3a3838", "#bcc1ca";
+    diff_add_bg = "#1a3d2a", "#c9e9d2";
+    diff_del_bg = "#4b1d22", "#f2d1ce";
     /// Model-to-model broadcast container fill and border in Multi-Session views.
-    broadcast_bg = "#141d29", "#e7f0fc";
-    broadcast_border = "#2e4d70", "#8db1e0";
+    broadcast_bg = "#141d29", "#dae5f5";
+    broadcast_border = "#2e4d70", "#7ca2d4";
     /// Behind SVGs in chat and canvases in the browser: dark strokes and text stay readable.
     media_bg = "#ffffff", "#ffffff";
-    claude = "#d97757", "#b0512f";
+    claude = "#d97757", "#a14726";
+}
+
+/// Corner radius of buttons and dropdown triggers; windows, panels, menus and other inputs are
+/// square.
+pub const BUTTON_RADIUS: u8 = 7;
+
+/// Corner radius of the message box: wider than the buttons it holds.
+pub const MESSAGE_BOX_RADIUS: u8 = 10;
+
+/// Class of a button drawn as a list row: square, with a faint fill when selected.
+pub const ROW_CLASS: ClassName = ClassName::from_static("xade::row");
+
+/// Class of a Stop button: outlined in `danger`, filled faintly under the pointer.
+pub const STOP_CLASS: ClassName = ClassName::from_static("xade::stop");
+
+/// egui's button look, rounded and without an outline at rest. Buttons are styled here, not
+/// through the widget visuals, which text inputs and menus share.
+struct ButtonLook;
+
+impl StyleProvider<ButtonStyle> for ButtonLook {
+    fn style(&mut self, args: &StyleArgs<'_>) -> ButtonStyle {
+        let mut style: ButtonStyle = DefaultStyle.style(args);
+        let frame = &mut style.atom_layout.frame;
+        let idle = matches!(
+            args.state,
+            WidgetState::Inactive | WidgetState::Noninteractive
+        );
+        let in_menu = args
+            .stack
+            .iter()
+            .any(|node| matches!(node.kind(), Some(UiKind::Menu | UiKind::Popup)));
+        let in_modal = !in_menu
+            && args
+                .stack
+                .iter()
+                .any(|node| node.kind() == Some(UiKind::Modal));
+        if idle {
+            // Only the color: the width keeps the layout still on hover.
+            // Modal buttons sit on `bg_raised` (same as `bg_button` in dark), so keep an outline.
+            frame.stroke.color = if in_modal && frame.fill == bg_button() {
+                border_strong()
+            } else {
+                Color32::TRANSPARENT
+            };
+        }
+        if args.classes.has_class(ROW_CLASS.as_str()) {
+            if args.classes.has_class(Button::CLASS_SELECTED.as_str()) {
+                frame.fill = bg_row_selected();
+            }
+            return style;
+        }
+        if !in_menu {
+            frame.corner_radius = CornerRadius::same(BUTTON_RADIUS);
+        }
+        if args.classes.has_class(STOP_CLASS.as_str()) {
+            frame.stroke.color = danger();
+            frame.fill = if idle {
+                Color32::TRANSPARENT
+            } else {
+                danger().gamma_multiply(0.16)
+            };
+        }
+        style
+    }
 }
 
 /// Applied once at startup; `refresh` then follows the configured preset.
 pub fn apply(ctx: &egui::Context) {
+    ctx.replace_widget_theme::<ButtonStyle>(ButtonLook);
     ctx.all_styles_mut(|s| {
         s.spacing.item_spacing = egui::vec2(8.0, 6.0);
         s.spacing.button_padding = egui::vec2(10.0, 4.0);
+        // Scrollbar handles read `widgets.*.bg_fill` (our accent color) rather than `fg_stroke`.
+        s.spacing.scroll.foreground_color = false;
     });
+    // The default fonts from the first frame, so icons and the named families always exist;
+    // `settings.json` may then pick another family.
+    let defaults = config::font_definitions(Some(config::BUNDLED_FONT), config::MONO_FONT);
+    ctx.set_fonts(defaults.0);
     refresh(ctx);
-    set_font_size(ctx, crate::config::DEFAULT_FONT_SIZE);
+    set_font_size(ctx, config::DEFAULT_FONT_SIZE);
+}
+
+/// A dialog's title.
+pub fn title(text: impl Into<String>, size: f32) -> RichText {
+    RichText::new(text)
+        .family(config::semibold_family())
+        .strong()
+        .size(size)
+}
+
+/// Gives the chat messages drawn in `ui` from here on more space between lines.
+pub fn chat_text(ui: &mut egui::Ui) {
+    let mut body = TextStyle::Body.resolve(ui.style());
+    body.family = config::chat_family();
+    ui.style_mut().text_styles.insert(TextStyle::Body, body);
 }
 
 /// Text styles from the body size: small is 2 pt below it, code 1 pt below.
@@ -228,6 +329,11 @@ pub fn set_font_size(ctx: &egui::Context, body: f32) {
             .insert(TextStyle::Small, FontId::proportional(body - 2.0));
         s.text_styles
             .insert(TextStyle::Monospace, FontId::monospace(body - 1.0));
+        // egui's default size, which markdown headings are scaled from.
+        s.text_styles.insert(
+            TextStyle::Heading,
+            FontId::new(18.0, config::semibold_family()),
+        );
     });
 }
 
@@ -243,6 +349,13 @@ fn visuals(mode: Mode) -> Visuals {
         Mode::Dark => Visuals::dark(),
         Mode::Light => Visuals::light(),
     };
+    // Subpixel binning blurs vertical stems on 1x/fractional-DPI displays; snap glyphs instead.
+    v.text_options.subpixel_binning = false;
+    if mode == Mode::Light {
+        // Linear coverage (`Off`) makes dark-on-light stems look thin and washed out in sRGB.
+        v.text_options.color_transfer_function =
+            egui::epaint::FontColorTransferFunction::Gamma(0.78);
+    }
     v.panel_fill = bg_panel();
     v.window_fill = bg_raised();
     v.extreme_bg_color = bg_raised();
@@ -250,22 +363,23 @@ fn visuals(mode: Mode) -> Visuals {
     v.override_text_color = Some(text());
     v.weak_text_color = Some(text_muted());
     v.hyperlink_color = accent();
+    v.code_bg_color = bg_code_inline();
     v.window_stroke = Stroke::new(1.0, border());
     v.window_corner_radius = CornerRadius::ZERO;
     v.menu_corner_radius = CornerRadius::ZERO;
-    v.selection.bg_fill = bg_header_focus();
+    v.selection.bg_fill = bg_selected();
     v.selection.stroke = Stroke::new(1.0, text());
     let w = &mut v.widgets;
     w.noninteractive.bg_fill = bg_panel();
     w.noninteractive.bg_stroke = Stroke::new(1.0, border());
     w.noninteractive.fg_stroke = Stroke::new(1.0, text());
     for s in [&mut w.inactive, &mut w.open] {
-        s.bg_fill = bg_raised();
-        s.weak_bg_fill = bg_raised();
+        s.bg_fill = accent();
+        s.weak_bg_fill = bg_button();
         s.bg_stroke = Stroke::new(1.0, border());
         s.fg_stroke = Stroke::new(1.0, text());
     }
-    w.hovered.bg_fill = bg_hover();
+    w.hovered.bg_fill = accent_hover();
     w.hovered.weak_bg_fill = bg_hover();
     w.hovered.bg_stroke = Stroke::new(1.0, text_muted());
     w.hovered.fg_stroke = Stroke::new(1.0, text());
@@ -382,10 +496,11 @@ mod palette_tests {
             p.bg_status,
             p.bg_panel,
             p.bg_window,
-            p.bg_header_focus,
+            p.bg_selected,
             p.bg_file,
             p.bg_raised,
             p.bg_hover,
+            p.bg_button,
             p.bg_terminal,
             p.diff_add_bg,
             p.diff_del_bg,
@@ -406,7 +521,7 @@ mod palette_tests {
                 assert!(contrast(fg, bg) >= 4.4, "{fg_hex} on {bg_hex}");
             }
         }
-        assert!(contrast(p.on_accent, p.accent) >= 4.5);
+        assert!(contrast(p.on_accent, p.accent_fill) >= 4.5);
         assert!(contrast(p.on_accent, p.danger) >= 4.5);
         assert!(contrast(p.ok, p.ok_bg) >= 4.0);
     }

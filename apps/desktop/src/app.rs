@@ -43,6 +43,7 @@ use crate::widgets::quit_modal;
 use crate::widgets::rich_blocks::RichBlocksCache;
 use crate::widgets::rich_message;
 use crate::widgets::session_picker::{self, PickerState};
+use crate::widgets::whats_new::{self, WhatsNew};
 use crate::windows_state::Saved;
 use crate::workspace::{Tiling, WindowKind};
 use crate::{composer, home, logging, status_bar, theme, workspace};
@@ -413,6 +414,8 @@ pub struct App {
     pub about_open: bool,
     pub status_open: bool,
     pub help_open: bool,
+    /// The release notes dialog.
+    pub whats_new: WhatsNew,
     /// The Cmd+F bar, when open.
     pub find: Option<crate::find::FindState>,
     /// The session picker, when open.
@@ -492,6 +495,9 @@ impl App {
         }
         cc.egui_ctx
             .add_plugin(crate::widgets::selection_menu::SelectionWatcher);
+        // Before the first read: an update may rewrite the settings.
+        let mut upgrade = crate::upgrade::run(&config_path, crate::update::CURRENT_VERSION);
+        let upgrade_warning = upgrade.warning.take();
         let (config, config_error) = config::load(&config_path);
         let (tx, events_rx) = std::sync::mpsc::channel();
         let bridge = Bridge {
@@ -550,11 +556,8 @@ impl App {
             maximized: None,
             raise: None,
             vscode: crate::widgets::diff_modal::find_code(),
-            // No family yet, so the first `apply_config` always installs the configured font.
-            config: Config {
-                font_family: None,
-                ..Config::default()
-            },
+            // Holds the family `theme::apply` installed; `apply_config` rebuilds for another.
+            config: Config::default(),
             config_watch: Some(config::Watch::new(config_path.clone())),
             chord: Chord::default(),
             fps: crate::status_bar::FpsMeter::new(),
@@ -563,6 +566,7 @@ impl App {
             about_open: false,
             status_open: false,
             help_open: false,
+            whats_new: WhatsNew::new(upgrade),
             find: None,
             picker: None,
             picker_generation: 0,
@@ -594,7 +598,7 @@ impl App {
             update_status: None,
             media: MediaCache::default(),
         };
-        if let Some(e) = config_error {
+        for e in [upgrade_warning, config_error].into_iter().flatten() {
             app.warn(e);
         }
         app.apply_config(&cc.egui_ctx, config);
@@ -669,6 +673,11 @@ impl App {
             about_open: false,
             status_open: false,
             help_open: false,
+            whats_new: WhatsNew {
+                open: false,
+                notes: String::new(),
+                backup: None,
+            },
             find: None,
             picker: None,
             picker_generation: 0,
@@ -799,18 +808,15 @@ impl App {
         theme::set_palette(next.theme_mode, next.palette().clone());
         theme::refresh(ctx);
         keymap::set_current(next.shortcuts.clone());
-        if next.font_family != self.config.font_family {
-            let defs = match next.font_family.as_deref().map(config::font_definitions) {
-                Some(Ok(defs)) => Some(defs),
-                Some(Err(e)) => {
-                    self.warn(format!("settings.json: {e}"));
-                    None
-                }
-                None => Some(egui::FontDefinitions::default()),
-            };
-            if let Some(defs) = defs {
-                ctx.set_fonts(defs);
+        if next.font_family != self.config.font_family
+            || next.code_font_family != self.config.code_font_family
+        {
+            let (defs, error) =
+                config::font_definitions(next.font_family.as_deref(), &next.code_font_family);
+            if let Some(e) = error {
+                self.warn(format!("settings.json: {e}"));
             }
+            ctx.set_fonts(defs);
         }
         self.config = next;
     }
@@ -3839,6 +3845,7 @@ impl App {
         quit_modal::show(self, &ctx);
         crate::widgets::selection_menu::show(self, &ctx);
         about_modal::show(self, &ctx);
+        whats_new::show(self, &ctx);
         crate::widgets::status_modal::show(self, &ctx);
         crate::widgets::help_modal::show(self, &ctx);
         crate::find::show(self, &ctx);

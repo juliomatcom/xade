@@ -88,6 +88,7 @@ pub fn show(
         .as_ref()
         .and_then(|m| m.matches.get(m.current).copied());
     let out = nav.area(scroll_id).show_viewport(ui, |ui, viewport| {
+        theme::chat_text(ui);
         let content_top = ui.cursor().min;
         egui::Frame::new()
             .inner_margin(egui::Margin::same(10))

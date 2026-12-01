@@ -155,26 +155,84 @@ struct Gutter {
     galley: Option<Arc<egui::Galley>>,
     /// The `atlas_stamp` `galley` was laid out under.
     atlas: Option<Arc<egui::Galley>>,
+    /// With word wrap: the text galley the numbers follow, their color, and their galley.
+    wrapped: Option<(Arc<egui::Galley>, egui::Color32, Arc<egui::Galley>)>,
 }
 
 impl Gutter {
-    /// The numbers for `text` at `revision`: the lines are counted only after an edit (or a
-    /// reload, which changes the length), and the numbers rebuilt only when that count changed.
-    fn numbers(&mut self, text: &str, revision: u64) -> &str {
+    /// Counts the lines in `text` at `revision` (only after an edit or reload) and returns the
+    /// width of the widest line number.
+    fn line_count(&mut self, text: &str, revision: u64) -> usize {
         let key = (revision, text.len());
         if self.key != Some(key) {
             self.key = Some(key);
             let lines = text.split('\n').count();
-            if lines != self.lines || self.numbers.is_empty() {
+            if lines != self.lines {
                 self.lines = lines;
-                let digits = lines.to_string().len().max(2);
-                self.numbers = (1..=lines)
-                    .map(|n| format!("{n:>digits$}"))
-                    .collect::<Vec<_>>()
-                    .join("\n");
+                self.numbers.clear();
             }
         }
+        self.lines
+    }
+
+    /// The numbers for `text` at `revision`: the lines are counted only after an edit (or a
+    /// reload, which changes the length), and the numbers rebuilt only when that count changed.
+    fn numbers(&mut self, text: &str, revision: u64) -> &str {
+        let lines = self.line_count(text, revision);
+        if self.numbers.is_empty() {
+            let digits = lines.to_string().len().max(2);
+            self.numbers = (1..=lines)
+                .map(|n| format!("{n:>digits$}"))
+                .collect::<Vec<_>>()
+                .join("\n");
+        }
         &self.numbers
+    }
+
+    /// Width of the widest line number in `font`, without laying out the full gutter.
+    fn width(&mut self, ui: &egui::Ui, text: &str, revision: u64, font: &egui::FontId) -> f32 {
+        let digits = self.line_count(text, revision).to_string().len().max(2);
+        let sample = "8".repeat(digits);
+        ui.fonts_mut(|f| {
+            f.layout_no_wrap(sample, font.clone(), egui::Color32::TRANSPARENT)
+                .size()
+                .x
+        })
+    }
+
+    /// The numbers beside a wrapped text: each on the first row of its line, in step with
+    /// `rows`. Rebuilt only when that galley is laid out again.
+    fn wrapped_galley(
+        &mut self,
+        ui: &egui::Ui,
+        rows: &Arc<egui::Galley>,
+        font: egui::FontId,
+        color: egui::Color32,
+    ) -> Arc<egui::Galley> {
+        if let Some((of, in_color, galley)) = &self.wrapped {
+            if Arc::ptr_eq(of, rows) && *in_color == color {
+                return Arc::clone(galley);
+            }
+        }
+        let lines = rows.rows.iter().filter(|r| r.ends_with_newline).count()
+            + usize::from(!rows.rows.is_empty());
+        let digits = lines.to_string().len().max(2);
+        let mut numbers = String::new();
+        let (mut line, mut starts) = (0, true);
+        for (i, row) in rows.rows.iter().enumerate() {
+            if i > 0 {
+                numbers.push('\n');
+            }
+            if starts {
+                line += 1;
+                numbers.push_str(&format!("{line:>digits$}"));
+            }
+            starts = row.ends_with_newline;
+        }
+        let job = egui::text::LayoutJob::simple(numbers, font, color, f32::INFINITY);
+        let galley = ui.fonts_mut(|f| f.layout_job(job));
+        self.wrapped = Some((Arc::clone(rows), color, Arc::clone(&galley)));
+        galley
     }
 
     fn galley(
@@ -552,6 +610,15 @@ pub fn write_atomic(path: &Path, text: &str) -> std::io::Result<()> {
     res
 }
 
+/// How file windows draw their text, from settings.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct TextOptions {
+    /// Mark every space and tab.
+    pub show_whitespace: bool,
+    /// Break long lines at the window's edge instead of scrolling sideways.
+    pub word_wrap: bool,
+}
+
 pub struct EditorOut {
     pub view: ViewOut,
     pub error: Option<String>,
@@ -593,10 +660,10 @@ pub fn show(
     md_cache: &mut CommonMarkCache,
     maximized: bool,
     focused: bool,
-    show_whitespace: bool,
+    options: TextOptions,
 ) -> EditorOut {
     let area = ui.max_rect();
-    let out = content(ui, vm, md_cache, maximized, focused, show_whitespace);
+    let out = content(ui, vm, md_cache, maximized, focused, options);
     switch_view(ui, vm, area);
     out
 }
@@ -627,7 +694,7 @@ fn content(
     md_cache: &mut CommonMarkCache,
     maximized: bool,
     focused: bool,
-    show_whitespace: bool,
+    options: TextOptions,
 ) -> EditorOut {
     let mut out = EditorOut {
         view: ViewOut::default(),
@@ -750,7 +817,7 @@ fn content(
                         });
                     vm.preview_heights.after(&out);
                 } else if vm.highlight_ready(ui.style(), &mut out.highlight) {
-                    edit(ui, vm, show_whitespace);
+                    edit(ui, vm, options);
                     vm.poll_highlight_continuation(ui.style(), &mut out.highlight);
                 } else {
                     let area = ui.available_rect_before_wrap();
@@ -836,7 +903,7 @@ fn disk_bar(ui: &mut egui::Ui, vm: &mut EditorVm) -> Option<String> {
 }
 
 /// The line-number gutter and the text edit, scrolling together.
-fn edit(ui: &mut egui::Ui, vm: &mut EditorVm, show_whitespace: bool) {
+fn edit(ui: &mut egui::Ui, vm: &mut EditorVm, options: TextOptions) {
     let font = TextStyle::Monospace.resolve(ui.style());
     let row_h = ui.fonts_mut(|f| f.row_height(&font));
     let avail = ui.available_size();
@@ -854,23 +921,37 @@ fn edit(ui: &mut egui::Ui, vm: &mut EditorVm, show_whitespace: bool) {
     } = vm;
     let id = *id;
     let rev = *revision;
-    let gutter_galley = gutter.galley(ui, text, rev, font, theme::text_muted());
+    let color = theme::text_muted();
+    let wrap = options.word_wrap;
+    let gutter_galley = (!wrap).then(|| gutter.galley(ui, text, rev, font.clone(), color));
+    let gutter_width = if wrap {
+        gutter.width(ui, text, rev, &font)
+    } else {
+        0.0
+    };
     let edit_id = ui.make_persistent_id(("editor_text", id));
     let focused = ui.memory(|m| m.has_focus(edit_id));
-    egui::ScrollArea::both()
+    // Wrapped text never scrolls sideways.
+    egui::ScrollArea::new([!wrap, true])
         .auto_shrink([false, false])
         .show(ui, |ui| {
             ui.horizontal_top(|ui| {
-                let gutter = ui.add(
-                    egui::Label::new(egui::WidgetText::Galley(gutter_galley)).selectable(false),
-                );
+                // Wrapped, the numbers depend on the rows, so they are painted once those exist.
+                let numbers = if let Some(galley) = gutter_galley {
+                    let label = egui::Label::new(egui::WidgetText::Galley(galley));
+                    ui.add(label.selectable(false)).rect
+                } else {
+                    let size = egui::vec2(gutter_width, 0.0);
+                    ui.allocate_exact_size(size, egui::Sense::hover()).0
+                };
                 let width =
-                    (avail.x - gutter.rect.width() - ui.spacing().item_spacing.x - 12.0).max(100.0);
+                    (avail.x - numbers.width() - ui.spacing().item_spacing.x - 12.0).max(100.0);
                 let rows = (avail.y / row_h).ceil() as usize;
-                let mut layouter = |ui: &egui::Ui, buf: &dyn egui::TextBuffer, _wrap: f32| {
+                let mut layouter = |ui: &egui::Ui, buf: &dyn egui::TextBuffer, width: f32| {
                     let buf = buf.as_str();
                     let key = HighlightKey::new(ui.style(), rev, buf.len(), language.clone());
-                    text_galley.layout(ui, key, focused, buf)
+                    let wrap_at = if wrap { width.floor() } else { f32::INFINITY };
+                    text_galley.layout(ui, key, focused, buf, wrap_at)
                 };
                 let output = egui::TextEdit::multiline(text)
                     .id(edit_id)
@@ -885,12 +966,18 @@ fn edit(ui: &mut egui::Ui, vm: &mut EditorVm, show_whitespace: bool) {
                     *revision += 1;
                     text_galley.set_revision(*revision);
                 }
+                // The cached galley, not the output's: a selection copies that one every frame.
+                if let Some(laid) = text_galley.galley.as_ref().filter(|_| wrap) {
+                    let numbers_galley = gutter.wrapped_galley(ui, laid, font, color);
+                    let pos = egui::pos2(numbers.left(), output.galley_pos.y);
+                    ui.painter().galley(pos, numbers_galley, color);
+                }
                 if let Some(mark) =
                     crate::find::mark(ui.ctx(), crate::workspace::WindowKind::Editor(id))
                 {
                     crate::find::paint_text_matches(ui, &output.galley, output.galley_pos, &mark);
                 }
-                if show_whitespace {
+                if options.show_whitespace {
                     paint_whitespace(ui, &output.galley, output.galley_pos);
                 }
                 // Follows the cursor only while the text has focus: clicking into a session's
@@ -973,24 +1060,14 @@ pub fn close_modal(ctx: &egui::Context, name: &str) -> Option<CloseChoice> {
     let mut choice = None;
     let resp = crate::widgets::modal(ctx, egui::Id::unique("editor_close")).show(ctx, |ui| {
         ui.set_width(380.0);
-        ui.label(
-            RichText::new(format!("Save changes to {name}?"))
-                .strong()
-                .size(16.0),
-        );
+        ui.label(theme::title(format!("Save changes to {name}?"), 16.0));
         ui.label(
             RichText::new("Your changes are lost if you don't save them.")
                 .color(theme::text_muted()),
         );
         ui.add_space(6.0);
         ui.horizontal(|ui| {
-            if ui
-                .add(
-                    egui::Button::new(RichText::new("Save").color(theme::on_accent()))
-                        .fill(theme::accent()),
-                )
-                .clicked()
-            {
+            if ui.add(chrome::primary_button("Save")).clicked() {
                 choice = Some(CloseChoice::Save);
             }
             if ui.button("Don't Save").clicked() {
@@ -1070,15 +1147,21 @@ mod tests {
                 ..Default::default()
             };
             ctx.run_ui(input, |ui| {
-                show(ui, vm, &mut cache, false, false, true);
+                show(ui, vm, &mut cache, false, false, MARKED);
             })
             .drop_without_applying_deltas();
         }
     }
 
+    /// Whitespace marks on, no wrap.
+    const MARKED: TextOptions = TextOptions {
+        show_whitespace: true,
+        word_wrap: false,
+    };
+
     /// Draws `vm` in a window `width` wide and returns the right edge of every text drawn and
     /// the most rows any one text takes.
-    fn drawn_text(vm: &mut EditorVm, width: f32) -> (f32, usize) {
+    fn drawn_text(vm: &mut EditorVm, width: f32, options: TextOptions) -> (f32, usize) {
         let ctx = egui::Context::default();
         theme::apply(&ctx);
         let mut cache = CommonMarkCache::default();
@@ -1090,7 +1173,7 @@ mod tests {
                 ..Default::default()
             };
             ctx.run_ui(input, |ui| {
-                show(ui, vm, &mut cache, false, false, true);
+                show(ui, vm, &mut cache, false, false, options);
                 found = ui.ctx().graphics(|g| {
                     let mut found = (0.0_f32, 0);
                     for c in g
@@ -1111,6 +1194,84 @@ mod tests {
         found
     }
 
+    /// One long line between two short ones.
+    fn with_a_long_line(ed: &mut Editors) -> EditorId {
+        let long = "word ".repeat(100);
+        ed.create(
+            Some(PathBuf::from("/tmp/xade-nope/long.txt")),
+            format!("first\n{long}\nlast"),
+        )
+    }
+
+    #[test]
+    fn long_lines_wrap_inside_the_window_unless_wrapping_is_off() {
+        let mut ed = Editors::default();
+        let id = with_a_long_line(&mut ed);
+        let vm = ed.map.get_mut(&id).unwrap();
+        let wrapped = TextOptions {
+            word_wrap: true,
+            ..MARKED
+        };
+        let (right, rows) = drawn_text(vm, 600.0, wrapped);
+        assert!(right <= 600.0 && rows > 3, "{rows} rows up to x = {right}");
+        // Rows break between words.
+        let galley = vm.text_galley.galley.as_ref().unwrap();
+        let ends_in_a_space =
+            |row: &egui::epaint::text::PlacedRow| row.glyphs.last().is_some_and(|g| g.chr == ' ');
+        assert!(ends_in_a_space(&galley.rows[1]), "a word was cut");
+        let (right, rows) = drawn_text(vm, 600.0, MARKED);
+        assert!(right > 600.0 && rows == 3, "{rows} rows up to x = {right}");
+    }
+
+    #[test]
+    fn wrapped_line_numbers_sit_on_the_first_row_of_their_line() {
+        let ctx = egui::Context::default();
+        theme::apply(&ctx);
+        let mut ed = Editors::default();
+        let id = with_a_long_line(&mut ed);
+        let vm = ed.map.get_mut(&id).unwrap();
+        let mut cache = CommonMarkCache::default();
+        let options = TextOptions {
+            word_wrap: true,
+            ..TextOptions::default()
+        };
+        let mut frame = |vm: &mut EditorVm, width: f32| {
+            let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width, 700.0));
+            let input = egui::RawInput {
+                screen_rect: Some(screen),
+                ..Default::default()
+            };
+            ctx.run_ui(input, |ui| {
+                show(ui, vm, &mut cache, false, false, options);
+            })
+            .drop_without_applying_deltas();
+            let text = Arc::clone(vm.text_galley.galley.as_ref().unwrap());
+            let numbers = Arc::clone(&vm.gutter.wrapped.as_ref().unwrap().2);
+            (text, numbers)
+        };
+        let check = |text: &egui::Galley, numbers: &egui::Galley| {
+            assert_eq!(numbers.rows.len(), text.rows.len());
+            let lines: Vec<&str> = numbers.text().split('\n').collect();
+            assert_eq!((lines[0], lines[1]), (" 1", " 2"));
+            assert!(lines[2..lines.len() - 1].iter().all(|l| l.is_empty()));
+            assert_eq!(lines.last(), Some(&" 3"));
+            for (n, t) in numbers.rows.iter().zip(&text.rows) {
+                assert!((n.pos.y - t.pos.y).abs() < 1.0, "out of step");
+            }
+        };
+        frame(vm, 600.0);
+        let (wide_text, wide_numbers) = frame(vm, 600.0);
+        check(&wide_text, &wide_numbers);
+        let (_, again) = frame(vm, 600.0);
+        assert!(Arc::ptr_eq(&wide_numbers, &again), "rebuilt for nothing");
+        // A narrower window wraps into more rows, and the numbers follow.
+        let (text, numbers) = frame(vm, 320.0);
+        assert!(text.rows.len() > wide_text.rows.len());
+        check(&text, &numbers);
+        // Word wrap never builds the full unwrapped gutter galley.
+        assert!(vm.gutter.galley.is_none());
+    }
+
     #[test]
     fn a_preview_table_wraps_inside_the_window() {
         let mut ed = Editors::default();
@@ -1120,7 +1281,7 @@ mod tests {
         );
         let vm = ed.map.get_mut(&id).unwrap();
         vm.preview = true;
-        let (right, rows) = drawn_text(vm, 500.0);
+        let (right, rows) = drawn_text(vm, 500.0, MARKED);
         assert!(right <= 500.0, "text runs {right}px, past the window");
         assert!(rows > 3, "no sentence wrapped: {rows} rows at most");
     }
@@ -1193,7 +1354,7 @@ mod tests {
         let mut cache = CommonMarkCache::default();
         let mut frame = |vm: &mut EditorVm| {
             ctx.run_ui(egui::RawInput::default(), |ui| {
-                show(ui, vm, &mut cache, false, false, false);
+                show(ui, vm, &mut cache, false, false, TextOptions::default());
             })
             .drop_without_applying_deltas();
         };
@@ -1247,7 +1408,7 @@ mod tests {
                     // The windows drawn after the menu already have the new style.
                     ui.set_style(ui.ctx().global_style());
                 }
-                show(ui, vm, &mut cache, false, false, false);
+                show(ui, vm, &mut cache, false, false, TextOptions::default());
             })
             .drop_without_applying_deltas();
             (
@@ -1276,7 +1437,7 @@ mod tests {
         let mut cache = CommonMarkCache::default();
         let mut frame = |vm: &mut EditorVm| {
             let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
-                show(ui, vm, &mut cache, false, false, false);
+                show(ui, vm, &mut cache, false, false, TextOptions::default());
             });
             out.textures_delta.clear();
             out.shapes.iter().any(|c| {
@@ -1304,7 +1465,7 @@ mod tests {
         let mut frame = |vm: &mut EditorVm| {
             let mut job = None;
             ctx.run_ui(egui::RawInput::default(), |ui| {
-                job = show(ui, vm, &mut cache, false, false, false).highlight;
+                job = show(ui, vm, &mut cache, false, false, TextOptions::default()).highlight;
             })
             .drop_without_applying_deltas();
             job
@@ -1346,7 +1507,8 @@ mod tests {
                 ..Default::default()
             },
             |ui| {
-                initial_job = show(ui, vm, &mut cache, false, true, false).highlight;
+                initial_job =
+                    show(ui, vm, &mut cache, false, true, TextOptions::default()).highlight;
             },
         )
         .drop_without_applying_deltas();
@@ -1359,7 +1521,7 @@ mod tests {
                 ..Default::default()
             },
             |ui| {
-                let out = show(ui, vm, &mut cache, false, true, false);
+                let out = show(ui, vm, &mut cache, false, true, TextOptions::default());
                 assert!(out.highlight.is_none());
             },
         )
@@ -1381,7 +1543,7 @@ mod tests {
                 modifiers: egui::Modifiers::NONE,
             });
             ctx.run_ui(input, |ui| {
-                let out = show(ui, vm, &mut cache, false, true, false);
+                let out = show(ui, vm, &mut cache, false, true, TextOptions::default());
                 assert!(out.highlight.is_none());
             })
             .drop_without_applying_deltas();
@@ -1395,7 +1557,7 @@ mod tests {
             };
             input.events.push(egui::Event::Text(ch.into()));
             let out = ctx.run_ui(input, |ui| {
-                let res = show(ui, vm, &mut cache, false, true, false);
+                let res = show(ui, vm, &mut cache, false, true, TextOptions::default());
                 assert!(
                     res.highlight.is_none(),
                     "ordinary typing should converge inline without a background job"
@@ -1422,7 +1584,7 @@ mod tests {
             };
             input.events.push(egui::Event::Text(ch.into()));
             let out = ctx.run_ui(input, |ui| {
-                let res = show(ui, vm, &mut cache, false, true, false);
+                let res = show(ui, vm, &mut cache, false, true, TextOptions::default());
                 if res.highlight.is_some() {
                     cont = res.highlight;
                 }
@@ -1446,7 +1608,7 @@ mod tests {
                     ..Default::default()
                 },
                 |ui| {
-                    let res = show(ui, vm, &mut cache, false, true, false);
+                    let res = show(ui, vm, &mut cache, false, true, TextOptions::default());
                     assert!(res.highlight.is_none());
                 },
             )
@@ -1482,7 +1644,8 @@ mod tests {
                 ..Default::default()
             },
             |ui| {
-                initial_job = show(ui, vm, &mut cache, false, true, false).highlight;
+                initial_job =
+                    show(ui, vm, &mut cache, false, true, TextOptions::default()).highlight;
             },
         )
         .drop_without_applying_deltas();
@@ -1497,7 +1660,7 @@ mod tests {
             };
             let t = Instant::now();
             ctx.run_ui(input, |ui| {
-                show(ui, vm, &mut cache, false, true, false);
+                show(ui, vm, &mut cache, false, true, TextOptions::default());
             })
             .drop_without_applying_deltas();
             t.elapsed()
@@ -1564,7 +1727,7 @@ mod tests {
         let vm = ed.map.get_mut(&id).unwrap();
         let mut cache = CommonMarkCache::default();
         crate::bench::frames("editor 500-line json", egui::vec2(900.0, 900.0), |ui| {
-            show(ui, vm, &mut cache, false, false, true);
+            show(ui, vm, &mut cache, false, false, MARKED);
         });
     }
 
@@ -1588,7 +1751,7 @@ mod tests {
         let mut cache = crate::widgets::markdown::new_cache();
         let size = egui::vec2(900.0, 900.0);
         crate::bench::frames("markdown preview ~500 lines", size, |ui| {
-            show(ui, vm, &mut cache, false, false, false);
+            show(ui, vm, &mut cache, false, false, TextOptions::default());
         });
     }
 

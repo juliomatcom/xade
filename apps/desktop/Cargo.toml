@@ -1,6 +1,6 @@
 [package]
 name = "xade"
-version = "0.11.0"
+version = "0.12.0"
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
@@ -17,7 +17,8 @@ xade-store = { path = "../../crates/store" }
 dirs = "=7.0.0"
 fontdb = "=0.24.0"
 nucleo-matcher = "=0.3.1"
-egui = { version = "=0.37.0", features = ["monochrome_emoji_fonts"] }
+# `experimental`: the widget style providers `theme.rs` styles buttons with.
+egui = { version = "=0.37.0", features = ["experimental", "monochrome_emoji_fonts"] }
 egui_commonmark = { version = "=0.26.0", features = ["better_syntax_highlighting"] }
 # Not `svg_text`: egui_commonmark installs this crate's SVG loader on the UI thread, where it would
 # then scan the system fonts. `resvg` turns text on for `media.rs`, which loads them off-thread.

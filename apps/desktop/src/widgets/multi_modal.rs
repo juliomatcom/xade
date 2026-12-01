@@ -8,7 +8,7 @@ use xade_core::{assign_handles, Effort, MultiMemberSpec, ProviderId, WorkspaceId
 use xade_runtime::ManagerCmd;
 
 use crate::app::App;
-use crate::{icons, theme};
+use crate::{chrome, icons, theme};
 
 const MIN_WIDTH: f32 = 760.0;
 const COL_HANDLE: f32 = 116.0;
@@ -105,7 +105,7 @@ fn auto_toggle_button(ui: &mut egui::Ui, on: &mut bool) {
             icons::with(icons::AUTO, "Auto: OFF"),
             theme::bg_hover(),
             theme::text(),
-            theme::border(),
+            egui::Color32::TRANSPARENT,
         )
     };
     let btn = egui::Button::new(RichText::new(text).small().color(fg))
@@ -152,7 +152,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
     let resp =
         crate::widgets::modal(ctx, egui::Id::unique("create_multi_session")).show(ctx, |ui| {
             ui.set_min_width(MIN_WIDTH);
-            ui.label(RichText::new("New Multi-Session").strong().size(18.0));
+            ui.label(theme::title("New Multi-Session", 18.0));
             ui.label(
                 RichText::new(format!(
                     "Workspace: {ws_name} \u{2022} Models cannot be added or removed after start."
@@ -317,13 +317,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                 let can_start =
                     !st.rows.is_empty() && st.rows.iter().all(|r| !r.model_id.is_empty());
                 start = ui
-                    .add_enabled(
-                        can_start,
-                        egui::Button::new(
-                            RichText::new("Start Multi-Session").color(theme::on_accent()),
-                        )
-                        .fill(theme::accent()),
-                    )
+                    .add_enabled(can_start, chrome::primary_button("Start Multi-Session"))
                     .clicked();
                 cancel = ui.button("Cancel").clicked();
             });

@@ -203,11 +203,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
     let resp = crate::widgets::modal(ctx, egui::Id::unique("help")).show(ctx, |ui| {
         let width = COLUMN_WIDTH * 2.0 + COLUMN_GAP;
         ui.set_width(width);
-        ui.label(
-            RichText::new(icons::with(icons::HELP, "Help"))
-                .strong()
-                .size(20.0),
-        );
+        ui.label(theme::title(icons::with(icons::HELP, "Help"), 20.0));
         ui.add_space(10.0);
         let max_height = (ctx.content_rect().height() - 160.0).max(200.0);
         egui::ScrollArea::vertical()

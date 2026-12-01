@@ -26,7 +26,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
     let (mut quit, mut cancel) = (false, false);
     let resp = crate::widgets::modal(ctx, egui::Id::unique("confirm_quit")).show(ctx, |ui| {
         ui.set_min_width(MIN_WIDTH);
-        ui.label(RichText::new("Quit Xade?").strong().size(18.0));
+        ui.label(theme::title("Quit Xade?", 18.0));
         ui.add_space(6.0);
         ui.label(body);
         ui.add_space(12.0);

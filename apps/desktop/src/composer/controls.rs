@@ -34,11 +34,16 @@ pub(super) fn controls(ui: &mut egui::Ui, vm: &mut SessionVm, env: &Env) -> bool
             egui::Sense::click(),
         );
         let visuals = ui.style().interact(&resp);
+        let stroke = if resp.hovered() {
+            visuals.bg_stroke
+        } else {
+            egui::Stroke::NONE
+        };
         ui.painter().rect(
             rect,
-            visuals.corner_radius,
+            theme::BUTTON_RADIUS,
             visuals.weak_bg_fill,
-            visuals.bg_stroke,
+            stroke,
             egui::StrokeKind::Inside,
         );
         ui.painter().text(
@@ -123,7 +128,7 @@ pub(super) fn controls(ui: &mut egui::Ui, vm: &mut SessionVm, env: &Env) -> bool
                 icons::with(icons::AUTO, "Auto: OFF"),
                 theme::bg_hover(),
                 theme::text(),
-                theme::border(),
+                egui::Color32::TRANSPARENT,
             )
         };
         let pill = egui::Button::new(RichText::new(text).small().color(fg))

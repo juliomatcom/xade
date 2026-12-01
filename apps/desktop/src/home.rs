@@ -4,6 +4,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
+use egui::class::HasClasses as _;
 use egui::{Align, Layout, RichText};
 use egui_commonmark::CommonMarkCache;
 use time::OffsetDateTime;
@@ -18,7 +19,8 @@ use crate::app::{App, View};
 use crate::file_tree::{self, TreeAction};
 use crate::keymap::{self, Action};
 use crate::widgets::markdown::markdown;
-use crate::{icons, running, theme};
+use crate::workspace::WindowKind;
+use crate::{chrome, icons, running, theme};
 
 /// The home grid is `GRID` x `GRID` tiles per page.
 const GRID: usize = 3;
@@ -285,11 +287,7 @@ fn session_controls(app: &mut App, ui: &mut egui::Ui) {
                 let new = ui
                     .add_enabled(
                         enabled,
-                        egui::Button::new(
-                            RichText::new(icons::with(icons::NEW_SESSION, "New Session"))
-                                .color(theme::on_accent()),
-                        )
-                        .fill(theme::accent()),
+                        chrome::primary_button(icons::with(icons::NEW_SESSION, "New Session")),
                     )
                     .on_disabled_hover_text("Select a workspace in the sidebar first")
                     .on_hover_text(format!(
@@ -604,10 +602,9 @@ pub fn sidebar(app: &mut App, ui: &mut egui::Ui) {
                             collapse_tree_button(app, ui);
                         });
                     });
-                    if ui
-                        .selectable_label(app.home.scope.is_none(), "All Workspaces")
-                        .clicked()
-                    {
+                    let all = egui::Button::selectable(app.home.scope.is_none(), "All Workspaces")
+                        .with_class(theme::ROW_CLASS);
+                    if ui.add(all).clicked() {
                         set_scope(app, None);
                     }
                     let rows: Vec<(WorkspaceId, PathBuf, String, usize)> = app
@@ -626,26 +623,7 @@ pub fn sidebar(app: &mut App, ui: &mut egui::Ui) {
                     let mut close = None;
                     let mut next_scope = None;
                     let mut scrolled = false;
-                    let open_files: std::collections::HashSet<
-                        std::borrow::Cow<'_, std::path::Path>,
-                    > = app
-                        .editors
-                        .map
-                        .values()
-                        .filter_map(|vm| vm.path.as_deref())
-                        .map(|p| {
-                            if p.components().any(|c| {
-                                matches!(
-                                    c,
-                                    std::path::Component::CurDir | std::path::Component::ParentDir
-                                )
-                            }) {
-                                std::borrow::Cow::Owned(file_tree::normalize_lexical(p))
-                            } else {
-                                std::borrow::Cow::Borrowed(p)
-                            }
-                        })
-                        .collect();
+                    let selected_file = focused_file(app);
                     egui::ScrollArea::vertical()
                         .id_salt("workspaces")
                         .auto_shrink([false, false])
@@ -663,8 +641,10 @@ pub fn sidebar(app: &mut App, ui: &mut egui::Ui) {
                                 };
                                 let selected = app.home.scope == Some(*id);
                                 let text = icons::with(chevron, &name);
-                                let resp =
-                                    ui.add(egui::Button::selectable(selected, text).truncate());
+                                let row = egui::Button::selectable(selected, text)
+                                    .truncate()
+                                    .with_class(theme::ROW_CLASS);
+                                let resp = ui.add(row);
                                 if resp.clicked() {
                                     next_scope = Some(*id);
                                     actions.push(TreeAction::Toggle(root.clone()));
@@ -689,7 +669,7 @@ pub fn sidebar(app: &mut App, ui: &mut egui::Ui) {
                                     root,
                                     1,
                                     changed,
-                                    &open_files,
+                                    selected_file.as_deref(),
                                     &mut actions,
                                 );
                             }
@@ -728,6 +708,19 @@ fn collapse_tree_button(app: &mut App, ui: &mut egui::Ui) {
     if resp.clicked() {
         app.collapse_file_tree();
     }
+}
+
+/// The focused window's file, as the sidebar tree spells it: the one row it marks. Other open
+/// files and any file while Home is shown stay unmarked.
+fn focused_file(app: &App) -> Option<PathBuf> {
+    if app.view != View::Workspace {
+        return None;
+    }
+    let WindowKind::Editor(id) = app.focused? else {
+        return None;
+    };
+    let path = app.editors.map.get(&id)?.path.as_deref()?;
+    Some(file_tree::normalize_lexical(path))
 }
 
 /// The arrow that hides the sidebar, or shows it again from the collapsed strip.
@@ -862,6 +855,12 @@ fn app_menu(app: &mut App, ui: &mut egui::Ui) {
         }
         if ui.button(icons::with(icons::HELP, "Help")).clicked() {
             app.help_open = true;
+        }
+        if ui
+            .button(icons::with(icons::WHATS_NEW, "What's new"))
+            .clicked()
+        {
+            app.whats_new.open = true;
         }
         if ui.button(icons::with(icons::ABOUT, "About Xade")).clicked() {
             app.about_open = true;
@@ -2209,6 +2208,33 @@ mod tests {
                 .all(|t| (t.width() - tiles[0].width()).abs() < 0.01));
             assert!(tiles.windows(2).all(|p| !p[0].intersects(p[1])));
         }
+    }
+
+    #[test]
+    fn only_the_focused_file_is_marked_in_the_sidebar() {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap();
+        let dir = std::env::temp_dir().join(format!("xade-marked-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let ctx = egui::Context::default();
+        let mut app = App::for_test(&ctx, rt.handle().clone(), &dir.join("workspace.db"));
+        app.view = View::Workspace;
+        let (a, b) = (dir.join("a.rs"), dir.join("b.rs"));
+        app.open_path(a.clone());
+        app.open_path(b.clone());
+        assert_eq!(focused_file(&app), Some(b));
+        app.open_path(a.clone());
+        assert_eq!(focused_file(&app), Some(a.clone()));
+        // Switching to Home clears the sidebar mark even while the editor remains focused.
+        app.view = View::Home;
+        assert_eq!(focused_file(&app), None);
+        app.view = View::Workspace;
+        assert_eq!(focused_file(&app), Some(a));
+        // A focused chat window selects no file, however many are open.
+        app.focused = Some(WindowKind::Session(xade_core::SessionId::new()));
+        assert_eq!(focused_file(&app), None);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

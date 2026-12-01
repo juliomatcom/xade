@@ -8,7 +8,7 @@ use egui::RichText;
 use time::format_description::well_known::Rfc3339;
 use time::OffsetDateTime;
 
-use crate::{icons, theme};
+use crate::{chrome, icons, theme};
 
 const ISSUES_URL: &str = "https://github.com/juliomatcom/xade/issues/new";
 /// The whole issue URL stays under this many characters.
@@ -225,9 +225,7 @@ pub fn modal(ctx: &egui::Context, queue: &ErrorQueue) -> ModalAction {
         ui.set_width(560.0);
         ui.horizontal(|ui| {
             ui.label(
-                RichText::new(format!("{} {}", icons::WARNING, report.title))
-                    .strong()
-                    .size(18.0)
+                theme::title(format!("{} {}", icons::WARNING, report.title), 18.0)
                     .color(theme::danger()),
             );
             if count > 1 {
@@ -266,10 +264,7 @@ pub fn modal(ctx: &egui::Context, queue: &ErrorQueue) -> ModalAction {
                 action = ModalAction::OpenLogs;
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let dismiss = egui::Button::new(
-                    RichText::new(icons::with(icons::CLOSE, "Dismiss")).color(theme::on_accent()),
-                )
-                .fill(theme::accent());
+                let dismiss = chrome::primary_button(icons::with(icons::CLOSE, "Dismiss"));
                 if ui.add(dismiss).clicked() {
                     action = ModalAction::Dismiss;
                 }
