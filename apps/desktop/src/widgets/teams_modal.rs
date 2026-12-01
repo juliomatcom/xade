@@ -262,6 +262,8 @@ impl TeamsModal {
 impl App {
     /// Opens the Teams dialog on `team` (else the first one), at `tab`.
     pub fn open_teams(&mut self, team: Option<TeamId>, tab: Tab) {
+        // Another Xade window may have saved teams since the list was read.
+        self.list_teams();
         let mut modal = match self.teams_modal.take() {
             // Already open: what is typed there stays.
             Some(modal) if modal.dirty(&self.saved_teams) => modal,

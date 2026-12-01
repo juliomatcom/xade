@@ -43,7 +43,23 @@ impl App {
         self.saved_teams.iter().find(|t| t.id == id)
     }
 
+    /// The whole list, as read now: what another Xade process saved or deleted since counts as
+    /// a save or delete here, so open dialogs follow it.
     pub(crate) fn on_teams_listed(&mut self, teams: Vec<SavedTeam>) {
+        let gone: Vec<TeamId> = self
+            .saved_teams
+            .iter()
+            .map(|t| t.id)
+            .filter(|id| !teams.iter().any(|t| t.id == *id))
+            .collect();
+        for id in gone {
+            self.on_team_deleted(id);
+        }
+        for team in &teams {
+            if self.saved_team(team.id) != Some(team) {
+                self.on_team_saved(team.clone());
+            }
+        }
         self.saved_teams = teams;
         self.sync_team_links();
     }
@@ -192,6 +208,14 @@ mod tests {
         app.on_team_deleted(a.id);
         assert_eq!(names(&app), ["aaa", "beta"]);
         assert!(app.saved_team(b.id).is_some());
+
+        // A fresh read says what another process changed.
+        let mut renamed = b.clone();
+        renamed.name = "delta".into();
+        let added = team("epsilon");
+        app.on_teams_listed(vec![renamed.clone(), added]);
+        assert_eq!(names(&app), ["delta", "epsilon"]);
+        assert_eq!(app.saved_team(b.id), Some(&renamed));
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -1626,6 +1626,8 @@ impl App {
 
     /// Opens the "New Multi-Session" dialog for the currently selected workspace.
     pub fn open_multi_create(&mut self) {
+        // Another Xade window may have saved teams since the list was read.
+        self.list_teams();
         let Some(ws_id) = self.home.scope else {
             return;
         };
