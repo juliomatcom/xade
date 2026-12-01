@@ -1,5 +1,6 @@
 //! Window chrome shared by every window kind: the header strip and its badge.
 
+use egui::class::HasClasses as _;
 use egui::{Align, Layout, RichText};
 
 use crate::icons;
@@ -42,13 +43,7 @@ pub fn header_with_menu(
         collapsed,
         focused,
     } = state;
-    let fill = if focused {
-        theme::bg_header_focus()
-    } else {
-        egui::Color32::TRANSPARENT
-    };
     let resp = egui::Frame::new()
-        .fill(fill)
         .inner_margin(egui::Margin::symmetric(10, 6))
         .show(ui, |ui| {
             // The bar's text is chrome, not content: selecting it must not offer Copy / Quote.
@@ -83,6 +78,10 @@ pub fn header_with_menu(
             });
         })
         .response;
+    if focused {
+        let line = egui::Rect::from_min_size(resp.rect.min, egui::vec2(resp.rect.width(), 2.0));
+        ui.painter().rect_filled(line, 0.0, theme::accent());
+    }
     resp.container_context_menu(|ui| {
         menu(ui);
         let max_label = if maximized { "Restore" } else { "Maximize" };
@@ -106,11 +105,29 @@ pub fn header_with_menu(
     });
 }
 
-/// An on/off button on a header. On, it takes the accent fill: egui's selected fill is the
-/// focused header's own color, where it cannot be seen.
+/// The frame of a chat's message box, the same in single and multi-session windows.
+pub fn message_box() -> egui::Frame {
+    egui::Frame::new()
+        .fill(theme::bg_hover())
+        .stroke(egui::Stroke::new(1.5, theme::border_strong()))
+        .corner_radius(theme::MESSAGE_BOX_RADIUS)
+        .inner_margin(egui::Margin::same(6))
+}
+
+/// A button for the main action: filled, with `on_accent` text.
+pub fn primary_button<'a>(text: impl Into<RichText>) -> egui::Button<'a> {
+    egui::Button::new(text.into().color(theme::on_accent())).fill(theme::accent_fill())
+}
+
+/// A composer's Stop button (`label` includes its glyph).
+pub fn stop_button<'a>(label: String) -> egui::Button<'a> {
+    egui::Button::new(RichText::new(label).color(theme::danger())).with_class(theme::STOP_CLASS)
+}
+
+/// An on/off button on a header. On, it takes the primary fill, so the state stands out.
 pub fn toggle(ui: &mut egui::Ui, on: bool, label: &str) -> egui::Response {
     let button = if on {
-        egui::Button::new(RichText::new(label).color(theme::on_accent())).fill(theme::accent())
+        primary_button(label)
     } else {
         egui::Button::new(label)
     };

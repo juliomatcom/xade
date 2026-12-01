@@ -20,6 +20,7 @@ pub mod selection_menu;
 pub mod session_picker;
 pub mod status_modal;
 pub mod tool_card;
+pub mod whats_new;
 pub mod working;
 
 /// Redraw interval of a spinner on screen.

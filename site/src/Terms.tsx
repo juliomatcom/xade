@@ -8,7 +8,7 @@ const sections: [string, string][] = [
   ],
   [
     "Trademarks",
-    "Xade and the Xade logo are trademarks of Julio César Martín. The MIT License covers the source code only and does not grant rights to use the Xade name or logo to imply endorsement or official status.",
+    "Xade and the Xade logo are trademarks of Julio César Martín Cabrera. The MIT License covers the source code only and does not grant rights to use the Xade name or logo to imply endorsement or official status.",
   ],
   [
     "Third-party CLIs and model providers",

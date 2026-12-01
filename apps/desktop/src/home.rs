@@ -4,6 +4,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
+use egui::class::HasClasses as _;
 use egui::{Align, Layout, RichText};
 use egui_commonmark::CommonMarkCache;
 use time::OffsetDateTime;
@@ -18,7 +19,7 @@ use crate::app::{App, View};
 use crate::file_tree::{self, TreeAction};
 use crate::keymap::{self, Action};
 use crate::widgets::markdown::markdown;
-use crate::{icons, running, theme};
+use crate::{chrome, icons, running, theme};
 
 /// The home grid is `GRID` x `GRID` tiles per page.
 const GRID: usize = 3;
@@ -285,11 +286,7 @@ fn session_controls(app: &mut App, ui: &mut egui::Ui) {
                 let new = ui
                     .add_enabled(
                         enabled,
-                        egui::Button::new(
-                            RichText::new(icons::with(icons::NEW_SESSION, "New Session"))
-                                .color(theme::on_accent()),
-                        )
-                        .fill(theme::accent()),
+                        chrome::primary_button(icons::with(icons::NEW_SESSION, "New Session")),
                     )
                     .on_disabled_hover_text("Select a workspace in the sidebar first")
                     .on_hover_text(format!(
@@ -604,10 +601,9 @@ pub fn sidebar(app: &mut App, ui: &mut egui::Ui) {
                             collapse_tree_button(app, ui);
                         });
                     });
-                    if ui
-                        .selectable_label(app.home.scope.is_none(), "All Workspaces")
-                        .clicked()
-                    {
+                    let all = egui::Button::selectable(app.home.scope.is_none(), "All Workspaces")
+                        .with_class(theme::ROW_CLASS);
+                    if ui.add(all).clicked() {
                         set_scope(app, None);
                     }
                     let rows: Vec<(WorkspaceId, PathBuf, String, usize)> = app
@@ -663,8 +659,10 @@ pub fn sidebar(app: &mut App, ui: &mut egui::Ui) {
                                 };
                                 let selected = app.home.scope == Some(*id);
                                 let text = icons::with(chevron, &name);
-                                let resp =
-                                    ui.add(egui::Button::selectable(selected, text).truncate());
+                                let row = egui::Button::selectable(selected, text)
+                                    .truncate()
+                                    .with_class(theme::ROW_CLASS);
+                                let resp = ui.add(row);
                                 if resp.clicked() {
                                     next_scope = Some(*id);
                                     actions.push(TreeAction::Toggle(root.clone()));
@@ -862,6 +860,12 @@ fn app_menu(app: &mut App, ui: &mut egui::Ui) {
         }
         if ui.button(icons::with(icons::HELP, "Help")).clicked() {
             app.help_open = true;
+        }
+        if ui
+            .button(icons::with(icons::WHATS_NEW, "What's new"))
+            .clicked()
+        {
+            app.whats_new.open = true;
         }
         if ui.button(icons::with(icons::ABOUT, "About Xade")).clicked() {
             app.about_open = true;

@@ -4,6 +4,7 @@
 
 use egui::{Key, Modifiers};
 use egui_kittest::kittest::Queryable;
+use xade::icons;
 
 use crate::support::Xade;
 
@@ -82,7 +83,7 @@ fn create_multi_session_send_targeted_broadcast_and_persist_card() {
         ui.query_by_label("Team").is_none()
     });
 
-    x.ui.get_by_label("🏠 Home").click();
+    x.ui.get_by_label(&icons::with(icons::HOME, "Home")).click();
     x.settle();
     x.wait_for("Multi-Session card on Home", |ui| {
         ui.query_by_label_contains("Plan ready from teammate")

@@ -3,8 +3,15 @@
 
 use std::sync::{LazyLock, RwLock};
 
-use egui::{Color32, CornerRadius, FontId, Stroke, TextStyle, Theme, Visuals};
+use egui::class::{ClassName, HasClasses as _};
+use egui::theme::{DefaultStyle, StyleProvider};
+use egui::widget_style::{ButtonStyle, StyleArgs, WidgetState};
+use egui::{
+    Button, Color32, CornerRadius, FontId, RichText, Stroke, TextStyle, Theme, UiKind, Visuals,
+};
 use serde_json::{Map, Value};
+
+use crate::config;
 
 /// Hex of `c` as written in settings.json: `#rrggbb`, or `#rrggbbaa` when not opaque.
 fn to_hex(c: Color32) -> String {
@@ -156,18 +163,24 @@ palette! {
     /// Left sidebar fill.
     bg_sidebar = "#161a20", "#f0f2f4";
     /// Bottom status bar fill.
-    bg_status = "#0c1714", "#e4f2ec";
+    bg_status = "#161a20", "#f0f2f4";
     bg_panel = "#161a20", "#e9ebee";
     /// Session window frame and body.
     bg_window = "#141313", "#f8f8f7";
-    /// Header strip of the focused window: a jade tint of the window.
-    bg_header_focus = "#0b4a39", "#bfe8d8";
+    /// Selected toggles, targets and text: a jade tint.
+    bg_selected = "#0b4a39", "#bfe8d8";
+    /// Faint fill of a selected or opened row in the sidebar.
+    bg_row_selected = "#10b98124", "#05966924";
     /// File (editor) window frame and body: a step further from the surroundings than
     /// `bg_window`.
     bg_file = "#0f0e0e", "#ffffff";
     bg_raised = "#1f1e1e", "#ffffff";
-    /// Hover fill, one step away from `bg_raised`.
-    bg_hover = "#2a2828", "#e9ebee";
+    /// Hover fill, one step away from `bg_raised` and `bg_button`.
+    bg_hover = "#2a2828", "#dadde2";
+    /// Fill of a button at rest.
+    bg_button = "#1f1e1e", "#e6e9ec";
+    /// Faint fill behind inline code.
+    bg_code_inline = "#ffffff12", "#0000000f";
     /// Tool and command cards and code blocks in the chat: darker than the window around them.
     bg_terminal = "#0d0c0c", "#eef0f2";
     border = "#2e2c2c", "#d3d7dc";
@@ -177,12 +190,14 @@ palette! {
     border_light = "#bfb9b9", "#6e747d";
     text = "#d6dae1", "#1f2328";
     text_muted = "#8a93a1", "#59636e";
-    /// Brand jade; primary buttons, selection, links.
+    /// Brand jade; links, focus and tab lines, and accent-colored text.
     accent = "#059669", "#047857";
+    /// Fill of primary buttons: darker than `accent`, so `on_accent` stays readable.
+    accent_fill = "#047857", "#047857";
     /// Hover and active fills of accent widgets.
     accent_hover = "#10b981", "#34d399";
     /// Text on accent and Stop buttons.
-    on_accent = "#d6dae1", "#ffffff";
+    on_accent = "#ffffff", "#ffffff";
     ok = "#34d399", "#057a55";
     /// Muted fill behind OK-colored text (e.g. Auto: ON), avoiding a glowing solid mint.
     ok_bg = "#123b2f", "#d5f2e5";
@@ -207,14 +222,87 @@ palette! {
     claude = "#d97757", "#b0512f";
 }
 
+/// Corner radius of buttons and dropdown triggers; windows, panels, menus and other inputs are
+/// square.
+pub const BUTTON_RADIUS: u8 = 7;
+
+/// Corner radius of the message box: wider than the buttons it holds.
+pub const MESSAGE_BOX_RADIUS: u8 = 10;
+
+/// Class of a button drawn as a list row: square, with a faint fill when selected.
+pub const ROW_CLASS: ClassName = ClassName::from_static("xade::row");
+
+/// Class of a Stop button: outlined in `danger`, filled faintly under the pointer.
+pub const STOP_CLASS: ClassName = ClassName::from_static("xade::stop");
+
+/// egui's button look, rounded and without an outline at rest. Buttons are styled here, not
+/// through the widget visuals, which text inputs and menus share.
+struct ButtonLook;
+
+impl StyleProvider<ButtonStyle> for ButtonLook {
+    fn style(&mut self, args: &StyleArgs<'_>) -> ButtonStyle {
+        let mut style: ButtonStyle = DefaultStyle.style(args);
+        let frame = &mut style.atom_layout.frame;
+        let idle = matches!(
+            args.state,
+            WidgetState::Inactive | WidgetState::Noninteractive
+        );
+        if idle {
+            // Only the color: the width keeps the layout still on hover.
+            frame.stroke.color = Color32::TRANSPARENT;
+        }
+        if args.classes.has_class(ROW_CLASS.as_str()) {
+            if args.classes.has_class(Button::CLASS_SELECTED.as_str()) {
+                frame.fill = bg_row_selected();
+            }
+            return style;
+        }
+        let in_menu = args
+            .stack
+            .iter()
+            .any(|node| matches!(node.kind(), Some(UiKind::Menu | UiKind::Popup)));
+        if !in_menu {
+            frame.corner_radius = CornerRadius::same(BUTTON_RADIUS);
+        }
+        if args.classes.has_class(STOP_CLASS.as_str()) {
+            frame.stroke.color = danger();
+            frame.fill = if idle {
+                Color32::TRANSPARENT
+            } else {
+                danger().gamma_multiply(0.16)
+            };
+        }
+        style
+    }
+}
+
 /// Applied once at startup; `refresh` then follows the configured preset.
 pub fn apply(ctx: &egui::Context) {
+    ctx.replace_widget_theme::<ButtonStyle>(ButtonLook);
     ctx.all_styles_mut(|s| {
         s.spacing.item_spacing = egui::vec2(8.0, 6.0);
         s.spacing.button_padding = egui::vec2(10.0, 4.0);
     });
+    // The default fonts from the first frame, so icons and the named families always exist;
+    // `settings.json` may then pick another family.
+    ctx.set_fonts(config::font_definitions(Some(config::BUNDLED_FONT)).0);
     refresh(ctx);
-    set_font_size(ctx, crate::config::DEFAULT_FONT_SIZE);
+    set_font_size(ctx, config::DEFAULT_FONT_SIZE);
+}
+
+/// A dialog's title.
+pub fn title(text: impl Into<String>, size: f32) -> RichText {
+    RichText::new(text)
+        .family(config::semibold_family())
+        .strong()
+        .size(size)
+}
+
+/// Gives the chat messages drawn in `ui` from here on more space between lines.
+pub fn chat_text(ui: &mut egui::Ui) {
+    let mut body = TextStyle::Body.resolve(ui.style());
+    body.family = config::chat_family();
+    ui.style_mut().text_styles.insert(TextStyle::Body, body);
 }
 
 /// Text styles from the body size: small is 2 pt below it, code 1 pt below.
@@ -228,6 +316,11 @@ pub fn set_font_size(ctx: &egui::Context, body: f32) {
             .insert(TextStyle::Small, FontId::proportional(body - 2.0));
         s.text_styles
             .insert(TextStyle::Monospace, FontId::monospace(body - 1.0));
+        // egui's default size, which markdown headings are scaled from.
+        s.text_styles.insert(
+            TextStyle::Heading,
+            FontId::new(18.0, config::semibold_family()),
+        );
     });
 }
 
@@ -250,10 +343,11 @@ fn visuals(mode: Mode) -> Visuals {
     v.override_text_color = Some(text());
     v.weak_text_color = Some(text_muted());
     v.hyperlink_color = accent();
+    v.code_bg_color = bg_code_inline();
     v.window_stroke = Stroke::new(1.0, border());
     v.window_corner_radius = CornerRadius::ZERO;
     v.menu_corner_radius = CornerRadius::ZERO;
-    v.selection.bg_fill = bg_header_focus();
+    v.selection.bg_fill = bg_selected();
     v.selection.stroke = Stroke::new(1.0, text());
     let w = &mut v.widgets;
     w.noninteractive.bg_fill = bg_panel();
@@ -261,7 +355,7 @@ fn visuals(mode: Mode) -> Visuals {
     w.noninteractive.fg_stroke = Stroke::new(1.0, text());
     for s in [&mut w.inactive, &mut w.open] {
         s.bg_fill = bg_raised();
-        s.weak_bg_fill = bg_raised();
+        s.weak_bg_fill = bg_button();
         s.bg_stroke = Stroke::new(1.0, border());
         s.fg_stroke = Stroke::new(1.0, text());
     }
@@ -382,10 +476,11 @@ mod palette_tests {
             p.bg_status,
             p.bg_panel,
             p.bg_window,
-            p.bg_header_focus,
+            p.bg_selected,
             p.bg_file,
             p.bg_raised,
             p.bg_hover,
+            p.bg_button,
             p.bg_terminal,
             p.diff_add_bg,
             p.diff_del_bg,
@@ -406,7 +501,7 @@ mod palette_tests {
                 assert!(contrast(fg, bg) >= 4.4, "{fg_hex} on {bg_hex}");
             }
         }
-        assert!(contrast(p.on_accent, p.accent) >= 4.5);
+        assert!(contrast(p.on_accent, p.accent_fill) >= 4.5);
         assert!(contrast(p.on_accent, p.danger) >= 4.5);
         assert!(contrast(p.ok, p.ok_bg) >= 4.0);
     }

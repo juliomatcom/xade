@@ -4,7 +4,7 @@ use egui::RichText;
 
 use crate::app::App;
 use crate::update::{self, UpdateStatus};
-use crate::{icons, theme};
+use crate::{chrome, icons, theme};
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 const COMMIT: &str = env!("XADE_COMMIT");
@@ -18,7 +18,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
     let mut close = false;
     let resp = crate::widgets::modal(ctx, egui::Id::unique("about")).show(ctx, |ui| {
         ui.set_min_width(360.0);
-        ui.label(RichText::new("Xade").strong().size(20.0));
+        ui.label(theme::title("Xade", 20.0));
         ui.add_space(8.0);
         egui::Grid::new("about_grid")
             .num_columns(2)
@@ -65,8 +65,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                 .and_then(UpdateStatus::available_version)
             {
                 let label = format!("Update to v{latest} {}", icons::EXTERNAL_LINK);
-                let btn = egui::Button::new(RichText::new(label).color(theme::on_accent()))
-                    .fill(theme::accent());
+                let btn = chrome::primary_button(label);
                 if ui
                     .add(btn)
                     .on_hover_text(format!("Open {}", update::INSTALL_URL))

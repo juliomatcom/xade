@@ -30,6 +30,10 @@ fn arc_points(center: egui::Pos2, radius: f32, fraction: f32) -> Vec<egui::Pos2>
 /// The context ring and token totals, right-aligned in the rest of the row; the text is cut with
 /// "…" when narrow (never a second row) and shows in full on hover.
 pub(crate) fn session_stats(ui: &mut egui::Ui, u: &UsageTotals) {
+    // Right-aligned into less than the ring's width, they would draw over the controls.
+    if ui.available_width() < DONUT_SIZE {
+        return;
+    }
     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
         context_donut(ui, u);
         let stats = usage_text(u);

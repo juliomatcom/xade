@@ -12,7 +12,7 @@ use crate::fake_provider::FakeProvider;
 use egui_kittest::kittest::Queryable;
 use egui_kittest::Harness;
 use tokio::sync::Notify;
-use xade::App;
+use xade::{icons, App};
 
 /// Keeps the app away from the machine it runs on: no real `claude` or `agy` is found (so no
 /// provider starts and no history is imported), and nothing is read from or written to the real
@@ -88,7 +88,8 @@ impl Xade {
         // The workspace is added by a background task; every flow starts once its session window
         // is up.
         xade.wait_for("the workspace's session window", |ui| {
-            ui.query_by_label("🚀 Auto: OFF").is_some()
+            ui.query_by_label(&icons::with(icons::AUTO, "Auto: OFF"))
+                .is_some()
         });
         xade
     }

@@ -6,7 +6,7 @@ Xade reads `settings.json` from its data folder (`<data dir>/xade/`, or `XADE_DA
 
 | Key | Default | Meaning |
 |---|---|---|
-| `font_family` | `"JetBrains Mono"` | The bundled font, an installed family name, or `null` for egui's default font. |
+| `font_family` | `"Inter"` | The interface and chat font: `"Inter"` or `"JetBrains Mono"` (both bundled), an installed family name, or `null` for egui's default font. Code and file windows always use JetBrains Mono. |
 | `font_size` | `13.5` | Text size, clamped to 9-28. |
 | `show_whitespace` | `true` | Mark every space (dot) and tab (dash) in file windows. Colored by `theme.whitespace`. |
 | `show_fps` | `false` | Show the frame rate at the right of the status bar. |
@@ -21,6 +21,10 @@ Xade reads `settings.json` from its data folder (`<data dir>/xade/`, or `XADE_DA
 | `theme_mode` | `"dark"` | `"dark"` or `"light"`. The menu's Theme item writes it. |
 | `theme` | see below | Dark theme colors by key. |
 | `theme_light` | see below | Light theme colors by key. |
+
+## Updates
+
+An update that changes the default look resets `font_family`, `theme` and `theme_light` once, for everyone, after copying the file to `settings.json.pre-<version>.bak` (numbered if that name is taken). All other keys stay as written. The release notes show the backup's path, then and later under **What's new** in the top-left menu. To get your look back, copy the backup over `settings.json`; it is not reset again. Which notes you have seen is kept in `ui_state.json` beside it.
 
 ## Shortcuts
 
@@ -85,26 +89,30 @@ The `shortcuts` object maps an action name to its keys: `"cmd+t"`, or two keys f
 |---|---|---|---|
 | `bg_app` | `#0f1216` | `#f6f7f9` | Top bar and the app background. |
 | `bg_sidebar` | `#161a20` | `#f0f2f4` | Left sidebar fill. |
-| `bg_status` | `#0c1714` | `#e4f2ec` | Bottom status bar fill. |
+| `bg_status` | `#161a20` | `#f0f2f4` | Bottom status bar fill. |
 | `bg_panel` | `#161a20` | `#e9ebee` | Main panel behind the Home grid. |
 | `bg_window` | `#141313` | `#f8f8f7` | Session window frame and body. |
-| `bg_header_focus` | `#0b4a39` | `#bfe8d8` | Header strip of the focused window and the background of selected text: a tint of `accent`. |
+| `bg_selected` | `#0b4a39` | `#bfe8d8` | Selected toggles and targets, and the background of selected text: a tint of `accent`. |
+| `bg_row_selected` | `#10b98124` | `#05966924` | The selected workspace and open files in the sidebar: a faint, translucent fill. |
 | `bg_file` | `#0f0e0e` | `#ffffff` | File (editor) window frame and body: a bit darker than `bg_window`. |
 | `bg_raised` | `#1f1e1e` | `#ffffff` | Cards, message bubbles and other raised surfaces. |
-| `bg_hover` | `#2a2828` | `#e9ebee` | Hover fill, one step away from `bg_raised`. |
+| `bg_hover` | `#2a2828` | `#dadde2` | Hover fill, one step away from `bg_raised` and `bg_button`. |
+| `bg_button` | `#1f1e1e` | `#e6e9ec` | Buttons and dropdowns at rest. |
+| `bg_code_inline` | `#ffffff12` | `#0000000f` | Faint fill behind inline code. |
 | `bg_terminal` | `#0d0c0c` | `#eef0f2` | Tool and command cards and code blocks in the chat: darker than the window around them. |
 | `border` | `#2e2c2c` | `#d3d7dc` | Thin borders around panels, cards and windows. |
 | `border_strong` | `#4a4848` | `#a4aab2` | Border of the message input: clearly visible against `bg_hover`. |
 | `border_light` | `#bfb9b9` | `#6e747d` | High-contrast outline of the user's message bubbles. |
 | `text` | `#d6dae1` | `#1f2328` | Main text. |
 | `text_muted` | `#8a93a1` | `#59636e` | Secondary text: hints, labels and timestamps. |
-| `accent` | `#059669` | `#047857` | Brand jade; primary buttons, links. |
+| `accent` | `#059669` | `#047857` | Brand jade; links, the focused window's line, tab underlines and accent text. |
+| `accent_fill` | `#047857` | `#047857` | Fill of primary buttons. |
 | `accent_hover` | `#10b981` | `#34d399` | Hover and active fills of accent widgets. |
-| `on_accent` | `#d6dae1` | `#ffffff` | Text on accent and Stop buttons. |
+| `on_accent` | `#ffffff` | `#ffffff` | Text on primary and destructive buttons. |
 | `ok` | `#34d399` | `#057a55` | Success: check marks, the Idle status. |
 | `ok_bg` | `#123b2f` | `#d5f2e5` | Muted fill behind OK-colored text (e.g. Auto: ON), avoiding a glowing solid mint. |
 | `warn` | `#d29922` | `#8f5b00` | Needs approval, steering and files with uncommitted changes. |
-| `danger` | `#f85149` | `#c4232d` | Errors, failed tool calls and destructive buttons. |
+| `danger` | `#f85149` | `#c4232d` | Errors, failed tool calls, destructive buttons and the outlined Stop. |
 | `cache_fresh` | `#4fae8e` | `#1f7a5a` | Prompt-cache "N min left" text: a muted jade readable on card fills. |
 | `find_match` | `#cdf3e035` | `#05966938` | Words matched by Cmd+F other than the current one (in a file, or inside the current chat message). Translucent, drawn over the text. |
 | `find_current` | `#34d399` | `#34d399` | The current Cmd+F word, in files and chats: a jade fill with its text redrawn in black. |

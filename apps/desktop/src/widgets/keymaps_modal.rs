@@ -11,7 +11,7 @@ pub fn show(ctx: &egui::Context, send_on_enter: bool) -> bool {
     let km = keymap::current();
     let resp = crate::widgets::modal(ctx, egui::Id::unique("keymaps")).show(ctx, |ui| {
         ui.set_width(460.0);
-        ui.label(RichText::new("Keyboard shortcuts").strong().size(16.0));
+        ui.label(theme::title("Keyboard shortcuts", 16.0));
         ui.add_space(6.0);
         for (group, name) in GROUPS {
             ui.label(RichText::new(name).small().color(theme::text_muted()));

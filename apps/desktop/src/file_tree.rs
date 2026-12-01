@@ -277,7 +277,7 @@ pub fn reveal_action(e: &Entry) -> TreeAction {
 
 /// Draws the children of the expanded folder `dir` at `depth`, walking only expanded folders.
 /// `dir` is the workspace root: the right-click menu copies paths relative to it. `open_files`
-/// are highlighted with `theme::bg_header_focus()`.
+/// are highlighted with `theme::bg_row_selected()`.
 /// Returns `true` when `tree.scroll_target()` was drawn and scrolled into view.
 pub fn show(
     ui: &mut egui::Ui,
@@ -391,7 +391,7 @@ fn row(
     if ui.is_rect_visible(rect) {
         if highlighted {
             ui.painter()
-                .rect_filled(rect, 0.0, theme::bg_header_focus());
+                .rect_filled(rect, 0.0, theme::bg_row_selected());
         } else if resp.hovered() {
             ui.painter().rect_filled(rect, 0.0, theme::bg_hover());
         }
@@ -721,11 +721,11 @@ mod tests {
         for mode in theme::Mode::ALL {
             let palette = theme::Palette::preset(mode);
             assert_ne!(
-                palette.bg_header_focus, palette.bg_hover,
+                palette.bg_row_selected, palette.bg_hover,
                 "opened highlight must differ from hover in {mode:?}"
             );
             assert_ne!(
-                palette.bg_header_focus, palette.bg_sidebar,
+                palette.bg_row_selected, palette.bg_sidebar,
                 "opened highlight must differ from sidebar fill in {mode:?}"
             );
         }
@@ -752,7 +752,7 @@ mod tests {
         assert!(
             full.shapes
                 .iter()
-                .any(|c| has_fill(&c.shape, theme::bg_header_focus())),
+                .any(|c| has_fill(&c.shape, theme::bg_row_selected())),
             "opened file row fill missing"
         );
         full.drop_without_applying_deltas();

@@ -984,13 +984,7 @@ pub fn close_modal(ctx: &egui::Context, name: &str) -> Option<CloseChoice> {
         );
         ui.add_space(6.0);
         ui.horizontal(|ui| {
-            if ui
-                .add(
-                    egui::Button::new(RichText::new("Save").color(theme::on_accent()))
-                        .fill(theme::accent()),
-                )
-                .clicked()
-            {
+            if ui.add(chrome::primary_button("Save")).clicked() {
                 choice = Some(CloseChoice::Save);
             }
             if ui.button("Don't Save").clicked() {

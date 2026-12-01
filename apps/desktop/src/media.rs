@@ -257,7 +257,7 @@ fn svg_options() -> &'static usvg::Options<'static> {
     static OPTIONS: OnceLock<usvg::Options<'static>> = OnceLock::new();
     OPTIONS.get_or_init(|| {
         let mut options = usvg::Options {
-            font_family: config::BUNDLED_FONT.to_string(),
+            font_family: config::MONO_FONT.to_string(),
             ..usvg::Options::default()
         };
         // An SVG reads nothing outside itself.
@@ -265,7 +265,7 @@ fn svg_options() -> &'static usvg::Options<'static> {
         let fonts = options.fontdb_mut();
         fonts.load_system_fonts();
         fonts.load_font_source(usvg::fontdb::Source::Binary(Arc::new(
-            config::BUNDLED_FONT_DATA,
+            config::MONO_FONT_DATA,
         )));
         use usvg::fontdb::{Family, Query};
         let missing = |fonts: &usvg::fontdb::Database, family| {
@@ -278,13 +278,13 @@ fn svg_options() -> &'static usvg::Options<'static> {
         };
         // Text in a generic family this machine lacks would not be drawn at all.
         if missing(fonts, Family::Serif) {
-            fonts.set_serif_family(config::BUNDLED_FONT);
+            fonts.set_serif_family(config::MONO_FONT);
         }
         if missing(fonts, Family::SansSerif) {
-            fonts.set_sans_serif_family(config::BUNDLED_FONT);
+            fonts.set_sans_serif_family(config::MONO_FONT);
         }
         if missing(fonts, Family::Monospace) {
-            fonts.set_monospace_family(config::BUNDLED_FONT);
+            fonts.set_monospace_family(config::MONO_FONT);
         }
         options
     })

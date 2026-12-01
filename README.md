@@ -107,4 +107,4 @@ Project notes for contributors and AI agents live in `wiki-llm/`. Start at `wiki
 
 MIT. See [LICENSE](LICENSE).
 
-Copyright © 2026 Julio César Martín
+Copyright © 2026 Julio César Martín Cabrera

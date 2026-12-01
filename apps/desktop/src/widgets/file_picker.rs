@@ -175,7 +175,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
         .flatten();
     let resp = crate::widgets::modal(ctx, egui::Id::unique("file_picker")).show(ctx, |ui| {
         ui.set_width(640.0);
-        ui.label(RichText::new(st.title()).strong().size(16.0));
+        ui.label(theme::title(st.title(), 16.0));
         let edit = ui.add(
             egui::TextEdit::singleline(&mut st.query)
                 .hint_text("Search files by name or path")
