@@ -149,11 +149,16 @@ pub(super) fn remove_button(ui: &mut egui::Ui, enabled: bool) -> egui::Response 
         } else {
             &ui.visuals().widgets.noninteractive
         };
+        let stroke = if enabled && (resp.hovered() || resp.is_pointer_button_down_on()) {
+            visuals.bg_stroke
+        } else {
+            egui::Stroke::new(1.0, theme::border_strong())
+        };
         ui.painter().rect(
             rect,
             theme::BUTTON_RADIUS,
-            visuals.bg_fill,
-            visuals.bg_stroke,
+            visuals.weak_bg_fill,
+            stroke,
             egui::StrokeKind::Inside,
         );
         let color = if enabled {
@@ -161,13 +166,13 @@ pub(super) fn remove_button(ui: &mut egui::Ui, enabled: bool) -> egui::Response 
         } else {
             theme::text_muted().gamma_multiply(0.5)
         };
-        ui.painter().text(
-            rect.center(),
-            egui::Align2::CENTER_CENTER,
-            icons::CLOSE,
+        let galley = ui.painter().layout_no_wrap(
+            icons::CLOSE.into(),
             egui::TextStyle::Button.resolve(ui.style()),
             color,
         );
+        let pos = rect.center() - galley.mesh_bounds.center().to_vec2();
+        ui.painter().galley(pos, galley, color);
     }
     resp.on_hover_text("Remove model")
 }
