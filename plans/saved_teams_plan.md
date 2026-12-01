@@ -95,7 +95,7 @@ Reviewers: `#neon-1` and `#opus-1` (one-round full review after T5); `#neon-1` f
      - `delete(&self, id: TeamId) -> Result<(), TeamStoreError>`: acquires shared lock, removes team directory (`team.json` + `instructions.md`) **first**, then removes `memory/team-*-<id8>.md` if present.
      - `read_instructions(&self, id: TeamId) -> Result<(String, u64), TeamStoreError>`: reads `instructions.md` (missing = empty string) + content hash for conflict detection in the Teams modal.
      - `write_instructions(&self, id: TeamId, text: &str, expected_hash: Option<u64>) -> Result<u64, TeamStoreError>`: acquires shared lock; if `expected_hash` is `Some(h)` and current on-disk hash differs, returns `TeamStoreError::Conflict`; else writes atomically and returns new hash.
-     - `ensure_instructions(&self, id: TeamId) -> Result<PathBuf, TeamStoreError>`: acquires shared lock, creates `instructions.md` with `# Team instructions\n\n` if missing, returns path.
+     - `ensure_instructions(&self, id: TeamId) -> Result<PathBuf, TeamStoreError>`: acquires shared lock, creates an empty `instructions.md` if missing (so an untouched file is skipped by `format_team_instructions`), returns path.
 4. **Extend `MemoryStore` (`crates/runtime/src/memory.rs`):**
    - `Place` gains `pub team_id: Option<TeamId>` and `pub team_name: Option<String>`.
    - `MemoryStore::path` resolves `MemoryScope::Team` to `<data dir>/memory/team-*-<id8>.md` (or `team-<slug>-<id8>.md`); rejects with `MemoryRejectReason::NotASavedTeam` when `team_id.is_none()`.
