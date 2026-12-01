@@ -4,16 +4,16 @@ import Backdrop from "./Backdrop";
 import { columns, docsLink, example, heading, headingAccent, intro, manage, manageTitle, memoryLink, questions, rows, steps, tableTitle } from "./teamsContent";
 
 const scatteredClis = [
-  { ...clis.claude, handle: "#opus-1", color: "#fb923c", pos: "md:left-2 md:top-8 lg:left-6", tilt: "-rotate-3" },
-  { ...clis.antigravity, handle: "#neon-1", color: "#22d3ee", pos: "md:right-4 md:top-4 lg:right-10", tilt: "rotate-2" },
-  { ...clis.codex, handle: "#gpt-sol-1", color: "#a78bfa", pos: "md:left-10 md:bottom-6 lg:left-20", tilt: "rotate-2" },
-  { ...clis.opencode, handle: "#glm-flash-1", color: "#34d399", pos: "md:right-8 md:bottom-8 lg:right-20", tilt: "-rotate-2" },
+  { ...clis.claude, model: "claude-opus-5-5", color: "#fb923c", pos: "md:left-2 md:top-8 lg:left-6", tilt: "-rotate-3" },
+  { ...clis.antigravity, model: "gemini-4-neon", color: "#22d3ee", pos: "md:right-4 md:top-4 lg:right-10", tilt: "rotate-2" },
+  { ...clis.codex, model: "gpt-6.2-sol", color: "#a78bfa", pos: "md:left-10 md:bottom-6 lg:left-20", tilt: "rotate-2" },
+  { ...clis.opencode, model: "glm-5.3-flash", color: "#34d399", pos: "md:right-8 md:bottom-8 lg:right-20", tilt: "-rotate-2" },
 ];
 
 function ScatteredClis() {
   return (
     <ul aria-label="Supported agent CLIs" className="mt-8 flex flex-wrap justify-center gap-3 md:mt-0">
-      {scatteredClis.map(({ name, icon, handle, color, pos, tilt }) => (
+      {scatteredClis.map(({ name, icon, model, color, pos, tilt }) => (
         <li
           key={name}
           className={`flex items-center gap-2.5 rounded-full border border-edge bg-ink/90 px-3.5 py-2 font-mono text-xs shadow-lg backdrop-blur md:absolute ${pos} ${tilt}`}
@@ -23,7 +23,7 @@ function ScatteredClis() {
             <img src={icon} alt="" width={16} height={16} className="size-4" />
           </span>
           <span className="text-left leading-tight">
-            <span className="block font-semibold" style={{ color }}>{handle}</span>
+            <span className="block font-semibold" style={{ color }}>{model}</span>
             <span className="block text-[11px] text-slate-400">{name}</span>
           </span>
         </li>
