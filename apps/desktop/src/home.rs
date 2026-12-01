@@ -1298,6 +1298,13 @@ fn card_ui(
                 .show(ui, |ui| {
                     ui.label(RichText::new("Multi").small().color(theme::accent()));
                 });
+            if let Some(team) = card.team_id.and_then(|id| app.saved_team(id)) {
+                let mut label: String = team.name.chars().take(18).collect();
+                if label.len() < team.name.len() {
+                    label.push('\u{2026}');
+                }
+                crate::chrome::badge(ui, &label, theme::accent());
+            }
             ui.label(
                 RichText::new(app.workspace_name(card.workspace_id))
                     .small()
@@ -1753,6 +1760,7 @@ mod tests {
             provider_session_id: provider_session_id.map(Into::into),
             provider_id: ProviderId::Claude,
             members: Vec::new(),
+            team_id: None,
         }
     }
 
@@ -2320,6 +2328,7 @@ mod tests {
             excerpt: None,
             updated_at: now,
             members: Vec::new(),
+            team_id: None,
         };
         assert_eq!(card_cli_providers(&single), vec![ProviderId::Antigravity]);
 
@@ -2334,6 +2343,7 @@ mod tests {
             preview_snippet: String::new(),
             excerpt: None,
             updated_at: now,
+            team_id: None,
             members: vec![
                 xade_core::MultiMemberBadge {
                     handle: "opus-1".into(),

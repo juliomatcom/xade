@@ -37,13 +37,14 @@ fn a_team_is_composed_started_and_copied() {
     });
 
     x.ui.get_by_label("Memory").click();
-    x.wait_for("the memory tab", |ui| {
-        ui.query_by_label("Nothing remembered yet.").is_some()
+    x.wait_for("the memory editor", |ui| {
+        ui.query_by_label("Team memory").is_some()
     });
-    x.fill("Memory key", "style");
-    x.fill("Memory content", "be terse");
-    x.ui.get_by_label("Add").click();
-    x.wait_for("the entry", |ui| ui.query_by_label("Edit").is_some());
+    x.fill("Team memory", "## Style\nBe terse.");
+    x.press(Modifiers::COMMAND, Key::S);
+    x.wait_until("the team memory on disk", |x| {
+        x.team_memories() == ["## Style\nBe terse."]
+    });
     x.ui.get_by_label("Close").click();
     x.settle();
 
@@ -58,8 +59,9 @@ fn a_team_is_composed_started_and_copied() {
     x.ui.get_by_label_contains("Crew   #").click();
     x.settle();
     x.ui.get_by_label("Start Multi-Session").click();
+    let crew_menu = icons::with(icons::MULTI, "Crew");
     x.wait_for("the team's window", |ui| {
-        ui.query_by_label("Team: Crew").is_some()
+        ui.query_by_label(&crew_menu).is_some()
     });
     x.write_where("Team", "#fake-model-1: go");
     x.press(Modifiers::COMMAND, Key::Enter);
@@ -72,9 +74,9 @@ fn a_team_is_composed_started_and_copied() {
     };
     assert_eq!(at("[Team Instructions]\n#fake-model-1 leads."), 0);
     assert!(at("[Team Session Instructions]") < at("[Xade Memory]"));
-    assert!(prompt.contains("Team:\n- style: be terse\n"), "{prompt}");
+    assert!(prompt.contains("Team:\n## Style\nBe terse.\n"), "{prompt}");
 
-    x.ui.get_by_label("Team: Crew").click();
+    x.ui.get_by_label(&crew_menu).click();
     x.settle();
     x.ui.get_by_label("Edit team").click();
     x.settle();
@@ -89,7 +91,7 @@ fn a_team_is_composed_started_and_copied() {
         x.team_files("instructions.md"),
         ["#fake-model-1 leads.", "#fake-model-1 leads."]
     );
-    assert_eq!(x.team_memories(), ["- style: be terse\n"; 2]);
+    assert_eq!(x.team_memories(), ["## Style\nBe terse."; 2]);
 }
 
 /// A one-off saved from its header takes `/remember -t` at once; deleting the team leaves the
@@ -108,9 +110,8 @@ fn a_running_team_is_saved_and_then_deleted() {
     x.ui.run_ok();
     x.type_text("Keepers");
     x.press(Modifiers::NONE, Key::Enter);
-    x.wait_for("the badge", |ui| {
-        ui.query_by_label("Team: Keepers").is_some()
-    });
+    let keepers_menu = icons::with(icons::MULTI, "Keepers");
+    x.wait_for("the badge", |ui| ui.query_by_label(&keepers_menu).is_some());
     x.write_where("Team", "/remember -t lead: first");
     x.press(Modifiers::COMMAND, Key::Enter);
     x.wait_for("the answer", |ui| {
@@ -122,7 +123,7 @@ fn a_running_team_is_saved_and_then_deleted() {
     // The echoing model repeats the team note's tags, so broadcasts may follow.
     x.wait_until("both members' prompts", |x| x.prompts().len() >= 2);
 
-    x.ui.get_by_label("Team: Keepers").click();
+    x.ui.get_by_label(&keepers_menu).click();
     x.settle();
     x.ui.get_by_label("Edit team").click();
     x.settle();

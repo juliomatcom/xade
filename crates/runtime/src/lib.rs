@@ -15,7 +15,7 @@ use std::path::PathBuf;
 
 use tokio::sync::oneshot;
 use xade_core::{
-    Delivery, Effort, MemoryEntry, MemoryOp, MemoryScope, Message, MultiMemberSpec, MultiSession,
+    Delivery, Effort, MemoryOp, MemoryScope, Message, MultiMemberSpec, MultiSession,
     MultiSessionId, ProviderEvent, ProviderId, QuotaWindow, SavedTeam, SavedTeamMember, Session,
     SessionId, SessionStatus, TeamId, TeamMessage, WorkspaceId,
 };
@@ -151,6 +151,13 @@ pub enum ManagerCmd {
     /// Replaces a team's `instructions.md` unless it changed since `expected_hash` was read.
     /// Replies with `TeamInstructionsSaved` or `TeamInstructionsConflict`.
     WriteTeamInstructions {
+        team_id: TeamId,
+        text: String,
+        expected_hash: Option<u64>,
+    },
+    /// Replaces a team's memory markdown unless it changed since `expected_hash` was read.
+    /// Replies with `TeamMemorySaved` or `TeamMemoryConflict`.
+    WriteTeamMemory {
         team_id: TeamId,
         text: String,
         expected_hash: Option<u64>,
@@ -319,7 +326,8 @@ pub enum AppEventKind {
         instructions: String,
         /// Sent back with the next write to catch changes made elsewhere.
         instructions_hash: u64,
-        memory: Vec<MemoryEntry>,
+        memory: String,
+        memory_hash: u64,
     },
     /// `ReadTeamDetail` failed; the Teams modal shows this with a Retry instead of spinning.
     TeamDetailFailed {
@@ -331,6 +339,13 @@ pub enum AppEventKind {
         hash: u64,
     },
     TeamInstructionsConflict {
+        team_id: TeamId,
+    },
+    TeamMemorySaved {
+        team_id: TeamId,
+        hash: u64,
+    },
+    TeamMemoryConflict {
         team_id: TeamId,
     },
     Error(String),

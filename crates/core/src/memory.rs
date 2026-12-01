@@ -670,40 +670,50 @@ Use mode=\"save\" or <forget> only when the user explicitly asks in this turn to
     )
 }
 
+/// Cuts `text` at a UTF-8 character boundary within `max_bytes`, preferring a newline boundary.
+fn truncate_at_boundary(text: &str, max_bytes: usize) -> &str {
+    if text.len() <= max_bytes {
+        return text;
+    }
+    let mut end = max_bytes;
+    while end > 0 && !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    let slice = &text[..end];
+    match slice.rfind('\n') {
+        Some(nl) if nl > 0 => &slice[..nl],
+        _ => slice,
+    }
+}
+
 /// The `[Xade Memory]` note a new provider conversation starts with. `team` is the saved team's
-/// memory; without one the note does not mention that scope.
-pub fn format_memory_preamble(
-    global: &[MemoryEntry],
-    workspace: &[MemoryEntry],
-    team: Option<&[MemoryEntry]>,
-) -> String {
+/// memory markdown; without one the note does not mention that scope.
+pub fn format_memory_preamble(global: &str, workspace: &str, team: Option<&str>) -> String {
     let mut out = String::from("[Xade Memory]\n");
     let scopes = [
-        ("Global", global),
-        ("Workspace", workspace),
-        ("Team", team.unwrap_or_default()),
+        ("Global", global.trim()),
+        ("Workspace", workspace.trim()),
+        ("Team", team.map_or("", str::trim)),
     ];
-    if scopes.iter().any(|(_, entries)| !entries.is_empty()) {
+    if scopes.iter().any(|(_, text)| !text.is_empty()) {
         out.push_str("Saved from earlier sessions:\n");
     }
-    for (title, entries) in scopes {
-        if entries.is_empty() {
+    for (title, text) in scopes {
+        if text.is_empty() {
             continue;
         }
         out.push_str(title);
         out.push_str(":\n");
-        let mut size = 0;
-        for (i, entry) in entries.iter().enumerate() {
-            size += entry_len(entry);
-            // Only a hand-edited file gets past the cap.
-            if size > MAX_SCOPE_BYTES {
-                let left = entries.len() - i;
-                out.push_str(&format!(
-                    "({left} more entries left out: over the size cap)\n"
-                ));
-                break;
+        if text.len() <= MAX_SCOPE_BYTES {
+            out.push_str(text);
+            out.push('\n');
+        } else {
+            let cut = truncate_at_boundary(text, MAX_SCOPE_BYTES);
+            out.push_str(cut);
+            if !cut.ends_with('\n') {
+                out.push('\n');
             }
-            out.push_str(&format!("- {}: {}\n", entry.key, entry.content));
+            out.push_str("(truncated: over the 4 KB size cap)\n");
         }
     }
     if team.is_some() {
@@ -1101,27 +1111,26 @@ mod tests {
         assert!(apply_memory_op(&file, None, &delete("k0")).is_ok());
         let over: String = (0..40).map(|i| format!("- h{i}: {content}\n")).collect();
         assert!(apply_memory_op(&over, None, &upsert("h0", "short")).is_ok());
-        let note = format_memory_preamble(&parse_memory_entries(&over), &[], None);
-        assert!(note.contains("more entries left out"));
+        let note = format_memory_preamble(&over, "", None);
+        assert!(note.contains("truncated: over the 4 KB size cap"));
         assert!(note.len() < MAX_SCOPE_BYTES + 1000);
     }
 
     #[test]
     fn the_note_lists_both_scopes_and_its_examples_are_not_tags() {
-        let empty = format_memory_preamble(&[], &[], None);
+        let empty = format_memory_preamble("", "", None);
         assert!(empty.starts_with("[Xade Memory]\n") && !empty.contains("Global:"));
         assert!(extract_memory_tags(&empty).is_empty());
-        let entry = |k: &str| MemoryEntry {
-            key: k.into(),
-            content: "v".into(),
-        };
-        let note = format_memory_preamble(&[entry("g")], &[entry("w")], None);
+        let note = format_memory_preamble("- g: v\n", "- w: v\n", None);
         assert!(!note.contains("team"));
-        let team = format_memory_preamble(&[], &[], Some(&[entry("t")]));
-        assert!(team.contains("Team:\n- t: v\n") && team.contains("workspace|global|team"));
+        let team = format_memory_preamble("", "", Some("## Testing\nRun `cargo test`.\n"));
+        assert!(
+            team.contains("Team:\n## Testing\nRun `cargo test`.\n")
+                && team.contains("workspace|global|team")
+        );
         assert!(extract_memory_tags(&team).is_empty());
         // A saved team with nothing yet still hears of its scope.
-        let blank = format_memory_preamble(&[], &[], Some(&[]));
+        let blank = format_memory_preamble("", "", Some(""));
         assert!(!blank.contains("Team:") && blank.contains("workspace|global|team"));
         assert!(note.contains("Global:\n- g: v\nWorkspace:\n- w: v\n"));
         assert!(note.ends_with("[End Xade Memory]"));

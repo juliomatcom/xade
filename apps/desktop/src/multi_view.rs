@@ -342,8 +342,12 @@ fn header(
                     );
                 }
             }
-            edit_team = team_controls(ui, vm, members, env);
-            renamed = multi_title_label(ui, vm, &title);
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                edit_team = team_controls(ui, vm, members, env);
+                ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                    renamed = multi_title_label(ui, vm, &title);
+                });
+            });
         },
     );
     out.rename = renamed;
@@ -371,58 +375,57 @@ fn team_controls(
         if name.len() < team.name.len() {
             name.push('\u{2026}');
         }
-        ui.menu_button(RichText::new(format!("Team: {name}")).small(), |ui| {
-            let roster = teams::live_roster(&vm.member_ids, members);
-            ui.label(
-                RichText::new(teams::handle_list(&roster))
-                    .small()
-                    .color(theme::text_muted()),
-            );
-            if ui
-                .button("Edit team")
-                .on_hover_text("Members, instructions and memory")
-                .clicked()
-            {
-                edit = Some(team.id);
-                ui.close();
-            }
-            if ui
-                .button("Update team")
-                .on_hover_text("Save these models and efforts to the team")
-                .clicked()
-            {
-                let _ = env.cmd_tx.send(ManagerCmd::SaveTeam(SavedTeam {
-                    id: team.id,
-                    name: team.name.clone(),
-                    members: roster.clone(),
-                }));
-                ui.close();
-            }
-            if ui
-                .button("Copy as new team")
-                .on_hover_text("These models, with this team's instructions and memory")
-                .clicked()
-            {
-                let _ = env.cmd_tx.send(ManagerCmd::CopyTeam {
-                    source_id: team.id,
-                    members_override: Some(roster),
-                });
-                ui.close();
-            }
-        });
+        ui.menu_button(
+            RichText::new(icons::with(icons::MULTI, &name)).small(),
+            |ui| {
+                let roster = teams::live_roster(&vm.member_ids, members);
+                ui.label(
+                    RichText::new(teams::handle_list(&roster))
+                        .small()
+                        .color(theme::text_muted()),
+                );
+                if ui
+                    .button("Edit team")
+                    .on_hover_text("Members, instructions and memory")
+                    .clicked()
+                {
+                    edit = Some(team.id);
+                    ui.close();
+                }
+                if ui
+                    .button("Update team")
+                    .on_hover_text("Save these models and efforts to the team")
+                    .clicked()
+                {
+                    let _ = env.cmd_tx.send(ManagerCmd::SaveTeam(SavedTeam {
+                        id: team.id,
+                        name: team.name.clone(),
+                        members: roster.clone(),
+                    }));
+                    ui.close();
+                }
+                if ui
+                    .button("Copy as new team")
+                    .on_hover_text("These models, with this team's instructions and memory")
+                    .clicked()
+                {
+                    let _ = env.cmd_tx.send(ManagerCmd::CopyTeam {
+                        source_id: team.id,
+                        members_override: Some(roster),
+                    });
+                    ui.close();
+                }
+            },
+        );
         return edit;
     }
     let id = naming_id(vm.multi.id);
     let Some(name) = vm.naming_team.as_mut() else {
-        let clicked = ui
-            .scope(|ui| {
-                ui.spacing_mut().button_padding = egui::vec2(7.0, 2.0);
-                ui.add(egui::Button::new(RichText::new("Save team").small()))
-                    .on_hover_text("Reuse these models, with instructions and memory")
-                    .clicked()
-            })
-            .inner;
-        if clicked {
+        let resp = ui
+            .button(icons::with(icons::NEW_SESSION, icons::MULTI))
+            .on_hover_text("Save team");
+        resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Save team"));
+        if resp.clicked() {
             vm.begin_naming_team();
         }
         return None;

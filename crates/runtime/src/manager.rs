@@ -391,6 +391,11 @@ impl SessionManager {
                     self.write_team_instructions(team_id, text, expected_hash)
                         .await
                 }
+                ManagerCmd::WriteTeamMemory {
+                    team_id,
+                    text,
+                    expected_hash,
+                } => self.write_team_memory(team_id, text, expected_hash).await,
                 ManagerCmd::CreateMulti {
                     workspace_id,
                     cwd,
@@ -1165,53 +1170,38 @@ impl SessionManager {
     }
 
     async fn read_team_detail(&self, id: TeamId) {
-        let (Some(store), Some(memory)) = (self.teams_on_disk.clone(), self.memory.clone()) else {
+        let Some(store) = self.teams_on_disk.clone() else {
             return;
         };
         let read = tokio::task::spawn_blocking(move || {
-            let name = store.get(id)?.ok_or(TeamStoreError::NotFound)?.name;
-            let (instructions, hash) = store.read_instructions(id)?;
-            Ok::<_, TeamStoreError>((TeamRef { id, name }, instructions, hash))
+            let (instructions, instructions_hash) = store.read_instructions(id)?;
+            let (memory, memory_hash) = store.read_memory(id)?;
+            Ok::<_, TeamStoreError>((instructions, instructions_hash, memory, memory_hash))
         })
         .await;
-        let (team, instructions, instructions_hash) = match read {
-            Ok(Ok(found)) => found,
-            Ok(Err(e)) => {
-                self.emit(
-                    None,
-                    AppEventKind::TeamDetailFailed {
-                        team_id: id,
-                        message: format!("Could not read the team: {e}"),
-                    },
-                );
-                return;
-            }
-            Err(e) => {
-                self.emit(
-                    None,
-                    AppEventKind::TeamDetailFailed {
-                        team_id: id,
-                        message: format!("Could not read the team: {e}"),
-                    },
-                );
-                return;
-            }
-        };
-        match memory.team_entries(team).await {
-            Ok(memory) => self.emit(
+        match read {
+            Ok(Ok((instructions, instructions_hash, memory, memory_hash))) => self.emit(
                 None,
                 AppEventKind::TeamDetailLoaded {
                     team_id: id,
                     instructions,
                     instructions_hash,
                     memory,
+                    memory_hash,
                 },
             ),
-            Err(message) => self.emit(
+            Ok(Err(e)) => self.emit(
                 None,
                 AppEventKind::TeamDetailFailed {
                     team_id: id,
-                    message,
+                    message: format!("Could not read the team: {e}"),
+                },
+            ),
+            Err(e) => self.emit(
+                None,
+                AppEventKind::TeamDetailFailed {
+                    team_id: id,
+                    message: format!("Could not read the team: {e}"),
                 },
             ),
         }
@@ -1229,6 +1219,22 @@ impl SessionManager {
         let kind = match written {
             Some(hash) => AppEventKind::TeamInstructionsSaved { team_id: id, hash },
             None => AppEventKind::TeamInstructionsConflict { team_id: id },
+        };
+        self.emit(None, kind);
+    }
+
+    async fn write_team_memory(&self, id: TeamId, text: String, expected: Option<u64>) {
+        let write = move |teams: TeamStore| match teams.write_memory(id, &text, expected) {
+            Ok(hash) => Ok(Some(hash)),
+            Err(TeamStoreError::Conflict) => Ok(None),
+            Err(e) => Err(e),
+        };
+        let Some(written) = self.team_task("save the team memory", write).await else {
+            return;
+        };
+        let kind = match written {
+            Some(hash) => AppEventKind::TeamMemorySaved { team_id: id, hash },
+            None => AppEventKind::TeamMemoryConflict { team_id: id },
         };
         self.emit(None, kind);
     }

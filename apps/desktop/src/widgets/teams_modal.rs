@@ -5,12 +5,11 @@
 use std::path::PathBuf;
 
 use egui::RichText;
-use xade_core::memory::{entries_byte_len, MAX_SCOPE_BYTES};
+use xade_core::memory::MAX_SCOPE_BYTES;
 use xade_core::{
-    assign_handles, Effort, MemoryEntry, MemoryOp, MemoryRejectReason, MemoryScope, SavedTeam,
-    SavedTeamMember, TeamId, WorkspaceId,
+    assign_handles, Effort, MemoryScope, SavedTeam, SavedTeamMember, TeamId, WorkspaceId,
 };
-use xade_runtime::{ManagerCmd, MemoryRefusal, MemoryUpdate, TeamRef};
+use xade_runtime::{ManagerCmd, TeamRef};
 
 use super::loading;
 use super::multi_modal::{self, Columns, MemberFields};
@@ -24,7 +23,6 @@ const DETAIL_WIDTH: f32 = 640.0;
 /// The dialog keeps one size whatever it shows.
 const BODY_HEIGHT: f32 = 460.0;
 const MODEL_WIDTH: f32 = 190.0;
-const MEMORY_KEY_WIDTH: f32 = 200.0;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Tab {
@@ -33,8 +31,8 @@ pub enum Tab {
     Memory,
 }
 
-/// The instructions as edited, beside what the file held when last read or written.
-struct Instructions {
+/// A team markdown file as edited, beside what the file held when last read or written.
+struct MarkdownDoc {
     text: String,
     saved: String,
     hash: u64,
@@ -42,6 +40,35 @@ struct Instructions {
     saving: Option<String>,
     /// The file changed since it was read: the user picks which version stays.
     conflict: bool,
+}
+
+impl MarkdownDoc {
+    fn from_loaded(text: String, hash: u64) -> Self {
+        Self {
+            saved: text.clone(),
+            text,
+            hash,
+            saving: None,
+            conflict: false,
+        }
+    }
+
+    fn dirty(&self) -> bool {
+        self.text != self.saved
+    }
+
+    fn on_saved(&mut self, hash: u64) {
+        if let Some(saved) = self.saving.take() {
+            self.saved = saved;
+            self.hash = hash;
+            self.conflict = false;
+        }
+    }
+
+    fn on_conflict(&mut self) {
+        self.saving = None;
+        self.conflict = true;
+    }
 }
 
 /// Where the user wanted to go while something was unsaved.
@@ -62,9 +89,9 @@ enum Action {
     Delete,
     SaveMembers,
     SaveInstructions { overwrite: bool },
+    SaveMemory { overwrite: bool },
     Reload,
     OpenInstructions,
-    Memory(MemoryOp),
     OpenMemory,
 }
 
@@ -77,16 +104,10 @@ pub struct TeamsModal {
     /// The selected team's name as edited in the list.
     name: String,
     tab: Option<Tab>,
-    instructions: Option<Instructions>,
-    memory: Option<Vec<MemoryEntry>>,
+    instructions: Option<MarkdownDoc>,
+    memory: Option<MarkdownDoc>,
     /// Set when `ReadTeamDetail` fails so the tabs show a Retry instead of spinning forever.
     detail_error: Option<String>,
-    /// The memory entry being edited: its key and new content.
-    editing: Option<(String, String)>,
-    add_key: String,
-    add_content: String,
-    /// The key last refused, and why.
-    refusal: Option<(String, MemoryRejectReason)>,
     leaving: Option<Leave>,
     /// Copy was clicked: the copy gets selected when it arrives.
     awaiting_copy: bool,
@@ -112,21 +133,15 @@ impl TeamsModal {
     }
 
     fn dirty(&self, teams: &[SavedTeam]) -> bool {
-        let instructions = self
-            .instructions
-            .as_ref()
-            .is_some_and(|i| i.text != i.saved);
-        instructions || self.members_dirty(teams)
+        let instructions = self.instructions.as_ref().is_some_and(MarkdownDoc::dirty);
+        let memory = self.memory.as_ref().is_some_and(MarkdownDoc::dirty);
+        instructions || memory || self.members_dirty(teams)
     }
 
     fn clear_detail(&mut self) {
         self.instructions = None;
         self.memory = None;
         self.detail_error = None;
-        self.editing = None;
-        self.add_key.clear();
-        self.add_content.clear();
-        self.refusal = None;
     }
 
     /// Shows a saved team and asks for its files.
@@ -143,49 +158,61 @@ impl TeamsModal {
     pub fn on_detail(
         &mut self,
         team_id: TeamId,
-        text: String,
-        hash: u64,
-        memory: Vec<MemoryEntry>,
+        instructions: String,
+        instructions_hash: u64,
+        memory: String,
+        memory_hash: u64,
     ) {
         if self.selected != Some(team_id) {
             return;
         }
         self.detail_error = None;
         // Unsaved typing is never replaced.
-        if self.instructions.as_ref().is_none_or(|i| i.text == i.saved) {
-            self.instructions = Some(Instructions {
-                saved: text.clone(),
-                text,
-                hash,
-                saving: None,
-                conflict: false,
-            });
+        if self.instructions.as_ref().is_none_or(|d| !d.dirty()) {
+            self.instructions = Some(MarkdownDoc::from_loaded(instructions, instructions_hash));
         }
-        self.memory = Some(memory);
+        if self.memory.as_ref().is_none_or(|d| !d.dirty()) {
+            self.memory = Some(MarkdownDoc::from_loaded(memory, memory_hash));
+        }
     }
 
     pub fn on_instructions_saved(&mut self, team_id: TeamId, hash: u64) {
-        if let Some(i) = self
+        if let Some(doc) = self
             .instructions
             .as_mut()
             .filter(|_| self.selected == Some(team_id))
         {
-            if let Some(saved) = i.saving.take() {
-                i.saved = saved;
-                i.hash = hash;
-                i.conflict = false;
-            }
+            doc.on_saved(hash);
         }
     }
 
     pub fn on_instructions_conflict(&mut self, team_id: TeamId) {
-        if let Some(i) = self
+        if let Some(doc) = self
             .instructions
             .as_mut()
             .filter(|_| self.selected == Some(team_id))
         {
-            i.saving = None;
-            i.conflict = true;
+            doc.on_conflict();
+        }
+    }
+
+    pub fn on_memory_saved(&mut self, team_id: TeamId, hash: u64) {
+        if let Some(doc) = self
+            .memory
+            .as_mut()
+            .filter(|_| self.selected == Some(team_id))
+        {
+            doc.on_saved(hash);
+        }
+    }
+
+    pub fn on_memory_conflict(&mut self, team_id: TeamId) {
+        if let Some(doc) = self
+            .memory
+            .as_mut()
+            .filter(|_| self.selected == Some(team_id))
+        {
+            doc.on_conflict();
         }
     }
 
@@ -234,26 +261,8 @@ impl TeamsModal {
         }
     }
 
-    /// The team's memory as it was just read.
-    pub fn on_memory(&mut self, team_id: TeamId, entries: &[MemoryEntry]) {
-        if self.selected == Some(team_id) {
-            self.memory = Some(entries.to_vec());
-        }
-    }
-
-    pub fn on_memory_updated(&mut self, update: &MemoryUpdate) {
-        if update.team_id.is_none() || update.team_id != self.selected {
-            return;
-        }
-        self.memory = Some(update.entries.clone());
-        if self.editing.as_ref().is_some_and(|(k, _)| *k == update.key) {
-            self.editing = None;
-        }
-        if self.add_key.trim() == update.key {
-            self.add_key.clear();
-            self.add_content.clear();
-        }
-        self.refusal = None;
+    pub fn is_selected(&self, team_id: TeamId) -> bool {
+        self.selected == Some(team_id)
     }
 
     pub fn on_detail_failed(&mut self, team_id: TeamId, message: String) {
@@ -266,13 +275,10 @@ impl TeamsModal {
         if let Some(i) = self.instructions.as_mut() {
             i.saving = None;
         }
-        self.awaiting_copy = false;
-    }
-
-    pub fn on_memory_rejected(&mut self, refusal: &MemoryRefusal) {
-        if refusal.team_id.is_some() && refusal.team_id == self.selected {
-            self.refusal = Some((refusal.key.clone(), refusal.reason));
+        if let Some(m) = self.memory.as_mut() {
+            m.saving = None;
         }
+        self.awaiting_copy = false;
     }
 }
 
@@ -320,7 +326,11 @@ impl App {
                 let save = Action::SaveInstructions { overwrite: false };
                 self.apply_team_action(&mut modal, save);
             }
-            Tab::Members | Tab::Memory => {}
+            Tab::Memory => {
+                let save = Action::SaveMemory { overwrite: false };
+                self.apply_team_action(&mut modal, save);
+            }
+            Tab::Members => {}
         }
         self.teams_modal = Some(modal);
     }
@@ -384,15 +394,28 @@ impl App {
                 }
             }
             Action::SaveInstructions { overwrite } => {
-                if let (Some(team_id), Some(i)) = (modal.selected, modal.instructions.as_mut()) {
-                    let changed = i.text != i.saved || overwrite;
+                if let (Some(team_id), Some(doc)) = (modal.selected, modal.instructions.as_mut()) {
+                    let changed = doc.dirty() || overwrite;
                     // A conflict waits for the user to choose.
-                    if changed && i.saving.is_none() && (overwrite || !i.conflict) {
-                        i.saving = Some(i.text.clone());
+                    if changed && doc.saving.is_none() && (overwrite || !doc.conflict) {
+                        doc.saving = Some(doc.text.clone());
                         send(ManagerCmd::WriteTeamInstructions {
                             team_id,
-                            text: i.text.clone(),
-                            expected_hash: (!overwrite).then_some(i.hash),
+                            text: doc.text.clone(),
+                            expected_hash: (!overwrite).then_some(doc.hash),
+                        });
+                    }
+                }
+            }
+            Action::SaveMemory { overwrite } => {
+                if let (Some(team_id), Some(doc)) = (modal.selected, modal.memory.as_mut()) {
+                    let changed = doc.dirty() || overwrite;
+                    if changed && doc.saving.is_none() && (overwrite || !doc.conflict) {
+                        doc.saving = Some(doc.text.clone());
+                        send(ManagerCmd::WriteTeamMemory {
+                            team_id,
+                            text: doc.text.clone(),
+                            expected_hash: (!overwrite).then_some(doc.hash),
                         });
                     }
                 }
@@ -409,17 +432,6 @@ impl App {
                 if let Some(id) = modal.selected {
                     self.open_team_instructions(id);
                     return self.leave_for_editor(modal);
-                }
-            }
-            Action::Memory(op) => {
-                if let Some(team) = team {
-                    modal.refusal = None;
-                    send(ManagerCmd::ApplyMemoryOp {
-                        session_id: None,
-                        scope: MemoryScope::Team,
-                        place: team_place(team),
-                        op,
-                    });
                 }
             }
             Action::OpenMemory => {
@@ -531,7 +543,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
             });
         });
         ui.add_space(8.0);
-        ui.horizontal(|ui| {
+        crate::widgets::modal_actions(ui, |ui| {
             if modal.leaving.is_some() {
                 ui.label(RichText::new("Unsaved changes.").color(theme::warn()));
                 if ui.button("Discard").clicked() {
@@ -700,13 +712,7 @@ fn members(app: &App, ui: &mut egui::Ui, modal: &mut TeamsModal, actions: &mut V
                         effort: &mut member.effort,
                     };
                     multi_modal::member_fields(app, ui, i, &providers, columns, fields);
-                    let button = egui::Button::new(icons::CLOSE)
-                        .min_size(egui::vec2(multi_modal::COL_REMOVE, multi_modal::ROW_HEIGHT));
-                    if ui
-                        .add_enabled(can_remove, button)
-                        .on_hover_text("Remove model")
-                        .clicked()
-                    {
+                    if multi_modal::remove_button(ui, can_remove).clicked() {
                         remove = Some(i);
                     }
                 });
@@ -835,124 +841,94 @@ fn instructions(ui: &mut egui::Ui, modal: &mut TeamsModal, actions: &mut Vec<Act
 }
 
 fn memory(ui: &mut egui::Ui, modal: &mut TeamsModal, actions: &mut Vec<Action>) {
-    let TeamsModal {
-        memory,
-        detail_error,
-        editing,
-        add_key,
-        add_content,
-        refusal,
-        ..
-    } = modal;
-    let Some(entries) = memory else {
-        if let Some(err) = detail_error {
+    let Some(doc) = modal.memory.as_mut() else {
+        if let Some(err) = &modal.detail_error {
             show_detail_error(ui, err, actions);
         } else {
             loading::show_over(ui, ui.available_rect_before_wrap(), "Loading the team");
         }
         return;
     };
-    let kib = |bytes: usize| bytes as f32 / 1024.0;
-    ui.label(muted(format!(
-        "{:.1} / {:.0} KB \u{b7} read by new team sessions",
-        kib(entries_byte_len(entries)),
-        kib(MAX_SCOPE_BYTES),
-    )));
+    if doc.conflict {
+        ui.horizontal(|ui| {
+            ui.label(
+                RichText::new("Team memory changed since it was opened here.").color(theme::warn()),
+            );
+            if ui
+                .button("Reload")
+                .on_hover_text("Drop what is typed here and show the file")
+                .clicked()
+            {
+                actions.push(Action::Reload);
+            }
+            if ui
+                .button("Overwrite")
+                .on_hover_text("Replace the file with what is typed here")
+                .clicked()
+            {
+                actions.push(Action::SaveMemory { overwrite: true });
+            }
+        });
+    }
+    let bytes = doc.text.trim().len();
+    let over = bytes > MAX_SCOPE_BYTES;
+    let kib = |b: usize| b as f32 / 1024.0;
+    let status = if over {
+        format!(
+            "{:.1} / {:.0} KB \u{b7} over the 4 KB cap — text past 4 KB is truncated on turn 1",
+            kib(bytes),
+            kib(MAX_SCOPE_BYTES),
+        )
+    } else {
+        format!(
+            "{:.1} / {:.0} KB \u{b7} sent on each new team session's first prompt; keep concise and skip secrets",
+            kib(bytes),
+            kib(MAX_SCOPE_BYTES),
+        )
+    };
+    ui.label(RichText::new(status).small().color(if over {
+        theme::warn()
+    } else {
+        theme::text_muted()
+    }));
     egui::ScrollArea::vertical()
         .id_salt("team_memory")
-        .max_height(BODY_HEIGHT - 190.0)
-        .auto_shrink([false, true])
+        .max_height(BODY_HEIGHT - 140.0)
+        .auto_shrink([false, false])
         .show(ui, |ui| {
-            if entries.is_empty() {
-                ui.label(muted("Nothing remembered yet."));
-            }
-            for entry in entries.iter() {
-                ui.push_id(&entry.key, |ui| {
-                    ui.horizontal(|ui| {
-                        multi_modal::cell(ui, MEMORY_KEY_WIDTH, |ui| {
-                            let key = RichText::new(&entry.key).monospace();
-                            ui.add(egui::Label::new(key).truncate());
-                        });
-                        // Set by a button, applied once the draft is no longer borrowed.
-                        let mut next = None;
-                        let draft = editing.as_mut().filter(|(k, _)| *k == entry.key);
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            if let Some((_, content)) = draft {
-                                if ui.button("Cancel").clicked() {
-                                    next = Some(None);
-                                }
-                                if ui.add(chrome::primary_button("Save")).clicked() {
-                                    actions.push(Action::Memory(MemoryOp::Upsert {
-                                        key: entry.key.clone(),
-                                        content: content.clone(),
-                                    }));
-                                }
-                                ui.add(
-                                    egui::TextEdit::singleline(content)
-                                        .desired_width(f32::INFINITY),
-                                );
-                            } else {
-                                if ui.button("Delete").clicked() {
-                                    actions.push(Action::Memory(MemoryOp::Delete {
-                                        key: entry.key.clone(),
-                                    }));
-                                }
-                                if ui.button("Edit").clicked() {
-                                    next = Some(Some((entry.key.clone(), entry.content.clone())));
-                                }
-                                ui.with_layout(
-                                    egui::Layout::left_to_right(egui::Align::Center),
-                                    |ui| ui.add(egui::Label::new(&entry.content).truncate()),
-                                );
-                            }
-                        });
-                        if let Some(next) = next {
-                            *editing = next;
-                        }
-                    });
-                });
-            }
-        });
-    ui.separator();
-    ui.horizontal(|ui| {
-        named(
-            ui.add(
-                egui::TextEdit::singleline(add_key)
-                    .id_salt("team_memory_key")
-                    .hint_text("key-like-this")
-                    .desired_width(MEMORY_KEY_WIDTH),
-            ),
-            "Memory key",
-        );
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            let complete = !add_key.trim().is_empty() && !add_content.trim().is_empty();
-            if ui.add_enabled(complete, egui::Button::new("Add")).clicked() {
-                actions.push(Action::Memory(MemoryOp::Upsert {
-                    key: add_key.trim().to_string(),
-                    content: add_content.clone(),
-                }));
-            }
             named(
                 ui.add(
-                    egui::TextEdit::singleline(add_content)
-                        .id_salt("team_memory_content")
-                        .hint_text("One line to remember")
-                        .desired_width(f32::INFINITY),
+                    egui::TextEdit::multiline(&mut doc.text)
+                        .font(egui::TextStyle::Monospace)
+                        .desired_width(f32::INFINITY)
+                        .desired_rows(18)
+                        .hint_text(
+                            "Shared notes this team remembers across sessions (plain markdown).\n\
+                             For example: how to run tests, staging access steps, or recurring conventions.",
+                        ),
                 ),
-                "Memory content",
+                "Team memory",
             );
         });
+    let dirty = doc.dirty();
+    ui.horizontal(|ui| {
+        let can_save = dirty && doc.saving.is_none() && !doc.conflict;
+        if ui
+            .add_enabled(can_save, chrome::primary_button("Save"))
+            .clicked()
+        {
+            actions.push(Action::SaveMemory { overwrite: false });
+        }
+        let open = egui::Button::new(icons::with(icons::EXTERNAL_LINK, "Open in editor"));
+        if ui
+            .add_enabled(!dirty, open)
+            .on_disabled_hover_text("Save first")
+            .clicked()
+        {
+            actions.push(Action::OpenMemory);
+        }
+        ui.label(muted("Models can also propose additions here."));
     });
-    if let Some((key, reason)) = refusal {
-        let text = format!("{key}: {reason}");
-        ui.label(RichText::new(text).small().color(theme::warn()));
-    }
-    if ui
-        .button(icons::with(icons::EXTERNAL_LINK, "Open file"))
-        .clicked()
-    {
-        actions.push(Action::OpenMemory);
-    }
 }
 
 #[cfg(test)]
@@ -984,10 +960,10 @@ mod tests {
         let all = std::slice::from_ref(&saved);
         assert!(!modal.dirty(all));
 
-        modal.on_detail(saved.id, "file".into(), 1, Vec::new());
+        modal.on_detail(saved.id, "file".into(), 1, String::new(), 0);
         modal.instructions.as_mut().unwrap().text = "typed".into();
         assert!(modal.dirty(all));
-        modal.on_detail(saved.id, "reread".into(), 2, Vec::new());
+        modal.on_detail(saved.id, "reread".into(), 2, String::new(), 0);
         assert_eq!(modal.instructions.as_ref().unwrap().text, "typed");
 
         modal.instructions.as_mut().unwrap().saving = Some("typed".into());
@@ -998,7 +974,7 @@ mod tests {
         modal.on_instructions_saved(saved.id, 3);
         assert!(!modal.dirty(all));
         // Another team's reports change nothing.
-        modal.on_detail(TeamId::new(), "other".into(), 4, Vec::new());
+        modal.on_detail(TeamId::new(), "other".into(), 4, String::new(), 0);
         assert_eq!(modal.instructions.as_ref().unwrap().text, "typed");
     }
 

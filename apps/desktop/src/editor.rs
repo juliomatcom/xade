@@ -1066,7 +1066,7 @@ pub fn close_modal(ctx: &egui::Context, name: &str) -> Option<CloseChoice> {
                 .color(theme::text_muted()),
         );
         ui.add_space(6.0);
-        ui.horizontal(|ui| {
+        crate::widgets::modal_actions(ui, |ui| {
             if ui.add(chrome::primary_button("Save")).clicked() {
                 choice = Some(CloseChoice::Save);
             }

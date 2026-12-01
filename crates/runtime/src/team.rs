@@ -258,6 +258,41 @@ impl TeamStore {
         Ok(path)
     }
 
+    /// The team's memory markdown (empty when there is no file) and the hash `write_memory` checks.
+    pub fn read_memory(&self, id: TeamId) -> Result<(String, u64), TeamStoreError> {
+        let _ = find_team(&self.teams_dir, id)?;
+        let files = memory_files(&self.memory_dir, id).map_err(io_at(&self.memory_dir))?;
+        let text = match files.first() {
+            Some(path) => read_or_empty(path)?,
+            None => String::new(),
+        };
+        let hash = content_hash(&text);
+        Ok((text, hash))
+    }
+
+    /// Replaces the team's memory markdown, unless the file no longer hashes to `expected`.
+    pub fn write_memory(
+        &self,
+        id: TeamId,
+        text: &str,
+        expected: Option<u64>,
+    ) -> Result<u64, TeamStoreError> {
+        let _lock = self.lock()?;
+        let (_, team) = find_team(&self.teams_dir, id)?;
+        let files = memory_files(&self.memory_dir, id).map_err(io_at(&self.memory_dir))?;
+        let path = files
+            .into_iter()
+            .next()
+            .unwrap_or_else(|| self.memory_dir.join(team_memory_filename(&team.name, id)));
+        if let Some(expected) = expected {
+            if content_hash(&read_or_empty(&path)?) != expected {
+                return Err(TeamStoreError::Conflict);
+            }
+        }
+        fsutil::replace(&path, text).map_err(io_at(&path))?;
+        Ok(content_hash(text))
+    }
+
     fn lock(&self) -> Result<File, TeamStoreError> {
         let path = self.memory_dir.join(crate::memory::LOCK_FILE);
         fsutil::lock(&path).map_err(io_at(&path))

@@ -196,6 +196,7 @@ pub(crate) fn card_from_union_row(r: &Row) -> rusqlite::Result<SessionCard> {
         provider_session_id: r.get(8)?,
         provider_id: schema::parse_provider(9, &r.get::<_, String>(9)?)?,
         members: Vec::new(),
+        team_id: None,
     })
 }
 
@@ -208,12 +209,14 @@ pub(crate) fn hydrate_multi_members(
          WHERE multi_session_id = ?1
          ORDER BY member_order, id",
     )?;
+    let mut team_stmt = conn.prepare("SELECT team_id FROM multi_sessions WHERE id = ?1")?;
     for card in cards {
         let Some(mid) = card.multi_id() else {
             continue;
         };
+        let mid_str = mid.0.to_string();
         let members: Vec<MultiMemberBadge> = stmt
-            .query_map([mid.0.to_string()], |r| {
+            .query_map([&mid_str], |r| {
                 Ok(MultiMemberBadge {
                     provider_id: schema::parse_provider(0, &r.get::<_, String>(0)?)?,
                     handle: r.get::<_, String>(1)?,
@@ -225,6 +228,11 @@ pub(crate) fn hydrate_multi_members(
             card.provider_id = first.provider_id;
         }
         card.members = members;
+        let raw_team: Option<String> = team_stmt
+            .query_row([&mid_str], |r| r.get(0))
+            .optional()?
+            .flatten();
+        card.team_id = raw_team.and_then(|s| s.parse().ok());
     }
     Ok(())
 }

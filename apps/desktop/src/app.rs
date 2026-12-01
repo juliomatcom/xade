@@ -3412,10 +3412,17 @@ impl App {
                     instructions,
                     instructions_hash,
                     memory,
+                    memory_hash,
                 },
             ) => {
                 if let Some(modal) = &mut self.teams_modal {
-                    modal.on_detail(team_id, instructions, instructions_hash, memory);
+                    modal.on_detail(
+                        team_id,
+                        instructions,
+                        instructions_hash,
+                        memory,
+                        memory_hash,
+                    );
                 }
             }
             (_, AppEventKind::TeamDetailFailed { team_id, message }) => {
@@ -3433,27 +3440,33 @@ impl App {
                     modal.on_instructions_conflict(team_id);
                 }
             }
+            (_, AppEventKind::TeamMemorySaved { team_id, hash }) => {
+                if let Some(modal) = &mut self.teams_modal {
+                    modal.on_memory_saved(team_id, hash);
+                }
+            }
+            (_, AppEventKind::TeamMemoryConflict { team_id }) => {
+                if let Some(modal) = &mut self.teams_modal {
+                    modal.on_memory_conflict(team_id);
+                }
+            }
             (_, AppEventKind::TeamDeleted(id)) => self.on_team_deleted(id),
             (_, AppEventKind::MultiTeamLinked { multi_id, team_id }) => {
                 self.on_multi_team_linked(multi_id, team_id);
             }
             (_, AppEventKind::MemorySnapshot(snapshot)) => {
-                if let (Some(modal), Some(team)) = (&mut self.teams_modal, snapshot.team_id) {
-                    modal.on_memory(team, &snapshot.team);
-                }
                 self.memory.lock().on_snapshot(snapshot);
             }
             (id, AppEventKind::MemoryUpdated(update)) => {
-                if let Some(modal) = &mut self.teams_modal {
-                    modal.on_memory_updated(&update);
+                if let (Some(modal), Some(team_id)) = (&self.teams_modal, update.team_id) {
+                    if modal.is_selected(team_id) {
+                        let _ = self.cmd_tx.send(ManagerCmd::ReadTeamDetail(team_id));
+                    }
                 }
                 let window = self.memory_window(id, update.multi_id);
                 self.memory.lock().on_updated(update, window);
             }
             (id, AppEventKind::MemoryRejected(refusal)) => {
-                if let Some(modal) = &mut self.teams_modal {
-                    modal.on_memory_rejected(&refusal);
-                }
                 let window = self.memory_window(id, refusal.multi_id);
                 self.memory.lock().on_rejected(refusal, window);
             }

@@ -192,7 +192,8 @@ async fn copies_take_everything_and_a_deleted_team_leaves_its_chats() {
     else {
         unreachable!()
     };
-    assert_eq!((instructions.as_str(), memory.len()), ("rules", 1));
+    assert_eq!(instructions.as_str(), "rules");
+    assert!(memory.contains("- k: v"), "{memory}");
 
     rig.store()
         .write_instructions(copy.id, "outside", None)

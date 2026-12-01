@@ -131,6 +131,20 @@ fn effort_label(e: Effort) -> &'static str {
     }
 }
 
+/// A `×` remove button centered inside `COL_REMOVE × ROW_HEIGHT`.
+pub(super) fn remove_button(ui: &mut egui::Ui, enabled: bool) -> egui::Response {
+    ui.allocate_ui_with_layout(
+        egui::vec2(COL_REMOVE, ROW_HEIGHT),
+        Layout::centered_and_justified(egui::Direction::LeftToRight),
+        |ui| {
+            ui.spacing_mut().button_padding = egui::vec2(0.0, 0.0);
+            ui.add_enabled(enabled, egui::Button::new(icons::CLOSE))
+                .on_hover_text("Remove model")
+        },
+    )
+    .inner
+}
+
 pub(super) fn cell(ui: &mut egui::Ui, width: f32, add: impl FnOnce(&mut egui::Ui)) {
     ui.allocate_ui_with_layout(
         egui::vec2(width, ROW_HEIGHT),
@@ -433,15 +447,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                                         auto_toggle_button(ui, &mut row.auto_mode);
                                     });
                                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                                        if ui
-                                            .add_enabled(
-                                                can_remove,
-                                                egui::Button::new(icons::CLOSE)
-                                                    .min_size(egui::vec2(COL_REMOVE, ROW_HEIGHT)),
-                                            )
-                                            .on_hover_text("Remove model")
-                                            .clicked()
-                                        {
+                                        if remove_button(ui, can_remove).clicked() {
                                             remove_idx = Some(i);
                                         }
                                     });
@@ -491,7 +497,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
             }
 
             ui.add_space(14.0);
-            ui.horizontal(|ui| {
+            crate::widgets::modal_actions(ui, |ui| {
                 let can_start = !unavailable
                     && !st.rows.is_empty()
                     && st.rows.iter().all(|r| !r.model_id.is_empty());

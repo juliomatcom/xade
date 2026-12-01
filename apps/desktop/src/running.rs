@@ -231,7 +231,7 @@ pub fn confirm_modal(app: &mut App, ctx: &egui::Context) {
              conversation forks: each side only sees its own replies until it reopens the session."
             ));
             ui.add_space(12.0);
-            ui.horizontal(|ui| {
+            crate::widgets::modal_actions(ui, |ui| {
                 accept = ui
                     .add(
                         egui::Button::new(RichText::new("Open anyway").color(theme::bg_app()))

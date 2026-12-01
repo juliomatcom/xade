@@ -19,8 +19,7 @@ async fn only_a_new_conversation_is_told_about_memory_and_only_once() {
     rig.turn(id, "second").await;
     let prompts = rig.script.prompts_for("m");
     assert!(prompts[0].contains("[Xade Memory]"), "{}", prompts[0]);
-    assert!(prompts[0].contains("Workspace:\n- indent: use tabs\n"));
-    assert!(!prompts[0].contains("# notes"));
+    assert!(prompts[0].contains("Workspace:\n# notes\n- indent: use tabs\n"));
     assert!(prompts[0].ends_with("first"));
     assert_eq!(prompts[1], "second");
 

@@ -215,6 +215,20 @@ impl MemoryStore {
         })
     }
 
+    /// Reads the raw markdown of each scope; missing files are empty.
+    pub fn raw_files(
+        &self,
+        place: &Place,
+    ) -> Result<(String, String, Option<String>), MemoryStoreError> {
+        let global = read(&self.dir.join(GLOBAL_FILE))?;
+        let workspace = read(&self.workspace_path(place))?;
+        let team = match &place.team {
+            Some(t) => Some(read(&self.team_path(t))?),
+            None => None,
+        };
+        Ok((global, workspace, team))
+    }
+
     /// A saved team's memory entries on their own.
     pub fn team_entries(&self, team: &TeamRef) -> Result<Vec<MemoryEntry>, MemoryStoreError> {
         Ok(parse_memory_entries(&read(&self.team_path(team))?))
@@ -328,20 +342,14 @@ impl Memory {
 
     /// The `[Xade Memory]` note for a new provider conversation.
     pub async fn note(&self, place: Place) -> Result<String, String> {
-        let in_team = place.team.is_some();
-        let s = self.snapshot(place).await?;
-        let team = in_team.then_some(s.team.as_slice());
-        Ok(format_memory_preamble(&s.global, &s.workspace, team))
-    }
-
-    pub async fn team_entries(&self, team: TeamRef) -> Result<Vec<MemoryEntry>, String> {
         let store = self.store.clone();
-        let read = tokio::task::spawn_blocking(move || store.team_entries(&team));
-        match read.await {
-            Ok(Ok(entries)) => Ok(entries),
-            Ok(Err(e)) => Err(format!("Could not read memory: {e}")),
-            Err(e) => Err(format!("Could not read memory: {e}")),
-        }
+        let read = tokio::task::spawn_blocking(move || store.raw_files(&place));
+        let (global, workspace, team) = match read.await {
+            Ok(Ok(files)) => files,
+            Ok(Err(e)) => return Err(format!("Could not read memory: {e}")),
+            Err(e) => return Err(format!("Could not read memory: {e}")),
+        };
+        Ok(format_memory_preamble(&global, &workspace, team.as_deref()))
     }
 
     /// Applies `op` and says how it went: `MemoryUpdated`, `MemoryRejected` or `Error`.

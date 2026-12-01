@@ -120,6 +120,7 @@ impl App {
             multi.naming_team = None;
         }
         self.sync_team_links();
+        self.refresh_cards();
     }
 
     /// Gives every open multi-session its saved team, after either side changed. A team that no
