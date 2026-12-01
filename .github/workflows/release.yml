@@ -1,9 +1,23 @@
 name: Release
 
-# Manual only: Actions > Release > Run workflow, on main after CI is green. Builds every asset and
-# publishes one GitHub release. scripts/release.sh is the local alternative.
+# Manual only: Actions > Release > Run workflow, on main after CI is green. Builds the chosen
+# targets and attaches them to the GitHub release v<version>, creating it if it does not exist yet,
+# so a later run can add or replace one platform. scripts/release.sh is the local alternative.
 on:
   workflow_dispatch:
+    inputs:
+      macos:
+        description: Build Xade-macos-arm64.zip
+        type: boolean
+        default: true
+      linux_x86_64:
+        description: Build Xade-linux-x86_64.tar.gz
+        type: boolean
+        default: true
+      linux_aarch64:
+        description: Build Xade-linux-aarch64.tar.gz
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -12,7 +26,31 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      linux: ${{ steps.plan.outputs.linux }}
+    steps:
+      - id: plan
+        env:
+          MACOS: ${{ inputs.macos }}
+          X86_64: ${{ inputs.linux_x86_64 }}
+          AARCH64: ${{ inputs.linux_aarch64 }}
+        run: |
+          if [ "$GITHUB_REF" != refs/heads/main ]; then
+            echo "::error::Run this workflow on main."; exit 1
+          fi
+          inc=""
+          [ "$X86_64" = true ] && inc="$inc{\"runner\":\"ubuntu-latest\",\"arch\":\"x86_64\"},"
+          [ "$AARCH64" = true ] && inc="$inc{\"runner\":\"ubuntu-24.04-arm\",\"arch\":\"aarch64\"},"
+          if [ "$MACOS" != true ] && [ -z "$inc" ]; then
+            echo "::error::Pick at least one target."; exit 1
+          fi
+          echo "linux={\"include\":[${inc%,}]}" >> "$GITHUB_OUTPUT"
+
   build-macos:
+    needs: plan
+    if: ${{ inputs.macos }}
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
@@ -31,13 +69,10 @@ jobs:
           if-no-files-found: error
 
   build-linux:
+    needs: plan
+    if: ${{ inputs.linux_x86_64 || inputs.linux_aarch64 }}
     strategy:
-      matrix:
-        include:
-          - runner: ubuntu-latest
-            arch: x86_64
-          - runner: ubuntu-24.04-arm
-            arch: aarch64
+      matrix: ${{ fromJSON(needs.plan.outputs.linux) }}
     # eframe and rfd load wayland/xkbcommon/X11/GL libraries at runtime; the -dev packages
     # are a safety net for the build.
     runs-on: ${{ matrix.runner }}
@@ -58,7 +93,9 @@ jobs:
           if-no-files-found: error
 
   publish:
+    # A skipped build (target not chosen) must not skip the release; a failed one must.
     needs: [build-macos, build-linux]
+    if: ${{ !failure() && !cancelled() }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -73,9 +110,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           VERSION="$(grep -m1 '^version' apps/desktop/Cargo.toml | cut -d'"' -f2)"
-          TAG="v${VERSION}-build.${{ github.run_number }}"
-          gh release create "$TAG" assets/Xade-macos-arm64.zip assets/Xade-linux-x86_64.tar.gz \
-            assets/Xade-linux-aarch64.tar.gz \
-            --target "${{ github.sha }}" \
-            --title "Xade $VERSION (build ${{ github.run_number }})" \
-            --notes "Automated build of ${{ github.sha }}. Unsigned: right-click Xade.app > Open the first time."
+          TAG="v${VERSION}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" assets/* --clobber
+          else
+            gh release create "$TAG" assets/* \
+              --target "${{ github.sha }}" \
+              --title "Xade $VERSION" \
+              --notes "Automated build of ${{ github.sha }}. Unsigned: right-click Xade.app > Open the first time."
+          fi
