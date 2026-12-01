@@ -225,9 +225,7 @@ pub fn modal(ctx: &egui::Context, queue: &ErrorQueue) -> ModalAction {
         ui.set_width(560.0);
         ui.horizontal(|ui| {
             ui.label(
-                RichText::new(format!("{} {}", icons::WARNING, report.title))
-                    .strong()
-                    .size(18.0)
+                theme::title(format!("{} {}", icons::WARNING, report.title), 18.0)
                     .color(theme::danger()),
             );
             if count > 1 {

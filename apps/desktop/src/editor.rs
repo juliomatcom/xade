@@ -160,23 +160,44 @@ struct Gutter {
 }
 
 impl Gutter {
-    /// The numbers for `text` at `revision`: the lines are counted only after an edit (or a
-    /// reload, which changes the length), and the numbers rebuilt only when that count changed.
-    fn numbers(&mut self, text: &str, revision: u64) -> &str {
+    /// Counts the lines in `text` at `revision` (only after an edit or reload) and returns the
+    /// width of the widest line number.
+    fn line_count(&mut self, text: &str, revision: u64) -> usize {
         let key = (revision, text.len());
         if self.key != Some(key) {
             self.key = Some(key);
             let lines = text.split('\n').count();
-            if lines != self.lines || self.numbers.is_empty() {
+            if lines != self.lines {
                 self.lines = lines;
-                let digits = lines.to_string().len().max(2);
-                self.numbers = (1..=lines)
-                    .map(|n| format!("{n:>digits$}"))
-                    .collect::<Vec<_>>()
-                    .join("\n");
+                self.numbers.clear();
             }
         }
+        self.lines
+    }
+
+    /// The numbers for `text` at `revision`: the lines are counted only after an edit (or a
+    /// reload, which changes the length), and the numbers rebuilt only when that count changed.
+    fn numbers(&mut self, text: &str, revision: u64) -> &str {
+        let lines = self.line_count(text, revision);
+        if self.numbers.is_empty() {
+            let digits = lines.to_string().len().max(2);
+            self.numbers = (1..=lines)
+                .map(|n| format!("{n:>digits$}"))
+                .collect::<Vec<_>>()
+                .join("\n");
+        }
         &self.numbers
+    }
+
+    /// Width of the widest line number in `font`, without laying out the full gutter.
+    fn width(&mut self, ui: &egui::Ui, text: &str, revision: u64, font: &egui::FontId) -> f32 {
+        let digits = self.line_count(text, revision).to_string().len().max(2);
+        let sample = "8".repeat(digits);
+        ui.fonts_mut(|f| {
+            f.layout_no_wrap(sample, font.clone(), egui::Color32::TRANSPARENT)
+                .size()
+                .x
+        })
     }
 
     /// The numbers beside a wrapped text: each on the first row of its line, in step with
@@ -193,7 +214,9 @@ impl Gutter {
                 return Arc::clone(galley);
             }
         }
-        let digits = self.digits();
+        let lines = rows.rows.iter().filter(|r| r.ends_with_newline).count()
+            + usize::from(!rows.rows.is_empty());
+        let digits = lines.to_string().len().max(2);
         let mut numbers = String::new();
         let (mut line, mut starts) = (0, true);
         for (i, row) in rows.rows.iter().enumerate() {
@@ -210,11 +233,6 @@ impl Gutter {
         let galley = ui.fonts_mut(|f| f.layout_job(job));
         self.wrapped = Some((Arc::clone(rows), color, Arc::clone(&galley)));
         galley
-    }
-
-    /// The width of the widest number, as of the last count.
-    fn digits(&self) -> usize {
-        self.lines.to_string().len().max(2)
     }
 
     fn galley(
@@ -904,8 +922,13 @@ fn edit(ui: &mut egui::Ui, vm: &mut EditorVm, options: TextOptions) {
     let id = *id;
     let rev = *revision;
     let color = theme::text_muted();
-    let gutter_galley = gutter.galley(ui, text, rev, font.clone(), color);
     let wrap = options.word_wrap;
+    let gutter_galley = (!wrap).then(|| gutter.galley(ui, text, rev, font.clone(), color));
+    let gutter_width = if wrap {
+        gutter.width(ui, text, rev, &font)
+    } else {
+        0.0
+    };
     let edit_id = ui.make_persistent_id(("editor_text", id));
     let focused = ui.memory(|m| m.has_focus(edit_id));
     // Wrapped text never scrolls sideways.
@@ -914,12 +937,12 @@ fn edit(ui: &mut egui::Ui, vm: &mut EditorVm, options: TextOptions) {
         .show(ui, |ui| {
             ui.horizontal_top(|ui| {
                 // Wrapped, the numbers depend on the rows, so they are painted once those exist.
-                let numbers = if wrap {
-                    let size = egui::vec2(gutter_galley.size().x, 0.0);
-                    ui.allocate_exact_size(size, egui::Sense::hover()).0
-                } else {
-                    let label = egui::Label::new(egui::WidgetText::Galley(gutter_galley));
+                let numbers = if let Some(galley) = gutter_galley {
+                    let label = egui::Label::new(egui::WidgetText::Galley(galley));
                     ui.add(label.selectable(false)).rect
+                } else {
+                    let size = egui::vec2(gutter_width, 0.0);
+                    ui.allocate_exact_size(size, egui::Sense::hover()).0
                 };
                 let width =
                     (avail.x - numbers.width() - ui.spacing().item_spacing.x - 12.0).max(100.0);
@@ -1037,11 +1060,7 @@ pub fn close_modal(ctx: &egui::Context, name: &str) -> Option<CloseChoice> {
     let mut choice = None;
     let resp = crate::widgets::modal(ctx, egui::Id::unique("editor_close")).show(ctx, |ui| {
         ui.set_width(380.0);
-        ui.label(
-            RichText::new(format!("Save changes to {name}?"))
-                .strong()
-                .size(16.0),
-        );
+        ui.label(theme::title(format!("Save changes to {name}?"), 16.0));
         ui.label(
             RichText::new("Your changes are lost if you don't save them.")
                 .color(theme::text_muted()),
@@ -1249,6 +1268,8 @@ mod tests {
         let (text, numbers) = frame(vm, 320.0);
         assert!(text.rows.len() > wide_text.rows.len());
         check(&text, &numbers);
+        // Word wrap never builds the full unwrapped gutter galley.
+        assert!(vm.gutter.galley.is_none());
     }
 
     #[test]

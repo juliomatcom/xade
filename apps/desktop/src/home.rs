@@ -710,10 +710,12 @@ fn collapse_tree_button(app: &mut App, ui: &mut egui::Ui) {
     }
 }
 
-/// The arrow that hides the sidebar, or shows it again from the collapsed strip.
 /// The focused window's file, as the sidebar tree spells it: the one row it marks. Other open
-/// files are not selected, so they stay unmarked.
+/// files and any file while Home is shown stay unmarked.
 fn focused_file(app: &App) -> Option<PathBuf> {
+    if app.view != View::Workspace {
+        return None;
+    }
     let WindowKind::Editor(id) = app.focused? else {
         return None;
     };
@@ -721,6 +723,7 @@ fn focused_file(app: &App) -> Option<PathBuf> {
     Some(file_tree::normalize_lexical(path))
 }
 
+/// The arrow that hides the sidebar, or shows it again from the collapsed strip.
 fn sidebar_toggle(app: &mut App, ui: &mut egui::Ui, arrow: &str, tip: &str) {
     let tip = format!("{tip} ({})", keymap::shortcut_text(Action::ToggleSidebar));
     if ui
@@ -2216,11 +2219,17 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let ctx = egui::Context::default();
         let mut app = App::for_test(&ctx, rt.handle().clone(), &dir.join("workspace.db"));
+        app.view = View::Workspace;
         let (a, b) = (dir.join("a.rs"), dir.join("b.rs"));
         app.open_path(a.clone());
         app.open_path(b.clone());
         assert_eq!(focused_file(&app), Some(b));
         app.open_path(a.clone());
+        assert_eq!(focused_file(&app), Some(a.clone()));
+        // Switching to Home clears the sidebar mark even while the editor remains focused.
+        app.view = View::Home;
+        assert_eq!(focused_file(&app), None);
+        app.view = View::Workspace;
         assert_eq!(focused_file(&app), Some(a));
         // A focused chat window selects no file, however many are open.
         app.focused = Some(WindowKind::Session(xade_core::SessionId::new()));

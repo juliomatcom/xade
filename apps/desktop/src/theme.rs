@@ -196,7 +196,7 @@ palette! {
     accent_fill = "#047857", "#047857";
     /// Hover and active fills of accent widgets.
     accent_hover = "#10b981", "#34d399";
-    /// Text on accent and Stop buttons.
+    /// Text on primary buttons.
     on_accent = "#ffffff", "#ffffff";
     ok = "#34d399", "#057a55";
     /// Muted fill behind OK-colored text (e.g. Auto: ON), avoiding a glowing solid mint.

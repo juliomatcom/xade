@@ -104,6 +104,10 @@ pub fn run(settings: &Path, current: &str) -> Upgrade {
         Some(seen) => now.is_some_and(|now| now > seen),
         None => !recorded && existing,
     };
+    if newer && !migrated {
+        // A newer release that did not migrate settings must not claim an older backup is its own.
+        state.backup = None;
+    }
     if newer || migrated {
         // Everything since the version last seen; with none, or a migration on a seen one, this one.
         let since = seen.filter(|_| newer);
@@ -117,7 +121,7 @@ pub fn run(settings: &Path, current: &str) -> Upgrade {
     if let Err(e) = crate::editor::write_atomic(&state_path, &state.to_json()) {
         out.warning = Some(format!("cannot write ui_state.json ({e})"));
     }
-    out.backup = state.backup;
+    out.backup = state.backup.filter(|p| p.is_file());
     out
 }
 
@@ -361,6 +365,20 @@ mod tests {
         assert_eq!(run(&dir.settings(), VERSION).announce, None);
         assert_eq!(run(&dir.settings(), "0.1.0").announce, None);
         assert_eq!(run(&dir.settings(), VERSION).announce, None);
+    }
+
+    #[test]
+    fn a_later_version_without_migration_clears_the_old_backup_and_deleted_backups_are_hidden() {
+        let dir = Dir::new(Some(OLD));
+        let backup = run(&dir.settings(), VERSION).backup.unwrap();
+        assert!(backup.is_file());
+        // Deleting the backup hides it from What's new on the same version.
+        std::fs::remove_file(&backup).unwrap();
+        assert_eq!(run(&dir.settings(), VERSION).backup, None);
+        // Recreating it and upgrading to a newer version that does not migrate clears it.
+        std::fs::write(&backup, OLD).unwrap();
+        assert_eq!(run(&dir.settings(), "99.0.0").backup, None);
+        assert_eq!(run(&dir.settings(), "99.0.0").backup, None);
     }
 
     #[test]
