@@ -3,60 +3,39 @@ import { CliRow } from "./Clis";
 import Backdrop from "./Backdrop";
 import { columns, docsLink, example, heading, headingAccent, intro, manage, manageTitle, memoryLink, problem, questions, rows, steps, stepsTitle, tableTitle } from "./teamsContent";
 
-function FirstPromptFigure() {
+function TeamContrastFigure() {
   return (
     <figure className="mt-10 overflow-hidden rounded-2xl border border-edge bg-ink/85">
-      <div className="grid divide-y divide-edge lg:grid-cols-[1fr_auto_1.15fr] lg:divide-x lg:divide-y-0">
-        <div className="divide-y divide-edge p-6">
-          <p className="pb-3 font-mono text-xs uppercase tracking-widest text-slate-400">Saved once with the team</p>
-          <div className="py-4">
-            <div className="flex items-center justify-between gap-2">
-              <code className="font-mono text-sm font-semibold text-emerald-300">instructions.md</code>
-              <span className="font-mono text-xs text-slate-500">you write it</span>
-            </div>
-            <p className="mt-1.5 font-mono text-xs leading-relaxed text-slate-300">
-              #opus-1 leads and reviews. #sonnet-1 builds. Run tests before reporting done.
-            </p>
-          </div>
-          <div className="py-4">
-            <div className="flex items-center justify-between gap-2">
-              <span className="font-mono text-sm font-semibold text-cyan-300">Roster &amp; thinking</span>
-              <span className="font-mono text-xs text-slate-500">fixed order</span>
-            </div>
-            <p className="mt-1.5 font-mono text-xs leading-relaxed text-slate-300">
-              #opus-1 (High) · #neon-1 (Medium) · #sonnet-1 (Default)
-            </p>
-          </div>
-          <div className="pt-4">
-            <div className="flex items-center justify-between gap-2">
-              <span className="font-mono text-sm font-semibold text-violet-300">Team memory</span>
-              <span className="font-mono text-xs text-slate-500">up to 4 KB</span>
-            </div>
-            <p className="mt-1.5 font-mono text-xs leading-relaxed text-slate-300">
-              - test-cmd: cargo test --workspace<br />
-              - errors: no unwrap outside tests
-            </p>
-          </div>
-        </div>
-
-        <div aria-hidden="true" className="hidden items-center justify-center bg-slab/40 px-4 font-mono text-lg text-slate-500 lg:flex">
-          →
+      <div className="grid divide-y divide-edge lg:grid-cols-2 lg:divide-x lg:divide-y-0">
+        <div className="p-6">
+          <p className="pb-4 font-mono text-xs uppercase tracking-widest text-slate-500">Every new team today</p>
+          <ul className="space-y-3 text-sm leading-relaxed text-slate-400">
+            <li className="border-l-2 border-edge pl-3">
+              <span className="font-medium text-slate-300">Re-pick the roster</span> — choose providers, models and thinking levels again.
+            </li>
+            <li className="border-l-2 border-edge pl-3">
+              <span className="font-medium text-slate-300">Re-explain the roles</span> — write out who leads, who builds and who reviews.
+            </li>
+            <li className="border-l-2 border-edge pl-3">
+              <span className="font-medium text-slate-300">Re-teach conventions</span> — repeat test commands, error rules and style habits.
+            </li>
+          </ul>
         </div>
 
         <div className="bg-slab/30 p-6">
-          <p className="pb-3 font-mono text-xs uppercase tracking-widest text-slate-400">Turn-1 prompt, assembled</p>
+          <p className="pb-4 font-mono text-xs uppercase tracking-widest text-jade">With a saved team</p>
           <ol className="space-y-2 font-mono text-xs">
             <li className="border-l-2 border-emerald-400 bg-emerald-950/30 px-3 py-2 text-emerald-200">
               <span className="font-semibold">[Team Instructions]</span>
-              <span className="ml-2 text-slate-400">always first, even with memory off</span>
+              <span className="ml-2 text-slate-400">your instructions.md first (#opus-1 leads)</span>
             </li>
             <li className="border-l-2 border-cyan-400 bg-cyan-950/30 px-3 py-2 text-cyan-200">
               <span className="font-semibold">[Team Session Instructions]</span>
-              <span className="ml-2 text-slate-400">handles &amp; &lt;broadcast&gt; rules</span>
+              <span className="ml-2 text-slate-400">fixed roster handles &amp; &lt;broadcast&gt; rules</span>
             </li>
             <li className="border-l-2 border-violet-400 bg-violet-950/30 px-3 py-2 text-violet-200">
               <span className="font-semibold">[Xade Memory]</span>
-              <span className="ml-2 text-slate-400">global + workspace + team</span>
+              <span className="ml-2 text-slate-400">global + workspace + team memory</span>
             </li>
             <li className="border-l-2 border-slate-500 bg-ink/80 px-3 py-2 text-slate-200">
               <span className="font-semibold">Your first prompt</span>
@@ -66,7 +45,7 @@ function FirstPromptFigure() {
         </div>
       </div>
       <figcaption className="border-t border-edge bg-slab/50 px-6 py-3 text-center text-xs text-slate-400">
-        Sent once at the start of a new team session · stays in the provider prompt cache · works in any repo.
+        Sent once at the start of each new team session (edits reach new sessions) · stays in the prompt cache · Auto mode stays per session.
       </figcaption>
     </figure>
   );
@@ -100,7 +79,7 @@ export default function Teams() {
 
         <section className="pb-20" aria-labelledby="how">
           <h2 id="how" className="text-center text-3xl font-semibold tracking-tight text-white sm:text-4xl">{stepsTitle}</h2>
-          <FirstPromptFigure />
+          <TeamContrastFigure />
           <dl className="mt-12 grid gap-x-10 divide-y divide-edge border-y border-edge md:grid-cols-2">
             {steps.map(([title, text]) => (
               <div key={title} className="py-5">
