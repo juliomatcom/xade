@@ -1,7 +1,7 @@
 import { Footer, Header } from "./Layout";
 import { clis } from "./Clis";
 import Backdrop from "./Backdrop";
-import { columns, docsLink, example, heading, headingAccent, intro, manage, manageTitle, memoryLink, problem, questions, rows, steps, stepsTitle, tableTitle } from "./teamsContent";
+import { columns, docsLink, example, heading, headingAccent, intro, manage, manageTitle, memoryLink, questions, rows, steps, tableTitle } from "./teamsContent";
 
 const scatteredClis = [
   { ...clis.claude, handle: "#opus-1", color: "#fb923c", pos: "md:left-2 md:top-8 lg:left-6", tilt: "-rotate-3" },
@@ -96,13 +96,7 @@ export default function Teams() {
           <ScatteredClis />
         </section>
 
-        <section className="mx-auto max-w-3xl pb-20 text-center" aria-labelledby="problem">
-          <h2 id="problem" className="text-3xl font-semibold tracking-tight text-white sm:text-4xl">{problem.title}</h2>
-          <p className="mt-4 leading-relaxed text-slate-300">{problem.body}</p>
-        </section>
-
-        <section className="pb-20" aria-labelledby="how">
-          <h2 id="how" className="text-center text-3xl font-semibold tracking-tight text-white sm:text-4xl">{stepsTitle}</h2>
+        <section className="pb-20" aria-label="How Teams work">
           <TeamContrastFigure />
           <dl className="mt-12 grid gap-x-10 divide-y divide-edge border-y border-edge md:grid-cols-2">
             {steps.map(([title, text]) => (

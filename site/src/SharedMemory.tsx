@@ -2,7 +2,7 @@ import { Footer, GitHubIcon, Header, REPO } from "./Layout";
 import { CliRow } from "./Clis";
 import Backdrop from "./Backdrop";
 import { fromMemory } from "./teamsContent";
-import { checked, columns, commands, comparisonTitle, disclaimer, example, heading, headingAccent, intro, problem, questions, rows, sources, steps, stepsTitle } from "./memoryContent";
+import { checked, columns, commands, comparisonTitle, disclaimer, example, heading, headingAccent, intro, questions, rows, sources, steps, stepsTitle } from "./memoryContent";
 
 export default function SharedMemory() {
   return (
@@ -25,13 +25,8 @@ export default function SharedMemory() {
           <CliRow />
         </section>
 
-        <section className="mx-auto max-w-3xl pb-20 text-center" aria-labelledby="problem">
-          <h2 id="problem" className="text-3xl font-semibold tracking-tight text-white sm:text-4xl">{problem.title}</h2>
-          <p className="mt-4 leading-relaxed text-slate-300">{problem.body}</p>
-        </section>
-
         <section className="pb-20" aria-labelledby="how">
-          <h2 id="how" className="text-center text-3xl font-semibold tracking-tight text-white sm:text-4xl">{stepsTitle}</h2>
+          <h2 id="how" className="text-3xl font-semibold tracking-tight text-white">{stepsTitle}</h2>
           <dl className="mt-10 grid gap-x-10 divide-y divide-edge border-y border-edge md:grid-cols-2">
             {steps.map(([title, text]) => (
               <div key={title} className="py-5">
