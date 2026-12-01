@@ -252,6 +252,13 @@ impl TeamsModal {
         self.refusal = None;
     }
 
+    pub fn on_error(&mut self) {
+        if let Some(i) = self.instructions.as_mut() {
+            i.saving = None;
+        }
+        self.awaiting_copy = false;
+    }
+
     pub fn on_memory_rejected(&mut self, refusal: &MemoryRefusal) {
         if refusal.team_id.is_some() && refusal.team_id == self.selected {
             self.refusal = Some((refusal.key.clone(), refusal.reason));
@@ -467,7 +474,7 @@ impl App {
 /// A team's memory belongs to no workspace.
 fn team_place(team: &SavedTeam) -> Place {
     Place {
-        workspace_id: WorkspaceId::new(),
+        workspace_id: WorkspaceId(uuid::Uuid::nil()),
         cwd: PathBuf::new(),
         team: Some(TeamRef {
             id: team.id,

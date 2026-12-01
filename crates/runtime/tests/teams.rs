@@ -245,3 +245,31 @@ async fn copies_take_everything_and_a_deleted_team_leaves_its_chats() {
         .await;
     assert_eq!(rig.store().list().unwrap(), [copy]);
 }
+
+#[tokio::test]
+async fn rename_keeps_instructions_path_and_unknown_team_id_falls_back_to_ephemeral() {
+    let mut rig = rig().await;
+    let store = rig.store();
+    let mut team = SavedTeam {
+        id: TeamId::new(),
+        name: "Alpha".into(),
+        members: vec![SavedTeamMember {
+            provider_id: ProviderId::Claude,
+            model_id: "a".into(),
+            effort: Effort::Default,
+        }],
+    };
+    store.save(&team).unwrap();
+    let path_before = store.ensure_instructions(team.id).unwrap();
+    team.name = "Beta".into();
+    store.save(&team).unwrap();
+    let path_after = store.ensure_instructions(team.id).unwrap();
+    assert_eq!(path_before, path_after);
+
+    // Creating a multi-session with a non-existent team_id (e.g. after a failed SaveTeam)
+    // must persist `team_id: None`, not a dangling id.
+    let (multi, _) = rig.team_of(&["a"], Some(TeamId::new())).await;
+    xade_runtime::flush(&rig.h.writer).await;
+    let loaded = rig.h.reader.load_multi_session(multi).await.unwrap();
+    assert_eq!(loaded.multi.team_id, None);
+}

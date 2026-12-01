@@ -3199,7 +3199,10 @@ impl App {
                 self.drop_session(id);
             }
             (_, AppEventKind::Error(msg)) => {
-                self.report(ErrorReport::new("Something went wrong", msg))
+                if let Some(modal) = self.teams_modal.as_mut() {
+                    modal.on_error();
+                }
+                self.report(ErrorReport::new("Something went wrong", msg));
             }
             (Some(id), AppEventKind::SessionDeleted { .. }) => {
                 self.drop_session(id);

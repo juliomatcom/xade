@@ -159,20 +159,18 @@ impl TeamStore {
         }
     }
 
-    /// Creates or updates a team; a new name renames its folder.
+    /// Creates or updates a team. The folder's slug stays as created so an open `instructions.md`
+    /// editor tab is never invalidated by a rename.
     pub fn save(&self, team: &SavedTeam) -> Result<SavedTeam, TeamStoreError> {
         let mut team = team.clone();
         team.name = team.name.trim().to_string();
         validate_team(&team)?;
         let _lock = self.lock()?;
-        let named = self.teams_dir.join(team_dir_name(&team.name, team.id));
         let folder = match find_team(&self.teams_dir, team.id) {
-            Ok((current, _)) if current != named && !named.exists() => {
-                std::fs::rename(&current, &named).map_err(io_at(&current))?;
-                named
-            }
             Ok((current, _)) => current,
-            Err(TeamStoreError::NotFound) => named,
+            Err(TeamStoreError::NotFound) => {
+                self.teams_dir.join(team_dir_name(&team.name, team.id))
+            }
             Err(e) => return Err(e),
         };
         write_roster(&folder, &team)?;
@@ -345,11 +343,13 @@ mod tests {
 
         first.name = "Gamma".into();
         store.save(&first).unwrap();
+        // Renaming keeps the folder's original slug so open editor tabs stay valid.
         let folder = root
             .path()
             .join("teams")
-            .join(team_dir_name("Gamma", first.id));
+            .join(team_dir_name("beta", first.id));
         assert!(folder.join(ROSTER_FILE).exists());
+        assert_eq!(store.get(first.id).unwrap(), Some(first.clone()));
         assert_eq!(store.list().unwrap().len(), 2);
         // A broken roster hides that team only.
         std::fs::write(folder.join(ROSTER_FILE), "{").unwrap();

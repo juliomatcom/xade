@@ -434,9 +434,7 @@ fn team_controls(
     if !edit.lost_focus() {
         return None;
     }
-    if ui.input(|i| i.key_pressed(Key::Escape)) {
-        vm.naming_team = None;
-    } else if ui.input(|i| i.key_pressed(Key::Enter)) && !name.trim().is_empty() {
+    if ui.input(|i| i.key_pressed(Key::Enter)) && !name.trim().is_empty() {
         let team = SavedTeam {
             id: TeamId::new(),
             name: name.trim().to_string(),
@@ -448,8 +446,8 @@ fn team_controls(
             multi_id: vm.multi.id,
             team_id,
         });
-        vm.naming_team = None;
     }
+    vm.naming_team = None;
     None
 }
 
