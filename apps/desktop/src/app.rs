@@ -988,7 +988,10 @@ impl App {
     /// Opens a file in Xade's editor: focuses the window when it is already open, else shows its
     /// window at once, under a loading overlay, while the file is read off the UI thread.
     pub fn open_path(&mut self, path: PathBuf) {
-        let path = file_tree::normalize_path(&path);
+        let path = self
+            .resolve_in_open_workspace(&path)
+            .map(|(_, target)| target)
+            .unwrap_or_else(|| file_tree::normalize_path(&path));
         if let Some(id) = self.editors.find_path(&path) {
             self.focus(WindowKind::Editor(id));
             return;
@@ -1039,31 +1042,50 @@ impl App {
         });
     }
 
-    /// Shows the sidebar, recursively expands the containing open workspace down to `path`'s
-    /// parent folder (stopping before any symlinked ancestor, since the tree never follows
-    /// symlinks), and schedules a scroll to the row once loaded.
-    pub fn reveal_file_in_sidebar(&mut self, path: &Path) {
-        let find_root = |target: &Path| {
+    /// Resolves `path` (handling `.`/`..` and symlinked workspace roots such as macOS `/var` →
+    /// `/private/var`) against the deepest containing open workspace, returning `(root, target)`
+    /// anchored under that workspace's `root_path` so file-tree keys and editor paths match.
+    fn resolve_in_open_workspace(&self, path: &Path) -> Option<(PathBuf, PathBuf)> {
+        let find_direct = |target: &Path| {
             self.home
                 .workspaces
                 .iter()
                 .filter(|w| w.is_open && target.starts_with(&w.root_path))
                 .max_by_key(|w| w.root_path.as_os_str().len())
-                .map(|w| w.root_path.clone())
+                .map(|w| (w.root_path.clone(), target.to_path_buf()))
         };
         let clean = file_tree::normalize_path(path);
-        let (root, target) = match find_root(&clean) {
-            Some(root) => (root, clean),
-            None => match std::fs::canonicalize(&clean)
-                .ok()
-                .and_then(|canon| find_root(&canon).map(|r| (r, canon)))
-            {
-                Some(found) => found,
-                None => {
-                    self.warn("This file is not inside an open workspace.");
-                    return;
-                }
-            },
+        if let Some(found) = find_direct(&clean) {
+            return Some(found);
+        }
+        let canon = std::fs::canonicalize(&clean).ok()?;
+        if let Some(found) = find_direct(&canon) {
+            return Some(found);
+        }
+        self.home
+            .workspaces
+            .iter()
+            .filter(|w| w.is_open)
+            .filter_map(|w| {
+                let canon_root = std::fs::canonicalize(&w.root_path).ok()?;
+                let rel = canon.strip_prefix(&canon_root).ok()?;
+                Some((
+                    canon_root.as_os_str().len(),
+                    w.root_path.clone(),
+                    w.root_path.join(rel),
+                ))
+            })
+            .max_by_key(|(len, _, _)| *len)
+            .map(|(_, root, target)| (root, target))
+    }
+
+    /// Shows the sidebar, recursively expands the containing open workspace down to `path`'s
+    /// parent folder (stopping before any symlinked ancestor, since the tree never follows
+    /// symlinks), and schedules a scroll to the row once loaded.
+    pub fn reveal_file_in_sidebar(&mut self, path: &Path) {
+        let Some((root, target)) = self.resolve_in_open_workspace(path) else {
+            self.warn("This file is not inside an open workspace.");
+            return;
         };
         if let Some((dirs, scroll_row)) = file_tree::reveal_plan(&root, &target) {
             self.sidebar_visible = true;
@@ -5602,6 +5624,45 @@ mod tests {
         // editor instead of opening a second window.
         let count_before = app.editors.map.len();
         app.open_path(ws_root.join("src/nested/../nested/main.rs"));
+        assert_eq!(app.editors.map.len(), count_before);
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn reveal_and_open_path_reanchor_dotdot_under_symlinked_workspace_root() {
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let (mut app, dir) = test_app(&rt);
+        let real_root = dir.join("real_proj");
+        let deep_dir = real_root.join("src/nested");
+        std::fs::create_dir_all(&deep_dir).unwrap();
+        std::fs::write(deep_dir.join("main.rs"), "fn main() {}").unwrap();
+        let link_root = dir.join("link_proj");
+        std::os::unix::fs::symlink(&real_root, &link_root).unwrap();
+
+        app.home.workspaces.push(Workspace {
+            id: WorkspaceId::new(),
+            root_path: link_root.clone(),
+            display_name: "link_proj".into(),
+            last_opened_at: OffsetDateTime::now_utc(),
+            is_open: true,
+        });
+        let linked_file = link_root.join("src/nested/main.rs");
+        let _eid = app
+            .editors
+            .create(Some(linked_file.clone()), "fn main() {}".into());
+
+        // Matches macOS `/var` -> `/private/var`: `..` canonicalizes to `real_proj`, and
+        // re-anchoring brings the path back under `link_root`.
+        let with_dotdot = link_root.join("src/nested/../nested/main.rs");
+        app.reveal_file_in_sidebar(&with_dotdot);
+        assert!(app.tree.is_expanded(&link_root));
+        assert!(app.tree.is_expanded(&link_root.join("src/nested")));
+        assert_eq!(app.tree.scroll_target(), Some(linked_file.as_path()));
+
+        let count_before = app.editors.map.len();
+        app.open_path(with_dotdot);
         assert_eq!(app.editors.map.len(), count_before);
 
         let _ = std::fs::remove_dir_all(&dir);
