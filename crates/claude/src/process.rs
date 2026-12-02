@@ -14,6 +14,7 @@ use tokio::process::{Child, ChildStderr, ChildStdin, ChildStdout, Command};
 use tokio::sync::mpsc::{self, UnboundedReceiver, UnboundedSender};
 use tokio::time::timeout;
 use tracing::debug;
+use xade_core::proc::LeadGroup;
 use xade_core::{ProviderError, ProviderEvent, SessionCommand, SessionHandle, SpawnConfig};
 
 use crate::frames::{parse_line, ControlRequest, InFrame, OutFrame};
@@ -130,7 +131,7 @@ pub fn spawn_session(binary: &Path, cfg: SpawnConfig) -> Result<SessionHandle, P
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())
         .kill_on_drop(true)
-        .process_group(0)
+        .lead_group()
         .spawn()
         .map_err(|e| ProviderError::Spawn(e.to_string()))?;
     let (Some(stdin), Some(stdout), Some(stderr)) =
@@ -337,7 +338,7 @@ async fn handle_command(s: &Session, cmd: SessionCommand) {
     }
 }
 
-/// Close stdin, wait 3 s, SIGTERM the group, wait 2 s, SIGKILL.
+/// Close stdin, wait 3 s, terminate the group, wait 2 s, kill it.
 async fn shutdown(child: &mut Child, stdin: &Stdin, pid: Option<u32>) -> Option<ExitStatus> {
     if let Ok(mut g) = timeout(Duration::from_secs(1), stdin.lock()).await {
         g.take();
@@ -345,20 +346,17 @@ async fn shutdown(child: &mut Child, stdin: &Stdin, pid: Option<u32>) -> Option<
     if let Ok(st) = timeout(STDIN_CLOSE_WAIT, child.wait()).await {
         return st.ok();
     }
-    killpg(pid, libc::SIGTERM);
+    killpg(pid, false);
     if let Ok(st) = timeout(SIGTERM_WAIT, child.wait()).await {
         return st.ok();
     }
-    killpg(pid, libc::SIGKILL);
+    killpg(pid, true);
     child.wait().await.ok()
 }
 
-fn killpg(pid: Option<u32>, signal: libc::c_int) {
+fn killpg(pid: Option<u32>, force: bool) {
     if let Some(pid) = pid {
-        // SAFETY: plain syscall; the child leads its own group (process_group(0)).
-        unsafe {
-            libc::killpg(pid as libc::pid_t, signal);
-        }
+        xade_core::proc::kill_group(pid, force);
     }
 }
 

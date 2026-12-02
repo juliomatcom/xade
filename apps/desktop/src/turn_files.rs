@@ -67,15 +67,21 @@ async fn committed(top: &Path, path: &Path) -> String {
     let Ok(rel) = path.strip_prefix(top) else {
         return String::new();
     };
+    let git_rel = if cfg!(windows) {
+        rel.to_string_lossy().replace('\\', "/")
+    } else {
+        rel.to_string_lossy().into_owned()
+    };
     let mut cmd = Command::new("git");
     cmd.arg("-C")
         .arg(top)
         .arg("show")
-        .arg(format!("HEAD:{}", rel.display()))
+        .arg(format!("HEAD:{git_rel}"))
         .env("GIT_OPTIONAL_LOCKS", "0")
         .stdin(Stdio::null())
         .stderr(Stdio::null())
         .kill_on_drop(true);
+    xade_core::proc::LeadGroup::no_window(&mut cmd);
     match timeout(Duration::from_secs(2), cmd.output()).await {
         Ok(Ok(out)) if out.status.success() => String::from_utf8(out.stdout).unwrap_or_default(),
         _ => String::new(),

@@ -137,8 +137,21 @@ fn run_preflights(
         .collect()
 }
 
+/// A Windows GUI app has no console of its own; share the shell that launched it so `--help`,
+/// `--version` and errors print there.
+#[cfg(windows)]
+fn attach_parent_console() {
+    use windows_sys::Win32::System::Console::{AttachConsole, ATTACH_PARENT_PROCESS};
+    // SAFETY: no preconditions; it fails harmlessly when there is no parent console.
+    unsafe {
+        AttachConsole(ATTACH_PARENT_PROCESS);
+    }
+}
+
 /// Starts Xade: the command line, the data folder, logging, the backend and the window.
 pub fn run() -> Result<(), Box<dyn std::error::Error>> {
+    #[cfg(windows)]
+    attach_parent_console();
     let (path, detached) = match parse_args(std::env::args().skip(1)) {
         Ok(Cli::Help) => {
             println!("{USAGE}");
@@ -161,7 +174,8 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
             std::process::exit(1);
         }
     };
-    if let (Some(dir), false) = (&initial_workspace, detached) {
+    // Only Unix re-spawns: a Windows GUI app already gives the shell its prompt back.
+    if let (Some(dir), false, true) = (&initial_workspace, detached, cfg!(unix)) {
         if let Err(e) = respawn(dir) {
             eprintln!("xade: cannot start a new window: {e}");
             std::process::exit(1);

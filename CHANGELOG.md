@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.13.1
+
+Windows x86_64 support:
+
+- **Windows release**: native `xade.exe` (x86_64) with embedded app icon, no background console window, and a PowerShell installer (`scripts/install.ps1`) that installs into `%LOCALAPPDATA%\Programs\Xade`, adds a Start Menu shortcut and updates your user PATH.
+- **Cross-platform process and CLI lookup**: unified child-process lifecycle, home directory lookup (`%USERPROFILE%`) and `.exe`/`.cmd` binary resolution across Claude Code, Codex, Antigravity, OpenCode and VS Code.
+
 ## 0.13.0
 
 Teams and shared memory across all four CLIs:

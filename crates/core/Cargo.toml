@@ -1,6 +1,6 @@
 [package]
 name = "xade-core"
-version = "0.13.0"
+version = "0.13.1"
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
@@ -10,11 +10,14 @@ publish = false
 serde = { version = "=1.0.229", features = ["derive"] }
 thiserror = "=2.0.21"
 time = { version = "=0.3.55", features = ["serde", "formatting", "parsing"] }
-tokio = { version = "=1.54.1", default-features = false, features = ["sync"] }
+tokio = { version = "=1.54.1", default-features = false, features = ["sync", "process"] }
 uuid = { version = "=1.29.3", features = ["v4", "serde"] }
 
 [target.'cfg(unix)'.dependencies]
 libc = "=0.2.191"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "=0.61.2", features = ["Win32_Foundation", "Win32_System_Threading"] }
 
 [lints]
 workspace = true

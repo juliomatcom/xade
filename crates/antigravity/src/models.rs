@@ -1,10 +1,10 @@
 //! The model list from `agy models`, grouped to match the ACP `model` config values.
 
 use std::io::Read;
-use std::os::unix::process::CommandExt;
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
+use xade_core::proc::LeadGroup;
 
 use xade_core::{Effort, ModelOption};
 
@@ -131,7 +131,7 @@ pub fn run_agy(binary: &Path, args: &[&str], timeout: Duration) -> Fetch {
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
-        .process_group(0)
+        .lead_group()
         .spawn()
     {
         Ok(c) => c,
@@ -155,10 +155,7 @@ pub fn run_agy(binary: &Path, args: &[&str], timeout: Duration) -> Fetch {
             Ok(Some(st)) => break Some(st),
             Ok(None) if Instant::now() < deadline => std::thread::sleep(Duration::from_millis(25)),
             Ok(None) | Err(_) => {
-                // SAFETY: plain syscall; the child leads its own group (process_group(0)).
-                unsafe {
-                    libc::killpg(child.id() as libc::pid_t, libc::SIGKILL);
-                }
+                xade_core::proc::kill_group(child.id(), true);
                 let _ = child.kill();
                 let _ = child.wait();
                 break None;

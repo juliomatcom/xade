@@ -1,8 +1,9 @@
 name: Release
 
 # Manual only: Actions > Release > Run workflow, on main after CI is green. Builds the chosen
-# targets and attaches them to the GitHub release v<version>, creating it if it does not exist yet,
-# so a later run can add or replace one platform. scripts/release.sh is the local alternative.
+# targets and attaches them to the GitHub release v<version>, creating it if it does not exist
+# yet, so a later run can add or replace one platform. scripts/release.sh (macOS, Linux) and
+# scripts/release.ps1 (Windows) are the local alternatives.
 on:
   workflow_dispatch:
     inputs:
@@ -16,6 +17,10 @@ on:
         default: true
       linux_aarch64:
         description: Build Xade-linux-aarch64.tar.gz
+        type: boolean
+        default: true
+      windows:
+        description: Build Xade-windows-x86_64.zip
         type: boolean
         default: true
 
@@ -36,14 +41,15 @@ jobs:
           MACOS: ${{ inputs.macos }}
           X86_64: ${{ inputs.linux_x86_64 }}
           AARCH64: ${{ inputs.linux_aarch64 }}
+          WINDOWS: ${{ inputs.windows }}
         run: |
           if [ "$GITHUB_REF" != refs/heads/main ]; then
             echo "::error::Run this workflow on main."; exit 1
           fi
           inc=""
-          [ "$X86_64" = true ] && inc="$inc{\"runner\":\"ubuntu-latest\",\"arch\":\"x86_64\"},"
-          [ "$AARCH64" = true ] && inc="$inc{\"runner\":\"ubuntu-24.04-arm\",\"arch\":\"aarch64\"},"
-          if [ "$MACOS" != true ] && [ -z "$inc" ]; then
+          [ "$X86_64" = true ] && inc="$inc{\"runner\":[\"self-hosted\",\"linux\",\"x64\"],\"arch\":\"x86_64\"},"
+          [ "$AARCH64" = true ] && inc="$inc{\"runner\":[\"ubuntu-24.04-arm\"],\"arch\":\"aarch64\"},"
+          if [ "$MACOS" != true ] && [ "$WINDOWS" != true ] && [ -z "$inc" ]; then
             echo "::error::Pick at least one target."; exit 1
           fi
           echo "linux={\"include\":[${inc%,}]}" >> "$GITHUB_OUTPUT"
@@ -68,22 +74,62 @@ jobs:
           path: Xade-macos-arm64.zip
           if-no-files-found: error
 
+  build-windows:
+    # Waits for the Linux builds so the two heavy Rust builds never share the small runner VM
+    # (needs alone would skip it when a Linux target is not chosen, hence the if).
+    needs: [plan, build-linux]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.build-linux.result != 'failure' && inputs.windows }}
+    # Cross-compiled on Linux (mingw-w64), so it runs on the self-hosted runner too.
+    runs-on: [self-hosted, linux, x64]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install rustup if missing
+        run: |
+          export PATH="$HOME/.cargo/bin:$PATH"
+          command -v rustup >/dev/null || curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: windows-gnu
+      - name: Install mingw-w64 and zip
+        run: |
+          if ! command -v x86_64-w64-mingw32-gcc-posix >/dev/null || ! command -v zip >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64-posix binutils-mingw-w64-x86-64 zip
+          fi
+      - name: Bundle Xade-windows-x86_64.zip
+        run: ./scripts/bundle-windows.sh "$PWD/dist"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: xade-windows
+          path: dist/Xade-windows-x86_64.zip
+          if-no-files-found: error
+
   build-linux:
     needs: plan
     if: ${{ inputs.linux_x86_64 || inputs.linux_aarch64 }}
     strategy:
       matrix: ${{ fromJSON(needs.plan.outputs.linux) }}
-    # eframe and rfd load wayland/xkbcommon/X11/GL libraries at runtime; the -dev packages
-    # are a safety net for the build.
+    # x86_64 builds on the self-hosted runner, aarch64 on a GitHub-hosted one. eframe and rfd
+    # load wayland/xkbcommon/X11/GL libraries at runtime; the -dev packages are a safety net for
+    # the build, installed only where apt and passwordless sudo exist.
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
+      - name: Install rustup if missing
+        run: |
+          export PATH="$HOME/.cargo/bin:$PATH"
+          command -v rustup >/dev/null || curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
       - name: Install build dependencies
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libxkbcommon-dev libwayland-dev pkg-config
+          if command -v apt-get >/dev/null && sudo -n true 2>/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends libxkbcommon-dev libwayland-dev pkg-config
+          fi
       - name: Bundle Xade-linux-${{ matrix.arch }}.tar.gz
         run: ./scripts/bundle-linux.sh "$PWD/dist"
       - uses: actions/upload-artifact@v4
@@ -94,7 +140,7 @@ jobs:
 
   publish:
     # A skipped build (target not chosen) must not skip the release; a failed one must.
-    needs: [build-macos, build-linux]
+    needs: [build-macos, build-windows, build-linux]
     if: ${{ !failure() && !cancelled() }}
     runs-on: ubuntu-latest
     permissions:
@@ -103,7 +149,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          path: assets
+          path: release-assets
           merge-multiple: true
       - name: Publish release
         env:
@@ -112,10 +158,10 @@ jobs:
           VERSION="$(grep -m1 '^version' apps/desktop/Cargo.toml | cut -d'"' -f2)"
           TAG="v${VERSION}"
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" assets/* --clobber
+            gh release upload "$TAG" release-assets/* --clobber
           else
-            gh release create "$TAG" assets/* \
+            gh release create "$TAG" release-assets/* \
               --target "${{ github.sha }}" \
               --title "Xade $VERSION" \
-              --notes "Automated build of ${{ github.sha }}. Unsigned: right-click Xade.app > Open the first time."
+              --notes "Automated build of ${{ github.sha }}. Unsigned: right-click Xade.app > Open the first time on macOS; SmartScreen > More info > Run anyway on Windows."
           fi

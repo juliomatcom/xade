@@ -1,6 +1,6 @@
 [package]
 name = "xade-runtime"
-version = "0.13.0"
+version = "0.13.1"
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
@@ -9,13 +9,15 @@ publish = false
 [dependencies]
 xade-core = { path = "../core" }
 xade-store = { path = "../store" }
-libc = "=0.2.191"
 serde_json = "=1.0.154"
 thiserror = "=2.0.21"
 time = "=0.3.55"
 tokio = { version = "=1.54.1", default-features = false, features = ["rt", "process", "time", "sync", "macros"] }
 tracing = "=0.1.44"
 uuid = { version = "=1.29.3", features = ["v4"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "=0.2.191"
 
 [dev-dependencies]
 xade-claude = { path = "../claude" }

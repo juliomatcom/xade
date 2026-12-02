@@ -12,6 +12,7 @@ on:
       - rust-toolchain.toml
       - CHANGELOG.md
       - scripts/bundle-*.sh
+      - scripts/bundle-*.ps1
       - .github/workflows/ci.yml
   pull_request:
     branches: [main]
@@ -24,6 +25,7 @@ on:
       - rust-toolchain.toml
       - CHANGELOG.md
       - scripts/bundle-*.sh
+      - scripts/bundle-*.ps1
       - .github/workflows/ci.yml
 
 permissions:
@@ -89,3 +91,21 @@ jobs:
           sudo apt-get install -y --no-install-recommends libxkbcommon-dev libwayland-dev pkg-config
       - name: Bundle Xade-linux-${{ matrix.arch }}.tar.gz
         run: ./scripts/bundle-linux.sh "$PWD/dist"
+
+  build-windows:
+    if: github.event_name == 'pull_request'
+    # Pull requests only, so a Windows build break shows before merge. The same cross build
+    # runs in release.yml on the self-hosted runner.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: windows-gnu
+      - name: Install mingw-w64 and zip
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64-posix binutils-mingw-w64-x86-64 zip
+      - name: Bundle Xade-windows-x86_64.zip
+        run: ./scripts/bundle-windows.sh "$PWD/dist"

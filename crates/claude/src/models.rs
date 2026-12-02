@@ -1,11 +1,11 @@
 //! Versioned model list from the CLI's `initialize` control request (no prompt, no cost).
 
 use std::io::{BufRead, BufReader, Write};
-use std::os::unix::process::CommandExt;
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
+use xade_core::proc::LeadGroup;
 
 use serde_json::Value;
 use xade_core::{Effort, ModelOption};
@@ -89,7 +89,7 @@ pub fn fetch_catalog(binary: &Path, timeout: Duration) -> Option<Catalog> {
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
-        .process_group(0)
+        .lead_group()
         .spawn()
         .ok()?;
     let mut stdin = child.stdin.take()?;

@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use tokio::process::Command;
 use tokio::time::timeout;
+use xade_core::proc::LeadGroup;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum GitState {
@@ -42,7 +43,8 @@ pub async fn git_status(dir: &Path) -> GitState {
         .env("GIT_OPTIONAL_LOCKS", "0")
         .stdin(Stdio::null())
         .stderr(Stdio::null())
-        .kill_on_drop(true);
+        .kill_on_drop(true)
+        .no_window();
     match timeout(Duration::from_secs(2), cmd.output()).await {
         Ok(Ok(out)) if out.status.success() => {
             let mut state = parse_porcelain_v2(&String::from_utf8_lossy(&out.stdout));
@@ -75,13 +77,14 @@ pub async fn toplevel(dir: &Path) -> Option<PathBuf> {
         .args(["rev-parse", "--show-toplevel"])
         .stdin(Stdio::null())
         .stderr(Stdio::null())
-        .kill_on_drop(true);
+        .kill_on_drop(true)
+        .no_window();
     let out = timeout(Duration::from_secs(2), cmd.output())
         .await
         .ok()?
         .ok()?;
     let text = String::from_utf8_lossy(&out.stdout);
-    let line = text.trim_end_matches('\n');
+    let line = text.trim_end_matches(['\r', '\n']);
     (out.status.success() && !line.is_empty()).then(|| PathBuf::from(line))
 }
 

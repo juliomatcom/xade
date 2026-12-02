@@ -17,6 +17,7 @@ use tokio::process::{Child, ChildStderr, ChildStdin, ChildStdout, Command};
 use tokio::sync::mpsc::{self, UnboundedReceiver, UnboundedSender};
 use tokio::time::{sleep_until, timeout, Instant};
 use tracing::debug;
+use xade_core::proc::LeadGroup;
 use xade_core::{
     Effort, ProviderError, ProviderEvent, SessionCommand, SessionHandle, SpawnConfig, UsageTotals,
 };
@@ -82,7 +83,7 @@ fn spawn_child(
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())
         .kill_on_drop(true)
-        .process_group(0);
+        .lead_group();
     if let Some(config) = auto_off_env {
         command.env(CONFIG_ENV, config);
     }
@@ -1090,7 +1091,7 @@ async fn run(mut agent: Agent, mut p: Process) {
                 RECYCLE_WAIT,
             )
             .await;
-            killpg(p.pid, libc::SIGKILL);
+            killpg(p.pid, true);
             p.reader.abort();
             p.err_reader.abort();
             let resume_id = agent
@@ -1148,7 +1149,7 @@ async fn run(mut agent: Agent, mut p: Process) {
     agent.phase = Phase::Closing;
     // The child is reaped, however it ended: whatever it started in its group must not outlive
     // the session.
-    killpg(p.pid, libc::SIGKILL);
+    killpg(p.pid, true);
 
     // Let the readers drain what the child wrote before we report the exit.
     while let Ok(Some(line)) = timeout(SIGTERM_WAIT, p.line_rx.recv()).await {
@@ -1202,21 +1203,18 @@ async fn shutdown_with(
     if let Ok(st) = timeout(close_wait, child.wait()).await {
         return st.ok();
     }
-    killpg(pid, libc::SIGTERM);
+    killpg(pid, false);
     if let Ok(st) = timeout(term_wait, child.wait()).await {
         return st.ok();
     }
-    killpg(pid, libc::SIGKILL);
+    killpg(pid, true);
     child.wait().await.ok()
 }
 
-/// Signals the child's process group; an empty group (ESRCH) is fine and ignored.
-fn killpg(pid: Option<u32>, signal: libc::c_int) {
+/// Signals the child's process group; an empty group is fine and ignored.
+fn killpg(pid: Option<u32>, force: bool) {
     if let Some(pid) = pid {
-        // SAFETY: plain syscall; the child leads its own group (process_group(0)).
-        unsafe {
-            libc::killpg(pid as libc::pid_t, signal);
-        }
+        xade_core::proc::kill_group(pid, force);
     }
 }
 

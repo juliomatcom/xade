@@ -4,12 +4,12 @@
 use std::collections::{HashMap, HashSet};
 use std::ffi::OsString;
 use std::io::{BufRead, BufReader, Read, Write};
-use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Mutex, OnceLock, RwLock, RwLockReadGuard};
 use std::time::{Duration, Instant};
+use xade_core::proc::LeadGroup;
 
 use serde_json::{json, Value};
 use xade_core::{
@@ -427,7 +427,7 @@ impl ShortServer {
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
-            .process_group(0)
+            .lead_group()
             .spawn()
             .map_err(|e| ProviderError::Spawn(e.to_string()))?;
         let (Some(stdin), Some(stdout), Some(stderr)) =
@@ -567,10 +567,7 @@ impl ShortServer {
             }
         }
         // Always ensure nothing in the child's process group survives.
-        // SAFETY: plain syscall on our child's process group (process_group(0)).
-        unsafe {
-            libc::killpg(self.child.id() as libc::pid_t, libc::SIGKILL);
-        }
+        xade_core::proc::kill_group(self.child.id(), true);
         if let Some(h) = self.stderr.take() {
             let _ = h.join();
         }
@@ -585,10 +582,7 @@ impl Drop for ShortServer {
 }
 
 fn kill_and_reap(child: &mut Child) {
-    // SAFETY: plain syscall; the child leads its own group (process_group(0)).
-    unsafe {
-        libc::killpg(child.id() as libc::pid_t, libc::SIGKILL);
-    }
+    xade_core::proc::kill_group(child.id(), true);
     let _ = child.kill();
     let _ = child.wait();
 }
@@ -596,7 +590,7 @@ fn kill_and_reap(child: &mut Child) {
 fn resolve_binary() -> Option<PathBuf> {
     first_binary(&candidate_dirs(
         std::env::var_os("PATH"),
-        std::env::var_os("HOME").map(PathBuf::from),
+        xade_core::proc::home_dir(),
     ))
 }
 
@@ -615,7 +609,7 @@ fn candidate_dirs(path_var: Option<OsString>, home: Option<PathBuf>) -> Vec<Path
 }
 
 fn first_binary(dirs: &[PathBuf]) -> Option<PathBuf> {
-    dirs.iter().map(|d| d.join("codex")).find(|p| p.is_file())
+    xade_core::proc::find_program(dirs, "codex")
 }
 
 #[cfg(test)]

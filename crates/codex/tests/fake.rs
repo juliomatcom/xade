@@ -1,6 +1,6 @@
 //! Drives `CodexProvider` against a fake `codex` (tests/fake_codex.py) that replays a
 //! recorded fixture (`fixtures/`) or a synthetic one (`tests/fake/`). No network, no tokens.
-
+#![cfg(unix)] // the fake CLI is a Python script reached through a symlink
 #![allow(clippy::expect_used)]
 
 use std::path::PathBuf;

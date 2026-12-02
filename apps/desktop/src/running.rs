@@ -3,6 +3,7 @@
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
+#[cfg(unix)]
 use std::process::Command;
 use std::time::{Duration, SystemTime};
 
@@ -90,12 +91,18 @@ pub fn exclude_own(
         .collect()
 }
 
+#[cfg(unix)]
 fn parent_pid(pid: u32) -> Option<u32> {
     let out = Command::new("ps")
         .args(["-o", "ppid=", "-p", &pid.to_string()])
         .output()
         .ok()?;
     String::from_utf8_lossy(&out.stdout).trim().parse().ok()
+}
+
+#[cfg(not(unix))]
+fn parent_pid(_pid: u32) -> Option<u32> {
+    None
 }
 
 /// Whether `pid` descends from this process. A pid `ps` cannot resolve counts as ours, since
@@ -186,7 +193,7 @@ fn find_transcript(home: &Path, provider_session_id: &str) -> Option<PathBuf> {
 
 /// Stats each transcript, scanning for the path once and then reusing it; blocking.
 pub fn stat_transcripts(jobs: Vec<TranscriptJob>) -> Vec<TranscriptStat> {
-    let home = std::env::var_os("HOME").map(PathBuf::from);
+    let home = xade_core::proc::home_dir();
     jobs.into_iter()
         .map(|j| {
             let path = j
@@ -340,6 +347,7 @@ mod tests {
         );
     }
 
+    #[cfg(unix)]
     #[test]
     fn own_process_walks_the_process_tree() {
         assert!(!is_own_process(1));

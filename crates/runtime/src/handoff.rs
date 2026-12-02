@@ -182,7 +182,10 @@ pub(crate) fn read_markers(dir: &Path) -> Vec<Leftover> {
 /// conversation shows in the provider's history.
 pub(crate) fn mentions_dir(dir: &Path, text: &str) -> bool {
     let (text, dir) = (text.trim_start(), dir.display());
-    text.starts_with(&format!("@{dir}/")) || text.starts_with(&format!("@\"{dir}/"))
+    let after = text
+        .strip_prefix(&format!("@{dir}"))
+        .or_else(|| text.strip_prefix(&format!("@\"{dir}")));
+    after.is_some_and(|rest| rest.starts_with('/') || rest.starts_with('\\'))
 }
 
 /// Removes every file of session `id` except its throwaway marker (which belongs to a
@@ -277,6 +280,14 @@ mod tests {
             "@/tmp/xade-forks-1/a.transcript.md\n\nWrite"
         ));
         assert!(mentions_dir(dir, "\n@\"/tmp/xade-forks-1/a.md\" go"));
+        assert!(mentions_dir(
+            Path::new(r"C:\Temp\xade-forks"),
+            r"@C:\Temp\xade-forks\a.transcript.md"
+        ));
+        assert!(mentions_dir(
+            Path::new(r"C:\Temp\xade-forks"),
+            r#"@"C:\Temp\xade-forks\a.md" go"#
+        ));
         assert!(!mentions_dir(dir, "@/tmp/xade-forks-12/a.md"));
         assert!(!mentions_dir(dir, "look at @/tmp/xade-forks-1/a.md"));
     }

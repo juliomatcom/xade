@@ -195,7 +195,7 @@ impl AgentProvider for OpenCodeProvider {
 fn resolve_binary() -> Option<PathBuf> {
     first_binary(&candidate_dirs(
         std::env::var_os("PATH"),
-        std::env::var_os("HOME").map(PathBuf::from),
+        xade_core::proc::home_dir(),
     ))
 }
 
@@ -216,10 +216,7 @@ fn candidate_dirs(path_var: Option<OsString>, home: Option<PathBuf>) -> Vec<Path
 
 /// The binary is run from other folders than ours, so a relative `$PATH` entry is not used.
 fn first_binary(dirs: &[PathBuf]) -> Option<PathBuf> {
-    dirs.iter()
-        .filter(|d| d.is_absolute())
-        .map(|d| d.join("opencode"))
-        .find(|p| p.is_file())
+    xade_core::proc::find_program(dirs.iter().filter(|d| d.is_absolute()), "opencode")
 }
 
 /// A short reason for a failed command: the first non-empty output line, bounded.

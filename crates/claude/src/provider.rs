@@ -113,7 +113,7 @@ fn resolve_binary() -> Option<PathBuf> {
     let mut dirs: Vec<PathBuf> = std::env::var_os("PATH")
         .map(|p| std::env::split_paths(&p).collect())
         .unwrap_or_default();
-    if let Some(home) = std::env::var_os("HOME").map(PathBuf::from) {
+    if let Some(home) = xade_core::proc::home_dir() {
         dirs.push(home.join(".claude/local"));
         dirs.push(PathBuf::from("/opt/homebrew/bin"));
         dirs.push(PathBuf::from("/usr/local/bin"));
@@ -122,9 +122,7 @@ fn resolve_binary() -> Option<PathBuf> {
         dirs.push(PathBuf::from("/opt/homebrew/bin"));
         dirs.push(PathBuf::from("/usr/local/bin"));
     }
-    dirs.into_iter()
-        .map(|d| d.join("claude"))
-        .find(|p| p.is_file())
+    xade_core::proc::find_program(dirs, "claude")
 }
 
 /// No `Debug`: the account fields must never reach a log.
@@ -192,10 +190,12 @@ impl AgentProvider for ClaudeProvider {
         let binary = self.find_binary().ok_or(ProviderError::NotInstalled)?;
         // The output carries account details: read only `loggedIn` and `email`
         // (the latter for display), never log them.
-        let out = Command::new(binary)
-            .args(["auth", "status", "--json"])
+        let mut cmd = Command::new(binary);
+        cmd.args(["auth", "status", "--json"])
             .stdin(Stdio::null())
-            .stderr(Stdio::null())
+            .stderr(Stdio::null());
+        xade_core::proc::LeadGroup::no_window(&mut cmd);
+        let out = cmd
             .output()
             .map_err(|e| ProviderError::Spawn(e.to_string()))?;
         if !out.status.success() {
@@ -227,7 +227,7 @@ impl AgentProvider for ClaudeProvider {
     }
 
     fn import_sessions(&self) -> Vec<ImportedSession> {
-        let Some(home) = std::env::var_os("HOME").map(PathBuf::from) else {
+        let Some(home) = xade_core::proc::home_dir() else {
             return Vec::new();
         };
         let mut cache = self
@@ -255,19 +255,16 @@ impl AgentProvider for ClaudeProvider {
     }
 
     fn running_sessions(&self) -> Vec<RunningSession> {
-        let Some(home) = std::env::var_os("HOME").map(PathBuf::from) else {
+        let Some(home) = xade_core::proc::home_dir() else {
             return Vec::new();
         };
         crate::running::scan_running(&home.join(".claude/sessions"))
     }
 
     fn delete_session(&self, provider_session_id: &str) -> Result<(), ProviderError> {
-        let home =
-            std::env::var_os("HOME").ok_or_else(|| ProviderError::Protocol("no HOME".into()))?;
-        delete_transcript(
-            &Path::new(&home).join(".claude/projects"),
-            provider_session_id,
-        )
+        let home = xade_core::proc::home_dir()
+            .ok_or_else(|| ProviderError::Protocol("no home folder".into()))?;
+        delete_transcript(&home.join(".claude/projects"), provider_session_id)
     }
 }
 

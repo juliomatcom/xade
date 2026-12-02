@@ -76,7 +76,7 @@ impl AntigravityProvider {
 fn resolve_binary() -> Option<PathBuf> {
     first_binary(&candidate_dirs(
         std::env::var_os("PATH"),
-        std::env::var_os("HOME").map(PathBuf::from),
+        xade_core::proc::home_dir(),
     ))
 }
 
@@ -108,7 +108,7 @@ fn failure_reason(stderr: &str, stdout: &str) -> String {
 }
 
 fn first_binary(dirs: &[PathBuf]) -> Option<PathBuf> {
-    dirs.iter().map(|d| d.join("agy")).find(|p| p.is_file())
+    xade_core::proc::find_program(dirs, "agy")
 }
 
 impl AgentProvider for AntigravityProvider {
@@ -195,13 +195,10 @@ impl AgentProvider for AntigravityProvider {
     }
 
     fn delete_session(&self, provider_session_id: &str) -> Result<(), ProviderError> {
-        let Some(home) = std::env::var_os("HOME") else {
+        let Some(home) = xade_core::proc::home_dir() else {
             return Ok(());
         };
-        delete_conversation(
-            &Path::new(&home).join(".gemini/antigravity-cli"),
-            provider_session_id,
-        )
+        delete_conversation(&home.join(".gemini/antigravity-cli"), provider_session_id)
     }
 }
 
@@ -322,8 +319,10 @@ mod tests {
 
     /// Writing an executable while another test thread forks makes its exec fail with "text file
     /// busy", so tests that write and run one take this lock.
+    #[cfg(unix)]
     static EXEC: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
+    #[cfg(unix)]
     fn fake_agy(root: &Path, body: &str) -> PathBuf {
         use std::os::unix::fs::PermissionsExt;
         let path = root.join("agy");
@@ -332,6 +331,7 @@ mod tests {
         path
     }
 
+    #[cfg(unix)]
     #[test]
     fn preflight_fills_the_catalog_from_agy_models() {
         let _exec = EXEC.lock().unwrap_or_else(|e| e.into_inner());
@@ -347,6 +347,7 @@ mod tests {
         assert_eq!(p.default_model(), "a");
     }
 
+    #[cfg(unix)]
     #[test]
     fn quota_runs_agy_usage_as_json_and_parses_the_groups() {
         let _exec = EXEC.lock().unwrap_or_else(|e| e.into_inner());
@@ -363,6 +364,7 @@ mod tests {
         assert!(AntigravityProvider::with_binary(bad).quota().is_err());
     }
 
+    #[cfg(unix)]
     #[test]
     fn preflight_failures_are_classified() {
         let _exec = EXEC.lock().unwrap_or_else(|e| e.into_inner());
@@ -453,6 +455,7 @@ mod tests {
         assert!(victim.exists());
     }
 
+    #[cfg(unix)]
     #[test]
     fn delete_never_follows_symlinks() {
         let root = tempfile::tempdir().unwrap();

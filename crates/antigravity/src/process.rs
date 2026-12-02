@@ -13,6 +13,7 @@ use tokio::process::{Child, ChildStderr, ChildStdin, ChildStdout, Command};
 use tokio::sync::mpsc::{self, UnboundedReceiver, UnboundedSender};
 use tokio::time::timeout;
 use tracing::debug;
+use xade_core::proc::LeadGroup;
 use xade_core::{
     Effort, ProviderError, ProviderEvent, SessionCommand, SessionHandle, SpawnConfig, UsageTotals,
 };
@@ -44,7 +45,7 @@ pub fn spawn_session(binary: &Path, cfg: SpawnConfig) -> Result<SessionHandle, P
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())
         .kill_on_drop(true)
-        .process_group(0)
+        .lead_group()
         .spawn()
         .map_err(|e| ProviderError::Spawn(e.to_string()))?;
     let (Some(stdin), Some(stdout), Some(stderr)) =
@@ -659,7 +660,7 @@ async fn run(mut agent: Agent, mut p: Process) {
     agent.phase = Phase::Closing;
     // The child is reaped, however it ended: whatever it started in its group must not outlive
     // the session.
-    killpg(p.pid, libc::SIGKILL);
+    killpg(p.pid, true);
 
     // Let the readers drain what the child wrote before we report the exit.
     while let Ok(Some(line)) = timeout(SIGTERM_WAIT, p.line_rx.recv()).await {
@@ -697,21 +698,18 @@ async fn shutdown(
     if let Ok(st) = timeout(STDIN_CLOSE_WAIT, child.wait()).await {
         return st.ok();
     }
-    killpg(pid, libc::SIGTERM);
+    killpg(pid, false);
     if let Ok(st) = timeout(SIGTERM_WAIT, child.wait()).await {
         return st.ok();
     }
-    killpg(pid, libc::SIGKILL);
+    killpg(pid, true);
     child.wait().await.ok()
 }
 
-/// Signals the child's process group; an empty group (ESRCH) is fine and ignored.
-fn killpg(pid: Option<u32>, signal: libc::c_int) {
+/// Signals the child's process group; an empty group is fine and ignored.
+fn killpg(pid: Option<u32>, force: bool) {
     if let Some(pid) = pid {
-        // SAFETY: plain syscall; the child leads its own group (process_group(0)).
-        unsafe {
-            libc::killpg(pid as libc::pid_t, signal);
-        }
+        xade_core::proc::kill_group(pid, force);
     }
 }
 

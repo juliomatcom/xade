@@ -1,6 +1,6 @@
 //! Drives `OpenCodeProvider` against a fake `opencode` (tests/fake_opencode.py) that replays a
 //! recorded fixture (`fixtures/`) or a script built here. No network, no quota.
-
+#![cfg(unix)] // the fake CLI is a Python script reached through a symlink
 #![allow(clippy::expect_used)]
 
 use std::path::PathBuf;

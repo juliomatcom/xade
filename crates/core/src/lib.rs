@@ -1,4 +1,4 @@
-//! Domain types and the provider contract. No I/O.
+//! Domain types and the provider contract. No I/O, bar the `proc` OS shims for child processes.
 
 pub mod error;
 pub mod events;
@@ -6,6 +6,7 @@ pub mod ids;
 pub mod memory;
 pub mod model;
 pub mod multi;
+pub mod proc;
 pub mod provider;
 mod slug;
 pub mod team;

@@ -15,17 +15,7 @@ struct Entry {
 }
 
 fn pid_alive(pid: u32) -> bool {
-    let Ok(pid) = libc::pid_t::try_from(pid) else {
-        return false;
-    };
-    if pid <= 0 {
-        return false;
-    }
-    // SAFETY: signal 0 only checks that the process exists.
-    if unsafe { libc::kill(pid, 0) } == 0 {
-        return true;
-    }
-    std::io::Error::last_os_error().raw_os_error() == Some(libc::EPERM)
+    xade_core::proc::pid_alive(pid)
 }
 
 fn location(entrypoint: Option<&str>) -> String {
@@ -82,7 +72,16 @@ mod tests {
     }
 
     fn dead_pid() -> u32 {
-        let mut child = std::process::Command::new("true").spawn().expect("spawn");
+        #[cfg(unix)]
+        let mut cmd = std::process::Command::new("true");
+        #[cfg(windows)]
+        let mut cmd = {
+            let mut c = std::process::Command::new("cmd");
+            c.args(["/C", "exit", "0"]);
+            xade_core::proc::LeadGroup::no_window(&mut c);
+            c
+        };
+        let mut child = cmd.spawn().expect("spawn");
         let pid = child.id();
         child.wait().expect("wait");
         pid
@@ -175,8 +174,8 @@ mod tests {
     #[test]
     #[ignore]
     fn live_scan_counts() {
-        let home = std::env::var_os("HOME").expect("HOME");
-        let found = scan_running(&Path::new(&home).join(".claude/sessions"));
+        let home = xade_core::proc::home_dir().expect("home folder");
+        let found = scan_running(&home.join(".claude/sessions"));
         let mut counts: std::collections::BTreeMap<String, usize> = Default::default();
         for s in &found {
             *counts

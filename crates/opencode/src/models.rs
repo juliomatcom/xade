@@ -2,12 +2,12 @@
 //! `opencode` commands.
 
 use std::io::Read;
-use std::os::unix::process::CommandExt;
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
+use xade_core::proc::LeadGroup;
 
 use xade_core::{Effort, ModelOption};
 
@@ -94,7 +94,7 @@ pub fn run_opencode(binary: &Path, args: &[&str], timeout: Duration) -> Fetch {
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
-        .process_group(0)
+        .lead_group()
         .spawn()
     {
         Ok(c) => c,
@@ -109,10 +109,7 @@ pub fn run_opencode(binary: &Path, args: &[&str], timeout: Duration) -> Fetch {
             Ok(Some(st)) => break Some(st),
             Ok(None) if Instant::now() < deadline => std::thread::sleep(Duration::from_millis(25)),
             Ok(None) | Err(_) => {
-                // SAFETY: plain syscall; the child leads its own group (process_group(0)).
-                unsafe {
-                    libc::killpg(child.id() as libc::pid_t, libc::SIGKILL);
-                }
+                xade_core::proc::kill_group(child.id(), true);
                 let _ = child.kill();
                 let _ = child.wait();
                 break None;
@@ -250,10 +247,12 @@ opencode/claude-sonnet-5-5
         assert!(!mentions_auth("network unreachable"));
     }
 
+    #[cfg(unix)]
     fn sh(script: &str, timeout: Duration) -> Fetch {
         run_opencode(Path::new("/bin/sh"), &["-c", script], timeout)
     }
 
+    #[cfg(unix)]
     #[test]
     fn a_command_reports_its_status_and_both_streams() {
         match sh("echo out; echo err >&2; exit 3", Duration::from_secs(10)) {
@@ -269,6 +268,7 @@ opencode/claude-sonnet-5-5
         }
     }
 
+    #[cfg(unix)]
     #[test]
     fn a_hung_command_times_out() {
         let start = Instant::now();
@@ -279,6 +279,7 @@ opencode/claude-sonnet-5-5
         assert!(start.elapsed() < Duration::from_secs(10));
     }
 
+    #[cfg(unix)]
     #[test]
     fn a_pipe_held_open_by_another_process_does_not_block() {
         let start = Instant::now();

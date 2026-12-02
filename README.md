@@ -6,7 +6,7 @@
 
 **Kill the handoff.md.** Your agents share one window and talk to each other: they plan, build and review together while you lead the team. Or run them in separate windows, all in a native Rust app with no Electron. **100% free and open source (MIT), no subscription required.**
 
-Works with Claude Code, Codex, Antigravity and OpenCode. Windows and local models are coming soon.
+Works with Claude Code, Codex, Antigravity and OpenCode. Local models are coming soon.
 
 <p align="center"><a href="https://xade.pro/"><img src="docs/images/multi-session.webp" alt="Xade demo: Antigravity, Claude Code and OpenCode on one Multi-Session team plan, code and test a feature while a solo session runs beside them" width="100%"></a></p>
 
@@ -43,7 +43,7 @@ The name is short for X-provider Agentic Development Environment (pronounced "za
 
 ## Status
 
-**Beta.** Actively developed and shipping improvements quickly. macOS and Linux (x86_64, aarch64). Windows and local models are coming soon.
+**Beta.** Actively developed and shipping improvements quickly. macOS, Linux (x86_64, aarch64) and Windows (x86_64). Local models are coming soon.
 
 ## Install
 
@@ -55,6 +55,12 @@ curl -fsSL https://raw.githubusercontent.com/juliomatcom/xade/main/scripts/insta
 
 This installs the latest build: `Xade.app` into `/Applications` on macOS (Apple Silicon), or into `~/.local/share/xade` with a desktop entry on Linux (x86_64 or aarch64). It also installs the `xade` command into `~/.local/bin`; add that folder to your PATH if the script says so. Run the same command again to update.
 
+On Windows (x86_64), use PowerShell instead; it installs `xade.exe` into `%LOCALAPPDATA%\Programs\Xade`, adds a Start Menu shortcut and puts the folder on your user PATH:
+
+```powershell
+irm https://raw.githubusercontent.com/juliomatcom/xade/main/scripts/install.ps1 | iex
+```
+
 ```sh
 xade --help
 xade --version
@@ -63,7 +69,7 @@ xade <path>    # opens that folder as a workspace in a new window; `xade .` for 
 
 ### Downloads
 
-Releases are published at https://github.com/juliomatcom/xade/releases/latest: `Xade-macos-arm64.zip` (unsigned: right-click Xade.app > Open the first time) and `Xade-linux-x86_64.tar.gz` / `Xade-linux-aarch64.tar.gz` (unpack, run `./xade`).
+Releases are published at https://github.com/juliomatcom/xade/releases/latest: `Xade-macos-arm64.zip` (unsigned: right-click Xade.app > Open the first time), `Xade-linux-x86_64.tar.gz` / `Xade-linux-aarch64.tar.gz` (unpack, run `./xade`) and `Xade-windows-x86_64.zip` (unsigned: SmartScreen > More info > Run anyway the first time).
 
 Linux needs a Vulkan-capable GPU driver and, for file dialogs, xdg-desktop-portal.
 
@@ -88,6 +94,8 @@ To install it as a regular macOS app (so you can open it from Launchpad and keep
 ```
 
 On Linux, `./scripts/bundle-linux.sh --install` does the same: it builds and installs to `~/.local/share/xade` with a desktop entry, an icon and `~/.local/bin/xade`. Without `--install` it packs `dist/Xade-linux-<arch>.tar.gz` for releases.
+
+On Windows, `.\scripts\bundle-windows.ps1 -Install` does the same (needs the MSVC build tools); without `-Install` it packs `dist\Xade-windows-x86_64.zip`. CI cross-compiles the same zip on Linux with `scripts/bundle-windows.sh` (mingw-w64).
 
 Run the script again after pulling changes to update the app.
 

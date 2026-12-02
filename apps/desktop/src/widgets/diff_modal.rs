@@ -34,9 +34,7 @@ pub fn find_code() -> Option<PathBuf> {
     dirs.push(PathBuf::from(
         "/Applications/Visual Studio Code.app/Contents/Resources/app/bin",
     ));
-    dirs.into_iter()
-        .map(|d| d.join("code"))
-        .find(|p| p.is_file())
+    xade_core::proc::find_program(dirs, "code")
 }
 
 /// Runs `code --goto <file>:<line>` without waiting for it.
@@ -56,11 +54,11 @@ pub fn spawn_detached(cmd: Command) {
 
 /// Like `spawn_detached`, for a caller that reports a failure itself.
 pub fn try_spawn_detached(mut cmd: Command) -> std::io::Result<()> {
-    let mut child = cmd
-        .stdin(Stdio::null())
+    cmd.stdin(Stdio::null())
         .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()?;
+        .stderr(Stdio::null());
+    xade_core::proc::LeadGroup::no_window(&mut cmd);
+    let mut child = cmd.spawn()?;
     // Reap the launcher so it does not linger as a zombie.
     std::thread::spawn(move || {
         let _ = child.wait();

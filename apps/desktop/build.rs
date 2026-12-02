@@ -3,6 +3,7 @@
 use std::process::Command;
 
 fn main() {
+    embed_windows_icon();
     let commit = Command::new("git")
         .args(["rev-parse", "--short=7", "HEAD"])
         .output()
@@ -21,4 +22,17 @@ fn main() {
     println!("cargo:rerun-if-env-changed=GITHUB_SHA");
     println!("cargo:rerun-if-changed=../../.git/HEAD");
     println!("cargo:rerun-if-changed=../../.git/refs/heads");
+}
+
+/// Gives `xade.exe` its icon in Explorer and the taskbar (built for the Windows target, from any host).
+fn embed_windows_icon() {
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
+        return;
+    }
+    println!("cargo:rerun-if-changed=../../assets/xade.ico");
+    let mut res = winresource::WindowsResource::new();
+    res.set_icon("../../assets/xade.ico");
+    if let Err(e) = res.compile() {
+        println!("cargo:warning=could not embed the Windows icon: {e}");
+    }
 }

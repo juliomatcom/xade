@@ -1,6 +1,6 @@
 //! Drives `AntigravityProvider::spawn` against a fake `agy` (tests/fake_agy.py) that replays a
 //! recorded fixture (`fixtures/`) or a small synthetic one (`tests/fake/`). No network, no quota.
-
+#![cfg(unix)] // the fake CLI is a Python script reached through a symlink
 #![allow(clippy::expect_used)]
 
 use std::path::PathBuf;
