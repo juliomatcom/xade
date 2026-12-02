@@ -59,7 +59,7 @@ jobs:
     if: ${{ inputs.macos }}
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
       - name: Bundle Xade.app
@@ -68,7 +68,7 @@ jobs:
           ./scripts/bundle-macos.sh "$PWD/dist"
       - name: Zip
         run: ditto -c -k --keepParent dist/Xade.app Xade-macos-arm64.zip
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: xade-macos
           path: Xade-macos-arm64.zip
@@ -82,7 +82,7 @@ jobs:
     # Cross-compiled on Linux (mingw-w64), so it runs on the self-hosted runner too.
     runs-on: [self-hosted, linux, x64]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install rustup if missing
         run: |
           export PATH="$HOME/.cargo/bin:$PATH"
@@ -100,7 +100,7 @@ jobs:
           fi
       - name: Bundle Xade-windows-x86_64.zip
         run: ./scripts/bundle-windows.sh "$PWD/dist"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: xade-windows
           path: dist/Xade-windows-x86_64.zip
@@ -116,7 +116,7 @@ jobs:
     # the build, installed only where apt and passwordless sudo exist.
     runs-on: ${{ matrix.runner }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install rustup if missing
         run: |
           export PATH="$HOME/.cargo/bin:$PATH"
@@ -132,7 +132,7 @@ jobs:
           fi
       - name: Bundle Xade-linux-${{ matrix.arch }}.tar.gz
         run: ./scripts/bundle-linux.sh "$PWD/dist"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: xade-linux-${{ matrix.arch }}
           path: dist/Xade-linux-${{ matrix.arch }}.tar.gz
@@ -146,8 +146,8 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
         with:
           path: release-assets
           merge-multiple: true

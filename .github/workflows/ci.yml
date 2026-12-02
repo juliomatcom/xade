@@ -43,7 +43,7 @@ jobs:
     # macOS is the primary target; Linux builds need GTK dev packages for rfd.
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # Installs the version and components pinned in rust-toolchain.toml.
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
@@ -61,7 +61,7 @@ jobs:
     # flow shows as its own stage and can be a required check.
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
       - name: E2E
@@ -82,7 +82,7 @@ jobs:
     # are a safety net for the build.
     runs-on: ${{ matrix.runner }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
       - name: Install build dependencies
@@ -98,7 +98,7 @@ jobs:
     # runs in release.yml on the self-hosted runner.
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
         with:
