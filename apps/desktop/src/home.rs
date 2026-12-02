@@ -959,17 +959,36 @@ fn heading(ui: &mut egui::Ui, text: &str) {
 }
 
 pub fn grid(app: &mut App, ui: &mut egui::Ui) {
-    // Only when no provider is usable: using a single provider is valid, and the Status modal
-    // lists the rest. One banner per installed provider that failed, each with its own Retry.
-    let failing: Vec<_> = match app.any_available() {
-        true => vec![],
-        false => app
-            .visible_providers()
+    // Only once every startup check has reported and no provider is usable: using a single
+    // provider is valid, and the Status modal lists the rest. One banner per installed provider
+    // that failed, each with its own Retry; if none is installed, a single provider-neutral note.
+    let none_usable = !app.any_available() && app.home.pending.is_empty();
+    let failing: Vec<_> = if none_usable {
+        app.visible_providers()
             .into_iter()
             .filter_map(|id| Some((id, app.unavailable_text(id)?)))
-            .collect(),
+            .collect()
+    } else {
+        vec![]
     };
-    let none_usable = !failing.is_empty();
+    if none_usable && failing.is_empty() {
+        egui::Frame::new()
+            .fill(theme::bg_raised())
+            .stroke(egui::Stroke::new(1.0, theme::danger()))
+            .inner_margin(egui::Margin::same(12))
+            .show(ui, |ui| {
+                ui.label(
+                    RichText::new(
+                        "No coding agent CLI is installed. Set up any supported CLI to get started.",
+                    )
+                    .color(theme::danger()),
+                );
+                if ui.button(icons::with(icons::RETRY, "Retry")).clicked() {
+                    app.recheck_providers();
+                }
+            });
+        ui.add_space(12.0);
+    }
     for (id, text) in failing {
         egui::Frame::new()
             .fill(theme::bg_raised())
@@ -2182,13 +2201,38 @@ mod tests {
             texts.iter().any(|t| t.ends_with("Setup guide")),
             "{texts:?}"
         );
-        // Not installed hides Antigravity: the Claude banner is exactly today's.
+        // Not installed hides Antigravity: only the installed failing provider shows.
         app.home
             .preflight
             .insert(ProviderId::Antigravity, Err(ProviderError::NotInstalled));
         assert_eq!(
             banners(&mut app, &ctx),
             vec!["Claude is not available: provider CLI is not logged in"]
+        );
+        // While another provider is still checking, a missing Claude never draws an error banner.
+        app.home
+            .preflight
+            .insert(ProviderId::Claude, Err(ProviderError::NotInstalled));
+        app.home.pending.insert(ProviderId::Antigravity);
+        let pending_texts = painted(&mut app, &ctx, grid);
+        assert!(
+            !pending_texts
+                .iter()
+                .any(|t| t.contains("is not available") || t.contains("No coding agent CLI")),
+            "no error banner while a provider is still checking: {pending_texts:?}"
+        );
+        // When every provider finished as NotInstalled, show a neutral banner (never Claude).
+        app.home.pending.clear();
+        let none_texts = painted(&mut app, &ctx, grid);
+        assert!(
+            none_texts
+                .iter()
+                .any(|t| t.contains("No coding agent CLI is installed")),
+            "{none_texts:?}"
+        );
+        assert!(
+            !none_texts.iter().any(|t| t.contains("is not available")),
+            "must not show a provider-specific error when no CLI is installed: {none_texts:?}"
         );
         let _ = std::fs::remove_dir_all(&dir);
     }

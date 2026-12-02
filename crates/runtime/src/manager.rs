@@ -28,7 +28,7 @@ use crate::multi::{
 };
 use crate::session_actor::{Actor, ActorCmd};
 use crate::team::{TeamStore, TeamStoreError};
-use crate::transcript::transcript;
+use crate::transcript::{transcript, transcript_sections};
 use crate::{flush, AppEvent, AppEventKind, ManagerCmd};
 
 pub struct SessionManager {
@@ -36,7 +36,7 @@ pub struct SessionManager {
     writer: WriterHandle,
     reader: StoreReader,
     events: UnboundedSender<AppEvent>,
-    live: HashMap<SessionId, UnboundedSender<ActorCmd>>,
+    live: HashMap<SessionId, LiveActor>,
     /// Opened sessions whose provider process starts on their first `Send`.
     dormant: HashMap<SessionId, Dormant>,
     /// Open multi-session teams.
@@ -71,6 +71,12 @@ pub struct SessionManager {
     places: HashMap<SessionId, Place>,
     /// Saved teams, kept beside the memory folder; `None` without one.
     teams_on_disk: Option<TeamStore>,
+}
+
+/// A live session actor's command channel and mirrored status watch.
+struct LiveActor {
+    tx: UnboundedSender<ActorCmd>,
+    status: watch::Receiver<SessionStatus>,
 }
 
 /// An opened session with no provider process yet: resuming one is how the CLI touches the
@@ -282,7 +288,10 @@ impl SessionManager {
                                 );
                                 m.suppress_broadcasts = busy;
                                 should_forward = busy
-                                    && self.live.get(&session_id).is_some_and(|tx| !tx.is_closed());
+                                    && self
+                                        .live
+                                        .get(&session_id)
+                                        .is_some_and(|a| !a.tx.is_closed());
                             }
                         }
                     }
@@ -332,8 +341,8 @@ impl SessionManager {
                             AppEventKind::Status(SessionStatus::Closed),
                         );
                     }
-                    if let Some(tx) = self.live.remove(&session_id) {
-                        let _ = tx.send(ActorCmd::Close);
+                    if let Some(actor) = self.live.remove(&session_id) {
+                        let _ = actor.tx.send(ActorCmd::Close);
                     }
                     self.places.remove(&session_id);
                 }
@@ -406,6 +415,24 @@ impl SessionManager {
                     self.create_multi(workspace_id, cwd, title, members, team_id)
                         .await
                 }
+                ManagerCmd::PromoteToMulti {
+                    source_session_id,
+                    workspace_id,
+                    cwd,
+                    title,
+                    members,
+                    team_id,
+                } => {
+                    self.promote_to_multi(
+                        source_session_id,
+                        workspace_id,
+                        cwd,
+                        title,
+                        members,
+                        team_id,
+                    )
+                    .await
+                }
                 ManagerCmd::OpenMulti { multi_id } => self.open_multi(multi_id).await,
                 ManagerCmd::SendMulti {
                     multi_id,
@@ -431,8 +458,8 @@ impl SessionManager {
                     self.teams.clear();
                     self.member_to_team.clear();
                     self.dormant.clear();
-                    for (_, tx) in self.live.drain() {
-                        let _ = tx.send(ActorCmd::Close);
+                    for (_, actor) in self.live.drain() {
+                        let _ = actor.tx.send(ActorCmd::Close);
                     }
                     for t in self.tasks.drain(..) {
                         if timeout(Duration::from_secs(10), t).await.is_err() {
@@ -479,7 +506,7 @@ impl SessionManager {
                 | ActorCmd::Close => return,
             }
         }
-        let sent = self.live.get(&id).map(|tx| tx.send(cmd).is_ok());
+        let sent = self.live.get(&id).map(|a| a.tx.send(cmd).is_ok());
         if sent != Some(true) {
             self.live.remove(&id);
             self.emit(
@@ -681,7 +708,15 @@ impl SessionManager {
             .team_meta()
             .map(|(mid, generation)| (mid, generation, self.team_tx.clone()));
         let (tx, rx) = mpsc::unbounded_channel();
-        self.live.insert(id, tx);
+        let (status_tx, status_rx) = watch::channel(SessionStatus::Idle);
+        let actor = actor.with_status_watch(status_tx);
+        self.live.insert(
+            id,
+            LiveActor {
+                tx,
+                status: status_rx,
+            },
+        );
         self.tasks.retain(|t| !t.is_finished());
         let task = tokio::spawn(actor.run(rx));
         self.tasks.push(tokio::spawn(supervise(
@@ -767,7 +802,7 @@ impl SessionManager {
                     // reload), so the provider must offer it again.
                     Some(r)
                         if self.dormant.contains_key(&r.id)
-                            || self.live.get(&r.id).is_some_and(|tx| !tx.is_closed()) =>
+                            || self.live.get(&r.id).is_some_and(|a| !a.tx.is_closed()) =>
                     {
                         provider.forget_imported(&imp.provider_session_id);
                         continue;
@@ -901,11 +936,14 @@ impl SessionManager {
             );
         }
         self.dormant.remove(&id);
-        if let Some(tx) = self.live.remove(&id) {
-            let _ = tx.send(ActorCmd::Close);
+        if let Some(actor) = self.live.remove(&id) {
+            let _ = actor.tx.send(ActorCmd::Close);
             // The actor drops its receiver when it ends, after its child exited.
-            if timeout(Duration::from_secs(10), tx.closed()).await.is_err() {
-                self.live.insert(id, tx);
+            if timeout(Duration::from_secs(10), actor.tx.closed())
+                .await
+                .is_err()
+            {
+                self.live.insert(id, actor);
                 return fail(
                     self,
                     "Could not delete the session: it did not stop in time.".into(),
@@ -974,7 +1012,7 @@ impl SessionManager {
     }
 
     async fn open(&mut self, id: SessionId) {
-        if self.dormant.contains_key(&id) || self.live.get(&id).is_some_and(|tx| !tx.is_closed()) {
+        if self.dormant.contains_key(&id) || self.live.get(&id).is_some_and(|a| !a.tx.is_closed()) {
             return;
         }
         self.live.remove(&id);
@@ -1114,8 +1152,8 @@ impl SessionManager {
             if let Some(place) = self.places.get_mut(id) {
                 place.team = team.cloned();
             }
-            if let Some(tx) = self.live.get(id) {
-                let _ = tx.send(ActorCmd::LinkTeam(team.cloned()));
+            if let Some(actor) = self.live.get(id) {
+                let _ = actor.tx.send(ActorCmd::LinkTeam(team.cloned()));
             }
         }
     }
@@ -1386,6 +1424,277 @@ impl SessionManager {
         });
     }
 
+    async fn promote_to_multi(
+        &mut self,
+        source_session_id: SessionId,
+        workspace_id: WorkspaceId,
+        cwd: PathBuf,
+        title: String,
+        specs: Vec<MultiMemberSpec>,
+        team_id: Option<TeamId>,
+    ) {
+        if specs.is_empty() {
+            return self.emit(
+                None,
+                AppEventKind::Error("A multi-session needs at least one model.".into()),
+            );
+        }
+        if self.member_to_team.contains_key(&source_session_id) {
+            return self.emit(
+                None,
+                AppEventKind::Error("Cannot promote a multi-session member.".into()),
+            );
+        }
+        if self
+            .live
+            .get(&source_session_id)
+            .is_some_and(|a| !a.tx.is_closed() && *a.status.borrow() != SessionStatus::Idle)
+        {
+            return self.emit(
+                Some(source_session_id),
+                AppEventKind::Error(
+                    "Wait for the current turn to finish before continuing as a multi-session."
+                        .into(),
+                ),
+            );
+        }
+        let mut resolved = Vec::with_capacity(specs.len());
+        for spec in specs {
+            let Some(provider) = self.provider(spec.provider_id) else {
+                return self.emit(None, AppEventKind::Error("unknown provider".into()));
+            };
+            resolved.push((spec, provider));
+        }
+        flush(&self.writer).await;
+        let (source_provider_id, source_model_id, source_messages) =
+            match self.reader.load_session(source_session_id).await {
+                Ok((src, msgs)) => {
+                    if src.multi_session_id.is_some() {
+                        return self.emit(
+                            None,
+                            AppEventKind::Error("Cannot promote a multi-session member.".into()),
+                        );
+                    }
+                    (src.provider_id, src.model_id, msgs)
+                }
+                Err(xade_store::StoreError::NotFound) => (
+                    resolved[0].0.provider_id,
+                    resolved[0].0.model_id.clone(),
+                    Vec::new(),
+                ),
+                Err(e) => {
+                    return self.emit(
+                        None,
+                        AppEventKind::Error(format!("Could not load the session history: {e}")),
+                    );
+                }
+            };
+        let row0_matches_source = resolved[0].0.provider_id == source_provider_id
+            && (source_model_id.is_empty() || resolved[0].0.model_id == source_model_id);
+        let seeded_assistant_sender = (!row0_matches_source).then(|| {
+            if source_model_id.is_empty() {
+                "previous assistant".to_string()
+            } else {
+                source_model_id.clone()
+            }
+        });
+        // Keep only user prompts and finalized assistant prose (omit tool calls/results/system).
+        let filtered: Vec<&Message> = source_messages
+            .iter()
+            .filter(|m| {
+                matches!(m.role, Role::User | Role::Assistant) && !m.content_text.trim().is_empty()
+            })
+            .collect();
+
+        let now = OffsetDateTime::now_utc();
+        let multi_created_at = filtered
+            .iter()
+            .map(|m| m.created_at)
+            .max()
+            .map_or(now, |last| now.max(last));
+        let multi_id = MultiSessionId::new();
+        let saved_team = self.resolve_team(team_id).await;
+        let multi = MultiSession {
+            id: multi_id,
+            workspace_id,
+            title: title.trim().to_string(),
+            preview_snippet: String::new(),
+            created_at: multi_created_at,
+            updated_at: multi_created_at,
+            team_id: saved_team.as_ref().map(|t| t.id),
+        };
+        let model_ids: Vec<&str> = resolved.iter().map(|(s, _)| s.model_id.as_str()).collect();
+        let handles = assign_handles(&model_ids);
+        let roster: Vec<(String, ProviderId, String)> = handles
+            .iter()
+            .zip(resolved.iter())
+            .map(|(h, (spec, _))| (h.clone(), spec.provider_id, spec.model_id.clone()))
+            .collect();
+
+        let mut member_pairs: Vec<(Session, Vec<Message>)> = Vec::with_capacity(resolved.len());
+        let mut team_members = Vec::with_capacity(resolved.len());
+        for (idx, ((spec, _), handle)) in resolved.iter().zip(handles.iter()).enumerate() {
+            let sid = SessionId::new();
+            let session = Session {
+                id: sid,
+                workspace_id,
+                provider_id: spec.provider_id,
+                provider_session_id: None,
+                origin: SessionOrigin::Xade,
+                title: handle.clone(),
+                preview_snippet: String::new(),
+                model_id: spec.model_id.clone(),
+                effort: spec.effort,
+                sent_model_id: String::new(),
+                sent_effort: spec.effort,
+                auto_mode: spec.auto_mode,
+                usage: UsageTotals::default(),
+                created_at: multi_created_at,
+                updated_at: multi_created_at,
+                multi_session_id: Some(multi_id),
+                agent_handle: Some(handle.clone()),
+            };
+            let msgs = if idx == 0 {
+                filtered
+                    .iter()
+                    .enumerate()
+                    .map(|(i, m)| Message {
+                        id: Uuid::new_v4(),
+                        session_id: sid,
+                        seq: (i + 1) as i64,
+                        role: m.role,
+                        content_text: m.content_text.clone(),
+                        thinking_text: None,
+                        tool_name: None,
+                        tool_use_id: None,
+                        tool_payload_json: None,
+                        is_error: false,
+                        created_at: m.created_at,
+                        provider_id: (m.role == Role::Assistant)
+                            .then(|| m.provider_id.unwrap_or(source_provider_id)),
+                        sender_handle: (m.role == Role::Assistant)
+                            .then(|| seeded_assistant_sender.clone())
+                            .flatten(),
+                    })
+                    .collect()
+            } else {
+                Vec::new()
+            };
+            member_pairs.push((session, msgs));
+            team_members.push(TeamMember {
+                session_id: sid,
+                handle: handle.clone(),
+                provider_id: spec.provider_id,
+                status: SessionStatus::Idle,
+                dispatch_seq: 0,
+                interrupt_epoch: 0,
+                suppress_broadcasts: false,
+                queued_user: VecDeque::new(),
+                queued_broadcasts: VecDeque::new(),
+            });
+        }
+        let team_messages: Vec<TeamMessage> = filtered
+            .iter()
+            .filter(|m| m.role == Role::User)
+            .enumerate()
+            .map(|(i, m)| TeamMessage {
+                id: Uuid::new_v4(),
+                multi_session_id: multi_id,
+                seq: (i + 1) as i64,
+                kind: TeamMessageKind::User { target: None },
+                content_text: m.content_text.clone(),
+                created_at: m.created_at,
+            })
+            .collect();
+
+        self.write(WriteOp::TouchWorkspace(workspace_id));
+        if let Err(e) = self.writer.send(WriteOp::InsertMultiSessionWithHistory {
+            multi: multi.clone(),
+            members: member_pairs.clone(),
+            team_messages: team_messages.clone(),
+        }) {
+            return self.emit(
+                None,
+                AppEventKind::Error(format!("Could not create the multi-session: {e}")),
+            );
+        }
+        flush(&self.writer).await;
+        let loaded = match self.reader.load_multi_session(multi_id).await {
+            Ok(x) => x,
+            Err(e) => {
+                return self.emit(
+                    None,
+                    AppEventKind::Error(format!("Could not save the multi-session: {e}")),
+                );
+            }
+        };
+
+        let member0_label = handles
+            .first()
+            .filter(|h| !h.is_empty())
+            .map(|h| format!("#{h}"))
+            .unwrap_or_else(|| "assistant".into());
+        let history = member_pairs
+            .first()
+            .map(|(_, msgs)| transcript_sections(&[(msgs.as_slice(), &member0_label)]))
+            .unwrap_or_default();
+        let generation = self.next_team_gen;
+        self.next_team_gen += 1;
+
+        for (((session, msgs), (_, provider)), handle) in
+            member_pairs.iter().zip(resolved).zip(handles.iter())
+        {
+            let preamble = team_preamble(handle, &roster);
+            let handoff = if history.is_empty() {
+                Some(preamble)
+            } else {
+                Some(format!("{preamble}\n\n{history}"))
+            };
+            self.member_to_team.insert(session.id, multi_id);
+            self.settle(session.id, workspace_id, &cwd, saved_team.clone());
+            self.dormant.insert(
+                session.id,
+                Dormant {
+                    session: session.clone(),
+                    cwd: cwd.clone(),
+                    provider,
+                    next_seq: msgs.len() as i64 + 1,
+                    handoff,
+                    team: Some((self.team_tx.clone(), generation)),
+                },
+            );
+        }
+        self.teams.insert(
+            multi_id,
+            TeamState {
+                multi: loaded.multi.clone(),
+                generation,
+                members: team_members,
+                next_team_seq: team_messages.len() as i64 + 1,
+                consecutive_hops: 0,
+                broadcasts_paused: false,
+            },
+        );
+        let member_ids: Vec<SessionId> = member_pairs.iter().map(|(s, _)| s.id).collect();
+        self.emit(
+            None,
+            AppEventKind::MultiPromoted {
+                source_session_id,
+                multi: loaded.multi,
+                members: member_pairs,
+                team_messages,
+            },
+        );
+        for sid in member_ids {
+            self.emit(Some(sid), AppEventKind::Status(SessionStatus::Idle));
+        }
+        self.push_memory_snapshot(Place {
+            workspace_id,
+            cwd,
+            team: saved_team,
+        });
+    }
+
     async fn open_multi(&mut self, multi_id: MultiSessionId) {
         if self.teams.contains_key(&multi_id) {
             return;
@@ -1454,14 +1763,47 @@ impl SessionManager {
         self.next_team_gen += 1;
         let saved_team = self.resolve_team(loaded.multi.team_id).await;
 
+        // Seeded history from a promoted single session lives on member 0 with timestamps
+        // `<= multi.created_at`; any other member that still has no `provider_session_id`
+        // receives that pre-promotion history ahead of its own transcript on its next turn.
+        let seeded_msgs: Vec<Message> = loaded
+            .members
+            .first()
+            .map(|(_, msgs)| {
+                msgs.iter()
+                    .filter(|m| m.created_at <= loaded.multi.created_at)
+                    .cloned()
+                    .collect()
+            })
+            .unwrap_or_default();
+        let member0_label = loaded
+            .members
+            .first()
+            .and_then(|(s, _)| s.agent_handle.as_deref())
+            .filter(|h| !h.is_empty())
+            .map(|h| format!("#{h}"))
+            .unwrap_or_else(|| "assistant".into());
+
         let mut team_members = Vec::with_capacity(loaded.members.len());
         let mut status_events = Vec::with_capacity(loaded.members.len());
-        for (session, msgs) in &loaded.members {
+        for (idx, (session, msgs)) in loaded.members.iter().enumerate() {
             let handle = session.agent_handle.clone().unwrap_or_default();
             let next_seq = msgs.last().map_or(1, |m| m.seq + 1);
             let handoff = if session.provider_session_id.is_none() {
                 let preamble = team_preamble(&handle, &roster);
-                let history = transcript(msgs);
+                let own_label = if handle.is_empty() {
+                    "assistant".to_string()
+                } else {
+                    format!("#{handle}")
+                };
+                let history = if idx == 0 {
+                    transcript_sections(&[(msgs.as_slice(), &own_label)])
+                } else {
+                    transcript_sections(&[
+                        (seeded_msgs.as_slice(), &member0_label),
+                        (msgs.as_slice(), &own_label),
+                    ])
+                };
                 if history.is_empty() {
                     Some(preamble)
                 } else {
@@ -2015,7 +2357,7 @@ impl SessionManager {
             );
         }
         for sid in to_interrupt {
-            if self.live.get(&sid).is_some_and(|tx| !tx.is_closed()) {
+            if self.live.get(&sid).is_some_and(|a| !a.tx.is_closed()) {
                 self.forward(sid, ActorCmd::Interrupt);
             } else {
                 self.live.remove(&sid);
@@ -2078,10 +2420,10 @@ impl SessionManager {
                     AppEventKind::Status(SessionStatus::Closed),
                 );
             }
-            if let Some(tx) = self.live.remove(&m.session_id) {
-                if !tx.is_closed() {
-                    let _ = tx.send(ActorCmd::Close);
-                    self.closing_members.insert(m.session_id, tx);
+            if let Some(actor) = self.live.remove(&m.session_id) {
+                if !actor.tx.is_closed() {
+                    let _ = actor.tx.send(ActorCmd::Close);
+                    self.closing_members.insert(m.session_id, actor.tx);
                 }
             }
             self.places.remove(&m.session_id);

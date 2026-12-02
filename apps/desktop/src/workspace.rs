@@ -396,6 +396,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     };
     let mut guide_action = None;
     let mut edit_team = None;
+    let mut promote_multi = None;
     for (i, kind) in kinds.iter().enumerate() {
         let taken = match *kind {
             WindowKind::Session(id) => app
@@ -577,6 +578,9 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         if let (Some(to), WindowKind::Session(id)) = (out.fork, *kind) {
             forks.push((id, to));
         }
+        if let (true, WindowKind::Session(id)) = (out.promote_multi, *kind) {
+            promote_multi = Some(id);
+        }
         if let (Some(title), WindowKind::Session(id)) = (out.rename.as_deref(), *kind) {
             renames.push((id, title.to_string()));
         }
@@ -730,6 +734,9 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     }
     for (id, to) in forks {
         app.fork_session(id, to);
+    }
+    if let Some(id) = promote_multi {
+        app.open_promote_multi(id);
     }
     for (id, title) in renames {
         app.rename_session(id, title);

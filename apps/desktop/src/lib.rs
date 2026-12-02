@@ -34,14 +34,13 @@ mod widgets;
 mod windows_state;
 mod workspace;
 
-use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use xade_antigravity::AntigravityProvider;
 use xade_claude::ClaudeProvider;
 use xade_codex::CodexProvider;
-use xade_core::{AgentProvider, ProviderError, ProviderId};
+use xade_core::AgentProvider;
 use xade_opencode::OpenCodeProvider;
 use xade_runtime::SessionManager;
 use xade_store::{StoreReader, StoreWriter};
@@ -117,24 +116,6 @@ fn respawn(dir: &Path) -> std::io::Result<()> {
     #[cfg(unix)]
     std::os::unix::process::CommandExt::process_group(&mut cmd, 0);
     cmd.spawn().map(drop)
-}
-
-/// Claude's preflight, run before the window shows. The other providers report in the
-/// background (see `App::new`) so a slow one never delays startup.
-fn run_preflights(
-    providers: &[Arc<dyn AgentProvider>],
-) -> HashMap<ProviderId, Result<(), ProviderError>> {
-    providers
-        .iter()
-        .filter(|p| p.id() == ProviderId::Claude)
-        .map(|p| {
-            let result = p.preflight();
-            if let Err(e) = &result {
-                tracing::warn!(provider = ?p.id(), error = %e, "provider preflight failed");
-            }
-            (p.id(), result)
-        })
-        .collect()
 }
 
 /// A Windows GUI app has no console of its own; share the shell that launched it so `--help`,
@@ -225,7 +206,6 @@ pub struct Launch {
     providers: Vec<Arc<dyn AgentProvider>>,
     writer: xade_store::WriterHandle,
     reader: StoreReader,
-    preflight: HashMap<ProviderId, Result<(), ProviderError>>,
     config_path: PathBuf,
     logs: PathBuf,
 }
@@ -245,7 +225,6 @@ impl Launch {
             self.providers,
             self.writer,
             self.reader,
-            self.preflight,
             self.config_path,
             self.logs,
             initial_workspace,
@@ -282,7 +261,6 @@ pub fn backend_with(
     let rt = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()?;
-    let preflight = run_preflights(&providers);
     let (cmd_tx, event_rx) = {
         let _guard = rt.enter();
         SessionManager::start_with_memory(
@@ -299,7 +277,6 @@ pub fn backend_with(
         providers,
         writer,
         reader,
-        preflight,
         config_path: config::path(dir),
         logs: logging::log_dir(dir),
     };
@@ -350,19 +327,20 @@ mod tests {
     }
 
     #[test]
-    fn startup_waits_for_claude_only() {
+    fn startup_does_not_block_on_any_provider_preflight() {
         use crate::app::StubProvider;
         use std::time::{Duration, Instant};
         let slow = Duration::from_secs(30);
+        let dir = std::env::temp_dir().join(format!("xade-startup-{}", uuid::Uuid::new_v4()));
         let providers: Vec<Arc<dyn AgentProvider>> = vec![
-            Arc::new(StubProvider::claude().preflighting(Duration::ZERO, Ok(()))),
-            Arc::new(StubProvider::antigravity().preflighting(slow, Ok(()))),
+            Arc::new(StubProvider::claude().preflighting(slow, Ok(()))),
+            Arc::new(StubProvider::opencode().preflighting(slow, Ok(()))),
         ];
         let started = Instant::now();
-        let results = run_preflights(&providers);
-        assert!(started.elapsed() < slow, "startup waited for Antigravity");
-        assert_eq!(results.len(), 1);
-        assert_eq!(results[&ProviderId::Claude], Ok(()));
+        let (rt, _launch) = backend_with(&dir, providers).unwrap();
+        assert!(started.elapsed() < slow, "startup waited for a preflight");
+        drop(rt);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.14.0
+
+Promote solo chats to Multi-Session, live activity ring on metrics, and smoother non-Claude startup:
+
+- **Continue any session as Multi-Session**: click the team icon in any idle single session's header to add more models and move into a new Multi-Session carrying the prior user and assistant messages (without tool calls), while keeping the original conversation untouched.
+- **Working activity ring on metrics**: while a turn runs, an orbiting accent arc animates around the context window ring (keeping your current context usage visible underneath) to show metrics will update when the turn completes.
+- **Non-Claude startup fix**: all provider preflights now run concurrently in the background, and Home waits for pending checks before showing any error banner—fixing the spurious Claude error on OpenCode-only (and other non-Claude) setups.
+
 ## 0.13.1
 
 Windows x86_64 support:

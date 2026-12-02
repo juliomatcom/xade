@@ -602,7 +602,11 @@ async fn close_reopen_model_lock_and_delete_multi() {
     })
     .unwrap();
     h.until(5, |e| {
-        e.session_id == Some(opus_id) && matches!(e.kind, AppEventKind::Status(SessionStatus::Idle))
+        e.session_id == Some(opus_id)
+            && matches!(
+                e.kind,
+                AppEventKind::Provider(ProviderEvent::TurnComplete { .. })
+            )
     })
     .await;
     xade_runtime::flush(&h.writer).await;
@@ -776,7 +780,11 @@ async fn queued_user_beats_broadcasts_and_member_guards_reject_bypass() {
     })
     .unwrap();
     h.until(5, |e| {
-        e.session_id == Some(opus_id) && matches!(e.kind, AppEventKind::Status(SessionStatus::Idle))
+        e.session_id == Some(opus_id)
+            && matches!(
+                e.kind,
+                AppEventKind::Provider(ProviderEvent::TurnComplete { .. })
+            )
     })
     .await;
 
@@ -807,4 +815,518 @@ async fn queued_user_beats_broadcasts_and_member_guards_reject_bypass() {
     assert_eq!(prompts.len(), 3);
     assert!(prompts[1].contains("user queued"));
     assert!(prompts[2].contains("from opus"));
+}
+
+#[tokio::test]
+async fn promote_to_multi_copies_conversation_without_tool_calls_and_survives_reopen() {
+    use xade_core::{Role, SessionId};
+
+    let dir = tempfile::tempdir().unwrap();
+    let claude = SharedProvider::new(ProviderId::Claude);
+    let agy = SharedProvider::new(ProviderId::Antigravity);
+    claude.inner.set_replies("claude-opus-4-6", vec!["ok opus"]);
+    agy.inner.set_replies("gemini-4-neon", vec!["ok neon"]);
+    let mut h = common::start_with(
+        dir.path(),
+        vec![Arc::new(claude.clone()), Arc::new(agy.clone())],
+    )
+    .await;
+
+    // Seed a single session with User, ToolCall, ToolResult, and Assistant messages.
+    let source_id = SessionId::new();
+    let earlier = time::OffsetDateTime::now_utc() - time::Duration::seconds(30);
+    let source_session = xade_core::Session {
+        id: source_id,
+        workspace_id: h.workspace_id,
+        provider_id: ProviderId::Claude,
+        provider_session_id: Some("psid-orig".into()),
+        origin: xade_core::SessionOrigin::Xade,
+        title: "Solo chat".into(),
+        preview_snippet: "Here is the plan".into(),
+        model_id: "claude-opus-4-6".into(),
+        effort: Effort::High,
+        sent_model_id: "claude-opus-4-6".into(),
+        sent_effort: Effort::High,
+        auto_mode: false,
+        usage: xade_core::UsageTotals::default(),
+        created_at: earlier,
+        updated_at: earlier,
+        multi_session_id: None,
+        agent_handle: None,
+    };
+    let mk = |seq: i64, role: Role, text: &str| xade_core::Message {
+        id: uuid::Uuid::new_v4(),
+        session_id: source_id,
+        seq,
+        role,
+        content_text: text.into(),
+        thinking_text: None,
+        tool_name: (role == Role::ToolCall).then(|| "Read".into()),
+        tool_use_id: None,
+        tool_payload_json: (role == Role::ToolCall).then(|| r#"{"file_path":"secret.rs"}"#.into()),
+        is_error: false,
+        created_at: earlier + time::Duration::seconds(seq),
+        provider_id: None,
+        sender_handle: None,
+    };
+    h.writer
+        .send(xade_store::WriteOp::InsertSessionWithMessages {
+            session: source_session,
+            messages: vec![
+                mk(1, Role::User, "help me design auth"),
+                mk(2, Role::ToolCall, ""),
+                mk(3, Role::ToolResult, "file contents"),
+                mk(4, Role::Assistant, "Here is the plan"),
+            ],
+        })
+        .unwrap();
+    h.writer.flush().unwrap();
+
+    // Promote the single session to a multi-session with Claude + Antigravity.
+    h.tx.send(ManagerCmd::PromoteToMulti {
+        source_session_id: source_id,
+        workspace_id: h.workspace_id,
+        cwd: h.cwd.clone(),
+        title: "Solo chat".into(),
+        members: vec![
+            spec(ProviderId::Claude, "claude-opus-4-6"),
+            spec(ProviderId::Antigravity, "gemini-4-neon"),
+        ],
+        team_id: None,
+    })
+    .unwrap();
+
+    let evs = h
+        .until(5, |e| matches!(e.kind, AppEventKind::MultiPromoted { .. }))
+        .await;
+    let (multi_id, opus_id, neon_id) = evs
+        .iter()
+        .find_map(|e| match &e.kind {
+            AppEventKind::MultiPromoted {
+                source_session_id,
+                multi,
+                members,
+                team_messages,
+            } => {
+                assert_eq!(*source_session_id, source_id);
+                assert_eq!(members.len(), 2);
+                // Member 0 carries only User + Assistant messages (tool calls omitted).
+                assert_eq!(members[0].1.len(), 2);
+                assert_eq!(members[0].1[0].role, Role::User);
+                assert_eq!(members[0].1[1].role, Role::Assistant);
+                // Member 1 starts with an empty tab.
+                assert!(members[1].1.is_empty());
+                // Team feed is seeded with the user prompts.
+                assert_eq!(team_messages.len(), 1);
+                assert_eq!(team_messages[0].content_text, "help me design auth");
+                Some((multi.id, members[0].0.id, members[1].0.id))
+            }
+            _ => None,
+        })
+        .unwrap();
+
+    // Original single session stays completely untouched in SQLite.
+    let (orig, orig_msgs) = h.reader.load_session(source_id).await.unwrap();
+    assert_eq!(orig.multi_session_id, None);
+    assert_eq!(orig_msgs.len(), 4);
+
+    // Send only to #opus-1 first, then close and reopen the multi-session so #neon-1's first
+    // prompt happens after a reopen.
+    h.tx.send(ManagerCmd::SendMulti {
+        multi_id,
+        text: "#opus-1: opus-private-followup".into(),
+        steer: false,
+        context: None,
+    })
+    .unwrap();
+    h.until(5, |e| {
+        e.session_id == Some(opus_id)
+            && matches!(
+                e.kind,
+                AppEventKind::Provider(ProviderEvent::TurnComplete { .. })
+            )
+    })
+    .await;
+
+    let opus_prompts = claude.inner.prompts_for("claude-opus-4-6");
+    assert_eq!(opus_prompts.len(), 1);
+    assert!(opus_prompts[0].contains("[user] help me design auth"));
+    assert!(opus_prompts[0].contains("[#opus-1] Here is the plan"));
+    assert!(
+        !opus_prompts[0].contains("tool_call") && !opus_prompts[0].contains("secret.rs"),
+        "tool calls must be omitted: {}",
+        opus_prompts[0]
+    );
+
+    h.tx.send(ManagerCmd::CloseMulti { multi_id }).unwrap();
+    h.until(5, |e| matches!(e.kind, AppEventKind::MultiClosed { .. }))
+        .await;
+    h.tx.send(ManagerCmd::OpenMulti { multi_id }).unwrap();
+    h.until(5, |e| matches!(e.kind, AppEventKind::MultiOpened { .. }))
+        .await;
+
+    // Now address #neon-1 for the first time after reopen: it must still receive the pre-promotion
+    // conversation without tool calls (and not opus-1's private turn).
+    h.tx.send(ManagerCmd::SendMulti {
+        multi_id,
+        text: "#neon-1: review the plan".into(),
+        steer: false,
+        context: None,
+    })
+    .unwrap();
+    h.until(5, |e| {
+        e.session_id == Some(neon_id)
+            && matches!(
+                e.kind,
+                AppEventKind::Provider(ProviderEvent::TurnComplete { .. })
+            )
+    })
+    .await;
+
+    let neon_prompts = agy.inner.prompts_for("gemini-4-neon");
+    assert_eq!(neon_prompts.len(), 1);
+    assert!(neon_prompts[0].contains("[user] help me design auth"));
+    assert!(neon_prompts[0].contains("[#opus-1] Here is the plan"));
+    assert!(!neon_prompts[0].contains("[assistant]"));
+    assert!(!neon_prompts[0].contains("tool_call"));
+    assert!(!neon_prompts[0].contains("opus-private-followup"));
+}
+
+#[tokio::test]
+async fn open_multi_prepends_seeded_history_for_member_with_messages_and_no_provider_session_id() {
+    use xade_core::{Role, SessionId};
+
+    let dir = tempfile::tempdir().unwrap();
+    let claude = SharedProvider::new(ProviderId::Claude);
+    let agy = SharedProvider::new(ProviderId::Antigravity);
+    agy.inner.set_replies("gemini-4-neon", vec!["recovered"]);
+    let mut h = common::start_with(
+        dir.path(),
+        vec![Arc::new(claude.clone()), Arc::new(agy.clone())],
+    )
+    .await;
+
+    let source_id = SessionId::new();
+    let earlier = time::OffsetDateTime::now_utc() - time::Duration::seconds(30);
+    let source_session = xade_core::Session {
+        id: source_id,
+        workspace_id: h.workspace_id,
+        provider_id: ProviderId::Claude,
+        provider_session_id: Some("psid-orig".into()),
+        origin: xade_core::SessionOrigin::Xade,
+        title: "Solo".into(),
+        preview_snippet: "Plan A".into(),
+        model_id: "claude-opus-4-6".into(),
+        effort: Effort::Default,
+        sent_model_id: "claude-opus-4-6".into(),
+        sent_effort: Effort::Default,
+        auto_mode: false,
+        usage: xade_core::UsageTotals::default(),
+        created_at: earlier,
+        updated_at: earlier,
+        multi_session_id: None,
+        agent_handle: None,
+    };
+    let mk = |seq: i64, role: Role, text: &str| xade_core::Message {
+        id: uuid::Uuid::new_v4(),
+        session_id: source_id,
+        seq,
+        role,
+        content_text: text.into(),
+        thinking_text: None,
+        tool_name: None,
+        tool_use_id: None,
+        tool_payload_json: None,
+        is_error: false,
+        created_at: earlier + time::Duration::seconds(seq),
+        provider_id: None,
+        sender_handle: None,
+    };
+    h.writer
+        .send(xade_store::WriteOp::InsertSessionWithMessages {
+            session: source_session,
+            messages: vec![
+                mk(1, Role::User, "design the cache"),
+                mk(2, Role::Assistant, "Plan A"),
+            ],
+        })
+        .unwrap();
+    h.writer.flush().unwrap();
+
+    h.tx.send(ManagerCmd::PromoteToMulti {
+        source_session_id: source_id,
+        workspace_id: h.workspace_id,
+        cwd: h.cwd.clone(),
+        title: "Solo".into(),
+        members: vec![
+            spec(ProviderId::Claude, "claude-opus-4-6"),
+            spec(ProviderId::Antigravity, "gemini-4-neon"),
+        ],
+        team_id: None,
+    })
+    .unwrap();
+    let evs = h
+        .until(5, |e| matches!(e.kind, AppEventKind::MultiPromoted { .. }))
+        .await;
+    let (multi_id, neon_id) = evs
+        .iter()
+        .find_map(|e| match &e.kind {
+            AppEventKind::MultiPromoted { multi, members, .. } => Some((multi.id, members[1].0.id)),
+            _ => None,
+        })
+        .unwrap();
+
+    // Close and simulate a failed first turn on #neon-1 that persisted a user row without ever
+    // receiving a provider_session_id.
+    h.tx.send(ManagerCmd::CloseMulti { multi_id }).unwrap();
+    h.until(5, |e| matches!(e.kind, AppEventKind::MultiClosed { .. }))
+        .await;
+    h.writer
+        .send(xade_store::WriteOp::InsertMessage(xade_core::Message {
+            id: uuid::Uuid::new_v4(),
+            session_id: neon_id,
+            seq: 1,
+            role: Role::User,
+            content_text: "earlier failed attempt".into(),
+            thinking_text: None,
+            tool_name: None,
+            tool_use_id: None,
+            tool_payload_json: None,
+            is_error: false,
+            created_at: time::OffsetDateTime::now_utc(),
+            provider_id: None,
+            sender_handle: None,
+        }))
+        .unwrap();
+    h.writer.flush().unwrap();
+
+    h.tx.send(ManagerCmd::OpenMulti { multi_id }).unwrap();
+    h.until(5, |e| matches!(e.kind, AppEventKind::MultiOpened { .. }))
+        .await;
+
+    h.tx.send(ManagerCmd::SendMulti {
+        multi_id,
+        text: "#neon-1: try again".into(),
+        steer: false,
+        context: None,
+    })
+    .unwrap();
+    h.until(5, |e| {
+        e.session_id == Some(neon_id)
+            && matches!(
+                e.kind,
+                AppEventKind::Provider(ProviderEvent::TurnComplete { .. })
+            )
+    })
+    .await;
+
+    let prompts = agy.inner.prompts_for("gemini-4-neon");
+    assert_eq!(prompts.len(), 1);
+    let p = &prompts[0];
+    let seeded_idx = p.find("[#opus-1] Plan A").expect("seeded history present");
+    let own_idx = p
+        .find("[user] earlier failed attempt")
+        .expect("own message present");
+    assert!(
+        seeded_idx < own_idx,
+        "seeded history must precede member's own messages: {p}"
+    );
+}
+
+#[tokio::test]
+async fn promote_to_multi_rejects_busy_live_source_session() {
+    let dir = tempfile::tempdir().unwrap();
+    let claude = SharedProvider::new(ProviderId::Claude);
+    let agy = SharedProvider::new(ProviderId::Antigravity);
+    claude.inner.set_replies("claude-opus-4-6", vec!["done"]);
+    let gate = Arc::new(tokio::sync::Notify::new());
+    claude
+        .inner
+        .gates
+        .lock()
+        .unwrap()
+        .insert("claude-opus-4-6".into(), gate.clone());
+    let mut h = common::start_with(
+        dir.path(),
+        vec![Arc::new(claude.clone()), Arc::new(agy.clone())],
+    )
+    .await;
+
+    h.tx.send(ManagerCmd::Create {
+        workspace_id: h.workspace_id,
+        cwd: h.cwd.clone(),
+        provider: ProviderId::Claude,
+        model_id: "claude-opus-4-6".into(),
+        effort: Effort::Default,
+        auto_mode: false,
+    })
+    .unwrap();
+    let created = h
+        .until(5, |e| matches!(e.kind, AppEventKind::SessionCreated(_)))
+        .await;
+    let source_id = created
+        .iter()
+        .find_map(|e| match &e.kind {
+            AppEventKind::SessionCreated(s) => Some(s.id),
+            _ => None,
+        })
+        .unwrap();
+
+    h.tx.send(ManagerCmd::Send {
+        session_id: source_id,
+        text: "working".into(),
+        delivery: None,
+        context: None,
+    })
+    .unwrap();
+    h.until(5, |e| {
+        e.session_id == Some(source_id)
+            && matches!(e.kind, AppEventKind::Status(SessionStatus::Streaming))
+    })
+    .await;
+
+    h.tx.send(ManagerCmd::PromoteToMulti {
+        source_session_id: source_id,
+        workspace_id: h.workspace_id,
+        cwd: h.cwd.clone(),
+        title: "Busy".into(),
+        members: vec![
+            spec(ProviderId::Claude, "claude-opus-4-6"),
+            spec(ProviderId::Antigravity, "gemini-4-neon"),
+        ],
+        team_id: None,
+    })
+    .unwrap();
+    let err_evs = h
+        .until(5, |e| {
+            e.session_id == Some(source_id) && matches!(e.kind, AppEventKind::Error(_))
+        })
+        .await;
+    assert!(
+        !err_evs
+            .iter()
+            .any(|e| matches!(e.kind, AppEventKind::MultiPromoted { .. })),
+        "must not promote a busy session"
+    );
+
+    claude.inner.gates.lock().unwrap().remove("claude-opus-4-6");
+    gate.notify_one();
+    h.until(5, |e| {
+        e.session_id == Some(source_id)
+            && matches!(e.kind, AppEventKind::Status(SessionStatus::Idle))
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn promote_to_multi_attributes_replaced_row0_to_source_model() {
+    use xade_core::{Role, SessionId};
+
+    let dir = tempfile::tempdir().unwrap();
+    let claude = SharedProvider::new(ProviderId::Claude);
+    let agy = SharedProvider::new(ProviderId::Antigravity);
+    agy.inner.set_replies("gemini-4-neon", vec!["noted"]);
+    let mut h = common::start_with(
+        dir.path(),
+        vec![Arc::new(claude.clone()), Arc::new(agy.clone())],
+    )
+    .await;
+
+    let source_id = SessionId::new();
+    let earlier = time::OffsetDateTime::now_utc() - time::Duration::seconds(30);
+    let source_session = xade_core::Session {
+        id: source_id,
+        workspace_id: h.workspace_id,
+        provider_id: ProviderId::Claude,
+        provider_session_id: Some("psid-orig".into()),
+        origin: xade_core::SessionOrigin::Xade,
+        title: "Solo".into(),
+        preview_snippet: "Opus reply".into(),
+        model_id: "claude-opus-4-6".into(),
+        effort: Effort::Default,
+        sent_model_id: "claude-opus-4-6".into(),
+        sent_effort: Effort::Default,
+        auto_mode: false,
+        usage: xade_core::UsageTotals::default(),
+        created_at: earlier,
+        updated_at: earlier,
+        multi_session_id: None,
+        agent_handle: None,
+    };
+    let mk = |seq: i64, role: Role, text: &str| xade_core::Message {
+        id: uuid::Uuid::new_v4(),
+        session_id: source_id,
+        seq,
+        role,
+        content_text: text.into(),
+        thinking_text: None,
+        tool_name: None,
+        tool_use_id: None,
+        tool_payload_json: None,
+        is_error: false,
+        created_at: earlier + time::Duration::seconds(seq),
+        provider_id: None,
+        sender_handle: None,
+    };
+    h.writer
+        .send(xade_store::WriteOp::InsertSessionWithMessages {
+            session: source_session,
+            messages: vec![
+                mk(1, Role::User, "hello"),
+                mk(2, Role::Assistant, "Opus reply"),
+            ],
+        })
+        .unwrap();
+    h.writer.flush().unwrap();
+
+    // Row 0 is replaced with gemini-4-neon (e.g. from a saved team).
+    h.tx.send(ManagerCmd::PromoteToMulti {
+        source_session_id: source_id,
+        workspace_id: h.workspace_id,
+        cwd: h.cwd.clone(),
+        title: "Solo".into(),
+        members: vec![
+            spec(ProviderId::Antigravity, "gemini-4-neon"),
+            spec(ProviderId::Claude, "claude-sonnet-4-6"),
+        ],
+        team_id: None,
+    })
+    .unwrap();
+    let evs = h
+        .until(5, |e| matches!(e.kind, AppEventKind::MultiPromoted { .. }))
+        .await;
+    let (multi_id, neon_id) = evs
+        .iter()
+        .find_map(|e| match &e.kind {
+            AppEventKind::MultiPromoted { multi, members, .. } => {
+                assert_eq!(
+                    members[0].1[1].sender_handle.as_deref(),
+                    Some("claude-opus-4-6")
+                );
+                Some((multi.id, members[0].0.id))
+            }
+            _ => None,
+        })
+        .unwrap();
+
+    h.tx.send(ManagerCmd::SendMulti {
+        multi_id,
+        text: "#neon-1: continue".into(),
+        steer: false,
+        context: None,
+    })
+    .unwrap();
+    h.until(5, |e| {
+        e.session_id == Some(neon_id)
+            && matches!(
+                e.kind,
+                AppEventKind::Provider(ProviderEvent::TurnComplete { .. })
+            )
+    })
+    .await;
+
+    let prompts = agy.inner.prompts_for("gemini-4-neon");
+    assert_eq!(prompts.len(), 1);
+    assert!(prompts[0].contains("[claude-opus-4-6] Opus reply"));
+    assert!(!prompts[0].contains("[#neon-1] Opus reply"));
 }

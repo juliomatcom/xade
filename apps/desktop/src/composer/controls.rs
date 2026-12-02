@@ -152,7 +152,11 @@ pub(super) fn controls(ui: &mut egui::Ui, vm: &mut SessionVm, env: &Env) -> bool
                     .color(theme::warn()),
             );
         }
-        session_stats(ui, &vm.session.usage);
+        let working = matches!(
+            vm.status,
+            SessionStatus::Starting | SessionStatus::Streaming
+        );
+        session_stats(ui, &vm.session.usage, working);
         attach
     })
     .inner

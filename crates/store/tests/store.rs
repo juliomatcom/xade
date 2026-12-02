@@ -1507,3 +1507,68 @@ fn multi_session_roundtrip_order_search_and_cascade_delete() {
     assert_eq!((leftover_search, leftover_team), (0, 0));
     assert!(f.search(None, "telemetry").items.is_empty());
 }
+
+#[test]
+fn insert_multi_session_with_history_stores_seeded_messages_and_preview() {
+    use xade_core::{MultiSession, MultiSessionId, TeamMessage, TeamMessageKind};
+
+    let f = Fixture::new();
+    let mid = MultiSessionId::new();
+    let now = OffsetDateTime::now_utc();
+    let earlier = now - time::Duration::seconds(10);
+
+    let multi = MultiSession {
+        id: mid,
+        workspace_id: f.ws,
+        title: "Promoted Chat".into(),
+        preview_snippet: String::new(),
+        created_at: now,
+        updated_at: now,
+        team_id: None,
+    };
+    let mut m1 = session(f.ws, "opus-1", now);
+    m1.multi_session_id = Some(mid);
+    m1.agent_handle = Some("opus-1".into());
+    let mut m2 = session(f.ws, "neon-1", now);
+    m2.provider_id = ProviderId::Antigravity;
+    m2.multi_session_id = Some(mid);
+    m2.agent_handle = Some("neon-1".into());
+    let m1_id = m1.id;
+
+    let mut u1 = message(m1_id, 1, Role::User, "initial question");
+    u1.created_at = earlier;
+    let mut a1 = message(m1_id, 2, Role::Assistant, "initial answer");
+    a1.created_at = earlier + time::Duration::seconds(1);
+    a1.provider_id = Some(ProviderId::Claude);
+    let tm1 = TeamMessage {
+        id: Uuid::new_v4(),
+        multi_session_id: mid,
+        seq: 1,
+        kind: TeamMessageKind::User { target: None },
+        content_text: "initial question".into(),
+        created_at: earlier,
+    };
+
+    f.writer
+        .send(WriteOp::InsertMultiSessionWithHistory {
+            multi,
+            members: vec![(m1, vec![u1, a1]), (m2, Vec::new())],
+            team_messages: vec![tm1],
+        })
+        .unwrap();
+    f.writer.flush().unwrap();
+
+    let loaded = block_on(f.reader.load_multi_session(mid)).unwrap();
+    assert_eq!(loaded.multi.preview_snippet, "initial answer");
+    assert_eq!(loaded.members.len(), 2);
+    assert_eq!(loaded.members[0].1.len(), 2);
+    assert_eq!(loaded.members[0].1[1].provider_id, Some(ProviderId::Claude));
+    assert!(loaded.members[1].1.is_empty());
+    assert_eq!(loaded.team_messages.len(), 1);
+    assert_eq!(block_on(f.reader.max_team_seq(mid)).unwrap(), 1);
+
+    // Team feed message is searchable once, without duplicate member-session rows.
+    let hits = f.search(Some(f.ws), "initial question").items;
+    assert_eq!(hits.len(), 1);
+    assert_eq!(hits[0].multi_id(), Some(mid));
+}

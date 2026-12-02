@@ -82,6 +82,13 @@ pub enum WriteOp {
         multi: MultiSession,
         members: Vec<Session>,
     },
+    /// Inserts a multi-session, its member sessions, any seeded member messages, and seeded Team
+    /// feed entries atomically (used when promoting a single session to a multi-session).
+    InsertMultiSessionWithHistory {
+        multi: MultiSession,
+        members: Vec<(Session, Vec<Message>)>,
+        team_messages: Vec<TeamMessage>,
+    },
     /// Appends a user or broadcast message to the shared Team feed and updates preview/timestamp.
     InsertTeamMessage(TeamMessage),
     /// Updates a multi-session's title and timestamp.
@@ -405,69 +412,18 @@ fn apply(conn: &mut Connection, op: WriteOp) -> rusqlite::Result<()> {
             )?;
         }
         WriteOp::InsertMultiSession { multi, members } => {
-            if members.is_empty() {
-                return Err(rusqlite::Error::InvalidParameterName(
-                    "InsertMultiSession requires at least one member".into(),
-                ));
-            }
-            for member in &members {
-                if member.multi_session_id != Some(multi.id)
-                    || member.workspace_id != multi.workspace_id
-                    || member.origin != SessionOrigin::Xade
-                    || member.agent_handle.as_deref().is_none_or(str::is_empty)
-                {
-                    return Err(rusqlite::Error::InvalidParameterName(
-                        "multi-session member violates team invariants".into(),
-                    ));
-                }
-            }
-            tx.execute(
-                "INSERT INTO multi_sessions (id, workspace_id, title, preview_snippet,
-                    created_at, updated_at, team_id)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-                params![
-                    multi.id.0.to_string(),
-                    multi.workspace_id.0.to_string(),
-                    multi.title,
-                    multi.preview_snippet,
-                    fmt_ts(multi.created_at),
-                    fmt_ts(multi.updated_at),
-                    multi.team_id.map(|t| t.to_string()),
-                ],
-            )?;
-            for (idx, member) in members.iter().enumerate() {
-                insert_session(&tx, member, idx as i64)?;
-            }
+            let pairs = members.into_iter().map(|m| (m, Vec::new())).collect();
+            insert_multi_session(&tx, multi, pairs, Vec::new())?;
+        }
+        WriteOp::InsertMultiSessionWithHistory {
+            multi,
+            members,
+            team_messages,
+        } => {
+            insert_multi_session(&tx, multi, members, team_messages)?;
         }
         WriteOp::InsertTeamMessage(tm) => {
-            let (kind, target_handle, sender_handle, sender_provider) = match &tm.kind {
-                TeamMessageKind::User { target } => ("user", target.as_deref(), None, None),
-                TeamMessageKind::Broadcast {
-                    sender_handle,
-                    sender_provider,
-                } => (
-                    "broadcast",
-                    None,
-                    Some(sender_handle.as_str()),
-                    Some(schema::provider_str(*sender_provider)),
-                ),
-            };
-            tx.execute(
-                "INSERT INTO team_messages (id, multi_session_id, seq, kind, target_handle,
-                    sender_handle, sender_provider, content_text, created_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
-                params![
-                    tm.id.to_string(),
-                    tm.multi_session_id.0.to_string(),
-                    tm.seq,
-                    kind,
-                    target_handle,
-                    sender_handle,
-                    sender_provider,
-                    tm.content_text,
-                    fmt_ts(tm.created_at),
-                ],
-            )?;
+            insert_team_message(&tx, &tm)?;
             let preview = (!tm.content_text.trim().is_empty())
                 .then(|| tail_chars(&tm.content_text, PREVIEW_CHARS));
             tx.execute(
@@ -718,6 +674,114 @@ fn import_session(
         }
     };
     insert_messages(tx, &session_id, messages)
+}
+
+fn insert_multi_session(
+    tx: &Transaction<'_>,
+    mut multi: MultiSession,
+    members: Vec<(Session, Vec<Message>)>,
+    team_messages: Vec<TeamMessage>,
+) -> Result<(), rusqlite::Error> {
+    if members.is_empty() {
+        return Err(rusqlite::Error::InvalidParameterName(
+            "InsertMultiSession requires at least one member".into(),
+        ));
+    }
+    for (member, _) in &members {
+        if member.multi_session_id != Some(multi.id)
+            || member.workspace_id != multi.workspace_id
+            || member.origin != SessionOrigin::Xade
+            || member.agent_handle.as_deref().is_none_or(str::is_empty)
+        {
+            return Err(rusqlite::Error::InvalidParameterName(
+                "multi-session member violates team invariants".into(),
+            ));
+        }
+    }
+    for tm in &team_messages {
+        if tm.multi_session_id != multi.id {
+            return Err(rusqlite::Error::InvalidParameterName(
+                "team message belongs to another multi-session".into(),
+            ));
+        }
+    }
+    if multi.preview_snippet.is_empty() {
+        if let Some(last) = members
+            .first()
+            .and_then(|(_, msgs)| {
+                msgs.iter().rev().find(|m| {
+                    matches!(m.role, Role::User | Role::Assistant)
+                        && !m.content_text.trim().is_empty()
+                })
+            })
+            .map(|m| m.content_text.as_str())
+            .or_else(|| {
+                team_messages
+                    .iter()
+                    .rev()
+                    .find(|tm| !tm.content_text.trim().is_empty())
+                    .map(|tm| tm.content_text.as_str())
+            })
+        {
+            multi.preview_snippet = tail_chars(last, PREVIEW_CHARS);
+        }
+    }
+    tx.execute(
+        "INSERT INTO multi_sessions (id, workspace_id, title, preview_snippet,
+            created_at, updated_at, team_id)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+        params![
+            multi.id.0.to_string(),
+            multi.workspace_id.0.to_string(),
+            multi.title,
+            multi.preview_snippet,
+            fmt_ts(multi.created_at),
+            fmt_ts(multi.updated_at),
+            multi.team_id.map(|t| t.to_string()),
+        ],
+    )?;
+    for (idx, (member, msgs)) in members.into_iter().enumerate() {
+        insert_session(tx, &member, idx as i64)?;
+        if !msgs.is_empty() {
+            insert_messages(tx, &member.id.0.to_string(), msgs)?;
+        }
+    }
+    for tm in &team_messages {
+        insert_team_message(tx, tm)?;
+    }
+    Ok(())
+}
+
+fn insert_team_message(tx: &Transaction<'_>, tm: &TeamMessage) -> Result<(), rusqlite::Error> {
+    let (kind, target_handle, sender_handle, sender_provider) = match &tm.kind {
+        TeamMessageKind::User { target } => ("user", target.as_deref(), None, None),
+        TeamMessageKind::Broadcast {
+            sender_handle,
+            sender_provider,
+        } => (
+            "broadcast",
+            None,
+            Some(sender_handle.as_str()),
+            Some(schema::provider_str(*sender_provider)),
+        ),
+    };
+    tx.execute(
+        "INSERT INTO team_messages (id, multi_session_id, seq, kind, target_handle,
+            sender_handle, sender_provider, content_text, created_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+        params![
+            tm.id.to_string(),
+            tm.multi_session_id.0.to_string(),
+            tm.seq,
+            kind,
+            target_handle,
+            sender_handle,
+            sender_provider,
+            tm.content_text,
+            fmt_ts(tm.created_at),
+        ],
+    )?;
+    Ok(())
 }
 
 fn tail_chars(s: &str, n: usize) -> String {

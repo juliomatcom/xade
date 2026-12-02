@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use time::OffsetDateTime;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
+use tokio::sync::watch;
 use tokio::time::timeout;
 use uuid::Uuid;
 use xade_core::{
@@ -98,6 +99,8 @@ pub(crate) struct Actor {
     /// The running turn started with the user's own prompt, not a teammate's broadcast or the
     /// CLI by itself. Only such a turn may change memory without asking.
     human_turn: bool,
+    /// Mirrors `self.status` so `SessionManager` can inspect live actor status without blocking.
+    status_tx: Option<watch::Sender<SessionStatus>>,
 }
 
 impl Actor {
@@ -136,6 +139,7 @@ impl Actor {
             teams: None,
             saved_team: None,
             human_turn: false,
+            status_tx: None,
         }
     }
 
@@ -170,6 +174,12 @@ impl Actor {
     ) -> Self {
         self.teams = teams;
         self.saved_team = saved_team;
+        self
+    }
+
+    pub(crate) fn with_status_watch(mut self, tx: watch::Sender<SessionStatus>) -> Self {
+        tx.send_replace(self.status.clone());
+        self.status_tx = Some(tx);
         self
     }
 
@@ -293,6 +303,9 @@ impl Actor {
 
     fn set_status(&mut self, status: SessionStatus) {
         self.status = status.clone();
+        if let Some(tx) = &self.status_tx {
+            tx.send_replace(status.clone());
+        }
         self.emit(AppEventKind::Status(status.clone()));
         if let (Some((tx, generation)), Some(multi_id)) =
             (&self.team, self.session.multi_session_id)
