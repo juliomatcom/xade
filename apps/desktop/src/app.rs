@@ -373,8 +373,11 @@ pub struct App {
     restoring: HashSet<Saved>,
     /// The windows file whose restore waits for a provider still running its preflight.
     deferred_restore: Option<PathBuf>,
-    /// An initial `xade <path>` session waiting for providers still running their preflight.
-    deferred_new_session: bool,
+    /// An initial `xade <path>` session waiting for providers still running their preflight,
+    /// recording the target workspace in case `home.scope` changes while waiting.
+    deferred_new_session: Option<WorkspaceId>,
+    /// True once the initial `UiMsg::LastProvider` lookup has finished.
+    last_provider_loaded: bool,
     pub focused: Option<WindowKind>,
     pub editors: Editors,
     pub tree: FileTree,
@@ -541,7 +544,8 @@ impl App {
             windows_saved: Vec::new(),
             restoring: HashSet::new(),
             deferred_restore: None,
-            deferred_new_session: false,
+            deferred_new_session: None,
+            last_provider_loaded: false,
             focused: None,
             editors: Editors::default(),
             tree: FileTree::default(),
@@ -655,7 +659,8 @@ impl App {
             windows_saved: Vec::new(),
             restoring: HashSet::new(),
             deferred_restore: None,
-            deferred_new_session: false,
+            deferred_new_session: None,
+            last_provider_loaded: true,
             focused: None,
             editors: Editors::default(),
             tree: FileTree::default(),
@@ -1833,13 +1838,16 @@ impl App {
             .collect()
     }
 
-    /// Whether enough preflights have finished to choose a provider for a deferred `xade <path>`
-    /// session without waiting on lower-priority pending providers.
+    /// Whether enough startup state has finished to choose a provider for a deferred
+    /// `xade <path>` session without waiting on lower-priority pending providers.
     fn ready_for_new_session(&self) -> bool {
-        if self.home.pending.is_empty() {
+        if self.home.provider_pick.is_some_and(|p| self.available(p)) {
             return true;
         }
-        if self.home.provider_pick.is_some_and(|p| self.available(p)) {
+        if !self.last_provider_loaded {
+            return false;
+        }
+        if self.home.pending.is_empty() {
             return true;
         }
         if let Some(last) = self.home.last_provider {
@@ -1858,9 +1866,10 @@ impl App {
     }
 
     fn maybe_create_deferred_session(&mut self) {
-        if self.deferred_new_session && self.ready_for_new_session() {
-            self.deferred_new_session = false;
-            self.new_session();
+        if self.ready_for_new_session() {
+            if let Some(ws_id) = self.deferred_new_session.take() {
+                self.new_session_in(ws_id);
+            }
         }
     }
 
@@ -1888,7 +1897,10 @@ impl App {
         self.rt.spawn(async move {
             match reader.last_provider().await {
                 Ok(p) => bridge.send(UiMsg::LastProvider(p)),
-                Err(e) => read_failed(&bridge, "last provider", &e),
+                Err(e) => {
+                    read_failed(&bridge, "last provider", &e);
+                    bridge.send(UiMsg::LastProvider(None));
+                }
             }
         });
     }
@@ -2007,7 +2019,13 @@ impl App {
     // ----- actions -----
 
     pub fn new_session(&mut self) {
-        let (Some(ws_id), Some(provider_id)) = (self.home.scope, self.new_provider()) else {
+        if let Some(ws_id) = self.home.scope {
+            self.new_session_in(ws_id);
+        }
+    }
+
+    fn new_session_in(&mut self, ws_id: WorkspaceId) {
+        let Some(provider_id) = self.new_provider() else {
             return;
         };
         let Some(provider) = self.provider(provider_id) else {
@@ -3038,9 +3056,9 @@ impl App {
                 self.home.page = 0;
                 self.refresh_cards();
                 if self.ready_for_new_session() {
-                    self.new_session();
+                    self.new_session_in(id);
                 } else {
-                    self.deferred_new_session = true;
+                    self.deferred_new_session = Some(id);
                 }
             }
             UiMsg::Preflight(id, result) => {
@@ -3081,6 +3099,7 @@ impl App {
                 }
             }
             UiMsg::LastProvider(p) => {
+                self.last_provider_loaded = true;
                 self.home.last_provider = p;
                 self.maybe_create_deferred_session();
             }
@@ -5625,17 +5644,24 @@ mod tests {
             last_opened_at: OffsetDateTime::now_utc(),
             is_open: true,
         };
-        app.on_msg(UiMsg::OpenWorkspace(ws.id, vec![ws]));
-        assert!(app.deferred_new_session);
+        app.on_msg(UiMsg::OpenWorkspace(ws.id, vec![ws.clone()]));
+        assert_eq!(app.deferred_new_session, Some(ws.id));
         assert!(cmds.try_recv().is_err());
 
+        // Switching scope while preflights run must not redirect the deferred session.
+        app.home.scope = None;
         app.on_msg(UiMsg::Preflight(opencode, Ok(())));
-        assert!(!app.deferred_new_session);
+        assert_eq!(app.deferred_new_session, None);
         let mut saw_create = false;
         let deadline = Instant::now() + Duration::from_secs(5);
         while Instant::now() < deadline {
             match cmds.try_recv() {
-                Ok(ManagerCmd::Create { provider, .. }) => {
+                Ok(ManagerCmd::Create {
+                    workspace_id,
+                    provider,
+                    ..
+                }) => {
+                    assert_eq!(workspace_id, ws.id);
                     assert_eq!(provider, opencode);
                     saw_create = true;
                     break;
@@ -5645,6 +5671,53 @@ mod tests {
             }
         }
         assert!(saw_create, "expected deferred OpenCode session creation");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn deferred_open_workspace_waits_for_last_provider_before_falling_back() {
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let (mut app, dir) = two_provider_app(&rt);
+        let (tx, mut cmds) = tokio::sync::mpsc::unbounded_channel();
+        app.cmd_tx = tx;
+        app.last_provider_loaded = false;
+        let (claude, agy) = (ProviderId::Claude, ProviderId::Antigravity);
+        app.home.pending.insert(agy);
+        // Claude is already available, but last_provider hasn't loaded yet.
+        let ws = Workspace {
+            id: WorkspaceId::new(),
+            root_path: dir.clone(),
+            display_name: "w".into(),
+            last_opened_at: OffsetDateTime::now_utc(),
+            is_open: true,
+        };
+        app.on_msg(UiMsg::OpenWorkspace(ws.id, vec![ws.clone()]));
+        assert_eq!(app.deferred_new_session, Some(ws.id));
+        assert!(cmds.try_recv().is_err());
+
+        // LastProvider reports Antigravity, which is still pending -> still wait.
+        app.on_msg(UiMsg::LastProvider(Some(agy)));
+        assert_eq!(app.deferred_new_session, Some(ws.id));
+        assert!(cmds.try_recv().is_err());
+
+        // Antigravity finishes preflight -> creates session on Antigravity (not Claude).
+        app.on_msg(UiMsg::Preflight(agy, Ok(())));
+        assert_eq!(app.deferred_new_session, None);
+        let mut saw_create = false;
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while Instant::now() < deadline {
+            match cmds.try_recv() {
+                Ok(ManagerCmd::Create { provider, .. }) => {
+                    assert_eq!(provider, agy);
+                    assert_ne!(provider, claude);
+                    saw_create = true;
+                    break;
+                }
+                Ok(_) => {}
+                Err(_) => std::thread::sleep(Duration::from_millis(10)),
+            }
+        }
+        assert!(saw_create, "expected deferred Create on Antigravity");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

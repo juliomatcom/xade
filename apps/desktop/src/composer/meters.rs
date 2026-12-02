@@ -41,6 +41,19 @@ fn arc_points(center: egui::Pos2, radius: f32, fraction: f32) -> Vec<egui::Pos2>
     arc_segment(center, radius, 0.0, fraction)
 }
 
+/// Non-overlapping points around the full circle for `Shape::closed_line` (`StrokeKind::Middle`,
+/// matching `Shape::line` identically — unlike `Painter::circle_stroke`, which strokes outside).
+fn circle_points(center: egui::Pos2, radius: f32) -> Vec<egui::Pos2> {
+    const STEPS: usize = 64;
+    (0..STEPS)
+        .map(|i| {
+            let angle =
+                -std::f32::consts::FRAC_PI_2 + std::f32::consts::TAU * i as f32 / STEPS as f32;
+            center + radius * egui::vec2(angle.cos(), angle.sin())
+        })
+        .collect()
+}
+
 /// The context ring and token totals, right-aligned in the rest of the row; the text is cut with
 /// "…" when narrow (never a second row) and shows in full on hover. While `working`, the ring
 /// animates to signal that metrics update when the turn completes.
@@ -64,8 +77,8 @@ pub(crate) fn session_stats(ui: &mut egui::Ui, u: &UsageTotals, working: bool) {
     });
 }
 
-/// The context window as a small ring; the numbers show on hover. While `working`, an activity
-/// arc orbits the ring (keeping any known fill arc visible underneath).
+/// The context window as a small ring; the numbers show on hover. While `working`, a full-width
+/// activity arc orbits on the exact same ring geometry.
 fn context_donut(ui: &mut egui::Ui, u: &UsageTotals, working: bool) {
     let (rect, resp) =
         ui.allocate_exact_size(egui::vec2(DONUT_SIZE, DONUT_SIZE), egui::Sense::hover());
@@ -74,42 +87,44 @@ fn context_donut(ui: &mut egui::Ui, u: &UsageTotals, working: bool) {
         let radius = (DONUT_SIZE - DONUT_STROKE) / 2.0;
         let painter = ui.painter();
         let track = egui::Stroke::new(DONUT_STROKE, theme::border_strong());
-        let frac = context_fraction(u).filter(|f| *f > 0.0);
-        match frac {
-            None => {
-                painter.circle_stroke(center, radius, track);
-            }
-            Some(f) if f >= 1.0 => {
-                painter.circle_stroke(
-                    center,
-                    radius,
-                    egui::Stroke::new(DONUT_STROKE, theme::usage_color(1.0)),
-                );
-            }
-            Some(f) => {
-                // Draw track and fill as disjoint arcs so the track never fringes behind the fill.
-                painter.add(egui::Shape::line(
-                    arc_segment(center, radius, f, 1.0),
-                    track,
-                ));
-                painter.add(egui::Shape::line(
-                    arc_points(center, radius, f),
-                    egui::Stroke::new(DONUT_STROKE, theme::usage_color(f)),
-                ));
-            }
-        }
         if working {
             let head = (ui.input(|i| i.time) / SPIN_PERIOD).rem_euclid(1.0) as f32;
-            let width = if frac.is_some() {
-                DONUT_STROKE * 0.55
-            } else {
-                DONUT_STROKE
-            };
+            // Disjoint arcs on the same radius and stroke width prevent radial offset or fringing.
+            painter.add(egui::Shape::line(
+                arc_segment(center, radius, head + SPIN_SPAN, head + 1.0),
+                track,
+            ));
             painter.add(egui::Shape::line(
                 arc_segment(center, radius, head, head + SPIN_SPAN),
-                egui::Stroke::new(width, theme::accent()),
+                egui::Stroke::new(DONUT_STROKE, theme::accent()),
             ));
             ui.ctx().request_repaint_after(SPIN_FRAME);
+        } else {
+            match context_fraction(u).filter(|f| *f >= 0.005) {
+                None => {
+                    painter.add(egui::Shape::closed_line(
+                        circle_points(center, radius),
+                        track,
+                    ));
+                }
+                Some(f) if f >= 1.0 => {
+                    painter.add(egui::Shape::closed_line(
+                        circle_points(center, radius),
+                        egui::Stroke::new(DONUT_STROKE, theme::usage_color(1.0)),
+                    ));
+                }
+                Some(f) => {
+                    // Draw track and fill as disjoint arcs so the track never fringes behind the fill.
+                    painter.add(egui::Shape::line(
+                        arc_segment(center, radius, f, 1.0),
+                        track,
+                    ));
+                    painter.add(egui::Shape::line(
+                        arc_points(center, radius, f),
+                        egui::Stroke::new(DONUT_STROKE, theme::usage_color(f)),
+                    ));
+                }
+            }
         }
     }
     resp.on_hover_text(context_text(u, working));
@@ -238,5 +253,62 @@ mod tests {
         };
         assert!(delay(true).is_some_and(|d| d <= SPIN_FRAME));
         assert!(delay(false).is_some_and(|d| d > SPIN_FRAME));
+    }
+
+    #[test]
+    fn donut_shapes_share_the_same_middle_stroke_radius() {
+        let c = egui::pos2(10.0, 10.0);
+        let r = (DONUT_SIZE - DONUT_STROKE) / 2.0;
+        let pts = circle_points(c, r);
+        assert_eq!(pts.len(), 64);
+        assert!(pts.iter().all(|p| ((*p - c).length() - r).abs() < 0.01));
+        assert!((*pts.first().unwrap() - *pts.last().unwrap()).length() > 0.1);
+
+        let inspect = |u: UsageTotals, working: bool| {
+            let ctx = egui::Context::default();
+            let full = ctx.run_ui(egui::RawInput::default(), |ui| {
+                session_stats(ui, &u, working);
+            });
+            let mut paths = Vec::new();
+            for clipped in &full.shapes {
+                match &clipped.shape {
+                    egui::Shape::Circle(_) => panic!("circle_stroke strokes outside the radius"),
+                    egui::Shape::Path(p) => paths.push(p.clone()),
+                    _ => {}
+                }
+            }
+            full.drop_without_applying_deltas();
+            paths
+        };
+
+        // Idle empty and idle sub-0.5% draw a single closed track ring (no vertical sliver).
+        let empty = inspect(UsageTotals::default(), false);
+        assert_eq!(empty.len(), 1);
+        assert!(empty[0].closed);
+
+        let tiny = inspect(
+            UsageTotals {
+                context_tokens_used: 2_000,
+                context_window_max: 1_000_000,
+                ..Default::default()
+            },
+            false,
+        );
+        assert_eq!(tiny.len(), 1);
+        assert!(tiny[0].closed);
+
+        // Working draws two open disjoint arcs of identical width on the same radius.
+        let busy = inspect(
+            UsageTotals {
+                context_tokens_used: 15_000,
+                context_window_max: 1_000_000,
+                ..Default::default()
+            },
+            true,
+        );
+        assert_eq!(busy.len(), 2);
+        assert!(busy
+            .iter()
+            .all(|p| !p.closed && p.stroke.width == DONUT_STROKE));
     }
 }

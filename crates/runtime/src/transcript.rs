@@ -22,7 +22,18 @@ const TARGET_KEYS: [&str; 8] = [
 /// User and assistant text is complete; a tool call is one line with its target; tool results,
 /// diffs, `System` rows and delivery tags are left out. Nothing is capped.
 pub fn transcript(messages: &[Message]) -> String {
-    let items: Vec<String> = messages.iter().filter_map(item).collect();
+    transcript_sections(&[(messages, "assistant")])
+}
+
+/// Like [`transcript`], concatenating one or more `(messages, default_assistant_label)` sections
+/// into a single `<previous_conversation>` block. Each `Role::Assistant` line uses its
+/// `sender_handle` when present, otherwise the section's `default_assistant_label` (for example
+/// `#opus-1` in a promoted multi-session).
+pub fn transcript_sections(sections: &[(&[Message], &str)]) -> String {
+    let items: Vec<String> = sections
+        .iter()
+        .flat_map(|(messages, label)| messages.iter().filter_map(move |m| item(m, label)))
+        .collect();
     if items.is_empty() {
         return String::new();
     }
@@ -36,12 +47,15 @@ pub fn transcript(messages: &[Message]) -> String {
 }
 
 /// One transcript line (possibly multi-line text) for a message, or `None` when skipped.
-fn item(m: &Message) -> Option<String> {
+fn item(m: &Message, assistant_label: &str) -> Option<String> {
     match m.role {
         Role::System | Role::ToolResult => None,
         Role::User | Role::Assistant if m.content_text.trim().is_empty() => None,
         Role::User => Some(format!("[user] {}", m.content_text)),
-        Role::Assistant => Some(format!("[assistant] {}", m.content_text)),
+        Role::Assistant => {
+            let label = m.sender_handle.as_deref().unwrap_or(assistant_label);
+            Some(format!("[{label}] {}", m.content_text))
+        }
         Role::ToolCall => {
             let name = m.tool_name.as_deref().unwrap_or("tool");
             let target = m.tool_payload_json.as_deref().and_then(target);
@@ -187,5 +201,23 @@ mod tests {
         assert!(t.contains(&"c".repeat(5000)));
         assert!(t.contains("[user] THE TASK\n"));
         assert!(t.starts_with(HEAD) && t.ends_with(TAIL));
+    }
+
+    #[test]
+    fn transcript_sections_labels_speakers_and_honors_sender_handle() {
+        let mut overridden = msg(Role::Assistant, "original reply");
+        overridden.sender_handle = Some("claude-opus-4-6".into());
+        let seeded = vec![
+            msg(Role::User, "start"),
+            msg(Role::Assistant, "first reply"),
+            overridden,
+        ];
+        let own = vec![
+            msg(Role::User, "followup"),
+            msg(Role::Assistant, "own reply"),
+        ];
+        let t = transcript_sections(&[(&seeded, "#opus-1"), (&own, "#neon-1")]);
+        assert!(t.contains("[user] start\n[#opus-1] first reply\n[claude-opus-4-6] original reply\n[user] followup\n[#neon-1] own reply\n"));
+        assert!(!t.contains("[assistant]"));
     }
 }

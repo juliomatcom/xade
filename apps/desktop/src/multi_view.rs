@@ -833,13 +833,17 @@ fn collect_combined_feed(
                         continue;
                     }
                     let id = conversation::segment_id(msg.id, seg_idx);
+                    let label = msg
+                        .sender_handle
+                        .clone()
+                        .unwrap_or_else(|| format!("#{handle}"));
                     entries.push(CombinedEntry {
                         id,
                         created_at: msg.created_at,
                         kind_rank: 1,
                         order_key: (member_idx, msg.seq, seg_idx),
                         kind: CombinedKind::MemberReply {
-                            handle: handle.clone(),
+                            handle: label,
                             provider,
                         },
                         text: body,
@@ -1075,12 +1079,7 @@ fn combined_entry_row(
                         .paint_at(ui, rect);
                 }
                 ui.vertical(|ui| {
-                    ui.label(
-                        RichText::new(format!("#{handle}"))
-                            .small()
-                            .strong()
-                            .color(theme::text()),
-                    );
+                    ui.label(RichText::new(handle).small().strong().color(theme::text()));
                     skip_header(ui, view);
                     let chat = Chat {
                         place,
