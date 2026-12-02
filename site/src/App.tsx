@@ -8,7 +8,7 @@ import SpeedCharts from "./SpeedCharts";
 import MultiSession from "./MultiSession";
 import { CliRow } from "./Clis";
 import { faq } from "./faq";
-import { Footer, GitHubIcon, Header, INSTALL, RELEASES, REPO } from "./Layout";
+import { Footer, GitHubIcon, Header, INSTALL, INSTALL_WIN, RELEASES, REPO } from "./Layout";
 
 
 const pillars = [
@@ -31,6 +31,7 @@ const downloads = [
   ["macOS", "Apple Silicon", "Xade-macos-arm64.zip"],
   ["Linux", "x86_64", "Xade-linux-x86_64.tar.gz"],
   ["Linux", "aarch64", "Xade-linux-aarch64.tar.gz"],
+  ["Windows", "x86_64", "Xade-windows-x86_64.zip"],
 ];
 
 function AppleIcon() {
@@ -45,6 +46,14 @@ function LinuxIcon() {
   return (
     <svg viewBox="0 0 24 24" className="size-6" fill="currentColor" aria-hidden="true">
       <path d="M12 2c-2 0-3.2 1.6-3.2 4 0 1.2-.5 2.2-1.2 3.4C6.5 11 5 13 5 15.5c0 1 .3 1.8.9 2.4-.5.6-1.6 1.1-1.6 2 0 1.2 1.7 1.6 3 1.9 1 .2 1.6.9 2.5.9 1 0 1.6-.4 2.2-.4s1.2.4 2.2.4c.9 0 1.5-.7 2.5-.9 1.3-.3 3-.7 3-1.9 0-.9-1.1-1.4-1.6-2 .6-.6.9-1.4.9-2.4 0-2.5-1.5-4.5-2.6-6.1-.7-1.2-1.2-2.2-1.2-3.4 0-2.4-1.2-4-3.2-4zm-1.4 4.2c.4 0 .7.5.7 1.1s-.3 1.1-.7 1.1-.7-.5-.7-1.1.3-1.1.7-1.1zm2.8 0c.4 0 .7.5.7 1.1s-.3 1.1-.7 1.1-.7-.5-.7-1.1.3-1.1.7-1.1zM12 8.4c.8 0 1.6.5 1.6 1s-.8 1-1.6 1-1.6-.5-1.6-1 .8-1 1.6-1z" />
+    </svg>
+  );
+}
+
+function WindowsIcon() {
+  return (
+    <svg viewBox="0 0 24 24" className="size-6" fill="currentColor" aria-hidden="true">
+      <path d="M3 5.5 10.8 4.4v7.1H3V5.5zm8.8-1.2L21 3v8.5h-9.2V4.3zM3 12.5h7.8v7.1L3 18.5v-6zm8.8 0H21V21l-9.2-1.3v-7.2z" />
     </svg>
   );
 }
@@ -172,10 +181,22 @@ export default function App() {
         <section id="install" className="scroll-mt-24 pb-24">
           <div className="rounded-3xl border border-edge bg-gradient-to-br from-slab to-ink p-5 sm:p-8 md:p-12">
             <h2 className="text-3xl font-semibold tracking-tight text-white">Install</h2>
-            <p className="mt-3 text-slate-400">One command for macOS (Apple Silicon) and Linux (x86_64, aarch64). Run it again to update.</p>
-            <div className="mt-6 flex items-center gap-3 rounded-xl border border-jade-deep bg-ink p-4">
-              <code className="min-w-0 flex-1 overflow-x-auto whitespace-nowrap font-mono text-sm text-emerald-200">$ {INSTALL}</code>
-              <Copy text={INSTALL} />
+            <p className="mt-3 text-slate-400">One command for macOS (Apple Silicon), Linux (x86_64, aarch64) and Windows (x86_64). Run it again to update.</p>
+            <div className="mt-6 space-y-3">
+              <div>
+                <div className="mb-1.5 font-mono text-xs text-slate-400">macOS &amp; Linux</div>
+                <div className="flex items-center gap-3 rounded-xl border border-jade-deep bg-ink p-4">
+                  <code className="min-w-0 flex-1 overflow-x-auto whitespace-nowrap font-mono text-sm text-emerald-200">$ {INSTALL}</code>
+                  <Copy text={INSTALL} />
+                </div>
+              </div>
+              <div>
+                <div className="mb-1.5 font-mono text-xs text-slate-400">Windows (PowerShell)</div>
+                <div className="flex items-center gap-3 rounded-xl border border-edge bg-ink p-4">
+                  <code className="min-w-0 flex-1 overflow-x-auto whitespace-nowrap font-mono text-sm text-emerald-200">PS&gt; {INSTALL_WIN}</code>
+                  <Copy text={INSTALL_WIN} />
+                </div>
+              </div>
             </div>
             <p className="mt-4 text-sm text-slate-400">
               Requires git and at least one of these, installed and signed in: Claude Code, Codex (<code className="font-mono">codex</code>), Antigravity (<code className="font-mono">agy</code>) or OpenCode (<code className="font-mono">opencode</code>). VS Code with the <code className="font-mono">code</code> command is optional. Linux needs a Vulkan-capable GPU driver.
@@ -184,11 +205,11 @@ export default function App() {
             <div id="download" className="mt-8 scroll-mt-24 border-t border-edge pt-8">
               <h3 className="text-xl font-semibold text-white">Or download a build</h3>
               <p className="mt-2 text-slate-400">Builds are published on every push to main.</p>
-              <div className="mt-6 grid gap-4 sm:grid-cols-3">
+              <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 {downloads.map(([os, arch, file]) => (
                   <a key={file} href={`${REPO}/releases/latest/download/${file}`} className="group rounded-xl border border-edge bg-ink/60 p-5 transition hover:border-jade">
                     <div className="flex items-center gap-3 text-white">
-                      {os === "macOS" ? <AppleIcon /> : <LinuxIcon />}
+                      {os === "macOS" ? <AppleIcon /> : os === "Windows" ? <WindowsIcon /> : <LinuxIcon />}
                       <span className="text-lg font-semibold">{os}</span>
                     </div>
                     <div className="mt-1 text-sm text-slate-400">{arch}</div>
@@ -200,7 +221,7 @@ export default function App() {
                 <a href={RELEASES} className="flex items-center gap-2 rounded-lg border border-edge px-4 py-2 font-medium text-white transition hover:border-slate-500">
                   <GitHubIcon className="size-4" /> All releases
                 </a>
-                <span>The macOS build is unsigned: right-click Xade.app, then Open the first time.</span>
+                <span>Unsigned builds: right-click Xade.app → Open on macOS; SmartScreen → More info → Run anyway on Windows.</span>
               </div>
             </div>
           </div>

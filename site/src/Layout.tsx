@@ -3,6 +3,7 @@ const OWNER = "Julio César Martín Cabrera";
 export const REPO = "https://github.com/juliomatcom/xade";
 export const RELEASES = `${REPO}/releases/latest`;
 export const INSTALL = `curl -fsSL https://raw.githubusercontent.com/juliomatcom/xade/main/scripts/install.sh | sh`;
+export const INSTALL_WIN = `irm https://raw.githubusercontent.com/juliomatcom/xade/main/scripts/install.ps1 | iex`;
 
 export function GitHubIcon({ className = "size-5" }: { className?: string }) {
   return (

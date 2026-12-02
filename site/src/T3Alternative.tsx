@@ -1,4 +1,4 @@
-import { Footer, GitHubIcon, Header, INSTALL, REPO } from "./Layout";
+import { Footer, GitHubIcon, Header, INSTALL, INSTALL_WIN, REPO } from "./Layout";
 import { CliRow } from "./Clis";
 import Backdrop from "./Backdrop";
 import SpeedCharts from "./SpeedCharts";
@@ -103,9 +103,10 @@ export default function T3Alternative() {
             <h2 id="switch" className="text-3xl font-semibold tracking-tight text-white">Try it in minutes</h2>
             <p className="mt-3 max-w-2xl leading-relaxed text-slate-400">{switching}</p>
             <code className="mt-6 block overflow-x-auto whitespace-nowrap rounded-xl border border-edge bg-ink p-4 font-mono text-sm text-emerald-200">$ {INSTALL}</code>
+            <code className="mt-3 block overflow-x-auto whitespace-nowrap rounded-xl border border-edge bg-ink p-4 font-mono text-sm text-emerald-200">PS&gt; {INSTALL_WIN}</code>
             <div className="mt-6 flex flex-wrap items-center gap-4">
               <a href="/#install" className="rounded-lg bg-jade px-6 py-3 text-sm font-semibold text-ink transition hover:bg-emerald-300">Install Xade</a>
-              <span className="text-sm text-slate-400">Free · macOS (Apple Silicon) and Linux</span>
+              <span className="text-sm text-slate-400">Free · macOS (Apple Silicon), Linux and Windows</span>
             </div>
           </div>
         </section>
