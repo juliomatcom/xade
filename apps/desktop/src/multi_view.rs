@@ -1405,7 +1405,12 @@ fn unified_composer(
     // composer controls). A member tab adds that session's stats; the Team tab has none.
     let tab_usage = match vm.active_tab {
         MultiTab::Team => None,
-        MultiTab::Member(sid) => members.get(&sid).map(|m| &m.session.usage),
+        MultiTab::Member(sid) => members.get(&sid).map(|m| {
+            (
+                &m.session.usage,
+                matches!(m.status, SessionStatus::Starting | SessionStatus::Streaming),
+            )
+        }),
     };
     let box_width = input_box.response.rect.width();
     ui.add_space(4.0);
@@ -1461,8 +1466,8 @@ fn unified_composer(
                     steer = alt_steer;
                 }
             }
-            if let Some(usage) = tab_usage {
-                composer::session_stats(ui, usage);
+            if let Some((usage, working)) = tab_usage {
+                composer::session_stats(ui, usage, working);
             }
         });
     });

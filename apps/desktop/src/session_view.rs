@@ -35,6 +35,8 @@ pub struct ViewOut {
     pub pasted_image: Option<std::sync::Arc<egui::ColorImage>>,
     /// Fork the session to this provider.
     pub fork: Option<ProviderId>,
+    /// Open the dialog to continue this single session as a multi-session with more models.
+    pub promote_multi: bool,
     /// The title the user committed in the header.
     pub rename: Option<String>,
     /// The header asked to edit this saved team.
@@ -102,6 +104,7 @@ fn header(ui: &mut egui::Ui, vm: &mut SessionVm, env: &Env, out: &mut ViewOut) {
     let origin = vm.session.origin;
     let badge = |ui: &mut egui::Ui| chrome::header_badge(ui, home::origin_label(origin));
     let mut fork = None;
+    let mut promote_multi = false;
     let mut renamed = None;
     chrome::header(
         ui,
@@ -121,6 +124,7 @@ fn header(ui: &mut egui::Ui, vm: &mut SessionVm, env: &Env, out: &mut ViewOut) {
             }
             // Before the truncating labels, which take all the width left.
             fork = fork_button(ui, vm, env);
+            promote_multi = multi_button(ui, vm, env);
             if let Some(tex) = conversation::cli_symbol(ui.ctx(), vm.session.provider_id) {
                 ui.add(
                     egui::Image::new(&tex)
@@ -138,6 +142,7 @@ fn header(ui: &mut egui::Ui, vm: &mut SessionVm, env: &Env, out: &mut ViewOut) {
         },
     );
     out.fork = fork;
+    out.promote_multi = promote_multi;
     out.rename = renamed;
 }
 
@@ -237,6 +242,31 @@ fn fork_button(ui: &mut egui::Ui, vm: &SessionVm, env: &Env) -> Option<ProviderI
         None => resp.on_hover_text("Fork this session to a provider"),
     };
     chosen
+}
+
+/// Why this single session cannot be promoted to a multi-session now, or `None` when it can.
+pub(crate) fn multi_blocker(vm: &SessionVm, targets: &[ProviderId]) -> Option<&'static str> {
+    if vm.fork_preparing {
+        Some("Preparing fork\u{2026}")
+    } else if vm.status != SessionStatus::Idle {
+        Some("Add models when the session is idle")
+    } else if targets.is_empty() {
+        Some("No provider available")
+    } else {
+        None
+    }
+}
+
+/// Button in a single session's header to add models and continue as a multi-session.
+fn multi_button(ui: &mut egui::Ui, vm: &SessionVm, env: &Env) -> bool {
+    let why_not = multi_blocker(vm, env.fork_targets);
+    let resp = ui.add_enabled(why_not.is_none(), egui::Button::new(icons::MULTI));
+    let clicked = resp.clicked();
+    match why_not {
+        Some(tip) => resp.on_disabled_hover_text(tip),
+        None => resp.on_hover_text("Add models to continue as a Multi-Session"),
+    };
+    clicked
 }
 
 /// The fork warnings under the header: the session is open in another process too, or that

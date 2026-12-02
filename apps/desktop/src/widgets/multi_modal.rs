@@ -5,12 +5,12 @@ use std::path::PathBuf;
 
 use egui::{Align, Layout, RichText};
 use xade_core::{
-    assign_handles, Effort, MultiMemberSpec, ProviderId, SavedTeam, SavedTeamMember, TeamId,
-    WorkspaceId,
+    assign_handles, Effort, MultiMemberSpec, ProviderId, SavedTeam, SavedTeamMember, SessionId,
+    TeamId, WorkspaceId,
 };
 use xade_runtime::ManagerCmd;
 
-use crate::app::App;
+use crate::app::{App, SessionVm};
 use crate::widgets::teams_modal::Tab;
 use crate::{chrome, icons, teams, theme};
 
@@ -32,6 +32,8 @@ pub struct MultiCreateState {
     pub team: Option<TeamId>,
     /// A name here saves a one-off team when it starts.
     pub save_as: String,
+    /// Single session being promoted to a multi-session, if any.
+    pub source_session: Option<SessionId>,
 }
 
 impl MultiCreateState {
@@ -98,6 +100,37 @@ impl MultiCreateState {
             rows,
             team: None,
             save_as: String::new(),
+            source_session: None,
+        })
+    }
+
+    /// Pre-fills the dialog from an existing single session so the user can add models and
+    /// continue the conversation as a multi-session.
+    pub fn from_session(app: &App, vm: &SessionVm) -> Option<Self> {
+        let providers = app.selectable_providers();
+        if providers.is_empty() {
+            return None;
+        }
+        let first = MultiMemberSpec {
+            provider_id: vm.session.provider_id,
+            model_id: vm.session.model_id.clone(),
+            effort: vm.session.effort,
+            auto_mode: vm.session.auto_mode,
+        };
+        let second_provider = providers
+            .iter()
+            .copied()
+            .find(|&p| p != vm.session.provider_id)
+            .unwrap_or(providers[0]);
+        let rows = vec![first, default_spec(app, second_provider)];
+        Some(Self {
+            workspace_id: vm.session.workspace_id,
+            cwd: vm.cwd.clone(),
+            title: vm.session.title.clone(),
+            rows,
+            team: None,
+            save_as: String::new(),
+            source_session: Some(vm.session.id),
         })
     }
 }
@@ -388,7 +421,10 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
         .workspaces
         .iter()
         .any(|w| w.id == st.workspace_id && w.is_open);
-    if providers.is_empty() || !ws_open {
+    let source_open = st
+        .source_session
+        .is_some_and(|id| app.sessions.contains_key(&id));
+    if providers.is_empty() || (!ws_open && !source_open) {
         return;
     }
     let ws_name = app.workspace_name(st.workspace_id);
@@ -412,17 +448,28 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
     let mut unavailable = false;
     let mut manage = false;
 
+    let promoting = st.source_session.is_some();
     let resp =
         crate::widgets::modal(ctx, egui::Id::unique("create_multi_session")).show(ctx, |ui| {
             ui.set_min_width(MIN_WIDTH);
-            ui.label(theme::title("New Multi-Session", 18.0));
-            ui.label(
-                RichText::new(format!(
+            ui.label(theme::title(
+                if promoting {
+                    "Continue as Multi-Session"
+                } else {
+                    "New Multi-Session"
+                },
+                18.0,
+            ));
+            let subtitle = if promoting {
+                format!(
+                    "Workspace: {ws_name} \u{2022} Copies this conversation's messages (without tool calls); the original session stays intact."
+                )
+            } else {
+                format!(
                     "Workspace: {ws_name} \u{2022} Models cannot be added or removed after start."
-                ))
-                .small()
-                .color(theme::text_muted()),
-            );
+                )
+            };
+            ui.label(RichText::new(subtitle).small().color(theme::text_muted()));
             ui.add_space(10.0);
             ui.horizontal(|ui| {
                 ui.label("Team:");
@@ -558,8 +605,13 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                 let can_start = !unavailable
                     && !st.rows.is_empty()
                     && st.rows.iter().all(|r| !r.model_id.is_empty());
+                let start_label = if promoting {
+                    "Continue as Multi-Session"
+                } else {
+                    "Start Multi-Session"
+                };
                 start = ui
-                    .add_enabled(can_start, chrome::primary_button("Start Multi-Session"))
+                    .add_enabled(can_start, chrome::primary_button(start_label))
                     .clicked();
                 cancel = ui.button("Cancel").clicked();
             });
@@ -601,13 +653,24 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
             st.team = Some(team.id);
             let _ = app.cmd_tx.send(ManagerCmd::SaveTeam(team));
         }
-        let _ = app.cmd_tx.send(ManagerCmd::CreateMulti {
-            workspace_id: st.workspace_id,
-            cwd: st.cwd,
-            title: st.title,
-            members: st.rows,
-            team_id: st.team,
-        });
+        if let Some(source_session_id) = st.source_session {
+            let _ = app.cmd_tx.send(ManagerCmd::PromoteToMulti {
+                source_session_id,
+                workspace_id: st.workspace_id,
+                cwd: st.cwd,
+                title: st.title,
+                members: st.rows,
+                team_id: st.team,
+            });
+        } else {
+            let _ = app.cmd_tx.send(ManagerCmd::CreateMulti {
+                workspace_id: st.workspace_id,
+                cwd: st.cwd,
+                title: st.title,
+                members: st.rows,
+                team_id: st.team,
+            });
+        }
         return;
     }
     if cancel || resp.should_close() {

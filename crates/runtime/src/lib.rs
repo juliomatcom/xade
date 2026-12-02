@@ -171,6 +171,17 @@ pub enum ManagerCmd {
         /// The saved team it starts from.
         team_id: Option<TeamId>,
     },
+    /// Creates a multi-session seeded with `source_session_id`'s prior user/assistant conversation
+    /// (omitting tool calls), leaving the original session intact in the store.
+    PromoteToMulti {
+        source_session_id: SessionId,
+        workspace_id: WorkspaceId,
+        cwd: PathBuf,
+        title: String,
+        members: Vec<MultiMemberSpec>,
+        /// The saved team it starts from.
+        team_id: Option<TeamId>,
+    },
     /// Opens a stored multi-session; members open dormant until addressed or broadcast to.
     OpenMulti {
         multi_id: MultiSessionId,
@@ -270,6 +281,14 @@ pub enum AppEventKind {
     MultiCreated {
         multi: MultiSession,
         members: Vec<Session>,
+    },
+    /// Reply to `PromoteToMulti`: newly created multi-session with seeded history and the single
+    /// session it was promoted from (left intact in the store).
+    MultiPromoted {
+        source_session_id: SessionId,
+        multi: MultiSession,
+        members: Vec<(Session, Vec<Message>)>,
+        team_messages: Vec<TeamMessage>,
     },
     /// Reply to `OpenMulti`: stored parent, ordered member histories, and shared Team feed.
     MultiOpened {

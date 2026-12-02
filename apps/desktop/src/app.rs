@@ -373,6 +373,8 @@ pub struct App {
     restoring: HashSet<Saved>,
     /// The windows file whose restore waits for a provider still running its preflight.
     deferred_restore: Option<PathBuf>,
+    /// An initial `xade <path>` session waiting for providers still running their preflight.
+    deferred_new_session: bool,
     pub focused: Option<WindowKind>,
     pub editors: Editors,
     pub tree: FileTree,
@@ -487,7 +489,6 @@ impl App {
         providers: Vec<Arc<dyn AgentProvider>>,
         writer: WriterHandle,
         reader: StoreReader,
-        preflight: HashMap<ProviderId, Result<(), ProviderError>>,
         config_path: PathBuf,
         log_dir: PathBuf,
         initial_workspace: Option<PathBuf>,
@@ -521,18 +522,13 @@ impl App {
                 fwd.send(UiMsg::App(Box::new(ev)));
             }
         });
-        // A provider with no startup result is checked in the background: not offered, and not
-        // an error, until it reports.
-        let pending: HashSet<_> = providers
-            .iter()
-            .map(|p| p.id())
-            .filter(|id| !preflight.contains_key(id))
-            .collect();
+        // Every provider's preflight runs in the background: not offered, and not an error,
+        // until it reports.
+        let pending: HashSet<_> = providers.iter().map(|p| p.id()).collect();
         let memory = SharedMemory::install(&cc.egui_ctx, cmd_tx.clone());
         let mut app = App {
             view: View::Home,
             home: HomeState {
-                preflight,
                 pending: pending.clone(),
                 ..HomeState::default()
             },
@@ -545,6 +541,7 @@ impl App {
             windows_saved: Vec::new(),
             restoring: HashSet::new(),
             deferred_restore: None,
+            deferred_new_session: false,
             focused: None,
             editors: Editors::default(),
             tree: FileTree::default(),
@@ -658,6 +655,7 @@ impl App {
             windows_saved: Vec::new(),
             restoring: HashSet::new(),
             deferred_restore: None,
+            deferred_new_session: false,
             focused: None,
             editors: Editors::default(),
             tree: FileTree::default(),
@@ -1643,6 +1641,14 @@ impl App {
         self.multi_create = MultiCreateState::default_for(self, ws_id, cwd);
     }
 
+    /// Opens the multi-session dialog pre-filled from an existing single session.
+    pub fn open_promote_multi(&mut self, session_id: SessionId) {
+        let Some(vm) = self.sessions.get(&session_id) else {
+            return;
+        };
+        self.multi_create = MultiCreateState::from_session(self, vm);
+    }
+
     /// Opens a stored multi-session and focuses its composite window.
     pub fn open_multi_session(&mut self, id: MultiSessionId) {
         self.background_multi.remove(&id);
@@ -1759,13 +1765,13 @@ impl App {
             .filter(|id| !self.available(*id) && !self.home.pending.contains(id))
             .collect();
         for id in failed {
-            self.home.pending.insert(id);
             self.retry_preflight(id);
         }
     }
 
     /// Re-runs only `id`'s preflight, off the UI thread.
-    pub fn retry_preflight(&self, id: ProviderId) {
+    pub fn retry_preflight(&mut self, id: ProviderId) {
+        self.home.pending.insert(id);
         let (provider, bridge) = (self.provider(id).cloned(), self.bridge.clone());
         self.rt.spawn_blocking(move || {
             if let Some(p) = provider {
@@ -1812,21 +1818,49 @@ impl App {
         ))
     }
 
-    /// Providers the UI shows (status bar, banner): every one whose CLI is installed and whose
-    /// preflight is done. When none is, only the first stays, so a machine without any CLI sees
-    /// today's Claude banner.
+    /// Providers whose CLI is installed and whose preflight is done.
     pub fn visible_providers(&self) -> Vec<ProviderId> {
-        let installed = |p: &&Arc<dyn AgentProvider>| {
-            !self.home.pending.contains(&p.id())
-                && !matches!(
-                    self.home.preflight.get(&p.id()),
-                    Some(Err(ProviderError::NotInstalled))
-                )
-        };
-        let shown: Vec<_> = self.providers.iter().filter(installed).collect();
-        match shown.is_empty() {
-            true => self.providers.iter().take(1).map(|p| p.id()).collect(),
-            false => shown.iter().map(|p| p.id()).collect(),
+        self.providers
+            .iter()
+            .filter(|p| {
+                !self.home.pending.contains(&p.id())
+                    && !matches!(
+                        self.home.preflight.get(&p.id()),
+                        Some(Err(ProviderError::NotInstalled))
+                    )
+            })
+            .map(|p| p.id())
+            .collect()
+    }
+
+    /// Whether enough preflights have finished to choose a provider for a deferred `xade <path>`
+    /// session without waiting on lower-priority pending providers.
+    fn ready_for_new_session(&self) -> bool {
+        if self.home.pending.is_empty() {
+            return true;
+        }
+        if self.home.provider_pick.is_some_and(|p| self.available(p)) {
+            return true;
+        }
+        if let Some(last) = self.home.last_provider {
+            if self.available(last) {
+                return true;
+            }
+            if self.home.pending.contains(&last) {
+                return false;
+            }
+        }
+        self.providers
+            .iter()
+            .map(|p| p.id())
+            .find(|id| self.home.pending.contains(id) || self.available(*id))
+            .is_some_and(|id| self.available(id))
+    }
+
+    fn maybe_create_deferred_session(&mut self) {
+        if self.deferred_new_session && self.ready_for_new_session() {
+            self.deferred_new_session = false;
+            self.new_session();
         }
     }
 
@@ -3003,9 +3037,22 @@ impl App {
                 self.home.scope = Some(id);
                 self.home.page = 0;
                 self.refresh_cards();
-                self.new_session();
+                if self.ready_for_new_session() {
+                    self.new_session();
+                } else {
+                    self.deferred_new_session = true;
+                }
             }
             UiMsg::Preflight(id, result) => {
+                match &result {
+                    Err(ProviderError::NotInstalled) => {
+                        tracing::debug!(provider = ?id, "provider CLI not installed");
+                    }
+                    Err(e) => {
+                        tracing::warn!(provider = ?id, error = %e, "provider preflight failed");
+                    }
+                    Ok(()) => {}
+                }
                 let recovered = result.is_ok() && !self.available(id);
                 self.home.pending.remove(&id);
                 self.home.preflight.insert(id, result);
@@ -3015,6 +3062,7 @@ impl App {
                         self.restore_windows(file);
                     }
                 }
+                self.maybe_create_deferred_session();
                 self.offer_guide();
             }
             UiMsg::NoSessions => {
@@ -3032,7 +3080,10 @@ impl App {
                     Err(e) => tracing::warn!(provider = ?id, error = %e, "quota unavailable"),
                 }
             }
-            UiMsg::LastProvider(p) => self.home.last_provider = p,
+            UiMsg::LastProvider(p) => {
+                self.home.last_provider = p;
+                self.maybe_create_deferred_session();
+            }
             UiMsg::Report(report) => self.report(report),
             UiMsg::Warn(message) => self.warn(message),
             UiMsg::ShutdownDone => {
@@ -3342,6 +3393,20 @@ impl App {
             (_, AppEventKind::MultiCreated { multi, members }) => {
                 let pairs = members.into_iter().map(|s| (s, Vec::new())).collect();
                 self.insert_multi_vm(multi, pairs, Vec::new());
+                self.refresh_workspaces();
+                self.refresh_cards();
+            }
+            (
+                _,
+                AppEventKind::MultiPromoted {
+                    source_session_id,
+                    multi,
+                    members,
+                    team_messages,
+                },
+            ) => {
+                self.insert_multi_vm(multi, members, team_messages);
+                self.close_session(source_session_id);
                 self.refresh_workspaces();
                 self.refresh_cards();
             }
@@ -5260,9 +5325,9 @@ mod tests {
         assert_eq!(app.visible_providers(), vec![agy]);
         assert_eq!(app.new_provider(), Some(agy));
 
-        // Neither installed: the first provider stays, for today's banner.
+        // Neither installed: no provider is shown (never falls back to Claude).
         fail(&mut app, agy, ProviderError::NotInstalled);
-        assert_eq!(app.visible_providers(), vec![claude]);
+        assert!(app.visible_providers().is_empty());
         assert!(!app.any_available() && app.new_provider().is_none());
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -5533,6 +5598,53 @@ mod tests {
         assert!(app.deferred_restore.is_none());
         assert_eq!(app.windows_file, Some(file));
         assert!(matches!(cmds.try_recv(), Ok(ManagerCmd::ImportProvider(p)) if p == agy));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn opening_a_folder_waits_for_pending_providers_before_creating_a_session() {
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let (mut app, dir) = two_provider_app(&rt);
+        app.providers.push(Arc::new(StubProvider::opencode()));
+        let (tx, mut cmds) = tokio::sync::mpsc::unbounded_channel();
+        app.cmd_tx = tx;
+        let (claude, agy, opencode) = (
+            ProviderId::Claude,
+            ProviderId::Antigravity,
+            ProviderId::OpenCode,
+        );
+        fail(&mut app, claude, ProviderError::NotInstalled);
+        fail(&mut app, agy, ProviderError::NotInstalled);
+        app.home.pending.insert(opencode);
+        assert!(app.visible_providers().is_empty());
+
+        let ws = Workspace {
+            id: WorkspaceId::new(),
+            root_path: dir.clone(),
+            display_name: "w".into(),
+            last_opened_at: OffsetDateTime::now_utc(),
+            is_open: true,
+        };
+        app.on_msg(UiMsg::OpenWorkspace(ws.id, vec![ws]));
+        assert!(app.deferred_new_session);
+        assert!(cmds.try_recv().is_err());
+
+        app.on_msg(UiMsg::Preflight(opencode, Ok(())));
+        assert!(!app.deferred_new_session);
+        let mut saw_create = false;
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while Instant::now() < deadline {
+            match cmds.try_recv() {
+                Ok(ManagerCmd::Create { provider, .. }) => {
+                    assert_eq!(provider, opencode);
+                    saw_create = true;
+                    break;
+                }
+                Ok(_) => {}
+                Err(_) => std::thread::sleep(Duration::from_millis(10)),
+            }
+        }
+        assert!(saw_create, "expected deferred OpenCode session creation");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -5969,6 +6081,84 @@ mod tests {
         app.open_path(with_dotdot);
         assert_eq!(app.editors.map.len(), count_before);
 
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn promoting_a_single_session_opens_the_multi_window_and_closes_the_single_window() {
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let (mut app, dir) = two_provider_app(&rt);
+        let (tx, mut cmds) = tokio::sync::mpsc::unbounded_channel();
+        app.cmd_tx = tx;
+        let ws = WorkspaceId::new();
+        app.home.workspaces = vec![Workspace {
+            id: ws,
+            root_path: dir.clone(),
+            display_name: "w".into(),
+            last_opened_at: OffsetDateTime::now_utc(),
+            is_open: true,
+        }];
+        let mut src = new_session_row();
+        src.workspace_id = ws;
+        src.title = "My Solo Chat".into();
+        let src_id = src.id;
+        app.insert_vm(src.clone(), Vec::new());
+
+        // Opening the promote modal pre-fills the source session's model plus a second provider.
+        app.open_promote_multi(src_id);
+        let modal = app.multi_create.as_ref().expect("promote modal opens");
+        assert_eq!(modal.source_session, Some(src_id));
+        assert_eq!(modal.title, "My Solo Chat");
+        assert_eq!(modal.rows.len(), 2);
+        assert_eq!(modal.rows[0].provider_id, ProviderId::Claude);
+        assert_eq!(modal.rows[1].provider_id, ProviderId::Antigravity);
+
+        // MultiPromoted opens the MultiSession window and closes the original single window.
+        let mid = MultiSessionId::new();
+        let now = OffsetDateTime::now_utc();
+        let multi = xade_core::MultiSession {
+            id: mid,
+            workspace_id: ws,
+            title: "My Solo Chat".into(),
+            preview_snippet: "reply".into(),
+            created_at: now,
+            updated_at: now,
+            team_id: None,
+        };
+        let mut m1 = new_session_row();
+        m1.workspace_id = ws;
+        m1.multi_session_id = Some(mid);
+        m1.agent_handle = Some("opus-1".into());
+        let mut m2 = new_session_row();
+        m2.workspace_id = ws;
+        m2.provider_id = ProviderId::Antigravity;
+        m2.multi_session_id = Some(mid);
+        m2.agent_handle = Some("neon-1".into());
+        let tm = xade_core::TeamMessage {
+            id: uuid::Uuid::new_v4(),
+            multi_session_id: mid,
+            seq: 1,
+            kind: TeamMessageKind::User { target: None },
+            content_text: "hello".into(),
+            created_at: now,
+        };
+        app.on_app_event(AppEvent {
+            session_id: None,
+            kind: AppEventKind::MultiPromoted {
+                source_session_id: src_id,
+                multi,
+                members: vec![(m1, Vec::new()), (m2, Vec::new())],
+                team_messages: vec![tm],
+            },
+        });
+        assert_eq!(app.open_windows, vec![WindowKind::MultiSession(mid)]);
+        assert_eq!(app.focused, Some(WindowKind::MultiSession(mid)));
+        assert!(app.view == View::Workspace);
+        assert!(!app.sessions.contains_key(&src_id));
+        assert!(matches!(
+            cmds.try_recv(),
+            Ok(ManagerCmd::Close { session_id }) if session_id == src_id
+        ));
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
