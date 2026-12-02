@@ -40,13 +40,23 @@ env:
 
 jobs:
   build-and-test:
-    # macOS is the primary target; Linux builds need GTK dev packages for rfd.
-    runs-on: macos-latest
+    # Runs on the self-hosted Linux runner to avoid macOS arm64 queue times; the e2e job below
+    # stays on macOS so macOS compilation and UI flows are still verified on every push/PR.
+    runs-on: [self-hosted, linux, x64]
     steps:
       - uses: actions/checkout@v7
+      - name: Install rustup if missing
+        run: |
+          export PATH="$HOME/.cargo/bin:$PATH"
+          command -v rustup >/dev/null || curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
       # Installs the version and components pinned in rust-toolchain.toml.
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
+      - name: Install build and test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libxkbcommon-dev libwayland-dev pkg-config python3
       - name: Format
         run: cargo fmt --all --check
       - name: Clippy
