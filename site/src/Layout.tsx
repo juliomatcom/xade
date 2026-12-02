@@ -13,9 +13,10 @@ export function GitHubIcon({ className = "size-5" }: { className?: string }) {
   );
 }
 
-function RustBadge({ className, logo }: { className: string; logo?: string }) {
+// `href` defaults to rust-lang.org; the header points it at the home page's Powered by Rust section.
+function RustBadge({ className, logo, href }: { className: string; logo?: string; href?: string }) {
   return (
-    <a href="https://www.rust-lang.org" rel="noopener" title="Powered by Rust" className={`items-center gap-2 text-xs font-medium text-slate-400 transition hover:text-white ${className}`}>
+    <a href={href ?? "https://www.rust-lang.org"} {...(href ? {} : { rel: "noopener" })} title="Powered by Rust" className={`items-center gap-2 text-xs font-medium text-slate-400 transition hover:text-white ${className}`}>
       {/* The official logo is black, so it is inverted for the dark background. */}
       {logo && <img src="/rust-logo.svg" alt="" width={144} height={144} className={`invert ${logo}`} />}
       <span className="whitespace-nowrap">Powered by Rust</span>
@@ -31,7 +32,7 @@ export function Header() {
         <a href="/" className="flex items-center gap-2.5 text-lg font-semibold text-white">
           <img src="/favicon.svg" alt="Xade logo" width={28} height={28} className="size-7" /> Xade
         </a>
-        <RustBadge className="hidden border-l border-edge pl-4 sm:flex" />
+        <RustBadge href="/#powered-by-rust" className="hidden border-l border-edge pl-4 sm:flex" />
       </div>
       <nav aria-label="Main" className="flex items-center gap-5 text-sm font-medium text-white">
         <a href="/teams/" className="hidden transition hover:text-jade md:inline">Teams</a>

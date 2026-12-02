@@ -123,7 +123,7 @@ export default function App() {
 
         <MultiSession />
 
-        <section aria-labelledby="speed" className="pb-24">
+        <section id="powered-by-rust" aria-labelledby="speed" className="scroll-mt-24 pb-24">
           <div className="grid items-center gap-8 rounded-3xl border border-edge bg-gradient-to-br from-slab to-ink p-8 md:grid-cols-2 md:p-12">
             <div>
               <p className="font-mono text-sm uppercase tracking-widest text-jade">Powered by Rust</p>
