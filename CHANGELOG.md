@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.16.0
+
+Backup export/import and faster workspace session creation:
+
+- **Export & Import Backup**: use **Export Backup…** and **Import Backup…** in the top-left menu to save or restore your settings, sessions, multi-sessions, saved teams, and memory files as a single portable JSON file across machines. Corrupt or incompatible backup files are rejected with a clear message before anything is modified; valid imports show a confirmation summary, merge sessions idempotently without losing existing history, and keep your previous settings as `settings.json.bak`.
+- **Workspace right-click New Session**: **New Session** is now the first item in a sidebar workspace's right-click menu, selecting that workspace and starting a session directly in it.
+
 ## 0.15.0
 
 Git changes modal, sidebar `.gitignore` dimming, CLI versions in Status, and sidebar/status polish:

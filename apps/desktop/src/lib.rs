@@ -1,5 +1,6 @@
 mod app;
 mod attach;
+mod backup;
 #[cfg(test)]
 mod bench;
 mod canvas;
