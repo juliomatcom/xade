@@ -24,6 +24,7 @@ mod memory;
 mod mention;
 mod multi_view;
 mod running;
+mod scope;
 mod send_anim;
 mod session_view;
 mod status_bar;

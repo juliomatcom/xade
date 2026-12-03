@@ -51,7 +51,8 @@ impl PathLinks {
     ) -> Option<PathBuf> {
         let key = (id, block, text.len());
         let linked = self.linked.entry(key).or_insert_with(|| {
-            let (text, dests) = linkify(text, cwd, Path::is_file);
+            let (text, dests) =
+                linkify(text, cwd, |p| crate::scope::may_read(p, cwd) && p.is_file());
             Linked { text, dests }
         });
         // The hooks live only while this block draws: every viewer walks all of the cache's

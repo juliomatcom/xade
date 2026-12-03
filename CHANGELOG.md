@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.16.1
+
+Fewer macOS folder-access prompts:
+
+- **Xade stays in your workspace**: Xade no longer checks paths or loads images outside the session's workspace (temp folders, where pasted screenshots and agent scratch images live, still work), and the git status no longer scans a parent repository such as dotfiles in your home folder. This stops "Xade would like to access files in your Downloads / Desktop / Documents folder" prompts caused by paths mentioned in chat. Files the agent CLIs read are still prompted on Xade's behalf.
+
 ## 0.16.0
 
 Backup export/import and faster workspace session creation:

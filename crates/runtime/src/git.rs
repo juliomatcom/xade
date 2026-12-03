@@ -29,7 +29,8 @@ pub enum GitState {
     GitMissing,
 }
 
-/// Runs `git status --porcelain=v2 --branch`; never takes the index lock.
+/// Runs `git status --porcelain=v2 --branch` limited to `dir`, so a repo around it (dotfiles
+/// in the home folder) is never walked; never takes the index lock.
 pub async fn git_status(dir: &Path) -> GitState {
     let mut cmd = Command::new("git");
     cmd.arg("-C")
@@ -39,6 +40,8 @@ pub async fn git_status(dir: &Path) -> GitState {
             "--porcelain=v2",
             "--branch",
             "--untracked-files=all",
+            "--",
+            ".",
         ])
         .env("GIT_OPTIONAL_LOCKS", "0")
         .stdin(Stdio::null())

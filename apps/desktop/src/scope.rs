@@ -1,0 +1,46 @@
+//! Where Xade may look for files on its own: the session folder and the temp folders. Anything
+//! else is never touched, so it raises no macOS privacy prompt.
+
+use std::path::{Component, Path, PathBuf};
+
+/// Whether Xade may check or read `path` for a session working in `cwd`, without a user
+/// action asking for it. Never touches the disk.
+pub fn may_read(path: &Path, cwd: &Path) -> bool {
+    !path.components().any(|c| c == Component::ParentDir)
+        && (path.starts_with(cwd) || temp_roots().iter().any(|t| path.starts_with(t)))
+}
+
+/// The temp folders: pasted images (`<temp>/xade-attachments`) and agents' scratch files.
+fn temp_roots() -> Vec<PathBuf> {
+    let mut roots = vec![std::env::temp_dir()];
+    if cfg!(unix) {
+        roots.push("/tmp".into());
+    }
+    if cfg!(target_os = "macos") {
+        // `/tmp` and `/var` are links into `/private`; paths arrive either way.
+        roots.extend([
+            "/private/tmp".into(),
+            "/private/var/folders".into(),
+            "/var/folders".into(),
+        ]);
+    }
+    roots
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_the_session_folder_and_temp_are_readable() {
+        let w = Path::new("/w");
+        assert!(may_read(Path::new("/w/a/b.png"), w));
+        assert!(may_read(
+            &std::env::temp_dir().join("xade-attachments/p.png"),
+            w
+        ));
+        assert!(!may_read(Path::new("/w/../Users/me/Downloads/x"), w));
+        assert!(!may_read(Path::new("/Users/me/Downloads/x"), w));
+        assert!(!may_read(Path::new("/Users/me/Projects/other/x"), w));
+    }
+}

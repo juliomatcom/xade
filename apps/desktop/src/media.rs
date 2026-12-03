@@ -42,6 +42,8 @@ pub enum MediaKey {
         color: [u8; 3],
     },
     File(PathBuf),
+    /// A file outside the session folder and temp: never read, so it raises no macOS prompt.
+    Outside(PathBuf),
     Url(String),
 }
 
@@ -50,15 +52,25 @@ impl MediaKey {
     /// the disk.
     pub fn image(dest: &str, cwd: &Path) -> MediaKey {
         if let Some(path) = dest.strip_prefix("file://") {
-            return MediaKey::File(path.into());
+            return MediaKey::file(path.into(), cwd);
         }
         if has_scheme(dest) {
             return MediaKey::Url(dest.to_string());
         }
-        if let (Some(rest), Some(home)) = (dest.strip_prefix("~/"), dirs::home_dir()) {
-            return MediaKey::File(home.join(rest));
+        let path = match (dest.strip_prefix("~/"), dirs::home_dir()) {
+            (Some(rest), Some(home)) => home.join(rest),
+            _ => cwd.join(dest),
+        };
+        MediaKey::file(path, cwd)
+    }
+
+    /// `File`, or `Outside` when Xade may not read `path` (`scope::may_read`).
+    fn file(path: PathBuf, cwd: &Path) -> MediaKey {
+        if crate::scope::may_read(&path, cwd) {
+            MediaKey::File(path)
+        } else {
+            MediaKey::Outside(path)
         }
-        MediaKey::File(cwd.join(dest))
     }
 }
 
@@ -435,6 +447,22 @@ impl MediaCache {
             entry.used = pass;
             return;
         }
+        let limits = Limits {
+            max_side: ctx.input(|i| i.max_texture_side).min(MAX_TEXTURE_CAP) as u32,
+            pixels_per_point: ctx.pixels_per_point(),
+        };
+        if let MediaKey::Outside(_) = key {
+            let reason = "it is outside the workspace";
+            let entry = Entry {
+                state: MediaState::Failed(reason.into()),
+                mtime: None,
+                limits,
+                used: pass,
+                bytes: 0,
+            };
+            inner.entries.insert(slot, entry);
+            return;
+        }
         let from = match (key, source) {
             (MediaKey::Svg(_), Some(text)) => Source::Svg(text.into()),
             (MediaKey::Svg(_), None) => return,
@@ -445,10 +473,7 @@ impl MediaCache {
             (MediaKey::Math { .. }, None) => return,
             (MediaKey::File(path), _) => Source::File(path.clone()),
             (MediaKey::Url(url), _) => Source::Url(url.clone()),
-        };
-        let limits = Limits {
-            max_side: ctx.input(|i| i.max_texture_side).min(MAX_TEXTURE_CAP) as u32,
-            pixels_per_point: ctx.pixels_per_point(),
+            (MediaKey::Outside(_), _) => return,
         };
         inner.entries.insert(
             slot.clone(),
@@ -633,14 +658,23 @@ pub(crate) mod tests {
         let cwd = Path::new("/w");
         let key = |dest| MediaKey::image(dest, cwd);
         assert_eq!(key("a/b.png"), MediaKey::File("/w/a/b.png".into()));
-        assert_eq!(key("/abs.png"), MediaKey::File("/abs.png".into()));
-        assert_eq!(key("file:///abs.png"), MediaKey::File("/abs.png".into()));
+        assert_eq!(key("/w/abs.png"), MediaKey::File("/w/abs.png".into()));
+        assert_eq!(
+            key("file:///w/abs.png"),
+            MediaKey::File("/w/abs.png".into())
+        );
+        assert_eq!(key("/abs.png"), MediaKey::Outside("/abs.png".into()));
         assert_eq!(
             key("HTTPS://x.y/a.png"),
             MediaKey::Url("HTTPS://x.y/a.png".into())
         );
         assert!(matches!(key("data:image/png;base64,x"), MediaKey::Url(_)));
         assert!(matches!(key("C:\\a.png"), MediaKey::File(_)));
+        let home = dirs::home_dir().unwrap();
+        let outside = home.join("Downloads/a.png");
+        assert_eq!(key("~/Downloads/a.png"), MediaKey::Outside(outside.clone()));
+        let in_workspace = MediaKey::image("a.png", &home.join("Downloads"));
+        assert_eq!(in_workspace, MediaKey::File(outside));
         assert!(is_web_url("HTTPS://x.y") && !is_web_url("data:x") && !is_web_url("ftp://x"));
         assert!(fetch("ftp://x.y/a.png").unwrap_err().contains("http"));
     }

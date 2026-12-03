@@ -16,6 +16,7 @@
 - Unknown CLI frames or fields are skipped, never fatal.
 - Every spawned child is reaped on close, app exit, and parent death.
 - Code changes are reviewed only in the diff modal, never inline.
+- On its own, Xade reads user files only inside the session folder or temp (`scope::may_read`); any other read can raise a macOS privacy prompt blamed on Xade. User actions (attach, open, tree expand) and config files are exempt.
 
 ## Code
 - Rust pinned in `rust-toolchain.toml`, edition 2021. `cargo fmt`; `cargo clippy --workspace -- -D warnings` clean.
