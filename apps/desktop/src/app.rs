@@ -21,6 +21,7 @@ use xade_runtime::git::{git_status, GitState};
 use xade_runtime::{AppEvent, AppEventKind, ManagerCmd, MemoryStore, TeamStore};
 use xade_store::{Page, SessionCard, StoreReader, WriteOp, WriterHandle};
 
+use crate::backup;
 use crate::canvas;
 use crate::config::{self, Config};
 use crate::diff::{is_code_change, DiffData};
@@ -35,6 +36,7 @@ use crate::memory::{self, SharedMemory};
 use crate::multi_view::{MultiSessionVm, MultiTab};
 use crate::running::{self, PendingOpen};
 use crate::widgets::about_modal;
+use crate::widgets::backup_modal;
 use crate::widgets::delete_modal::{self, PendingDelete, PendingDeleteTarget};
 use crate::widgets::file_picker::{self, FilePicker};
 use crate::widgets::keymaps_modal;
@@ -190,6 +192,12 @@ pub enum UiMsg {
     },
     /// Verified outcome of the startup release check.
     UpdateChecked(crate::update::UpdateStatus),
+    /// Export Backup finished: the file written, or why not.
+    BackupExported(Result<(PathBuf, backup::ExportSummary), String>),
+    /// A file picked in Import Backup, read and checked in full, or why it was refused.
+    BackupValidated(Result<backup::ValidatedBackup, String>),
+    /// Import Backup was applied, or refused with nothing changed.
+    BackupImported(Result<backup::ImportOutcome, String>),
     /// A save finished; `revision` is the text version that was written.
     Saved {
         id: EditorId,
@@ -460,6 +468,8 @@ pub struct App {
     quit: Option<Quit>,
     /// A theme change waiting for the loading overlay to be on screen.
     pending_theme: Option<PendingTheme>,
+    /// A checked backup file waiting for the user to confirm its import, or a refusal warning.
+    pub pending_import: Option<backup_modal::PendingImport>,
     /// Text selected in a chat and where the pointer left it: the Copy / Quote popup.
     pub selection_menu: Option<crate::widgets::selection_menu::Pending>,
     running_checked: Option<Instant>,
@@ -610,6 +620,7 @@ impl App {
             pending_quit: false,
             quit: None,
             pending_theme: None,
+            pending_import: None,
             selection_menu: None,
             running_checked: None,
             tree_checked: None,
@@ -731,6 +742,7 @@ impl App {
             pending_quit: false,
             quit: None,
             pending_theme: None,
+            pending_import: None,
             selection_menu: None,
             running_checked: None,
             tree_checked: None,
@@ -974,6 +986,148 @@ impl App {
             }
             Err(e) => self.warn(e),
         }
+    }
+
+    /// Where the files a backup covers are.
+    fn backup_paths(&self) -> backup::BackupPaths {
+        let settings = self.config_watch.as_ref().map_or_else(
+            || self.memory_dir.with_file_name("settings.json"),
+            |w| w.path().to_path_buf(),
+        );
+        backup::BackupPaths {
+            settings,
+            teams_dir: self.memory_dir.with_file_name("teams"),
+            memory_dir: self.memory_dir.clone(),
+        }
+    }
+
+    /// Asks where to save, then writes the backup off the UI thread.
+    pub fn export_backup(&self) {
+        let (writer, reader, bridge) = (
+            self.writer.clone(),
+            self.reader.clone(),
+            self.bridge.clone(),
+        );
+        let paths = self.backup_paths();
+        let name = format!(
+            "xade-backup-{}.json",
+            chrono::Local::now().format("%Y-%m-%d")
+        );
+        self.rt.spawn(async move {
+            let Some(file) = rfd::AsyncFileDialog::new()
+                .set_title("Export Xade backup")
+                .set_file_name(name)
+                .add_filter("Xade backup", &["json"])
+                .save_file()
+                .await
+            else {
+                return;
+            };
+            let target = file.path().to_path_buf();
+            let result = backup::export_to_path(&writer, &reader, &paths, &target)
+                .await
+                .map(|summary| (target, summary));
+            bridge.send(UiMsg::BackupExported(result));
+        });
+    }
+
+    /// Asks for a backup file and checks it off the UI thread; a good one waits for the user's
+    /// confirmation in `pending_import`.
+    pub fn import_backup(&self) {
+        let (rt, bridge) = (self.rt.clone(), self.bridge.clone());
+        self.rt.spawn(async move {
+            let Some(file) = rfd::AsyncFileDialog::new()
+                .set_title("Import Xade backup")
+                .add_filter("Xade backup", &["json"])
+                .pick_file()
+                .await
+            else {
+                return;
+            };
+            let path = file.path().to_path_buf();
+            let result = rt
+                .spawn_blocking(move || backup::read_and_validate(&path))
+                .await
+                .unwrap_or_else(|e| Err(format!("The check stopped unexpectedly: {e}")));
+            bridge.send(UiMsg::BackupValidated(result));
+        });
+    }
+
+    /// Applies the confirmed backup off the UI thread.
+    pub fn confirm_import(&mut self) {
+        let Some(backup_modal::PendingImport::Confirm(validated)) = self.pending_import.take()
+        else {
+            return;
+        };
+        let (writer, bridge) = (self.writer.clone(), self.bridge.clone());
+        let paths = self.backup_paths();
+        self.rt.spawn_blocking(move || {
+            bridge.send(UiMsg::BackupImported(backup::apply_import(
+                &writer, *validated, &paths,
+            )));
+        });
+    }
+
+    fn on_backup_exported(&mut self, result: Result<(PathBuf, backup::ExportSummary), String>) {
+        match result {
+            Ok((path, s)) => self.warn(format!(
+                "Backup saved to {} ({} sessions, {} multi-sessions)",
+                path.display(),
+                s.sessions,
+                s.multi_sessions
+            )),
+            Err(e) => self.report(ErrorReport::new("Export failed", e)),
+        }
+    }
+
+    fn on_backup_validated(&mut self, result: Result<backup::ValidatedBackup, String>) {
+        match result {
+            Ok(validated) => {
+                self.pending_import =
+                    Some(backup_modal::PendingImport::Confirm(Box::new(validated)))
+            }
+            Err(e) => {
+                tracing::warn!(reason = %e, "backup import refused");
+                self.pending_import = Some(backup_modal::PendingImport::Refused(e));
+            }
+        }
+    }
+
+    fn on_backup_imported(&mut self, result: Result<backup::ImportOutcome, String>) {
+        let outcome = match result {
+            Ok(outcome) => outcome,
+            Err(e) => return self.report(ErrorReport::new("Import failed", e)),
+        };
+        let c = outcome.counts;
+        self.warn(format!(
+            "Backup imported: {} sessions and {} multi-sessions added, {} skipped as already here",
+            c.sessions_added,
+            c.multi_sessions_added,
+            c.sessions_skipped + c.multi_sessions_skipped
+        ));
+        if !outcome.warnings.is_empty() {
+            self.report(ErrorReport::new(
+                "Backup imported, but some files were not written",
+                outcome.warnings.join("\n"),
+            ));
+        }
+        self.refresh_workspaces();
+        self.refresh_cards();
+        self.list_teams();
+        if outcome.settings_replaced {
+            self.reload_settings_now();
+        }
+    }
+
+    /// Applies `settings.json` now rather than at the next poll, off the UI thread.
+    fn reload_settings_now(&self) {
+        let path = self.backup_paths().settings;
+        let bridge = self.bridge.clone();
+        self.rt.spawn_blocking(move || {
+            let mtime = config::mtime(&path);
+            let loaded = Some(Box::new(config::load(&path)));
+            bridge.send(UiMsg::ConfigChecked { mtime, loaded });
+        });
     }
 
     /// Applies `next`, behind the loading overlay when it changes the theme.
@@ -2126,7 +2280,7 @@ impl App {
         }
     }
 
-    fn new_session_in(&mut self, ws_id: WorkspaceId) {
+    pub(crate) fn new_session_in(&mut self, ws_id: WorkspaceId) {
         let Some(provider_id) = self.new_provider() else {
             return;
         };
@@ -3226,6 +3380,9 @@ impl App {
             }
             UiMsg::Report(report) => self.report(report),
             UiMsg::Warn(message) => self.warn(message),
+            UiMsg::BackupExported(result) => self.on_backup_exported(result),
+            UiMsg::BackupValidated(result) => self.on_backup_validated(result),
+            UiMsg::BackupImported(result) => self.on_backup_imported(result),
             UiMsg::ShutdownDone => {
                 if let Some(quit) = &mut self.quit {
                     quit.done = true;
@@ -4345,6 +4502,7 @@ impl App {
         teams_modal::show(self, &ctx);
         // Last, so its question is on top of the dialog that asked it.
         delete_modal::show(self, &ctx);
+        backup_modal::show(self, &ctx);
         quit_modal::show(self, &ctx);
         crate::widgets::selection_menu::show(self, &ctx);
         about_modal::show(self, &ctx);
@@ -4987,6 +5145,71 @@ mod tests {
         let ctx = egui::Context::default();
         let app = App::for_test(&ctx, rt.handle().clone(), &dir.join("workspace.db"));
         (app, dir)
+    }
+
+    #[test]
+    fn backup_results_are_reported_and_a_checked_file_waits_for_confirmation() {
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let (mut app, dir) = test_app(&rt);
+        let title = |app: &App| app.errors.current().map(|(r, _)| r.title.clone());
+
+        app.on_msg(UiMsg::BackupValidated(Err("not a backup".into())));
+        assert!(app.errors.current().is_none());
+        assert!(matches!(
+            app.pending_import.as_ref(),
+            Some(backup_modal::PendingImport::Refused(r)) if r == "not a backup"
+        ));
+        let ctx = egui::Context::default();
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            backup_modal::show(&mut app, ui.ctx())
+        });
+        out.textures_delta.clear();
+        app.pending_import = None;
+        app.on_msg(UiMsg::BackupExported(Err("disk full".into())));
+        assert_eq!(title(&app).as_deref(), Some("Export failed"));
+        app.errors.dismiss();
+        app.on_msg(UiMsg::BackupImported(Err("rolled back".into())));
+        assert_eq!(title(&app).as_deref(), Some("Import failed"));
+        app.errors.dismiss();
+
+        // A real export, read back: it waits in `pending_import`, and Cancel drops it.
+        let file = dir.join("backup.json");
+        let paths = app.backup_paths();
+        rt.block_on(backup::export_to_path(
+            &app.writer,
+            &app.reader,
+            &paths,
+            &file,
+        ))
+        .unwrap();
+        let validated = backup::read_and_validate(&file).unwrap();
+        app.on_msg(UiMsg::BackupValidated(Ok(validated)));
+        assert!(
+            matches!(
+                app.pending_import,
+                Some(backup_modal::PendingImport::Confirm(_))
+            ) && app.errors.current().is_none()
+        );
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            backup_modal::show(&mut app, ui.ctx())
+        });
+        out.textures_delta.clear();
+        assert!(app.pending_import.is_some(), "drawing never decides");
+
+        app.on_msg(UiMsg::BackupImported(Ok(backup::ImportOutcome::default())));
+        assert!(app
+            .warning_text()
+            .is_some_and(|w| w.starts_with("Backup imported")));
+        assert!(app.errors.current().is_none());
+        app.on_msg(UiMsg::BackupImported(Ok(backup::ImportOutcome {
+            warnings: vec!["Could not write x".into()],
+            ..backup::ImportOutcome::default()
+        })));
+        assert_eq!(
+            title(&app).as_deref(),
+            Some("Backup imported, but some files were not written")
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

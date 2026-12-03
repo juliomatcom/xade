@@ -1572,3 +1572,290 @@ fn insert_multi_session_with_history_stores_seeded_messages_and_preview() {
     assert_eq!(hits.len(), 1);
     assert_eq!(hits[0].multi_id(), Some(mid));
 }
+
+// ---- backup export and import ----
+
+fn import_backup(
+    f: &Fixture,
+    backup: &xade_store::StoreBackup,
+) -> Result<xade_store::BackupImportCounts, String> {
+    let (reply, done) = std::sync::mpsc::channel();
+    f.writer
+        .send(WriteOp::ImportBackup {
+            backup: backup.clone(),
+            reply,
+        })
+        .unwrap();
+    done.recv().unwrap()
+}
+
+/// A source database with a standalone chat and a two-member multi-session in `/tmp/project`,
+/// plus a second workspace `/tmp/other` holding one chat.
+fn backup_source() -> (Fixture, xade_store::StoreBackup) {
+    use xade_core::{MultiSession, MultiSessionId, TeamMessage, TeamMessageKind};
+
+    let f = Fixture::new();
+    let other = WorkspaceId::new();
+    let mut other_ws = workspace(other, "/tmp/other");
+    other_ws.is_open = true;
+    f.writer.send(WriteOp::UpsertWorkspace(other_ws)).unwrap();
+
+    let solo = f.add_session("Solo chat", 60);
+    f.add_message(solo, 1, Role::User, "please refactor the zebra module");
+    f.add_message(solo, 2, Role::Assistant, "zebra module refactored");
+    let elsewhere = f.add_session_in(other, "Other chat", 30);
+    f.add_message(elsewhere, 1, Role::User, "hello from the other workspace");
+
+    let now = OffsetDateTime::now_utc();
+    let mid = MultiSessionId::new();
+    let multi = MultiSession {
+        id: mid,
+        workspace_id: f.ws,
+        title: "Build the quokka feature".into(),
+        preview_snippet: String::new(),
+        created_at: now,
+        updated_at: now,
+        team_id: None,
+    };
+    let mut m1 = session(f.ws, "opus-1", now);
+    m1.multi_session_id = Some(mid);
+    m1.agent_handle = Some("opus-1".into());
+    m1.provider_session_id = Some("psid-m1".into());
+    let mut m2 = session(f.ws, "neon-1", now);
+    m2.provider_id = ProviderId::Antigravity;
+    m2.multi_session_id = Some(mid);
+    m2.agent_handle = Some("neon-1".into());
+    let m1_id = m1.id;
+    let tm = TeamMessage {
+        id: Uuid::new_v4(),
+        multi_session_id: mid,
+        seq: 1,
+        kind: TeamMessageKind::User { target: None },
+        content_text: "kickoff the quokka work".into(),
+        created_at: now,
+    };
+    f.writer
+        .send(WriteOp::InsertMultiSessionWithHistory {
+            multi,
+            members: vec![
+                (m1, vec![message(m1_id, 1, Role::User, "member prompt")]),
+                (m2, Vec::new()),
+            ],
+            team_messages: vec![tm],
+        })
+        .unwrap();
+    f.writer.flush().unwrap();
+    let backup = block_on(f.reader.export_backup()).unwrap();
+    (f, backup)
+}
+
+#[test]
+fn export_backup_holds_every_table() {
+    let (_f, backup) = backup_source();
+    assert_eq!(backup.workspaces.len(), 2);
+    // Two standalone sessions, then the two members in roster order.
+    assert_eq!(backup.sessions.len(), 4);
+    assert!(backup.sessions[..2]
+        .iter()
+        .all(|s| s.multi_session_id.is_none()));
+    let handles: Vec<_> = backup.sessions[2..]
+        .iter()
+        .map(|s| s.agent_handle.as_deref().unwrap())
+        .collect();
+    assert_eq!(handles, ["opus-1", "neon-1"]);
+    assert_eq!(backup.messages.len(), 4);
+    assert_eq!(backup.multi_sessions.len(), 1);
+    assert_eq!(backup.team_messages.len(), 1);
+}
+
+#[test]
+fn import_backup_restores_history_with_search_into_an_empty_store() {
+    let (_src, backup) = backup_source();
+    let dest = Fixture::new();
+    let counts = import_backup(&dest, &backup).unwrap();
+
+    // `/tmp/project` exists in `dest` under another id; only `/tmp/other` is new.
+    assert_eq!(counts.workspaces_added, 1);
+    assert_eq!((counts.sessions_added, counts.sessions_skipped), (2, 0));
+    assert_eq!(
+        (counts.multi_sessions_added, counts.multi_sessions_skipped),
+        (1, 0)
+    );
+
+    dest.writer.flush().unwrap();
+    let got = block_on(dest.reader.export_backup()).unwrap();
+    assert_eq!(got.sessions.len(), 4);
+    assert_eq!(got.messages.len(), 4);
+    assert_eq!(got.team_messages.len(), 1);
+    let handles: Vec<_> = got.sessions[2..]
+        .iter()
+        .map(|s| s.agent_handle.as_deref().unwrap())
+        .collect();
+    assert_eq!(handles, ["opus-1", "neon-1"]);
+
+    // Message text, a session title and a Team feed entry are all searchable once more.
+    assert_eq!(dest.titles("zebra"), ["Solo chat"]);
+    assert_eq!(dest.titles("Other chat"), ["Other chat"]);
+    assert_eq!(dest.titles("quokka"), ["Build the quokka feature"]);
+    // The member prompt stays out of search, like any member message.
+    assert!(dest.titles("member prompt").is_empty());
+}
+
+#[test]
+fn import_backup_maps_workspaces_by_path_and_keeps_open_state() {
+    let (_src, backup) = backup_source();
+    let dest = Fixture::new();
+    import_backup(&dest, &backup).unwrap();
+    dest.writer.flush().unwrap();
+
+    let workspaces = block_on(dest.reader.list_workspaces()).unwrap();
+    assert_eq!(workspaces.len(), 2, "no second row for a known path");
+    let known = workspaces
+        .iter()
+        .find(|w| w.root_path.as_path() == std::path::Path::new("/tmp/project"))
+        .unwrap();
+    assert_eq!(known.id, dest.ws);
+    let added = workspaces
+        .iter()
+        .find(|w| w.root_path.as_path() == std::path::Path::new("/tmp/other"))
+        .unwrap();
+    assert!(added.is_open);
+    assert!(workspaces.iter().all(|w| {
+        let sessions = block_on(dest.reader.list_sessions(Some(w.id), None, 0, 50)).unwrap();
+        sessions.items.iter().all(|c| c.workspace_id == w.id)
+    }));
+    let scoped = block_on(dest.reader.list_sessions(Some(dest.ws), None, 0, 50)).unwrap();
+    assert_eq!(
+        scoped.total, 2,
+        "the chat and the multi-session of /tmp/project"
+    );
+}
+
+#[test]
+fn import_backup_gives_a_colliding_workspace_id_a_fresh_one() {
+    let (_src, mut backup) = backup_source();
+    let dest = Fixture::new();
+    // The backup's `/tmp/other` carries the id `dest` already uses for `/tmp/project`.
+    let other = backup
+        .workspaces
+        .iter()
+        .position(|w| w.root_path.as_path() == std::path::Path::new("/tmp/other"))
+        .unwrap();
+    let old = backup.workspaces[other].id;
+    backup.workspaces[other].id = dest.ws;
+    for s in backup.sessions.iter_mut().filter(|s| s.workspace_id == old) {
+        s.workspace_id = dest.ws;
+    }
+    import_backup(&dest, &backup).unwrap();
+    dest.writer.flush().unwrap();
+
+    let workspaces = block_on(dest.reader.list_workspaces()).unwrap();
+    assert_eq!(workspaces.len(), 2);
+    let added = workspaces
+        .iter()
+        .find(|w| w.root_path.as_path() == std::path::Path::new("/tmp/other"))
+        .unwrap();
+    assert_ne!(added.id, dest.ws);
+    let in_added = block_on(dest.reader.list_sessions(Some(added.id), None, 0, 50)).unwrap();
+    assert_eq!(in_added.total, 1);
+}
+
+#[test]
+fn import_backup_twice_adds_nothing() {
+    let (_src, backup) = backup_source();
+    let dest = Fixture::new();
+    import_backup(&dest, &backup).unwrap();
+    dest.writer.flush().unwrap();
+    let first = block_on(dest.reader.export_backup()).unwrap();
+
+    let again = import_backup(&dest, &backup).unwrap();
+    assert_eq!(
+        (
+            again.workspaces_added,
+            again.sessions_added,
+            again.multi_sessions_added
+        ),
+        (0, 0, 0)
+    );
+    assert_eq!(
+        (again.sessions_skipped, again.multi_sessions_skipped),
+        (2, 1)
+    );
+    dest.writer.flush().unwrap();
+    assert_eq!(block_on(dest.reader.export_backup()).unwrap(), first);
+    assert_eq!(
+        dest.titles("zebra"),
+        ["Solo chat"],
+        "no duplicate search rows"
+    );
+}
+
+#[test]
+fn import_backup_skips_a_session_the_provider_already_has() {
+    let (_src, mut backup) = backup_source();
+    let dest = Fixture::new();
+    let mut known = session(dest.ws, "Imported from the CLI", OffsetDateTime::now_utc());
+    known.origin = SessionOrigin::ClaudeCode;
+    known.provider_session_id = Some("same-provider-id".into());
+    dest.writer.send(WriteOp::InsertSession(known)).unwrap();
+
+    let solo = backup
+        .sessions
+        .iter_mut()
+        .find(|s| s.title == "Solo chat")
+        .unwrap();
+    solo.provider_session_id = Some("same-provider-id".into());
+    let solo_id = solo.id;
+
+    let counts = import_backup(&dest, &backup).unwrap();
+    assert_eq!((counts.sessions_added, counts.sessions_skipped), (1, 1));
+    dest.writer.flush().unwrap();
+    let got = block_on(dest.reader.export_backup()).unwrap();
+    assert!(got.messages.iter().all(|m| m.session_id != solo_id));
+}
+
+#[test]
+fn import_backup_skips_members_of_a_known_multi_session_and_dangling_messages() {
+    let (_src, mut backup) = backup_source();
+    let dest = Fixture::new();
+    import_backup(&dest, &backup).unwrap();
+
+    // The same multi-session under a changed member id: skipped with its members, not doubled.
+    for s in backup
+        .sessions
+        .iter_mut()
+        .filter(|s| s.multi_session_id.is_some())
+    {
+        s.id = SessionId::new();
+        s.provider_session_id = None;
+    }
+    // A message of a session the backup does not hold is dropped, not an error.
+    backup
+        .messages
+        .push(message(SessionId::new(), 1, Role::User, "orphan text"));
+    let counts = import_backup(&dest, &backup).unwrap();
+    assert_eq!(counts.multi_sessions_skipped, 1);
+    dest.writer.flush().unwrap();
+    let got = block_on(dest.reader.export_backup()).unwrap();
+    assert_eq!(got.sessions.len(), 4);
+    assert_eq!(got.messages.len(), 4);
+}
+
+#[test]
+fn a_failed_import_backup_changes_nothing() {
+    let (_src, mut backup) = backup_source();
+    let dest = Fixture::new();
+    // Two messages with one id in different sessions are fine (`OR IGNORE`), but a team message
+    // repeating a `(multi_session_id, seq)` breaks the UNIQUE constraint half way through.
+    let dup = backup.team_messages[0].clone();
+    backup.team_messages.push(xade_core::TeamMessage {
+        id: Uuid::new_v4(),
+        ..dup
+    });
+    assert!(import_backup(&dest, &backup).is_err());
+    dest.writer.flush().unwrap();
+    let got = block_on(dest.reader.export_backup()).unwrap();
+    assert_eq!(got.sessions.len(), 0);
+    assert_eq!(got.multi_sessions.len(), 0);
+    assert_eq!(got.workspaces.len(), 1, "only the fixture's own workspace");
+}

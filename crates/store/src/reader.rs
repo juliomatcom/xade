@@ -13,7 +13,7 @@ use xade_core::{
 };
 
 use crate::schema::{self, to_u64};
-use crate::{search, CardTarget, Page, SessionCard, StoreError};
+use crate::{search, CardTarget, Page, SessionCard, StoreBackup, StoreError};
 
 /// A stored session that has a `provider_session_id`, as the importer sees it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -138,6 +138,12 @@ impl StoreReader {
         id: MultiSessionId,
     ) -> Result<LoadedMultiSession, StoreError> {
         self.with_conn(move |c| load_multi_session(c, id)).await
+    }
+
+    /// Every workspace, session, message, multi-session and Team feed entry, for a backup file.
+    /// Quota windows are not included: they are live state, not history.
+    pub async fn export_backup(&self) -> Result<StoreBackup, StoreError> {
+        self.with_conn(export_backup).await
     }
 
     /// Highest `seq` in the multi-session's Team feed, or 0 when empty.
@@ -384,33 +390,36 @@ fn session_from_row(r: &Row) -> rusqlite::Result<Session> {
     })
 }
 
+const MESSAGE_COLS: &str = "id, session_id, seq, role, content_text, thinking_text, tool_name,
+    tool_use_id, tool_payload_json, is_error, created_at, provider_id, sender_handle";
+
+fn message_from_row(r: &Row) -> rusqlite::Result<Message> {
+    Ok(Message {
+        id: schema::parse_uuid(0, &r.get::<_, String>(0)?)?,
+        session_id: schema::session_id(1, &r.get::<_, String>(1)?)?,
+        seq: r.get(2)?,
+        role: schema::parse_role(3, &r.get::<_, String>(3)?)?,
+        content_text: r.get(4)?,
+        thinking_text: r.get(5)?,
+        tool_name: r.get(6)?,
+        tool_use_id: r.get(7)?,
+        tool_payload_json: r.get(8)?,
+        is_error: r.get(9)?,
+        created_at: schema::parse_ts(10, &r.get::<_, String>(10)?)?,
+        provider_id: r
+            .get::<_, Option<String>>(11)?
+            .map(|p| schema::parse_provider(11, &p))
+            .transpose()?,
+        sender_handle: r.get(12)?,
+    })
+}
+
 fn load_messages(conn: &Connection, session_key: &str) -> Result<Vec<Message>, StoreError> {
-    let mut stmt = conn.prepare(
-        "SELECT id, session_id, seq, role, content_text, thinking_text, tool_name, tool_use_id,
-            tool_payload_json, is_error, created_at, provider_id, sender_handle
-         FROM messages WHERE session_id = ?1 ORDER BY seq",
-    )?;
+    let mut stmt = conn.prepare(&format!(
+        "SELECT {MESSAGE_COLS} FROM messages WHERE session_id = ?1 ORDER BY seq"
+    ))?;
     let messages = stmt
-        .query_map([session_key], |r| {
-            Ok(Message {
-                id: schema::parse_uuid(0, &r.get::<_, String>(0)?)?,
-                session_id: schema::session_id(1, &r.get::<_, String>(1)?)?,
-                seq: r.get(2)?,
-                role: schema::parse_role(3, &r.get::<_, String>(3)?)?,
-                content_text: r.get(4)?,
-                thinking_text: r.get(5)?,
-                tool_name: r.get(6)?,
-                tool_use_id: r.get(7)?,
-                tool_payload_json: r.get(8)?,
-                is_error: r.get(9)?,
-                created_at: schema::parse_ts(10, &r.get::<_, String>(10)?)?,
-                provider_id: r
-                    .get::<_, Option<String>>(11)?
-                    .map(|p| schema::parse_provider(11, &p))
-                    .transpose()?,
-                sender_handle: r.get(12)?,
-            })
-        })?
+        .query_map([session_key], message_from_row)?
         .collect::<Result<_, _>>()?;
     Ok(messages)
 }
@@ -429,6 +438,84 @@ fn load_session(conn: &Connection, id: SessionId) -> Result<(Session, Vec<Messag
     Ok((session, messages))
 }
 
+const MULTI_COLS: &str =
+    "id, workspace_id, title, preview_snippet, created_at, updated_at, team_id";
+
+fn multi_from_row(r: &Row) -> rusqlite::Result<MultiSession> {
+    Ok(MultiSession {
+        id: schema::multi_session_id(0, &r.get::<_, String>(0)?)?,
+        workspace_id: schema::workspace_id(1, &r.get::<_, String>(1)?)?,
+        title: r.get(2)?,
+        preview_snippet: r.get(3)?,
+        created_at: schema::parse_ts(4, &r.get::<_, String>(4)?)?,
+        updated_at: schema::parse_ts(5, &r.get::<_, String>(5)?)?,
+        // An unreadable id is no team, like one deleted since.
+        team_id: r.get::<_, Option<String>>(6)?.and_then(|t| t.parse().ok()),
+    })
+}
+
+const TEAM_MESSAGE_COLS: &str = "id, multi_session_id, seq, kind, target_handle, sender_handle,
+    sender_provider, content_text, created_at";
+
+fn team_message_from_row(r: &Row) -> rusqlite::Result<TeamMessage> {
+    let kind_str: String = r.get(3)?;
+    let kind = match kind_str.as_str() {
+        "user" => TeamMessageKind::User { target: r.get(4)? },
+        "broadcast" => TeamMessageKind::Broadcast {
+            sender_handle: r.get::<_, String>(5)?,
+            sender_provider: schema::parse_provider(6, &r.get::<_, String>(6)?)?,
+        },
+        other => return Err(schema::unknown_value(3, other.to_string())),
+    };
+    Ok(TeamMessage {
+        id: schema::parse_uuid(0, &r.get::<_, String>(0)?)?,
+        multi_session_id: schema::multi_session_id(1, &r.get::<_, String>(1)?)?,
+        seq: r.get(2)?,
+        kind,
+        content_text: r.get(7)?,
+        created_at: schema::parse_ts(8, &r.get::<_, String>(8)?)?,
+    })
+}
+
+/// Every conversation row, read in one transaction, for a backup file.
+fn export_backup(conn: &Connection) -> Result<StoreBackup, StoreError> {
+    let tx = conn.unchecked_transaction()?;
+    let workspaces = list_workspaces(&tx)?;
+    let multi_sessions = tx
+        .prepare(&format!(
+            "SELECT {MULTI_COLS} FROM multi_sessions ORDER BY created_at, id"
+        ))?
+        .query_map([], multi_from_row)?
+        .collect::<Result<_, _>>()?;
+    // Standalone sessions first; members keep their roster order, which import re-derives.
+    let sessions = tx
+        .prepare(&format!(
+            "SELECT {SESSION_COLS} FROM sessions
+             ORDER BY multi_session_id IS NOT NULL, multi_session_id, member_order, created_at, id"
+        ))?
+        .query_map([], session_from_row)?
+        .collect::<Result<_, _>>()?;
+    let messages = tx
+        .prepare(&format!(
+            "SELECT {MESSAGE_COLS} FROM messages ORDER BY session_id, seq"
+        ))?
+        .query_map([], message_from_row)?
+        .collect::<Result<_, _>>()?;
+    let team_messages = tx
+        .prepare(&format!(
+            "SELECT {TEAM_MESSAGE_COLS} FROM team_messages ORDER BY multi_session_id, seq"
+        ))?
+        .query_map([], team_message_from_row)?
+        .collect::<Result<_, _>>()?;
+    Ok(StoreBackup {
+        workspaces,
+        sessions,
+        messages,
+        multi_sessions,
+        team_messages,
+    })
+}
+
 fn load_multi_session(
     conn: &Connection,
     id: MultiSessionId,
@@ -437,21 +524,9 @@ fn load_multi_session(
     let key = id.0.to_string();
     let multi = tx
         .query_row(
-            "SELECT id, workspace_id, title, preview_snippet, created_at, updated_at, team_id
-             FROM multi_sessions WHERE id = ?1",
+            &format!("SELECT {MULTI_COLS} FROM multi_sessions WHERE id = ?1"),
             [&key],
-            |r| {
-                Ok(MultiSession {
-                    id: schema::multi_session_id(0, &r.get::<_, String>(0)?)?,
-                    workspace_id: schema::workspace_id(1, &r.get::<_, String>(1)?)?,
-                    title: r.get(2)?,
-                    preview_snippet: r.get(3)?,
-                    created_at: schema::parse_ts(4, &r.get::<_, String>(4)?)?,
-                    updated_at: schema::parse_ts(5, &r.get::<_, String>(5)?)?,
-                    // An unreadable id is no team, like one deleted since.
-                    team_id: r.get::<_, Option<String>>(6)?.and_then(|t| t.parse().ok()),
-                })
-            },
+            multi_from_row,
         )
         .optional()?
         .ok_or(StoreError::NotFound)?;
@@ -470,33 +545,11 @@ fn load_multi_session(
         members.push((session, messages));
     }
 
-    let mut team_stmt = tx.prepare(
-        "SELECT id, multi_session_id, seq, kind, target_handle, sender_handle, sender_provider,
-                content_text, created_at
-         FROM team_messages
-         WHERE multi_session_id = ?1
-         ORDER BY seq",
-    )?;
+    let mut team_stmt = tx.prepare(&format!(
+        "SELECT {TEAM_MESSAGE_COLS} FROM team_messages WHERE multi_session_id = ?1 ORDER BY seq"
+    ))?;
     let team_messages = team_stmt
-        .query_map([&key], |r| {
-            let kind_str: String = r.get(3)?;
-            let kind = match kind_str.as_str() {
-                "user" => TeamMessageKind::User { target: r.get(4)? },
-                "broadcast" => TeamMessageKind::Broadcast {
-                    sender_handle: r.get::<_, String>(5)?,
-                    sender_provider: schema::parse_provider(6, &r.get::<_, String>(6)?)?,
-                },
-                other => return Err(schema::unknown_value(3, other.to_string())),
-            };
-            Ok(TeamMessage {
-                id: schema::parse_uuid(0, &r.get::<_, String>(0)?)?,
-                multi_session_id: schema::multi_session_id(1, &r.get::<_, String>(1)?)?,
-                seq: r.get(2)?,
-                kind,
-                content_text: r.get(7)?,
-                created_at: schema::parse_ts(8, &r.get::<_, String>(8)?)?,
-            })
-        })?
+        .query_map([&key], team_message_from_row)?
         .collect::<Result<_, _>>()?;
 
     Ok(LoadedMultiSession {

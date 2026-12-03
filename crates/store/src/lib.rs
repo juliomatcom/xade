@@ -6,11 +6,13 @@ mod search;
 pub mod throwaway;
 mod writer;
 
+use serde::{Deserialize, Serialize};
 use thiserror::Error;
 use time::OffsetDateTime;
 use uuid::Uuid;
 use xade_core::{
-    MultiMemberBadge, MultiSessionId, ProviderId, SessionId, SessionOrigin, WorkspaceId,
+    Message, MultiMemberBadge, MultiSession, MultiSessionId, ProviderId, Session, SessionId,
+    SessionOrigin, TeamMessage, Workspace, WorkspaceId,
 };
 
 pub use reader::{ImportRef, LoadedMultiSession, StoreReader};
@@ -31,6 +33,29 @@ pub enum StoreError {
     WriterClosed,
     #[error("blocking task failed: {0}")]
     Task(String),
+}
+
+/// Everything a backup file holds of the database: the conversations, not live state (quota).
+/// Member sessions of a multi-session are in `sessions`, listed after the standalone ones in
+/// roster order.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct StoreBackup {
+    pub workspaces: Vec<Workspace>,
+    pub sessions: Vec<Session>,
+    pub messages: Vec<Message>,
+    pub multi_sessions: Vec<MultiSession>,
+    pub team_messages: Vec<TeamMessage>,
+}
+
+/// What `WriteOp::ImportBackup` did. Standalone sessions are counted in `sessions_*`; the member
+/// sessions of a multi-session follow their multi-session's count.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct BackupImportCounts {
+    pub workspaces_added: u32,
+    pub sessions_added: u32,
+    pub sessions_skipped: u32,
+    pub multi_sessions_added: u32,
+    pub multi_sessions_skipped: u32,
 }
 
 /// One page of results. `page` is zero-based.

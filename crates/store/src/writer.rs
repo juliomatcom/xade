@@ -1,5 +1,6 @@
 //! The only write path: one std thread owns the write connection.
 
+use std::collections::{HashMap, HashSet};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -16,7 +17,7 @@ use xade_core::{
 
 use crate::schema::{self, fmt_ts, to_i64};
 use crate::throwaway;
-use crate::StoreError;
+use crate::{BackupImportCounts, StoreBackup, StoreError};
 
 const PREVIEW_CHARS: usize = 800;
 
@@ -104,6 +105,16 @@ pub enum WriteOp {
     },
     /// Deletes the multi-session; member sessions, messages, team_messages and search rows cascade.
     DeleteMultiSession(MultiSessionId),
+    /// Merges a backup into the database in one transaction: either all of it lands or none.
+    /// Nothing existing is changed except `is_open`, which an open backup workspace turns on.
+    /// Workspaces match by root path; a session, multi-session or message already stored (by id,
+    /// or a session by `(provider_id, provider_session_id)`) is skipped, so importing the same
+    /// file twice adds nothing. A session whose multi-session was skipped is skipped with it.
+    /// Replies once the transaction ends, with the counts or the reason it was rolled back.
+    ImportBackup {
+        backup: StoreBackup,
+        reply: mpsc::Sender<Result<BackupImportCounts, String>>,
+    },
     /// Replies once every earlier op has been applied.
     Flush(mpsc::Sender<()>),
     /// Panics the writer thread, to exercise its supervision. Debug builds only.
@@ -405,6 +416,14 @@ fn apply(conn: &mut Connection, op: WriteOp) -> rusqlite::Result<()> {
             let _ = reply.send(counts);
             return Ok(());
         }
+        WriteOp::ImportBackup { backup, reply } => {
+            let outcome = import_backup(&tx, backup).and_then(|counts| {
+                tx.commit()?;
+                Ok(counts)
+            });
+            let _ = reply.send(outcome.map_err(|e| e.to_string()));
+            return Ok(());
+        }
         WriteOp::DeleteSession(id) => {
             tx.execute(
                 "DELETE FROM sessions WHERE id = ?1 AND multi_session_id IS NULL",
@@ -674,6 +693,173 @@ fn import_session(
         }
     };
     insert_messages(tx, &session_id, messages)
+}
+
+fn import_backup(tx: &Transaction, backup: StoreBackup) -> rusqlite::Result<BackupImportCounts> {
+    let mut counts = BackupImportCounts::default();
+
+    let mut ws_map: HashMap<WorkspaceId, WorkspaceId> = HashMap::new();
+    for ws in backup.workspaces {
+        let root = ws.root_path.to_string_lossy().into_owned();
+        let existing: Option<String> = tx
+            .query_row(
+                "SELECT id FROM workspaces WHERE root_path = ?1",
+                [&root],
+                |r| r.get(0),
+            )
+            .optional()?;
+        if let Some(id) = existing {
+            if ws.is_open {
+                tx.execute("UPDATE workspaces SET is_open = 1 WHERE id = ?1", [&id])?;
+            }
+            ws_map.insert(ws.id, schema::workspace_id(0, &id)?);
+            continue;
+        }
+        let taken: bool = tx.query_row(
+            "SELECT EXISTS(SELECT 1 FROM workspaces WHERE id = ?1)",
+            [ws.id.0.to_string()],
+            |r| r.get(0),
+        )?;
+        let id = if taken { WorkspaceId::new() } else { ws.id };
+        tx.execute(
+            "INSERT INTO workspaces (id, root_path, display_name, last_opened_at, is_open)
+             VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![
+                id.0.to_string(),
+                root,
+                ws.display_name,
+                fmt_ts(ws.last_opened_at),
+                ws.is_open
+            ],
+        )?;
+        ws_map.insert(ws.id, id);
+        counts.workspaces_added += 1;
+    }
+
+    let exists = |table: &str, id: &str| -> rusqlite::Result<bool> {
+        tx.query_row(
+            &format!("SELECT EXISTS(SELECT 1 FROM {table} WHERE id = ?1)"),
+            [id],
+            |r| r.get(0),
+        )
+    };
+
+    let mut inserted_multis: HashSet<MultiSessionId> = HashSet::new();
+    for mut multi in backup.multi_sessions {
+        let Some(&workspace_id) = ws_map.get(&multi.workspace_id) else {
+            counts.multi_sessions_skipped += 1;
+            continue;
+        };
+        if exists("multi_sessions", &multi.id.0.to_string())? {
+            counts.multi_sessions_skipped += 1;
+            continue;
+        }
+        multi.workspace_id = workspace_id;
+        tx.execute(
+            "INSERT INTO multi_sessions (id, workspace_id, title, preview_snippet,
+                created_at, updated_at, team_id)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            params![
+                multi.id.0.to_string(),
+                multi.workspace_id.0.to_string(),
+                multi.title,
+                multi.preview_snippet,
+                fmt_ts(multi.created_at),
+                fmt_ts(multi.updated_at),
+                multi.team_id.map(|t| t.to_string()),
+            ],
+        )?;
+        inserted_multis.insert(multi.id);
+        counts.multi_sessions_added += 1;
+    }
+
+    let mut inserted_sessions: HashSet<SessionId> = HashSet::new();
+    let mut member_order: HashMap<MultiSessionId, i64> = HashMap::new();
+    for mut session in backup.sessions {
+        let standalone = session.multi_session_id.is_none();
+        let skip = |counts: &mut BackupImportCounts| {
+            if standalone {
+                counts.sessions_skipped += 1;
+            }
+        };
+        let Some(&workspace_id) = ws_map.get(&session.workspace_id) else {
+            skip(&mut counts);
+            continue;
+        };
+        let orphan = session
+            .multi_session_id
+            .is_some_and(|m| !inserted_multis.contains(&m));
+        let duplicate = exists("sessions", &session.id.0.to_string())?
+            || match session.provider_session_id.as_deref() {
+                Some(psid) => tx.query_row(
+                    "SELECT EXISTS(SELECT 1 FROM sessions
+                     WHERE provider_id = ?1 AND provider_session_id = ?2)",
+                    params![schema::provider_str(session.provider_id), psid],
+                    |r| r.get(0),
+                )?,
+                None => false,
+            };
+        if orphan || duplicate {
+            skip(&mut counts);
+            continue;
+        }
+        session.workspace_id = workspace_id;
+        let order = match session.multi_session_id {
+            Some(m) => {
+                let next = member_order.entry(m).or_insert(0);
+                *next += 1;
+                *next - 1
+            }
+            None => 0,
+        };
+        insert_session(tx, &session, order)?;
+        inserted_sessions.insert(session.id);
+        if standalone {
+            counts.sessions_added += 1;
+        }
+    }
+
+    // Search rows come from the triggers; `OR IGNORE` skips an id another session holds.
+    let mut insert = tx.prepare(
+        "INSERT OR IGNORE INTO messages (id, session_id, seq, role, content_text, thinking_text,
+            tool_name, tool_use_id, tool_payload_json, is_error, created_at, provider_id,
+            sender_handle)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
+    )?;
+    for m in backup
+        .messages
+        .into_iter()
+        .filter(|m| inserted_sessions.contains(&m.session_id))
+    {
+        insert.execute(params![
+            m.id.to_string(),
+            m.session_id.0.to_string(),
+            m.seq,
+            schema::role_str(m.role),
+            m.content_text,
+            m.thinking_text,
+            m.tool_name,
+            m.tool_use_id,
+            m.tool_payload_json,
+            m.is_error,
+            fmt_ts(m.created_at),
+            m.provider_id.map(schema::provider_str),
+            m.sender_handle,
+        ])?;
+    }
+    drop(insert);
+
+    for tm in backup
+        .team_messages
+        .iter()
+        .filter(|tm| inserted_multis.contains(&tm.multi_session_id))
+    {
+        // `insert_team_message` is a plain INSERT; a repeated id is skipped first.
+        if !exists("team_messages", &tm.id.to_string())? {
+            insert_team_message(tx, tm)?;
+        }
+    }
+    Ok(counts)
 }
 
 fn insert_multi_session(

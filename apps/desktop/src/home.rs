@@ -622,6 +622,7 @@ pub fn sidebar(app: &mut App, ui: &mut egui::Ui) {
                     // uneven row heights rule out `show_rows`.
                     let mut actions = Vec::new();
                     let mut close = None;
+                    let mut new_session = None;
                     let mut next_scope = None;
                     let mut scrolled = false;
                     let selected_file = focused_file(app);
@@ -651,6 +652,13 @@ pub fn sidebar(app: &mut App, ui: &mut egui::Ui) {
                                     actions.push(TreeAction::Toggle(root.clone()));
                                 }
                                 resp.context_menu(|ui| {
+                                    let can_start = app.new_provider().is_some();
+                                    let new =
+                                        ui.add_enabled(can_start, egui::Button::new("New Session"));
+                                    if new.clicked() {
+                                        new_session = Some(*id);
+                                        ui.close();
+                                    }
                                     if ui.button("View in explorer").clicked() {
                                         actions.push(TreeAction::Reveal(root.clone()));
                                         ui.close();
@@ -699,6 +707,10 @@ pub fn sidebar(app: &mut App, ui: &mut egui::Ui) {
                     }
                     if let Some(id) = close {
                         app.close_workspace(id);
+                    }
+                    if let Some(id) = new_session {
+                        set_scope(app, Some(id));
+                        app.new_session_in(id);
                     }
                 });
             });
@@ -884,6 +896,24 @@ fn app_menu(app: &mut App, ui: &mut egui::Ui) {
             .clicked()
         {
             app.restore_default_settings();
+        }
+        if ui
+            .button(icons::with(icons::FILE, "Export Backup\u{2026}"))
+            .on_hover_text("Save your sessions, settings, teams and memory to one file")
+            .clicked()
+        {
+            app.export_backup();
+            ui.close();
+        }
+        if ui
+            .button(icons::with(icons::OPEN_SESSION, "Import Backup\u{2026}"))
+            .on_hover_text(
+                "Restore settings and add sessions from a backup file; existing sessions are kept",
+            )
+            .clicked()
+        {
+            app.import_backup();
+            ui.close();
         }
         action_item(
             app,
@@ -2371,6 +2401,153 @@ mod tests {
             let mut full = ctx.run_ui(input, |ui| sidebar(&mut app, ui));
             full.textures_delta.clear();
         }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Every text painted by one frame of `draw`, with where it sits.
+    fn texts_at(
+        app: &mut App,
+        ctx: &egui::Context,
+        events: Vec<egui::Event>,
+        mut draw: impl FnMut(&mut App, &mut egui::Ui),
+    ) -> Vec<(String, egui::Rect)> {
+        fn walk(s: &egui::Shape, v: &mut Vec<(String, egui::Rect)>) {
+            match s {
+                egui::Shape::Text(t) => v.push((
+                    t.galley.text().to_string(),
+                    t.galley.rect.translate(t.pos.to_vec2()),
+                )),
+                egui::Shape::Vec(l) => l.iter().for_each(|s| walk(s, v)),
+                _ => {}
+            }
+        }
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(1400.0, 760.0),
+            )),
+            events,
+            ..Default::default()
+        };
+        let out = ctx.run_ui(input, |ui| draw(app, ui));
+        let mut texts = Vec::new();
+        out.shapes.iter().for_each(|c| walk(&c.shape, &mut texts));
+        out.drop_without_applying_deltas();
+        texts
+    }
+
+    #[test]
+    fn a_workspace_menu_starts_with_new_session_and_it_starts_one_there() {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap();
+        let (mut app, ctx, dir) = home_app(&rt, false);
+        let id = WorkspaceId::new();
+        let other = WorkspaceId::new();
+        let ws = |id, name: &str| Workspace {
+            id,
+            root_path: dir.join(name),
+            display_name: name.into(),
+            last_opened_at: OffsetDateTime::now_utc(),
+            is_open: true,
+        };
+        app.home.workspaces = vec![ws(other, "alpha"), ws(id, "bravo")];
+        let side = |app: &mut App, ctx: &egui::Context, events| texts_at(app, ctx, events, sidebar);
+        side(&mut app, &ctx, vec![]);
+        let row = side(&mut app, &ctx, vec![])
+            .into_iter()
+            .find(|(t, _)| t.contains("bravo"))
+            .expect("workspace row drawn")
+            .1
+            .center();
+        let click = |button, pressed| egui::Event::PointerButton {
+            pos: row,
+            button,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        side(
+            &mut app,
+            &ctx,
+            vec![
+                egui::Event::PointerMoved(row),
+                click(egui::PointerButton::Secondary, true),
+                click(egui::PointerButton::Secondary, false),
+            ],
+        );
+        side(&mut app, &ctx, vec![]);
+        let menu = side(&mut app, &ctx, vec![]);
+        let y = |needle: &str| {
+            menu.iter()
+                .find(|(t, _)| t == needle)
+                .unwrap_or_else(|| panic!("{needle} missing in {menu:?}"))
+                .1
+        };
+        let new = y("New Session");
+        assert!(new.min.y < y("View in explorer").min.y);
+        assert!(new.min.y < y("Git changes").min.y);
+        assert!(new.min.y < y("Memory").min.y);
+        assert!(new.min.y < y("Close workspace").min.y);
+
+        // Picking it selects that workspace, even when another one was selected.
+        app.home.scope = Some(other);
+        let at = new.center();
+        let press = |pressed| egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        side(
+            &mut app,
+            &ctx,
+            vec![egui::Event::PointerMoved(at), press(true), press(false)],
+        );
+        assert_eq!(app.home.scope, Some(id));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_app_menu_offers_backup_export_and_import_below_restore_defaults() {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap();
+        let (mut app, ctx, dir) = home_app(&rt, false);
+        let menu = |app: &mut App, events| texts_at(app, &ctx, events, app_menu);
+        let at = menu(&mut app, vec![])
+            .into_iter()
+            .find(|(t, _)| t.contains(icons::MENU))
+            .unwrap()
+            .1
+            .center();
+        let press = |pressed| egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        menu(
+            &mut app,
+            vec![egui::Event::PointerMoved(at), press(true), press(false)],
+        );
+        menu(&mut app, vec![]);
+        let items = menu(&mut app, vec![]);
+        let y = |needle: &str| {
+            items
+                .iter()
+                .find(|(t, _)| t.contains(needle))
+                .unwrap_or_else(|| panic!("{needle} missing in {items:?}"))
+                .1
+                .min
+                .y
+        };
+        let (restore, export, import) = (
+            y("Restore Default Settings"),
+            y("Export Backup"),
+            y("Import Backup"),
+        );
+        assert!(restore < export && export < import);
+        assert!(import < y("Shortcuts"));
         let _ = std::fs::remove_dir_all(&dir);
     }
 
