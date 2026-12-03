@@ -16,7 +16,7 @@ export default function T3Alternative() {
     <div className="relative overflow-x-clip">
       <Backdrop />
       <Header />
-      <main className="relative mx-auto max-w-6xl px-6">
+      <main className="relative mx-auto max-w-6xl px-3 sm:px-6">
         <section className="relative pb-16 pt-10 text-center md:pt-16">
           <HeroArt />
           <h1 className="relative mx-auto max-w-3xl text-balance text-4xl font-semibold leading-[1.08] tracking-tight text-white sm:text-6xl">

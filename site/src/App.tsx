@@ -158,7 +158,7 @@ export default function App() {
 
       <Header />
 
-      <main className="relative mx-auto max-w-6xl px-6">
+      <main className="relative mx-auto max-w-6xl px-3 sm:px-6">
         <section className="pb-20 pt-10 text-center md:pt-16">
           <p className="mb-5 font-mono text-base font-medium uppercase tracking-[0.2em] text-jade sm:text-xl">The next way to build</p>
           <h1 className="mx-auto max-w-4xl text-5xl font-bold leading-[1.08] tracking-tight text-white sm:text-7xl">
@@ -202,7 +202,7 @@ export default function App() {
         <MultiSession />
 
         <section id="powered-by-rust" aria-labelledby="speed" className="scroll-mt-24 pb-24">
-          <div className="grid items-center gap-8 rounded-3xl border border-edge bg-gradient-to-br from-slab to-ink p-8 md:grid-cols-2 md:p-12">
+          <div className="grid items-center gap-8 rounded-3xl border border-edge bg-gradient-to-br from-slab to-ink p-4 sm:p-8 md:grid-cols-2 md:p-12">
             <div>
               <p className="font-mono text-sm uppercase tracking-widest text-jade">Powered by Rust</p>
               <h2 id="speed" className="mt-3 text-3xl font-semibold tracking-tight text-white sm:text-4xl">Super fast, because it is native</h2>
@@ -233,7 +233,7 @@ export default function App() {
           </p>
           <div className="mt-12 grid gap-px overflow-hidden rounded-2xl border border-edge bg-edge md:grid-cols-2">
             {pillars.map(([t, d, Icon]) => (
-              <article key={t} className="bg-ink p-8">
+              <article key={t} className="bg-ink p-5 sm:p-8">
                 <div className="flex items-center gap-3.5">
                   <span className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-jade-deep/50 bg-jade/10 text-jade">
                     <Icon />
@@ -253,7 +253,7 @@ export default function App() {
           </p>
           <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {features.map(([t, d]) => (
-              <article key={t} className="rounded-xl border border-edge bg-slab/60 p-6 transition hover:border-jade-deep">
+              <article key={t} className="rounded-xl border border-edge bg-slab/60 p-4 transition hover:border-jade-deep sm:p-6">
                 <h3 className="font-semibold text-white">{t}</h3>
                 <p className="mt-2 text-sm leading-relaxed text-slate-400">{d}</p>
               </article>
@@ -262,7 +262,7 @@ export default function App() {
         </section>
 
         <section id="install" className="scroll-mt-24 pb-24">
-          <div className="rounded-3xl border border-edge bg-gradient-to-br from-slab to-ink p-5 sm:p-8 md:p-12">
+          <div className="rounded-3xl border border-edge bg-gradient-to-br from-slab to-ink p-4 sm:p-8 md:p-12">
             <h2 className="flex items-center gap-3 text-3xl font-semibold tracking-tight text-white">
               <TerminalIcon className="size-7 text-jade" /> Install
             </h2>
@@ -318,7 +318,7 @@ export default function App() {
           <h2 id="faq-title" className="text-3xl font-semibold tracking-tight text-white">Frequently asked questions</h2>
           <div className="mt-8 divide-y divide-edge rounded-2xl border border-edge">
             {faq.map(([q, a]) => (
-              <details key={q} className="group p-6" open>
+              <details key={q} className="group p-4 sm:p-6" open>
                 <summary className="cursor-pointer list-none text-lg font-medium text-white">
                   <h3 className="inline">{q}</h3>
                 </summary>
@@ -342,7 +342,7 @@ export default function App() {
         </section>
 
         <section className="pb-24" aria-label="Built from jade">
-          <div className="grid items-center gap-6 overflow-hidden rounded-3xl border border-edge bg-gradient-to-br from-slab to-ink p-8 md:grid-cols-2 md:p-12">
+          <div className="grid items-center gap-6 overflow-hidden rounded-3xl border border-edge bg-gradient-to-br from-slab to-ink p-4 sm:p-8 md:grid-cols-2 md:p-12">
             <div>
               <h2 className="text-3xl font-semibold tracking-tight text-white">Open source, built in the open</h2>
               <p className="mt-3 text-slate-400">Xade is MIT licensed and written in Rust. Read the code, file an issue, or send a pull request.</p>

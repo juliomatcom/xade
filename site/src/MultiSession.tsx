@@ -216,12 +216,12 @@ export default function MultiSession() {
                 cardRefs.current[n] = el;
               }}
               style={{ "--accent": accent } as CSSProperties}
-              className="flex w-[86%] shrink-0 snap-start flex-col overflow-hidden rounded-3xl border border-[color-mix(in_srgb,var(--accent)_30%,var(--color-edge))] bg-slab/60 transition duration-300 hover:-translate-y-1 hover:border-(--accent) hover:shadow-[0_26px_60px_-30px_var(--accent)] motion-reduce:hover:translate-y-0 sm:w-[76%] md:w-[calc(50%-0.625rem)] lg:w-[46%]"
+              className="flex w-[90%] shrink-0 snap-start flex-col overflow-hidden rounded-3xl border border-[color-mix(in_srgb,var(--accent)_30%,var(--color-edge))] bg-slab/60 transition duration-300 hover:-translate-y-1 hover:border-(--accent) hover:shadow-[0_26px_60px_-30px_var(--accent)] motion-reduce:hover:translate-y-0 sm:w-[76%] md:w-[calc(50%-0.625rem)] lg:w-[46%]"
             >
-              <div aria-hidden="true" className="flex min-h-64 items-center bg-[radial-gradient(ellipse_at_top,color-mix(in_srgb,var(--accent)_24%,transparent),transparent_75%)] p-5 font-mono text-xs sm:px-8">
+              <div aria-hidden="true" className="flex min-h-64 items-center bg-[radial-gradient(ellipse_at_top,color-mix(in_srgb,var(--accent)_24%,transparent),transparent_75%)] p-4 font-mono text-xs sm:px-8 sm:py-5">
                 <Art />
               </div>
-              <div className="flex flex-1 gap-4 border-t border-edge bg-ink/60 p-6">
+              <div className="flex flex-1 gap-3.5 border-t border-edge bg-ink/60 p-4 sm:gap-4 sm:p-6">
                 <span aria-hidden="true" className="flex size-8 shrink-0 items-center justify-center rounded-full bg-(--accent) font-mono text-sm font-bold text-ink">{n + 1}</span>
                 <div>
                   <h3 className="text-xl font-semibold text-white">{title}</h3>

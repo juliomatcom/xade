@@ -9,7 +9,7 @@ export default function SharedMemory() {
     <div className="relative overflow-x-clip">
       <Backdrop />
       <Header />
-      <main className="relative mx-auto max-w-6xl px-6">
+      <main className="relative mx-auto max-w-6xl px-3 sm:px-6">
         <section className="relative pb-16 pt-12 text-center md:py-20">
           <p className="mb-5 font-mono text-base font-medium uppercase tracking-[0.2em] text-jade sm:text-xl">Shared Memory</p>
           <h1 className="mx-auto max-w-4xl text-balance text-4xl font-semibold leading-[1.08] tracking-tight text-white sm:text-6xl">

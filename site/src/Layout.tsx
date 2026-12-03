@@ -109,36 +109,100 @@ function RustBadge({ className, logo, href }: { className: string; logo?: string
   );
 }
 
+function MenuIcon({ open }: { open: boolean }) {
+  return open ? (
+    <svg viewBox="0 0 20 20" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+      <path d="M5 5l10 10M15 5L5 15" />
+    </svg>
+  ) : (
+    <svg viewBox="0 0 20 20" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+      <path d="M3.5 5.5h13M3.5 10h13M3.5 14.5h13" />
+    </svg>
+  );
+}
+
 export function Header() {
   const downloads = useReleaseDownloads();
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMenuOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [menuOpen]);
+
+  const downloadTitle = downloads !== null ? "All-time release downloads (measured by GitHub)" : "Download Xade";
+
   return (
     <header className="sticky top-0 z-50 border-b border-edge/60 bg-ink/70 backdrop-blur-md">
-      <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-4">
-      <div className="flex items-center gap-4">
-        <a href="/" className="flex items-center gap-2.5 text-lg font-semibold text-white">
-          <img src="/favicon.svg" alt="Xade logo" width={28} height={28} className="size-7" /> Xade
-        </a>
-        <RustBadge href="/#powered-by-rust" className="hidden border-l border-edge pl-4 sm:flex" />
+      <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-3 py-4 sm:px-6">
+        <div className="flex shrink-0 items-center gap-4">
+          <a href="/" className="flex items-center gap-2.5 text-lg font-semibold text-white">
+            <img src="/favicon.svg" alt="Xade logo" width={28} height={28} className="size-7" /> Xade
+          </a>
+          <RustBadge href="/#powered-by-rust" className="hidden border-l border-edge pl-4 sm:flex" />
+        </div>
+
+        <nav aria-label="Main" className="flex items-center gap-3 text-sm font-medium text-white md:gap-5">
+          <a href="/teams/" className="whitespace-nowrap transition hover:text-jade">Teams</a>
+          <a href="/#why" className="hidden whitespace-nowrap transition hover:text-jade md:inline">Why Xade</a>
+          <a href="/#install" className="hidden whitespace-nowrap transition hover:text-jade md:inline">Install</a>
+          <a
+            href="/#download"
+            title={downloadTitle}
+            className="hidden items-center gap-2 whitespace-nowrap rounded-lg border border-edge px-3 py-1.5 text-white transition hover:border-slate-500 md:flex"
+          >
+            <DownloadIcon className="size-4 text-jade" />
+            <span>Download</span>
+            {downloads !== null && (
+              <span className="border-l border-edge pl-2 font-mono text-xs tabular-nums text-slate-300">
+                {formatDownloads(downloads)}
+              </span>
+            )}
+          </a>
+          <button
+            type="button"
+            onClick={() => setMenuOpen((o) => !o)}
+            aria-expanded={menuOpen}
+            aria-controls="mobile-nav"
+            aria-label={menuOpen ? "Close menu" : "Open menu"}
+            className="flex size-9 items-center justify-center rounded-lg border border-edge text-white transition hover:border-slate-500 md:hidden"
+          >
+            <MenuIcon open={menuOpen} />
+          </button>
+        </nav>
       </div>
-      <nav aria-label="Main" className="flex items-center gap-5 text-sm font-medium text-white">
-        <a href="/teams/" className="hidden transition hover:text-jade md:inline">Teams</a>
-        <a href="/#why" className="hidden transition hover:text-jade sm:inline">Why Xade</a>
-        <a href="/#install" className="transition hover:text-jade">Install</a>
-        <a
-          href="/#download"
-          title={downloads !== null ? "All-time release downloads (measured by GitHub)" : "Download Xade"}
-          className="flex items-center gap-2 rounded-lg border border-edge px-3 py-1.5 text-white transition hover:border-slate-500"
+
+      {menuOpen && (
+        <nav
+          id="mobile-nav"
+          aria-label="Mobile"
+          className="border-t border-edge/60 bg-ink/95 px-3 py-4 backdrop-blur-md sm:px-6 md:hidden"
         >
-          <DownloadIcon className="size-4 text-jade" />
-          <span>Download</span>
-          {downloads !== null && (
-            <span className="border-l border-edge pl-2 font-mono text-xs tabular-nums text-slate-300">
-              {formatDownloads(downloads)}
-            </span>
-          )}
-        </a>
-      </nav>
-      </div>
+          <div className="flex flex-col gap-1 text-sm font-medium text-white">
+            <a href="/teams/" onClick={() => setMenuOpen(false)} className="rounded-lg px-3 py-2 transition hover:bg-slab hover:text-jade">Teams</a>
+            <a href="/#why" onClick={() => setMenuOpen(false)} className="rounded-lg px-3 py-2 transition hover:bg-slab hover:text-jade">Why Xade</a>
+            <a href="/#install" onClick={() => setMenuOpen(false)} className="rounded-lg px-3 py-2 transition hover:bg-slab hover:text-jade">Install</a>
+            <a
+              href="/#download"
+              title={downloadTitle}
+              onClick={() => setMenuOpen(false)}
+              className="mt-2 flex items-center justify-center gap-2 rounded-lg border border-edge px-3 py-2 text-white transition hover:border-slate-500"
+            >
+              <DownloadIcon className="size-4 text-jade" />
+              <span>Download</span>
+              {downloads !== null && (
+                <span className="border-l border-edge pl-2 font-mono text-xs tabular-nums text-slate-300">
+                  {formatDownloads(downloads)}
+                </span>
+              )}
+            </a>
+          </div>
+        </nav>
+      )}
     </header>
   );
 }
@@ -146,7 +210,7 @@ export function Header() {
 export function Footer() {
   return (
     <footer className="relative border-t border-edge bg-ink/80">
-      <div className="mx-auto max-w-6xl px-6 py-14">
+      <div className="mx-auto max-w-6xl px-3 py-14 sm:px-6">
         <div className="grid gap-10 sm:grid-cols-2 lg:grid-cols-5">
           <div className="lg:col-span-2">
             <a href="/" className="flex items-center gap-2.5 text-lg font-semibold text-white">
