@@ -190,6 +190,8 @@ palette! {
     border_light = "#bfb9b9", "#5e6570";
     text = "#d6dae1", "#161a1f";
     text_muted = "#8a93a1", "#4a535e";
+    /// Sidebar names of files and folders that `.gitignore` excludes: dimmer than `text`.
+    text_ignored = "#6f7785", "#6b737e";
     /// Brand jade; links, focus and tab lines, and accent-colored text.
     accent = "#059669", "#03684c";
     /// Fill of primary buttons: darker than `accent`, so `on_accent` stays readable.

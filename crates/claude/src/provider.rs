@@ -27,6 +27,8 @@ pub struct ClaudeProvider {
     catalog: RwLock<Catalog>,
     /// Email from the last auth check; display only, never logged or persisted.
     account: RwLock<Option<String>>,
+    /// Installed CLI version from the last preflight.
+    version: RwLock<Option<String>>,
     /// Size and mtime of each transcript already parsed, so later imports skip unchanged files.
     scan_cache: Mutex<HashMap<PathBuf, FileStamp>>,
 }
@@ -83,6 +85,7 @@ impl ClaudeProvider {
             lookup: None,
             catalog: RwLock::new(fallback_catalog()),
             account: RwLock::new(None),
+            version: RwLock::new(None),
             scan_cache: Mutex::new(HashMap::new()),
         }
     }
@@ -182,12 +185,24 @@ impl AgentProvider for ClaudeProvider {
             .clone()
     }
 
+    fn cli_version(&self) -> Option<String> {
+        self.version
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
+    }
+
     fn preflight(&self) -> Result<(), ProviderError> {
         let set_account = |v: Option<String>| {
             *self.account.write().unwrap_or_else(|e| e.into_inner()) = v;
         };
+        let set_version = |v: Option<String>| {
+            *self.version.write().unwrap_or_else(|e| e.into_inner()) = v;
+        };
         set_account(None);
+        set_version(None);
         let binary = self.find_binary().ok_or(ProviderError::NotInstalled)?;
+        set_version(xade_core::proc::cli_version(binary));
         // The output carries account details: read only `loggedIn` and `email`
         // (the latter for display), never log them.
         let mut cmd = Command::new(binary);

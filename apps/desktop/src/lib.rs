@@ -12,6 +12,7 @@ mod editor;
 mod errors;
 mod file_tree;
 mod find;
+mod git_changes;
 mod guide;
 mod home;
 pub mod icons;

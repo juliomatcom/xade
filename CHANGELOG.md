@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.15.0
+
+Git changes modal, sidebar `.gitignore` dimming, CLI versions in Status, and sidebar/status polish:
+
+- **Git changes modal**: click the status bar's git section, **View → Git Changes**, or right-click any workspace or folder in the sidebar (**Git changes**) to browse uncommitted changes in a flat file tree on the left (scoped to that folder when opened from a subfolder) and inspect each file's side-by-side HEAD-vs-working-tree diff on the right, with **Open in Xade** and **Open in VS Code**.
+- **Dimmed ignored files in the sidebar**: files and folders excluded by `.gitignore`, `.git/info/exclude`, or global gitignore draw dimmer in the sidebar tree (customizable via the `text_ignored` theme key in `settings.json`).
+- **Installed CLI versions in Status**: the Status modal now shows each installed provider CLI's version (`claude`, `agy`, `codex`, `opencode`) alongside its status.
+- **Workspace Memory shortcut**: right-click any workspace row in the sidebar and choose **Memory** to open that workspace's memory file directly.
+- **Friendly missing-git message & secondary update pill**: when `git` is not installed, the app runs normally and shows an amber install hint linking to git-scm.com; the status bar's **Update available** pill now uses the neutral secondary button style.
+
 ## 0.14.0
 
 Promote solo chats to Multi-Session, live activity ring on metrics, and smoother non-Claude startup:

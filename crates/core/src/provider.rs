@@ -25,6 +25,11 @@ pub trait AgentProvider: Send + Sync {
     fn account_label(&self) -> Option<String> {
         None
     }
+    /// Installed CLI version shown in the Status modal, set by the last `preflight`; `None` when
+    /// not installed or unknown.
+    fn cli_version(&self) -> Option<String> {
+        None
+    }
     /// Whether a process is built for one Auto mode: the session then respawns it, once idle,
     /// after a change. `SessionCommand::SetAutoMode` is sent either way.
     fn respawn_on_auto_change(&self) -> bool {

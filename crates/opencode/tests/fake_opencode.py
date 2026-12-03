@@ -25,6 +25,10 @@ import subprocess
 import sys
 import time
 
+if sys.argv[1:] == ["--version"]:
+    print("opencode v0.0.0-fake")
+    sys.exit(0)
+
 here = os.path.dirname(sys.argv[0])
 log = os.path.join(here, "in.log")
 fixture = open(os.path.join(here, "fixture")).read().strip()

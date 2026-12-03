@@ -44,6 +44,8 @@ pub struct CodexProvider {
     /// Finds a binary that was missing at startup; `None` for a fixed one.
     lookup: Option<fn() -> Option<PathBuf>>,
     catalog: RwLock<Catalog>,
+    /// Installed CLI version from the last preflight.
+    version: RwLock<Option<String>>,
     /// Set when `account/rateLimits/read` says the account is not a ChatGPT sign-in (API key):
     /// quota is not asked again until the next preflight.
     no_quota: AtomicBool,
@@ -76,6 +78,7 @@ impl CodexProvider {
             binary: binary.map(OnceLock::from).unwrap_or_default(),
             lookup: None,
             catalog: RwLock::new(Catalog::default()),
+            version: RwLock::new(None),
             no_quota: AtomicBool::new(false),
             imported: Mutex::new(HashMap::new()),
         }
@@ -136,10 +139,18 @@ impl CodexProvider {
         self.catalog().account_label.clone()
     }
 
+    pub fn cli_version(&self) -> Option<String> {
+        self.version
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
+    }
+
     /// Runs one short `codex app-server` process: `initialize`, `initialized`, `account/read`,
     /// `model/list`, then closes stdin.
     pub fn preflight(&self) -> Result<(), ProviderError> {
         self.no_quota.store(false, Ordering::Relaxed);
+        *self.version.write().unwrap_or_else(|e| e.into_inner()) = None;
         let result = self.run_preflight();
         if result.is_err() {
             self.catalog
@@ -152,6 +163,8 @@ impl CodexProvider {
 
     fn run_preflight(&self) -> Result<(), ProviderError> {
         let binary = self.find_binary().ok_or(ProviderError::NotInstalled)?;
+        *self.version.write().unwrap_or_else(|e| e.into_inner()) =
+            xade_core::proc::cli_version(binary);
         let mut srv = ShortServer::spawn(binary, PREFLIGHT_TIMEOUT)?;
         let acct_res = srv.request("account/read", json!({}))?;
         let models_res = srv.request("model/list", json!({}))?;
@@ -390,6 +403,10 @@ impl AgentProvider for CodexProvider {
 
     fn account_label(&self) -> Option<String> {
         CodexProvider::account_label(self)
+    }
+
+    fn cli_version(&self) -> Option<String> {
+        CodexProvider::cli_version(self)
     }
 
     fn spawn(&self, cfg: SpawnConfig) -> Result<SessionHandle, ProviderError> {

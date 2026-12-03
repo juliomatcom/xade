@@ -127,6 +127,19 @@ pub enum UiMsg {
         anchor: uuid::Uuid,
         changes: crate::turn_files::TurnChanges,
     },
+    /// The git modal's changed files for `dir`.
+    GitChanges {
+        generation: u64,
+        dir: PathBuf,
+        result: Result<crate::git_changes::Changes, crate::git_changes::ListError>,
+    },
+    /// The diff of one file for the git modal.
+    GitDiff {
+        generation: u64,
+        dir: PathBuf,
+        rel: String,
+        result: Result<DiffData, String>,
+    },
     /// The files the quick-open listed, one list per root.
     PickerFiles {
         roots: Vec<PathBuf>,
@@ -421,6 +434,10 @@ pub struct App {
     pub keymaps_open: bool,
     pub about_open: bool,
     pub status_open: bool,
+    /// The git changes modal, when open.
+    pub git_modal: Option<crate::widgets::git_modal::GitModal>,
+    git_list_gen: u64,
+    git_diff_gen: u64,
     pub help_open: bool,
     /// The release notes dialog.
     pub whats_new: WhatsNew,
@@ -578,6 +595,9 @@ impl App {
             keymaps_open: false,
             about_open: false,
             status_open: false,
+            git_modal: None,
+            git_list_gen: 0,
+            git_diff_gen: 0,
             help_open: false,
             whats_new: WhatsNew::new(upgrade),
             find: None,
@@ -692,6 +712,9 @@ impl App {
             keymaps_open: false,
             about_open: false,
             status_open: false,
+            git_modal: None,
+            git_list_gen: 0,
+            git_diff_gen: 0,
             help_open: false,
             whats_new: WhatsNew {
                 open: false,
@@ -1295,6 +1318,7 @@ impl App {
             TreeAction::Toggle(path) => self.toggle_dir(&path),
             TreeAction::Open(path) => self.open_path(path),
             TreeAction::Reveal(dir) => logging::open_dir(&dir),
+            TreeAction::GitChanges(dir) => self.open_git_changes_in(dir),
         }
     }
 
@@ -2013,6 +2037,84 @@ impl App {
                 session_id: None,
                 kind: AppEventKind::Git { dir, state },
             })));
+        });
+    }
+
+    // ----- git changes modal -----
+
+    /// Opens the modal over the active directory's uncommitted changes.
+    pub fn open_git_changes(&mut self) {
+        if let Some(dir) = self.active_dir() {
+            self.open_git_changes_in(dir);
+        }
+    }
+
+    /// Opens the modal over the uncommitted changes at or below `dir`.
+    pub fn open_git_changes_in(&mut self, dir: PathBuf) {
+        self.git_modal = Some(crate::widgets::git_modal::GitModal::new(dir));
+        self.refresh_git_changes();
+    }
+
+    /// Lists the changed files again; the selected file's diff follows once they arrive.
+    pub fn refresh_git_changes(&mut self) {
+        let Some(modal) = self.git_modal.as_mut() else {
+            return;
+        };
+        self.git_list_gen = self.git_list_gen.wrapping_add(1);
+        self.git_diff_gen = self.git_diff_gen.wrapping_add(1);
+        let generation = self.git_list_gen;
+        modal.state = crate::widgets::git_modal::LoadState::Loading;
+        modal.diff = None;
+        let (dir, bridge) = (modal.dir.clone(), self.bridge.clone());
+        self.rt.spawn(async move {
+            let result = crate::git_changes::list(&dir).await;
+            bridge.send(UiMsg::GitChanges {
+                generation,
+                dir,
+                result,
+            });
+        });
+    }
+
+    fn on_git_changes(
+        &mut self,
+        generation: u64,
+        dir: &Path,
+        result: Result<crate::git_changes::Changes, crate::git_changes::ListError>,
+    ) {
+        if generation != self.git_list_gen {
+            return;
+        }
+        let Some(modal) = self.git_modal.as_mut().filter(|m| m.dir == dir) else {
+            return;
+        };
+        let next = modal.apply_changes(result);
+        if let Some(rel) = next {
+            self.select_git_file(rel);
+        }
+    }
+
+    /// Selects a file in the git modal and loads its diff off the UI thread.
+    pub fn select_git_file(&mut self, rel: String) {
+        let Some(modal) = self.git_modal.as_mut() else {
+            return;
+        };
+        let Some((top, file)) = modal.lookup_file(&rel) else {
+            return;
+        };
+        self.git_diff_gen = self.git_diff_gen.wrapping_add(1);
+        let generation = self.git_diff_gen;
+        modal.selected = Some(rel.clone());
+        modal.diff = None;
+        let (dir, bridge) = (modal.dir.clone(), self.bridge.clone());
+        self.rt.spawn(async move {
+            let result = crate::git_changes::diff(&top, &file).await;
+            bridge.send(UiMsg::GitDiff {
+                generation,
+                dir,
+                rel,
+                result,
+            });
         });
     }
 
@@ -3035,6 +3137,25 @@ impl App {
             UiMsg::ConfigChecked { mtime, loaded } => self.on_config_checked(mtime, loaded),
             UiMsg::DirListed { path, result } => self.tree.loaded(&path, result),
             UiMsg::UpdateChecked(status) => self.update_status = Some(status),
+            UiMsg::GitChanges {
+                generation,
+                dir,
+                result,
+            } => self.on_git_changes(generation, &dir, result),
+            UiMsg::GitDiff {
+                generation,
+                dir,
+                rel,
+                result,
+            } => {
+                if generation == self.git_diff_gen {
+                    if let Some(m) = self.git_modal.as_mut().filter(|m| m.dir == dir) {
+                        if m.selected.as_deref() == Some(rel.as_str()) {
+                            m.diff = Some((rel, result));
+                        }
+                    }
+                }
+            }
             UiMsg::Saved {
                 id,
                 revision,
@@ -4194,7 +4315,9 @@ impl App {
         editor::atlas_stamp(ui);
         crate::find::update(self, ui.ctx());
         home::top_bar(self, ui);
-        status_bar::show(self, ui);
+        if status_bar::show(self, ui) {
+            self.open_git_changes();
+        }
         if self.sidebar_visible {
             home::sidebar(self, ui);
         } else {
@@ -4227,6 +4350,7 @@ impl App {
         about_modal::show(self, &ctx);
         whats_new::show(self, &ctx);
         crate::widgets::status_modal::show(self, &ctx);
+        crate::widgets::git_modal::show(self, &ctx);
         crate::widgets::help_modal::show(self, &ctx);
         crate::find::show(self, &ctx);
         self.editor_modal(&ctx);
@@ -4264,6 +4388,7 @@ pub(crate) struct StubProvider {
     models: Vec<xade_core::ModelOption>,
     /// How long `preflight` takes and what it returns.
     preflight: (Duration, Result<(), ProviderError>),
+    version: Option<String>,
 }
 
 #[cfg(test)]
@@ -4275,6 +4400,11 @@ impl StubProvider {
         result: Result<(), ProviderError>,
     ) -> Self {
         self.preflight = (delay, result);
+        self
+    }
+
+    pub(crate) fn with_version(mut self, version: &str) -> Self {
+        self.version = Some(version.into());
         self
     }
 
@@ -4313,6 +4443,7 @@ impl StubProvider {
             name,
             models,
             preflight: (Duration::ZERO, Ok(())),
+            version: None,
         }
     }
 }
@@ -4333,6 +4464,9 @@ impl AgentProvider for StubProvider {
     }
     fn effort_levels(&self) -> Vec<xade_core::Effort> {
         vec![xade_core::Effort::Low, xade_core::Effort::High]
+    }
+    fn cli_version(&self) -> Option<String> {
+        self.version.clone()
     }
     fn preflight(&self) -> Result<(), ProviderError> {
         std::thread::sleep(self.preflight.0);
@@ -6232,6 +6366,77 @@ mod tests {
             cmds.try_recv(),
             Ok(ManagerCmd::Close { session_id }) if session_id == src_id
         ));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn stale_git_modal_messages_from_older_generations_are_dropped() {
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let (mut app, dir) = test_app(&rt);
+        app.open_git_changes_in(dir.clone());
+        let first_list = app.git_list_gen;
+        app.refresh_git_changes();
+        let second_list = app.git_list_gen;
+        assert_ne!(first_list, second_list);
+
+        // An older GitChanges result for the same dir is dropped.
+        app.on_msg(UiMsg::GitChanges {
+            generation: first_list,
+            dir: dir.clone(),
+            result: Ok(crate::git_changes::Changes {
+                top: dir.clone(),
+                prefix: String::new(),
+                files: vec![crate::git_changes::ChangedFile {
+                    rel: "stale.rs".into(),
+                    status: crate::git_changes::Status::Modified,
+                    from: None,
+                }],
+            }),
+        });
+        assert!(matches!(
+            app.git_modal.as_ref().unwrap().state,
+            crate::widgets::git_modal::LoadState::Loading
+        ));
+
+        // The current generation lands and selects fresh.rs.
+        app.on_msg(UiMsg::GitChanges {
+            generation: second_list,
+            dir: dir.clone(),
+            result: Ok(crate::git_changes::Changes {
+                top: dir.clone(),
+                prefix: String::new(),
+                files: vec![crate::git_changes::ChangedFile {
+                    rel: "fresh.rs".into(),
+                    status: crate::git_changes::Status::Modified,
+                    from: None,
+                }],
+            }),
+        });
+        let first_diff = app.git_diff_gen;
+        app.select_git_file("fresh.rs".into());
+        let second_diff = app.git_diff_gen;
+        assert_ne!(first_diff, second_diff);
+
+        // An older GitDiff for the same (dir, rel) is dropped; the current one applies.
+        app.on_msg(UiMsg::GitDiff {
+            generation: first_diff,
+            dir: dir.clone(),
+            rel: "fresh.rs".into(),
+            result: Ok(DiffData::from_texts(
+                &dir.join("fresh.rs"),
+                "a\n",
+                "stale\n",
+            )),
+        });
+        assert!(app.git_modal.as_ref().unwrap().diff.is_none());
+
+        app.on_msg(UiMsg::GitDiff {
+            generation: second_diff,
+            dir: dir.clone(),
+            rel: "fresh.rs".into(),
+            result: Ok(DiffData::from_texts(&dir.join("fresh.rs"), "a\n", "new\n")),
+        });
+        assert!(app.git_modal.as_ref().unwrap().diff.is_some());
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
