@@ -134,7 +134,7 @@ pub fn show(
     action
 }
 
-fn body(ui: &mut egui::Ui, data: &DiffData) {
+pub fn body(ui: &mut egui::Ui, data: &DiffData) {
     let row_h = ui.text_style_height(&TextStyle::Monospace) + 4.0;
     let code_theme = CodeTheme::from_style(ui.style());
     // Syntect matches a syntax by extension (or file name), not by language name.

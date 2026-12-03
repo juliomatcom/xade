@@ -24,6 +24,8 @@ pub struct OpenCodeProvider {
     lookup: Option<fn() -> Option<PathBuf>>,
     /// Empty until `preflight` fills it from `opencode models`.
     catalog: RwLock<Vec<ModelOption>>,
+    /// Installed CLI version from the last preflight.
+    version: RwLock<Option<String>>,
     quiet: Duration,
 }
 
@@ -58,6 +60,7 @@ impl OpenCodeProvider {
             binary: binary.map(OnceLock::from).unwrap_or_default(),
             lookup: None,
             catalog: RwLock::new(Vec::new()),
+            version: RwLock::new(None),
             quiet: QUIET_PERIOD,
         }
     }
@@ -104,9 +107,19 @@ impl AgentProvider for OpenCodeProvider {
         EFFORT_LEVELS.to_vec()
     }
 
+    fn cli_version(&self) -> Option<String> {
+        self.version
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
+    }
+
     /// Lists the models, which also fills the catalog. Blocking.
     fn preflight(&self) -> Result<(), ProviderError> {
+        *self.version.write().unwrap_or_else(|e| e.into_inner()) = None;
         let binary = self.find_binary().ok_or(ProviderError::NotInstalled)?;
+        *self.version.write().unwrap_or_else(|e| e.into_inner()) =
+            xade_core::proc::cli_version(binary);
         match run_models(binary, MODELS_TIMEOUT) {
             Fetch::SpawnFailed(e) => Err(ProviderError::Spawn(e)),
             Fetch::TimedOut => Err(ProviderError::Protocol("opencode models timed out".into())),

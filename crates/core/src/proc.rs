@@ -1,8 +1,10 @@
 //! The few OS differences in how a vendor CLI child is started, killed and probed: process
 //! groups and signals on Unix, creation flags and `taskkill` on Windows.
 
+use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
 
 /// Starts the child as the leader of its own group (Unix) or process group without a console
 /// window (Windows), so [`kill_group`] reaches everything it spawned.
@@ -72,6 +74,66 @@ where
             .map(|ext| dir.as_ref().join(format!("{name}{ext}")))
             .find(|p| p.is_file())
     })
+}
+
+/// Runs `binary --version` with a short deadline and returns its version string (without a leading
+/// `v`), or `None` when it fails, times out or prints no version number.
+pub fn cli_version(binary: &Path) -> Option<String> {
+    const TIMEOUT: Duration = Duration::from_secs(3);
+    const MAX_STDOUT: u64 = 4096;
+    let mut child = Command::new(binary)
+        .arg("--version")
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .lead_group()
+        .spawn()
+        .ok()?;
+    let pipe = child.stdout.take();
+    let reader = std::thread::spawn(move || {
+        let mut buf = Vec::new();
+        if let Some(p) = pipe {
+            let _ = p.take(MAX_STDOUT).read_to_end(&mut buf);
+        }
+        String::from_utf8_lossy(&buf).into_owned()
+    });
+    let deadline = Instant::now() + TIMEOUT;
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(st)) => break Some(st),
+            Ok(None) if Instant::now() < deadline => std::thread::sleep(Duration::from_millis(15)),
+            Ok(None) | Err(_) => {
+                kill_group(child.id(), true);
+                let _ = child.kill();
+                let _ = child.wait();
+                break None;
+            }
+        }
+    };
+    let stdout = reader.join().unwrap_or_default();
+    status
+        .filter(|st| st.success())
+        .and_then(|_| parse_cli_version(&stdout))
+}
+
+/// Extracts a version number (`X.Y...`, without a leading `v`) from `--version` stdout.
+pub fn parse_cli_version(stdout: &str) -> Option<String> {
+    for line in stdout.lines() {
+        for raw in line.split_whitespace() {
+            let token = raw.trim_matches(|c: char| matches!(c, '(' | ')' | ',' | ';'));
+            let ver = token.strip_prefix(['v', 'V']).unwrap_or(token);
+            let Some((major, rest)) = ver.split_once('.') else {
+                continue;
+            };
+            if !major.is_empty()
+                && major.bytes().all(|b| b.is_ascii_digit())
+                && rest.as_bytes().first().is_some_and(u8::is_ascii_digit)
+            {
+                return Some(ver.to_owned());
+            }
+        }
+    }
+    None
 }
 
 /// Signals the child's whole group: `force` is SIGKILL (Unix) or `taskkill /F`; otherwise
@@ -177,5 +239,25 @@ mod tests {
     #[test]
     fn an_unused_pid_is_not_alive() {
         assert!(!pid_alive(u32::MAX));
+    }
+
+    #[test]
+    fn parses_cli_version_formats() {
+        assert_eq!(
+            parse_cli_version("2.1.335 (Claude Code)\n"),
+            Some("2.1.335".into())
+        );
+        assert_eq!(parse_cli_version("1.5.23\n"), Some("1.5.23".into()));
+        assert_eq!(
+            parse_cli_version("codex-cli 0.173.0\n"),
+            Some("0.173.0".into())
+        );
+        assert_eq!(parse_cli_version("opencode v2.4.2\n"), Some("2.4.2".into()));
+        assert_eq!(
+            parse_cli_version("tool V1.2.3-beta.1,\n"),
+            Some("1.2.3-beta.1".into())
+        );
+        assert_eq!(parse_cli_version("a-low\tA (Low)\n"), None);
+        assert_eq!(parse_cli_version(""), None);
     }
 }

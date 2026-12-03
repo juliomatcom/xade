@@ -122,6 +122,7 @@ The `shortcuts` object maps an action name to its keys: `"cmd+t"`, or two keys f
 | `border_light` | `#bfb9b9` | `#5e6570` | High-contrast outline of the user's message bubbles. |
 | `text` | `#d6dae1` | `#161a1f` | Main text. |
 | `text_muted` | `#8a93a1` | `#4a535e` | Secondary text: hints, labels and timestamps. |
+| `text_ignored` | `#6f7785` | `#6b737e` | Sidebar names of files and folders that `.gitignore` excludes: dimmer than `text`. |
 | `accent` | `#059669` | `#03684c` | Brand jade; links, the focused window's line, tab underlines and accent text. |
 | `accent_fill` | `#047857` | `#047857` | Fill of primary buttons. |
 | `accent_hover` | `#10b981` | `#34d399` | Hover and active fills of accent widgets. |

@@ -48,19 +48,25 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
     let rows: Vec<_> = app
         .providers
         .iter()
-        .map(|p| (p.id(), p.display_name(), describe(&state_of(app, p.id()))))
+        .map(|p| {
+            let state = state_of(app, p.id());
+            let version = (!matches!(state, State::Checking))
+                .then(|| p.cli_version())
+                .flatten();
+            (p.id(), p.display_name(), version, describe(&state))
+        })
         .collect();
     let mut close = false;
     let mut retry = None;
     let resp = crate::widgets::modal(ctx, egui::Id::unique("status")).show(ctx, |ui| {
-        ui.set_min_width(360.0);
+        ui.set_min_width(400.0);
         ui.label(theme::title(icons::with(icons::PROVIDERS, "Status"), 20.0));
         ui.add_space(8.0);
         egui::Grid::new("status_grid")
-            .num_columns(3)
+            .num_columns(4)
             .spacing([16.0, 8.0])
             .show(ui, |ui| {
-                for (id, name, (text, color, can_retry)) in &rows {
+                for (id, name, version, (text, color, can_retry)) in &rows {
                     ui.horizontal(|ui| {
                         let (rect, _) =
                             ui.allocate_exact_size(egui::vec2(10.0, 10.0), egui::Sense::hover());
@@ -74,6 +80,11 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                         }
                         ui.label(*name);
                     });
+                    let ver = version
+                        .as_deref()
+                        .map(|v| format!("v{v}"))
+                        .unwrap_or_default();
+                    ui.label(RichText::new(ver).color(theme::text_muted()));
                     ui.label(RichText::new(text).color(theme::text_muted()));
                     if *can_retry && ui.button(icons::with(icons::RETRY, "Retry")).clicked() {
                         retry = Some(*id);
@@ -122,8 +133,9 @@ mod tests {
         let ctx = egui::Context::default();
         crate::theme::apply(&ctx);
         let mut app = App::for_test(&ctx, rt.handle().clone(), &dir.join("workspace.db"));
-        app.providers
-            .push(std::sync::Arc::new(crate::app::StubProvider::antigravity()));
+        app.providers.push(std::sync::Arc::new(
+            crate::app::StubProvider::antigravity().with_version("1.5.23"),
+        ));
         let agy = ProviderId::Antigravity;
         assert_eq!(state_of(&app, agy), State::Ok(None));
         app.home.pending.insert(agy);
@@ -155,24 +167,45 @@ mod tests {
                 ..Default::default()
             };
             let out = ctx.run_pass(input, |ctx| show(app, ctx));
-            fn count_images(s: &egui::Shape) -> usize {
+            fn walk(s: &egui::Shape, images: &mut usize, texts: &mut Vec<String>) {
                 match s {
-                    egui::Shape::Rect(r) if r.fill_texture_id() != egui::TextureId::default() => 1,
-                    egui::Shape::Mesh(m) if m.texture_id != egui::TextureId::default() => 1,
-                    egui::Shape::Vec(v) => v.iter().map(count_images).sum(),
-                    _ => 0,
+                    egui::Shape::Rect(r) if r.fill_texture_id() != egui::TextureId::default() => {
+                        *images += 1;
+                    }
+                    egui::Shape::Mesh(m) if m.texture_id != egui::TextureId::default() => {
+                        *images += 1;
+                    }
+                    egui::Shape::Text(t) => texts.push(t.galley.text().to_string()),
+                    egui::Shape::Vec(v) => v.iter().for_each(|s| walk(s, images, texts)),
+                    _ => {}
                 }
             }
-            let images: usize = out.shapes.iter().map(|c| count_images(&c.shape)).sum();
+            let (mut images, mut texts) = (0, Vec::new());
+            out.shapes
+                .iter()
+                .for_each(|c| walk(&c.shape, &mut images, &mut texts));
             out.drop_without_applying_deltas();
-            images
+            (images, texts)
         };
         frame(&mut app, vec![]);
         assert!(!app.status_open);
         app.status_open = true;
         frame(&mut app, vec![]);
-        let icons = frame(&mut app, vec![]);
+        let (icons, texts) = frame(&mut app, vec![]);
         assert_eq!(icons, 2, "each provider row should draw its CLI icon");
+        assert!(
+            texts.iter().any(|t| t == "v1.5.23"),
+            "installed CLI version should show even when preflight failed: {texts:?}"
+        );
+        // While Checking, hide any stale version.
+        app.home.pending.insert(agy);
+        frame(&mut app, vec![]);
+        let (_, checking_texts) = frame(&mut app, vec![]);
+        assert!(
+            !checking_texts.iter().any(|t| t == "v1.5.23"),
+            "version should stay hidden while checking: {checking_texts:?}"
+        );
+        app.home.pending.clear();
         assert!(app.status_open);
         frame(
             &mut app,

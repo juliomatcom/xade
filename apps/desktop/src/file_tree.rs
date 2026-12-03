@@ -2,9 +2,12 @@
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Component, Path, PathBuf};
+use std::sync::{Arc, LazyLock, Mutex};
+use std::time::{Duration, Instant, SystemTime};
 
 use egui::text::{LayoutJob, TextWrapping};
 use egui::{Sense, TextStyle};
+use ignore::gitignore::{Gitignore, GitignoreBuilder};
 
 use crate::{icons, theme};
 
@@ -26,6 +29,8 @@ pub struct Entry {
     pub name: String,
     pub path: PathBuf,
     pub kind: Kind,
+    /// Excluded by the repo's ignore rules (itself or a parent folder); drawn dimmer.
+    pub ignored: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -48,6 +53,8 @@ pub enum TreeAction {
     Open(PathBuf),
     /// Show this folder in the system file manager.
     Reveal(PathBuf),
+    /// Review the uncommitted changes at or below this folder.
+    GitChanges(PathBuf),
 }
 
 /// A folder is expanded exactly when it has a node.
@@ -231,6 +238,10 @@ pub fn sort_and_cap(mut entries: Vec<Entry>, max: usize) -> Listing {
 
 /// Reads one directory level (blocking). Unreadable entries are skipped.
 pub fn read_listing(dir: &Path) -> Result<Listing, String> {
+    read_listing_inner(dir, true)
+}
+
+fn read_listing_inner(dir: &Path, include_global: bool) -> Result<Listing, String> {
     let rd = std::fs::read_dir(dir).map_err(|e| {
         let s = e.to_string();
         s.split(" (os error").next().unwrap_or(&s).to_string()
@@ -249,13 +260,133 @@ pub fn read_listing(dir: &Path) -> Result<Listing, String> {
                 name: e.file_name().to_string_lossy().into_owned(),
                 path: e.path(),
                 kind,
+                ignored: false,
             }
         })
         .collect();
     if unreadable > 0 {
         tracing::warn!(dir = %dir.display(), unreadable, "skipped unreadable directory entries");
     }
-    Ok(sort_and_cap(entries, MAX_ENTRIES))
+    let mut listing = sort_and_cap(entries, MAX_ENTRIES);
+    mark_ignored(dir, &mut listing.entries, include_global);
+    Ok(listing)
+}
+
+type FileStamp = (u64, SystemTime);
+type GlobalIgnore = Option<(Instant, Arc<Gitignore>)>;
+type IgnoreCache = HashMap<PathBuf, (FileStamp, Arc<Gitignore>)>;
+const GLOBAL_IGNORE_TTL: Duration = Duration::from_secs(30);
+const MAX_CACHED_IGNORES: usize = 256;
+
+static GLOBAL_IGNORE: LazyLock<Mutex<GlobalIgnore>> = LazyLock::new(|| Mutex::new(None));
+static IGNORE_CACHE: LazyLock<Mutex<IgnoreCache>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+
+/// Global gitignore, cached for `GLOBAL_IGNORE_TTL` so 3 s tree polls do not re-read `~/.gitconfig`.
+fn global_ignore() -> Arc<Gitignore> {
+    let mut guard = GLOBAL_IGNORE.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((at, cached)) = guard.as_ref() {
+        if at.elapsed() < GLOBAL_IGNORE_TTL {
+            return Arc::clone(cached);
+        }
+    }
+    let built = Arc::new(Gitignore::global().0);
+    *guard = Some((Instant::now(), Arc::clone(&built)));
+    built
+}
+
+/// Compiles `file` anchored at `root`, reusing the cached matcher while `(len, mtime)` is unchanged.
+/// Partial syntax errors on individual lines are ignored so valid rules in the same file still apply.
+fn load_ignore_file(root: &Path, file: &Path) -> Option<Arc<Gitignore>> {
+    let meta = std::fs::metadata(file).ok()?;
+    if !meta.is_file() {
+        return None;
+    }
+    let stamp = (meta.len(), meta.modified().ok()?);
+    if let Some((s, cached)) = IGNORE_CACHE
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .get(file)
+    {
+        if *s == stamp {
+            return Some(Arc::clone(cached));
+        }
+    }
+    let mut b = GitignoreBuilder::new(root);
+    // `add` returns `Some` even on a single invalid glob while keeping every valid line.
+    let _ = b.add(file);
+    let built = Arc::new(b.build().ok()?);
+    let mut cache = IGNORE_CACHE.lock().unwrap_or_else(|e| e.into_inner());
+    if cache.len() >= MAX_CACHED_IGNORES {
+        cache.clear();
+    }
+    cache.insert(file.to_path_buf(), (stamp, Arc::clone(&built)));
+    Some(built)
+}
+
+/// The deepest rule that matches decides; a `!` rule un-ignores.
+fn layers_ignore(layers: &[Arc<Gitignore>], path: &Path, is_dir: bool) -> bool {
+    for layer in layers.iter().rev() {
+        match layer.matched(path, is_dir) {
+            ignore::Match::Ignore(_) => return true,
+            ignore::Match::Whitelist(_) => return false,
+            ignore::Match::None => {}
+        }
+    }
+    false
+}
+
+/// How the repo's ignore rules apply inside `dir`, walking top-down so a child `.gitignore` never
+/// applies to an ancestor folder or un-ignores an already-excluded directory.
+enum DirIgnore {
+    /// `dir` itself (or one of its ancestors) is ignored, so every entry inside it is ignored.
+    Whole,
+    Layers(Vec<Arc<Gitignore>>),
+}
+
+fn rules_for_dir(dir: &Path, include_global: bool) -> Option<DirIgnore> {
+    let top = dir
+        .ancestors()
+        .find(|a| a.join(".git").exists())?
+        .to_path_buf();
+    let mut layers = Vec::new();
+    if include_global {
+        layers.push(global_ignore());
+    }
+    if let Some(ex) = load_ignore_file(&top, &top.join(".git/info/exclude")) {
+        layers.push(ex);
+    }
+    if let Some(root_gi) = load_ignore_file(&top, &top.join(".gitignore")) {
+        layers.push(root_gi);
+    }
+    let rel = dir.strip_prefix(&top).ok()?;
+    let mut here = top;
+    for comp in rel.components() {
+        here.push(comp);
+        if layers_ignore(&layers, &here, true) {
+            return Some(DirIgnore::Whole);
+        }
+        if let Some(gi) = load_ignore_file(&here, &here.join(".gitignore")) {
+            layers.push(gi);
+        }
+    }
+    Some(DirIgnore::Layers(layers))
+}
+
+/// Sets `ignored` on the entries of `dir` that the repo's ignore rules exclude.
+fn mark_ignored(dir: &Path, entries: &mut [Entry], include_global: bool) {
+    match rules_for_dir(dir, include_global) {
+        None => {}
+        Some(DirIgnore::Whole) => {
+            for e in entries {
+                e.ignored = true;
+            }
+        }
+        Some(DirIgnore::Layers(layers)) => {
+            for e in entries {
+                e.ignored = layers_ignore(&layers, &e.path, e.kind == Kind::Dir);
+            }
+        }
+    }
 }
 
 pub fn click_action(e: &Entry) -> TreeAction {
@@ -371,6 +502,71 @@ fn note(ui: &mut egui::Ui, depth: usize, text: &str) {
     }
 }
 
+/// One painted tree row: a chevron and folder icon when `dir` is `Some(open)`, else a file icon,
+/// then `name` in `color`, and an optional right-aligned `badge`. The sidebar and the git
+/// modal draw their trees through this, so both look alike.
+#[allow(clippy::too_many_arguments)]
+pub fn paint_row(
+    ui: &mut egui::Ui,
+    depth: usize,
+    name: &str,
+    dir: Option<bool>,
+    color: egui::Color32,
+    highlighted: bool,
+    badge: Option<(&str, egui::Color32)>,
+    scroll_to: bool,
+) -> egui::Response {
+    let (rect, resp) = row_rect(ui, Sense::click());
+    if scroll_to {
+        resp.scroll_to_me(Some(egui::Align::Center));
+    }
+    if ui.is_rect_visible(rect) {
+        if highlighted {
+            ui.painter()
+                .rect_filled(rect, 0.0, theme::bg_row_selected());
+        } else if resp.hovered() {
+            ui.painter().rect_filled(rect, 0.0, theme::bg_hover());
+        }
+        let x = rect.left() + INDENT * depth as f32;
+        let icon = match dir {
+            Some(true) => icons::FOLDER_OPEN,
+            Some(false) => icons::FOLDER,
+            None => icons::FILE,
+        };
+        if let Some(open) = dir {
+            let chevron = if open {
+                icons::EXPANDED
+            } else {
+                icons::COLLAPSED
+            };
+            paint_text(ui, rect, x, chevron, theme::text_muted());
+        }
+        let mut text_rect = rect;
+        if let Some((text, badge_color)) = badge {
+            let font = TextStyle::Body.resolve(ui.style());
+            let galley = ui
+                .painter()
+                .layout_no_wrap(text.to_owned(), font, badge_color);
+            let pos = egui::pos2(
+                rect.right() - galley.size().x - 6.0,
+                rect.center().y - galley.size().y / 2.0,
+            );
+            text_rect.set_right(pos.x - 4.0);
+            ui.painter().galley(pos, galley, badge_color);
+        }
+        paint_text(
+            ui,
+            text_rect,
+            x + CHEVRON_W,
+            &icons::with(icon, name),
+            color,
+        );
+    }
+    // The row is painted text, so name it for screen readers (and the e2e tests).
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TreeItem, true, name));
+    resp
+}
+
 /// One entry row and what the user asked of it. Rows scrolled out of view are allocated, not
 /// painted. `dirty`: the entry (or a file inside it) has uncommitted changes.
 #[allow(clippy::too_many_arguments)]
@@ -384,41 +580,15 @@ fn row(
     highlighted: bool,
     scroll_to: bool,
 ) -> (Option<TreeAction>, bool) {
-    let (rect, resp) = row_rect(ui, Sense::click());
-    if scroll_to {
-        resp.scroll_to_me(Some(egui::Align::Center));
-    }
-    if ui.is_rect_visible(rect) {
-        if highlighted {
-            ui.painter()
-                .rect_filled(rect, 0.0, theme::bg_row_selected());
-        } else if resp.hovered() {
-            ui.painter().rect_filled(rect, 0.0, theme::bg_hover());
-        }
-        let x = rect.left() + INDENT * depth as f32;
-        let icon = match (e.kind, open) {
-            (Kind::Dir, true) => icons::FOLDER_OPEN,
-            (Kind::Dir, false) => icons::FOLDER,
-            _ => icons::FILE,
-        };
-        if e.kind == Kind::Dir {
-            let chevron = if open {
-                icons::EXPANDED
-            } else {
-                icons::COLLAPSED
-            };
-            paint_text(ui, rect, x, chevron, theme::text_muted());
-        }
-        paint_text(
-            ui,
-            rect,
-            x + CHEVRON_W,
-            &icons::with(icon, &e.name),
-            if dirty { theme::warn() } else { theme::text() },
-        );
-    }
-    // The row is painted text, so name it for screen readers (and the e2e tests).
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TreeItem, true, &e.name));
+    let color = if dirty {
+        theme::warn()
+    } else if e.ignored {
+        theme::text_ignored()
+    } else {
+        theme::text()
+    };
+    let dir = (e.kind == Kind::Dir).then_some(open);
+    let resp = paint_row(ui, depth, &e.name, dir, color, highlighted, None, scroll_to);
     let resp = resp
         .on_hover_cursor(egui::CursorIcon::PointingHand)
         .on_hover_text(&e.name);
@@ -429,6 +599,10 @@ fn row(
             ui.close();
         }
         let (relative, full) = path_texts(root, &e.path);
+        if e.kind == Kind::Dir && ui.button("Git changes").clicked() {
+            action = Some(TreeAction::GitChanges(e.path.clone()));
+            ui.close();
+        }
         if ui.button("Copy relative path").clicked() {
             ui.ctx().copy_text(relative);
             ui.close();
@@ -460,11 +634,58 @@ mod tests {
             name: name.into(),
             path: PathBuf::from("/r").join(name),
             kind,
+            ignored: false,
         }
     }
 
     fn names(l: &Listing) -> Vec<&str> {
         l.entries.iter().map(|e| e.name.as_str()).collect()
+    }
+
+    #[test]
+    fn listing_marks_entries_the_gitignore_excludes() {
+        let dir = std::env::temp_dir().join(format!("xade-ignored-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(dir.join(".git")).unwrap();
+        std::fs::create_dir_all(dir.join("target/debug")).unwrap();
+        std::fs::create_dir_all(dir.join("src")).unwrap();
+        // Includes a malformed glob (`[unclosed`): valid lines must still take effect.
+        std::fs::write(
+            dir.join(".gitignore"),
+            "[unclosed\ntarget/\n*.log\n!keep.log\n",
+        )
+        .unwrap();
+        // A child rule naming its own parent (`src/`) must never mark `src` itself as ignored.
+        std::fs::write(dir.join("src/.gitignore"), "src/\ngen.rs\n").unwrap();
+        // A negation inside an already-ignored folder cannot un-ignore it.
+        std::fs::write(dir.join("target/.gitignore"), "!*\n!target/\n").unwrap();
+        for f in ["a.log", "keep.log", "main.rs", "src/gen.rs", "src/lib.rs"] {
+            std::fs::write(dir.join(f), "").unwrap();
+        }
+        // Hermetic: skip the host machine's global gitignore.
+        let flags = |d: &Path| -> Vec<(String, bool)> {
+            read_listing_inner(d, false)
+                .unwrap()
+                .entries
+                .into_iter()
+                .map(|e| (e.name, e.ignored))
+                .collect()
+        };
+        let root = flags(&dir);
+        let get = |l: &[(String, bool)], n: &str| l.iter().find(|(x, _)| x == n).unwrap().1;
+        assert!(get(&root, "target") && get(&root, "a.log"));
+        assert!(!get(&root, "keep.log") && !get(&root, "main.rs") && !get(&root, "src"));
+        let src = flags(&dir.join("src"));
+        assert!(get(&src, "gen.rs") && !get(&src, "lib.rs"));
+        assert!(
+            get(&flags(&dir.join("target")), "debug"),
+            "inside an ignored folder, even with !* inside it"
+        );
+        let outside = std::env::temp_dir().join(format!("xade-noignore-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&outside).unwrap();
+        std::fs::write(outside.join("a.log"), "").unwrap();
+        assert!(!flags(&outside)[0].1, "no repo, no rules");
+        let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::remove_dir_all(&outside);
     }
 
     #[test]

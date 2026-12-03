@@ -655,6 +655,19 @@ pub fn sidebar(app: &mut App, ui: &mut egui::Ui) {
                                         actions.push(TreeAction::Reveal(root.clone()));
                                         ui.close();
                                     }
+                                    if ui.button("Git changes").clicked() {
+                                        actions.push(TreeAction::GitChanges(root.clone()));
+                                        ui.close();
+                                    }
+                                    if ui.button("Memory").clicked() {
+                                        let place = crate::memory::Place {
+                                            workspace_id: *id,
+                                            cwd: root.clone(),
+                                            team: None,
+                                        };
+                                        app.open_memory(MemoryScope::Workspace, Some(place));
+                                        ui.close();
+                                    }
                                     if ui.button("Close workspace").clicked() {
                                         close = Some(*id);
                                         ui.close();
@@ -806,6 +819,11 @@ fn app_menu(app: &mut App, ui: &mut egui::Ui) {
             action_item(app, ui, "Home / Workspace", Action::ToggleView);
             action_item(app, ui, "Toggle Sidebar", Action::ToggleSidebar);
             action_item(app, ui, "Find in Window", Action::Find);
+            let git = ui.add_enabled(app.active_dir().is_some(), egui::Button::new("Git Changes"));
+            if git.clicked() {
+                app.open_git_changes();
+                ui.close();
+            }
             ui.separator();
             action_item(app, ui, "Re-tile Windows", Action::Retile);
             action_item(app, ui, "Maximize / Restore", Action::Maximize);

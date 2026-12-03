@@ -118,7 +118,12 @@ fn fps_text(fps: f32) -> String {
     }
 }
 
-pub fn show(app: &App, ui: &mut egui::Ui) {
+/// Where the missing-git hint sends users.
+pub(crate) const GIT_DOWNLOAD_URL: &str = "https://git-scm.com/downloads";
+
+/// Draws the bar; true when the git section was clicked.
+pub fn show(app: &App, ui: &mut egui::Ui) -> bool {
+    let mut git_clicked = false;
     let frame = egui::Frame::new()
         .fill(theme::bg_status())
         .inner_margin(egui::Margin::symmetric(12, 4));
@@ -127,7 +132,7 @@ pub fn show(app: &App, ui: &mut egui::Ui) {
         .show(ui, |ui| {
             let area = ui.max_rect();
             ui.horizontal(|ui| {
-                left(app, ui);
+                git_clicked = left(app, ui);
                 let left_end = ui.min_rect().right();
                 let right_start = if app.config.show_fps {
                     area.right() - FPS_SLOT_WIDTH - 8.0
@@ -164,6 +169,7 @@ pub fn show(app: &App, ui: &mut egui::Ui) {
                 }
             });
         });
+    git_clicked
 }
 
 /// Clickable update pill centered in the status bar when room permits, clamped into the gap
@@ -194,9 +200,9 @@ fn update_badge(
             .layout(Layout::left_to_right(Align::Center)),
     );
     let label = format!("Update available: v{version} {}", icons::EXTERNAL_LINK);
-    let btn = egui::Button::new(RichText::new(&label).small().color(theme::ok()))
-        .fill(theme::ok_bg())
-        .stroke(egui::Stroke::new(1.0, theme::ok()))
+    let btn = egui::Button::new(RichText::new(&label).small().color(theme::text()))
+        .fill(theme::bg_button())
+        .stroke(egui::Stroke::new(1.0, theme::border_strong()))
         .corner_radius(chrome::BADGE_RADIUS);
     let resp = child
         .add(btn)
@@ -230,8 +236,8 @@ fn providers(app: &App, ui: &mut egui::Ui) {
     }
 }
 
-/// The providers, the directory name and its git state.
-fn left(app: &App, ui: &mut egui::Ui) {
+/// The providers, the directory name and its git state; true when the git state was clicked.
+fn left(app: &App, ui: &mut egui::Ui) -> bool {
     let muted = |s: String| RichText::new(s).small().color(theme::text_muted());
     providers(app, ui);
     if let Some(first) = app.chord.pending(Instant::now()) {
@@ -243,7 +249,7 @@ fn left(app: &App, ui: &mut egui::Ui) {
     }
     let Some(dir) = app.active_dir() else {
         ui.label(muted("No directory".into()));
-        return;
+        return false;
     };
     let name = dir.file_name().map_or_else(
         || dir.display().to_string(),
@@ -256,7 +262,23 @@ fn left(app: &App, ui: &mut egui::Ui) {
             ui.label(muted("Not a git repository".into()));
         }
         Some(GitState::GitMissing) => {
-            ui.label(muted("git not found".into()));
+            let hint = RichText::new("Git is not installed \u{2014} install it to see changes")
+                .small()
+                .color(theme::warn());
+            let resp = ui
+                .add(
+                    egui::Label::new(hint)
+                        .selectable(false)
+                        .sense(egui::Sense::click()),
+                )
+                .on_hover_cursor(egui::CursorIcon::PointingHand)
+                .on_hover_text(format!(
+                    "Xade uses git for branch and change info. Install it, then restart Xade \
+                     ({GIT_DOWNLOAD_URL})."
+                ));
+            if resp.clicked() {
+                ui.ctx().open_url(egui::OpenUrl::new_tab(GIT_DOWNLOAD_URL));
+            }
         }
         Some(GitState::Repo {
             branch,
@@ -269,14 +291,18 @@ fn left(app: &App, ui: &mut egui::Ui) {
             untracked,
             ..
         }) => {
+            let start = ui.cursor().min;
             let head = match (branch, detached_sha) {
                 (Some(b), _) => b.clone(),
                 (None, Some(sha)) => format!("detached @ {sha}"),
                 (None, None) => "unknown".into(),
             };
-            ui.label(muted(format!("git: {head}")));
+            let plain = |ui: &mut egui::Ui, text: String| {
+                ui.add(egui::Label::new(muted(text)).selectable(false));
+            };
+            plain(ui, format!("git: {head}"));
             if *has_upstream {
-                ui.label(muted(format!("\u{2191}{ahead} \u{2193}{behind}")));
+                plain(ui, format!("\u{2191}{ahead} \u{2193}{behind}"));
             }
             let changes = [
                 (*staged, "staged"),
@@ -288,12 +314,27 @@ fn left(app: &App, ui: &mut egui::Ui) {
             .map(|(n, l)| format!("{n} {l}"))
             .collect::<Vec<_>>();
             if changes.is_empty() {
-                ui.label(muted("clean".into()));
+                plain(ui, "clean".into());
             } else {
-                ui.label(muted(changes.join("  ")));
+                plain(ui, changes.join("  "));
             }
+            // One hit area over the branch, upstream and change labels.
+            let rect = egui::Rect::from_min_max(
+                egui::pos2(start.x, ui.max_rect().top()),
+                egui::pos2(ui.min_rect().right(), ui.max_rect().bottom()),
+            );
+            let resp = ui
+                .interact(
+                    rect,
+                    egui::Id::unique("status_git_section"),
+                    egui::Sense::click(),
+                )
+                .on_hover_cursor(egui::CursorIcon::PointingHand)
+                .on_hover_text("Review uncommitted changes");
+            return resp.clicked();
         }
     }
+    false
 }
 
 /// A provider that reports a fixed account label, for tests.
@@ -342,9 +383,26 @@ mod tests {
     }
 
     /// As `bar`, optionally with a warning and a provider labelled `a-long-account-label`.
-    #[allow(clippy::unwrap_used)]
     fn bar_with(
         porcelain: &str,
+        name: &str,
+        width: f32,
+        warning: Option<&str>,
+        provider: bool,
+    ) -> Vec<(String, egui::Rect)> {
+        bar_state(
+            parse_porcelain_v2(porcelain),
+            name,
+            width,
+            warning,
+            provider,
+        )
+    }
+
+    /// As `bar_with`, for a given git state.
+    #[allow(clippy::unwrap_used)]
+    fn bar_state(
+        state: xade_runtime::GitState,
         name: &str,
         width: f32,
         warning: Option<&str>,
@@ -366,7 +424,7 @@ mod tests {
             last_opened_at: time::OffsetDateTime::now_utc(),
             is_open: true,
         });
-        app.git.insert(root, parse_porcelain_v2(porcelain));
+        app.git.insert(root, state);
         if provider {
             app.providers = vec![std::sync::Arc::new(LabelledProvider(
                 "a-long-account-label",
@@ -405,6 +463,24 @@ mod tests {
         let mut v = Vec::new();
         out.shapes.iter().for_each(|c| walk(&c.shape, &mut v));
         v
+    }
+
+    #[test]
+    fn a_missing_git_shows_a_friendly_hint_instead_of_a_repo_state() {
+        let texts = bar_state(
+            xade_runtime::GitState::GitMissing,
+            "w",
+            crate::MIN_WINDOW_SIZE[0],
+            None,
+            false,
+        );
+        assert!(
+            texts
+                .iter()
+                .any(|(t, _)| t.starts_with("Git is not installed")),
+            "{texts:?}"
+        );
+        assert!(!texts.iter().any(|(t, _)| t.starts_with("git: ")));
     }
 
     /// The branch (or detached head) and the change counts both show, branch first, whatever
@@ -629,9 +705,13 @@ mod tests {
             )),
             ..Default::default()
         };
-        let mut out = ctx.run_ui(input(), |ui| show(&app, ui));
+        let mut out = ctx.run_ui(input(), |ui| {
+            show(&app, ui);
+        });
         out.textures_delta.clear();
-        let mut out = ctx.run_ui(input(), |ui| show(&app, ui));
+        let mut out = ctx.run_ui(input(), |ui| {
+            show(&app, ui);
+        });
         out.textures_delta.clear();
         let _ = std::fs::remove_dir_all(&dir);
         fn walk(s: &egui::Shape, v: &mut Vec<(String, egui::Rect)>) {
