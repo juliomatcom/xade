@@ -44,7 +44,7 @@ void main() {
     float x = p.x + swirl * 30.0 * clamp(up / 34.0, 0.0, 1.0);
     // Each column has its own height, which makes separate pointed tongues.
     float tongue = smoothstep(0.28, 0.72, fbm(vec2(x * 0.075 + float(i) * 11.0, t * 1.5)));
-    float height = half_.y + 12.0 + 24.0 * tongue;
+    float height = half_.y + 7.0 + 16.0 * tongue;
     float f = 1.0 - up / height; // 1 at the root, 0 at the tip
     float sides = 1.0 - smoothstep(half_.x - 14.0, half_.x + 5.0, abs(x - c.x));
     float body = smoothstep(0.0, 0.42, f + (fray - 0.5) * 0.85) * sides * smoothstep(-3.0, 4.0, up);
@@ -55,7 +55,7 @@ void main() {
     core = max(core, body * smoothstep(0.18, 0.56, f) * smoothstep(0.3, 0.62, fray));
     // Embers glowing along the lower edge.
     flame = max(flame, (1.0 - smoothstep(0.0, 6.0, rim)) * smoothstep(-1.0, 1.0, rim) * (0.25 + 0.5 * fray));
-    near = max(near, 1.0 - smoothstep(0.0, 30.0, rim));
+    near = max(near, 1.0 - smoothstep(0.0, 22.0, rim));
   }
 
   // Sparks drifting up from the fire.
@@ -65,7 +65,7 @@ void main() {
   spark *= near * (0.5 + 0.5 * sin(t * 9.0 + hash(cell + 7.0) * 6.3));
 
   // Nothing climbs into the buttons above, or shows a canvas border.
-  float fade = smoothstep(ceiling - 36.0, ceiling - 24.0, p.y) * smoothstep(0.0, 14.0, uSize.y - p.y);
+  float fade = smoothstep(ceiling - 24.0, ceiling - 14.0, p.y) * smoothstep(0.0, 14.0, uSize.y - p.y);
   vec3 color = mix(vec3(0.01, 0.36, 0.25), vec3(0.063, 0.725, 0.506), smoothstep(0.08, 0.45, heat));
   color = mix(color, vec3(0.43, 0.97, 0.62), smoothstep(0.1, 0.55, core));
   color = mix(color, vec3(0.93, 1.0, 0.8), smoothstep(0.5, 0.92, core));

@@ -27,7 +27,7 @@ export default function T3Alternative() {
           <div className="relative mt-8 flex flex-wrap justify-center gap-3">
             <a href="/#install" className="rounded-lg bg-jade px-6 py-3 text-sm font-semibold text-ink shadow-[0_0_40px_-6px_#10b981] transition hover:scale-105 hover:bg-emerald-300">Install Xade</a>
             <a href={REPO} rel="noopener" className="flex items-center gap-2 rounded-lg border border-edge bg-ink/70 px-6 py-3 text-sm font-semibold text-white transition hover:scale-105 hover:border-slate-500">
-              <GitHubIcon /> Star on GitHub
+              <GitHubIcon /> View on GitHub
             </a>
           </div>
           <CliRow />

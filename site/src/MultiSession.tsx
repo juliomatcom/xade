@@ -1,4 +1,4 @@
-import type { CSSProperties, ReactNode } from "react";
+import { useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import { clis } from "./Clis";
 import { REPO } from "./Layout";
 
@@ -135,6 +135,55 @@ const steps: [title: string, text: string, accent: string, art: () => ReactNode]
 ];
 
 export default function MultiSession() {
+  const trackRef = useRef<HTMLOListElement>(null);
+  const cardRefs = useRef<(HTMLLIElement | null)[]>([]);
+  const [active, setActive] = useState(0);
+
+  const scrollTo = (index: number) => {
+    const clamped = Math.max(0, Math.min(steps.length - 1, index));
+    const track = trackRef.current;
+    const card = cardRefs.current[clamped];
+    if (!track || !card) return;
+    const reduced = typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    track.scrollTo({
+      left: card.offsetLeft - track.offsetLeft,
+      behavior: reduced ? "auto" : "smooth",
+    });
+    setActive(clamped);
+  };
+
+  const handleScroll = () => {
+    const track = trackRef.current;
+    if (!track) return;
+    // If scrolled all the way to the right end, highlight the last card.
+    if (track.scrollLeft + track.clientWidth >= track.scrollWidth - 8) {
+      setActive(steps.length - 1);
+      return;
+    }
+    let closest = 0;
+    let best = Infinity;
+    for (let i = 0; i < steps.length; i++) {
+      const card = cardRefs.current[i];
+      if (!card) continue;
+      const dist = Math.abs(card.offsetLeft - track.offsetLeft - track.scrollLeft);
+      if (dist < best) {
+        best = dist;
+        closest = i;
+      }
+    }
+    setActive(closest);
+  };
+
+  const handleKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === "ArrowRight") {
+      e.preventDefault();
+      scrollTo(active + 1);
+    } else if (e.key === "ArrowLeft") {
+      e.preventDefault();
+      scrollTo(active - 1);
+    }
+  };
+
   return (
     <section id="multi-session" aria-labelledby="multi-session-title" className="scroll-mt-24 pb-24">
       <div className="text-center">
@@ -147,26 +196,76 @@ export default function MultiSession() {
         </p>
       </div>
 
-      <ol className="mt-12 grid gap-5 md:grid-cols-2">
-        {steps.map(([title, text, accent, Art], n) => (
-          <li
-            key={title}
-            style={{ "--accent": accent } as CSSProperties}
-            className="flex min-w-0 flex-col overflow-hidden rounded-3xl border border-[color-mix(in_srgb,var(--accent)_30%,var(--color-edge))] bg-slab/60 transition duration-300 hover:-translate-y-1 hover:border-(--accent) hover:shadow-[0_26px_60px_-30px_var(--accent)] motion-reduce:hover:translate-y-0"
-          >
-            <div aria-hidden="true" className="flex min-h-64 items-center bg-[radial-gradient(ellipse_at_top,color-mix(in_srgb,var(--accent)_24%,transparent),transparent_75%)] p-5 font-mono text-xs sm:px-8">
-              <Art />
-            </div>
-            <div className="flex flex-1 gap-4 border-t border-edge bg-ink/60 p-6">
-              <span aria-hidden="true" className="flex size-8 shrink-0 items-center justify-center rounded-full bg-(--accent) font-mono text-sm font-bold text-ink">{n + 1}</span>
-              <div>
-                <h3 className="text-xl font-semibold text-white">{title}</h3>
-                <p className="mt-2 text-sm leading-relaxed text-slate-400">{text}</p>
+      <div
+        role="region"
+        aria-roledescription="carousel"
+        aria-label="How agent teams work"
+        tabIndex={0}
+        onKeyDown={handleKeyDown}
+        className="relative mt-12 outline-none focus-visible:ring-1 focus-visible:ring-jade/60 focus-visible:rounded-3xl"
+      >
+        <ol
+          ref={trackRef}
+          onScroll={handleScroll}
+          className="flex snap-x snap-mandatory gap-5 overflow-x-auto scroll-smooth py-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        >
+          {steps.map(([title, text, accent, Art], n) => (
+            <li
+              key={title}
+              ref={(el) => {
+                cardRefs.current[n] = el;
+              }}
+              style={{ "--accent": accent } as CSSProperties}
+              className="flex w-[86%] shrink-0 snap-start flex-col overflow-hidden rounded-3xl border border-[color-mix(in_srgb,var(--accent)_30%,var(--color-edge))] bg-slab/60 transition duration-300 hover:-translate-y-1 hover:border-(--accent) hover:shadow-[0_26px_60px_-30px_var(--accent)] motion-reduce:hover:translate-y-0 sm:w-[76%] md:w-[calc(50%-0.625rem)] lg:w-[46%]"
+            >
+              <div aria-hidden="true" className="flex min-h-64 items-center bg-[radial-gradient(ellipse_at_top,color-mix(in_srgb,var(--accent)_24%,transparent),transparent_75%)] p-5 font-mono text-xs sm:px-8">
+                <Art />
               </div>
-            </div>
-          </li>
-        ))}
-      </ol>
+              <div className="flex flex-1 gap-4 border-t border-edge bg-ink/60 p-6">
+                <span aria-hidden="true" className="flex size-8 shrink-0 items-center justify-center rounded-full bg-(--accent) font-mono text-sm font-bold text-ink">{n + 1}</span>
+                <div>
+                  <h3 className="text-xl font-semibold text-white">{title}</h3>
+                  <p className="mt-2 text-sm leading-relaxed text-slate-400">{text}</p>
+                </div>
+              </div>
+            </li>
+          ))}
+        </ol>
+
+        <div className="mt-5 flex items-center justify-center gap-3">
+          <button
+            type="button"
+            onClick={() => scrollTo(active - 1)}
+            disabled={active === 0}
+            aria-label="Previous card"
+            className="flex size-9 items-center justify-center rounded-full border border-edge bg-ink/80 text-white transition hover:border-jade disabled:cursor-not-allowed disabled:opacity-35"
+          >
+            ‹
+          </button>
+          <div className="flex items-center gap-2" role="tablist" aria-label="Choose step">
+            {steps.map(([title], n) => (
+              <button
+                key={title}
+                type="button"
+                role="tab"
+                aria-selected={n === active}
+                aria-label={`Step ${n + 1}: ${title}`}
+                onClick={() => scrollTo(n)}
+                className={`h-2 rounded-full transition-all ${n === active ? "w-7 bg-jade" : "w-2 bg-slate-600 hover:bg-slate-400"}`}
+              />
+            ))}
+          </div>
+          <button
+            type="button"
+            onClick={() => scrollTo(active + 1)}
+            disabled={active === steps.length - 1}
+            aria-label="Next card"
+            className="flex size-9 items-center justify-center rounded-full border border-edge bg-ink/80 text-white transition hover:border-jade disabled:cursor-not-allowed disabled:opacity-35"
+          >
+            ›
+          </button>
+        </div>
+      </div>
 
       <div className="mx-auto mt-8 flex max-w-2xl flex-wrap items-center justify-center gap-x-6 gap-y-2 text-center text-sm text-slate-400">
         <span>Open with Multi or Cmd+Shift+T.</span>

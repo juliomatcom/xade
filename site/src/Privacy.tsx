@@ -43,7 +43,7 @@ const networkCalls: [string, string][] = [
   ],
   [
     "This website (xade.pro)",
-    "xade.pro is a static site hosted on GitHub Pages. GitHub Pages receives standard web request metadata (including visitor IP addresses) to serve the pages. Xade adds no cookies, analytics, or third-party trackers.",
+    "xade.pro is a static site hosted on GitHub Pages. GitHub Pages receives standard web request metadata (including visitor IP addresses) to serve the pages. To show the all-time download count in the header (measured by GitHub Releases), your browser makes a read-only GET request to api.github.com/repos/juliomatcom/xade/releases and caches the sum in sessionStorage for 15 minutes; no user identifier is sent. Xade adds no cookies, analytics, or third-party trackers.",
   ],
 ];
 
@@ -61,7 +61,7 @@ export default function Privacy() {
           <p className="mx-auto mt-5 max-w-2xl text-base leading-relaxed text-slate-300 sm:text-lg">
             Xade runs entirely on your machine as a native Rust app. No accounts, no cloud storage, no telemetry, and no proxy between you and your coding agents.
           </p>
-          <p className="mt-3 text-xs text-slate-400">Last updated: December 1, 2026</p>
+          <p className="mt-3 text-xs text-slate-400">Last updated: December 3, 2026</p>
         </header>
 
         <section className="mt-14" aria-labelledby="guarantees">

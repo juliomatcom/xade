@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import LazyLogo from "./LazyLogo";
 import LazyFire from "./LazyFire";
 import Carousel from "./Carousel";
@@ -8,14 +8,62 @@ import SpeedCharts from "./SpeedCharts";
 import MultiSession from "./MultiSession";
 import { CliRow } from "./Clis";
 import { faq } from "./faq";
-import { Footer, GitHubIcon, Header, INSTALL, INSTALL_WIN, RELEASES, REPO } from "./Layout";
+import { DownloadIcon, Footer, GitHubIcon, Header, INSTALL, INSTALL_WIN, RELEASES, REPO } from "./Layout";
 
 
-const pillars = [
-  ["Your setup, as is", "Xade drives the agent CLIs you already have installed and signed in, with your settings, MCP servers and skills. No API keys to paste and nothing new to configure."],
-  ["Hit a limit? Switch providers", "Fork a session to another provider when you hit a limit or want a second opinion. The new agent starts from a summary of the work, without leaving the workspace."],
-  ["100% free and open source", "MIT licensed, with no Xade subscription, account, or paywall. Read it, change it, fork it."],
-  ["Coming soon: local models", "One interface for hosted agents and models running on your own machine. Pick the right brain for each job."],
+function TeamIcon() {
+  return (
+    <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+      <circle cx="9" cy="7" r="4" />
+      <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+      <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+    </svg>
+  );
+}
+
+function TerminalIcon({ className = "size-5" }: { className?: string } = {}) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <polyline points="4 17 10 11 4 5" />
+      <line x1="12" y1="19" x2="20" y2="19" />
+    </svg>
+  );
+}
+
+function ForkIcon() {
+  return (
+    <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <circle cx="12" cy="18" r="3" />
+      <circle cx="6" cy="6" r="3" />
+      <circle cx="18" cy="6" r="3" />
+      <path d="M18 9v2c0 .6-.4 1-1 1H7c-.6 0-1-.4-1-1V9" />
+      <path d="M12 12v3" />
+    </svg>
+  );
+}
+
+const pillars: [title: string, desc: string, icon: () => ReactNode][] = [
+  [
+    "Saved teams & shared memory",
+    "Save a roster of models with their thinking levels, an instructions.md, and Markdown memory shared across every CLI. Memory is read once per session, so provider prompt caches stay intact.",
+    TeamIcon,
+  ],
+  [
+    "Your setup, as is",
+    "Xade drives the official agent CLIs you already have installed and signed in, with your settings, MCP servers, skills and permission rules. No API keys to paste and nothing new to configure.",
+    TerminalIcon,
+  ],
+  [
+    "Hit a limit? Switch providers",
+    "Fork a session to another provider when you hit a rate limit or want a second opinion. The new agent starts from a summary of the work, without leaving the workspace.",
+    ForkIcon,
+  ],
+  [
+    "100% free, local & open source",
+    "MIT licensed, with zero telemetry, no Xade account, and no paywall. Session history, saved teams and memory stay on your machine in SQLite and plain Markdown files.",
+    () => <ShieldIcon className="size-5" />,
+  ],
 ];
 
 const features = [
@@ -34,25 +82,25 @@ const downloads = [
   ["Windows", "x86_64", "Xade-windows-x86_64.zip"],
 ];
 
-function AppleIcon() {
+function AppleIcon({ className = "size-6" }: { className?: string }) {
   return (
-    <svg viewBox="0 0 24 24" className="size-6" fill="currentColor" aria-hidden="true">
+    <svg viewBox="0 0 24 24" className={className} fill="currentColor" aria-hidden="true">
       <path d="M16.4 12.6c0-2.3 1.9-3.4 2-3.5-1.1-1.6-2.8-1.8-3.4-1.8-1.4-.15-2.8.85-3.5.85-.73 0-1.85-.83-3.04-.8-1.56.02-3 .91-3.8 2.3-1.63 2.8-.42 7 1.16 9.3.78 1.12 1.7 2.38 2.9 2.33 1.17-.05 1.6-.75 3-.75s1.8.75 3.03.72c1.25-.02 2.05-1.13 2.8-2.27.9-1.3 1.27-2.56 1.29-2.63-.03-.01-2.47-.95-2.5-3.76zM14.1 5.8c.64-.78 1.07-1.85.95-2.93-.92.04-2.04.61-2.7 1.39-.59.69-1.1 1.8-.97 2.85 1.03.08 2.08-.52 2.72-1.31z" />
     </svg>
   );
 }
 
-function LinuxIcon() {
+function LinuxIcon({ className = "size-6" }: { className?: string }) {
   return (
-    <svg viewBox="0 0 24 24" className="size-6" fill="currentColor" aria-hidden="true">
+    <svg viewBox="0 0 24 24" className={className} fill="currentColor" aria-hidden="true">
       <path d="M12 2c-2 0-3.2 1.6-3.2 4 0 1.2-.5 2.2-1.2 3.4C6.5 11 5 13 5 15.5c0 1 .3 1.8.9 2.4-.5.6-1.6 1.1-1.6 2 0 1.2 1.7 1.6 3 1.9 1 .2 1.6.9 2.5.9 1 0 1.6-.4 2.2-.4s1.2.4 2.2.4c.9 0 1.5-.7 2.5-.9 1.3-.3 3-.7 3-1.9 0-.9-1.1-1.4-1.6-2 .6-.6.9-1.4.9-2.4 0-2.5-1.5-4.5-2.6-6.1-.7-1.2-1.2-2.2-1.2-3.4 0-2.4-1.2-4-3.2-4zm-1.4 4.2c.4 0 .7.5.7 1.1s-.3 1.1-.7 1.1-.7-.5-.7-1.1.3-1.1.7-1.1zm2.8 0c.4 0 .7.5.7 1.1s-.3 1.1-.7 1.1-.7-.5-.7-1.1.3-1.1.7-1.1zM12 8.4c.8 0 1.6.5 1.6 1s-.8 1-1.6 1-1.6-.5-1.6-1 .8-1 1.6-1z" />
     </svg>
   );
 }
 
-function WindowsIcon() {
+function WindowsIcon({ className = "size-6" }: { className?: string }) {
   return (
-    <svg viewBox="0 0 24 24" className="size-6" fill="currentColor" aria-hidden="true">
+    <svg viewBox="0 0 24 24" className={className} fill="currentColor" aria-hidden="true">
       <path d="M3 5.5 10.8 4.4v7.1H3V5.5zm8.8-1.2L21 3v8.5h-9.2V4.3zM3 12.5h7.8v7.1L3 18.5v-6zm8.8 0H21V21l-9.2-1.3v-7.2z" />
     </svg>
   );
@@ -84,7 +132,26 @@ function Copy({ text }: { text: string }) {
   );
 }
 
+type DetectedOs = "macOS" | "Linux" | "Windows" | null;
+
+function detectOs(): DetectedOs {
+  if (typeof navigator === "undefined") return null;
+  const nav = navigator as Navigator & { userAgentData?: { platform?: string } };
+  const ua = navigator.userAgent ?? "";
+  if (/android|iphone|ipad|ipod/i.test(ua)) return null;
+  const platform = (nav.userAgentData?.platform || navigator.platform || ua).toLowerCase();
+  if (platform.includes("mac")) return "macOS";
+  if (platform.includes("win")) return "Windows";
+  if (platform.includes("linux") || platform.includes("x11")) return "Linux";
+  return null;
+}
+
 export default function App() {
+  const [os, setOs] = useState<DetectedOs>(null);
+  useEffect(() => {
+    setOs(detectOs());
+  }, []);
+
   return (
     <div className="relative overflow-x-clip">
       <Backdrop />
@@ -104,9 +171,20 @@ export default function App() {
           <div className="relative">
             <LazyFire />
             <div className="mt-8 flex flex-wrap justify-center gap-3">
-              <a href="#install" className="rounded-lg bg-jade-deep px-6 py-3 text-sm font-semibold text-white shadow-[0_6px_22px_rgb(0_0_0/0.65)] ring-1 ring-emerald-400/40 transition hover:bg-emerald-600">Install Xade</a>
+              <a href="#install" className="group relative flex items-center gap-2 rounded-lg bg-jade-deep px-6 py-3 text-sm font-semibold text-white shadow-[0_6px_22px_rgb(0_0_0/0.65)] ring-1 ring-emerald-400/40 transition hover:bg-emerald-600">
+                {os === "macOS" && <AppleIcon className="size-5" />}
+                {os === "Linux" && <LinuxIcon className="size-5" />}
+                {os === "Windows" && <WindowsIcon className="size-5" />}
+                <span>{os ? `Install in ${os}` : "Install Xade"}</span>
+                <span
+                  role="tooltip"
+                  className="pointer-events-none absolute bottom-full left-1/2 z-20 mb-2.5 -translate-x-1/2 whitespace-nowrap rounded-lg border border-edge bg-ink/95 px-3 py-1.5 text-xs font-medium text-slate-200 opacity-0 shadow-lg transition group-hover:opacity-100 group-focus-visible:opacity-100"
+                >
+                  One command to install in seconds.
+                </span>
+              </a>
               <a href={REPO} rel="noopener" className="flex items-center gap-2 rounded-lg border border-edge bg-ink/85 px-6 py-3 text-sm font-semibold text-white shadow-[0_6px_22px_rgb(0_0_0/0.65)] transition hover:border-slate-500">
-                <GitHubIcon /> Star on GitHub
+                <GitHubIcon /> View on GitHub
               </a>
             </div>
             <CliRow />
@@ -151,13 +229,18 @@ export default function App() {
         <section id="why" className="scroll-mt-24 pb-24">
           <h2 className="mx-auto max-w-3xl text-center text-3xl font-semibold tracking-tight text-white sm:text-4xl">One place for every agent and model</h2>
           <p className="mx-auto mt-3 max-w-2xl text-center text-slate-400">
-            Today Xade drives Claude Code, Codex, Antigravity and OpenCode, and sessions can be forked between them. It is built to take more providers, so the workspace you learn now is the one you keep.
+            Today Xade drives Claude Code, Codex, Antigravity and OpenCode—solo or as saved teams with shared memory—and sessions can be forked between them.
           </p>
           <div className="mt-12 grid gap-px overflow-hidden rounded-2xl border border-edge bg-edge md:grid-cols-2">
-            {pillars.map(([t, d]) => (
+            {pillars.map(([t, d, Icon]) => (
               <article key={t} className="bg-ink p-8">
-                <h3 className="text-xl font-semibold text-white">{t}</h3>
-                <p className="mt-3 leading-relaxed text-slate-400">{d}</p>
+                <div className="flex items-center gap-3.5">
+                  <span className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-jade-deep/50 bg-jade/10 text-jade">
+                    <Icon />
+                  </span>
+                  <h3 className="text-xl font-semibold text-white">{t}</h3>
+                </div>
+                <p className="mt-4 leading-relaxed text-slate-400">{d}</p>
               </article>
             ))}
           </div>
@@ -180,7 +263,9 @@ export default function App() {
 
         <section id="install" className="scroll-mt-24 pb-24">
           <div className="rounded-3xl border border-edge bg-gradient-to-br from-slab to-ink p-5 sm:p-8 md:p-12">
-            <h2 className="text-3xl font-semibold tracking-tight text-white">Install</h2>
+            <h2 className="flex items-center gap-3 text-3xl font-semibold tracking-tight text-white">
+              <TerminalIcon className="size-7 text-jade" /> Install
+            </h2>
             <p className="mt-3 text-slate-400">One command for macOS (Apple Silicon), Linux (x86_64, aarch64) and Windows (x86_64). Run it again to update.</p>
             <div className="mt-6 space-y-3">
               <div>
@@ -203,7 +288,9 @@ export default function App() {
             </p>
 
             <div id="download" className="mt-8 scroll-mt-24 border-t border-edge pt-8">
-              <h3 className="text-xl font-semibold text-white">Or download a build</h3>
+              <h3 className="flex items-center gap-2.5 text-xl font-semibold text-white">
+                <DownloadIcon className="size-5 text-jade" /> Or download a build
+              </h3>
               <p className="mt-2 text-slate-400">Builds are published on every push to main.</p>
               <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 {downloads.map(([os, arch, file]) => (
@@ -261,7 +348,7 @@ export default function App() {
               <p className="mt-3 text-slate-400">Xade is MIT licensed and written in Rust. Read the code, file an issue, or send a pull request.</p>
               <div className="mt-6 flex flex-wrap gap-3">
                 <a href={REPO} rel="noopener" className="flex items-center gap-2 rounded-lg bg-jade px-5 py-2.5 text-sm font-semibold text-ink transition hover:bg-emerald-300">
-                  <GitHubIcon /> Star on GitHub
+                  <GitHubIcon /> View on GitHub
                 </a>
                 <a href={`${REPO}/issues`} className="rounded-lg border border-edge px-5 py-2.5 text-sm font-semibold text-white transition hover:border-slate-500">Report an issue</a>
               </div>
