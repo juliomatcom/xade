@@ -1016,6 +1016,9 @@ impl SessionManager {
             return;
         }
         self.live.remove(&id);
+        // Flush earlier writes from a recent Close so `provider_session_id` and `next_seq` are up
+        // to date before loading from the reader connection.
+        flush(&self.writer).await;
         let (session, messages) = match self.reader.load_session(id).await {
             Ok(x) => x,
             Err(e) => return self.emit(Some(id), AppEventKind::Error(e.to_string())),
