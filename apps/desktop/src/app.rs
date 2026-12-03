@@ -468,8 +468,8 @@ pub struct App {
     quit: Option<Quit>,
     /// A theme change waiting for the loading overlay to be on screen.
     pending_theme: Option<PendingTheme>,
-    /// A checked backup file waiting for the user to confirm its import.
-    pub pending_import: Option<backup::ValidatedBackup>,
+    /// A checked backup file waiting for the user to confirm its import, or a refusal warning.
+    pub pending_import: Option<backup_modal::PendingImport>,
     /// Text selected in a chat and where the pointer left it: the Copy / Quote popup.
     pub selection_menu: Option<crate::widgets::selection_menu::Pending>,
     running_checked: Option<Instant>,
@@ -1055,14 +1055,15 @@ impl App {
 
     /// Applies the confirmed backup off the UI thread.
     pub fn confirm_import(&mut self) {
-        let Some(validated) = self.pending_import.take() else {
+        let Some(backup_modal::PendingImport::Confirm(validated)) = self.pending_import.take()
+        else {
             return;
         };
         let (writer, bridge) = (self.writer.clone(), self.bridge.clone());
         let paths = self.backup_paths();
         self.rt.spawn_blocking(move || {
             bridge.send(UiMsg::BackupImported(backup::apply_import(
-                &writer, validated, &paths,
+                &writer, *validated, &paths,
             )));
         });
     }
@@ -1081,8 +1082,14 @@ impl App {
 
     fn on_backup_validated(&mut self, result: Result<backup::ValidatedBackup, String>) {
         match result {
-            Ok(validated) => self.pending_import = Some(validated),
-            Err(e) => self.report(ErrorReport::new("Cannot import this file", e)),
+            Ok(validated) => {
+                self.pending_import =
+                    Some(backup_modal::PendingImport::Confirm(Box::new(validated)))
+            }
+            Err(e) => {
+                tracing::warn!(reason = %e, "backup import refused");
+                self.pending_import = Some(backup_modal::PendingImport::Refused(e));
+            }
         }
     }
 
@@ -5147,9 +5154,17 @@ mod tests {
         let title = |app: &App| app.errors.current().map(|(r, _)| r.title.clone());
 
         app.on_msg(UiMsg::BackupValidated(Err("not a backup".into())));
-        assert_eq!(title(&app).as_deref(), Some("Cannot import this file"));
-        assert!(app.pending_import.is_none());
-        app.errors.dismiss();
+        assert!(app.errors.current().is_none());
+        assert!(matches!(
+            app.pending_import.as_ref(),
+            Some(backup_modal::PendingImport::Refused(r)) if r == "not a backup"
+        ));
+        let ctx = egui::Context::default();
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            backup_modal::show(&mut app, ui.ctx())
+        });
+        out.textures_delta.clear();
+        app.pending_import = None;
         app.on_msg(UiMsg::BackupExported(Err("disk full".into())));
         assert_eq!(title(&app).as_deref(), Some("Export failed"));
         app.errors.dismiss();
@@ -5169,8 +5184,12 @@ mod tests {
         .unwrap();
         let validated = backup::read_and_validate(&file).unwrap();
         app.on_msg(UiMsg::BackupValidated(Ok(validated)));
-        assert!(app.pending_import.is_some() && app.errors.current().is_none());
-        let ctx = egui::Context::default();
+        assert!(
+            matches!(
+                app.pending_import,
+                Some(backup_modal::PendingImport::Confirm(_))
+            ) && app.errors.current().is_none()
+        );
         let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
             backup_modal::show(&mut app, ui.ctx())
         });
