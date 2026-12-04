@@ -82,6 +82,8 @@ pub enum UiMsg {
     /// A folder to select and start a session in, with the list that holds it: a list read
     /// before it was added can still arrive after `OpenWorkspace` does.
     OpenWorkspace(u64, WorkspaceId, Vec<Workspace>),
+    /// `open_folder` at startup failed before `OpenWorkspace` could be sent.
+    OpenWorkspaceFailed,
     /// One provider's preflight (startup, or its Retry).
     Preflight(ProviderId, Result<(), ProviderError>),
     /// The store holds no session at all, after the first import.
@@ -394,6 +396,13 @@ pub struct App {
     restoring: HashSet<Saved>,
     /// The windows file whose restore waits for a provider still running its preflight.
     deferred_restore: Option<PathBuf>,
+    /// True when `deferred_restore` has at least one saved window to reopen (cached once so
+    /// `draw` never touches disk).
+    deferred_restore_has_saved: bool,
+    /// True while an initial `xade <path>` workspace is still being registered on startup.
+    opening_initial_workspace: bool,
+    /// When the app started; caps `startup_loading` so Home can never stay hidden if a task dies.
+    started_at: Instant,
     /// An initial `xade <path>` session waiting for providers still running their preflight,
     /// recording the target workspace in case `home.scope` changes while waiting.
     deferred_new_session: Option<WorkspaceId>,
@@ -574,6 +583,9 @@ impl App {
             windows_saved: Vec::new(),
             restoring: HashSet::new(),
             deferred_restore: None,
+            deferred_restore_has_saved: false,
+            opening_initial_workspace: false,
+            started_at: Instant::now(),
             deferred_new_session: None,
             last_provider_loaded: false,
             focused: None,
@@ -666,6 +678,7 @@ impl App {
         app.load_last_provider();
         editor::warm_syntax(&app.rt);
         if let Some(root) = initial_workspace {
+            app.opening_initial_workspace = true;
             app.open_folder(root);
         } else {
             app.restore_windows(crate::windows_state::path(&config_path));
@@ -695,6 +708,9 @@ impl App {
             windows_saved: Vec::new(),
             restoring: HashSet::new(),
             deferred_restore: None,
+            deferred_restore_has_saved: false,
+            opening_initial_workspace: false,
+            started_at: Instant::now(),
             deferred_new_session: None,
             last_provider_loaded: true,
             focused: None,
@@ -2176,6 +2192,8 @@ impl App {
                 add_workspace(&writer, &reader, &bridge, root_path, &gen_counter).await
             {
                 bridge.send(UiMsg::OpenWorkspace(generation, id, ws));
+            } else {
+                bridge.send(UiMsg::OpenWorkspaceFailed);
             }
         });
     }
@@ -2415,10 +2433,13 @@ impl App {
         if !self.any_available() {
             // A provider still checking may make it possible once it reports.
             if !self.home.pending.is_empty() {
+                self.deferred_restore_has_saved =
+                    self.config.restore_windows && !crate::windows_state::load(&file).is_empty();
                 self.deferred_restore = Some(file);
             }
             return;
         }
+        self.deferred_restore_has_saved = false;
         let saved = crate::windows_state::load(&file);
         self.windows_file = Some(file);
         let reopen = self.config.restore_windows;
@@ -3360,6 +3381,7 @@ impl App {
                 self.home.workspaces = ws;
             }
             UiMsg::OpenWorkspace(generation, id, ws) => {
+                self.opening_initial_workspace = false;
                 if generation >= self.applied_workspaces_gen {
                     self.applied_workspaces_gen = generation;
                     self.home.workspaces = ws;
@@ -3372,6 +3394,9 @@ impl App {
                 } else {
                     self.deferred_new_session = Some(id);
                 }
+            }
+            UiMsg::OpenWorkspaceFailed => {
+                self.opening_initial_workspace = false;
             }
             UiMsg::Preflight(id, result) => {
                 match &result {
@@ -3389,8 +3414,11 @@ impl App {
                 if recovered {
                     self.import_provider(id);
                     if let Some(file) = self.deferred_restore.take() {
+                        self.deferred_restore_has_saved = false;
                         self.restore_windows(file);
                     }
+                } else if self.home.pending.is_empty() {
+                    self.deferred_restore_has_saved = false;
                 }
                 self.maybe_create_deferred_session();
                 self.offer_guide();
@@ -4506,6 +4534,19 @@ impl App {
         self.warn("Drop files on a session window to mention them.");
     }
 
+    /// True while startup is still waiting to know whether a saved window or initial-workspace
+    /// session will open, so Home does not flash before the session appears.
+    fn startup_loading(&self) -> bool {
+        if self.view != View::Home || self.started_at.elapsed() >= Duration::from_secs(30) {
+            return false;
+        }
+        (self.deferred_restore.is_some()
+            && self.deferred_restore_has_saved
+            && !self.home.pending.is_empty())
+            || self.opening_initial_workspace
+            || self.deferred_new_session.is_some()
+    }
+
     /// Draws the whole window except the error modal.
     fn draw(&mut self, ui: &mut egui::Ui) {
         // Keeps the editors' galleys valid across views that draw none (Home, a Preview).
@@ -4523,7 +4564,9 @@ impl App {
             home::sidebar_collapsed(self, ui);
         }
         // Session windows sit close to the edge, but the Home grid keeps its breathing room.
+        let startup_loading = self.startup_loading();
         let margin = match self.view {
+            View::Home if startup_loading => 0,
             View::Home => 16,
             View::Workspace => 6,
         };
@@ -4533,6 +4576,9 @@ impl App {
         egui::CentralPanel::default()
             .frame(frame)
             .show(ui, |ui| match self.view {
+                View::Home if startup_loading => {
+                    loading::show_over(ui, ui.max_rect(), "Loading\u{2026}");
+                }
                 View::Home => home::grid(self, ui),
                 View::Workspace => workspace::show(self, ui),
             });
@@ -6028,6 +6074,69 @@ mod tests {
         assert_eq!(app.windows_file, Some(file));
         assert!(matches!(cmds.try_recv(), Ok(ManagerCmd::ImportProvider(p)) if p == agy));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn startup_loading_hides_home_until_saved_restore_resolves() {
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let (mut app, dir) = two_provider_app(&rt);
+        let (claude, agy) = (ProviderId::Claude, ProviderId::Antigravity);
+        fail(&mut app, claude, ProviderError::NotInstalled);
+        app.home.pending.insert(agy);
+
+        // With no saved windows, Home shows right away (no unnecessary loading screen).
+        let empty_file = dir.join("empty.json");
+        app.restore_windows(empty_file);
+        assert!(!app.startup_loading());
+
+        // With a saved session, startup_loading stays true until preflight finishes.
+        let file = dir.join("windows.json");
+        let saved_id = SessionId::new();
+        crate::windows_state::save(&file, &[Saved::Session(saved_id)]).unwrap();
+        app.restore_windows(file.clone());
+        assert!(app.startup_loading());
+
+        // Preflight succeeds -> restores session -> switches to Workspace -> not loading.
+        app.on_msg(UiMsg::Preflight(agy, Ok(())));
+        assert!(app.view == View::Workspace);
+        assert!(!app.startup_loading());
+
+        // If all preflights fail instead, startup_loading clears so Home is never stuck.
+        let (mut app2, dir2) = two_provider_app(&rt);
+        fail(&mut app2, claude, ProviderError::NotInstalled);
+        app2.home.pending.insert(agy);
+        let file2 = dir2.join("windows.json");
+        crate::windows_state::save(&file2, &[Saved::Session(saved_id)]).unwrap();
+        app2.restore_windows(file2);
+        assert!(app2.startup_loading());
+        app2.on_msg(UiMsg::Preflight(agy, Err(ProviderError::NotInstalled)));
+        assert!(!app2.startup_loading());
+
+        // Folder-launch failure clears opening_initial_workspace.
+        let (mut app3, dir3) = two_provider_app(&rt);
+        app3.opening_initial_workspace = true;
+        assert!(app3.startup_loading());
+        app3.on_msg(UiMsg::OpenWorkspaceFailed);
+        assert!(!app3.startup_loading());
+
+        // Folder launch with pending preflights stays loading until preflights finish/fail.
+        fail(&mut app3, claude, ProviderError::NotInstalled);
+        app3.home.pending.insert(agy);
+        let ws = Workspace {
+            id: WorkspaceId::new(),
+            root_path: dir3.clone(),
+            display_name: "w".into(),
+            last_opened_at: OffsetDateTime::now_utc(),
+            is_open: true,
+        };
+        app3.on_msg(UiMsg::OpenWorkspace(1, ws.id, vec![ws]));
+        assert!(app3.startup_loading());
+        app3.on_msg(UiMsg::Preflight(agy, Err(ProviderError::NotInstalled)));
+        assert!(!app3.startup_loading());
+
+        let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::remove_dir_all(&dir2);
+        let _ = std::fs::remove_dir_all(&dir3);
     }
 
     #[test]
