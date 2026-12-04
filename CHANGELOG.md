@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.18.0
+
+- **GitHub Copilot CLI provider**: Xade can now run sessions on `copilot`, next to Claude Code, Codex, Antigravity, OpenCode and Grok. Pick it on Home, fork to and from it, or add it to a Multi-Session team. Auto off asks before edits and shell commands and holds even if your environment sets `COPILOT_ALLOW_ALL` or `COPILOT_ASSISTED_APPROVAL`; edits open in the diff viewer. See [docs/copilot.md](docs/copilot.md).
+
 ## 0.17.1
 
 - **Grok Build CLI provider**: Xade can now run sessions on `grok`, next to Claude Code, Codex, Antigravity and OpenCode. Pick it on Home, fork to and from it, or add it to a Multi-Session team. Auto off asks before edits and risky commands and holds even if your Grok config auto-approves; edits open in the diff viewer. See [docs/grok.md](docs/grok.md).
