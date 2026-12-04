@@ -32,7 +32,7 @@ body {
 @keyframes rise {
   from { opacity: 0; transform: translateY(-14px); }
 }
-.rise { animation: rise 800ms cubic-bezier(0.22, 1, 0.36, 1) var(--d, 0ms) backwards; }
+.rise { animation: rise 500ms cubic-bezier(0.22, 1, 0.36, 1) var(--d, 0ms) backwards; }
 @media (prefers-reduced-motion: reduce) { .rise { animation: none; } }
 
 /* Marks fade out toward the headline so they never compete with it. */

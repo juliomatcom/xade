@@ -160,16 +160,16 @@ export default function App() {
       <main className="relative mx-auto max-w-6xl px-3 sm:px-6">
         <section className="pb-20 pt-10 text-center md:pt-16">
           <p style={{ "--d": "0ms" } as CSSProperties} className="rise mb-5 font-mono text-base font-medium uppercase tracking-[0.2em] text-jade sm:text-xl">Open, Free and Independent</p>
-          <h1 style={{ "--d": "120ms" } as CSSProperties} className="rise mx-auto max-w-6xl text-3xl font-bold leading-[1.1] tracking-tight text-white sm:whitespace-nowrap sm:text-4xl md:text-5xl">
+          <h1 style={{ "--d": "70ms" } as CSSProperties} className="rise mx-auto max-w-6xl text-3xl font-bold leading-[1.1] tracking-tight text-white sm:whitespace-nowrap sm:text-4xl md:text-5xl">
             Agentic{" "}
             <span className="bg-gradient-to-r from-emerald-300 to-jade-deep bg-clip-text text-transparent">Development Environment</span>
           </h1>
-          <p style={{ "--d": "240ms" } as CSSProperties} className="rise mx-auto mt-6 max-w-2xl text-lg text-slate-400">
+          <p style={{ "--d": "140ms" } as CSSProperties} className="rise mx-auto mt-6 max-w-2xl text-lg text-slate-400">
             Bring your own subscription. Orchestrate your Coding Agents in one place. Build your own AI Software Factory, vendor-free.
           </p>
           <div className="relative">
-            <CliRow swap delay={360} />
-            <div style={{ "--d": "480ms" } as CSSProperties} className="rise mt-8 flex flex-wrap justify-center gap-3">
+            <CliRow swap delay={210} />
+            <div style={{ "--d": "280ms" } as CSSProperties} className="rise mt-8 flex flex-wrap justify-center gap-3">
               <a href="#install" className="group relative flex items-center gap-2 rounded-lg bg-jade-deep px-6 py-3 text-sm font-semibold text-white shadow-[0_6px_22px_rgb(0_0_0/0.65)] ring-1 ring-emerald-400/40 transition hover:bg-emerald-600">
                 {os === "macOS" && <AppleIcon className="size-5" />}
                 {os === "Linux" && <LinuxIcon className="size-5" />}
@@ -186,13 +186,13 @@ export default function App() {
                 <GitHubIcon /> View on GitHub
               </a>
             </div>
-            <p style={{ "--d": "600ms" } as CSSProperties} className="rise mx-auto mt-5 inline-flex items-center justify-center gap-2 text-sm text-slate-400">
+            <p style={{ "--d": "350ms" } as CSSProperties} className="rise mx-auto mt-5 inline-flex items-center justify-center gap-2 text-sm text-slate-400">
               <ShieldIcon className="size-4 shrink-0 text-jade" />
               <span>Zero telemetry, zero tracking. Xade saves your session history on your machine.</span>
             </p>
           </div>
 
-          <figure style={{ "--d": "720ms" } as CSSProperties} className="rise mx-auto mt-8 max-w-6xl">
+          <figure style={{ "--d": "420ms" } as CSSProperties} className="rise mx-auto mt-8 max-w-6xl">
             <Carousel />
           </figure>
         </section>
