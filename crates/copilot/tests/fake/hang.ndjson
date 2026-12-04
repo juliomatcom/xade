@@ -1,0 +1,4 @@
+{"dir":"meta","frame":{"synthetic":true}}
+{"dir":"in","frame":{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":1,"clientCapabilities":{"fs":{"readTextFile":false,"writeTextFile":false},"terminal":false,"_meta":{"github.com/copilot":{"interactive":true}}},"clientInfo":{"name":"xade","version":"0.17.1"}}}}
+{"dir":"out","frame":{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1}}}
+{"dir":"meta","frame":{"hang":true}}

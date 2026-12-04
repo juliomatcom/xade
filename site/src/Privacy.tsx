@@ -8,7 +8,7 @@ const pillars: [string, string][] = [
   ],
   [
     "Your CLI credentials stay untouched",
-    "Xade launches the official agent CLIs you already installed (Claude Code, Codex, Antigravity, OpenCode, Grok) unmodified. It never reads, copies, logs, or transmits your OAuth tokens, API keys, or credential files. Account labels (such as your email or \"API key\") are kept in memory for display only and are never saved or logged.",
+    "Xade launches the official agent CLIs you already installed (Claude Code, Codex, Antigravity, OpenCode, Grok, GitHub Copilot) unmodified. It never reads, copies, logs, or transmits your OAuth tokens, API keys, or credential files. Account labels (such as your email or \"API key\") are kept in memory for display only and are never saved or logged.",
   ],
   [
     "100% local storage",
@@ -35,7 +35,7 @@ const networkCalls: [string, string][] = [
   ],
   [
     "Your installed agent CLIs",
-    "Each CLI you run inside Xade (claude, codex, agy, opencode, grok) sends your prompts, files, and tool outputs directly to its own model provider. Xade also invokes installed CLIs in the background at startup and periodically—without a prompt—to check login status, list models, and read usage quota, which may contact their providers under each vendor's privacy policy. The commands, tools, and MCP servers an agent runs can also reach the network, according to your CLI settings.",
+    "Each CLI you run inside Xade (claude, codex, agy, opencode, grok, copilot) sends your prompts, files, and tool outputs directly to its own model provider. Xade also invokes installed CLIs in the background at startup and periodically—without a prompt—to check login status, list models, and read usage quota, which may contact their providers under each vendor's privacy policy. The commands, tools, and MCP servers an agent runs can also reach the network, according to your CLI settings.",
   ],
   [
     "Browser links, canvases, and inline images",

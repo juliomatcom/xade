@@ -84,6 +84,7 @@ impl AgentProvider for SharedProvider {
             ProviderId::Codex => "Codex",
             ProviderId::OpenCode => "OpenCode",
             ProviderId::Grok => "Grok",
+            ProviderId::Copilot => "Copilot",
         }
     }
     fn models(&self) -> Vec<xade_core::ModelOption> {

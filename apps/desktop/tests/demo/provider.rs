@@ -77,6 +77,7 @@ impl AgentProvider for DemoProvider {
             ProviderId::Codex => "Codex",
             ProviderId::OpenCode => "OpenCode",
             ProviderId::Grok => "Grok",
+            ProviderId::Copilot => "Copilot",
         }
     }
     fn models(&self) -> Vec<ModelOption> {
@@ -89,7 +90,7 @@ impl AgentProvider for DemoProvider {
             ProviderId::Antigravity => vec![model(NEON, "Gemini 4 Neon")],
             ProviderId::OpenCode => vec![model(FLASH, FLASH)],
             // Not part of the demo story.
-            ProviderId::Codex | ProviderId::Grok => Vec::new(),
+            ProviderId::Codex | ProviderId::Grok | ProviderId::Copilot => Vec::new(),
         }
     }
     fn default_model(&self) -> String {
@@ -107,9 +108,11 @@ impl AgentProvider for DemoProvider {
     fn quota(&self) -> Result<Vec<QuotaGroup>, ProviderError> {
         Ok(match self.id {
             // Claude reports quota in its event stream; OpenCode reports none.
-            ProviderId::Claude | ProviderId::OpenCode | ProviderId::Codex | ProviderId::Grok => {
-                Vec::new()
-            }
+            ProviderId::Claude
+            | ProviderId::OpenCode
+            | ProviderId::Codex
+            | ProviderId::Grok
+            | ProviderId::Copilot => Vec::new(),
             ProviderId::Antigravity => vec![QuotaGroup {
                 name: "Gemini".into(),
                 windows: vec![

@@ -43,6 +43,7 @@ use std::sync::Arc;
 use xade_antigravity::AntigravityProvider;
 use xade_claude::ClaudeProvider;
 use xade_codex::CodexProvider;
+use xade_copilot::CopilotProvider;
 use xade_core::AgentProvider;
 use xade_grok::GrokProvider;
 use xade_opencode::OpenCodeProvider;
@@ -248,6 +249,7 @@ pub fn backend(
             Arc::new(CodexProvider::new()),
             Arc::new(OpenCodeProvider::new()),
             Arc::new(GrokProvider::new()),
+            Arc::new(CopilotProvider::new()),
         ],
     )
 }

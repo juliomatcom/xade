@@ -25,14 +25,30 @@ pub struct PendingDelete {
     pub provider: ProviderId,
 }
 
-/// What the CLI keeps of the session, which Delete removes too.
-fn history(provider: ProviderId) -> &'static str {
+/// What the CLI keeps of the session, which Delete removes too; `None` when the CLI has no way to
+/// delete it (Copilot keeps its own copy).
+fn history(provider: ProviderId) -> Option<&'static str> {
     match provider {
-        ProviderId::Claude => "Claude Code transcript",
-        ProviderId::Antigravity => "Antigravity history",
-        ProviderId::Codex => "Codex history",
-        ProviderId::OpenCode => "OpenCode history",
-        ProviderId::Grok => "Grok history",
+        ProviderId::Claude => Some("Claude Code transcript"),
+        ProviderId::Antigravity => Some("Antigravity history"),
+        ProviderId::Codex => Some("Codex history"),
+        ProviderId::OpenCode => Some("OpenCode history"),
+        ProviderId::Grok => Some("Grok history"),
+        ProviderId::Copilot => None,
+    }
+}
+
+/// The confirmation text for a single session.
+fn session_body(title: &str, provider: ProviderId) -> String {
+    match history(provider) {
+        Some(history) => format!(
+            "\u{201c}{title}\u{201d} will be removed from Xade and its {history} will be deleted. \
+             This can't be undone."
+        ),
+        None => format!(
+            "\u{201c}{title}\u{201d} will be removed from Xade. Copilot keeps its own copy in \
+             ~/.copilot. This can't be undone."
+        ),
     }
 }
 
@@ -64,19 +80,12 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
         (
             "Delete multi-session forever?",
             format!(
-                "\u{201c}{title}\u{201d} and all of its member sessions (plus their CLI \
-                 transcripts) will be deleted. This can't be undone."
+                "\u{201c}{title}\u{201d} and all of its member sessions (plus the CLI \
+                 transcripts each CLI can delete) will be deleted. This can't be undone."
             ),
         )
     } else {
-        (
-            "Delete session forever?",
-            format!(
-                "\u{201c}{title}\u{201d} will be removed from Xade and its {} will be deleted. \
-                 This can't be undone.",
-                history(p.provider)
-            ),
-        )
+        ("Delete session forever?", session_body(title, p.provider))
     };
     let (mut delete, mut cancel) = (false, false);
     let resp =
@@ -180,10 +189,30 @@ mod tests {
 
     #[test]
     fn the_history_named_follows_the_provider() {
-        assert_eq!(history(ProviderId::Claude), "Claude Code transcript");
-        assert_eq!(history(ProviderId::Antigravity), "Antigravity history");
-        assert_eq!(history(ProviderId::Codex), "Codex history");
-        assert_eq!(history(ProviderId::OpenCode), "OpenCode history");
-        assert_eq!(history(ProviderId::Grok), "Grok history");
+        assert_eq!(history(ProviderId::Claude), Some("Claude Code transcript"));
+        assert_eq!(
+            history(ProviderId::Antigravity),
+            Some("Antigravity history")
+        );
+        assert_eq!(history(ProviderId::Codex), Some("Codex history"));
+        assert_eq!(history(ProviderId::OpenCode), Some("OpenCode history"));
+        assert_eq!(history(ProviderId::Grok), Some("Grok history"));
+        assert_eq!(
+            history(ProviderId::Copilot),
+            None,
+            "Copilot cannot delete its copy"
+        );
+    }
+
+    #[test]
+    fn copilot_does_not_claim_its_history_is_deleted() {
+        let body = session_body("Fix it", ProviderId::Copilot);
+        assert!(
+            body.contains("Copilot keeps its own copy in ~/.copilot"),
+            "{body}"
+        );
+        assert!(!body.contains("will be deleted"), "{body}");
+        let body = session_body("Fix it", ProviderId::Grok);
+        assert!(body.contains("its Grok history will be deleted"), "{body}");
     }
 }

@@ -5444,6 +5444,7 @@ dependencies = [
  "xade-antigravity",
  "xade-claude",
  "xade-codex",
+ "xade-copilot",
  "xade-core",
  "xade-grok",
  "xade-opencode",
@@ -5486,6 +5487,18 @@ dependencies = [
  "serde_json",
  "tempfile",
  "time",
+ "tokio",
+ "tracing",
+ "xade-core",
+]
+
+[[package]]
+name = "xade-copilot"
+version = "0.17.1"
+dependencies = [
+ "libc",
+ "serde_json",
+ "tempfile",
  "tokio",
  "tracing",
  "xade-core",
@@ -5546,6 +5559,7 @@ dependencies = [
  "xade-antigravity",
  "xade-claude",
  "xade-codex",
+ "xade-copilot",
  "xade-core",
  "xade-grok",
  "xade-opencode",

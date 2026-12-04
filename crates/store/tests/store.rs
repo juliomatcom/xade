@@ -740,6 +740,35 @@ fn grok_sessions_round_trip_beside_the_other_providers() {
     assert_eq!(stored, "grok");
 }
 
+/// Copilot shares the table too: it round-trips and keeps to its own choices.
+#[test]
+fn copilot_sessions_round_trip_beside_the_other_providers() {
+    let f = Fixture::new();
+    add_provider_session(&f, ProviderId::Claude, "opus", 30);
+    add_provider_session(&f, ProviderId::Grok, "grok-4.5", 20);
+    let id = add_provider_session(&f, ProviderId::Copilot, "auto", 10);
+    f.writer.flush().unwrap();
+    let (loaded, _) = block_on(f.reader.load_session(id)).unwrap();
+    assert_eq!(loaded.provider_id, ProviderId::Copilot);
+    let choice = |p| block_on(f.reader.last_model_choice(p)).unwrap().unwrap().0;
+    assert_eq!(choice(ProviderId::Copilot), "auto");
+    assert_eq!(choice(ProviderId::Grok), "grok-4.5");
+    assert_eq!(choice(ProviderId::Claude), "opus");
+    assert_eq!(
+        block_on(f.reader.last_provider()).unwrap(),
+        Some(ProviderId::Copilot)
+    );
+    let stored: String = rusqlite::Connection::open(&f.path)
+        .unwrap()
+        .query_row(
+            "SELECT provider_id FROM sessions WHERE id = ?1",
+            [id.0.to_string()],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(stored, "copilot");
+}
+
 #[test]
 fn cards_and_search_carry_their_provider() {
     let f = Fixture::new();

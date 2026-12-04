@@ -111,6 +111,7 @@ fn provider_name(p: ProviderId) -> &'static str {
         ProviderId::Codex => "codex",
         ProviderId::OpenCode => "opencode",
         ProviderId::Grok => "grok",
+        ProviderId::Copilot => "copilot",
     }
 }
 
@@ -121,6 +122,7 @@ fn parse_provider(s: &str) -> Option<ProviderId> {
         ProviderId::Codex,
         ProviderId::OpenCode,
         ProviderId::Grok,
+        ProviderId::Copilot,
     ]
     .into_iter()
     .find(|p| provider_name(*p) == s)

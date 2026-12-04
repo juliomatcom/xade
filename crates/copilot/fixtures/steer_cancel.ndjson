@@ -1,0 +1,8 @@
+{"dir":"meta","frame":{"argv":["--acp"],"cli":"copilot 1.0.121","source":"probe transcript","note":"partial: no handshake and no text chunks were captured; out frames verbatim, in frames regenerated","session_id":"ac8faa8f-ce94-4de7-bc29-95b804a64a46"}}
+{"dir":"in","frame":{"jsonrpc":"2.0","id":3,"method":"session/prompt","params":{"sessionId":"ac8faa8f-ce94-4de7-bc29-95b804a64a46","prompt":[{"type":"text","text":"Count from 1 to 200, one number per line."}]}}}
+{"dir":"out","frame":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ac8faa8f-ce94-4de7-bc29-95b804a64a46","update":{"sessionUpdate":"session_info_update","title":"Count from 1 to 200, one number per line.","updatedAt":"2026-12-04T18:27:31.869Z"}}}}
+{"dir":"out","frame":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ac8faa8f-ce94-4de7-bc29-95b804a64a46","update":{"sessionUpdate":"usage_update","used":18236,"size":922000}}}}
+{"dir":"in","frame":{"jsonrpc":"2.0","id":4,"method":"session/prompt","params":{"sessionId":"ac8faa8f-ce94-4de7-bc29-95b804a64a46","prompt":[{"type":"text","text":"steer"}]}}}
+{"dir":"in","frame":{"jsonrpc":"2.0","method":"session/cancel","params":{"sessionId":"ac8faa8f-ce94-4de7-bc29-95b804a64a46"}}}
+{"dir":"out","frame":{"jsonrpc":"2.0","id":4,"result":{"stopReason":"cancelled"}}}
+{"dir":"out","frame":{"jsonrpc":"2.0","id":3,"result":{"stopReason":"cancelled"}}}

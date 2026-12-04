@@ -126,6 +126,7 @@ pub(crate) fn team_preamble(my_handle: &str, roster: &[(String, ProviderId, Stri
                 ProviderId::Codex => "Codex",
                 ProviderId::OpenCode => "OpenCode",
                 ProviderId::Grok => "Grok",
+                ProviderId::Copilot => "Copilot",
             };
             format!("- #{handle} ({p}, {model})")
         })

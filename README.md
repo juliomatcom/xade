@@ -6,7 +6,7 @@
 
 **Agentic Development Environment. Open, Free and Independent.** Bring your own subscription and orchestrate your coding agents in one place: they plan, build and review in loops while you lead the team. Or run them in separate windows, all in a native Rust app with no Electron. **100% free and open source (MIT), no Xade subscription required.**
 
-Works with Claude Code, Codex, Antigravity, OpenCode and Grok. Local models are coming soon.
+Works with Claude Code, Codex, Antigravity, OpenCode, Grok and GitHub Copilot. Local models are coming soon.
 
 <p align="center"><a href="https://xade.pro/"><img src="docs/images/multi-session.webp" alt="Xade demo: Antigravity, Claude Code and OpenCode on one Multi-Session team plan, code and test a feature while a solo session runs beside them" width="100%"></a></p>
 
@@ -15,7 +15,7 @@ Works with Claude Code, Codex, Antigravity, OpenCode and Grok. Local models are 
 - **Teams of models.** Put several models in one window and one folder with [Multi-Session](docs/multi-session.md), and save reusable [Teams](docs/teams.md) with their own roster, `instructions.md`, and team memory. Message everyone or one `#handle`, and they hand work to each other.
 - **Shared memory across models.** Plain markdown memory files (workspace, global, and per team) are injected on turn 1 across every provider. Edit them directly, use `/remember` and `/forget`, or approve/undo changes proposed by your agents, with built-in secret guards.
 - **Native Rust.** A GPU-rendered app, with no Electron and no web runtime.
-- **Your setup, as is.** Xade drives your installed Claude Code (`claude`), Codex (`codex`), Antigravity (`agy`), OpenCode (`opencode`) and Grok (`grok`) CLIs: your login, settings, instruction files, MCP servers, skills and permission rules all apply (with Auto off, OpenCode asks where one of your rules would deny; see [its guide](docs/opencode.md), and for Grok see [its guide](docs/grok.md)). No Xade account and no API keys to paste.
+- **Your setup, as is.** Xade drives your installed Claude Code (`claude`), Codex (`codex`), Antigravity (`agy`), OpenCode (`opencode`), Grok (`grok`) and GitHub Copilot (`copilot`) CLIs: your login, settings, instruction files, MCP servers, skills and permission rules all apply (with Auto off, OpenCode asks where one of your rules would deny; see [its guide](docs/opencode.md), for Grok see [its guide](docs/grok.md), and for Copilot see [its guide](docs/copilot.md)). No Xade account and no API keys to paste.
 - **Hit a limit? Switch providers.** Fork a session to another provider; the new agent starts from a summary of the work.
 - **No telemetry.** Session history, teams and memory live on your machine. The agents still send prompts and code to their model providers.
 
@@ -37,7 +37,7 @@ Works with Claude Code, Codex, Antigravity, OpenCode and Grok. Local models are 
 
 ## How it works
 
-Xade runs the official CLIs you already have installed and logged in, and never reads or touches your credentials: Claude Code over its JSON streaming mode, Codex through `codex app-server`, Antigravity through `agy acp`, OpenCode through `opencode acp` and Grok through `grok agent stdio`. Sessions are stored in a local SQLite file; teams and shared memory live as plain markdown files in the Xade data directory.
+Xade runs the official CLIs you already have installed and logged in, and never reads or touches your credentials: Claude Code over its JSON streaming mode, Codex through `codex app-server`, Antigravity through `agy acp`, OpenCode through `opencode acp`, Grok through `grok agent stdio` and GitHub Copilot through `copilot --acp`. Sessions are stored in a local SQLite file; teams and shared memory live as plain markdown files in the Xade data directory.
 
 The name is short for X-provider Agentic Development Environment (pronounced "zade").
 
@@ -75,7 +75,7 @@ Linux needs a Vulkan-capable GPU driver and, for file dialogs, xdg-desktop-porta
 
 ## Requirements
 
-- At least one agent CLI, installed and logged in: Claude Code (check with `claude auth status`), Codex (`codex login`), Antigravity (`agy`), OpenCode 2.0 or newer (`opencode auth login`) or the unified Grok Build CLI (`grok login`)
+- At least one agent CLI, installed and logged in: Claude Code (check with `claude auth status`), Codex (`codex login`), Antigravity (`agy`), OpenCode 2.0 or newer (`opencode auth login`), the unified Grok Build CLI (`grok login`) or GitHub Copilot CLI (`copilot login`)
 - git
 - VS Code with the `code` command (optional, for opening files from the diff view)
 
