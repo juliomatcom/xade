@@ -27,7 +27,7 @@ Xade reads `settings.json` from its data folder (`<data dir>/xade/`, or `XADE_DA
 
 ## Shared memory
 
-Shared memory keeps notes that every session created in Xade can read: Claude Code, Codex, Antigravity and OpenCode, single sessions and Multi-Session teams alike. It needs no server, account or plugin.
+Shared memory keeps notes that every session created in Xade can read: Claude Code, Codex, Antigravity, OpenCode and Grok, single sessions and Multi-Session teams alike. It needs no server, account or plugin.
 
 - **Files.** `global.md` holds notes for all workspaces. Each workspace has its own file, `<folder-slug>-<short-id>.md`, whose first line is `# Workspace: <path>`. Each saved team has one more file, `team-<name-slug>-<id8>.md`. They live in a `memory` folder beside `settings.json`. Edit them in Xade (top-left menu, Memory) or in any editor.
 - **Entries.** Only lines of the form `- key: content` are memory. A key is lowercase words joined by hyphens, up to 40 characters; content is one line, up to 200 characters. Headings and other text are your notes: they are kept and never sent to a model.

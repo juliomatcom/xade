@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.17.0
+
+- **Grok Build CLI provider**: Xade can now run sessions on `grok`, next to Claude Code, Codex, Antigravity and OpenCode. Pick it on Home, fork to and from it, or add it to a Multi-Session team. Auto off asks before edits and risky commands and holds even if your Grok config auto-approves; edits open in the diff viewer. See [docs/grok.md](docs/grok.md).
+
 ## 0.16.1
 
 Fewer macOS folder-access prompts:

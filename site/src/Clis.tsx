@@ -4,6 +4,7 @@ export const clis = {
   codex: { name: "Codex", icon: "/cli/openai.png" },
   antigravity: { name: "Antigravity", icon: "/cli/antigravity.png" },
   opencode: { name: "OpenCode", icon: "/cli/opencode.png" },
+  grok: { name: "Grok", icon: "/cli/grok.png" },
 };
 
 export function CliRow() {

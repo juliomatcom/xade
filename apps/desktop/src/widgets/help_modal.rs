@@ -127,8 +127,8 @@ fn entries(data: &str, send_on_enter: bool) -> (Vec<Entry>, Vec<Entry>) {
         },
         Entry {
             question: "My terminal sessions don't show up.",
-            answer: "Xade imports Claude Code and Codex sessions at startup (Antigravity and \
-                     OpenCode sessions made outside Xade are not imported). Click Refresh \
+            answer: "Xade imports Claude Code and Codex sessions at startup (Antigravity, \
+                     OpenCode and Grok sessions made outside Xade are not imported). Click Refresh \
                      sessions at the bottom of the sidebar to import new ones now."
                 .into(),
             actions: &[],

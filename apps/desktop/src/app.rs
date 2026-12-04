@@ -4586,6 +4586,10 @@ impl StubProvider {
         )
     }
 
+    pub(crate) fn grok() -> Self {
+        Self::new(ProviderId::Grok, "Grok", &["grok-4.7"])
+    }
+
     fn new(id: ProviderId, name: &'static str, models: &[&str]) -> Self {
         let models = models
             .iter()
@@ -6251,6 +6255,51 @@ mod tests {
         let (p, model, _, _) = created(&rt, &mut app);
         assert_eq!(p, opencode);
         assert_eq!(model, "opencode-go/glm-5.3-flash");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn five_providers_hide_and_select_grok_independently() {
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let (mut app, dir) = two_provider_app(&rt);
+        app.providers.push(Arc::new(StubProvider::codex()));
+        app.providers.push(Arc::new(StubProvider::opencode()));
+        app.providers.push(Arc::new(StubProvider::grok()));
+        let (claude, agy, codex, opencode, grok) = (
+            ProviderId::Claude,
+            ProviderId::Antigravity,
+            ProviderId::Codex,
+            ProviderId::OpenCode,
+            ProviderId::Grok,
+        );
+        let all = vec![claude, agy, codex, opencode, grok];
+        assert_eq!(app.visible_providers(), all);
+        assert_eq!(app.selectable_providers(), all);
+
+        fail(&mut app, grok, ProviderError::NotInstalled);
+        assert_eq!(app.visible_providers(), vec![claude, agy, codex, opencode]);
+        assert_eq!(
+            app.selectable_providers(),
+            vec![claude, agy, codex, opencode]
+        );
+        app.home.preflight.insert(grok, Ok(()));
+
+        let ws = WorkspaceId::new();
+        app.home.workspaces = vec![Workspace {
+            id: ws,
+            root_path: dir.clone(),
+            display_name: "w".into(),
+            last_opened_at: OffsetDateTime::now_utc(),
+            is_open: true,
+        }];
+        app.home.scope = Some(ws);
+        app.writer
+            .send(WriteOp::UpsertWorkspace(app.home.workspaces[0].clone()))
+            .unwrap();
+        app.home.provider_pick = Some(grok);
+        let (p, model, _, _) = created(&rt, &mut app);
+        assert_eq!(p, grok);
+        assert_eq!(model, "grok-4.7");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
