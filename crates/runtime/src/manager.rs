@@ -2601,9 +2601,11 @@ fn imported_rows(
     let origin = match provider_id {
         ProviderId::Codex => SessionOrigin::Codex,
         // Neither imports; the origin is only ever read for an imported session.
-        ProviderId::Claude | ProviderId::Antigravity | ProviderId::OpenCode | ProviderId::Grok => {
-            SessionOrigin::ClaudeCode
-        }
+        ProviderId::Claude
+        | ProviderId::Antigravity
+        | ProviderId::OpenCode
+        | ProviderId::Grok
+        | ProviderId::Copilot => SessionOrigin::ClaudeCode,
     };
     let session = Session {
         id,

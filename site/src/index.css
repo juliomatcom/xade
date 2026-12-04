@@ -28,6 +28,19 @@ body {
   mask-image: linear-gradient(to bottom, black, transparent 1100px);
 }
 
+/* Hero entrance: CSS only, so the text is already in the HTML for crawlers and shows without JS. */
+@keyframes rise {
+  from { opacity: 0; transform: translateY(-14px); }
+}
+.rise { animation: rise 500ms cubic-bezier(0.22, 1, 0.36, 1) var(--d, 0ms) backwards; }
+@media (prefers-reduced-motion: reduce) { .rise { animation: none; } }
+
+/* Marks fade out toward the headline so they never compete with it. */
+.fx-marks {
+  -webkit-mask-image: radial-gradient(ellipse 720px 380px at 50% 320px, transparent 40%, black 100%);
+  mask-image: radial-gradient(ellipse 720px 380px at 50% 320px, transparent 40%, black 100%);
+}
+
 /* Syntax colors for highlight.js Markdown blocks (monochrome slate + jade accent). */
 .hljs-section { color: #34d399; font-weight: 600; }
 .hljs-bullet { color: #64748b; }

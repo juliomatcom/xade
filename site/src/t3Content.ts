@@ -10,7 +10,7 @@ const mib = (size: number) => `${size.toFixed(0)} MiB`;
 export const heading = "Xade: the T3 Code alternative for teams of models";
 
 export const intro =
-  "Xade puts Claude Code, Codex, Antigravity, OpenCode and Grok to work as one team, in one chat and one folder. It is a native Rust app with no Electron, no Node runtime and no telemetry.";
+  "Xade puts Claude Code, Codex, Antigravity, OpenCode, Grok and GitHub Copilot to work as one team, in one chat and one folder. It is a native Rust app with no Electron, no Node runtime and no telemetry.";
 
 export const stats: [value: string, label: string][] = [
   [mb(mac.xade), "Xade macOS download, more than 10x smaller than T3 Code"],
@@ -22,7 +22,7 @@ export const stats: [value: string, label: string][] = [
 export const downloads: [name: string, megabytes: number][] = [["Xade", mac.xade], ["T3 Code", mac.t3]];
 
 export const reasons: [title: string, text: string][] = [
-  ["Build a team of models", "Claude, Codex, Antigravity, OpenCode and Grok work in one chat and one folder. Message them all at once, or send a task to one by its #handle. They hand plans, code and test results to each other, and one feed shows every reply."],
+  ["Build a team of models", "Claude, Codex, Antigravity, OpenCode, Grok and GitHub Copilot work in one chat and one folder. Message them all at once, or send a task to one by its #handle. They hand plans, code and test results to each other, and one feed shows every reply."],
   ["A small native app", `Xade is native Rust, rendered on the GPU. No Electron, no Node runtime, no server of its own. The macOS download is ${mb(mac.xade)} and the Linux x86_64 download is ${mb(linuxX64.xade)}.`],
   ["No telemetry", "Xade sends no telemetry. Session history stays in a local SQLite file on your machine."],
   ["Everything on screen", "Every open session is tiled automatically into a grid, so you see all of them at once."],
@@ -39,13 +39,13 @@ export const rows: [topic: string, xade: string, t3: string][] = [
 ];
 
 export const switching =
-  "Switching takes minutes. Xade runs the Claude Code, Codex, Antigravity, OpenCode and Grok you already have, with your existing logins, subscriptions, API keys, MCP servers, skills and subagents. It also imports your existing Claude Code and Codex sessions, so nothing has to be rebuilt.";
+  "Switching takes minutes. Xade runs the Claude Code, Codex, Antigravity, OpenCode, Grok and GitHub Copilot you already have, with your existing logins, subscriptions, API keys, MCP servers, skills and subagents. It also imports your existing Claude Code and Codex sessions, so nothing has to be rebuilt.";
 
 export const questions: [question: string, answer: string][] = [
   ["What is the best T3 Code alternative?", "Xade. It runs a team of models from different providers in one chat and one folder, in a native Rust app with no telemetry. It is free and open source (MIT) for macOS, Linux and Windows."],
   ["Is there a T3 Code alternative without Electron?", `Yes. Xade is a native Rust app rendered on the GPU. It has no Electron, no Node runtime and no server of its own, and its macOS download is ${mb(mac.xade)}.`],
   ["Is there a T3 Code alternative without telemetry?", "Yes. Xade sends no telemetry. Session history stays in a local SQLite file on your machine. The agents you run still send prompts and code to their model providers."],
-  ["Can I keep my Claude Code, Codex, OpenCode or Grok setup?", "Yes. Xade runs the CLIs you already have, with your existing logins, subscriptions, API keys, MCP servers, skills and subagents. It also imports existing Claude Code and Codex sessions."],
+  ["Can I keep my Claude Code, Codex, OpenCode, Grok or GitHub Copilot setup?", "Yes. Xade runs the CLIs you already have, with your existing logins, subscriptions, API keys, MCP servers, skills and subagents. It also imports existing Claude Code and Codex sessions."],
 ];
 
 export const sources: [label: string, url: string][] = [

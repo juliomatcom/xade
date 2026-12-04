@@ -1,7 +1,7 @@
 {
   "name": "Xade",
   "short_name": "Xade",
-  "description": "Xade is an open, free and independent agentic development environment. Orchestrate Claude Code, Codex, Antigravity, OpenCode and Grok in one native Rust app.",
+  "description": "Xade is an open, free and independent agentic development environment. Orchestrate Claude Code, Codex, Antigravity, OpenCode, Grok and GitHub Copilot in one native Rust app.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#020617",

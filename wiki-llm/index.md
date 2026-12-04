@@ -10,7 +10,8 @@ Start here. Open only the page your task needs; the code is the detail.
 | Codex (`codex app-server`) frames, handshake, turn, approvals | codex-protocol.md | crates/codex/src, crates/codex/fixtures |
 | OpenCode (`opencode acp`) frames, handshake, turn, permissions, subagents | opencode-protocol.md | crates/opencode/src, crates/opencode/fixtures |
 | Grok (`grok agent stdio`) frames, handshake, turn, permissions | grok-protocol.md | crates/grok/src, crates/grok/fixtures |
+| Copilot (`copilot --acp`) frames, handshake, turn, permissions, env bypass | copilot-protocol.md | crates/copilot/src, crates/copilot/fixtures |
 | Persistence, schema, search | store.md | crates/store/src |
 | Home, session windows, diff modal, status bar, fonts, updates | ui.md | apps/desktop/src, design/workspace-mock.png |
 | Tests, e2e, fixtures, manual checks | testing.md | apps/desktop/tests/e2e, crates/*/tests, crates/claude/scripts |
-| Adding a provider | architecture.md, claude-protocol.md, antigravity-protocol.md, codex-protocol.md, opencode-protocol.md, grok-protocol.md | crates/core/src/provider.rs |
+| Adding a provider | architecture.md, claude-protocol.md, antigravity-protocol.md, codex-protocol.md, opencode-protocol.md, grok-protocol.md, copilot-protocol.md | crates/core/src/provider.rs |

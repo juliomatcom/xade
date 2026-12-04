@@ -5,7 +5,7 @@ export const heading = "Shared memory for your agents";
 export const headingAccent = "across sessions and models";
 
 export const intro =
-  "Xade Shared Memory keeps the facts your agents need, such as a project's conventions or a decision you made, in plain Markdown files on your machine. Claude Code, Codex, Antigravity, OpenCode and Grok read the same files in every session you create in Xade.";
+  "Xade Shared Memory keeps the facts your agents need, such as a project's conventions or a decision you made, in plain Markdown files on your machine. Claude Code, Codex, Antigravity, OpenCode, Grok and GitHub Copilot read the same files in every session you create in Xade.";
 
 export const problem: { title: string; body: string } = {
   title: "Agents forget between sessions and between models",
@@ -15,7 +15,7 @@ export const problem: { title: string; body: string } = {
 export const stepsTitle = "How it works";
 
 export const steps: [title: string, text: string][] = [
-  ["Five CLIs, one memory", "The same memory reaches Claude Code, Codex, Antigravity, OpenCode and Grok, in single sessions and Multi-Session teams created in Xade. There is no MCP server, no database, no extra service and no account, and the vendor CLIs are not patched."],
+  ["Six CLIs, one memory", "The same memory reaches Claude Code, Codex, Antigravity, OpenCode, Grok and GitHub Copilot, in single sessions and Multi-Session teams created in Xade. There is no MCP server, no database, no extra service and no account, and the vendor CLIs are not patched."],
   ["Plain files on your disk", "Memory is Markdown in your Xade data folder: one file for all workspaces, one per workspace and one per saved team. Headings and other text are your own notes. Open the files in Xade or in any editor."],
   ["Read once, cache-safe", "Memory is read when a new provider conversation starts and goes in front of its first prompt. Resumed and imported sessions do not get it. Running sessions do not change, so provider prompt caches stay intact, and new sessions see the latest memory."],
   ["Proposals, Save and Undo", "When a model asks to remember something, Xade shows a card. A workspace save or removal that the model marks as requested by you, in a turn you started, is applied at once, with Undo. Anything else waits for a click on Save or Dismiss."],
@@ -48,7 +48,7 @@ export const columns = ["Xade Shared Memory", "Claude Code auto memory", "claude
 export const rows: [topic: string, xade: string, claudeCode: string, claudeMem: string, mcp: string][] = [
   [
     "Works across models",
-    "Yes. Claude Code, Codex, Antigravity, OpenCode and Grok read the same files, in sessions created in Xade.",
+    "Yes. Claude Code, Codex, Antigravity, OpenCode, Grok and GitHub Copilot read the same files, in sessions created in Xade.",
     "Documented for Claude Code only.",
     "Works with Claude Code, Codex, Cursor, OpenCode and 11 more agents. Some of them can only search.",
     "Any MCP client. Mem0 lists Claude, Claude Code, Codex, Cursor, Windsurf, VS Code and OpenCode. Supermemory lists ChatGPT web, Claude and Cursor.",

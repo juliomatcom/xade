@@ -1,6 +1,5 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import LazyLogo from "./LazyLogo";
-import LazyFire from "./LazyFire";
 import Carousel from "./Carousel";
 import Backdrop from "./Backdrop";
 import ScrollArrows from "./ScrollArrows";
@@ -160,17 +159,17 @@ export default function App() {
 
       <main className="relative mx-auto max-w-6xl px-3 sm:px-6">
         <section className="pb-20 pt-10 text-center md:pt-16">
-          <p className="mb-5 font-mono text-base font-medium uppercase tracking-[0.2em] text-jade sm:text-xl">Open, Free and Independent</p>
-          <h1 className="mx-auto max-w-6xl text-3xl font-bold leading-[1.1] tracking-tight text-white sm:whitespace-nowrap sm:text-4xl md:text-5xl">
+          <p style={{ "--d": "0ms" } as CSSProperties} className="rise mb-5 font-mono text-base font-medium uppercase tracking-[0.2em] text-jade sm:text-xl">Open, Free and Independent</p>
+          <h1 style={{ "--d": "70ms" } as CSSProperties} className="rise mx-auto max-w-6xl text-3xl font-bold leading-[1.1] tracking-tight text-white sm:whitespace-nowrap sm:text-4xl md:text-5xl">
             Agentic{" "}
             <span className="bg-gradient-to-r from-emerald-300 to-jade-deep bg-clip-text text-transparent">Development Environment</span>
           </h1>
-          <p className="mx-auto mt-6 max-w-2xl text-lg text-slate-400">
+          <p style={{ "--d": "140ms" } as CSSProperties} className="rise mx-auto mt-6 max-w-2xl text-lg text-slate-400">
             Bring your own subscription. Orchestrate your Coding Agents in one place. Build your own AI Software Factory, vendor-free.
           </p>
           <div className="relative">
-            <LazyFire />
-            <div className="mt-8 flex flex-wrap justify-center gap-3">
+            <CliRow swap delay={210} />
+            <div style={{ "--d": "280ms" } as CSSProperties} className="rise mt-8 flex flex-wrap justify-center gap-3">
               <a href="#install" className="group relative flex items-center gap-2 rounded-lg bg-jade-deep px-6 py-3 text-sm font-semibold text-white shadow-[0_6px_22px_rgb(0_0_0/0.65)] ring-1 ring-emerald-400/40 transition hover:bg-emerald-600">
                 {os === "macOS" && <AppleIcon className="size-5" />}
                 {os === "Linux" && <LinuxIcon className="size-5" />}
@@ -187,14 +186,13 @@ export default function App() {
                 <GitHubIcon /> View on GitHub
               </a>
             </div>
-            <p className="mx-auto mt-5 inline-flex items-center justify-center gap-2 text-sm text-slate-400">
+            <p style={{ "--d": "350ms" } as CSSProperties} className="rise mx-auto mt-5 inline-flex items-center justify-center gap-2 text-sm text-slate-400">
               <ShieldIcon className="size-4 shrink-0 text-jade" />
               <span>Zero telemetry, zero tracking. Xade saves your session history on your machine.</span>
             </p>
-            <CliRow />
           </div>
 
-          <figure className="mx-auto mt-8 max-w-6xl">
+          <figure style={{ "--d": "420ms" } as CSSProperties} className="rise mx-auto mt-8 max-w-6xl">
             <Carousel />
           </figure>
         </section>
@@ -229,7 +227,7 @@ export default function App() {
         <section id="why" className="scroll-mt-24 pb-24">
           <h2 className="mx-auto max-w-3xl text-center text-3xl font-semibold tracking-tight text-white sm:text-4xl">One place for every agent and model</h2>
           <p className="mx-auto mt-3 max-w-2xl text-center text-slate-400">
-            Today Xade drives Claude Code, Codex, Antigravity, OpenCode and Grok—solo or as saved teams with shared memory—and sessions can be forked between them.
+            Today Xade drives Claude Code, Codex, Antigravity, OpenCode, Grok and GitHub Copilot—solo or as saved teams with shared memory—and sessions can be forked between them.
           </p>
           <div className="mt-12 grid gap-px overflow-hidden rounded-2xl border border-edge bg-edge md:grid-cols-2">
             {pillars.map(([t, d, Icon]) => (
@@ -284,7 +282,7 @@ export default function App() {
               </div>
             </div>
             <p className="mt-4 text-sm text-slate-400">
-              Requires git and at least one of these, installed and signed in: Claude Code, Codex (<code className="font-mono">codex</code>), Antigravity (<code className="font-mono">agy</code>), OpenCode (<code className="font-mono">opencode</code>) or Grok (<code className="font-mono">grok</code>). VS Code with the <code className="font-mono">code</code> command is optional. Linux needs a Vulkan-capable GPU driver.
+              Requires git and at least one of these, installed and signed in: Claude Code, Codex (<code className="font-mono">codex</code>), Antigravity (<code className="font-mono">agy</code>), OpenCode (<code className="font-mono">opencode</code>) Grok (<code className="font-mono">grok</code>) or GitHub Copilot (<code className="font-mono">copilot</code>). VS Code with the <code className="font-mono">code</code> command is optional. Linux needs a Vulkan-capable GPU driver.
             </p>
 
             <div id="download" className="mt-8 scroll-mt-24 border-t border-edge pt-8">

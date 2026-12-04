@@ -4678,6 +4678,10 @@ impl StubProvider {
         Self::new(ProviderId::Grok, "Grok", &["grok-4.7"])
     }
 
+    pub(crate) fn copilot() -> Self {
+        Self::new(ProviderId::Copilot, "Copilot", &["auto"])
+    }
+
     fn new(id: ProviderId, name: &'static str, models: &[&str]) -> Self {
         let models = models
             .iter()
@@ -6417,29 +6421,29 @@ mod tests {
     }
 
     #[test]
-    fn five_providers_hide_and_select_grok_independently() {
+    fn six_providers_hide_and_select_independently() {
         let rt = tokio::runtime::Runtime::new().unwrap();
         let (mut app, dir) = two_provider_app(&rt);
         app.providers.push(Arc::new(StubProvider::codex()));
         app.providers.push(Arc::new(StubProvider::opencode()));
         app.providers.push(Arc::new(StubProvider::grok()));
-        let (claude, agy, codex, opencode, grok) = (
+        app.providers.push(Arc::new(StubProvider::copilot()));
+        let (claude, agy, codex, opencode, grok, copilot) = (
             ProviderId::Claude,
             ProviderId::Antigravity,
             ProviderId::Codex,
             ProviderId::OpenCode,
             ProviderId::Grok,
+            ProviderId::Copilot,
         );
-        let all = vec![claude, agy, codex, opencode, grok];
+        let all = vec![claude, agy, codex, opencode, grok, copilot];
         assert_eq!(app.visible_providers(), all);
         assert_eq!(app.selectable_providers(), all);
 
         fail(&mut app, grok, ProviderError::NotInstalled);
-        assert_eq!(app.visible_providers(), vec![claude, agy, codex, opencode]);
-        assert_eq!(
-            app.selectable_providers(),
-            vec![claude, agy, codex, opencode]
-        );
+        let without_grok = vec![claude, agy, codex, opencode, copilot];
+        assert_eq!(app.visible_providers(), without_grok);
+        assert_eq!(app.selectable_providers(), without_grok);
         app.home.preflight.insert(grok, Ok(()));
 
         let ws = WorkspaceId::new();
@@ -6458,6 +6462,9 @@ mod tests {
         let (p, model, _, _) = created(&rt, &mut app);
         assert_eq!(p, grok);
         assert_eq!(model, "grok-4.7");
+        app.home.provider_pick = Some(copilot);
+        let (p, model, _, _) = created(&rt, &mut app);
+        assert_eq!((p, model.as_str()), (copilot, "auto"));
         let _ = std::fs::remove_dir_all(&dir);
     }
 

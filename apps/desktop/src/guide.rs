@@ -84,6 +84,12 @@ fn setup(id: ProviderId) -> Setup {
             sign_in: "grok login",
             docs: "https://docs.grok.com/build",
         },
+        ProviderId::Copilot => Setup {
+            name: "Copilot",
+            install: "curl -fsSL https://gh.io/copilot-install | bash",
+            sign_in: "copilot login",
+            docs: "https://docs.github.com/copilot/how-tos/copilot-cli",
+        },
     }
 }
 
@@ -342,6 +348,18 @@ mod tests {
             "Grok",
             "curl -fsSL https://x.ai/cli/unified/install.sh | bash",
             "grok login",
+        ] {
+            assert!(texts.iter().any(|t| t == want), "{want}: {texts:?}");
+        }
+    }
+
+    #[test]
+    fn copilot_shows_its_own_install_and_sign_in_commands() {
+        let texts = painted(&[row(ProviderId::Copilot, State::NotInstalled)]);
+        for want in [
+            "Copilot",
+            "curl -fsSL https://gh.io/copilot-install | bash",
+            "copilot login",
         ] {
             assert!(texts.iter().any(|t| t == want), "{want}: {texts:?}");
         }

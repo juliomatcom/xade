@@ -12,7 +12,7 @@ const sections: [string, string][] = [
   ],
   [
     "Third-party CLIs and model providers",
-    "Xade is a local desktop interface that runs external agent CLIs you install separately (such as Claude Code, Codex, Antigravity, OpenCode, and Grok). Your use of those CLIs, models, and accounts is governed solely by your agreements with their respective providers. Xade is independent and is not affiliated with or endorsed by those vendors.",
+    "Xade is a local desktop interface that runs external agent CLIs you install separately (such as Claude Code, Codex, Antigravity, OpenCode, Grok, and GitHub Copilot). Your use of those CLIs, models, and accounts is governed solely by your agreements with their respective providers. Xade is independent and is not affiliated with or endorsed by those vendors.",
   ],
   [
     "Your responsibility when running agents",
