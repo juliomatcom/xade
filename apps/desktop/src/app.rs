@@ -4472,8 +4472,10 @@ impl App {
         editor::atlas_stamp(ui);
         crate::find::update(self, ui.ctx());
         home::top_bar(self, ui);
-        if status_bar::show(self, ui) {
-            self.open_git_changes();
+        match status_bar::show(self, ui) {
+            status_bar::Click::None => {}
+            status_bar::Click::Status => self.status_open = true,
+            status_bar::Click::Git => self.open_git_changes(),
         }
         if self.sidebar_visible {
             home::sidebar(self, ui);

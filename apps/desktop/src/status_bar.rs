@@ -121,9 +121,17 @@ fn fps_text(fps: f32) -> String {
 /// Where the missing-git hint sends users.
 pub(crate) const GIT_DOWNLOAD_URL: &str = "https://git-scm.com/downloads";
 
-/// Draws the bar; true when the git section was clicked.
-pub fn show(app: &App, ui: &mut egui::Ui) -> bool {
-    let mut git_clicked = false;
+/// What the user clicked in the bottom status bar.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Click {
+    None,
+    Status,
+    Git,
+}
+
+/// Draws the bar and reports which section, if any, was clicked.
+pub fn show(app: &App, ui: &mut egui::Ui) -> Click {
+    let mut clicked = Click::None;
     let frame = egui::Frame::new()
         .fill(theme::bg_status())
         .inner_margin(egui::Margin::symmetric(12, 4));
@@ -132,7 +140,7 @@ pub fn show(app: &App, ui: &mut egui::Ui) -> bool {
         .show(ui, |ui| {
             let area = ui.max_rect();
             ui.horizontal(|ui| {
-                git_clicked = left(app, ui);
+                clicked = left(app, ui);
                 let left_end = ui.min_rect().right();
                 let right_start = if app.config.show_fps {
                     area.right() - FPS_SLOT_WIDTH - 8.0
@@ -169,7 +177,7 @@ pub fn show(app: &App, ui: &mut egui::Ui) -> bool {
                 }
             });
         });
-    git_clicked
+    clicked
 }
 
 /// Clickable update pill centered in the status bar when room permits, clamped into the gap
@@ -223,23 +231,50 @@ fn update_badge(
 }
 
 /// One green dot and name per available provider; any other (missing, failing, still
-/// checking) is left out here and listed in the Status modal.
-fn providers(app: &App, ui: &mut egui::Ui) {
+/// checking) is left out here and listed in the Status modal. Returns true when clicked.
+fn providers(app: &App, ui: &mut egui::Ui) -> bool {
+    let start = ui.cursor().min;
+    let mut any = false;
     for p in app.providers.iter().filter(|p| app.available(p.id())) {
+        any = true;
         let text = match p.account_label() {
             Some(label) => format!("{} ({label})", p.display_name()),
             None => p.display_name().to_string(),
         };
-        ui.label(RichText::new("\u{25CF}").small().color(theme::ok()));
-        ui.label(RichText::new(text).small().color(theme::text_muted()))
-            .on_hover_text("Logged in");
+        ui.add(
+            egui::Label::new(RichText::new("\u{25CF}").small().color(theme::ok()))
+                .selectable(false),
+        );
+        ui.add(
+            egui::Label::new(RichText::new(text).small().color(theme::text_muted()))
+                .selectable(false),
+        );
     }
+    if !any {
+        return false;
+    }
+    let rect = egui::Rect::from_min_max(
+        egui::pos2(start.x, ui.max_rect().top()),
+        egui::pos2(ui.min_rect().right(), ui.max_rect().bottom()),
+    );
+    ui.interact(
+        rect,
+        egui::Id::unique("status_providers_section"),
+        egui::Sense::click(),
+    )
+    .on_hover_cursor(egui::CursorIcon::PointingHand)
+    .on_hover_text("Provider status")
+    .clicked()
 }
 
-/// The providers, the directory name and its git state; true when the git state was clicked.
-fn left(app: &App, ui: &mut egui::Ui) -> bool {
+/// The providers, the directory name and its git state; reports which section was clicked.
+fn left(app: &App, ui: &mut egui::Ui) -> Click {
     let muted = |s: String| RichText::new(s).small().color(theme::text_muted());
-    providers(app, ui);
+    let mut clicked = if providers(app, ui) {
+        Click::Status
+    } else {
+        Click::None
+    };
     if let Some(first) = app.chord.pending(Instant::now()) {
         let first = keymap::stroke_label(&first, cfg!(target_os = "macos"));
         ui.label(muted(format!("{first} \u{2026}")));
@@ -249,7 +284,7 @@ fn left(app: &App, ui: &mut egui::Ui) -> bool {
     }
     let Some(dir) = app.active_dir() else {
         ui.label(muted("No directory".into()));
-        return false;
+        return clicked;
     };
     let name = dir.file_name().map_or_else(
         || dir.display().to_string(),
@@ -344,10 +379,12 @@ fn left(app: &App, ui: &mut egui::Ui) -> bool {
                 )
                 .on_hover_cursor(egui::CursorIcon::PointingHand)
                 .on_hover_text("Review local changes");
-            return resp.clicked();
+            if resp.clicked() {
+                clicked = Click::Git;
+            }
         }
     }
-    false
+    clicked
 }
 
 /// A provider that reports a fixed account label, for tests.
@@ -630,7 +667,9 @@ mod tests {
                 .preflight
                 .insert(xade_core::ProviderId::Antigravity, r);
         }
-        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| providers(&app, ui));
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            providers(&app, ui);
+        });
         out.textures_delta.clear();
         let _ = std::fs::remove_dir_all(&dir);
         let (mut names, mut dots) = (Vec::new(), Vec::new());
