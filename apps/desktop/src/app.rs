@@ -78,10 +78,10 @@ pub enum UiMsg {
         generation: u64,
         page: Page<SessionCard>,
     },
-    Workspaces(Vec<Workspace>),
+    Workspaces(u64, Vec<Workspace>),
     /// A folder to select and start a session in, with the list that holds it: a list read
-    /// before it was added can still arrive after `Workspaces` does.
-    OpenWorkspace(WorkspaceId, Vec<Workspace>),
+    /// before it was added can still arrive after `OpenWorkspace` does.
+    OpenWorkspace(u64, WorkspaceId, Vec<Workspace>),
     /// One provider's preflight (startup, or its Retry).
     Preflight(ProviderId, Result<(), ProviderError>),
     /// The store holds no session at all, after the first import.
@@ -446,6 +446,9 @@ pub struct App {
     pub git_modal: Option<crate::widgets::git_modal::GitModal>,
     git_list_gen: u64,
     git_diff_gen: u64,
+    /// Monotonic counter for workspace-list reads so a stale read cannot overwrite a newer one.
+    workspaces_gen: Arc<std::sync::atomic::AtomicU64>,
+    applied_workspaces_gen: u64,
     pub help_open: bool,
     /// The release notes dialog.
     pub whats_new: WhatsNew,
@@ -608,6 +611,8 @@ impl App {
             git_modal: None,
             git_list_gen: 0,
             git_diff_gen: 0,
+            workspaces_gen: Arc::new(std::sync::atomic::AtomicU64::new(0)),
+            applied_workspaces_gen: 0,
             help_open: false,
             whats_new: WhatsNew::new(upgrade),
             find: None,
@@ -726,6 +731,8 @@ impl App {
             git_modal: None,
             git_list_gen: 0,
             git_diff_gen: 0,
+            workspaces_gen: Arc::new(std::sync::atomic::AtomicU64::new(0)),
+            applied_workspaces_gen: 0,
             help_open: false,
             whats_new: WhatsNew {
                 open: false,
@@ -1495,10 +1502,16 @@ impl App {
     }
 
     pub fn refresh_workspaces(&self) {
-        let (reader, bridge) = (self.reader.clone(), self.bridge.clone());
+        let (reader, bridge, gen_counter) = (
+            self.reader.clone(),
+            self.bridge.clone(),
+            self.workspaces_gen.clone(),
+        );
         self.rt.spawn(async move {
+            // Taken right before the read so generation order matches SQLite snapshot order.
+            let generation = gen_counter.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
             match reader.list_workspaces().await {
-                Ok(ws) => bridge.send(UiMsg::Workspaces(ws)),
+                Ok(ws) => bridge.send(UiMsg::Workspaces(generation, ws)),
                 Err(e) => read_failed(&bridge, "workspaces", &e),
             }
         });
@@ -2108,47 +2121,61 @@ impl App {
     }
 
     pub fn add_directory(&self) {
-        let (writer, reader, bridge) = (
+        let (writer, reader, bridge, gen_counter) = (
             self.writer.clone(),
             self.reader.clone(),
             self.bridge.clone(),
+            self.workspaces_gen.clone(),
         );
         self.rt.spawn(async move {
             let Some(folder) = rfd::AsyncFileDialog::new().pick_folder().await else {
                 return;
             };
-            add_workspace(&writer, &reader, &bridge, folder.path().to_path_buf()).await;
+            add_workspace(
+                &writer,
+                &reader,
+                &bridge,
+                folder.path().to_path_buf(),
+                &gen_counter,
+            )
+            .await;
         });
     }
 
     /// The guide's last step: pick a folder, then `open_folder` it.
     pub fn open_chosen_folder(&self) {
-        let (writer, reader, bridge) = (
+        let (writer, reader, bridge, gen_counter) = (
             self.writer.clone(),
             self.reader.clone(),
             self.bridge.clone(),
+            self.workspaces_gen.clone(),
         );
         self.rt.spawn(async move {
             let Some(folder) = rfd::AsyncFileDialog::new().pick_folder().await else {
                 return;
             };
             let root = folder.path().to_path_buf();
-            if let Some((id, ws)) = add_workspace(&writer, &reader, &bridge, root).await {
-                bridge.send(UiMsg::OpenWorkspace(id, ws));
+            if let Some((generation, id, ws)) =
+                add_workspace(&writer, &reader, &bridge, root, &gen_counter).await
+            {
+                bridge.send(UiMsg::OpenWorkspace(generation, id, ws));
             }
         });
     }
 
     /// `xade <path>`: adds the folder like Add Directory, then selects it and starts a session.
     fn open_folder(&self, root_path: PathBuf) {
-        let (writer, reader, bridge) = (
+        let (writer, reader, bridge, gen_counter) = (
             self.writer.clone(),
             self.reader.clone(),
             self.bridge.clone(),
+            self.workspaces_gen.clone(),
         );
         self.rt.spawn(async move {
-            if let Some((id, ws)) = add_workspace(&writer, &reader, &bridge, root_path).await {
-                bridge.send(UiMsg::OpenWorkspace(id, ws));
+            if let Some((generation, id, ws)) =
+                add_workspace(&writer, &reader, &bridge, root_path, &gen_counter).await
+            {
+                bridge.send(UiMsg::OpenWorkspace(generation, id, ws));
             }
         });
     }
@@ -2160,10 +2187,11 @@ impl App {
             self.home.page = 0;
             self.refresh_cards();
         }
-        let (writer, reader, bridge) = (
+        let (writer, reader, bridge, gen_counter) = (
             self.writer.clone(),
             self.reader.clone(),
             self.bridge.clone(),
+            self.workspaces_gen.clone(),
         );
         self.rt.spawn(async move {
             if let Err(e) = writer.send(WriteOp::CloseWorkspace(id)) {
@@ -2171,8 +2199,10 @@ impl App {
                 return bridge.send(UiMsg::Report(report));
             }
             xade_runtime::flush(&writer).await;
+            // Taken after the flush, right before the read, so generation order matches snapshot order.
+            let generation = gen_counter.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
             match reader.list_workspaces().await {
-                Ok(ws) => bridge.send(UiMsg::Workspaces(ws)),
+                Ok(ws) => bridge.send(UiMsg::Workspaces(generation, ws)),
                 Err(e) => read_failed(&bridge, "workspaces", &e),
             }
         });
@@ -3315,7 +3345,11 @@ impl App {
                 revision,
                 outcome,
             } => self.on_saved(id, revision, outcome),
-            UiMsg::Workspaces(ws) => {
+            UiMsg::Workspaces(generation, ws) => {
+                if generation < self.applied_workspaces_gen {
+                    return;
+                }
+                self.applied_workspaces_gen = generation;
                 if self
                     .home
                     .scope
@@ -3325,8 +3359,11 @@ impl App {
                 }
                 self.home.workspaces = ws;
             }
-            UiMsg::OpenWorkspace(id, ws) => {
-                self.home.workspaces = ws;
+            UiMsg::OpenWorkspace(generation, id, ws) => {
+                if generation >= self.applied_workspaces_gen {
+                    self.applied_workspaces_gen = generation;
+                    self.home.workspaces = ws;
+                }
                 self.home.scope = Some(id);
                 self.home.page = 0;
                 self.refresh_cards();
@@ -4178,7 +4215,8 @@ async fn add_workspace(
     reader: &StoreReader,
     bridge: &Bridge,
     root_path: PathBuf,
-) -> Option<(WorkspaceId, Vec<Workspace>)> {
+    gen_counter: &std::sync::atomic::AtomicU64,
+) -> Option<(u64, WorkspaceId, Vec<Workspace>)> {
     let display_name = root_path
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
@@ -4196,11 +4234,13 @@ async fn add_workspace(
         return None;
     }
     xade_runtime::flush(writer).await;
+    // Taken after the flush, right before the read, so generation order matches snapshot order.
+    let generation = gen_counter.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
     match reader.list_workspaces().await {
         Ok(ws) => {
             let id = ws.iter().find(|w| w.root_path == root_path).map(|w| w.id);
-            bridge.send(UiMsg::Workspaces(ws.clone()));
-            id.map(|id| (id, ws))
+            bridge.send(UiMsg::Workspaces(generation, ws.clone()));
+            id.map(|id| (generation, id, ws))
         }
         Err(e) => {
             read_failed(bridge, "workspaces", &e);
@@ -5727,8 +5767,15 @@ mod tests {
             last_opened_at: OffsetDateTime::now_utc(),
             is_open: true,
         };
-        app.on_msg(UiMsg::Workspaces(Vec::new()));
-        app.on_msg(UiMsg::OpenWorkspace(added.id, vec![added]));
+        app.on_msg(UiMsg::Workspaces(1, Vec::new()));
+        app.on_msg(UiMsg::OpenWorkspace(2, added.id, vec![added.clone()]));
+        // A stale workspace read arriving *after* OpenWorkspace must not wipe home.scope.
+        app.on_msg(UiMsg::Workspaces(1, Vec::new()));
+        assert_eq!(app.home.scope, Some(added.id));
+        assert_eq!(app.home.workspaces.len(), 1);
+        // A newer read taken after the write keeps scope intact.
+        app.on_msg(UiMsg::Workspaces(3, vec![added]));
+        assert_eq!(app.home.scope, Some(app.home.workspaces[0].id));
         let cmd = rt
             .block_on(async { tokio::time::timeout(Duration::from_secs(5), cmds.recv()).await })
             .unwrap();
@@ -6007,7 +6054,7 @@ mod tests {
             last_opened_at: OffsetDateTime::now_utc(),
             is_open: true,
         };
-        app.on_msg(UiMsg::OpenWorkspace(ws.id, vec![ws.clone()]));
+        app.on_msg(UiMsg::OpenWorkspace(1, ws.id, vec![ws.clone()]));
         assert_eq!(app.deferred_new_session, Some(ws.id));
         assert!(cmds.try_recv().is_err());
 
@@ -6054,7 +6101,7 @@ mod tests {
             last_opened_at: OffsetDateTime::now_utc(),
             is_open: true,
         };
-        app.on_msg(UiMsg::OpenWorkspace(ws.id, vec![ws.clone()]));
+        app.on_msg(UiMsg::OpenWorkspace(1, ws.id, vec![ws.clone()]));
         assert_eq!(app.deferred_new_session, Some(ws.id));
         assert!(cmds.try_recv().is_err());
 
