@@ -242,7 +242,7 @@ fn providers(app: &App, ui: &mut egui::Ui) -> bool {
             None => p.display_name().to_string(),
         };
         ui.add(
-            egui::Label::new(RichText::new("\u{25CF}").small().color(theme::ok()))
+            egui::Label::new(RichText::new("\u{25CF}").size(8.0).color(theme::ok()))
                 .selectable(false),
         );
         ui.add(
