@@ -297,12 +297,25 @@ fn left(app: &App, ui: &mut egui::Ui) -> bool {
                 (None, Some(sha)) => format!("detached @ {sha}"),
                 (None, None) => "unknown".into(),
             };
-            let plain = |ui: &mut egui::Ui, text: String| {
-                ui.add(egui::Label::new(muted(text)).selectable(false));
+            let label = |ui: &mut egui::Ui, text: String, color: egui::Color32| {
+                ui.add(
+                    egui::Label::new(RichText::new(text).small().color(color)).selectable(false),
+                );
             };
-            plain(ui, format!("git: {head}"));
+            label(ui, format!("git: {head}"), theme::text_muted());
             if *has_upstream {
-                plain(ui, format!("\u{2191}{ahead} \u{2193}{behind}"));
+                let up_color = if *ahead > 0 {
+                    theme::warn()
+                } else {
+                    theme::text_muted()
+                };
+                let down_color = if *behind > 0 {
+                    theme::warn()
+                } else {
+                    theme::text_muted()
+                };
+                label(ui, format!("\u{2191}{ahead}"), up_color);
+                label(ui, format!("\u{2193}{behind}"), down_color);
             }
             let changes = [
                 (*staged, "staged"),
@@ -314,9 +327,9 @@ fn left(app: &App, ui: &mut egui::Ui) -> bool {
             .map(|(n, l)| format!("{n} {l}"))
             .collect::<Vec<_>>();
             if changes.is_empty() {
-                plain(ui, "clean".into());
+                label(ui, "clean".into(), theme::text_muted());
             } else {
-                plain(ui, changes.join("  "));
+                label(ui, changes.join("  "), theme::warn());
             }
             // One hit area over the branch, upstream and change labels.
             let rect = egui::Rect::from_min_max(
