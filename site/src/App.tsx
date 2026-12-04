@@ -187,12 +187,12 @@ export default function App() {
                 <GitHubIcon /> View on GitHub
               </a>
             </div>
+            <p className="mx-auto mt-5 inline-flex items-center justify-center gap-2 text-sm text-slate-400">
+              <ShieldIcon className="size-4 shrink-0 text-jade" />
+              <span>Zero telemetry, zero tracking. Xade saves your session history on your machine.</span>
+            </p>
             <CliRow />
           </div>
-          <p className="mx-auto mt-4 inline-flex items-center justify-center gap-2 text-sm text-slate-400">
-            <ShieldIcon className="size-4 shrink-0 text-jade" />
-            <span>Zero telemetry, zero tracking. Xade saves your session history on your machine.</span>
-          </p>
 
           <figure className="mx-auto mt-14 max-w-6xl">
             <Carousel />
