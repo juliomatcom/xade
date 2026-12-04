@@ -18,18 +18,6 @@ export function Card({ accent, className = "", children }: { accent: string; cla
   );
 }
 
-function Gem({ className, color, delay = "0s" }: { className: string; color: string; delay?: string }) {
-  return (
-    <svg viewBox="0 0 60 70" className={`fx-float absolute ${className}`} style={{ animationDelay: delay }}>
-      <path d="M30 2 56 22 46 58 24 68 4 40 12 14Z" fill={color} opacity="0.35" />
-      <path d="M30 2 34 30 12 14Z" fill="#fff" opacity="0.35" />
-      <path d="M34 30 56 22 46 58Z" fill={color} opacity="0.7" />
-      <path d="M34 30 46 58 24 68 4 40Z" fill={color} opacity="0.5" />
-      <path d="M30 2 56 22 46 58 24 68 4 40 12 14ZM12 14 34 30 56 22M30 2 34 30 24 68M4 40 34 30 46 58" fill="none" stroke={color} strokeWidth="1" />
-    </svg>
-  );
-}
-
 // Each CLI as a team member: the handle its model gets, and an accent colour.
 const team = {
   claude: { ...clis.claude, handle: "#opus-1", color: "#fb923c" },
@@ -37,31 +25,6 @@ const team = {
   antigravity: { ...clis.antigravity, handle: "#neon-1", color: "#22d3ee" },
   opencode: { ...clis.opencode, handle: "#v4-flash-1", color: "#34d399" },
 };
-
-const heroChips = [
-  { ...team.claude, job: "plan", place: "left-0 top-16", delay: "0s" },
-  { ...team.antigravity, job: "code", place: "right-0 top-24", delay: "-2.4s" },
-  { ...team.codex, job: "test", place: "left-4 top-64", delay: "-4.6s" },
-  { ...team.opencode, job: "DeepSeek V4.1", place: "right-2 top-[25rem]", delay: "-1.2s" },
-];
-
-/** Gems and floating teammates around the headline. */
-export function HeroArt() {
-  return (
-    <div aria-hidden="true" className="pointer-events-none absolute inset-0 hidden xl:block">
-      {heroChips.map(({ handle, icon, color, job, place, delay }) => (
-        <div key={handle} className={`fx-float absolute ${place} flex items-center gap-2 rounded-full border bg-ink/80 px-4 py-2 font-mono text-sm`} style={{ borderColor: color, boxShadow: `0 0 30px -8px ${color}`, animationDelay: delay }}>
-          <img src={icon} alt="" width={20} height={20} />
-          <span className="text-white">{handle}</span>
-          <span className="text-slate-400">{job}</span>
-        </div>
-      ))}
-      <Gem className="right-24 top-2 w-12" color="#10b981" delay="-1s" />
-      <Gem className="right-40 top-44 w-14" color="#34d399" delay="-3.5s" />
-      <Gem className="left-32 top-0 w-8" color="#22d3ee" delay="-5s" />
-    </div>
-  );
-}
 
 /** Two bars on one zero-based scale: Xade highlighted, the other in neutral grey. */
 export function DownloadBars({ items }: { items: [name: string, megabytes: number][] }) {

@@ -11,6 +11,8 @@ const RELEASES_API = "https://api.github.com/repos/juliomatcom/xade/releases?per
 const CACHE_KEY = "xade:release-downloads";
 const CACHE_TTL_MS = 15 * 60 * 1000;
 const MAX_PAGES = 5;
+// The count only shows once it is a number worth showing.
+const MIN_SHOWN_DOWNLOADS = 1000;
 
 export function DownloadIcon({ className = "size-4" }: { className?: string }) {
   return (
@@ -87,7 +89,7 @@ function useReleaseDownloads(): number | null {
     return () => controller.abort();
   }, []);
 
-  return total;
+  return total !== null && total >= MIN_SHOWN_DOWNLOADS ? total : null;
 }
 
 export function GitHubIcon({ className = "size-5" }: { className?: string }) {

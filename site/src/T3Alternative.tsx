@@ -1,9 +1,8 @@
 import { Footer, GitHubIcon, Header, INSTALL, INSTALL_WIN, REPO } from "./Layout";
-import { CliRow } from "./Clis";
 import Backdrop from "./Backdrop";
 import SpeedCharts from "./SpeedCharts";
 import { measured } from "./benchmarks";
-import { Card, Crossed, DownloadBars, HeroArt, reasonStyles } from "./T3Art";
+import { Card, Crossed, DownloadBars, reasonStyles } from "./T3Art";
 import { checked, downloads, heading, intro, questions, reasons, rows, sources, stats, switching } from "./t3Content";
 
 // One accent per entry of `stats`.
@@ -18,19 +17,18 @@ export default function T3Alternative() {
       <Header />
       <main className="relative mx-auto max-w-6xl px-3 sm:px-6">
         <section className="relative pb-16 pt-10 text-center md:pt-16">
-          <HeroArt />
-          <h1 className="relative mx-auto max-w-3xl text-balance text-4xl font-semibold leading-[1.08] tracking-tight text-white sm:text-6xl">
+          <h1 className="relative mx-auto max-w-5xl text-balance text-4xl font-semibold leading-[1.08] tracking-tight text-white sm:text-6xl">
             {heading.slice(0, split)}
+            <br />
             <span className="bg-gradient-to-r from-emerald-300 via-cyan-300 to-violet-300 bg-clip-text text-transparent">{heading.slice(split)}</span>
           </h1>
           <p className="relative mx-auto mt-6 max-w-2xl text-lg text-slate-300">{intro}</p>
           <div className="relative mt-8 flex flex-wrap justify-center gap-3">
-            <a href="/#install" className="rounded-lg bg-jade px-6 py-3 text-sm font-semibold text-ink shadow-[0_0_40px_-6px_#10b981] transition hover:scale-105 hover:bg-emerald-300">Install Xade</a>
-            <a href={REPO} rel="noopener" className="flex items-center gap-2 rounded-lg border border-edge bg-ink/70 px-6 py-3 text-sm font-semibold text-white transition hover:scale-105 hover:border-slate-500">
+            <a href="/#install" className="rounded-lg bg-jade-deep px-6 py-3 text-sm font-semibold text-white shadow-[0_6px_22px_rgb(0_0_0/0.65)] ring-1 ring-emerald-400/40 transition hover:bg-emerald-600">Install Xade</a>
+            <a href={REPO} rel="noopener" className="flex items-center gap-2 rounded-lg border border-edge bg-ink/85 px-6 py-3 text-sm font-semibold text-white shadow-[0_6px_22px_rgb(0_0_0/0.65)] transition hover:border-slate-500">
               <GitHubIcon /> View on GitHub
             </a>
           </div>
-          <CliRow />
         </section>
 
         <div className="mx-auto grid max-w-4xl gap-3 pb-20 sm:grid-cols-4">
@@ -105,7 +103,7 @@ export default function T3Alternative() {
             <code className="mt-6 block overflow-x-auto whitespace-nowrap rounded-xl border border-edge bg-ink p-4 font-mono text-sm text-emerald-200">$ {INSTALL}</code>
             <code className="mt-3 block overflow-x-auto whitespace-nowrap rounded-xl border border-edge bg-ink p-4 font-mono text-sm text-emerald-200">PS&gt; {INSTALL_WIN}</code>
             <div className="mt-6 flex flex-wrap items-center gap-4">
-              <a href="/#install" className="rounded-lg bg-jade px-6 py-3 text-sm font-semibold text-ink transition hover:bg-emerald-300">Install Xade</a>
+              <a href="/#install" className="rounded-lg bg-jade-deep px-6 py-3 text-sm font-semibold text-white shadow-[0_6px_22px_rgb(0_0_0/0.65)] ring-1 ring-emerald-400/40 transition hover:bg-emerald-600">Install Xade</a>
               <span className="text-sm text-slate-400">Free · macOS (Apple Silicon), Linux and Windows</span>
             </div>
           </div>

@@ -10,7 +10,7 @@ const mib = (size: number) => `${size.toFixed(0)} MiB`;
 export const heading = "Xade: the T3 Code alternative for teams of models";
 
 export const intro =
-  "Xade puts Claude Code, Codex, Antigravity, OpenCode, Grok and GitHub Copilot to work as one team, in one chat and one folder. It is a native Rust app with no Electron, no Node runtime and no telemetry.";
+  "Where T3 Code gives each agent its own thread, Xade puts several models in one chat and one folder, so they hand work to each other. It is a native Rust app with no Electron, no Node runtime and no telemetry.";
 
 export const stats: [value: string, label: string][] = [
   [mb(mac.xade), "Xade macOS download, more than 10x smaller than T3 Code"],
