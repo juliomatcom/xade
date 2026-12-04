@@ -14,8 +14,9 @@ use time::OffsetDateTime;
 use xade::icons;
 use xade_core::{
     AgentProvider, Effort, ImportedMessage, ImportedSession, MultiMemberSpec, ProviderId, Role,
-    UsageTotals,
+    SavedTeam, SavedTeamMember, TeamId, UsageTotals,
 };
+use xade_runtime::TeamStore;
 
 use crate::provider::{DemoProvider, Stage, FABLE, FLASH, NEON, OPUS, SONNET};
 use crate::stage::{Camera, FPS, SCALE, SIZE};
@@ -24,6 +25,30 @@ use crate::stage::{Camera, FPS, SCALE, SIZE};
 const ZOOM: u32 = 27;
 /// Frames OpenCode's test run takes.
 const TESTS: u32 = 120;
+
+/// The saved team the demo picks in the New Multi-Session dialog.
+const TEAM_NAME: &str = "My blue team";
+
+/// Saves the team before the app starts, so the dialog lists it like a team made last week.
+fn saved_team(data: &Path) -> SavedTeam {
+    let member = |provider_id, model: &str| SavedTeamMember {
+        provider_id,
+        model_id: model.into(),
+        effort: Effort::High,
+    };
+    let team = SavedTeam {
+        id: TeamId::new(),
+        name: TEAM_NAME.into(),
+        members: vec![
+            member(ProviderId::Antigravity, NEON),
+            member(ProviderId::Claude, OPUS),
+            member(ProviderId::OpenCode, FLASH),
+        ],
+    };
+    TeamStore::new(data)
+        .save(&team)
+        .expect("save the demo team")
+}
 
 const SOLO_PROMPT: &str = "Product search takes 2s on big catalogs. Find out why and fix it.";
 const TEAM_PROMPT: &str =
@@ -183,6 +208,7 @@ pub fn record(out: &Path) {
             history: Vec::new(),
         }),
     ];
+    let team = saved_team(&root.join("data"));
     let (_rt, launch) = xade::backend_with(&root.join("data"), providers).expect("backend");
     let workspace = shop.clone();
     let ui = Harness::builder()
@@ -195,12 +221,12 @@ pub fn record(out: &Path) {
         .build_eframe(|cc| launch.into_app(cc, Some(workspace)));
     let mut cam = Camera::new(ui, stage, shop);
 
-    team_and_solo(&mut cam, out);
+    team_and_solo(&mut cam, out, &team);
     home(&mut cam, out);
     let _ = std::fs::remove_dir_all(&root);
 }
 
-fn team_and_solo(cam: &mut Camera, out: &Path) {
+fn team_and_solo(cam: &mut Camera, out: &Path, team: &SavedTeam) {
     cam.run_until_ui("the workspace's session window", |c| {
         c.ui.query_by_label(&icons::with(icons::AUTO, "Auto: OFF"))
             .is_some()
@@ -243,27 +269,27 @@ fn team_and_solo(cam: &mut Camera, out: &Path) {
     cam.run_until_ui("the New Multi-Session modal", |c| {
         c.ui.query_by_label("New Multi-Session").is_some()
     });
-    let member = |provider_id, model: &str, effort| MultiMemberSpec {
-        provider_id,
-        model_id: model.into(),
-        effort,
-        auto_mode: true,
-    };
-    cam.ui
-        .state_mut()
-        .multi_create
-        .as_mut()
-        .expect("the modal's state")
-        .rows = vec![member(ProviderId::Antigravity, NEON, Effort::High)];
-    cam.run(10);
-    for (provider, model, effort) in [
-        (ProviderId::Claude, OPUS, Effort::High),
-        (ProviderId::OpenCode, FLASH, Effort::High),
-    ] {
-        let state = cam.ui.state_mut().multi_create.as_mut().unwrap();
-        state.rows.push(member(provider, model, effort));
-        cam.run(10);
+    // The saved team is picked: its roster fills the rows, as choosing it in the dropdown does.
+    {
+        let state = cam
+            .ui
+            .state_mut()
+            .multi_create
+            .as_mut()
+            .expect("the modal's state");
+        state.team = Some(team.id);
+        state.rows = team
+            .members
+            .iter()
+            .map(|m| MultiMemberSpec {
+                provider_id: m.provider_id,
+                model_id: m.model_id.clone(),
+                effort: m.effort,
+                auto_mode: true,
+            })
+            .collect();
     }
+    cam.run(30);
     cam.still(&out.join("modal.png"));
     cam.run(FPS / 2);
     // The team takes the left tile; off camera, so no frame shows it arriving on the right.

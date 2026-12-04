@@ -36,12 +36,4 @@ cp "$web/multi-session-new.webp" "$docs/multi-session-new.webp"
 still member "$docs/multi-session-member.webp" 1480x
 still team-done "$docs/multi-session-team.webp" 1480x
 
-# Social card: the team screenshot on the site's dark background.
-magick -size 1200x630 radial-gradient:'#072a24-#020617' \
-  \( "$out/team.png" -resize 1100x \
-     \( +clone -alpha transparent -fill white \
-        -draw 'roundrectangle 0,0 %[fx:w-1],%[fx:h-1] 12,12' \) \
-     -compose DstIn -composite \) \
-  -gravity center -compose over -composite -strip "$web/og.png"
-
-ls -l "$web"/multi-session.* "$web"/app*.webp "$web/og.png" "$docs"
+ls -l "$web"/multi-session.* "$web"/app*.webp "$docs"
