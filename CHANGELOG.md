@@ -1,8 +1,11 @@
 # Changelog
 
-## 0.17.0
+## 0.17.1
 
 - **Grok Build CLI provider**: Xade can now run sessions on `grok`, next to Claude Code, Codex, Antigravity and OpenCode. Pick it on Home, fork to and from it, or add it to a Multi-Session team. Auto off asks before edits and risky commands and holds even if your Grok config auto-approves; edits open in the diff viewer. See [docs/grok.md](docs/grok.md).
+- **Unpushed changes in the Git modal**: when your branch is ahead of its upstream, the Git changes modal now includes unpushed commits alongside uncommitted changes, separates them into **UNCOMMITTED** and **UNPUSHED COMMITS** sections, and badges each file (`Uncommitted`, `Unpushed`, or `Unpushed + uncommitted`).
+- **Inline & invisible-character diff highlights**: the diff viewer highlights changed character spans on paired lines and renders changed invisible characters (spaces `·`, tabs `→`, CR `↵`, NBSP `⍽`, BOM/zero-width markers) plus trailing whitespace visibly.
+- **Status bar polish**: non-zero git ahead/behind and uncommitted change counts now highlight in the modified color, and clicking the active providers cluster opens the Status modal.
 
 ## 0.16.1
 
