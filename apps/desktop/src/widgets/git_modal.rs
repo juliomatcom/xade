@@ -27,6 +27,8 @@ pub enum LoadState {
     Loading,
     Ready {
         top: PathBuf,
+        base: String,
+        base_label: Option<String>,
         files: Vec<ChangedFile>,
         /// Prebuilt once when `files` arrive so frames never reallocate the tree.
         tree: Dir,
@@ -69,6 +71,8 @@ impl GitModal {
                 let tree = build(&c.files, &c.prefix);
                 self.state = LoadState::Ready {
                     top: c.top,
+                    base: c.base,
+                    base_label: c.base_label,
                     files: c.files,
                     tree,
                 };
@@ -83,13 +87,16 @@ impl GitModal {
         }
     }
 
-    /// Looks up a changed file by its repo-relative path, returning `(repo_root, file)`.
-    pub fn lookup_file(&self, rel: &str) -> Option<(PathBuf, ChangedFile)> {
-        let LoadState::Ready { top, files, .. } = &self.state else {
+    /// Looks up a changed file by its repo-relative path, returning `(repo_root, base_rev, file)`.
+    pub fn lookup_file(&self, rel: &str) -> Option<(PathBuf, String, ChangedFile)> {
+        let LoadState::Ready {
+            top, base, files, ..
+        } = &self.state
+        else {
             return None;
         };
         let file = files.iter().find(|f| f.rel == rel)?.clone();
-        Some((top.clone(), file))
+        Some((top.clone(), base.clone(), file))
     }
 
     fn selected_file(&self) -> Option<&ChangedFile> {
@@ -171,9 +178,16 @@ fn header(ui: &mut egui::Ui, modal: &GitModal, action: &mut Action) {
         );
         ui.label(theme::title(format!("Git changes: {name}"), 16.0))
             .on_hover_text(modal.dir.display().to_string());
-        if let LoadState::Ready { files, .. } = &modal.state {
+        if let LoadState::Ready {
+            files, base_label, ..
+        } = &modal.state
+        {
             let noun = if files.len() == 1 { "file" } else { "files" };
-            ui.label(RichText::new(format!("{} {noun}", files.len())).color(theme::text_muted()));
+            let summary = match base_label {
+                Some(label) => format!("{} {noun} · {label}", files.len()),
+                None => format!("{} {noun}", files.len()),
+            };
+            ui.label(RichText::new(summary).color(theme::text_muted()));
         }
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             if ui.button(icons::with(icons::CLOSE, "Close")).clicked() {
@@ -263,7 +277,7 @@ fn tree(ui: &mut egui::Ui, modal: &GitModal, action: &mut Action) {
         LoadState::Ready { files, tree, .. } => (files, tree),
     };
     if files.is_empty() {
-        ui.label(RichText::new("No uncommitted changes").color(theme::text_muted()));
+        ui.label(RichText::new("No local changes").color(theme::text_muted()));
         return;
     }
     egui::ScrollArea::vertical()
@@ -462,6 +476,8 @@ mod tests {
         modal.apply_changes(Ok(Changes {
             top: dir.clone(),
             prefix: String::new(),
+            base: "HEAD".into(),
+            base_label: None,
             files,
         }));
         modal.selected = Some("src/main.rs".into());

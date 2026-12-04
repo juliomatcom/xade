@@ -2253,7 +2253,7 @@ impl App {
         let Some(modal) = self.git_modal.as_mut() else {
             return;
         };
-        let Some((top, file)) = modal.lookup_file(&rel) else {
+        let Some((top, base, file)) = modal.lookup_file(&rel) else {
             return;
         };
         self.git_diff_gen = self.git_diff_gen.wrapping_add(1);
@@ -2262,7 +2262,7 @@ impl App {
         modal.diff = None;
         let (dir, bridge) = (modal.dir.clone(), self.bridge.clone());
         self.rt.spawn(async move {
-            let result = crate::git_changes::diff(&top, &file).await;
+            let result = crate::git_changes::diff(&top, &base, &file).await;
             bridge.send(UiMsg::GitDiff {
                 generation,
                 dir,
@@ -6658,6 +6658,8 @@ mod tests {
             result: Ok(crate::git_changes::Changes {
                 top: dir.clone(),
                 prefix: String::new(),
+                base: "HEAD".into(),
+                base_label: None,
                 files: vec![crate::git_changes::ChangedFile {
                     rel: "stale.rs".into(),
                     status: crate::git_changes::Status::Modified,
@@ -6677,6 +6679,8 @@ mod tests {
             result: Ok(crate::git_changes::Changes {
                 top: dir.clone(),
                 prefix: String::new(),
+                base: "HEAD".into(),
+                base_label: None,
                 files: vec![crate::git_changes::ChangedFile {
                     rel: "fresh.rs".into(),
                     status: crate::git_changes::Status::Modified,

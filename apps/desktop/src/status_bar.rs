@@ -330,7 +330,7 @@ fn left(app: &App, ui: &mut egui::Ui) -> bool {
                     egui::Sense::click(),
                 )
                 .on_hover_cursor(egui::CursorIcon::PointingHand)
-                .on_hover_text("Review uncommitted changes");
+                .on_hover_text("Review local changes");
             return resp.clicked();
         }
     }
