@@ -9,10 +9,10 @@ use egui::{Align, Layout, RichText};
 use crate::app::App;
 use crate::diff::DiffData;
 use crate::file_tree::{self, TreeAction};
-use crate::git_changes::{ChangedFile, Changes, ListError, Status};
+use crate::git_changes::{ChangedFile, Changes, ListError, Scope, Status};
 use crate::status_bar::GIT_DOWNLOAD_URL;
 use crate::widgets::diff_modal;
-use crate::{icons, theme};
+use crate::{chrome, icons, theme};
 
 const TREE_WIDTH: f32 = 280.0;
 
@@ -30,8 +30,12 @@ pub enum LoadState {
         base: String,
         base_label: Option<String>,
         files: Vec<ChangedFile>,
-        /// Prebuilt once when `files` arrive so frames never reallocate the tree.
-        tree: Dir,
+        /// Working-tree (uncommitted + both) files, prebuilt once when `files` arrive.
+        uncommitted_tree: Dir,
+        uncommitted_count: usize,
+        /// Unpushed committed-only files (clean in the working tree).
+        committed_tree: Dir,
+        committed_count: usize,
     },
     Error(ListError),
 }
@@ -67,14 +71,32 @@ impl GitModal {
                     .selected
                     .clone()
                     .filter(|rel| c.files.iter().any(|f| &f.rel == rel));
-                let next = keep.or_else(|| c.files.first().map(|f| f.rel.clone()));
-                let tree = build(&c.files, &c.prefix);
+                let next = keep.or_else(|| {
+                    c.files
+                        .iter()
+                        .find(|f| f.scope != Scope::Committed)
+                        .or_else(|| c.files.first())
+                        .map(|f| f.rel.clone())
+                });
+                let uncommitted_tree =
+                    build_filtered(&c.files, &c.prefix, |f| f.scope != Scope::Committed);
+                let committed_tree =
+                    build_filtered(&c.files, &c.prefix, |f| f.scope == Scope::Committed);
+                let uncommitted_count = c
+                    .files
+                    .iter()
+                    .filter(|f| f.scope != Scope::Committed)
+                    .count();
+                let committed_count = c.files.len() - uncommitted_count;
                 self.state = LoadState::Ready {
                     top: c.top,
                     base: c.base,
                     base_label: c.base_label,
                     files: c.files,
-                    tree,
+                    uncommitted_tree,
+                    uncommitted_count,
+                    committed_tree,
+                    committed_count,
                 };
                 self.selected = None;
                 next
@@ -200,10 +222,18 @@ fn header(ui: &mut egui::Ui, modal: &GitModal, action: &mut Action) {
     });
 }
 
-/// The tree of `files`, each shown by its path below `prefix`.
+#[cfg(test)]
 fn build(files: &[ChangedFile], prefix: &str) -> Dir {
+    build_filtered(files, prefix, |_| true)
+}
+
+/// The tree of `files` matching `keep`, each shown by its path below `prefix`.
+fn build_filtered(files: &[ChangedFile], prefix: &str, keep: impl Fn(&ChangedFile) -> bool) -> Dir {
     let mut root = Dir::default();
     for (index, f) in files.iter().enumerate() {
+        if !keep(f) {
+            continue;
+        }
         let shown = f
             .rel
             .strip_prefix(prefix)
@@ -239,43 +269,57 @@ fn display_label(file: &ChangedFile) -> String {
 }
 
 fn tree(ui: &mut egui::Ui, modal: &GitModal, action: &mut Action) {
-    let (files, root) = match &modal.state {
-        LoadState::Loading => {
-            ui.horizontal(|ui| {
-                crate::widgets::spinner(ui, 12.0);
-                ui.label(RichText::new("Loading\u{2026}").color(theme::text_muted()));
-            });
-            return;
-        }
-        LoadState::Error(ListError::GitMissing) => {
-            let hint = RichText::new("Git is not installed \u{2014} install it to see changes")
-                .color(theme::warn());
-            let resp = ui
-                .add(
-                    egui::Label::new(hint)
-                        .selectable(false)
-                        .sense(egui::Sense::click()),
-                )
-                .on_hover_cursor(egui::CursorIcon::PointingHand)
-                .on_hover_text(format!(
-                    "Xade uses git for branch and change info. Install it, then restart Xade \
-                     ({GIT_DOWNLOAD_URL})."
-                ));
-            if resp.clicked() {
-                ui.ctx().open_url(egui::OpenUrl::new_tab(GIT_DOWNLOAD_URL));
+    let (files, uncommitted_tree, uncommitted_count, committed_tree, committed_count) =
+        match &modal.state {
+            LoadState::Loading => {
+                ui.horizontal(|ui| {
+                    crate::widgets::spinner(ui, 12.0);
+                    ui.label(RichText::new("Loading\u{2026}").color(theme::text_muted()));
+                });
+                return;
             }
-            return;
-        }
-        LoadState::Error(ListError::NotARepo) => {
-            ui.label(RichText::new("Not a git repository").color(theme::text_muted()));
-            return;
-        }
-        LoadState::Error(ListError::Failed(why)) => {
-            ui.label(RichText::new(why).color(theme::danger()));
-            return;
-        }
-        LoadState::Ready { files, tree, .. } => (files, tree),
-    };
+            LoadState::Error(ListError::GitMissing) => {
+                let hint = RichText::new("Git is not installed \u{2014} install it to see changes")
+                    .color(theme::warn());
+                let resp = ui
+                    .add(
+                        egui::Label::new(hint)
+                            .selectable(false)
+                            .sense(egui::Sense::click()),
+                    )
+                    .on_hover_cursor(egui::CursorIcon::PointingHand)
+                    .on_hover_text(format!(
+                        "Xade uses git for branch and change info. Install it, then restart Xade \
+                     ({GIT_DOWNLOAD_URL})."
+                    ));
+                if resp.clicked() {
+                    ui.ctx().open_url(egui::OpenUrl::new_tab(GIT_DOWNLOAD_URL));
+                }
+                return;
+            }
+            LoadState::Error(ListError::NotARepo) => {
+                ui.label(RichText::new("Not a git repository").color(theme::text_muted()));
+                return;
+            }
+            LoadState::Error(ListError::Failed(why)) => {
+                ui.label(RichText::new(why).color(theme::danger()));
+                return;
+            }
+            LoadState::Ready {
+                files,
+                uncommitted_tree,
+                uncommitted_count,
+                committed_tree,
+                committed_count,
+                ..
+            } => (
+                files,
+                uncommitted_tree,
+                *uncommitted_count,
+                committed_tree,
+                *committed_count,
+            ),
+        };
     if files.is_empty() {
         ui.label(RichText::new("No local changes").color(theme::text_muted()));
         return;
@@ -290,8 +334,29 @@ fn tree(ui: &mut egui::Ui, modal: &GitModal, action: &mut Action) {
                 collapsed: &modal.collapsed,
                 selected: modal.selected.as_deref(),
             };
-            draw_dir(ui, root, "", 0, &ctx, action);
+            if committed_count == 0 {
+                draw_dir(ui, uncommitted_tree, "", 0, &ctx, action);
+            } else {
+                if uncommitted_count > 0 {
+                    section_heading(ui, &format!("UNCOMMITTED ({uncommitted_count})"));
+                    draw_dir(ui, uncommitted_tree, "", 0, &ctx, action);
+                    ui.add_space(8.0);
+                }
+                section_heading(ui, &format!("UNPUSHED COMMITS ({committed_count})"));
+                draw_dir(ui, committed_tree, "c:", 0, &ctx, action);
+            }
         });
+}
+
+fn section_heading(ui: &mut egui::Ui, label: &str) {
+    ui.add_space(2.0);
+    ui.label(
+        RichText::new(label)
+            .small()
+            .strong()
+            .color(theme::text_muted()),
+    );
+    ui.add_space(2.0);
 }
 
 /// What every row of the tree reads.
@@ -394,6 +459,21 @@ fn detail(ui: &mut egui::Ui, modal: &GitModal, vscode: Option<&Path>, action: &m
             }
         }
         ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+            if let (
+                Some(f),
+                LoadState::Ready {
+                    base_label: Some(_),
+                    ..
+                },
+            ) = (file, &modal.state)
+            {
+                let (label, color) = match f.scope {
+                    Scope::Uncommitted => ("Uncommitted", theme::warn()),
+                    Scope::Committed => ("Unpushed", theme::text_muted()),
+                    Scope::Both => ("Unpushed + uncommitted", theme::warn()),
+                };
+                chrome::badge(ui, label, color);
+            }
             ui.add(egui::Label::new(RichText::new(&title).strong()).truncate())
                 .on_hover_text(&title);
         });
@@ -429,6 +509,8 @@ mod tests {
             rel: rel.into(),
             status,
             from: None,
+            scope: Scope::Uncommitted,
+            base_override: None,
         }
     }
 
@@ -471,6 +553,8 @@ mod tests {
                 rel: "moved.rs".into(),
                 status: Status::Renamed,
                 from: Some("orig.rs".into()),
+                scope: Scope::Uncommitted,
+                base_override: None,
             },
         ];
         modal.apply_changes(Ok(Changes {

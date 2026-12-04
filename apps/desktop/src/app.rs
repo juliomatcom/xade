@@ -6664,6 +6664,8 @@ mod tests {
                     rel: "stale.rs".into(),
                     status: crate::git_changes::Status::Modified,
                     from: None,
+                    scope: crate::git_changes::Scope::Uncommitted,
+                    base_override: None,
                 }],
             }),
         });
@@ -6685,6 +6687,8 @@ mod tests {
                     rel: "fresh.rs".into(),
                     status: crate::git_changes::Status::Modified,
                     from: None,
+                    scope: crate::git_changes::Scope::Uncommitted,
+                    base_override: None,
                 }],
             }),
         });

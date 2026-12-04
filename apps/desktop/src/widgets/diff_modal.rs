@@ -1,8 +1,10 @@
 //! The diff review modal and the VS Code launcher.
 
+use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
+use egui::text::LayoutJob;
 use egui::{Align, Color32, Layout, RichText, TextStyle};
 use egui_extras::syntax_highlighting::{highlight_with, CodeTheme};
 
@@ -206,7 +208,7 @@ fn paint_cell(
         font,
         theme::text_muted(),
     );
-    let job = highlight_with(
+    let mut job = highlight_with(
         ui.ctx(),
         ui.style(),
         code_theme,
@@ -214,10 +216,146 @@ fn paint_cell(
         language,
         &SYNTAX,
     );
+    if !cell.highlights.is_empty() && cell.kind != Kind::Same {
+        let emphasis = match cell.kind {
+            Kind::Add => blend_over(theme::diff_add_bg(), theme::ok(), 0.28),
+            Kind::Del => blend_over(theme::diff_del_bg(), theme::danger(), 0.30),
+            Kind::Same => Color32::TRANSPARENT,
+        };
+        job = apply_highlights(job, &cell.highlights, emphasis, theme::text_muted());
+    }
     let galley = ui.fonts_mut(|f| f.layout_job(job));
     let pos = egui::pos2(
         rect.left() + GUTTER,
         rect.center().y - galley.size().y / 2.0,
     );
     painter.galley(pos, galley, theme::text());
+}
+
+fn blend_over(base: Color32, tint: Color32, alpha: f32) -> Color32 {
+    let mix = |b: u8, t: u8| ((b as f32) * (1.0 - alpha) + (t as f32) * alpha).round() as u8;
+    Color32::from_rgb(
+        mix(base.r(), tint.r()),
+        mix(base.g(), tint.g()),
+        mix(base.b(), tint.b()),
+    )
+}
+
+fn is_invisible(c: char) -> bool {
+    matches!(
+        c,
+        ' ' | '\t' | '\r' | '\u{00A0}' | '\u{200B}'..='\u{200D}' | '\u{2060}' | '\u{FEFF}'
+    )
+}
+
+fn push_invisible_marker(out: &mut String, c: char) {
+    match c {
+        ' ' => out.push('\u{00B7}'),        // middle dot
+        '\t' => out.push('\u{2192}'),       // right arrow
+        '\r' => out.push('\u{21B5}'),       // return symbol
+        '\u{00A0}' => out.push('\u{237D}'), // NBSP
+        '\u{200B}' => out.push_str("[ZWSP]"),
+        '\u{200C}' => out.push_str("[ZWNJ]"),
+        '\u{200D}' => out.push_str("[ZWJ]"),
+        '\u{2060}' => out.push_str("[WJ]"),
+        '\u{FEFF}' => out.push_str("[BOM]"),
+        other => out.push(other),
+    }
+}
+
+/// Applies inline highlight backgrounds to `job` and renders invisible characters (` `, `\t`, `\r`)
+/// inside highlighted spans as visible glyphs (`·`, `→`, `↵`) so whitespace-only edits stand out.
+fn apply_highlights(
+    job: LayoutJob,
+    highlights: &[Range<usize>],
+    emphasis_bg: Color32,
+    ws_fg: Color32,
+) -> LayoutJob {
+    let mut out = LayoutJob {
+        wrap: job.wrap,
+        first_row_min_height: job.first_row_min_height,
+        break_on_newline: job.break_on_newline,
+        halign: job.halign,
+        justify: job.justify,
+        round_output_to_gui: job.round_output_to_gui,
+        ..Default::default()
+    };
+    let mut hi_idx = 0usize;
+    for sec in job.sections {
+        let mut cursor: usize = sec.byte_range.start.into();
+        let sec_end: usize = sec.byte_range.end.into();
+        while cursor < sec_end {
+            while hi_idx < highlights.len() && highlights[hi_idx].end <= cursor {
+                hi_idx += 1;
+            }
+            let (next_end, highlighted) = if let Some(h) = highlights.get(hi_idx) {
+                if h.start <= cursor {
+                    (sec_end.min(h.end), true)
+                } else {
+                    (sec_end.min(h.start), false)
+                }
+            } else {
+                (sec_end, false)
+            };
+            let slice = &job.text[cursor..next_end];
+            if !highlighted {
+                out.append(slice, 0.0, sec.format.clone());
+            } else {
+                let mut pos = 0usize;
+                while pos < slice.len() {
+                    let Some(first) = slice[pos..].chars().next() else {
+                        break;
+                    };
+                    let inv = is_invisible(first);
+                    let run_end = slice[pos..]
+                        .char_indices()
+                        .find(|&(_, c)| is_invisible(c) != inv)
+                        .map_or(slice.len(), |(i, _)| pos + i);
+                    let run = &slice[pos..run_end];
+                    let mut fmt = sec.format.clone();
+                    fmt.background = emphasis_bg;
+                    if inv {
+                        fmt.color = ws_fg;
+                        let mut rendered = String::new();
+                        for c in run.chars() {
+                            push_invisible_marker(&mut rendered, c);
+                        }
+                        out.append(&rendered, 0.0, fmt);
+                    } else {
+                        out.append(run, 0.0, fmt);
+                    }
+                    pos = run_end;
+                }
+            }
+            cursor = next_end;
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use egui::TextFormat;
+
+    #[test]
+    fn apply_highlights_renders_invisible_chars_only_inside_changed_spans() {
+        let mut job = LayoutJob::default();
+        job.append("  foo  \t\r", 0.0, TextFormat::default());
+        let bg = Color32::from_rgb(40, 90, 60);
+        let ws = Color32::from_rgb(150, 150, 150);
+        // Highlight only the trailing "  \t\r" (bytes 5..9), leaving leading "  " untouched.
+        let out = apply_highlights(job, std::slice::from_ref(&(5..9)), bg, ws);
+        assert_eq!(out.text, "  foo\u{00B7}\u{00B7}\u{2192}\u{21B5}");
+        assert_eq!(out.sections.len(), 2);
+        assert_eq!(out.sections[0].format.background, Color32::TRANSPARENT);
+        assert_eq!(out.sections[1].format.background, bg);
+        assert_eq!(out.sections[1].format.color, ws);
+
+        // Zero-width BOM and NBSP also render visibly when highlighted.
+        let mut bom_job = LayoutJob::default();
+        bom_job.append("\u{FEFF}foo\u{00A0}", 0.0, TextFormat::default());
+        let bom_out = apply_highlights(bom_job, &[0..3, 6..8], bg, ws);
+        assert_eq!(bom_out.text, "[BOM]foo\u{237D}");
+    }
 }

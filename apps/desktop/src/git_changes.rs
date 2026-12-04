@@ -1,7 +1,7 @@
 //! The repo's unpushed and uncommitted changes (upstream merge-base, or HEAD, against the working
 //! tree) for the git modal.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::process::{Output, Stdio};
 use std::time::Duration;
@@ -39,6 +39,17 @@ impl Status {
     }
 }
 
+/// Where a file's change lives relative to `HEAD` and the upstream base.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Scope {
+    /// Changed in the working tree or index only.
+    Uncommitted,
+    /// Changed only in unpushed commits (clean in the working tree).
+    Committed,
+    /// Changed in unpushed commits and also modified in the working tree.
+    Both,
+}
+
 /// One changed file, relative to the repo root with `/` separators.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ChangedFile {
@@ -46,6 +57,10 @@ pub struct ChangedFile {
     pub status: Status,
     /// Where a renamed file came from.
     pub from: Option<String>,
+    pub scope: Scope,
+    /// Overrides `Changes::base` for this file (e.g. `"HEAD"` when an uncommitted edit reverted
+    /// an unpushed commit back to `base`).
+    pub base_override: Option<String>,
 }
 
 /// The changes under one folder of a repo.
@@ -174,17 +189,22 @@ pub async fn list(dir: &Path) -> Result<Changes, ListError> {
     let status_files = parse(&String::from_utf8_lossy(&status.stdout));
     let (base, base_label, files) = match base_opt {
         Some((base, label)) => {
-            let diff_out = git_output(
-                dir,
-                &["diff", "--name-status", "-z", "-M", &base, "--", "."],
-            )
-            .await?;
+            let diff_args = ["diff", "--name-status", "-z", "-M", &base, "--", "."];
+            let comm_args = ["diff", "--name-only", "-z", &base, "HEAD", "--", "."];
+            let (diff_res, committed_res) =
+                tokio::join!(git_output(dir, &diff_args), git_output(dir, &comm_args),);
+            let diff_out = diff_res?;
             if diff_out.status.success() {
                 let diff_files = parse_diff_name_status(&String::from_utf8_lossy(&diff_out.stdout));
+                let committed_paths: HashSet<String> = committed_res
+                    .ok()
+                    .filter(|o| o.status.success())
+                    .map(|o| parse_nul_paths(&String::from_utf8_lossy(&o.stdout)))
+                    .unwrap_or_default();
                 (
                     base,
                     Some(label),
-                    merge_diff_and_status(diff_files, status_files),
+                    merge_diff_and_status(diff_files, status_files, &committed_paths),
                 )
             } else {
                 let err = String::from_utf8_lossy(&diff_out.stderr);
@@ -235,20 +255,33 @@ fn parse_diff_name_status(out: &str) -> Vec<ChangedFile> {
             rel: path.to_string(),
             status,
             from,
+            scope: Scope::Committed,
+            base_override: None,
         });
     }
     files
 }
 
+fn parse_nul_paths(out: &str) -> HashSet<String> {
+    out.split('\0')
+        .map(|p| p.trim_end_matches('/'))
+        .filter(|p| !p.is_empty())
+        .map(str::to_string)
+        .collect()
+}
+
 /// Merges `git diff <base>` (committed + staged + unstaged tracked changes) with `git status`
-/// (untracked files and merge conflicts).
+/// (untracked files and merge conflicts), tagging each file as `Uncommitted`, `Committed`, or
+/// `Both`.
 fn merge_diff_and_status(
     diff_files: Vec<ChangedFile>,
     status_files: Vec<ChangedFile>,
+    committed_paths: &HashSet<String>,
 ) -> Vec<ChangedFile> {
+    let uncommitted_paths: HashSet<String> = status_files.iter().map(|f| f.rel.clone()).collect();
     let mut by_path: BTreeMap<String, ChangedFile> =
         diff_files.into_iter().map(|f| (f.rel.clone(), f)).collect();
-    for f in status_files {
+    for mut f in status_files {
         match f.status {
             Status::Conflict => {
                 by_path.insert(f.rel.clone(), f);
@@ -264,10 +297,34 @@ fn merge_diff_and_status(
                     by_path.insert(f.rel.clone(), f);
                 }
             },
-            _ => {}
+            _ => {
+                // Working-tree change that reverted an unpushed commit back to `base`: absent from
+                // `git diff <base>`, so keep it visible and diff against HEAD.
+                if !by_path.contains_key(&f.rel) {
+                    f.base_override = Some("HEAD".into());
+                    by_path.insert(f.rel.clone(), f);
+                }
+            }
         }
     }
-    by_path.into_values().collect()
+    by_path
+        .into_values()
+        .map(|mut f| {
+            let in_uncomm = uncommitted_paths.contains(&f.rel);
+            let in_comm = committed_paths.contains(&f.rel)
+                || f.from
+                    .as_deref()
+                    .is_some_and(|p| committed_paths.contains(p));
+            f.scope = if !in_uncomm {
+                Scope::Committed
+            } else if in_comm {
+                Scope::Both
+            } else {
+                Scope::Uncommitted
+            };
+            f
+        })
+        .collect()
 }
 
 /// Parses `git status --porcelain=v1 -z`: `XY path` entries, a renamed or copied one followed
@@ -315,6 +372,8 @@ fn parse(out: &str) -> Vec<ChangedFile> {
             rel: path.to_string(),
             status,
             from,
+            scope: Scope::Uncommitted,
+            base_override: None,
         });
     }
     files.sort_by(|a, b| a.rel.cmp(&b.rel));
@@ -416,11 +475,12 @@ pub async fn diff(top: &Path, base: &str, file: &ChangedFile) -> Result<DiffData
     {
         return Err("Submodule or nested repository".into());
     }
+    let rev = file.base_override.as_deref().unwrap_or(base);
     let old = match file.status {
         Status::Untracked | Status::Added => String::new(),
         _ => {
             let source = file.from.as_deref().unwrap_or(&file.rel);
-            read_rev(top, base, source).await?
+            read_rev(top, rev, source).await?
         }
     };
     let status = file.status;
@@ -552,20 +612,38 @@ mod tests {
     fn parses_diff_name_status_and_merges_untracked_and_conflicts() {
         let diff_out = "M\0a.rs\0A\0added.rs\0D\0gone.rs\0D\0reborn.rs\0R100\0old.rs\0new.rs\0";
         let status_out = "?? extra.txt\0?? reborn.rs\0UU a.rs\0";
-        let merged = merge_diff_and_status(parse_diff_name_status(diff_out), parse(status_out));
+        let committed: HashSet<String> = ["a.rs", "added.rs", "gone.rs", "reborn.rs", "old.rs"]
+            .into_iter()
+            .map(str::to_string)
+            .collect();
+        let merged = merge_diff_and_status(
+            parse_diff_name_status(diff_out),
+            parse(status_out),
+            &committed,
+        );
         let got: Vec<_> = merged
             .into_iter()
-            .map(|f| (f.rel, f.status, f.from))
+            .map(|f| (f.rel, f.status, f.from, f.scope))
             .collect();
         assert_eq!(
             got,
             vec![
-                ("a.rs".into(), Status::Conflict, None),
-                ("added.rs".into(), Status::Added, None),
-                ("extra.txt".into(), Status::Untracked, None),
-                ("gone.rs".into(), Status::Deleted, None),
-                ("new.rs".into(), Status::Renamed, Some("old.rs".into())),
-                ("reborn.rs".into(), Status::Modified, None),
+                ("a.rs".into(), Status::Conflict, None, Scope::Both),
+                ("added.rs".into(), Status::Added, None, Scope::Committed),
+                (
+                    "extra.txt".into(),
+                    Status::Untracked,
+                    None,
+                    Scope::Uncommitted
+                ),
+                ("gone.rs".into(), Status::Deleted, None, Scope::Committed),
+                (
+                    "new.rs".into(),
+                    Status::Renamed,
+                    Some("old.rs".into()),
+                    Scope::Committed
+                ),
+                ("reborn.rs".into(), Status::Modified, None, Scope::Both),
             ]
         );
     }
@@ -625,15 +703,15 @@ mod tests {
         let statuses: Vec<_> = ch
             .files
             .iter()
-            .map(|f| (f.rel.as_str(), f.status))
+            .map(|f| (f.rel.as_str(), f.status, f.scope))
             .collect();
         assert_eq!(
             statuses,
             vec![
-                ("base.txt", Status::Modified),
-                ("committed.txt", Status::Added),
-                ("drop.txt", Status::Deleted),
-                ("untracked.txt", Status::Untracked),
+                ("base.txt", Status::Modified, Scope::Committed),
+                ("committed.txt", Status::Added, Scope::Both),
+                ("drop.txt", Status::Deleted, Scope::Committed),
+                ("untracked.txt", Status::Untracked, Scope::Uncommitted),
             ]
         );
         let d_base = diff(&ch.top, &ch.base, &ch.files[0]).await.unwrap();
