@@ -32,7 +32,7 @@ export function CliRow({ swap = false, delay }: { swap?: boolean; delay?: number
   }, [swap]);
 
   return (
-    <ul aria-label="Supported agent CLIs" className={`relative mx-auto mt-8 h-7${delay === undefined ? "" : " rise"}`} style={{ width: list.length * SLOT, "--d": `${delay ?? 0}ms` } as CSSProperties}>
+    <ul aria-label="Supported agent CLIs" className={delay === undefined ? "relative mx-auto mt-8 h-7" : "rise relative mx-auto mt-8 h-7"} style={{ width: list.length * SLOT, "--d": `${delay ?? 0}ms` } as CSSProperties}>
       {list.map(({ name, icon }, i) => (
         <li key={name} title={name} className="absolute left-0 top-0 flex w-12 justify-center transition-transform duration-700 ease-in-out" style={{ transform: `translateX(${slots[i] * SLOT}px)` }}>
           <img src={icon} alt={name} width={28} height={28} className="size-7" />
