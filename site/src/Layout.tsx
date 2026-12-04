@@ -217,7 +217,7 @@ export function Footer() {
               <img src="/favicon.svg" alt="" width={28} height={28} className="size-7" /> Xade
             </a>
             <p className="mt-4 max-w-sm text-sm leading-relaxed text-slate-400">
-              Kill the handoff.md. A team of coding agents in one window. Native Rust, free and open source.
+              Agentic Development Environment. A team of coding agents in one window. Native Rust, open, free and independent.
             </p>
             <a href={REPO} rel="noopener" className="mt-5 inline-flex items-center gap-2 rounded-lg border border-edge px-4 py-2 text-sm font-medium text-white transition hover:border-slate-500">
               <GitHubIcon className="size-4" /> View on GitHub

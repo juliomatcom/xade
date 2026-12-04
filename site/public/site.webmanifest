@@ -1,7 +1,7 @@
 {
   "name": "Xade",
   "short_name": "Xade",
-  "description": "Kill the handoff.md. A team of coding agents in one window.",
+  "description": "Xade is an open, free and independent agentic development environment. Orchestrate Claude Code, Codex, Antigravity and OpenCode in one native Rust app.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#020617",

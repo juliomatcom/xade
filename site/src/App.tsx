@@ -160,13 +160,13 @@ export default function App() {
 
       <main className="relative mx-auto max-w-6xl px-3 sm:px-6">
         <section className="pb-20 pt-10 text-center md:pt-16">
-          <p className="mb-5 font-mono text-base font-medium uppercase tracking-[0.2em] text-jade sm:text-xl">The next way to build</p>
-          <h1 className="mx-auto max-w-4xl text-5xl font-bold leading-[1.08] tracking-tight text-white sm:text-7xl">
-            Kill the{" "}
-            <span className="bg-gradient-to-r from-emerald-300 to-jade-deep bg-clip-text text-transparent">handoff.md.</span>
+          <p className="mb-5 font-mono text-base font-medium uppercase tracking-[0.2em] text-jade sm:text-xl">Open, Free and Independent</p>
+          <h1 className="mx-auto max-w-6xl text-3xl font-bold leading-[1.1] tracking-tight text-white sm:whitespace-nowrap sm:text-4xl md:text-5xl">
+            Agentic{" "}
+            <span className="bg-gradient-to-r from-emerald-300 to-jade-deep bg-clip-text text-transparent">Development Environment</span>
           </h1>
           <p className="mx-auto mt-6 max-w-2xl text-lg text-slate-400">
-            Your agents share one window and talk to each other. They plan, build and review together, while you lead the team.
+            Bring your own subscription. Orchestrate your Coding Agents in one place. Build your own AI Software Factory, vendor-free.
           </p>
           <div className="relative">
             <LazyFire />
