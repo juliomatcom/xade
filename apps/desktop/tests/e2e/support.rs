@@ -9,7 +9,7 @@ use egui::{Event, Key, Modifiers, Vec2};
 use xade_core::{AgentProvider, Role};
 
 use crate::fake_provider::FakeProvider;
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{NodeT, Queryable};
 use egui_kittest::Harness;
 use tokio::sync::Notify;
 use xade::{icons, App};
@@ -89,10 +89,13 @@ impl Xade {
             _rt: rt,
         };
         // The workspace is added by a background task; every flow starts once its session window
-        // is up.
+        // is up and the top bar has enabled the workspace actions.
         xade.wait_for("the workspace's session window", |ui| {
             ui.query_by_label(&icons::with(icons::AUTO, "Auto: OFF"))
                 .is_some()
+                && ui
+                    .query_by_label(&icons::with(icons::MULTI, "Multi"))
+                    .is_some_and(|n| !n.accesskit_node().is_disabled())
         });
         xade
     }
