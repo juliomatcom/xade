@@ -844,22 +844,24 @@ const ANTIGRAVITY_SYMBOL: &[u8] = include_bytes!("../../../assets/antigravity-sy
 const OPENAI_SYMBOL: &[u8] = include_bytes!("../../../assets/openai-symbol.png");
 const ANOMALY_SYMBOL: &[u8] = include_bytes!("../../../assets/anomaly-symbol.png");
 const OPENCODE_SYMBOL: &[u8] = include_bytes!("../../../assets/opencode-symbol.png");
+const XAI_SYMBOL: &[u8] = include_bytes!("../../../assets/xai-symbol.png");
+const GROK_SYMBOL: &[u8] = include_bytes!("../../../assets/grok-symbol.png");
 
-/// Tint applied when drawing a provider's CLI symbol: white-on-transparent PNGs (OpenAI, OpenCode)
+/// Tint applied when drawing a provider's CLI symbol: white-on-transparent PNGs (OpenAI, OpenCode, Grok)
 /// tint with `theme::text()` so they stay legible on both dark and light themes.
 pub(crate) fn symbol_tint(provider: ProviderId) -> egui::Color32 {
     match provider {
-        ProviderId::Codex | ProviderId::OpenCode => theme::text(),
+        ProviderId::Codex | ProviderId::OpenCode | ProviderId::Grok => theme::text(),
         ProviderId::Claude | ProviderId::Antigravity => egui::Color32::WHITE,
     }
 }
 
 /// Tint applied when drawing a provider's company symbol: Anomaly's PNG is white on opaque black,
-/// so only OpenAI's white-on-transparent mark is tinted, and on the light theme Anthropic's
+/// so only the white-on-transparent marks (OpenAI, xAI) are tinted, and on the light theme Anthropic's
 /// off-white one.
 pub(crate) fn company_symbol_tint(provider: ProviderId) -> egui::Color32 {
     match provider {
-        ProviderId::Codex => theme::text(),
+        ProviderId::Codex | ProviderId::Grok => theme::text(),
         ProviderId::Claude if theme::mode() == theme::Mode::Light => theme::text(),
         ProviderId::Claude | ProviderId::Antigravity | ProviderId::OpenCode => egui::Color32::WHITE,
     }
@@ -875,6 +877,7 @@ pub(crate) fn company_symbol(
         ProviderId::Antigravity => ("google_symbol", GOOGLE_SYMBOL),
         ProviderId::Codex => ("openai_symbol", OPENAI_SYMBOL),
         ProviderId::OpenCode => ("anomaly_symbol", ANOMALY_SYMBOL),
+        ProviderId::Grok => ("xai_symbol", XAI_SYMBOL),
     };
     symbol(ctx, name, png)
 }
@@ -886,6 +889,7 @@ pub(crate) fn cli_symbol(ctx: &egui::Context, provider: ProviderId) -> Option<eg
         ProviderId::Antigravity => ("antigravity_symbol", ANTIGRAVITY_SYMBOL),
         ProviderId::Codex => ("openai_symbol", OPENAI_SYMBOL),
         ProviderId::OpenCode => ("opencode_symbol", OPENCODE_SYMBOL),
+        ProviderId::Grok => ("grok_symbol", GROK_SYMBOL),
     };
     symbol(ctx, name, png)
 }
@@ -921,6 +925,7 @@ mod symbol_tests {
             ProviderId::Antigravity,
             ProviderId::Codex,
             ProviderId::OpenCode,
+            ProviderId::Grok,
         ] {
             for load in [super::company_symbol, super::cli_symbol] {
                 let tex = load(&ctx, p).expect("symbol");
@@ -930,8 +935,13 @@ mod symbol_tests {
                 ids.insert(tex.id());
             }
         }
-        // Claude, Antigravity and OpenCode have distinct company + CLI marks; Codex shares OpenAI's.
-        assert_eq!(ids.len(), 7);
+        // Claude, Antigravity, OpenCode and Grok have distinct company + CLI marks; Codex shares OpenAI's.
+        assert_eq!(ids.len(), 9);
+        assert_eq!(super::symbol_tint(ProviderId::Grok), crate::theme::text());
+        assert_eq!(
+            super::company_symbol_tint(ProviderId::Grok),
+            crate::theme::text()
+        );
         assert_eq!(
             super::symbol_tint(ProviderId::OpenCode),
             crate::theme::text()

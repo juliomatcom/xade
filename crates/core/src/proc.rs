@@ -254,6 +254,10 @@ mod tests {
         );
         assert_eq!(parse_cli_version("opencode v2.4.2\n"), Some("2.4.2".into()));
         assert_eq!(
+            parse_cli_version("grok 2.0.9 (a43f92cc35ed, public 1.0.100) [unified]\n"),
+            Some("2.0.9".into())
+        );
+        assert_eq!(
             parse_cli_version("tool V1.2.3-beta.1,\n"),
             Some("1.2.3-beta.1".into())
         );

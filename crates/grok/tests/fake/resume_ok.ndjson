@@ -1,0 +1,6 @@
+{"dir":"in","frame":{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}}
+{"dir":"out","frame":{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1}}}
+{"dir":"in","frame":{"jsonrpc":"2.0","id":2,"method":"session/resume","params":{}}}
+{"dir":"out","frame":{"jsonrpc":"2.0","id":2,"result":{"models":{"currentModelId":"m0","availableModels":[{"modelId":"m0","_meta":{"totalContextTokens":1000}}]},"configOptions":[{"id":"model","currentValue":"m0","options":[{"value":"m0"},{"value":"m1"}]},{"id":"reasoning_effort","currentValue":"low","options":[{"value":"low"},{"value":"high"}]}]}}}
+{"dir":"in","frame":{"jsonrpc":"2.0","id":3,"method":"session/prompt","params":{}}}
+{"dir":"out","frame":{"jsonrpc":"2.0","id":3,"result":{"stopReason":"end_turn","_meta":{"totalTokens":40,"usage":{"inputTokens":5,"outputTokens":1}}}}}

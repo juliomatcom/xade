@@ -78,10 +78,12 @@ pub enum UiMsg {
         generation: u64,
         page: Page<SessionCard>,
     },
-    Workspaces(Vec<Workspace>),
+    Workspaces(u64, Vec<Workspace>),
     /// A folder to select and start a session in, with the list that holds it: a list read
-    /// before it was added can still arrive after `Workspaces` does.
-    OpenWorkspace(WorkspaceId, Vec<Workspace>),
+    /// before it was added can still arrive after `OpenWorkspace` does.
+    OpenWorkspace(u64, WorkspaceId, Vec<Workspace>),
+    /// `open_folder` at startup failed before `OpenWorkspace` could be sent.
+    OpenWorkspaceFailed,
     /// One provider's preflight (startup, or its Retry).
     Preflight(ProviderId, Result<(), ProviderError>),
     /// The store holds no session at all, after the first import.
@@ -394,6 +396,13 @@ pub struct App {
     restoring: HashSet<Saved>,
     /// The windows file whose restore waits for a provider still running its preflight.
     deferred_restore: Option<PathBuf>,
+    /// True when `deferred_restore` has at least one saved window to reopen (cached once so
+    /// `draw` never touches disk).
+    deferred_restore_has_saved: bool,
+    /// True while an initial `xade <path>` workspace is still being registered on startup.
+    opening_initial_workspace: bool,
+    /// When the app started; caps `startup_loading` so Home can never stay hidden if a task dies.
+    started_at: Instant,
     /// An initial `xade <path>` session waiting for providers still running their preflight,
     /// recording the target workspace in case `home.scope` changes while waiting.
     deferred_new_session: Option<WorkspaceId>,
@@ -446,6 +455,9 @@ pub struct App {
     pub git_modal: Option<crate::widgets::git_modal::GitModal>,
     git_list_gen: u64,
     git_diff_gen: u64,
+    /// Monotonic counter for workspace-list reads so a stale read cannot overwrite a newer one.
+    workspaces_gen: Arc<std::sync::atomic::AtomicU64>,
+    applied_workspaces_gen: u64,
     pub help_open: bool,
     /// The release notes dialog.
     pub whats_new: WhatsNew,
@@ -571,6 +583,9 @@ impl App {
             windows_saved: Vec::new(),
             restoring: HashSet::new(),
             deferred_restore: None,
+            deferred_restore_has_saved: false,
+            opening_initial_workspace: false,
+            started_at: Instant::now(),
             deferred_new_session: None,
             last_provider_loaded: false,
             focused: None,
@@ -608,6 +623,8 @@ impl App {
             git_modal: None,
             git_list_gen: 0,
             git_diff_gen: 0,
+            workspaces_gen: Arc::new(std::sync::atomic::AtomicU64::new(0)),
+            applied_workspaces_gen: 0,
             help_open: false,
             whats_new: WhatsNew::new(upgrade),
             find: None,
@@ -661,6 +678,7 @@ impl App {
         app.load_last_provider();
         editor::warm_syntax(&app.rt);
         if let Some(root) = initial_workspace {
+            app.opening_initial_workspace = true;
             app.open_folder(root);
         } else {
             app.restore_windows(crate::windows_state::path(&config_path));
@@ -690,6 +708,9 @@ impl App {
             windows_saved: Vec::new(),
             restoring: HashSet::new(),
             deferred_restore: None,
+            deferred_restore_has_saved: false,
+            opening_initial_workspace: false,
+            started_at: Instant::now(),
             deferred_new_session: None,
             last_provider_loaded: true,
             focused: None,
@@ -726,6 +747,8 @@ impl App {
             git_modal: None,
             git_list_gen: 0,
             git_diff_gen: 0,
+            workspaces_gen: Arc::new(std::sync::atomic::AtomicU64::new(0)),
+            applied_workspaces_gen: 0,
             help_open: false,
             whats_new: WhatsNew {
                 open: false,
@@ -1495,10 +1518,16 @@ impl App {
     }
 
     pub fn refresh_workspaces(&self) {
-        let (reader, bridge) = (self.reader.clone(), self.bridge.clone());
+        let (reader, bridge, gen_counter) = (
+            self.reader.clone(),
+            self.bridge.clone(),
+            self.workspaces_gen.clone(),
+        );
         self.rt.spawn(async move {
+            // Taken right before the read so generation order matches SQLite snapshot order.
+            let generation = gen_counter.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
             match reader.list_workspaces().await {
-                Ok(ws) => bridge.send(UiMsg::Workspaces(ws)),
+                Ok(ws) => bridge.send(UiMsg::Workspaces(generation, ws)),
                 Err(e) => read_failed(&bridge, "workspaces", &e),
             }
         });
@@ -2108,47 +2137,63 @@ impl App {
     }
 
     pub fn add_directory(&self) {
-        let (writer, reader, bridge) = (
+        let (writer, reader, bridge, gen_counter) = (
             self.writer.clone(),
             self.reader.clone(),
             self.bridge.clone(),
+            self.workspaces_gen.clone(),
         );
         self.rt.spawn(async move {
             let Some(folder) = rfd::AsyncFileDialog::new().pick_folder().await else {
                 return;
             };
-            add_workspace(&writer, &reader, &bridge, folder.path().to_path_buf()).await;
+            add_workspace(
+                &writer,
+                &reader,
+                &bridge,
+                folder.path().to_path_buf(),
+                &gen_counter,
+            )
+            .await;
         });
     }
 
     /// The guide's last step: pick a folder, then `open_folder` it.
     pub fn open_chosen_folder(&self) {
-        let (writer, reader, bridge) = (
+        let (writer, reader, bridge, gen_counter) = (
             self.writer.clone(),
             self.reader.clone(),
             self.bridge.clone(),
+            self.workspaces_gen.clone(),
         );
         self.rt.spawn(async move {
             let Some(folder) = rfd::AsyncFileDialog::new().pick_folder().await else {
                 return;
             };
             let root = folder.path().to_path_buf();
-            if let Some((id, ws)) = add_workspace(&writer, &reader, &bridge, root).await {
-                bridge.send(UiMsg::OpenWorkspace(id, ws));
+            if let Some((generation, id, ws)) =
+                add_workspace(&writer, &reader, &bridge, root, &gen_counter).await
+            {
+                bridge.send(UiMsg::OpenWorkspace(generation, id, ws));
             }
         });
     }
 
     /// `xade <path>`: adds the folder like Add Directory, then selects it and starts a session.
     fn open_folder(&self, root_path: PathBuf) {
-        let (writer, reader, bridge) = (
+        let (writer, reader, bridge, gen_counter) = (
             self.writer.clone(),
             self.reader.clone(),
             self.bridge.clone(),
+            self.workspaces_gen.clone(),
         );
         self.rt.spawn(async move {
-            if let Some((id, ws)) = add_workspace(&writer, &reader, &bridge, root_path).await {
-                bridge.send(UiMsg::OpenWorkspace(id, ws));
+            if let Some((generation, id, ws)) =
+                add_workspace(&writer, &reader, &bridge, root_path, &gen_counter).await
+            {
+                bridge.send(UiMsg::OpenWorkspace(generation, id, ws));
+            } else {
+                bridge.send(UiMsg::OpenWorkspaceFailed);
             }
         });
     }
@@ -2160,10 +2205,11 @@ impl App {
             self.home.page = 0;
             self.refresh_cards();
         }
-        let (writer, reader, bridge) = (
+        let (writer, reader, bridge, gen_counter) = (
             self.writer.clone(),
             self.reader.clone(),
             self.bridge.clone(),
+            self.workspaces_gen.clone(),
         );
         self.rt.spawn(async move {
             if let Err(e) = writer.send(WriteOp::CloseWorkspace(id)) {
@@ -2171,8 +2217,10 @@ impl App {
                 return bridge.send(UiMsg::Report(report));
             }
             xade_runtime::flush(&writer).await;
+            // Taken after the flush, right before the read, so generation order matches snapshot order.
+            let generation = gen_counter.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
             match reader.list_workspaces().await {
-                Ok(ws) => bridge.send(UiMsg::Workspaces(ws)),
+                Ok(ws) => bridge.send(UiMsg::Workspaces(generation, ws)),
                 Err(e) => read_failed(&bridge, "workspaces", &e),
             }
         });
@@ -2253,7 +2301,7 @@ impl App {
         let Some(modal) = self.git_modal.as_mut() else {
             return;
         };
-        let Some((top, file)) = modal.lookup_file(&rel) else {
+        let Some((top, base, file)) = modal.lookup_file(&rel) else {
             return;
         };
         self.git_diff_gen = self.git_diff_gen.wrapping_add(1);
@@ -2262,7 +2310,7 @@ impl App {
         modal.diff = None;
         let (dir, bridge) = (modal.dir.clone(), self.bridge.clone());
         self.rt.spawn(async move {
-            let result = crate::git_changes::diff(&top, &file).await;
+            let result = crate::git_changes::diff(&top, &base, &file).await;
             bridge.send(UiMsg::GitDiff {
                 generation,
                 dir,
@@ -2385,10 +2433,13 @@ impl App {
         if !self.any_available() {
             // A provider still checking may make it possible once it reports.
             if !self.home.pending.is_empty() {
+                self.deferred_restore_has_saved =
+                    self.config.restore_windows && !crate::windows_state::load(&file).is_empty();
                 self.deferred_restore = Some(file);
             }
             return;
         }
+        self.deferred_restore_has_saved = false;
         let saved = crate::windows_state::load(&file);
         self.windows_file = Some(file);
         let reopen = self.config.restore_windows;
@@ -3315,7 +3366,11 @@ impl App {
                 revision,
                 outcome,
             } => self.on_saved(id, revision, outcome),
-            UiMsg::Workspaces(ws) => {
+            UiMsg::Workspaces(generation, ws) => {
+                if generation < self.applied_workspaces_gen {
+                    return;
+                }
+                self.applied_workspaces_gen = generation;
                 if self
                     .home
                     .scope
@@ -3325,8 +3380,12 @@ impl App {
                 }
                 self.home.workspaces = ws;
             }
-            UiMsg::OpenWorkspace(id, ws) => {
-                self.home.workspaces = ws;
+            UiMsg::OpenWorkspace(generation, id, ws) => {
+                self.opening_initial_workspace = false;
+                if generation >= self.applied_workspaces_gen {
+                    self.applied_workspaces_gen = generation;
+                    self.home.workspaces = ws;
+                }
                 self.home.scope = Some(id);
                 self.home.page = 0;
                 self.refresh_cards();
@@ -3335,6 +3394,9 @@ impl App {
                 } else {
                     self.deferred_new_session = Some(id);
                 }
+            }
+            UiMsg::OpenWorkspaceFailed => {
+                self.opening_initial_workspace = false;
             }
             UiMsg::Preflight(id, result) => {
                 match &result {
@@ -3352,8 +3414,11 @@ impl App {
                 if recovered {
                     self.import_provider(id);
                     if let Some(file) = self.deferred_restore.take() {
+                        self.deferred_restore_has_saved = false;
                         self.restore_windows(file);
                     }
+                } else if self.home.pending.is_empty() {
+                    self.deferred_restore_has_saved = false;
                 }
                 self.maybe_create_deferred_session();
                 self.offer_guide();
@@ -4178,7 +4243,8 @@ async fn add_workspace(
     reader: &StoreReader,
     bridge: &Bridge,
     root_path: PathBuf,
-) -> Option<(WorkspaceId, Vec<Workspace>)> {
+    gen_counter: &std::sync::atomic::AtomicU64,
+) -> Option<(u64, WorkspaceId, Vec<Workspace>)> {
     let display_name = root_path
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
@@ -4196,11 +4262,13 @@ async fn add_workspace(
         return None;
     }
     xade_runtime::flush(writer).await;
+    // Taken after the flush, right before the read, so generation order matches snapshot order.
+    let generation = gen_counter.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
     match reader.list_workspaces().await {
         Ok(ws) => {
             let id = ws.iter().find(|w| w.root_path == root_path).map(|w| w.id);
-            bridge.send(UiMsg::Workspaces(ws.clone()));
-            id.map(|id| (id, ws))
+            bridge.send(UiMsg::Workspaces(generation, ws.clone()));
+            id.map(|id| (generation, id, ws))
         }
         Err(e) => {
             read_failed(bridge, "workspaces", &e);
@@ -4466,14 +4534,29 @@ impl App {
         self.warn("Drop files on a session window to mention them.");
     }
 
+    /// True while startup is still waiting to know whether a saved window or initial-workspace
+    /// session will open, so Home does not flash before the session appears.
+    fn startup_loading(&self) -> bool {
+        if self.view != View::Home || self.started_at.elapsed() >= Duration::from_secs(30) {
+            return false;
+        }
+        (self.deferred_restore.is_some()
+            && self.deferred_restore_has_saved
+            && !self.home.pending.is_empty())
+            || self.opening_initial_workspace
+            || self.deferred_new_session.is_some()
+    }
+
     /// Draws the whole window except the error modal.
     fn draw(&mut self, ui: &mut egui::Ui) {
         // Keeps the editors' galleys valid across views that draw none (Home, a Preview).
         editor::atlas_stamp(ui);
         crate::find::update(self, ui.ctx());
         home::top_bar(self, ui);
-        if status_bar::show(self, ui) {
-            self.open_git_changes();
+        match status_bar::show(self, ui) {
+            status_bar::Click::None => {}
+            status_bar::Click::Status => self.status_open = true,
+            status_bar::Click::Git => self.open_git_changes(),
         }
         if self.sidebar_visible {
             home::sidebar(self, ui);
@@ -4481,7 +4564,9 @@ impl App {
             home::sidebar_collapsed(self, ui);
         }
         // Session windows sit close to the edge, but the Home grid keeps its breathing room.
+        let startup_loading = self.startup_loading();
         let margin = match self.view {
+            View::Home if startup_loading => 0,
             View::Home => 16,
             View::Workspace => 6,
         };
@@ -4491,6 +4576,9 @@ impl App {
         egui::CentralPanel::default()
             .frame(frame)
             .show(ui, |ui| match self.view {
+                View::Home if startup_loading => {
+                    loading::show_over(ui, ui.max_rect(), "Loading\u{2026}");
+                }
                 View::Home => home::grid(self, ui),
                 View::Workspace => workspace::show(self, ui),
             });
@@ -4584,6 +4672,10 @@ impl StubProvider {
             "OpenCode",
             &["opencode-go/glm-5.3-flash"],
         )
+    }
+
+    pub(crate) fn grok() -> Self {
+        Self::new(ProviderId::Grok, "Grok", &["grok-4.7"])
     }
 
     fn new(id: ProviderId, name: &'static str, models: &[&str]) -> Self {
@@ -5721,8 +5813,15 @@ mod tests {
             last_opened_at: OffsetDateTime::now_utc(),
             is_open: true,
         };
-        app.on_msg(UiMsg::Workspaces(Vec::new()));
-        app.on_msg(UiMsg::OpenWorkspace(added.id, vec![added]));
+        app.on_msg(UiMsg::Workspaces(1, Vec::new()));
+        app.on_msg(UiMsg::OpenWorkspace(2, added.id, vec![added.clone()]));
+        // A stale workspace read arriving *after* OpenWorkspace must not wipe home.scope.
+        app.on_msg(UiMsg::Workspaces(1, Vec::new()));
+        assert_eq!(app.home.scope, Some(added.id));
+        assert_eq!(app.home.workspaces.len(), 1);
+        // A newer read taken after the write keeps scope intact.
+        app.on_msg(UiMsg::Workspaces(3, vec![added]));
+        assert_eq!(app.home.scope, Some(app.home.workspaces[0].id));
         let cmd = rt
             .block_on(async { tokio::time::timeout(Duration::from_secs(5), cmds.recv()).await })
             .unwrap();
@@ -5978,6 +6077,69 @@ mod tests {
     }
 
     #[test]
+    fn startup_loading_hides_home_until_saved_restore_resolves() {
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let (mut app, dir) = two_provider_app(&rt);
+        let (claude, agy) = (ProviderId::Claude, ProviderId::Antigravity);
+        fail(&mut app, claude, ProviderError::NotInstalled);
+        app.home.pending.insert(agy);
+
+        // With no saved windows, Home shows right away (no unnecessary loading screen).
+        let empty_file = dir.join("empty.json");
+        app.restore_windows(empty_file);
+        assert!(!app.startup_loading());
+
+        // With a saved session, startup_loading stays true until preflight finishes.
+        let file = dir.join("windows.json");
+        let saved_id = SessionId::new();
+        crate::windows_state::save(&file, &[Saved::Session(saved_id)]).unwrap();
+        app.restore_windows(file.clone());
+        assert!(app.startup_loading());
+
+        // Preflight succeeds -> restores session -> switches to Workspace -> not loading.
+        app.on_msg(UiMsg::Preflight(agy, Ok(())));
+        assert!(app.view == View::Workspace);
+        assert!(!app.startup_loading());
+
+        // If all preflights fail instead, startup_loading clears so Home is never stuck.
+        let (mut app2, dir2) = two_provider_app(&rt);
+        fail(&mut app2, claude, ProviderError::NotInstalled);
+        app2.home.pending.insert(agy);
+        let file2 = dir2.join("windows.json");
+        crate::windows_state::save(&file2, &[Saved::Session(saved_id)]).unwrap();
+        app2.restore_windows(file2);
+        assert!(app2.startup_loading());
+        app2.on_msg(UiMsg::Preflight(agy, Err(ProviderError::NotInstalled)));
+        assert!(!app2.startup_loading());
+
+        // Folder-launch failure clears opening_initial_workspace.
+        let (mut app3, dir3) = two_provider_app(&rt);
+        app3.opening_initial_workspace = true;
+        assert!(app3.startup_loading());
+        app3.on_msg(UiMsg::OpenWorkspaceFailed);
+        assert!(!app3.startup_loading());
+
+        // Folder launch with pending preflights stays loading until preflights finish/fail.
+        fail(&mut app3, claude, ProviderError::NotInstalled);
+        app3.home.pending.insert(agy);
+        let ws = Workspace {
+            id: WorkspaceId::new(),
+            root_path: dir3.clone(),
+            display_name: "w".into(),
+            last_opened_at: OffsetDateTime::now_utc(),
+            is_open: true,
+        };
+        app3.on_msg(UiMsg::OpenWorkspace(1, ws.id, vec![ws]));
+        assert!(app3.startup_loading());
+        app3.on_msg(UiMsg::Preflight(agy, Err(ProviderError::NotInstalled)));
+        assert!(!app3.startup_loading());
+
+        let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::remove_dir_all(&dir2);
+        let _ = std::fs::remove_dir_all(&dir3);
+    }
+
+    #[test]
     fn opening_a_folder_waits_for_pending_providers_before_creating_a_session() {
         let rt = tokio::runtime::Runtime::new().unwrap();
         let (mut app, dir) = two_provider_app(&rt);
@@ -6001,7 +6163,7 @@ mod tests {
             last_opened_at: OffsetDateTime::now_utc(),
             is_open: true,
         };
-        app.on_msg(UiMsg::OpenWorkspace(ws.id, vec![ws.clone()]));
+        app.on_msg(UiMsg::OpenWorkspace(1, ws.id, vec![ws.clone()]));
         assert_eq!(app.deferred_new_session, Some(ws.id));
         assert!(cmds.try_recv().is_err());
 
@@ -6048,7 +6210,7 @@ mod tests {
             last_opened_at: OffsetDateTime::now_utc(),
             is_open: true,
         };
-        app.on_msg(UiMsg::OpenWorkspace(ws.id, vec![ws.clone()]));
+        app.on_msg(UiMsg::OpenWorkspace(1, ws.id, vec![ws.clone()]));
         assert_eq!(app.deferred_new_session, Some(ws.id));
         assert!(cmds.try_recv().is_err());
 
@@ -6251,6 +6413,51 @@ mod tests {
         let (p, model, _, _) = created(&rt, &mut app);
         assert_eq!(p, opencode);
         assert_eq!(model, "opencode-go/glm-5.3-flash");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn five_providers_hide_and_select_grok_independently() {
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let (mut app, dir) = two_provider_app(&rt);
+        app.providers.push(Arc::new(StubProvider::codex()));
+        app.providers.push(Arc::new(StubProvider::opencode()));
+        app.providers.push(Arc::new(StubProvider::grok()));
+        let (claude, agy, codex, opencode, grok) = (
+            ProviderId::Claude,
+            ProviderId::Antigravity,
+            ProviderId::Codex,
+            ProviderId::OpenCode,
+            ProviderId::Grok,
+        );
+        let all = vec![claude, agy, codex, opencode, grok];
+        assert_eq!(app.visible_providers(), all);
+        assert_eq!(app.selectable_providers(), all);
+
+        fail(&mut app, grok, ProviderError::NotInstalled);
+        assert_eq!(app.visible_providers(), vec![claude, agy, codex, opencode]);
+        assert_eq!(
+            app.selectable_providers(),
+            vec![claude, agy, codex, opencode]
+        );
+        app.home.preflight.insert(grok, Ok(()));
+
+        let ws = WorkspaceId::new();
+        app.home.workspaces = vec![Workspace {
+            id: ws,
+            root_path: dir.clone(),
+            display_name: "w".into(),
+            last_opened_at: OffsetDateTime::now_utc(),
+            is_open: true,
+        }];
+        app.home.scope = Some(ws);
+        app.writer
+            .send(WriteOp::UpsertWorkspace(app.home.workspaces[0].clone()))
+            .unwrap();
+        app.home.provider_pick = Some(grok);
+        let (p, model, _, _) = created(&rt, &mut app);
+        assert_eq!(p, grok);
+        assert_eq!(model, "grok-4.7");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -6609,10 +6816,14 @@ mod tests {
             result: Ok(crate::git_changes::Changes {
                 top: dir.clone(),
                 prefix: String::new(),
+                base: "HEAD".into(),
+                base_label: None,
                 files: vec![crate::git_changes::ChangedFile {
                     rel: "stale.rs".into(),
                     status: crate::git_changes::Status::Modified,
                     from: None,
+                    scope: crate::git_changes::Scope::Uncommitted,
+                    base_override: None,
                 }],
             }),
         });
@@ -6628,10 +6839,14 @@ mod tests {
             result: Ok(crate::git_changes::Changes {
                 top: dir.clone(),
                 prefix: String::new(),
+                base: "HEAD".into(),
+                base_label: None,
                 files: vec![crate::git_changes::ChangedFile {
                     rel: "fresh.rs".into(),
                     status: crate::git_changes::Status::Modified,
                     from: None,
+                    scope: crate::git_changes::Scope::Uncommitted,
+                    base_override: None,
                 }],
             }),
         });

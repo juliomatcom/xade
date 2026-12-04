@@ -367,7 +367,9 @@ fn provider_dropdown(app: &mut App, ui: &mut egui::Ui) {
 fn provider_color(id: ProviderId) -> egui::Color32 {
     match id {
         ProviderId::Claude => theme::claude(),
-        ProviderId::Antigravity | ProviderId::Codex | ProviderId::OpenCode => theme::text_muted(),
+        ProviderId::Antigravity | ProviderId::Codex | ProviderId::OpenCode | ProviderId::Grok => {
+            theme::text_muted()
+        }
     }
 }
 
@@ -439,7 +441,7 @@ fn quota_groups(app: &App, provider: ProviderId) -> Vec<QuotaGroup> {
 fn quota_url(provider: ProviderId) -> Option<&'static str> {
     match provider {
         ProviderId::OpenCode => Some("https://opencode.ai/console"),
-        ProviderId::Claude | ProviderId::Antigravity | ProviderId::Codex => None,
+        ProviderId::Claude | ProviderId::Antigravity | ProviderId::Codex | ProviderId::Grok => None,
     }
 }
 

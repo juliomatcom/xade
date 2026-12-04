@@ -1,14 +1,18 @@
 //! Pure diff model for the review modal: rows are built from old/new text or from `structuredPatch` hunks.
 
+use std::ops::Range;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use serde_json::Value;
-use similar::{DiffOp, TextDiff};
+use similar::{ChangeTag, DiffOp, TextDiff};
 
 /// Past this many lines on either side the modal says "File too large to diff".
 pub const MAX_LINES: usize = 5_000;
 /// Files bigger than this are never read from disk for a pending diff.
 const MAX_READ_BYTES: u64 = 2_000_000;
+/// Skip character-level inline diffing on very long (e.g. minified) lines.
+const MAX_INLINE_BYTES: usize = 1_024;
 
 pub fn is_code_change(tool: &str) -> bool {
     matches!(tool, "Edit" | "MultiEdit" | "Write" | "NotebookEdit")
@@ -26,6 +30,9 @@ pub struct Cell {
     pub line_no: usize,
     pub text: String,
     pub kind: Kind,
+    /// Byte ranges in `text` that changed relative to the paired line (or trailing whitespace on
+    /// an unpaired added/deleted line), emphasized in the diff viewer with visible whitespace.
+    pub highlights: Vec<Range<usize>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -291,10 +298,16 @@ fn first_changed(rows: &[Row]) -> usize {
 }
 
 fn cell(line_no: usize, text: &str, kind: Kind) -> Cell {
+    let text = match kind {
+        Kind::Same => text.trim_end_matches(['\n', '\r']),
+        // Keep '\r' on changed lines so CRLF-vs-LF differences stay visible.
+        Kind::Del | Kind::Add => text.strip_suffix('\n').unwrap_or(text),
+    };
     Cell {
         line_no,
-        text: text.trim_end_matches(['\n', '\r']).to_string(),
+        text: text.to_string(),
         kind,
+        highlights: Vec::new(),
     }
 }
 
@@ -350,13 +363,92 @@ pub fn rows_from_text(old: &str, new: &str, start: usize) -> Vec<Row> {
     rows
 }
 
-/// Aligns a run of removed lines with the run of added lines that replaces it.
+/// Aligns a run of removed lines with the run of added lines that replaces it, computing
+/// character-level highlights for paired lines and trailing-whitespace highlights for unpaired ones.
 fn pair_runs(rows: &mut Vec<Row>, dels: Vec<Cell>, adds: Vec<Cell>) {
     let n = dels.len().max(adds.len());
     let (mut d, mut a) = (dels.into_iter(), adds.into_iter());
     for _ in 0..n {
-        rows.push(Row::Pair(d.next(), a.next()));
+        let (mut left, mut right) = (d.next(), a.next());
+        match (left.as_mut(), right.as_mut()) {
+            (Some(l), Some(r)) => {
+                // If both sides share a CRLF ending, strip '\r' so only actual CRLF changes show.
+                if l.text.ends_with('\r') && r.text.ends_with('\r') {
+                    l.text.pop();
+                    r.text.pop();
+                }
+                let (lh, rh) = inline_highlights(&l.text, &r.text);
+                l.highlights = lh;
+                r.highlights = rh;
+            }
+            (Some(c), None) | (None, Some(c)) => {
+                if c.text.ends_with('\r') {
+                    c.text.pop();
+                }
+                if let Some(ws) = trailing_ws_range(&c.text) {
+                    c.highlights.push(ws);
+                }
+            }
+            (None, None) => {}
+        }
+        rows.push(Row::Pair(left, right));
     }
+}
+
+/// Character-level changed byte ranges for a paired `(old, new)` line.
+fn inline_highlights(old: &str, new: &str) -> (Vec<Range<usize>>, Vec<Range<usize>>) {
+    if old.len() > MAX_INLINE_BYTES || new.len() > MAX_INLINE_BYTES {
+        return (Vec::new(), Vec::new());
+    }
+    let diff = TextDiff::configure()
+        .timeout(Duration::from_millis(5))
+        .diff_chars(old, new);
+    let both_ws_only = old.trim().is_empty() && new.trim().is_empty();
+    if !both_ws_only && diff.ratio() < 0.5 {
+        return (
+            trailing_ws_range(old).into_iter().collect(),
+            trailing_ws_range(new).into_iter().collect(),
+        );
+    }
+    let (mut old_ranges, mut new_ranges) = (Vec::new(), Vec::new());
+    let (mut old_off, mut new_off) = (0usize, 0usize);
+    for change in diff.iter_all_changes() {
+        let len = change.value().len();
+        match change.tag() {
+            ChangeTag::Equal => {
+                old_off += len;
+                new_off += len;
+            }
+            ChangeTag::Delete => {
+                push_range(&mut old_ranges, old_off..old_off + len);
+                old_off += len;
+            }
+            ChangeTag::Insert => {
+                push_range(&mut new_ranges, new_off..new_off + len);
+                new_off += len;
+            }
+        }
+    }
+    (old_ranges, new_ranges)
+}
+
+fn push_range(ranges: &mut Vec<Range<usize>>, r: Range<usize>) {
+    if r.is_empty() {
+        return;
+    }
+    if let Some(last) = ranges.last_mut() {
+        if last.end == r.start {
+            last.end = r.end;
+            return;
+        }
+    }
+    ranges.push(r);
+}
+
+/// Trailing spaces/tabs at the end of a line (including a whitespace-only line).
+fn trailing_ws_range(s: &str) -> Option<Range<usize>> {
+    let trimmed = s.trim_end_matches([' ', '\t']);
+    (trimmed.len() < s.len()).then_some(trimmed.len()..s.len())
 }
 
 /// Rows from the CLI's `structuredPatch` (`oldStart`, `newStart`, `lines` prefixed ' ', '-', '+').
@@ -541,5 +633,28 @@ mod tests {
         let seps: Vec<_> = m.rows.iter().filter(|r| matches!(r, Row::Sep(_))).collect();
         assert_eq!(seps.len(), 2);
         assert_eq!(m.rows[0], Row::Sep("Edit 1 of 2".into()));
+    }
+
+    #[test]
+    fn inline_highlights_mark_spaces_tabs_crlf_and_trailing_ws() {
+        let d = DiffData::from_texts(Path::new("a.rs"), "foo\r\n  bar\n", "foo \n\tbar\nbaz  \n");
+        let Row::Pair(Some(l0), Some(r0)) = &d.rows[0] else {
+            panic!("expected paired line 0");
+        };
+        assert_eq!(l0.text, "foo\r");
+        assert_eq!(r0.text, "foo ");
+        assert_eq!(l0.highlights, vec![3..4]);
+        assert_eq!(r0.highlights, vec![3..4]);
+
+        let Row::Pair(Some(l1), Some(r1)) = &d.rows[1] else {
+            panic!("expected paired line 1");
+        };
+        assert_eq!(l1.highlights, vec![0..2]);
+        assert_eq!(r1.highlights, vec![0..1]);
+
+        let Row::Pair(None, Some(r2)) = &d.rows[2] else {
+            panic!("expected unpaired added line 2");
+        };
+        assert_eq!(r2.highlights, vec![3..5]);
     }
 }

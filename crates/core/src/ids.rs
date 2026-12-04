@@ -83,4 +83,5 @@ pub enum ProviderId {
     Antigravity,
     Codex,
     OpenCode,
+    Grok,
 }

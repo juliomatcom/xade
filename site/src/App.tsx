@@ -187,14 +187,14 @@ export default function App() {
                 <GitHubIcon /> View on GitHub
               </a>
             </div>
+            <p className="mx-auto mt-5 inline-flex items-center justify-center gap-2 text-sm text-slate-400">
+              <ShieldIcon className="size-4 shrink-0 text-jade" />
+              <span>Zero telemetry, zero tracking. Xade saves your session history on your machine.</span>
+            </p>
             <CliRow />
           </div>
-          <p className="mx-auto mt-4 inline-flex items-center justify-center gap-2 text-sm text-slate-400">
-            <ShieldIcon className="size-4 shrink-0 text-jade" />
-            <span>Zero telemetry, zero tracking. Xade saves your session history on your machine.</span>
-          </p>
 
-          <figure className="mx-auto mt-14 max-w-6xl">
+          <figure className="mx-auto mt-8 max-w-6xl">
             <Carousel />
           </figure>
         </section>
@@ -229,7 +229,7 @@ export default function App() {
         <section id="why" className="scroll-mt-24 pb-24">
           <h2 className="mx-auto max-w-3xl text-center text-3xl font-semibold tracking-tight text-white sm:text-4xl">One place for every agent and model</h2>
           <p className="mx-auto mt-3 max-w-2xl text-center text-slate-400">
-            Today Xade drives Claude Code, Codex, Antigravity and OpenCode—solo or as saved teams with shared memory—and sessions can be forked between them.
+            Today Xade drives Claude Code, Codex, Antigravity, OpenCode and Grok—solo or as saved teams with shared memory—and sessions can be forked between them.
           </p>
           <div className="mt-12 grid gap-px overflow-hidden rounded-2xl border border-edge bg-edge md:grid-cols-2">
             {pillars.map(([t, d, Icon]) => (
@@ -284,7 +284,7 @@ export default function App() {
               </div>
             </div>
             <p className="mt-4 text-sm text-slate-400">
-              Requires git and at least one of these, installed and signed in: Claude Code, Codex (<code className="font-mono">codex</code>), Antigravity (<code className="font-mono">agy</code>) or OpenCode (<code className="font-mono">opencode</code>). VS Code with the <code className="font-mono">code</code> command is optional. Linux needs a Vulkan-capable GPU driver.
+              Requires git and at least one of these, installed and signed in: Claude Code, Codex (<code className="font-mono">codex</code>), Antigravity (<code className="font-mono">agy</code>), OpenCode (<code className="font-mono">opencode</code>) or Grok (<code className="font-mono">grok</code>). VS Code with the <code className="font-mono">code</code> command is optional. Linux needs a Vulkan-capable GPU driver.
             </p>
 
             <div id="download" className="mt-8 scroll-mt-24 border-t border-edge pt-8">

@@ -78,6 +78,12 @@ fn setup(id: ProviderId) -> Setup {
             sign_in: "opencode auth login",
             docs: "https://opencode.ai/docs",
         },
+        ProviderId::Grok => Setup {
+            name: "Grok",
+            install: "curl -fsSL https://x.ai/cli/unified/install.sh | bash",
+            sign_in: "grok login",
+            docs: "https://docs.grok.com/build",
+        },
     }
 }
 
@@ -324,6 +330,18 @@ mod tests {
             "OpenCode",
             "curl -fsSL https://opencode.ai/v2/install | bash",
             "opencode auth login",
+        ] {
+            assert!(texts.iter().any(|t| t == want), "{want}: {texts:?}");
+        }
+    }
+
+    #[test]
+    fn grok_shows_its_own_install_and_sign_in_commands() {
+        let texts = painted(&[row(ProviderId::Grok, State::NotInstalled)]);
+        for want in [
+            "Grok",
+            "curl -fsSL https://x.ai/cli/unified/install.sh | bash",
+            "grok login",
         ] {
             assert!(texts.iter().any(|t| t == want), "{want}: {texts:?}");
         }

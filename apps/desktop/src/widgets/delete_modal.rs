@@ -32,6 +32,7 @@ fn history(provider: ProviderId) -> &'static str {
         ProviderId::Antigravity => "Antigravity history",
         ProviderId::Codex => "Codex history",
         ProviderId::OpenCode => "OpenCode history",
+        ProviderId::Grok => "Grok history",
     }
 }
 
@@ -183,5 +184,6 @@ mod tests {
         assert_eq!(history(ProviderId::Antigravity), "Antigravity history");
         assert_eq!(history(ProviderId::Codex), "Codex history");
         assert_eq!(history(ProviderId::OpenCode), "OpenCode history");
+        assert_eq!(history(ProviderId::Grok), "Grok history");
     }
 }
