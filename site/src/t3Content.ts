@@ -45,7 +45,7 @@ export const questions: [question: string, answer: string][] = [
   ["What is the best T3 Code alternative?", "Xade. It runs a team of models from different providers in one chat and one folder, in a native Rust app with no telemetry. It is free and open source (MIT) for macOS, Linux and Windows."],
   ["Is there a T3 Code alternative without Electron?", `Yes. Xade is a native Rust app rendered on the GPU. It has no Electron, no Node runtime and no server of its own, and its macOS download is ${mb(mac.xade)}.`],
   ["Is there a T3 Code alternative without telemetry?", "Yes. Xade sends no telemetry. Session history stays in a local SQLite file on your machine. The agents you run still send prompts and code to their model providers."],
-  ["Can I keep my Claude Code, Codex or OpenCode setup?", "Yes. Xade runs the CLIs you already have, with your existing logins, subscriptions, API keys, MCP servers, skills and subagents. It also imports existing Claude Code and Codex sessions."],
+  ["Can I keep my Claude Code, Codex, OpenCode or Grok setup?", "Yes. Xade runs the CLIs you already have, with your existing logins, subscriptions, API keys, MCP servers, skills and subagents. It also imports existing Claude Code and Codex sessions."],
 ];
 
 export const sources: [label: string, url: string][] = [
