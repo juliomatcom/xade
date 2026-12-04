@@ -4,7 +4,7 @@
 
 [![CI](https://github.com/juliomatcom/xade/actions/workflows/ci.yml/badge.svg)](https://github.com/juliomatcom/xade/actions/workflows/ci.yml)
 
-**Agentic Development Environment. Open, Free and Independent.** Bring your own subscription and orchestrate your coding agents in one place: they plan, build and review in loops while you lead the team. Or run them in separate windows, all in a native Rust app with no Electron. **100% free and open source (MIT), no Xade subscription required.**
+**Agentic Development Environment. Open, Free and Independent.** Bring your own subscription and orchestrate your coding agents in one place: they plan, build and review in loops while you lead the team. Or run them in separate windows, all in a native Rust app with no Electron. **100% free and open source (MIT)**
 
 Works with Claude Code, Codex, Antigravity, OpenCode and Grok. Local models are coming soon.
 
