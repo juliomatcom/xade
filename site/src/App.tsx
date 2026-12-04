@@ -194,7 +194,7 @@ export default function App() {
             <CliRow />
           </div>
 
-          <figure className="mx-auto mt-14 max-w-6xl">
+          <figure className="mx-auto mt-8 max-w-6xl">
             <Carousel />
           </figure>
         </section>
