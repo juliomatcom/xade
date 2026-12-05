@@ -19,7 +19,7 @@ pub enum AccelBackend {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HardwareInfo {
-    /// One line for the UI, e.g. `Apple M5 Pro • 34 GB usable (Metal)`.
+    /// One line for the UI, e.g. `Apple M5 Pro • 34 GB VRAM / 48 GB RAM (Metal)`.
     pub summary: String,
     /// What the GPU can hold; `None` without one.
     pub vram_bytes: Option<u64>,
@@ -34,7 +34,11 @@ impl HardwareInfo {
     pub fn apple_silicon(brand: &str, ram_bytes: u64) -> Self {
         let vram = ram_bytes * UNIFIED_GPU_PERCENT / 100;
         Self {
-            summary: format!("{brand} • {} GB usable (Metal)", gb(vram)),
+            summary: format!(
+                "{brand} • {} GB VRAM / {} GB RAM (Metal)",
+                gb(vram),
+                gb(ram_bytes)
+            ),
             vram_bytes: Some(vram),
             ram_bytes,
             unified_memory: true,
@@ -55,8 +59,17 @@ impl HardwareInfo {
             AccelBackend::Metal => "Metal",
             AccelBackend::Cpu => "CPU",
         };
+        let summary = if ram_bytes > 0 {
+            format!(
+                "{name} • {} GB VRAM / {} GB RAM ({api})",
+                gb(vram_bytes),
+                gb(ram_bytes)
+            )
+        } else {
+            format!("{name} • {} GB VRAM ({api})", gb(vram_bytes))
+        };
         Self {
-            summary: format!("{name} • {} GB VRAM ({api})", gb(vram_bytes)),
+            summary,
             vram_bytes: Some(vram_bytes),
             ram_bytes,
             unified_memory: false,
@@ -308,13 +321,13 @@ mod tests {
         assert!(hw.unified_memory);
         assert_eq!(hw.ram_bytes, 48 * GIB);
         assert_eq!(hw.vram_bytes, Some(48 * GIB * 70 / 100));
-        assert_eq!(hw.summary, "Apple M5 Pro • 34 GB usable (Metal)");
+        assert_eq!(hw.summary, "Apple M5 Pro • 34 GB VRAM / 48 GB RAM (Metal)");
     }
 
     #[test]
     fn gpu_and_cpu_summaries_name_the_backend() {
         let gpu = HardwareInfo::discrete_gpu("RTX 4090", 24 * GIB, 32 * GIB, AccelBackend::Cuda);
-        assert_eq!(gpu.summary, "RTX 4090 • 24 GB VRAM (CUDA)");
+        assert_eq!(gpu.summary, "RTX 4090 • 24 GB VRAM / 32 GB RAM (CUDA)");
         assert!(!gpu.unified_memory);
         let cpu = HardwareInfo::cpu_only("Linux aarch64", 11 * GIB);
         assert_eq!(cpu.summary, "Linux aarch64 • 11 GB RAM (CPU)");

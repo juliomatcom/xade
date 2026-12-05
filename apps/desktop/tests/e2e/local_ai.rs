@@ -126,7 +126,8 @@ fn the_local_models_screen_judges_models_by_the_hardware_and_fetches_any_repo() 
         ui.query_by_label("Local Models").is_some()
     });
     x.wait_for("the hardware and the curated list", |ui| {
-        has(ui, "Apple M5 Pro \u{2022} 34 GB usable (Metal)") && has(ui, "Devstral Small 2507")
+        has(ui, "Apple M5 Pro \u{2022} 34 GB VRAM / 48 GB RAM (Metal)")
+            && has(ui, "Devstral Small 2507")
     });
     assert!(!has(&x.ui, "Qwen4 35B A3B Uncensored"), "too large: hidden");
 

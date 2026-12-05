@@ -710,7 +710,7 @@ mod tests {
         for want in [
             "Local Models",
             "Close",
-            "Apple M5 Pro \u{2022} 34 GB usable (Metal)",
+            "Apple M5 Pro \u{2022} 34 GB VRAM / 48 GB RAM (Metal)",
             "Recommended for your hardware",
             "Devstral Small 2507",
             "Compatible",
