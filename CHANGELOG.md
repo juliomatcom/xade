@@ -3,6 +3,7 @@
 ## 0.18.1
 
 - **ACP provider consistency**: unified shared protocol, process shutdown, and permission handling across Antigravity, OpenCode, Grok, and GitHub Copilot so improvements apply consistently across all four providers.
+- **File links in chat**: markdown links to local files (including `file://` links) now open in a Xade editor window instead of the system browser.
 
 ## 0.18.0
 
