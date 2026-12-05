@@ -13,7 +13,7 @@
 use std::collections::{BTreeSet, HashMap};
 
 use serde_json::{json, Value};
-use xade_copilot::rpc::{self, Incoming};
+use xade_acp::rpc::{self, Incoming};
 use xade_copilot::Translator;
 use xade_core::{ProviderEvent, UsageTotals};
 

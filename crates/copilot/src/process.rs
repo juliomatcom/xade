@@ -3,13 +3,11 @@
 
 use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 use std::path::Path;
-use std::process::ExitStatus;
-use std::sync::{Arc, Mutex, MutexGuard};
-use std::time::Duration;
+use std::sync::Arc;
 
 use serde_json::{json, Value};
-use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
-use tokio::process::{Child, ChildStderr, ChildStdin, ChildStdout, Command};
+use tokio::io::AsyncWriteExt;
+use tokio::process::{Child, ChildStdin, Command};
 use tokio::sync::mpsc::{self, UnboundedReceiver, UnboundedSender};
 use tokio::time::timeout;
 use tracing::debug;
@@ -19,12 +17,12 @@ use xade_core::{
 };
 
 use crate::models::AUTO;
-use crate::rpc::{self, Incoming, RpcError};
 use crate::translate::Translator;
+use xade_acp::config::config_option;
+use xade_acp::io::{killpg, lock, read_stderr, read_stdout, shutdown, StderrTail, SIGTERM_WAIT};
+use xade_acp::permission::{cancelled, parse_options, permission_reply, PermOption};
+use xade_acp::rpc::{self, Incoming, RpcError};
 
-const STDERR_LINES: usize = 50;
-const STDIN_CLOSE_WAIT: Duration = Duration::from_secs(3);
-const SIGTERM_WAIT: Duration = Duration::from_secs(2);
 const NOT_SIGNED_IN: &str = "Copilot is not signed in. Run `copilot login` in a terminal.";
 /// Environment variables that make Copilot run tools without asking, even after `allow_all=off`.
 /// Removed from the child so Xade's own Auto setting is the only gate.
@@ -34,12 +32,7 @@ const ALLOW_ALL_OFF: &str = "off";
 /// The `mode` value of the plain agent (not plan or autopilot).
 const MODE_AGENT: &str = "https://agentclientprotocol.com/protocol/session-modes#agent";
 
-type StderrTail = Arc<Mutex<VecDeque<String>>>;
 type Events = UnboundedSender<ProviderEvent>;
-
-fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
-    m.lock().unwrap_or_else(|e| e.into_inner())
-}
 
 /// Spawns the child and its tasks. Must be called inside a tokio runtime. Nothing is sent to copilot
 /// but `initialize` until the first prompt: `session/new` already creates a session folder on disk,
@@ -73,8 +66,8 @@ pub fn spawn_session(binary: &Path, cfg: SpawnConfig) -> Result<SessionHandle, P
     let (line_tx, line_rx) = mpsc::unbounded_channel();
     let stderr_tail: StderrTail = Arc::default();
 
-    let reader = tokio::spawn(read_stdout(stdout, line_tx));
-    let err_reader = tokio::spawn(read_stderr(stderr, stderr_tail.clone()));
+    let reader = tokio::spawn(read_stdout(stdout, line_tx, "copilot"));
+    let err_reader = tokio::spawn(read_stderr(stderr, stderr_tail.clone(), "copilot"));
     tokio::spawn(run(
         Agent::new(cfg, stdin, ev_tx),
         Process {
@@ -93,123 +86,7 @@ pub fn spawn_session(binary: &Path, cfg: SpawnConfig) -> Result<SessionHandle, P
     })
 }
 
-/// Forwards each stdout line. No length cap (tool outputs can be large); a line that is not UTF-8
-/// is skipped.
-async fn read_stdout(stdout: ChildStdout, lines: UnboundedSender<String>) {
-    let mut reader = BufReader::new(stdout);
-    let mut buf = Vec::new();
-    loop {
-        buf.clear();
-        match reader.read_until(b'\n', &mut buf).await {
-            Ok(0) => break,
-            Ok(_) => match std::str::from_utf8(&buf) {
-                Ok(line) if !line.trim().is_empty() => {
-                    if lines.send(line.to_string()).is_err() {
-                        break;
-                    }
-                }
-                Ok(_) => {}
-                Err(_) => debug!("skipping a non-UTF-8 stdout line"),
-            },
-            Err(e) => {
-                tracing::warn!(error = %e, "reading copilot stdout failed");
-                break;
-            }
-        }
-    }
-}
-
-async fn read_stderr(stderr: ChildStderr, tail: StderrTail) {
-    let mut lines = BufReader::new(stderr).lines();
-    loop {
-        let line = match lines.next_line().await {
-            Ok(Some(line)) => line,
-            Ok(None) => break,
-            Err(e) => {
-                tracing::warn!(error = %e, "reading copilot stderr failed");
-                break;
-            }
-        };
-        let mut t = lock(&tail);
-        if t.len() == STDERR_LINES {
-            t.pop_front();
-        }
-        t.push_back(line);
-    }
-}
-
 // ---- pure helpers -------------------------------------------------------------------------
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-struct PermOption {
-    id: String,
-    kind: String,
-}
-
-fn parse_options(params: &Value) -> Vec<PermOption> {
-    params
-        .get("options")
-        .and_then(Value::as_array)
-        .map(|a| {
-            a.iter()
-                .filter_map(|o| {
-                    Some(PermOption {
-                        id: o.get("optionId")?.as_str()?.to_string(),
-                        kind: o.get("kind").and_then(Value::as_str)?.to_string(),
-                    })
-                })
-                .collect()
-        })
-        .unwrap_or_default()
-}
-
-/// The `outcome` for a permission request: allow picks `allow_once`, `allow_always`, then any
-/// `allow*`; deny picks `reject_once`, `reject_always`, then any `reject*`; none fitting is `cancelled`.
-fn choose_outcome(options: &[PermOption], allow: bool) -> Value {
-    let (prefix, order) = if allow {
-        ("allow", ["allow_once", "allow_always"])
-    } else {
-        ("reject", ["reject_once", "reject_always"])
-    };
-    let pick = order
-        .iter()
-        .find_map(|kind| options.iter().find(|o| o.kind == *kind))
-        .or_else(|| options.iter().find(|o| o.kind.starts_with(prefix)));
-    match pick {
-        Some(o) => json!({"outcome": {"outcome": "selected", "optionId": o.id}}),
-        None => cancelled(),
-    }
-}
-
-fn cancelled() -> Value {
-    json!({"outcome": {"outcome": "cancelled"}})
-}
-
-/// The reply line to a permission request. `id` is the request's original JSON value.
-fn permission_reply(id: &Value, options: &[PermOption], allow: bool) -> String {
-    rpc::response_ok(id, choose_outcome(options, allow))
-}
-
-/// `(currentValue, values)` of the config option `id` in a `configOptions` array.
-fn config_option<'a>(options: &'a Value, id: &str) -> (Option<&'a str>, Vec<&'a str>) {
-    let Some(opt) = options.as_array().and_then(|a| {
-        a.iter()
-            .find(|o| o.get("id").and_then(Value::as_str) == Some(id))
-    }) else {
-        return (None, vec![]);
-    };
-    let current = opt.get("currentValue").and_then(Value::as_str);
-    let values = opt
-        .get("options")
-        .and_then(Value::as_array)
-        .map(|a| {
-            a.iter()
-                .filter_map(|o| o.get("value").and_then(Value::as_str))
-                .collect()
-        })
-        .unwrap_or_default();
-    (current, values)
-}
 
 /// The next `session/set_config_option` a fresh or loaded session needs, as `(configId, value)`:
 /// first the two permission pins (`allow_all` off, plain agent `mode`), then the model, which is
@@ -405,7 +282,8 @@ impl Agent {
             SessionCommand::RespondPermission { request_id, allow } => {
                 // Unknown: already answered or cancelled.
                 if let Some((id, options)) = self.permissions.remove(&request_id) {
-                    self.write(permission_reply(&id, &options, allow)).await;
+                    self.write(permission_reply(&id, &options, allow, true))
+                        .await;
                 }
             }
             SessionCommand::SetAutoMode(on) => {
@@ -413,7 +291,8 @@ impl Agent {
                 if on {
                     let pending: Vec<_> = self.permissions.drain().collect();
                     for (_, (id, options)) in pending {
-                        self.write(permission_reply(&id, &options, true)).await;
+                        self.write(permission_reply(&id, &options, true, true))
+                            .await;
                     }
                 }
             }
@@ -525,7 +404,8 @@ impl Agent {
             // never auto-allowed.
             self.write(rpc::response_ok(&id, cancelled())).await;
         } else if self.auto {
-            self.write(permission_reply(&id, &options, true)).await;
+            self.write(permission_reply(&id, &options, true, true))
+                .await;
         } else {
             let key = rpc::id_key(&id);
             let evs = self.translator.on_permission_request(key.clone(), params);
@@ -725,112 +605,10 @@ async fn run(mut agent: Agent, mut p: Process) {
     agent.emit(ProviderEvent::Exited { code });
 }
 
-/// Close stdin, wait 3 s, SIGTERM the group, wait 2 s, SIGKILL. No `session/close`: it is not
-/// needed and a dead pipe would make it fail.
-async fn shutdown(
-    child: &mut Child,
-    stdin: &mut Option<ChildStdin>,
-    pid: Option<u32>,
-) -> Option<ExitStatus> {
-    stdin.take();
-    if let Ok(st) = timeout(STDIN_CLOSE_WAIT, child.wait()).await {
-        return st.ok();
-    }
-    killpg(pid, false);
-    if let Ok(st) = timeout(SIGTERM_WAIT, child.wait()).await {
-        return st.ok();
-    }
-    killpg(pid, true);
-    child.wait().await.ok()
-}
-
-/// Signals the child's process group; an empty group is fine and ignored.
-fn killpg(pid: Option<u32>, force: bool) {
-    if let Some(pid) = pid {
-        xade_core::proc::kill_group(pid, force);
-    }
-}
-
 #[cfg(test)]
 #[allow(clippy::expect_used)]
 mod tests {
     use super::*;
-
-    fn opts(list: &[(&str, &str)]) -> Vec<PermOption> {
-        list.iter()
-            .map(|(id, kind)| PermOption {
-                id: (*id).into(),
-                kind: (*kind).into(),
-            })
-            .collect()
-    }
-
-    fn chosen(o: &Value) -> Option<&str> {
-        o.pointer("/outcome/optionId").and_then(Value::as_str)
-    }
-
-    #[test]
-    fn allow_prefers_once_then_always_then_any_allow() {
-        let both = opts(&[
-            ("a", "allow_always"),
-            ("o", "allow_once"),
-            ("d", "reject_once"),
-        ]);
-        assert_eq!(chosen(&choose_outcome(&both, true)), Some("o"));
-        let always = opts(&[("d", "reject_once"), ("a", "allow_always")]);
-        assert_eq!(chosen(&choose_outcome(&always, true)), Some("a"));
-        let other = opts(&[("d", "reject_once"), ("x", "allow_for_session")]);
-        assert_eq!(chosen(&choose_outcome(&other, true)), Some("x"));
-    }
-
-    #[test]
-    fn deny_prefers_once_then_always_then_any_reject() {
-        let list = opts(&[
-            ("a", "allow_once"),
-            ("r", "reject_always"),
-            ("d", "reject_once"),
-        ]);
-        assert_eq!(chosen(&choose_outcome(&list, false)), Some("d"));
-        let always = opts(&[("a", "allow_once"), ("r", "reject_always")]);
-        assert_eq!(chosen(&choose_outcome(&always, false)), Some("r"));
-        let other = opts(&[("a", "allow_once"), ("x", "reject_forever")]);
-        assert_eq!(chosen(&choose_outcome(&other, false)), Some("x"));
-    }
-
-    #[test]
-    fn no_fitting_option_is_cancelled() {
-        let only_allow = opts(&[("a", "allow_once")]);
-        assert_eq!(choose_outcome(&only_allow, false), cancelled());
-        assert_eq!(choose_outcome(&[], true), cancelled());
-    }
-
-    #[test]
-    fn options_parse_from_the_request_and_skip_malformed_ones() {
-        let p = json!({"options": [
-            {"optionId": "allow", "name": "Allow", "kind": "allow_once"},
-            {"name": "no id", "kind": "allow_once"},
-            {"optionId": "deny", "kind": "reject_once"},
-        ]});
-        assert_eq!(
-            parse_options(&p),
-            opts(&[("allow", "allow_once"), ("deny", "reject_once")])
-        );
-        assert!(parse_options(&json!({})).is_empty());
-    }
-
-    #[test]
-    fn permission_replies_keep_the_request_id_type() {
-        let o = opts(&[("allow", "allow_once"), ("deny", "reject_once")]);
-        for id in [json!("1"), json!(42)] {
-            let v: Value = serde_json::from_str(&permission_reply(&id, &o, true)).expect("json");
-            assert_eq!(v["id"], id);
-            assert_eq!(v["result"]["outcome"]["outcome"], "selected");
-            assert_eq!(v["result"]["outcome"]["optionId"], "allow");
-        }
-        let v: Value =
-            serde_json::from_str(&permission_reply(&json!("7"), &o, false)).expect("json");
-        assert_eq!(v["result"]["outcome"]["optionId"], "deny");
-    }
 
     #[test]
     fn the_recorded_options_pick_by_kind_and_keep_the_integer_id() {
@@ -842,27 +620,12 @@ mod tests {
         ]});
         let o = parse_options(&p);
         let allow: Value =
-            serde_json::from_str(&permission_reply(&json!(0), &o, true)).expect("json");
+            serde_json::from_str(&permission_reply(&json!(0), &o, true, true)).expect("json");
         assert_eq!(allow["id"], json!(0));
         assert_eq!(allow["result"]["outcome"]["optionId"], "allow_once");
         let deny: Value =
-            serde_json::from_str(&permission_reply(&json!(0), &o, false)).expect("json");
+            serde_json::from_str(&permission_reply(&json!(0), &o, false, true)).expect("json");
         assert_eq!(deny["result"]["outcome"]["optionId"], "reject_once");
-    }
-
-    #[test]
-    fn config_option_reads_current_and_values() {
-        let o = json!([
-            {"id": "model", "currentValue": "m1", "options": [{"value": "m1"}, {"value": "m2"}]},
-            {"id": "other", "currentValue": "high", "options": [{"value": "low"}, {"value": "high"}]},
-        ]);
-        assert_eq!(config_option(&o, "model"), (Some("m1"), vec!["m1", "m2"]));
-        assert_eq!(
-            config_option(&o, "other"),
-            (Some("high"), vec!["low", "high"])
-        );
-        assert_eq!(config_option(&o, "mode"), (None, vec![]));
-        assert_eq!(config_option(&Value::Null, "model"), (None, vec![]));
     }
 
     fn free_options(allow_all: &str, mode: &str) -> Value {

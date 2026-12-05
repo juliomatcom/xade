@@ -7,7 +7,7 @@
 use std::collections::{BTreeSet, HashMap};
 
 use serde_json::Value;
-use xade_antigravity::rpc::{self, Incoming};
+use xade_acp::rpc::{self, Incoming};
 use xade_antigravity::Translator;
 use xade_core::{ProviderEvent, UsageTotals};
 

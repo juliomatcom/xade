@@ -65,7 +65,7 @@ impl Translator {
     }
 
     /// Handles the params of a `session/request_permission` request that must reach the user
-    /// (Auto OFF). `key` is [`crate::rpc::id_key`] of the request id.
+    /// (Auto OFF). `key` is [`xade_acp::rpc::id_key`] of the request id.
     pub fn on_permission_request(&mut self, key: String, params: &Value) -> Vec<ProviderEvent> {
         let mut out = Vec::new();
         self.flush(&mut out);
