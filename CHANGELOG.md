@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.18.1
+
+- **ACP provider consistency**: unified shared protocol, process shutdown, and permission handling across Antigravity, OpenCode, Grok, and GitHub Copilot so improvements apply consistently across all four providers.
+
 ## 0.18.0
 
 - **GitHub Copilot CLI provider**: Xade can now run sessions on `copilot`, next to Claude Code, Codex, Antigravity, OpenCode and Grok. Pick it on Home, fork to and from it, or add it to a Multi-Session team. Auto off asks before edits and shell commands and holds even if your environment sets `COPILOT_ALLOW_ALL` or `COPILOT_ASSISTED_APPROVAL`; edits open in the diff viewer. See [docs/copilot.md](docs/copilot.md).
