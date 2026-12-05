@@ -341,7 +341,10 @@ async fn run_session(
     let Some(model) = model else {
         fail(
             &events,
-            format!("Local model {} is not installed", cfg.model_id),
+            format!(
+                "Local model {} is not installed \u{2014} open Local models to reinstall",
+                cfg.model_id
+            ),
         );
         return;
     };
@@ -758,7 +761,8 @@ mod tests {
         let mut handle = provider.spawn(cfg("o/gone:Q4", false)).unwrap();
         let events = until(&mut handle, is_exit).await;
         assert!(
-            matches!(&events[0], ProviderEvent::Error(m) if m.contains("o/gone:Q4")),
+            matches!(&events[0], ProviderEvent::Error(m)
+                if m.contains("o/gone:Q4") && m.contains("open Local models to reinstall")),
             "{events:?}"
         );
 
