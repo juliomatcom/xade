@@ -18,6 +18,7 @@ mod guide;
 mod home;
 pub mod icons;
 mod keymap;
+mod local_models;
 mod logging;
 mod media;
 mod memory;

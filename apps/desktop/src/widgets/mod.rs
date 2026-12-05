@@ -10,6 +10,7 @@ pub mod git_modal;
 pub mod help_modal;
 pub mod keymaps_modal;
 pub mod loading;
+pub mod local_models_modal;
 pub mod markdown;
 pub mod memory_card;
 pub mod multi_modal;

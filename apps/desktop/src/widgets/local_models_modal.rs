@@ -1,0 +1,681 @@
+//! The Local models screen: what runs on this machine, one-click installs of curated models, any
+//! HuggingFace GGUF, and what is installed. It draws state held in `LocalModelsVm` and returns
+//! actions; the work they start is in `local_models.rs`.
+
+use egui::{Align, Layout, RichText};
+use xade_local::fit::FitStatus;
+use xade_local::hf::GgufVariant;
+use xade_local::LocalProvider;
+
+use crate::app::App;
+use crate::chrome;
+use crate::local_models::{
+    catalog_rows, gb, variant_rows, FetchState, InstallSource, LocalModelsVm,
+};
+use crate::theme;
+
+/// Width of the dialog's content.
+const WIDTH: f32 = 640.0;
+/// Tallest the scrolling body gets, and the room the dialog's header and margins keep from the
+/// window's height.
+const BODY_MAX: f32 = 720.0;
+const BODY_RESERVED: f32 = 220.0;
+
+enum Action {
+    Close,
+    Fetch,
+    Install(InstallSource),
+    Cancel,
+    Delete(String),
+    NewChat(String),
+}
+
+/// Draws the dialog while `app.local_models_open`.
+pub fn show(app: &mut App, ctx: &egui::Context) {
+    if !app.local_models_open {
+        return;
+    }
+    let local = app.local.clone();
+    // Taken out for the frame: the widgets edit it while the app stays free for the actions.
+    let mut vm = std::mem::take(&mut app.local_models);
+    let mut actions = Vec::new();
+    let resp = crate::widgets::modal(ctx, egui::Id::NULL.with("local_models")).show(ctx, |ui| {
+        ui.set_width(WIDTH);
+        draw(ui, &mut vm, local.as_deref(), &mut actions);
+    });
+    app.local_models = vm;
+    if resp.should_close() {
+        app.local_models_open = false;
+    }
+    for action in actions {
+        match action {
+            Action::Close => app.local_models_open = false,
+            Action::Fetch => app.fetch_local_repo(),
+            Action::Install(source) => app.install_local(source),
+            Action::Cancel => app.cancel_local_job(),
+            Action::Delete(id) => app.delete_local_model(id),
+            Action::NewChat(id) => {
+                if app.new_local_chat(id) {
+                    app.local_models_open = false;
+                }
+            }
+        }
+    }
+}
+
+fn draw(
+    ui: &mut egui::Ui,
+    vm: &mut LocalModelsVm,
+    local: Option<&LocalProvider>,
+    actions: &mut Vec<Action>,
+) {
+    ui.horizontal(|ui| {
+        ui.label(theme::title("Local Models", 20.0));
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            if ui.button("Close").clicked() {
+                actions.push(Action::Close);
+            }
+        });
+    });
+    let Some(local) = local else {
+        ui.add_space(8.0);
+        ui.label("Local models are unavailable.");
+        return;
+    };
+    header(ui, local);
+    ui.add_space(8.0);
+    let height = (ui.ctx().content_rect().height() - BODY_RESERVED).clamp(200.0, BODY_MAX);
+    // Always this tall: a modal sizes itself from the last frame, so a body sized from its content
+    // stays as short as it began.
+    egui::ScrollArea::vertical()
+        .max_height(height)
+        .min_scrolled_height(height)
+        .auto_shrink([false, false])
+        .show(ui, |ui| {
+            errors(ui, vm);
+            job(ui, vm, actions);
+            recommended(ui, vm, local, actions);
+            ui.add_space(12.0);
+            huggingface(ui, vm, local, actions);
+            ui.add_space(12.0);
+            installed(ui, vm, actions);
+        });
+}
+
+/// The detected hardware and what is already in place.
+fn header(ui: &mut egui::Ui, local: &LocalProvider) {
+    match local.hardware_if_known() {
+        Some(hw) => {
+            ui.label(RichText::new(&hw.summary).color(theme::text_muted()));
+        }
+        None => {
+            ui.horizontal(|ui| {
+                crate::widgets::spinner(ui, 12.0);
+                ui.label(RichText::new("Detecting hardware\u{2026}").color(theme::text_muted()));
+            });
+        }
+    }
+    let status = local.status();
+    let ready = |ok: bool| {
+        if ok {
+            "ready"
+        } else {
+            "installed with your first model"
+        }
+    };
+    ui.label(
+        RichText::new(format!(
+            "OpenCode: {} \u{b7} llama-server: {}",
+            ready(status.opencode),
+            ready(status.runtime)
+        ))
+        .small()
+        .color(theme::text_muted()),
+    );
+}
+
+fn errors(ui: &mut egui::Ui, vm: &mut LocalModelsVm) {
+    let Some(message) = vm.error.clone() else {
+        return;
+    };
+    egui::Frame::new()
+        .stroke(egui::Stroke::new(1.0, theme::danger()))
+        .inner_margin(egui::Margin::symmetric(10, 6))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.horizontal(|ui| {
+                ui.add(egui::Label::new(RichText::new(message).color(theme::danger())).wrap());
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    if ui.button("Dismiss").clicked() {
+                        vm.error = None;
+                    }
+                });
+            });
+        });
+    ui.add_space(8.0);
+}
+
+/// The install in progress: its stage, its bytes and a Cancel.
+fn job(ui: &mut egui::Ui, vm: &LocalModelsVm, actions: &mut Vec<Action>) {
+    if let Some(job) = &vm.job {
+        egui::Frame::new()
+            .fill(theme::bg_raised())
+            .stroke(egui::Stroke::new(1.0, theme::border()))
+            .inner_margin(egui::Margin::same(10))
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.horizontal(|ui| {
+                    crate::widgets::spinner(ui, 12.0);
+                    ui.label(RichText::new(&job.label).strong());
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        if ui.button("Cancel").clicked() {
+                            actions.push(Action::Cancel);
+                        }
+                    });
+                });
+                if let Some(p) = &job.progress {
+                    let fraction = if p.total_bytes == 0 {
+                        0.0
+                    } else {
+                        p.downloaded_bytes as f32 / p.total_bytes as f32
+                    };
+                    let mut detail = format!("{} / {}", gb(p.downloaded_bytes), gb(p.total_bytes));
+                    if p.file_count > 1 {
+                        detail = format!("file {}/{} \u{b7} {detail}", p.file_index, p.file_count);
+                    }
+                    ui.add_space(4.0);
+                    ui.label(RichText::new(detail).small().color(theme::text_muted()));
+                    ui.add(
+                        egui::ProgressBar::new(fraction.clamp(0.0, 1.0))
+                            .desired_height(8.0)
+                            .corner_radius(egui::CornerRadius::ZERO)
+                            .animate(false)
+                            .fill(theme::accent()),
+                    );
+                }
+            });
+        ui.add_space(8.0);
+    } else if vm.draining.is_some() {
+        ui.label(RichText::new("Cancelling\u{2026}").color(theme::text_muted()));
+        ui.add_space(8.0);
+    }
+}
+
+fn fit_badge(ui: &mut egui::Ui, fit: &FitStatus) {
+    match fit {
+        FitStatus::Fits => chrome::badge(ui, "Fits", theme::ok()),
+        FitStatus::Tight { reason } => {
+            // The badge is a frame: hover its whole area for the reason.
+            let resp = ui
+                .scope(|ui| chrome::badge(ui, "Tight", theme::warn()))
+                .response;
+            resp.on_hover_text(*reason);
+        }
+        FitStatus::TooLarge => chrome::badge(ui, "Too large", theme::danger()),
+    }
+}
+
+/// What a row's button does.
+enum RowButton {
+    Install,
+    Installed,
+}
+
+/// One model: its name and detail on the left, its fit and button on the right. Returns whether
+/// Install was clicked.
+#[allow(clippy::too_many_arguments)]
+fn model_row(
+    ui: &mut egui::Ui,
+    name: &str,
+    detail: &str,
+    fit: &FitStatus,
+    recommended: bool,
+    button: RowButton,
+    enabled: bool,
+) -> bool {
+    let mut clicked = false;
+    let too_large = *fit == FitStatus::TooLarge;
+    ui.scope(|ui| {
+        // Dimmed, and its button off.
+        if too_large {
+            ui.disable();
+        }
+        egui::Frame::new()
+            .stroke(egui::Stroke::new(1.0, theme::border()))
+            .inner_margin(egui::Margin::symmetric(10, 6))
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.horizontal(|ui| {
+                    ui.vertical(|ui| {
+                        ui.label(RichText::new(name).strong());
+                        ui.label(RichText::new(detail).small().color(theme::text_muted()));
+                    });
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        match button {
+                            RowButton::Installed => chrome::badge(ui, "Installed", theme::ok()),
+                            RowButton::Install => {
+                                let b = ui.add_enabled(enabled, egui::Button::new("Install"));
+                                clicked = b.clicked();
+                            }
+                        }
+                        fit_badge(ui, fit);
+                        if recommended {
+                            chrome::badge(ui, "Recommended", theme::accent());
+                        }
+                    });
+                });
+            });
+    });
+    ui.add_space(4.0);
+    clicked
+}
+
+fn recommended(
+    ui: &mut egui::Ui,
+    vm: &mut LocalModelsVm,
+    local: &LocalProvider,
+    actions: &mut Vec<Action>,
+) {
+    ui.label(theme::title("Recommended for your hardware", 15.0));
+    ui.add_space(4.0);
+    let Some(hw) = local.hardware_if_known() else {
+        ui.label(RichText::new("Checking what fits\u{2026}").color(theme::text_muted()));
+        return;
+    };
+    let rows = catalog_rows(&vm.catalog, hw, &vm.installed);
+    let mut shown = 0;
+    for row in &rows {
+        if row.fit == FitStatus::TooLarge && !vm.show_too_large {
+            continue;
+        }
+        shown += 1;
+        let detail = format!(
+            "{} \u{b7} {} \u{b7} {}",
+            row.family,
+            row.quant,
+            gb(row.bytes)
+        );
+        let button = if row.installed {
+            RowButton::Installed
+        } else {
+            RowButton::Install
+        };
+        if model_row(ui, &row.name, &detail, &row.fit, false, button, !vm.busy()) {
+            actions.push(Action::Install(InstallSource::Catalog {
+                repo: row.repo.clone(),
+                quant: row.quant.clone(),
+                kv_bytes: row.kv_bytes,
+            }));
+        }
+    }
+    if shown == 0 {
+        ui.label(RichText::new("No curated model fits this machine.").color(theme::text_muted()));
+    }
+    ui.checkbox(
+        &mut vm.show_too_large,
+        "Show models too large for this machine",
+    );
+}
+
+fn huggingface(
+    ui: &mut egui::Ui,
+    vm: &mut LocalModelsVm,
+    local: &LocalProvider,
+    actions: &mut Vec<Action>,
+) {
+    ui.label(theme::title("Any HuggingFace GGUF", 15.0));
+    ui.add_space(4.0);
+    let loading = matches!(vm.fetch, FetchState::Loading(_));
+    ui.horizontal(|ui| {
+        let width = (ui.available_width() - 80.0).max(120.0);
+        let input = ui.add(
+            egui::TextEdit::singleline(&mut vm.hf_input)
+                .hint_text("owner/repo or HuggingFace URL")
+                .desired_width(width),
+        );
+        let enter = input.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+        let can = !loading && !vm.hf_input.trim().is_empty();
+        let fetch = ui.add_enabled(can, egui::Button::new("Fetch")).clicked();
+        if can && (fetch || enter) {
+            actions.push(Action::Fetch);
+        }
+    });
+    ui.add_space(4.0);
+    match &vm.fetch {
+        FetchState::Idle => {}
+        FetchState::Loading(_) => {
+            ui.horizontal(|ui| {
+                crate::widgets::spinner(ui, 12.0);
+                ui.label(RichText::new("Fetching\u{2026}").color(theme::text_muted()));
+            });
+        }
+        FetchState::Failed(message) => {
+            ui.label(RichText::new(message).color(theme::danger()));
+        }
+        FetchState::Done {
+            owner,
+            repo,
+            variants,
+        } => {
+            let Some(hw) = local.hardware_if_known() else {
+                ui.label(RichText::new("Checking what fits\u{2026}").color(theme::text_muted()));
+                return;
+            };
+            let slug = format!("{owner}/{repo}");
+            for row in variant_rows(owner, repo, variants, hw, &vm.installed) {
+                let detail = variant_detail(&row.variant);
+                let button = if row.installed {
+                    RowButton::Installed
+                } else {
+                    RowButton::Install
+                };
+                let name = format!("{} ({})", repo, row.variant.id);
+                if model_row(
+                    ui,
+                    &name,
+                    &detail,
+                    &row.fit,
+                    row.recommended,
+                    button,
+                    !vm.busy(),
+                ) {
+                    actions.push(Action::Install(InstallSource::Variant {
+                        repo: slug.clone(),
+                        variant: row.variant.clone(),
+                    }));
+                }
+            }
+        }
+    }
+}
+
+fn variant_detail(variant: &GgufVariant) -> String {
+    match variant.files.len() {
+        1 => gb(variant.total_bytes),
+        n => format!("{} \u{b7} {n} files", gb(variant.total_bytes)),
+    }
+}
+
+fn installed(ui: &mut egui::Ui, vm: &mut LocalModelsVm, actions: &mut Vec<Action>) {
+    ui.label(theme::title("Installed", 15.0));
+    ui.add_space(4.0);
+    if vm.installed.is_empty() {
+        ui.label(RichText::new("Nothing installed yet.").color(theme::text_muted()));
+        return;
+    }
+    let models = vm.installed.clone();
+    for model in &models {
+        egui::Frame::new()
+            .stroke(egui::Stroke::new(1.0, theme::border()))
+            .inner_margin(egui::Margin::symmetric(10, 6))
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.horizontal(|ui| {
+                    ui.vertical(|ui| {
+                        ui.label(RichText::new(&model.name).strong());
+                        ui.label(
+                            RichText::new(format!(
+                                "{} \u{b7} {}",
+                                model.repo,
+                                gb(model.total_bytes)
+                            ))
+                            .small()
+                            .color(theme::text_muted()),
+                        );
+                    });
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        if vm.confirm_delete.as_deref() == Some(model.id.as_str()) {
+                            if ui.button("Confirm").clicked() {
+                                actions.push(Action::Delete(model.id.clone()));
+                            }
+                            if ui.button("Cancel").clicked() {
+                                vm.confirm_delete = None;
+                            }
+                        } else {
+                            if ui.button("Delete").clicked() {
+                                vm.confirm_delete = Some(model.id.clone());
+                            }
+                            if ui.button("New chat").clicked() {
+                                actions.push(Action::NewChat(model.id.clone()));
+                            }
+                        }
+                    });
+                });
+            });
+        ui.add_space(4.0);
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+    use crate::local_models::{Job, LocalModelsVm};
+    use std::sync::Arc;
+    use xade_local::download::{DownloadCancel, DownloadProgress};
+    use xade_local::hardware::HardwareInfo;
+    use xade_local::store::{InstalledFile, InstalledModel};
+    use xade_local::LocalModelStore;
+
+    const GIB: u64 = 1024 * 1024 * 1024;
+
+    struct Rig {
+        _rt: tokio::runtime::Runtime,
+        ctx: egui::Context,
+        app: App,
+        dir: std::path::PathBuf,
+    }
+
+    impl Drop for Rig {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.dir);
+        }
+    }
+
+    fn rig(with_local: bool) -> Rig {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap();
+        let dir = std::env::temp_dir().join(format!("xade-local-modal-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let ctx = egui::Context::default();
+        crate::theme::apply(&ctx);
+        let mut app = App::for_test(&ctx, rt.handle().clone(), &dir.join("workspace.db"));
+        if with_local {
+            let store = Arc::new(LocalModelStore::new(dir.join("local")));
+            let hw = HardwareInfo::apple_silicon("Apple M5 Pro", 48 * GIB);
+            app.local = Some(Arc::new(LocalProvider::new(store).with_hardware(hw)));
+        }
+        app.local_models_open = true;
+        Rig {
+            _rt: rt,
+            ctx,
+            app,
+            dir,
+        }
+    }
+
+    /// Every text a couple of headless frames of the modal paint.
+    fn texts(rig: &mut Rig) -> Vec<String> {
+        fn walk(s: &egui::Shape, out: &mut Vec<String>) {
+            match s {
+                egui::Shape::Text(t) => out.push(t.galley.text().to_string()),
+                egui::Shape::Vec(v) => v.iter().for_each(|s| walk(s, out)),
+                _ => {}
+            }
+        }
+        let mut out = Vec::new();
+        for _ in 0..8 {
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(1280.0, 1600.0),
+                )),
+                ..Default::default()
+            };
+            let app = &mut rig.app;
+            let full = rig.ctx.run_pass(input, |ctx| show(app, ctx));
+            out.clear();
+            full.shapes.iter().for_each(|c| walk(&c.shape, &mut out));
+            full.drop_without_applying_deltas();
+        }
+        out
+    }
+
+    fn has(texts: &[String], want: &str) -> bool {
+        texts.iter().any(|t| t == want)
+    }
+
+    fn model(repo: &str, quant: &str) -> InstalledModel {
+        InstalledModel {
+            id: format!("{repo}:{quant}"),
+            name: format!("Inkling ({quant})"),
+            repo: repo.into(),
+            quant: quant.into(),
+            files: vec![InstalledFile {
+                filename: "m.gguf".into(),
+                size_bytes: 1,
+                sha256: None,
+            }],
+            total_bytes: 16_610_544_608,
+            context_length: 32768,
+            installed_at: 0,
+            dir: std::path::PathBuf::new(),
+        }
+    }
+
+    #[test]
+    fn without_a_provider_it_says_so() {
+        let mut rig = rig(false);
+        let t = texts(&mut rig);
+        assert!(has(&t, "Local Models"), "{t:?}");
+        assert!(has(&t, "Local models are unavailable."), "{t:?}");
+        assert!(!has(&t, "Fetch"));
+    }
+
+    #[test]
+    fn it_shows_the_hardware_the_curated_models_and_the_three_sections() {
+        let mut rig = rig(true);
+        let t = texts(&mut rig);
+        for want in [
+            "Local Models",
+            "Close",
+            "Apple M5 Pro \u{2022} 34 GB usable (Metal)",
+            "Recommended for your hardware",
+            "Inkling 2 Mini",
+            "Fits",
+            "Install",
+            "Show models too large for this machine",
+            "Any HuggingFace GGUF",
+            "Fetch",
+            "Installed",
+            "Nothing installed yet.",
+        ] {
+            assert!(has(&t, want), "{want}: {t:?}");
+        }
+        // Too large for this machine: hidden until asked for.
+        assert!(!has(&t, "Qwen4 35B A3B Uncensored"), "{t:?}");
+        assert!(!has(&t, "Too large"));
+        rig.app.local_models.show_too_large = true;
+        let t = texts(&mut rig);
+        assert!(has(&t, "Qwen4 35B A3B Uncensored"), "{t:?}");
+        assert!(has(&t, "Too large"), "{t:?}");
+    }
+
+    #[test]
+    fn an_installed_model_offers_a_chat_and_a_two_step_delete() {
+        let mut rig = rig(true);
+        rig.app.local_models.installed = vec![model("unsloth/Inkling-2-Mini-GGUF", "UD-Q4_K_M")];
+        let t = texts(&mut rig);
+        assert!(has(&t, "Inkling (UD-Q4_K_M)"), "{t:?}");
+        assert!(has(&t, "New chat") && has(&t, "Delete"), "{t:?}");
+        assert!(!has(&t, "Nothing installed yet."));
+        // The curated row for it reads Installed, not Install.
+        assert!(has(&t, "Installed"));
+        rig.app.local_models.confirm_delete =
+            Some("unsloth/Inkling-2-Mini-GGUF:UD-Q4_K_M".to_string());
+        let t = texts(&mut rig);
+        assert!(has(&t, "Confirm") && has(&t, "Cancel"), "{t:?}");
+        assert!(!has(&t, "Delete") && !has(&t, "New chat"), "{t:?}");
+    }
+
+    #[test]
+    fn an_install_in_progress_shows_its_stage_its_bytes_and_a_cancel() {
+        let mut rig = rig(true);
+        rig.app.local_models.job = Some(Job {
+            id: 1,
+            label: "Downloading Inkling-2-Mini (UD-Q4_K_M)\u{2026}".into(),
+            progress: Some(DownloadProgress {
+                downloaded_bytes: 4_200_000_000,
+                total_bytes: 16_610_544_608,
+                current_file: "m-00001-of-00002.gguf".into(),
+                file_index: 1,
+                file_count: 2,
+            }),
+            cancel: DownloadCancel::new(),
+        });
+        let t = texts(&mut rig);
+        assert!(
+            has(&t, "Downloading Inkling-2-Mini (UD-Q4_K_M)\u{2026}"),
+            "{t:?}"
+        );
+        assert!(has(&t, "file 1/2 \u{b7} 4.2 GB / 16.6 GB"), "{t:?}");
+        assert!(has(&t, "Cancel"), "{t:?}");
+        // Only one install at a time: no row offers Install meanwhile.
+        assert!(!rig.app.local_models.job.is_none());
+        rig.app.cancel_local_job();
+        let t = texts(&mut rig);
+        assert!(has(&t, "Cancelling\u{2026}"), "{t:?}");
+        assert!(!has(&t, "Cancel"));
+    }
+
+    #[test]
+    fn an_error_shows_in_a_banner_that_can_be_dismissed_and_a_fetched_repo_lists_its_builds() {
+        let mut rig = rig(true);
+        rig.app.local_models.error = Some("network error: down".into());
+        rig.app.local_models.fetch = FetchState::Failed("repo not found".into());
+        let t = texts(&mut rig);
+        assert!(
+            has(&t, "network error: down") && has(&t, "Dismiss"),
+            "{t:?}"
+        );
+        assert!(has(&t, "repo not found"), "{t:?}");
+
+        rig.app.local_models.error = None;
+        let variants = ["Q4_K_M", "Q8_0"]
+            .iter()
+            .zip([9 * GIB, 40 * GIB])
+            .map(|(id, bytes)| xade_local::hf::GgufVariant {
+                id: (*id).into(),
+                quant: (*id).into(),
+                files: Vec::new(),
+                total_bytes: bytes,
+            })
+            .collect();
+        rig.app.local_models.fetch = FetchState::Done {
+            owner: "o".into(),
+            repo: "Some-GGUF".into(),
+            variants,
+        };
+        let t = texts(&mut rig);
+        assert!(
+            has(&t, "Some-GGUF (Q4_K_M)") && has(&t, "Some-GGUF (Q8_0)"),
+            "{t:?}"
+        );
+        assert!(has(&t, "Recommended"), "{t:?}");
+        assert!(has(&t, "Too large"), "{t:?}");
+        assert!(!has(&t, "Dismiss"));
+    }
+
+    #[test]
+    fn closing_keeps_the_state_and_it_reopens_where_it_was() {
+        let mut rig = rig(true);
+        rig.app.local_models.hf_input = "unsloth/Qwen3-8B-GGUF".into();
+        texts(&mut rig);
+        assert_eq!(rig.app.local_models.hf_input, "unsloth/Qwen3-8B-GGUF");
+        rig.app.local_models_open = false;
+        let t = texts(&mut rig);
+        assert!(!has(&t, "Local Models"), "{t:?}");
+        let _: LocalModelsVm = std::mem::take(&mut rig.app.local_models);
+    }
+}

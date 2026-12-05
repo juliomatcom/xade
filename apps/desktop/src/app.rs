@@ -86,6 +86,8 @@ pub enum UiMsg {
     OpenWorkspaceFailed,
     /// One provider's preflight (startup, or its Retry).
     Preflight(ProviderId, Result<(), ProviderError>),
+    /// A result for the Local models screen.
+    Local(crate::local_models::LocalMsg),
     /// The store holds no session at all, after the first import.
     NoSessions,
     /// Provider of the latest Xade session, the default for a new one.
@@ -455,6 +457,9 @@ pub struct App {
     pub local: Option<Arc<xade_local::LocalProvider>>,
     /// Set by the Status and guide buttons to open the Local models screen.
     pub open_local_models: bool,
+    /// The Local models screen's state, and whether it is showing.
+    pub local_models: crate::local_models::LocalModelsVm,
+    pub local_models_open: bool,
     /// The git changes modal, when open.
     pub git_modal: Option<crate::widgets::git_modal::GitModal>,
     git_list_gen: u64,
@@ -506,7 +511,7 @@ pub struct App {
     /// Multi-sessions opened from Home with Cmd+click (no view switch).
     background_multi: HashSet<MultiSessionId>,
     events_rx: Receiver<UiMsg>,
-    bridge: Bridge,
+    pub(crate) bridge: Bridge,
     git_inflight: HashSet<PathBuf>,
     git_stale: HashSet<PathBuf>,
     git_dir: Option<PathBuf>,
@@ -626,6 +631,8 @@ impl App {
             status_open: false,
             local: None,
             open_local_models: false,
+            local_models: crate::local_models::LocalModelsVm::new(),
+            local_models_open: false,
             git_modal: None,
             git_list_gen: 0,
             git_diff_gen: 0,
@@ -752,6 +759,8 @@ impl App {
             status_open: false,
             local: None,
             open_local_models: false,
+            local_models: crate::local_models::LocalModelsVm::new(),
+            local_models_open: false,
             git_modal: None,
             git_list_gen: 0,
             git_diff_gen: 0,
@@ -2340,14 +2349,45 @@ impl App {
         let Some(provider_id) = self.new_provider() else {
             return;
         };
+        self.new_session_with(ws_id, provider_id, None);
+    }
+
+    /// A new chat on a Local model, in the selected folder or else the first open one. `false`
+    /// when there is no folder or Local is not ready, after saying why.
+    pub(crate) fn new_local_chat(&mut self, model_id: String) -> bool {
+        if !self.available(ProviderId::Local) {
+            self.warn("Local is still checking; try again in a moment.");
+            return false;
+        }
+        let ws = self.home.scope.or_else(|| {
+            self.home
+                .workspaces
+                .iter()
+                .find(|w| w.is_open)
+                .map(|w| w.id)
+        });
+        let Some(ws_id) = ws else {
+            self.warn("Open a folder first to start a Local chat.");
+            return false;
+        };
+        self.new_session_with(ws_id, ProviderId::Local, Some(model_id));
+        true
+    }
+
+    /// Creates a session in `ws_id` on `provider_id`: on `model` if given, else with the model,
+    /// effort and Auto mode of the last one of that provider, across restarts.
+    fn new_session_with(
+        &mut self,
+        ws_id: WorkspaceId,
+        provider_id: ProviderId,
+        model: Option<String>,
+    ) {
         let Some(provider) = self.provider(provider_id) else {
             return;
         };
         let Some(ws) = self.home.workspaces.iter().find(|w| w.id == ws_id) else {
             return;
         };
-        // New sessions start with the model, effort and Auto mode of the last one of the same
-        // provider, across restarts.
         let (cmd_tx, reader) = (self.cmd_tx.clone(), self.reader.clone());
         let (cwd, default_model) = (ws.root_path.clone(), provider.default_model());
         let (models, levels) = (provider.models(), provider.effort_levels());
@@ -2359,8 +2399,12 @@ impl App {
                     tracing::warn!(error = %e, "could not read the last model choice");
                     None
                 });
-            let (model_id, effort, auto_mode) =
-                last.unwrap_or((default_model, xade_core::Effort::Default, false));
+            let (model_id, effort, auto_mode) = match (model, last) {
+                (Some(model), last) => {
+                    (model, xade_core::Effort::Default, last.is_some_and(|l| l.2))
+                }
+                (None, last) => last.unwrap_or((default_model, xade_core::Effort::Default, false)),
+            };
             let supported = composer::effort_choices(&models, &model_id, &levels);
             let effort = if supported.contains(&effort) {
                 effort
@@ -3431,6 +3475,7 @@ impl App {
                 self.maybe_create_deferred_session();
                 self.offer_guide();
             }
+            UiMsg::Local(msg) => self.on_local_msg(msg),
             UiMsg::NoSessions => {
                 if self.sessions.is_empty() && self.multi_sessions.is_empty() {
                     self.open_guide();
@@ -4421,9 +4466,9 @@ impl App {
                 ),
             ));
         }
-        // The Local models screen takes this over; until then the buttons say so.
-        if std::mem::take(&mut self.open_local_models) {
-            self.warn("The Local models screen is not available yet.");
+        // The Status and guide buttons set the flag; the model picker leaves a request.
+        if std::mem::take(&mut self.open_local_models) | crate::local_models::take_request(ctx) {
+            self.open_local_models_modal();
         }
         if let Some((_, at)) = &self.warning {
             let left = WARNING_TTL.saturating_sub(at.elapsed());
@@ -4621,6 +4666,7 @@ impl App {
         about_modal::show(self, &ctx);
         whats_new::show(self, &ctx);
         crate::widgets::status_modal::show(self, &ctx);
+        crate::widgets::local_models_modal::show(self, &ctx);
         crate::widgets::git_modal::show(self, &ctx);
         crate::widgets::help_modal::show(self, &ctx);
         crate::find::show(self, &ctx);
@@ -5674,6 +5720,28 @@ mod tests {
         app.errors.dismiss();
         let shapes = frame(&mut app, false);
         assert!(!has_text(&shapes, "Dismiss"), "modal gone once dismissed");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn every_entry_point_opens_the_local_models_screen() {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap();
+        let (mut app, dir) = test_app(&rt);
+        let ctx = egui::Context::default();
+        app.update(&ctx);
+        assert!(!app.local_models_open);
+        // The menu, the Status button and the guide button set the flag.
+        app.status_open = true;
+        app.open_local_models = true;
+        app.update(&ctx);
+        assert!(app.local_models_open && !app.status_open && !app.open_local_models);
+        // The session model picker has no handle on the app: it asks through the context.
+        app.local_models_open = false;
+        crate::local_models::request_open(&ctx);
+        app.update(&ctx);
+        assert!(app.local_models_open);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

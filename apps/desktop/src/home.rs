@@ -882,6 +882,14 @@ fn app_menu(app: &mut App, ui: &mut egui::Ui) {
             app.open_teams(app.focused_team(), Tab::Members);
             ui.close();
         }
+        if ui
+            .button(icons::with(icons::PROVIDERS, "Local models\u{2026}"))
+            .on_hover_text("Run coding agents on this computer with downloaded models")
+            .clicked()
+        {
+            app.open_local_models = true;
+            ui.close();
+        }
         ui.menu_button(icons::with(icons::THEME, "Theme"), |ui| {
             for mode in theme::Mode::ALL {
                 if ui

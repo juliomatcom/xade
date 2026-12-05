@@ -1,7 +1,7 @@
 //! The row under the input: attach button, CLI mark, model and effort pickers, Auto pill and stats.
 
 use egui::RichText;
-use xade_core::{Effort, ModelOption, SessionStatus};
+use xade_core::{Effort, ModelOption, ProviderId, SessionStatus};
 use xade_runtime::ManagerCmd;
 
 use super::meters::session_stats;
@@ -97,6 +97,16 @@ pub(super) fn controls(ui: &mut egui::Ui, vm: &mut SessionVm, env: &Env) -> bool
                                 effort,
                             });
                         }
+                    }
+                }
+                if vm.session.provider_id == ProviderId::Local {
+                    ui.separator();
+                    if ui
+                        .selectable_label(false, "Manage local models\u{2026}")
+                        .clicked()
+                    {
+                        crate::local_models::request_open(ui.ctx());
+                        ui.close();
                     }
                 }
             });

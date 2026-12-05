@@ -76,27 +76,33 @@ fn rank(id: &str) -> usize {
 
 /// The index of the quant to recommend among `(id, model bytes)` candidates: of those that
 /// `Fits`, the best by priority (a tuned `UD-` / `AD-` build before the plain one), else the
-/// largest. `None` when nothing fits.
+/// largest. When none fits but some run `Tight` (a CPU-only machine), the same choice among
+/// those. `None` when nothing runs at all.
 pub fn pick_best(
     candidates: &[(&str, u64)],
     kv_bytes: Option<u64>,
     hw: &HardwareInfo,
 ) -> Option<usize> {
-    let fits = |bytes: u64| evaluate_fit(bytes, kv_bytes, hw).status == FitStatus::Fits;
     candidates
         .iter()
         .enumerate()
-        .filter(|(_, (_, bytes))| fits(*bytes))
-        .min_by_key(|(_, (id, bytes))| {
+        .filter_map(|(i, (id, bytes))| {
+            let tier = match evaluate_fit(*bytes, kv_bytes, hw).status {
+                FitStatus::Fits => 0,
+                FitStatus::Tight { .. } => 1,
+                FitStatus::TooLarge => return None,
+            };
             let ranked = rank(id);
             // Unranked quants: the largest wins. Ranked: priority, then tuned before plain.
-            if ranked == PRIORITY.len() {
-                (ranked, 0, u64::MAX - *bytes)
+            let key = if ranked == PRIORITY.len() {
+                (tier, ranked, 0, u64::MAX - *bytes)
             } else {
-                (ranked, usize::from(bare_quant(id) == *id), 0)
-            }
+                (tier, ranked, usize::from(bare_quant(id) == *id), 0)
+            };
+            Some((key, i))
         })
-        .map(|(i, _)| i)
+        .min_by_key(|(key, _)| *key)
+        .map(|(_, i)| i)
 }
 
 /// [`pick_best`] over a repo's variants.
@@ -223,6 +229,14 @@ mod tests {
         // Only unranked quants fit: the largest.
         let odd = [variant("UD-Q6_K_XL", 20), variant("Q2_K", 8)];
         assert_eq!(pick_best_variant(&odd, None, &hw).unwrap().id, "UD-Q6_K_XL");
+        // Nothing fits in GPU memory but some run Tight (CPU only): the same choice among those.
+        let cpu = HardwareInfo::cpu_only("Linux", 16 * GIB);
+        let tight = [
+            variant("Q8_0", 8),
+            variant("Q4_K_M", 5),
+            variant("Q6_K", 30),
+        ];
+        assert_eq!(pick_best_variant(&tight, None, &cpu).unwrap().id, "Q4_K_M");
         // Nothing fits.
         let huge = [variant("Q4_K_M", 60)];
         assert!(pick_best_variant(&huge, None, &hw).is_none());
