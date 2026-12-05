@@ -19,8 +19,8 @@ use xade_core::{
 };
 
 use crate::models::AUTO;
-use crate::rpc::{self, Incoming, RpcError};
 use crate::translate::Translator;
+use xade_acp::rpc::{self, Incoming, RpcError};
 
 const STDERR_LINES: usize = 50;
 const STDIN_CLOSE_WAIT: Duration = Duration::from_secs(3);

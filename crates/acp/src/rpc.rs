@@ -1,7 +1,7 @@
-//! JSON-RPC 2.0 line framing for `agy acp`: one JSON object per line, in both directions.
+//! JSON-RPC 2.0 line framing for ACP: one JSON object per line, in both directions.
 //!
 //! Frames stay `serde_json::Value`: ACP carries many fields we never read, and unknown ones must be
-//! skipped, never fatal. Ids from agy may be numbers or strings; keep the original `Value`
+//! skipped, never fatal. Ids from the agent may be numbers or strings; keep the original `Value`
 //! to answer with and use [`id_key`] where a string key is needed.
 
 use serde_json::{json, Value};
@@ -13,10 +13,10 @@ pub struct RpcError {
     pub message: String,
 }
 
-/// What agy sent us.
+/// What the agent sent us.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Incoming {
-    /// A call from agy that expects a reply (has an `id`).
+    /// A call from the agent that expects a reply (has an `id`).
     Request {
         id: Value,
         method: String,
@@ -70,7 +70,7 @@ pub fn parse_frame(v: &Value) -> Option<Incoming> {
     })
 }
 
-/// A string key for an agy request id (`"1"` and `1` both give `1`), used to find a pending request.
+/// A string key for an agent request id (`"1"` and `1` both give `1`), used to find a pending request.
 pub fn id_key(id: &Value) -> String {
     match id {
         Value::String(s) => s.clone(),
@@ -96,17 +96,18 @@ pub fn notification(method: &str, params: Value) -> String {
     line(json!({"jsonrpc": "2.0", "method": method, "params": params}))
 }
 
-/// A success reply to an agy request. `id` is the original value, so a string id stays a string.
+/// A success reply to an agent request. `id` is the original value, so a string id stays a string.
 pub fn response_ok(id: &Value, result: Value) -> String {
     line(json!({"jsonrpc": "2.0", "id": id, "result": result}))
 }
 
-/// An error reply to an agy request.
+/// An error reply to an agent request.
 pub fn response_err(id: &Value, code: i64, message: &str) -> String {
     line(json!({"jsonrpc": "2.0", "id": id, "error": {"code": code, "message": message}}))
 }
 
-/// The reply for any agy request we do not implement; never leave one unanswered, agy would block.
+/// The reply for any agent request we do not implement; never leave one unanswered, the agent
+/// would block.
 pub fn method_not_found(id: &Value) -> String {
     response_err(id, -32601, "Method not found")
 }

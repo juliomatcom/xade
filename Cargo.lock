@@ -5453,6 +5453,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "xade-acp"
+version = "0.18.0"
+dependencies = [
+ "serde_json",
+]
+
+[[package]]
 name = "xade-antigravity"
 version = "0.18.0"
 dependencies = [
@@ -5462,6 +5469,7 @@ dependencies = [
  "time",
  "tokio",
  "tracing",
+ "xade-acp",
  "xade-core",
 ]
 
@@ -5501,6 +5509,7 @@ dependencies = [
  "tempfile",
  "tokio",
  "tracing",
+ "xade-acp",
  "xade-core",
 ]
 
@@ -5528,6 +5537,7 @@ dependencies = [
  "time",
  "tokio",
  "tracing",
+ "xade-acp",
  "xade-core",
 ]
 
@@ -5541,6 +5551,7 @@ dependencies = [
  "time",
  "tokio",
  "tracing",
+ "xade-acp",
  "xade-core",
 ]
 

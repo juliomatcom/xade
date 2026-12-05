@@ -4,7 +4,6 @@ pub mod models;
 pub mod patch;
 pub mod process;
 pub mod provider;
-pub mod rpc;
 pub mod translate;
 
 pub use provider::OpenCodeProvider;
