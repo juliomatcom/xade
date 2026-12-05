@@ -78,6 +78,7 @@ impl AgentProvider for DemoProvider {
             ProviderId::OpenCode => "OpenCode",
             ProviderId::Grok => "Grok",
             ProviderId::Copilot => "Copilot",
+            ProviderId::Local => "Local AI",
         }
     }
     fn models(&self) -> Vec<ModelOption> {
@@ -90,7 +91,9 @@ impl AgentProvider for DemoProvider {
             ProviderId::Antigravity => vec![model(NEON, "Gemini 4 Neon")],
             ProviderId::OpenCode => vec![model(FLASH, FLASH)],
             // Not part of the demo story.
-            ProviderId::Codex | ProviderId::Grok | ProviderId::Copilot => Vec::new(),
+            ProviderId::Codex | ProviderId::Grok | ProviderId::Copilot | ProviderId::Local => {
+                Vec::new()
+            }
         }
     }
     fn default_model(&self) -> String {
@@ -112,7 +115,8 @@ impl AgentProvider for DemoProvider {
             | ProviderId::OpenCode
             | ProviderId::Codex
             | ProviderId::Grok
-            | ProviderId::Copilot => Vec::new(),
+            | ProviderId::Copilot
+            | ProviderId::Local => Vec::new(),
             ProviderId::Antigravity => vec![QuotaGroup {
                 name: "Gemini".into(),
                 windows: vec![

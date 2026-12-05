@@ -227,7 +227,7 @@ export default function App() {
         <section id="why" className="scroll-mt-24 pb-24">
           <h2 className="mx-auto max-w-3xl text-center text-3xl font-semibold tracking-tight text-white sm:text-4xl">One place for every agent and model</h2>
           <p className="mx-auto mt-3 max-w-2xl text-center text-slate-400">
-            Today Xade drives Claude Code, Codex, Antigravity, OpenCode, Grok and GitHub Copilot—solo or as saved teams with shared memory—and sessions can be forked between them.
+            Today Xade drives Claude Code, Codex, Antigravity, OpenCode, Grok, GitHub Copilot and Local models on your own computer—solo or as saved teams with shared memory—and sessions can be forked between them.
           </p>
           <div className="mt-12 grid gap-px overflow-hidden rounded-2xl border border-edge bg-edge md:grid-cols-2">
             {pillars.map(([t, d, Icon]) => (

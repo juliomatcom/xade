@@ -358,6 +358,7 @@ mod tests {
             live_text: String::new(),
             pre_steer_assistant: Default::default(),
             thinking_tokens: None,
+            status_text: None,
             pending_permission: None,
             input: String::new(),
             error: None,

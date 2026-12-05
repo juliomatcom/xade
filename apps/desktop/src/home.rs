@@ -184,10 +184,12 @@ pub fn top_bar(app: &mut App, ui: &mut egui::Ui) {
                     .data(|d| d.get_temp::<f32>(egui::Id::unique("view_toggle_width")))
                     .unwrap_or(190.0);
                 let room = ui.min_rect().left() - left_end;
-                // Every available provider gets a group, even one that reports no quota.
+                // Every available CLI provider gets a group, even one that reports no quota.
+                // Local AI runs on this machine, so it has no quota to chart.
                 let shown: Vec<(ProviderId, Vec<QuotaGroup>)> = app
                     .selectable_providers()
                     .into_iter()
+                    .filter(|p| *p != ProviderId::Local)
                     .map(|p| (p, quota_groups(app, p)))
                     .collect();
                 let widths: Vec<f32> = shown
@@ -334,13 +336,19 @@ pub(crate) fn provider_icon(ctx: &egui::Context, id: ProviderId) -> Option<egui:
 
 const PROVIDER_ICON_SIZE: f32 = 14.0;
 
-/// Picks the provider of new sessions; hidden unless two or more providers are available.
+/// Picks the provider of new sessions; hidden unless two or more providers are available
+/// (including the Local setup entry when Local is not ready yet).
 fn provider_dropdown(app: &mut App, ui: &mut egui::Ui) {
     let ids = app.selectable_providers();
-    let Some(current) = app.new_provider().filter(|_| ids.len() > 1) else {
+    let local_setup = app.local.is_some() && !ids.contains(&ProviderId::Local);
+    let Some(current) = app
+        .new_provider()
+        .filter(|_| ids.len() + usize::from(local_setup) > 1)
+    else {
         return;
     };
     let mut picked = None;
+    let mut open_local = false;
     if let Some(icon) = provider_icon(ui.ctx(), current) {
         ui.add(icon);
     }
@@ -357,9 +365,22 @@ fn provider_dropdown(app: &mut App, ui: &mut egui::Ui) {
                     picked = Some(id);
                 }
             }
+            if local_setup {
+                let name = app.provider_name(ProviderId::Local);
+                let row = match provider_icon(ui.ctx(), ProviderId::Local) {
+                    Some(icon) => egui::Button::selectable(false, (icon, name)),
+                    None => egui::Button::selectable(false, name),
+                };
+                if ui.add(row).clicked() {
+                    open_local = true;
+                }
+            }
         });
     if picked.is_some() {
         app.home.provider_pick = picked;
+    }
+    if open_local {
+        app.open_local_models_modal();
     }
 }
 
@@ -371,7 +392,8 @@ fn provider_color(id: ProviderId) -> egui::Color32 {
         | ProviderId::Codex
         | ProviderId::OpenCode
         | ProviderId::Grok
-        | ProviderId::Copilot => theme::text_muted(),
+        | ProviderId::Copilot
+        | ProviderId::Local => theme::text_muted(),
     }
 }
 
@@ -447,7 +469,8 @@ fn quota_url(provider: ProviderId) -> Option<&'static str> {
         | ProviderId::Antigravity
         | ProviderId::Codex
         | ProviderId::Grok
-        | ProviderId::Copilot => None,
+        | ProviderId::Copilot
+        | ProviderId::Local => None,
     }
 }
 
@@ -878,6 +901,18 @@ fn app_menu(app: &mut App, ui: &mut egui::Ui) {
             .clicked()
         {
             app.open_teams(app.focused_team(), Tab::Members);
+            ui.close();
+        }
+        let local_btn = match provider_icon(ui.ctx(), ProviderId::Local) {
+            Some(icon) => egui::Button::image_and_text(icon, "Local models\u{2026}"),
+            None => egui::Button::new("Local models\u{2026}"),
+        };
+        if ui
+            .add(local_btn)
+            .on_hover_text("Run models and coding agents locally on this machine")
+            .clicked()
+        {
+            app.open_local_models = true;
             ui.close();
         }
         ui.menu_button(icons::with(icons::THEME, "Theme"), |ui| {

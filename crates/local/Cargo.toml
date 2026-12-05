@@ -1,0 +1,32 @@
+[package]
+name = "xade-local"
+version = "0.19.0"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+xade-core = { version = "0.19.0", path = "../core" }
+xade-acp = { version = "0.19.0", path = "../acp" }
+xade-opencode = { version = "0.19.0", path = "../opencode" }
+serde = { version = "=1.0.229", features = ["derive"] }
+serde_json = "=1.0.154"
+thiserror = "=2.0.21"
+tokio = { version = "=1.54.1", default-features = false, features = ["rt-multi-thread", "macros", "process", "time", "sync", "io-util", "net"] }
+tracing = "=0.1.44"
+sha2 = "=0.11.3"
+hex = "=0.4.3"
+flate2 = "=1.1.11"
+tar = "=0.4.46"
+zip = { version = "=9.9.0", default-features = false, features = ["deflate"] }
+ureq = { version = "=3.5.2", default-features = false, features = ["rustls"] }
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+tempfile = "=3.27.0"
+
+[target.'cfg(unix)'.dev-dependencies]
+libc = "=0.2.191"

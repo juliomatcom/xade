@@ -85,4 +85,5 @@ pub enum ProviderId {
     OpenCode,
     Grok,
     Copilot,
+    Local,
 }

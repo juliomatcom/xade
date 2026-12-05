@@ -29,6 +29,13 @@
     <image:image><image:loc>https://xade.pro/og.png</image:loc></image:image>
   </url>
   <url>
+    <loc>https://xade.pro/local-ai/</loc>
+    <lastmod>2026-12-05</lastmod>
+    <changefreq>daily</changefreq>
+    <priority>0.8</priority>
+    <image:image><image:loc>https://xade.pro/og.png</image:loc></image:image>
+  </url>
+  <url>
     <loc>https://xade.pro/privacy/</loc>
     <lastmod>2026-12-04</lastmod>
     <changefreq>weekly</changefreq>

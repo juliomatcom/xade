@@ -876,9 +876,9 @@ fn team_feed(
         team: vm.saved_team.clone(),
     };
     let any_live = vm.member_ids.iter().any(|sid| {
-        members
-            .get(sid)
-            .is_some_and(|m| !m.live_text.is_empty() || m.thinking_tokens.is_some())
+        members.get(sid).is_some_and(|m| {
+            !m.live_text.is_empty() || m.thinking_tokens.is_some() || m.status_text.is_some()
+        })
     });
     let working_clis = working::clis(
         vm.member_ids
@@ -926,7 +926,7 @@ fn team_feed(
                         let lines = entry.text.len() as f32 / (width / 8.0).max(20.0);
                         let spec = RowSpec {
                             key: scroll_list::key(entry.id),
-                            estimate: (36.0 + lines * 18.0).clamp(44.0, 600.0),
+                            estimate: (52.0 + lines * 18.0).clamp(60.0, 616.0),
                             force: current == Some(i),
                         };
                         let shapes_before = crate::find::next_shape(ui);
@@ -976,7 +976,10 @@ fn team_feed(
                         let Some(member) = members.get(sid) else {
                             continue;
                         };
-                        if member.live_text.is_empty() && member.thinking_tokens.is_none() {
+                        if member.live_text.is_empty()
+                            && member.thinking_tokens.is_none()
+                            && member.status_text.is_none()
+                        {
                             continue;
                         }
                         let handle = member.session.agent_handle.as_deref().unwrap_or("agent");
@@ -1015,13 +1018,14 @@ fn team_feed(
                                         unsearched: None,
                                     };
                                     view.live(ui, ("team_live", sid.0), &member.live_text);
-                                } else if let Some(n) = member.thinking_tokens {
+                                } else if let Some(text) = member.status_text.clone().or_else(|| {
+                                    member
+                                        .thinking_tokens
+                                        .map(|n| format!("Thinking… ~{n} tokens"))
+                                }) {
                                     ui.horizontal(|ui| {
                                         crate::widgets::spinner(ui, 12.0);
-                                        ui.label(
-                                            RichText::new(format!("Thinking… ~{n} tokens"))
-                                                .color(theme::text_muted()),
-                                        );
+                                        ui.label(RichText::new(text).color(theme::text_muted()));
                                     });
                                 }
                             });
@@ -1053,7 +1057,7 @@ fn combined_entry_row(
             skip.push(shapes_before..crate::find::next_shape(ui));
         }
     };
-    match &entry.kind {
+    conversation::with_time(ui, entry.created_at, |ui| match &entry.kind {
         CombinedKind::User { target } => conversation::bubble(
             ui,
             conversation::Tail::Right,
@@ -1137,7 +1141,7 @@ fn combined_entry_row(
                 },
             )
         }
-    }
+    })
 }
 
 fn unified_composer(

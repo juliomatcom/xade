@@ -27,6 +27,8 @@ pub struct GuideVm {
 pub enum GuideAction {
     CheckAgain,
     OpenFolder,
+    /// The Local card's button: open the Local models screen.
+    SetUpLocal,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -49,6 +51,8 @@ struct Setup {
     install: &'static str,
     sign_in: &'static str,
     docs: &'static str,
+    /// A provider Xade sets up itself shows this button instead of terminal commands.
+    button: Option<&'static str>,
 }
 
 /// Each vendor's own install and sign-in commands (macOS and Linux).
@@ -59,36 +63,50 @@ fn setup(id: ProviderId) -> Setup {
             install: "curl -fsSL https://claude.ai/install.sh | bash",
             sign_in: "claude auth login",
             docs: "https://code.claude.com/docs/en/setup",
+            button: None,
         },
         ProviderId::Codex => Setup {
             name: "Codex",
             install: "curl -fsSL https://chatgpt.com/codex/install.sh | sh",
             sign_in: "codex login",
             docs: "https://developers.openai.com/codex",
+            button: None,
         },
         ProviderId::Antigravity => Setup {
             name: "Antigravity",
             install: "curl -fsSL https://antigravity.google/cli/install.sh | bash",
             sign_in: "agy",
             docs: "https://antigravity.google/docs/install?tab=cli",
+            button: None,
         },
         ProviderId::OpenCode => Setup {
             name: "OpenCode",
             install: "curl -fsSL https://opencode.ai/v2/install | bash",
             sign_in: "opencode auth login",
             docs: "https://opencode.ai/docs",
+            button: None,
         },
         ProviderId::Grok => Setup {
             name: "Grok",
             install: "curl -fsSL https://x.ai/cli/unified/install.sh | bash",
             sign_in: "grok login",
             docs: "https://docs.grok.com/build",
+            button: None,
         },
         ProviderId::Copilot => Setup {
             name: "Copilot",
             install: "curl -fsSL https://gh.io/copilot-install | bash",
             sign_in: "copilot login",
             docs: "https://docs.github.com/copilot/how-tos/copilot-cli",
+            button: None,
+        },
+        // No vendor CLI to install or sign in to: Xade sets it up from its own screen.
+        ProviderId::Local => Setup {
+            name: "Local AI",
+            install: "",
+            sign_in: "",
+            docs: "https://github.com/juliomatcom/xade/blob/main/docs/local.md",
+            button: Some("Set up Local AI"),
         },
     }
 }
@@ -173,7 +191,9 @@ fn body(ui: &mut egui::Ui, rows: &[Row]) -> Option<GuideAction> {
     );
     ui.add_space(12.0);
     for row in rows {
-        card(ui, row);
+        if let Some(clicked) = card(ui, row) {
+            action = Some(clicked);
+        }
         ui.add_space(8.0);
     }
     ui.add_space(4.0);
@@ -203,7 +223,11 @@ fn body(ui: &mut egui::Ui, rows: &[Row]) -> Option<GuideAction> {
             }
         }
     });
-    if rows.iter().any(|r| r.state == State::NotInstalled) {
+    // Local is set up in Xade, not found on a PATH.
+    if rows
+        .iter()
+        .any(|r| r.state == State::NotInstalled && r.id != ProviderId::Local)
+    {
         ui.add_space(8.0);
         ui.label(
             RichText::new(
@@ -217,11 +241,13 @@ fn body(ui: &mut egui::Ui, rows: &[Row]) -> Option<GuideAction> {
     action
 }
 
-fn card(ui: &mut egui::Ui, row: &Row) {
+fn card(ui: &mut egui::Ui, row: &Row) -> Option<GuideAction> {
     let setup = setup(row.id);
+    let mut action = None;
     let (status, color) = match &row.state {
         State::Checking => ("Checking\u{2026}", theme::text_muted()),
         State::Ready => ("Ready", theme::ok()),
+        State::NotInstalled if setup.button.is_some() => ("Not set up", theme::text_muted()),
         State::NotInstalled => ("Not installed", theme::text_muted()),
         State::NotSignedIn => ("Not signed in", theme::warn()),
         State::Failed(_) => ("Not working", theme::danger()),
@@ -246,18 +272,25 @@ fn card(ui: &mut egui::Ui, row: &Row) {
                     ui.hyperlink_to(RichText::new("Docs").small(), setup.docs);
                 });
             });
-            match &row.state {
-                State::Checking | State::Ready => {}
-                State::NotInstalled => {
+            match (&row.state, setup.button) {
+                (State::Checking | State::Ready, _) => {}
+                (State::NotInstalled | State::NotSignedIn, Some(label)) => {
+                    ui.add_space(4.0);
+                    if ui.button(label).clicked() {
+                        action = Some(GuideAction::SetUpLocal);
+                    }
+                }
+                (State::NotInstalled, None) => {
                     command(ui, "Install", setup.install);
                     command(ui, "Sign in", setup.sign_in);
                 }
-                State::NotSignedIn => command(ui, "Sign in", setup.sign_in),
-                State::Failed(error) => {
+                (State::NotSignedIn, None) => command(ui, "Sign in", setup.sign_in),
+                (State::Failed(error), _) => {
                     ui.label(RichText::new(error).small().color(theme::danger()));
                 }
             }
         });
+    action
 }
 
 /// A step's terminal command with its Copy button.
@@ -363,6 +396,21 @@ mod tests {
         ] {
             assert!(texts.iter().any(|t| t == want), "{want}: {texts:?}");
         }
+    }
+
+    #[test]
+    fn local_offers_a_setup_button_not_terminal_commands() {
+        let texts = painted(&[row(ProviderId::Local, State::NotInstalled)]);
+        assert!(texts.iter().any(|t| t == "Local AI"), "{texts:?}");
+        assert!(texts.iter().any(|t| t == "Not set up"), "{texts:?}");
+        assert!(texts.iter().any(|t| t == "Set up Local AI"), "{texts:?}");
+        assert!(
+            !texts.iter().any(|t| t == "Install" || t == "Sign in"),
+            "{texts:?}"
+        );
+        assert!(!texts.iter().any(|t| t.contains("not found?")), "{texts:?}");
+        let ready = painted(&[row(ProviderId::Local, State::Ready)]);
+        assert!(!ready.iter().any(|t| t == "Set up Local AI"), "{ready:?}");
     }
 
     #[test]

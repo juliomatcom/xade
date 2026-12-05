@@ -8,6 +8,8 @@ use std::time::{Duration, Instant, SystemTime};
 use egui::{FontData, FontDefinitions, FontFamily};
 use serde_json::Value;
 
+use xade_local::DEFAULT_DISABLED_TOOLS;
+
 use crate::keymap::{self, Keymap};
 use crate::theme::{Mode, Palette};
 
@@ -87,6 +89,11 @@ pub struct Config {
     pub restore_windows: bool,
     /// Memory that sessions share, kept in `memory/` beside this file.
     pub shared_memory: bool,
+    /// `local_ai.disabled_tools`: tools new Local AI sessions deny so the agent's prompt stays
+    /// small (OpenCode permission actions, `*` allowed). Absent or `null` is
+    /// `xade_local::DEFAULT_DISABLED_TOOLS`; `[]` denies nothing. Never reaches the OpenCode
+    /// provider.
+    pub local_ai_disabled_tools: Vec<String>,
     /// File with the prompt a fork asks the source provider; relative to the data dir unless
     /// absolute.
     pub fork_handoff_prompt: PathBuf,
@@ -127,6 +134,10 @@ impl Default for Config {
             input_break_all: true,
             restore_windows: true,
             shared_memory: true,
+            local_ai_disabled_tools: DEFAULT_DISABLED_TOOLS
+                .iter()
+                .map(|t| t.to_string())
+                .collect(),
             fork_handoff_prompt: PathBuf::from(DEFAULT_FORK_PROMPT_FILE),
             fork_resume_prompt: PathBuf::from(DEFAULT_FORK_RESUME_PROMPT_FILE),
             rich_output_prompt: Some(PathBuf::from(DEFAULT_RICH_OUTPUT_PROMPT_FILE)),
@@ -206,6 +217,24 @@ impl Config {
             None => {}
             Some(Value::Bool(b)) => cfg.shared_memory = *b,
             Some(_) => return Err("shared_memory must be true or false".into()),
+        }
+        match obj.get("local_ai") {
+            None | Some(Value::Null) => {}
+            Some(Value::Object(block)) => match block.get("disabled_tools") {
+                None | Some(Value::Null) => {}
+                Some(Value::Array(items)) => {
+                    let tool = |v: &Value| match v {
+                        Value::String(t) if !t.trim().is_empty() => Ok(t.trim().to_string()),
+                        _ => Err("local_ai.disabled_tools must be a list of tool names"),
+                    };
+                    cfg.local_ai_disabled_tools =
+                        items.iter().map(tool).collect::<Result<_, _>>()?;
+                }
+                Some(_) => {
+                    return Err("local_ai.disabled_tools must be a list of tool names".into())
+                }
+            },
+            Some(_) => return Err("local_ai must be a block of settings".into()),
         }
         match obj.get("fork_handoff_prompt") {
             None => {}
@@ -295,6 +324,13 @@ fn defaults_json() -> String {
         ("fork_handoff_prompt", value(DEFAULT_FORK_PROMPT_FILE)),
         ("fork_resume_prompt", value(DEFAULT_FORK_RESUME_PROMPT_FILE)),
         ("theme_mode", value(Mode::default().key())),
+        (
+            "local_ai",
+            json_object([(
+                "disabled_tools",
+                value(Value::from(DEFAULT_DISABLED_TOOLS.to_vec())),
+            )]),
+        ),
         (
             "shortcuts",
             json_object(shortcuts.into_iter().map(|(k, v)| (k, value(v)))),
@@ -881,6 +917,39 @@ mod tests {
         );
         assert!(Config::parse(r#"{"shared_memory":"no"}"#).is_err());
         assert!(Config::parse(r#"{"shared_memory":null}"#).is_err());
+    }
+
+    #[test]
+    fn local_ai_disabled_tools_default_when_absent_or_null_and_can_be_emptied() {
+        let default = Config::default().local_ai_disabled_tools;
+        assert_eq!(default, DEFAULT_DISABLED_TOOLS);
+        for text in [
+            "{}",
+            r#"{"local_ai":null}"#,
+            r#"{"local_ai":{}}"#,
+            r#"{"local_ai":{"disabled_tools":null}}"#,
+            // Only the block counts: a top-level key of that name is an unknown key.
+            r#"{"disabled_tools":["x"],"local_disabled_tools":["x"]}"#,
+        ] {
+            assert_eq!(
+                Config::parse(text).unwrap().local_ai_disabled_tools,
+                default
+            );
+        }
+        let own = Config::parse(r#"{"local_ai":{"disabled_tools":[" webfetch ","mcp*"]}}"#);
+        assert_eq!(own.unwrap().local_ai_disabled_tools, ["webfetch", "mcp*"]);
+        let none = Config::parse(r#"{"local_ai":{"disabled_tools":[]}}"#).unwrap();
+        assert!(none.local_ai_disabled_tools.is_empty());
+        for bad in [
+            r#"{"local_ai":"x"}"#,
+            r#"{"local_ai":[]}"#,
+            r#"{"local_ai":{"disabled_tools":"webfetch"}}"#,
+            r#"{"local_ai":{"disabled_tools":[1]}}"#,
+            r#"{"local_ai":{"disabled_tools":[""]}}"#,
+            r#"{"local_ai":{"disabled_tools":{}}}"#,
+        ] {
+            assert!(Config::parse(bad).is_err(), "{bad}");
+        }
     }
 
     #[test]

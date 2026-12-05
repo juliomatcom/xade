@@ -7,6 +7,7 @@
 - [Xade vs T3 Code: a T3 Code alternative](https://xade.pro/t3-code-alternative/)
 - [Shared Memory](https://xade.pro/shared-memory/)
 - [Teams](https://xade.pro/teams/)
+- [Local AI](https://xade.pro/local-ai/)
 - [Privacy](https://xade.pro/privacy/)
 - [Terms of Service](https://xade.pro/terms/)
 - [Source code](https://github.com/juliomatcom/xade)
@@ -26,5 +27,5 @@
 - No telemetry; session history is saved locally. The agents still send prompts and code to their model providers.
 - Model and effort picker, context and token meters, git branch and changed-file count in the bottom bar.
 - Native Rust binary rendered on the GPU. No Electron.
-- Coming soon: local models.
+- Local AI: runs both the coding agent and downloaded open-weight GGUF models 100% locally on your own hardware (a curated list such as Qwen and GLM, or any Hugging Face GGUF), via llama.cpp's llama-server and OpenCode, which Xade installs and checksum-verifies itself. No cloud API, API keys or terminal commands. Xade shows Compatible, Slower or Too large for your hardware (Apple Silicon, NVIDIA, AMD, CPU). Works with Xade's normal tool calls, permissions and diff review, and mixes with cloud agents in Teams and Multi-Sessions. One local model at a time; macOS (Apple Silicon), Linux and Windows (x64). Guide: https://xade.pro/local-ai/
 - Platforms: macOS (Apple Silicon), Linux (x86_64, aarch64).

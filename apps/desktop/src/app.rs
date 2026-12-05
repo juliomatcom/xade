@@ -86,6 +86,8 @@ pub enum UiMsg {
     OpenWorkspaceFailed,
     /// One provider's preflight (startup, or its Retry).
     Preflight(ProviderId, Result<(), ProviderError>),
+    /// A result for the Local models screen.
+    Local(crate::local_models::LocalMsg),
     /// The store holds no session at all, after the first import.
     NoSessions,
     /// Provider of the latest Xade session, the default for a new one.
@@ -264,6 +266,9 @@ pub struct SessionVm {
     /// their finalizing `AssistantText`, updated in place so they neither reorder nor duplicate.
     pub pre_steer_assistant: std::collections::VecDeque<uuid::Uuid>,
     pub thinking_tokens: Option<u64>,
+    /// Transient progress text from the provider (`ProviderEvent::Status`), shown until output
+    /// starts.
+    pub status_text: Option<String>,
     pub pending_permission: Option<PendingPermission>,
     pub input: String,
     pub error: Option<String>,
@@ -451,6 +456,13 @@ pub struct App {
     pub keymaps_open: bool,
     pub about_open: bool,
     pub status_open: bool,
+    /// The Local provider, when the app has one: what the Local screens manage.
+    pub local: Option<Arc<xade_local::LocalProvider>>,
+    /// Set by the Status and guide buttons to open the Local models screen.
+    pub open_local_models: bool,
+    /// The Local models screen's state, and whether it is showing.
+    pub local_models: crate::local_models::LocalModelsVm,
+    pub local_models_open: bool,
     /// The git changes modal, when open.
     pub git_modal: Option<crate::widgets::git_modal::GitModal>,
     git_list_gen: u64,
@@ -502,7 +514,7 @@ pub struct App {
     /// Multi-sessions opened from Home with Cmd+click (no view switch).
     background_multi: HashSet<MultiSessionId>,
     events_rx: Receiver<UiMsg>,
-    bridge: Bridge,
+    pub(crate) bridge: Bridge,
     git_inflight: HashSet<PathBuf>,
     git_stale: HashSet<PathBuf>,
     git_dir: Option<PathBuf>,
@@ -620,6 +632,10 @@ impl App {
             keymaps_open: false,
             about_open: false,
             status_open: false,
+            local: None,
+            open_local_models: false,
+            local_models: crate::local_models::LocalModelsVm::new(),
+            local_models_open: false,
             git_modal: None,
             git_list_gen: 0,
             git_diff_gen: 0,
@@ -744,6 +760,10 @@ impl App {
             keymaps_open: false,
             about_open: false,
             status_open: false,
+            local: None,
+            open_local_models: false,
+            local_models: crate::local_models::LocalModelsVm::new(),
+            local_models_open: false,
             git_modal: None,
             git_list_gen: 0,
             git_diff_gen: 0,
@@ -894,6 +914,9 @@ impl App {
         let _ = self
             .cmd_tx
             .send(ManagerCmd::SetMemoryEnabled(next.shared_memory));
+        if let Some(local) = &self.local {
+            local.set_disabled_tools(next.local_ai_disabled_tools.clone());
+        }
         if next.font_family != self.config.font_family
             || next.code_font_family != self.config.code_font_family
         {
@@ -2332,14 +2355,45 @@ impl App {
         let Some(provider_id) = self.new_provider() else {
             return;
         };
+        self.new_session_with(ws_id, provider_id, None);
+    }
+
+    /// A new chat on a Local model, in the selected folder or else the first open one. `false`
+    /// when there is no folder or Local is not ready, after saying why.
+    pub(crate) fn new_local_chat(&mut self, model_id: String) -> bool {
+        if !self.available(ProviderId::Local) {
+            self.warn("Local is still checking; try again in a moment.");
+            return false;
+        }
+        let ws = self.home.scope.or_else(|| {
+            self.home
+                .workspaces
+                .iter()
+                .find(|w| w.is_open)
+                .map(|w| w.id)
+        });
+        let Some(ws_id) = ws else {
+            self.warn("Open a folder first to start a Local chat.");
+            return false;
+        };
+        self.new_session_with(ws_id, ProviderId::Local, Some(model_id));
+        true
+    }
+
+    /// Creates a session in `ws_id` on `provider_id`: on `model` if given, else with the model,
+    /// effort and Auto mode of the last one of that provider, across restarts.
+    fn new_session_with(
+        &mut self,
+        ws_id: WorkspaceId,
+        provider_id: ProviderId,
+        model: Option<String>,
+    ) {
         let Some(provider) = self.provider(provider_id) else {
             return;
         };
         let Some(ws) = self.home.workspaces.iter().find(|w| w.id == ws_id) else {
             return;
         };
-        // New sessions start with the model, effort and Auto mode of the last one of the same
-        // provider, across restarts.
         let (cmd_tx, reader) = (self.cmd_tx.clone(), self.reader.clone());
         let (cwd, default_model) = (ws.root_path.clone(), provider.default_model());
         let (models, levels) = (provider.models(), provider.effort_levels());
@@ -2351,8 +2405,12 @@ impl App {
                     tracing::warn!(error = %e, "could not read the last model choice");
                     None
                 });
-            let (model_id, effort, auto_mode) =
-                last.unwrap_or((default_model, xade_core::Effort::Default, false));
+            let (model_id, effort, auto_mode) = match (model, last) {
+                (Some(model), last) => {
+                    (model, xade_core::Effort::Default, last.is_some_and(|l| l.2))
+                }
+                (None, last) => last.unwrap_or((default_model, xade_core::Effort::Default, false)),
+            };
             let supported = composer::effort_choices(&models, &model_id, &levels);
             let effort = if supported.contains(&effort) {
                 effort
@@ -3423,6 +3481,7 @@ impl App {
                 self.maybe_create_deferred_session();
                 self.offer_guide();
             }
+            UiMsg::Local(msg) => self.on_local_msg(msg),
             UiMsg::NoSessions => {
                 if self.sessions.is_empty() && self.multi_sessions.is_empty() {
                     self.open_guide();
@@ -3522,6 +3581,7 @@ impl App {
             live_text: String::new(),
             pre_steer_assistant: Default::default(),
             thinking_tokens: None,
+            status_text: None,
             pending_permission: None,
             input: String::new(),
             error: None,
@@ -4074,14 +4134,18 @@ impl App {
         match ev {
             ProviderEvent::TextDelta(t) => {
                 vm.thinking_tokens = None;
+                vm.status_text = None;
                 vm.live_text.push_str(&t);
             }
             ProviderEvent::ThinkingProgress { estimated_tokens } => {
+                vm.status_text = None;
                 vm.thinking_tokens = Some(estimated_tokens);
             }
+            ProviderEvent::Status(text) => vm.status_text = Some(text).filter(|t| !t.is_empty()),
             ProviderEvent::AssistantText { text } => {
                 vm.live_text.clear();
                 vm.thinking_tokens = None;
+                vm.status_text = None;
                 let updated = vm.pre_steer_assistant.pop_front().is_some_and(|target| {
                     let Some(m) = vm.messages.iter_mut().find(|m| m.id == target) else {
                         return false;
@@ -4104,6 +4168,7 @@ impl App {
                 input_json,
             } => {
                 vm.thinking_tokens = None;
+                vm.status_text = None;
                 let mut m = new_message(vm, Role::ToolCall, String::new(), Some(tool_use_id));
                 m.tool_name = Some(name);
                 m.tool_payload_json = Some(input_json);
@@ -4157,6 +4222,7 @@ impl App {
                 tool_name,
                 input_json,
             } => {
+                vm.status_text = None;
                 let diff = is_code_change(&tool_name)
                     .then(|| DiffData::build(&tool_name, &input_json, None, &vm.cwd))
                     .flatten();
@@ -4204,14 +4270,17 @@ impl App {
                 vm.live_text.clear();
                 vm.pre_steer_assistant.clear();
                 vm.thinking_tokens = None;
+                vm.status_text = None;
                 vm.session.usage.accumulate(&usage);
                 refresh_git = true;
                 refresh_cards = true;
             }
-            ProviderEvent::Error(e) => vm.error = Some(e),
-            ProviderEvent::Started { .. }
-            | ProviderEvent::Quota(_)
-            | ProviderEvent::Exited { .. } => {}
+            ProviderEvent::Error(e) => {
+                vm.status_text = None;
+                vm.error = Some(e);
+            }
+            ProviderEvent::Exited { .. } => vm.status_text = None,
+            ProviderEvent::Started { .. } | ProviderEvent::Quota(_) => {}
         }
         if let Some(mid) = invalidate_multi {
             if let Some(multi) = self.multi_sessions.get_mut(&mid) {
@@ -4320,6 +4389,7 @@ fn flush_live_before_steer(vm: &mut SessionVm) {
     }
     let text = std::mem::take(&mut vm.live_text);
     vm.thinking_tokens = None;
+    vm.status_text = None;
     let m = new_message(vm, Role::Assistant, text, None);
     vm.pre_steer_assistant.push_back(m.id);
     vm.messages.push(m);
@@ -4362,6 +4432,7 @@ impl eframe::App for App {
             tracing::warn!(dirty, "exiting with unsaved editors");
         }
         if self.quit.as_ref().is_some_and(|q| q.done) {
+            self.stop_local_servers();
             return;
         }
         let (tx, rx) = tokio::sync::oneshot::channel();
@@ -4373,6 +4444,18 @@ impl eframe::App for App {
             if waited.is_err() {
                 tracing::warn!("sessions did not shut down in time");
             }
+        }
+        self.stop_local_servers();
+    }
+}
+
+impl App {
+    /// Kills every llama-server now, whatever idle grace is pending: after the sessions are
+    /// shut down and before the runtime stops, which would drop the grace timers and leave the
+    /// servers running. Safe to repeat.
+    fn stop_local_servers(&self) {
+        if let Some(local) = &self.local {
+            local.shutdown();
         }
     }
 }
@@ -4399,6 +4482,10 @@ impl App {
                      recover."
                 ),
             ));
+        }
+        // The Status and guide buttons set the flag; the model picker leaves a request.
+        if std::mem::take(&mut self.open_local_models) | crate::local_models::take_request(ctx) {
+            self.open_local_models_modal();
         }
         if let Some((_, at)) = &self.warning {
             let left = WARNING_TTL.saturating_sub(at.elapsed());
@@ -4596,6 +4683,7 @@ impl App {
         about_modal::show(self, &ctx);
         whats_new::show(self, &ctx);
         crate::widgets::status_modal::show(self, &ctx);
+        crate::widgets::local_models_modal::show(self, &ctx);
         crate::widgets::git_modal::show(self, &ctx);
         crate::widgets::help_modal::show(self, &ctx);
         crate::find::show(self, &ctx);
@@ -5653,6 +5741,28 @@ mod tests {
     }
 
     #[test]
+    fn every_entry_point_opens_the_local_models_screen() {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap();
+        let (mut app, dir) = test_app(&rt);
+        let ctx = egui::Context::default();
+        app.update(&ctx);
+        assert!(!app.local_models_open);
+        // The menu, the Status button and the guide button set the flag.
+        app.status_open = true;
+        app.open_local_models = true;
+        app.update(&ctx);
+        assert!(app.local_models_open && !app.status_open && !app.open_local_models);
+        // The session model picker has no handle on the app: it asks through the context.
+        app.local_models_open = false;
+        crate::local_models::request_open(&ctx);
+        app.update(&ctx);
+        assert!(app.local_models_open);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn a_dead_writer_shows_saving_is_disabled_once() {
         let rt = tokio::runtime::Builder::new_current_thread()
             .build()
@@ -6554,6 +6664,69 @@ mod tests {
         });
         assert!(app.sessions[&member_id].scroll_to_end);
 
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_status_shows_until_output_starts_and_never_outlives_the_turn() {
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let (mut app, dir) = test_app(&rt);
+        let sid = SessionId::new();
+        let mut session = crate::composer::test_support::vm(String::new()).session;
+        session.id = sid;
+        let vm = app.build_session_vm(session, Vec::new(), SessionStatus::Streaming);
+        app.sessions.insert(sid, vm);
+        let text = |app: &App| app.sessions[&sid].status_text.clone();
+        let status = |app: &mut App, t: &str| {
+            app.on_provider_event(sid, ProviderEvent::Status(t.into()));
+        };
+
+        status(&mut app, "Reading prompt 8.2k / 9.6k tokens\u{2026}");
+        assert_eq!(
+            text(&app).as_deref(),
+            Some("Reading prompt 8.2k / 9.6k tokens\u{2026}")
+        );
+        // The newest wins; an empty one clears.
+        status(&mut app, "Loading Inkling\u{2026}");
+        assert_eq!(text(&app).as_deref(), Some("Loading Inkling\u{2026}"));
+        status(&mut app, "");
+        assert_eq!(text(&app), None);
+
+        // The first output of any kind ends it.
+        let outputs = [
+            ProviderEvent::TextDelta("hi".into()),
+            ProviderEvent::ThinkingProgress {
+                estimated_tokens: 5,
+            },
+            ProviderEvent::AssistantText { text: "hi".into() },
+            ProviderEvent::ToolUse {
+                tool_use_id: "t".into(),
+                name: "read".into(),
+                input_json: "{}".into(),
+            },
+            ProviderEvent::PermissionRequest {
+                request_id: "r".into(),
+                tool_use_id: "t".into(),
+                tool_name: "bash".into(),
+                input_json: "{}".into(),
+            },
+            ProviderEvent::Error("boom".into()),
+            ProviderEvent::Exited { code: None },
+        ];
+        for ev in outputs {
+            status(&mut app, "Reading prompt 1.0k / 2.0k tokens\u{2026}");
+            assert!(text(&app).is_some());
+            app.on_provider_event(sid, ev.clone());
+            assert_eq!(text(&app), None, "{ev:?}");
+        }
+        // Thinking and a status are separate: the thinking estimate stays after a status clears.
+        app.on_provider_event(
+            sid,
+            ProviderEvent::ThinkingProgress {
+                estimated_tokens: 7,
+            },
+        );
+        assert_eq!(app.sessions[&sid].thinking_tokens, Some(7));
         let _ = std::fs::remove_dir_all(&dir);
     }
 

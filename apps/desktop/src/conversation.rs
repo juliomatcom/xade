@@ -55,6 +55,7 @@ pub fn show(
         turn_files,
         live_text,
         thinking_tokens,
+        status_text,
         status,
         pending_permission,
         error,
@@ -140,7 +141,7 @@ pub fn show(
                                     tool_card::group(ui, md_cache, &calls);
                                 }
                                 Role::User => {
-                                    let clicked = with_time(ui, m, |ui| {
+                                    let clicked = with_time(ui, m.created_at, |ui| {
                                         user_bubble(ui, md_cache, path_links, cwd, m)
                                     });
                                     open = open.take().or(clicked);
@@ -149,7 +150,7 @@ pub fn show(
                                     let id = m.id;
                                     let text = &m.content_text;
                                     let is_multi = vm_multi;
-                                    let clicked = with_time(ui, m, |ui| {
+                                    let clicked = with_time(ui, m.created_at, |ui| {
                                         assistant(ui, avatar_provider(m, provider), |ui| {
                                             let mut view = RichView {
                                                 md_cache,
@@ -296,13 +297,14 @@ pub fn show(
                         None
                     });
                 }
-                if let (Some(n), true) = (*thinking_tokens, live_text.is_empty()) {
+                // What the provider says it is doing wins over the thinking estimate.
+                let progress = status_text
+                    .clone()
+                    .or_else(|| thinking_tokens.map(|n| format!("Thinking… ~{n} tokens")));
+                if let (Some(text), true) = (progress, live_text.is_empty()) {
                     ui.horizontal(|ui| {
                         crate::widgets::spinner(ui, 12.0);
-                        ui.label(
-                            RichText::new(format!("Thinking… ~{n} tokens"))
-                                .color(theme::text_muted()),
-                        );
+                        ui.label(RichText::new(text).color(theme::text_muted()));
                     });
                 }
                 // When the model last answered; from the stored timestamp, so it survives a
@@ -558,12 +560,16 @@ impl egui::cache::ComputerMut<time::OffsetDateTime, Option<(String, String)>> fo
 
 /// A message's time, small and right-aligned on its own line above the message; hovering it
 /// shows the date as well. Then `body` draws the message in the full width.
-fn with_time<R>(ui: &mut egui::Ui, m: &Message, body: impl FnOnce(&mut egui::Ui) -> R) -> R {
+pub(crate) fn with_time<R>(
+    ui: &mut egui::Ui,
+    at: time::OffsetDateTime,
+    body: impl FnOnce(&mut egui::Ui) -> R,
+) -> R {
     // Formatted once while the message is drawn, not every frame.
     let labels = ui.memory_mut(|mem| {
         mem.caches
             .cache::<egui::cache::FrameCache<Option<(String, String)>, Clock>>()
-            .get(m.created_at)
+            .get(at)
             .clone()
     });
     if let Some((clock, full)) = labels {
@@ -848,14 +854,17 @@ const XAI_SYMBOL: &[u8] = include_bytes!("../../../assets/xai-symbol.png");
 const GROK_SYMBOL: &[u8] = include_bytes!("../../../assets/grok-symbol.png");
 const GITHUB_SYMBOL: &[u8] = include_bytes!("../../../assets/github-symbol.png");
 const COPILOT_SYMBOL: &[u8] = include_bytes!("../../../assets/copilot-symbol.png");
+const LOCAL_SYMBOL: &[u8] = include_bytes!("../../../assets/local-symbol.png");
 
 /// Tint applied when drawing a provider's CLI symbol: white-on-transparent PNGs (OpenAI, OpenCode, Grok, GitHub Copilot)
 /// tint with `theme::text()` so they stay legible on both dark and light themes.
 pub(crate) fn symbol_tint(provider: ProviderId) -> egui::Color32 {
     match provider {
-        ProviderId::Codex | ProviderId::OpenCode | ProviderId::Grok | ProviderId::Copilot => {
-            theme::text()
-        }
+        ProviderId::Codex
+        | ProviderId::OpenCode
+        | ProviderId::Grok
+        | ProviderId::Copilot
+        | ProviderId::Local => theme::text(),
         ProviderId::Claude | ProviderId::Antigravity => egui::Color32::WHITE,
     }
 }
@@ -865,7 +874,9 @@ pub(crate) fn symbol_tint(provider: ProviderId) -> egui::Color32 {
 /// off-white one.
 pub(crate) fn company_symbol_tint(provider: ProviderId) -> egui::Color32 {
     match provider {
-        ProviderId::Codex | ProviderId::Grok | ProviderId::Copilot => theme::text(),
+        ProviderId::Codex | ProviderId::Grok | ProviderId::Copilot | ProviderId::Local => {
+            theme::text()
+        }
         ProviderId::Claude if theme::mode() == theme::Mode::Light => theme::text(),
         ProviderId::Claude | ProviderId::Antigravity | ProviderId::OpenCode => egui::Color32::WHITE,
     }
@@ -883,6 +894,8 @@ pub(crate) fn company_symbol(
         ProviderId::OpenCode => ("anomaly_symbol", ANOMALY_SYMBOL),
         ProviderId::Grok => ("xai_symbol", XAI_SYMBOL),
         ProviderId::Copilot => ("github_symbol", GITHUB_SYMBOL),
+        // Local has no company behind it: its own mark serves both.
+        ProviderId::Local => ("local_symbol", LOCAL_SYMBOL),
     };
     symbol(ctx, name, png)
 }
@@ -896,6 +909,8 @@ pub(crate) fn cli_symbol(ctx: &egui::Context, provider: ProviderId) -> Option<eg
         ProviderId::OpenCode => ("opencode_symbol", OPENCODE_SYMBOL),
         ProviderId::Grok => ("grok_symbol", GROK_SYMBOL),
         ProviderId::Copilot => ("copilot_symbol", COPILOT_SYMBOL),
+        // Local has no company behind it: its own mark serves both.
+        ProviderId::Local => ("local_symbol", LOCAL_SYMBOL),
     };
     symbol(ctx, name, png)
 }
@@ -933,6 +948,7 @@ mod symbol_tests {
             ProviderId::OpenCode,
             ProviderId::Grok,
             ProviderId::Copilot,
+            ProviderId::Local,
         ] {
             for load in [super::company_symbol, super::cli_symbol] {
                 let tex = load(&ctx, p).expect("symbol");
@@ -942,8 +958,9 @@ mod symbol_tests {
                 ids.insert(tex.id());
             }
         }
-        // Claude, Antigravity, OpenCode, Grok and Copilot have distinct company + CLI marks; Codex shares OpenAI's.
-        assert_eq!(ids.len(), 11);
+        // Claude, Antigravity, OpenCode, Grok and Copilot have distinct company + CLI marks; Codex shares OpenAI's,
+        // and Local has one mark for both.
+        assert_eq!(ids.len(), 12);
         assert_eq!(super::symbol_tint(ProviderId::Grok), crate::theme::text());
         assert_eq!(
             super::symbol_tint(ProviderId::Copilot),
@@ -964,6 +981,11 @@ mod symbol_tests {
         assert_eq!(
             super::company_symbol_tint(ProviderId::OpenCode),
             egui::Color32::WHITE
+        );
+        assert_eq!(super::symbol_tint(ProviderId::Local), crate::theme::text());
+        assert_eq!(
+            super::company_symbol_tint(ProviderId::Local),
+            crate::theme::text()
         );
         assert_eq!(super::symbol_tint(ProviderId::Codex), crate::theme::text());
         assert_eq!(
@@ -1115,6 +1137,7 @@ mod tests {
             live_text: String::new(),
             pre_steer_assistant: Default::default(),
             thinking_tokens: None,
+            status_text: None,
             pending_permission: None,
             input: String::new(),
             error: None,

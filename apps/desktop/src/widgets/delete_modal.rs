@@ -32,7 +32,8 @@ fn history(provider: ProviderId) -> Option<&'static str> {
         ProviderId::Claude => Some("Claude Code transcript"),
         ProviderId::Antigravity => Some("Antigravity history"),
         ProviderId::Codex => Some("Codex history"),
-        ProviderId::OpenCode => Some("OpenCode history"),
+        // Local chats run through OpenCode, which keeps (and deletes) their history.
+        ProviderId::OpenCode | ProviderId::Local => Some("OpenCode history"),
         ProviderId::Grok => Some("Grok history"),
         ProviderId::Copilot => None,
     }
@@ -196,6 +197,7 @@ mod tests {
         );
         assert_eq!(history(ProviderId::Codex), Some("Codex history"));
         assert_eq!(history(ProviderId::OpenCode), Some("OpenCode history"));
+        assert_eq!(history(ProviderId::Local), Some("OpenCode history"));
         assert_eq!(history(ProviderId::Grok), Some("Grok history"));
         assert_eq!(
             history(ProviderId::Copilot),

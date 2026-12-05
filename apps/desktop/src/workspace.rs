@@ -715,6 +715,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     match guide_action {
         Some(guide::GuideAction::CheckAgain) => app.recheck_providers(),
         Some(guide::GuideAction::OpenFolder) => app.open_chosen_folder(),
+        Some(guide::GuideAction::SetUpLocal) => app.open_local_models = true,
         None => {}
     }
     for (id, title) in multi_renames {
@@ -977,6 +978,7 @@ mod tests {
             live_text: "streaming ```".into(),
             pre_steer_assistant: Default::default(),
             thinking_tokens: Some(42),
+            status_text: None,
             pending_permission: Some(PendingPermission {
                 request_id: "r".into(),
                 tool_use_id: "t3".into(),

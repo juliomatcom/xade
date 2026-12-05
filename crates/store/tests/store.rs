@@ -769,6 +769,33 @@ fn copilot_sessions_round_trip_beside_the_other_providers() {
     assert_eq!(stored, "copilot");
 }
 
+/// Local shares the table too: it round-trips as "local" and keeps to its own choices.
+#[test]
+fn local_sessions_round_trip_beside_the_other_providers() {
+    let f = Fixture::new();
+    add_provider_session(&f, ProviderId::Copilot, "auto", 20);
+    let id = add_provider_session(&f, ProviderId::Local, "local/inkling-2-mini", 10);
+    f.writer.flush().unwrap();
+    let (loaded, _) = block_on(f.reader.load_session(id)).unwrap();
+    assert_eq!(loaded.provider_id, ProviderId::Local);
+    let choice = |p| block_on(f.reader.last_model_choice(p)).unwrap().unwrap().0;
+    assert_eq!(choice(ProviderId::Local), "local/inkling-2-mini");
+    assert_eq!(choice(ProviderId::Copilot), "auto");
+    assert_eq!(
+        block_on(f.reader.last_provider()).unwrap(),
+        Some(ProviderId::Local)
+    );
+    let stored: String = rusqlite::Connection::open(&f.path)
+        .unwrap()
+        .query_row(
+            "SELECT provider_id FROM sessions WHERE id = ?1",
+            [id.0.to_string()],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(stored, "local");
+}
+
 #[test]
 fn cards_and_search_carry_their_provider() {
     let f = Fixture::new();

@@ -18,6 +18,7 @@ mod guide;
 mod home;
 pub mod icons;
 mod keymap;
+mod local_models;
 mod logging;
 mod media;
 mod memory;
@@ -46,6 +47,7 @@ use xade_codex::CodexProvider;
 use xade_copilot::CopilotProvider;
 use xade_core::AgentProvider;
 use xade_grok::GrokProvider;
+use xade_local::{LocalModelStore, LocalProvider};
 use xade_opencode::OpenCodeProvider;
 use xade_runtime::SessionManager;
 use xade_store::{StoreReader, StoreWriter};
@@ -209,6 +211,9 @@ pub struct Launch {
     cmd_tx: tokio::sync::mpsc::UnboundedSender<xade_runtime::ManagerCmd>,
     event_rx: tokio::sync::mpsc::UnboundedReceiver<xade_runtime::AppEvent>,
     providers: Vec<Arc<dyn AgentProvider>>,
+    /// The Local provider, for the screens that manage it; `None` when the app runs without one
+    /// (the e2e tests, which may set it).
+    pub local: Option<Arc<LocalProvider>>,
     writer: xade_store::WriterHandle,
     reader: StoreReader,
     config_path: PathBuf,
@@ -222,7 +227,7 @@ impl Launch {
         cc: &eframe::CreationContext<'_>,
         initial_workspace: Option<PathBuf>,
     ) -> App {
-        App::new(
+        let mut app = App::new(
             cc,
             self.handle,
             self.cmd_tx,
@@ -233,7 +238,13 @@ impl Launch {
             self.config_path,
             self.logs,
             initial_workspace,
-        )
+        );
+        app.local = self.local;
+        // `App::new` applied the settings before the provider was attached.
+        if let Some(local) = &app.local {
+            local.set_disabled_tools(app.config.local_ai_disabled_tools.clone());
+        }
+        app
     }
 }
 
@@ -241,7 +252,14 @@ impl Launch {
 pub fn backend(
     dir: &Path,
 ) -> Result<(tokio::runtime::Runtime, Launch), Box<dyn std::error::Error>> {
-    backend_with(
+    let store = Arc::new(LocalModelStore::new(dir.join("local")));
+    // A llama-server left behind by a crash would still hold gigabytes of memory.
+    let stopped = xade_local::server::cleanup_stale_pids(&store);
+    if stopped > 0 {
+        tracing::info!(stopped, "stopped llama-server processes left by a crash");
+    }
+    let local = Arc::new(LocalProvider::new(store));
+    let (rt, mut launch) = backend_with(
         dir,
         vec![
             Arc::new(ClaudeProvider::new()),
@@ -250,8 +268,11 @@ pub fn backend(
             Arc::new(OpenCodeProvider::new()),
             Arc::new(GrokProvider::new()),
             Arc::new(CopilotProvider::new()),
+            local.clone(),
         ],
-    )
+    )?;
+    launch.local = Some(local);
+    Ok((rt, launch))
 }
 
 /// Like `backend`, over the given providers: the one place a model can be swapped, which the
@@ -282,6 +303,7 @@ pub fn backend_with(
         cmd_tx,
         event_rx,
         providers,
+        local: None,
         writer,
         reader,
         config_path: config::path(dir),
