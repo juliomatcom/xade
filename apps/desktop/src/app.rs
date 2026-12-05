@@ -266,6 +266,9 @@ pub struct SessionVm {
     /// their finalizing `AssistantText`, updated in place so they neither reorder nor duplicate.
     pub pre_steer_assistant: std::collections::VecDeque<uuid::Uuid>,
     pub thinking_tokens: Option<u64>,
+    /// Transient progress text from the provider (`ProviderEvent::Status`), shown until output
+    /// starts.
+    pub status_text: Option<String>,
     pub pending_permission: Option<PendingPermission>,
     pub input: String,
     pub error: Option<String>,
@@ -3575,6 +3578,7 @@ impl App {
             live_text: String::new(),
             pre_steer_assistant: Default::default(),
             thinking_tokens: None,
+            status_text: None,
             pending_permission: None,
             input: String::new(),
             error: None,
@@ -4127,14 +4131,18 @@ impl App {
         match ev {
             ProviderEvent::TextDelta(t) => {
                 vm.thinking_tokens = None;
+                vm.status_text = None;
                 vm.live_text.push_str(&t);
             }
             ProviderEvent::ThinkingProgress { estimated_tokens } => {
+                vm.status_text = None;
                 vm.thinking_tokens = Some(estimated_tokens);
             }
+            ProviderEvent::Status(text) => vm.status_text = Some(text).filter(|t| !t.is_empty()),
             ProviderEvent::AssistantText { text } => {
                 vm.live_text.clear();
                 vm.thinking_tokens = None;
+                vm.status_text = None;
                 let updated = vm.pre_steer_assistant.pop_front().is_some_and(|target| {
                     let Some(m) = vm.messages.iter_mut().find(|m| m.id == target) else {
                         return false;
@@ -4157,6 +4165,7 @@ impl App {
                 input_json,
             } => {
                 vm.thinking_tokens = None;
+                vm.status_text = None;
                 let mut m = new_message(vm, Role::ToolCall, String::new(), Some(tool_use_id));
                 m.tool_name = Some(name);
                 m.tool_payload_json = Some(input_json);
@@ -4210,6 +4219,7 @@ impl App {
                 tool_name,
                 input_json,
             } => {
+                vm.status_text = None;
                 let diff = is_code_change(&tool_name)
                     .then(|| DiffData::build(&tool_name, &input_json, None, &vm.cwd))
                     .flatten();
@@ -4257,14 +4267,17 @@ impl App {
                 vm.live_text.clear();
                 vm.pre_steer_assistant.clear();
                 vm.thinking_tokens = None;
+                vm.status_text = None;
                 vm.session.usage.accumulate(&usage);
                 refresh_git = true;
                 refresh_cards = true;
             }
-            ProviderEvent::Error(e) => vm.error = Some(e),
-            ProviderEvent::Started { .. }
-            | ProviderEvent::Quota(_)
-            | ProviderEvent::Exited { .. } => {}
+            ProviderEvent::Error(e) => {
+                vm.status_text = None;
+                vm.error = Some(e);
+            }
+            ProviderEvent::Exited { .. } => vm.status_text = None,
+            ProviderEvent::Started { .. } | ProviderEvent::Quota(_) => {}
         }
         if let Some(mid) = invalidate_multi {
             if let Some(multi) = self.multi_sessions.get_mut(&mid) {
@@ -4373,6 +4386,7 @@ fn flush_live_before_steer(vm: &mut SessionVm) {
     }
     let text = std::mem::take(&mut vm.live_text);
     vm.thinking_tokens = None;
+    vm.status_text = None;
     let m = new_message(vm, Role::Assistant, text, None);
     vm.pre_steer_assistant.push_back(m.id);
     vm.messages.push(m);
@@ -6647,6 +6661,69 @@ mod tests {
         });
         assert!(app.sessions[&member_id].scroll_to_end);
 
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_status_shows_until_output_starts_and_never_outlives_the_turn() {
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let (mut app, dir) = test_app(&rt);
+        let sid = SessionId::new();
+        let mut session = crate::composer::test_support::vm(String::new()).session;
+        session.id = sid;
+        let vm = app.build_session_vm(session, Vec::new(), SessionStatus::Streaming);
+        app.sessions.insert(sid, vm);
+        let text = |app: &App| app.sessions[&sid].status_text.clone();
+        let status = |app: &mut App, t: &str| {
+            app.on_provider_event(sid, ProviderEvent::Status(t.into()));
+        };
+
+        status(&mut app, "Reading prompt 8.2k / 9.6k tokens\u{2026}");
+        assert_eq!(
+            text(&app).as_deref(),
+            Some("Reading prompt 8.2k / 9.6k tokens\u{2026}")
+        );
+        // The newest wins; an empty one clears.
+        status(&mut app, "Loading Inkling\u{2026}");
+        assert_eq!(text(&app).as_deref(), Some("Loading Inkling\u{2026}"));
+        status(&mut app, "");
+        assert_eq!(text(&app), None);
+
+        // The first output of any kind ends it.
+        let outputs = [
+            ProviderEvent::TextDelta("hi".into()),
+            ProviderEvent::ThinkingProgress {
+                estimated_tokens: 5,
+            },
+            ProviderEvent::AssistantText { text: "hi".into() },
+            ProviderEvent::ToolUse {
+                tool_use_id: "t".into(),
+                name: "read".into(),
+                input_json: "{}".into(),
+            },
+            ProviderEvent::PermissionRequest {
+                request_id: "r".into(),
+                tool_use_id: "t".into(),
+                tool_name: "bash".into(),
+                input_json: "{}".into(),
+            },
+            ProviderEvent::Error("boom".into()),
+            ProviderEvent::Exited { code: None },
+        ];
+        for ev in outputs {
+            status(&mut app, "Reading prompt 1.0k / 2.0k tokens\u{2026}");
+            assert!(text(&app).is_some());
+            app.on_provider_event(sid, ev.clone());
+            assert_eq!(text(&app), None, "{ev:?}");
+        }
+        // Thinking and a status are separate: the thinking estimate stays after a status clears.
+        app.on_provider_event(
+            sid,
+            ProviderEvent::ThinkingProgress {
+                estimated_tokens: 7,
+            },
+        );
+        assert_eq!(app.sessions[&sid].thinking_tokens, Some(7));
         let _ = std::fs::remove_dir_all(&dir);
     }
 

@@ -978,6 +978,7 @@ mod tests {
             live_text: "streaming ```".into(),
             pre_steer_assistant: Default::default(),
             thinking_tokens: Some(42),
+            status_text: None,
             pending_permission: Some(PendingPermission {
                 request_id: "r".into(),
                 tool_use_id: "t3".into(),

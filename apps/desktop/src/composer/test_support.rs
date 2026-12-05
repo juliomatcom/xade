@@ -36,6 +36,7 @@ pub(crate) fn vm(input: String) -> SessionVm {
         live_text: String::new(),
         pre_steer_assistant: Default::default(),
         thinking_tokens: None,
+        status_text: None,
         pending_permission: None,
         input,
         error: None,

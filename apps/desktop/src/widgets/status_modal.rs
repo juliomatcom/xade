@@ -236,7 +236,7 @@ mod tests {
             out.drop_without_applying_deltas();
         }
         let has = |want: &str| texts.iter().any(|t| t == want);
-        assert!(has("Local"), "{texts:?}");
+        assert!(has("Local AI"), "{texts:?}");
         assert!(has("Not set up"), "{texts:?}");
         assert!(has("Manage models\u{2026}"), "{texts:?}");
         assert!(!texts.iter().any(|t| t.ends_with("Retry")), "{texts:?}");

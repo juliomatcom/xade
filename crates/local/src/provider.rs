@@ -189,7 +189,7 @@ fn opencode_config(model: &InstalledModel, lease: &ServerLease) -> Value {
         "provider": {
             PROVIDER_KEY: {
                 "npm": "@ai-sdk/openai-compatible",
-                "name": "Local",
+                "name": "Local AI",
                 "options": {"baseURL": lease.base_url(), "apiKey": "local"},
                 "models": {
                     model.id.clone(): {
@@ -209,7 +209,7 @@ impl AgentProvider for LocalProvider {
     }
 
     fn display_name(&self) -> &'static str {
-        "Local"
+        "Local AI"
     }
 
     fn models(&self) -> Vec<ModelOption> {
@@ -350,6 +350,10 @@ async fn run_session(
     };
 
     // Load the model, keeping what the user sends meanwhile.
+    let _ = events.send(ProviderEvent::Status(format!(
+        "Loading {}\u{2026}",
+        model.name
+    )));
     let mut queued: VecDeque<SessionCommand> = VecDeque::new();
     let lease = {
         let acquire = pool.acquire(&model);
@@ -376,6 +380,8 @@ async fn run_session(
         }
     };
 
+    // Loaded: an empty status clears "Loading…".
+    let _ = events.send(ProviderEvent::Status(String::new()));
     cfg.model_id = format!("{PROVIDER_KEY}/{}", model.id);
     let extra = opencode_config(&model, &lease);
     let mut inner = match spawn_session_with_config(&opencode, cfg, quiet, Some(extra)) {
@@ -385,16 +391,21 @@ async fn run_session(
             return;
         }
     };
+    let mut progress = Progress::default();
     for command in queued {
+        progress.sent(&command);
         let _ = inner.commands.send(command);
     }
 
     // Forward until OpenCode is gone. The lease is held to here, so the server outlives the child.
     let mut commands_open = true;
+    let mut ticker = tokio::time::interval(SLOTS_POLL);
+    ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     loop {
         tokio::select! {
             command = commands.recv(), if commands_open => match command {
                 Some(command) => {
+                    progress.sent(&command);
                     let _ = inner.commands.send(command);
                 }
                 None => {
@@ -402,8 +413,30 @@ async fn run_session(
                     let _ = inner.commands.send(SessionCommand::Shutdown);
                 }
             },
+            // While a prompt is being read, ask the server how far it is (one request at a time).
+            _ = ticker.tick(), if progress.awaiting && progress.poll.is_none() => {
+                let port = lease.port();
+                progress.poll = Some(tokio::task::spawn_blocking(move || fetch_prompt_status(port)));
+            }
+            polled = async {
+                match progress.poll.as_mut() {
+                    Some(task) => task.await,
+                    None => std::future::pending().await,
+                }
+            }, if progress.poll.is_some() => {
+                progress.poll = None;
+                if let (true, Ok(Some(text))) = (progress.awaiting, polled) {
+                    if progress.last.as_deref() != Some(text.as_str()) {
+                        progress.last = Some(text.clone());
+                        let _ = events.send(ProviderEvent::Status(text));
+                    }
+                }
+            }
             event = inner.events.recv() => match event {
                 Some(event) => {
+                    if ends_waiting(&event) {
+                        progress.stop();
+                    }
                     let exited = matches!(event, ProviderEvent::Exited { .. });
                     if events.send(session_event(event)).is_err() && commands_open {
                         commands_open = false;
@@ -418,6 +451,91 @@ async fn run_session(
         }
     }
     drop(lease);
+}
+
+/// How often the server is asked how far it is in reading a prompt.
+const SLOTS_POLL: Duration = Duration::from_millis(500);
+
+/// Whether a prompt is waiting for its first output, and what the server last said about it.
+#[derive(Default)]
+struct Progress {
+    awaiting: bool,
+    last: Option<String>,
+    poll: Option<tokio::task::JoinHandle<Option<String>>>,
+}
+
+impl Progress {
+    /// A command went to OpenCode: a prompt starts the wait, Stop ends it.
+    fn sent(&mut self, command: &SessionCommand) {
+        match command {
+            SessionCommand::SendPrompt(_) => {
+                self.awaiting = true;
+                self.last = None;
+            }
+            SessionCommand::Interrupt => self.stop(),
+            _ => {}
+        }
+    }
+
+    fn stop(&mut self) {
+        self.awaiting = false;
+        // A request in flight finishes on its own and its answer is ignored.
+        self.poll = None;
+    }
+}
+
+/// Output that ends the wait; the session clears the status text on each of these.
+fn ends_waiting(event: &ProviderEvent) -> bool {
+    matches!(
+        event,
+        ProviderEvent::TextDelta(_)
+            | ProviderEvent::ThinkingProgress { .. }
+            | ProviderEvent::ToolUse { .. }
+            | ProviderEvent::AssistantText { .. }
+            | ProviderEvent::PermissionRequest { .. }
+            | ProviderEvent::TurnComplete { .. }
+            | ProviderEvent::Exited { .. }
+    )
+}
+
+/// `GET /slots` of the server on `port`, as status text. Blocking; any failure is `None`.
+fn fetch_prompt_status(port: u16) -> Option<String> {
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+        .timeout_global(Some(Duration::from_secs(1)))
+        .build()
+        .into();
+    let mut response = agent
+        .get(format!("http://127.0.0.1:{port}/slots"))
+        .call()
+        .ok()?;
+    let body = response.body_mut().read_to_string().ok()?;
+    prompt_status(&body)
+}
+
+/// `Reading prompt 8.2k / 9.6k tokens…` from a `/slots` answer: the slot that is processing with
+/// the longest prompt, while it is still reading it (or has not produced a token yet). Anything
+/// else, such as a missing field or a slot already decoding, says nothing.
+pub(crate) fn prompt_status(slots: &str) -> Option<String> {
+    let slots: Value = serde_json::from_str(slots).ok()?;
+    let (done, total) = slots
+        .as_array()?
+        .iter()
+        .filter(|slot| slot.get("is_processing").and_then(Value::as_bool) == Some(true))
+        .filter_map(|slot| {
+            let total = slot.get("n_prompt_tokens")?.as_u64().filter(|n| *n > 0)?;
+            let done = slot.get("n_prompt_tokens_processed")?.as_u64()?;
+            let decoded = slot
+                .pointer("/next_token/0/n_decoded")
+                .and_then(Value::as_u64)
+                .unwrap_or(0);
+            (done < total || decoded == 0).then_some((done.min(total), total))
+        })
+        .max_by_key(|(_, total)| *total)?;
+    Some(format!(
+        "Reading prompt {:.1}k / {:.1}k tokens\u{2026}",
+        done as f64 / 1000.0,
+        total as f64 / 1000.0
+    ))
 }
 
 fn provider_message(error: &ProviderError) -> String {
@@ -488,6 +606,18 @@ mod tests {
                 json!({"stopReason": "end_turn", "usage": {"inputTokens": 1, "outputTokens": 1}}),
             ),
         ]
+    }
+
+    /// [`script`] with the model taking its time to answer, so the prompt is "being read".
+    fn slow_script() -> Vec<Value> {
+        let mut s = script();
+        let at = s
+            .iter()
+            .position(|e| e["frame"]["method"] == "session/prompt")
+            .unwrap()
+            + 1;
+        s.insert(at, json!({"dir": "meta", "frame": {"sleep": 1.3}}));
+        s
     }
 
     struct Rig {
@@ -736,7 +866,12 @@ mod tests {
         let pid = pids(&rig.store)[0];
         handle.commands.send(SessionCommand::Shutdown).unwrap();
         let events = until(&mut handle, is_exit).await;
-        assert_eq!(events, [ProviderEvent::Exited { code: None }]);
+        // It said it was loading, then ended without ever starting OpenCode.
+        assert!(
+            matches!(&events[..], [ProviderEvent::Status(s), ProviderEvent::Exited { code: None }]
+                if s.starts_with("Loading ")),
+            "{events:?}"
+        );
         eventually("server killed", || !xade_core::proc::pid_alive(pid)).await;
         assert!(pids(&rig.store).is_empty());
         assert!(!provider.pool().has_active_lease(&model.id));
@@ -750,6 +885,11 @@ mod tests {
         } = handle;
         eventually("loading started again", || !pids(&rig.store).is_empty()).await;
         drop(commands);
+        let loading = tokio::time::timeout(WAIT, events.recv()).await.unwrap();
+        assert!(
+            matches!(loading, Some(ProviderEvent::Status(_))),
+            "{loading:?}"
+        );
         let exited = tokio::time::timeout(WAIT, events.recv()).await.unwrap();
         assert_eq!(exited, Some(ProviderEvent::Exited { code: None }));
     }
@@ -771,7 +911,7 @@ mod tests {
         let mut handle = crash.spawn(cfg(&model.id, false)).unwrap();
         let events = until(&mut handle, is_exit).await;
         assert!(
-            matches!(&events[0], ProviderEvent::Error(m) if m.contains("boom: cannot load model")),
+            matches!(&events[1], ProviderEvent::Error(m) if m.contains("boom: cannot load model")),
             "{events:?}"
         );
         assert!(rig.log("runs.log").is_empty());
@@ -792,7 +932,7 @@ mod tests {
         let mut second = provider.spawn(cfg(&b.id, false)).unwrap();
         let events = until(&mut second, is_exit).await;
         assert!(
-            matches!(&events[0], ProviderEvent::Error(m) if m.contains("in use by another session")),
+            matches!(&events[1], ProviderEvent::Error(m) if m.contains("in use by another session")),
             "{events:?}"
         );
         first.commands.send(SessionCommand::Shutdown).unwrap();
@@ -821,7 +961,7 @@ mod tests {
             .with_hardware(hw.clone())
             .with_opencode(PathBuf::from("/bin/sh"));
         assert_eq!(provider.id(), ProviderId::Local);
-        assert_eq!(provider.display_name(), "Local");
+        assert_eq!(provider.display_name(), "Local AI");
         assert!(provider.effort_levels().is_empty());
         assert!(provider.respawn_on_auto_change());
         assert_eq!(provider.account_label(), None);
@@ -997,6 +1137,113 @@ mod tests {
             })
             .collect();
         assert!(said.contains("xade-l3-sentinel-7"), "{said}");
+        handle.commands.send(SessionCommand::Shutdown).unwrap();
+        until(&mut handle, is_exit).await;
+        provider.shutdown();
+    }
+
+    #[test]
+    fn a_slots_answer_becomes_prompt_progress_text() {
+        // The real payload, a prompt 8.2k of 9.6k tokens read.
+        assert_eq!(
+            prompt_status(crate::testing::SLOTS).as_deref(),
+            Some("Reading prompt 8.2k / 9.6k tokens\u{2026}")
+        );
+        let slot = |processing: bool, total: u64, done: u64, decoded: u64| {
+            json!({"is_processing": processing, "n_prompt_tokens": total,
+                   "n_prompt_tokens_processed": done,
+                   "next_token": [{"n_decoded": decoded}]})
+        };
+        let status = |slots: Value| prompt_status(&slots.to_string());
+        // Idle, or already writing the answer: nothing to say.
+        assert_eq!(status(json!([slot(false, 9643, 0, 0)])), None);
+        assert_eq!(status(json!([slot(true, 9643, 9643, 12)])), None);
+        // Read everything but not a token out yet: still the prompt.
+        assert_eq!(
+            status(json!([slot(true, 9643, 9643, 0)])).as_deref(),
+            Some("Reading prompt 9.6k / 9.6k tokens\u{2026}")
+        );
+        // The chat's long prompt wins over a title request's short one.
+        assert_eq!(
+            status(json!([slot(true, 80, 10, 0), slot(true, 9643, 4000, 0)])).as_deref(),
+            Some("Reading prompt 4.0k / 9.6k tokens\u{2026}")
+        );
+        // A slot that lacks a field is skipped, not guessed at.
+        assert_eq!(
+            status(json!([{"is_processing": true, "n_prompt_tokens": 100}])),
+            None
+        );
+        assert_eq!(status(json!([slot(true, 0, 0, 0)])), None);
+        for bad in ["", "not json", "{}", "[]", "[1, 2]", "null"] {
+            assert_eq!(prompt_status(bad), None, "{bad}");
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn the_session_says_when_a_model_loads_and_how_far_it_has_read_the_prompt() {
+        let rig = Rig::new(&slow_script());
+        let model = seed(&rig.store, "o", "A-GGUF", "Q4_K_M");
+        let provider = rig.provider(fake_binary(rig.tmp.path(), "llama", 300), 60_000);
+        let mut handle = provider.spawn(cfg(&model.id, false)).unwrap();
+        handle
+            .commands
+            .send(SessionCommand::SendPrompt("hello".into()))
+            .unwrap();
+        let events = until(&mut handle, is_turn).await;
+        let statuses: Vec<(usize, &str)> = events
+            .iter()
+            .enumerate()
+            .filter_map(|(i, e)| match e {
+                ProviderEvent::Status(s) => Some((i, s.as_str())),
+                _ => None,
+            })
+            .collect();
+        let texts: Vec<&str> = statuses.iter().map(|(_, s)| *s).collect();
+        // Loading, then cleared once loaded, then the prompt's progress (said once).
+        assert_eq!(
+            texts,
+            [
+                "Loading A-GGUF (Q4_K_M)\u{2026}",
+                "",
+                "Reading prompt 8.2k / 9.6k tokens\u{2026}"
+            ]
+        );
+        assert_eq!(statuses[0].0, 0, "the first thing a session says");
+        // The progress comes before the answer starts.
+        let first_text = events
+            .iter()
+            .position(|e| matches!(e, ProviderEvent::TextDelta(_)))
+            .unwrap();
+        assert!(statuses[2].0 < first_text, "{events:?}");
+        handle.commands.send(SessionCommand::Shutdown).unwrap();
+        until(&mut handle, is_exit).await;
+        provider.shutdown();
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn loading_is_cleared_when_the_model_is_up_even_with_no_prompt() {
+        let rig = Rig::new(&script());
+        let model = seed(&rig.store, "o", "A-GGUF", "Q4_K_M");
+        let provider = rig.provider(fake_binary(rig.tmp.path(), "llama", 200), 60_000);
+        let mut handle = provider.spawn(cfg(&model.id, false)).unwrap();
+        let mut said = Vec::new();
+        while said.len() < 2 {
+            match tokio::time::timeout(WAIT, handle.events.recv())
+                .await
+                .unwrap()
+            {
+                Some(ProviderEvent::Status(s)) => said.push(s),
+                other => panic!("only status events before any prompt, got {other:?}"),
+            }
+        }
+        // No prompt was sent: it says it is loading, then clears that, and nothing else.
+        assert_eq!(said, ["Loading A-GGUF (Q4_K_M)\u{2026}", ""]);
+        assert!(
+            tokio::time::timeout(Duration::from_millis(800), handle.events.recv())
+                .await
+                .is_err(),
+            "no polling and no further status while idle"
+        );
         handle.commands.send(SessionCommand::Shutdown).unwrap();
         until(&mut handle, is_exit).await;
         provider.shutdown();

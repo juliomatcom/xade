@@ -55,6 +55,7 @@ pub fn show(
         turn_files,
         live_text,
         thinking_tokens,
+        status_text,
         status,
         pending_permission,
         error,
@@ -140,7 +141,7 @@ pub fn show(
                                     tool_card::group(ui, md_cache, &calls);
                                 }
                                 Role::User => {
-                                    let clicked = with_time(ui, m, |ui| {
+                                    let clicked = with_time(ui, m.created_at, |ui| {
                                         user_bubble(ui, md_cache, path_links, cwd, m)
                                     });
                                     open = open.take().or(clicked);
@@ -149,7 +150,7 @@ pub fn show(
                                     let id = m.id;
                                     let text = &m.content_text;
                                     let is_multi = vm_multi;
-                                    let clicked = with_time(ui, m, |ui| {
+                                    let clicked = with_time(ui, m.created_at, |ui| {
                                         assistant(ui, avatar_provider(m, provider), |ui| {
                                             let mut view = RichView {
                                                 md_cache,
@@ -296,13 +297,14 @@ pub fn show(
                         None
                     });
                 }
-                if let (Some(n), true) = (*thinking_tokens, live_text.is_empty()) {
+                // What the provider says it is doing wins over the thinking estimate.
+                let progress = status_text
+                    .clone()
+                    .or_else(|| thinking_tokens.map(|n| format!("Thinking… ~{n} tokens")));
+                if let (Some(text), true) = (progress, live_text.is_empty()) {
                     ui.horizontal(|ui| {
                         crate::widgets::spinner(ui, 12.0);
-                        ui.label(
-                            RichText::new(format!("Thinking… ~{n} tokens"))
-                                .color(theme::text_muted()),
-                        );
+                        ui.label(RichText::new(text).color(theme::text_muted()));
                     });
                 }
                 // When the model last answered; from the stored timestamp, so it survives a
@@ -558,12 +560,16 @@ impl egui::cache::ComputerMut<time::OffsetDateTime, Option<(String, String)>> fo
 
 /// A message's time, small and right-aligned on its own line above the message; hovering it
 /// shows the date as well. Then `body` draws the message in the full width.
-fn with_time<R>(ui: &mut egui::Ui, m: &Message, body: impl FnOnce(&mut egui::Ui) -> R) -> R {
+pub(crate) fn with_time<R>(
+    ui: &mut egui::Ui,
+    at: time::OffsetDateTime,
+    body: impl FnOnce(&mut egui::Ui) -> R,
+) -> R {
     // Formatted once while the message is drawn, not every frame.
     let labels = ui.memory_mut(|mem| {
         mem.caches
             .cache::<egui::cache::FrameCache<Option<(String, String)>, Clock>>()
-            .get(m.created_at)
+            .get(at)
             .clone()
     });
     if let Some((clock, full)) = labels {
@@ -1131,6 +1137,7 @@ mod tests {
             live_text: String::new(),
             pre_steer_assistant: Default::default(),
             thinking_tokens: None,
+            status_text: None,
             pending_permission: None,
             input: String::new(),
             error: None,

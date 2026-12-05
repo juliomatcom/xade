@@ -753,7 +753,9 @@ impl Actor {
                     self.has_live_text = true;
                 }
             }
-            ProviderEvent::ThinkingProgress { .. } | ProviderEvent::Subagent { .. } => {}
+            ProviderEvent::ThinkingProgress { .. }
+            | ProviderEvent::Status(_)
+            | ProviderEvent::Subagent { .. } => {}
         }
         self.emit(AppEventKind::Provider(ev));
         true

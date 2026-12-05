@@ -222,7 +222,10 @@ impl ServerPool {
             .args(["--host", "127.0.0.1", "--port", &port.to_string(), "-m"])
             .arg(model.first_file())
             .args(["-c", &model.context_length.to_string()])
-            .args(["--parallel", "1", "--jinja", "-fa", "on"])
+            // Two slots: OpenCode sends a title request beside the chat, and with one slot it would
+            // evict the chat's cached prompt (about 10k tokens, a minute and more to read again).
+            // The KV cache is one shared buffer, so this costs no extra memory.
+            .args(["--parallel", "2", "--kv-unified", "--jinja", "-fa", "on"])
             .args(["-ctk", "q8_0", "-ctv", "q8_0", "-ngl", "999"])
             .stdin(Stdio::null())
             .stdout(Stdio::null())

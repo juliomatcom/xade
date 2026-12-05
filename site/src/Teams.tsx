@@ -68,7 +68,7 @@ export default function Teams() {
           </h1>
           <p className="mx-auto mt-6 max-w-5xl text-balance text-lg text-slate-300">{intro}</p>
           <div className="mt-8 flex flex-wrap justify-center gap-3">
-            <a href="/#install" className="rounded-lg bg-jade-deep px-6 py-3 text-sm font-semibold text-white shadow-[0_6px_22px_rgb(0_0_0/0.65)] ring-1 ring-emerald-400/40 transition hover:bg-emerald-600">Install Xade</a>
+            <a href="/#install" className="rounded-lg bg-jade-deep px-6 py-3 text-sm font-semibold text-white shadow-[0_6px_22px_rgb(0_0_0/0.65)] ring-1 ring-emerald-400/40 transition hover:bg-emerald-600">Create a team</a>
             <a href={REPO} rel="noopener" className="flex items-center gap-2 rounded-lg border border-edge bg-ink/85 px-6 py-3 text-sm font-semibold text-white shadow-[0_6px_22px_rgb(0_0_0/0.65)] transition hover:border-slate-500">
               <GitHubIcon /> View on GitHub
             </a>

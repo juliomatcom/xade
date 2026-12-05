@@ -20,9 +20,10 @@ Orientation for the Local provider (`ProviderId::Local`, serializes as `"local"`
 - Local always uses Xade's pinned OpenCode, never the one on `PATH`.
 
 ## Server pool (`server.rs`)
-- Command: `llama-server --host 127.0.0.1 --port <free> -m <first shard> -c 32768 --parallel 1 --jinja -fa on -ctk q8_0 -ctv q8_0 -ngl 999`. Localhost only.
+- Command: `llama-server --host 127.0.0.1 --port <free> -m <first shard> -c 32768 --parallel 2 --kv-unified --jinja -fa on -ctk q8_0 -ctv q8_0 -ngl 999`. Localhost only.
 - One model at a time: sessions on the same model share one server via a refcounted lease; a different model while one is in use is refused; an idle server is replaced at once.
 - After the last lease drops, the server idles 60 s, then is killed (so Auto toggles, Stop and model switches do not reload).
+- `--parallel 2`: OpenCode sends a title request beside the chat; one slot would evict the chat's cached prompt (the KV cache is one shared buffer, so no extra memory).
 - Every server leads its own process group (`xade_core::proc::LeadGroup`).
 - App exit: sessions shut down first, then `shutdown_all`, then the runtime stops.
 - `run/<pid>.pid` records owner Xade pid and process start time. `cleanup_stale_pids` at startup kills a leftover only if the owner is gone and start time matches (a recycled pid is never killed).
@@ -33,6 +34,7 @@ Orientation for the Local provider (`ProviderId::Local`, serializes as `"local"`
 - `spawn` returns at once; the session task loads the model and queues commands sent meanwhile.
 - OpenCode child env: `OPENCODE_CONFIG_CONTENT` = user's own value (if any) deep-merged with injected `provider.local` (npm `@ai-sdk/openai-compatible`, `baseURL` = server `/v1`, `apiKey` "local", model with `tool_call: true`, limit context 32768 / output 8192) and top-level `"model": "local/<id>"`.
 - Auto OFF also adds Xade's `ask` permission rules. Auto ON with nothing to inject leaves the environment untouched.
+- Progress is the transient `ProviderEvent::Status` (never persisted; empty clears): "Loading <model>…" while the server loads, then, after a prompt is sent and until the first output, "Reading prompt N / M tokens…" polled from the server's `/slots` every 500 ms.
 - Respawn on Auto change is on (`respawn_on_auto_change`).
 - Local chats live in OpenCode's history; delete goes through `opencode`.
 - Hidden from the provider picker until OpenCode, llama-server and at least one model are installed (`preflight` returns `NotInstalled` otherwise). Always shown in Status and the setup guide.

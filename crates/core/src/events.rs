@@ -26,6 +26,9 @@ pub enum ProviderEvent {
     ThinkingProgress {
         estimated_tokens: u64,
     },
+    /// Transient progress text shown until output starts (a model loading, a prompt being read);
+    /// never persisted. An empty text clears it.
+    Status(String),
     /// Finalized text block.
     AssistantText {
         text: String,

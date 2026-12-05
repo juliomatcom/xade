@@ -16,6 +16,36 @@ use crate::theme;
 
 /// Width of the dialog's content.
 const WIDTH: f32 = 640.0;
+const HF_SYMBOL: &[u8] = include_bytes!("../../../../assets/huggingface-symbol.svg");
+
+fn hf_icon(ctx: &egui::Context) -> Option<egui::Image<'static>> {
+    let id = egui::Id::unique(("symbol_texture", "huggingface_symbol"));
+    let tex = if let Some(tex) = ctx.data(|d| d.get_temp::<egui::TextureHandle>(id)) {
+        tex
+    } else {
+        let hint = egui::SizeHint::Size {
+            width: 64,
+            height: 64,
+            maintain_aspect_ratio: true,
+        };
+        let image = egui_extras::image::load_svg_bytes_with_size(
+            HF_SYMBOL,
+            hint,
+            &resvg::usvg::Options::default(),
+        )
+        .map_err(|e| tracing::warn!("huggingface_symbol not loaded: {e}"))
+        .ok()?;
+        let tex = ctx.load_texture("huggingface_symbol", image, egui::TextureOptions::LINEAR);
+        ctx.data_mut(|d| d.insert_temp(id, tex.clone()));
+        tex
+    };
+    let size = egui::vec2(16.0, 16.0);
+    Some(egui::Image::new((tex.id(), size)).fit_to_exact_size(size))
+}
+
+fn hf_url(repo: &str) -> String {
+    format!("https://huggingface.co/{repo}")
+}
 /// Tallest the scrolling body gets, and the room the dialog's header and margins keep from the
 /// window's height.
 const BODY_MAX: f32 = 720.0;
@@ -100,9 +130,13 @@ fn draw(
             ui.add_space(12.0);
             installed(ui, vm, actions);
         });
+    ui.add_space(6.0);
+    ui.separator();
+    ui.add_space(4.0);
+    footer(ui);
 }
 
-/// The detected hardware and what is already in place.
+/// The detected hardware summary.
 fn header(ui: &mut egui::Ui, local: &LocalProvider) {
     match local.hardware_if_known() {
         Some(hw) => {
@@ -115,23 +149,26 @@ fn header(ui: &mut egui::Ui, local: &LocalProvider) {
             });
         }
     }
-    let status = local.status();
-    let ready = |ok: bool| {
-        if ok {
-            "ready"
-        } else {
-            "installed with your first model"
+}
+
+/// Subtle runtime attribution at the bottom of the dialog.
+fn footer(ui: &mut egui::Ui) {
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 5.0;
+        ui.label(
+            RichText::new("Powered by")
+                .small()
+                .color(theme::text_muted()),
+        );
+        if let Some(icon) = crate::home::provider_icon(ui.ctx(), xade_core::ProviderId::OpenCode) {
+            ui.add(icon);
         }
-    };
-    ui.label(
-        RichText::new(format!(
-            "OpenCode: {} \u{b7} llama-server: {}",
-            ready(status.opencode),
-            ready(status.runtime)
-        ))
-        .small()
-        .color(theme::text_muted()),
-    );
+        ui.label(
+            RichText::new("OpenCode \u{b7} llama.cpp")
+                .small()
+                .color(theme::text_muted()),
+        );
+    });
 }
 
 fn errors(ui: &mut egui::Ui, vm: &mut LocalModelsVm) {
@@ -201,17 +238,46 @@ fn job(ui: &mut egui::Ui, vm: &LocalModelsVm, actions: &mut Vec<Action>) {
     }
 }
 
+/// A compact status pill sized to its text so it stays centered beside buttons in a two-line row.
+fn pill(ui: &mut egui::Ui, text: &str, color: egui::Color32) -> egui::Response {
+    let galley = ui.painter().layout_no_wrap(
+        text.to_owned(),
+        egui::TextStyle::Small.resolve(ui.style()),
+        color,
+    );
+    let pad = egui::vec2(8.0, 3.0);
+    let size = galley.size() + pad * 2.0;
+    let (rect, resp) = ui.allocate_exact_size(size, egui::Sense::hover());
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, ui.is_enabled(), text));
+    if ui.is_rect_visible(rect) {
+        let p = ui.painter();
+        p.rect(
+            rect,
+            chrome::BADGE_RADIUS,
+            color.gamma_multiply(0.12),
+            egui::Stroke::new(1.0, color.gamma_multiply(0.45)),
+            egui::StrokeKind::Inside,
+        );
+        let text_pos = egui::pos2(
+            rect.center().x - galley.size().x * 0.5,
+            rect.center().y - galley.size().y * 0.5,
+        );
+        p.galley(text_pos, galley, color);
+    }
+    resp
+}
+
 fn fit_badge(ui: &mut egui::Ui, fit: &FitStatus) {
     match fit {
-        FitStatus::Fits => chrome::badge(ui, "Fits", theme::ok()),
-        FitStatus::Tight { reason } => {
-            // The badge is a frame: hover its whole area for the reason.
-            let resp = ui
-                .scope(|ui| chrome::badge(ui, "Tight", theme::warn()))
-                .response;
-            resp.on_hover_text(*reason);
+        FitStatus::Fits => {
+            pill(ui, "Compatible", theme::ok());
         }
-        FitStatus::TooLarge => chrome::badge(ui, "Too large", theme::danger()),
+        FitStatus::Tight { reason } => {
+            pill(ui, "Slower", theme::warn()).on_hover_text(*reason);
+        }
+        FitStatus::TooLarge => {
+            pill(ui, "Too large", theme::danger());
+        }
     }
 }
 
@@ -221,13 +287,14 @@ enum RowButton {
     Installed,
 }
 
-/// One model: its name and detail on the left, its fit and button on the right. Returns whether
-/// Install was clicked.
+/// One model: its name, detail and HuggingFace link on the left, its fit and button on the right.
+/// Returns whether Install was clicked.
 #[allow(clippy::too_many_arguments)]
 fn model_row(
     ui: &mut egui::Ui,
     name: &str,
     detail: &str,
+    repo: &str,
     fit: &FitStatus,
     recommended: bool,
     button: RowButton,
@@ -235,37 +302,44 @@ fn model_row(
 ) -> bool {
     let mut clicked = false;
     let too_large = *fit == FitStatus::TooLarge;
-    ui.scope(|ui| {
-        // Dimmed, and its button off.
-        if too_large {
-            ui.disable();
-        }
-        egui::Frame::new()
-            .stroke(egui::Stroke::new(1.0, theme::border()))
-            .inner_margin(egui::Margin::symmetric(10, 6))
-            .show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                ui.horizontal(|ui| {
-                    ui.vertical(|ui| {
-                        ui.label(RichText::new(name).strong());
+    let name_color = if too_large {
+        theme::text_muted()
+    } else {
+        theme::text()
+    };
+    egui::Frame::new()
+        .stroke(egui::Stroke::new(1.0, theme::border()))
+        .inner_margin(egui::Margin::symmetric(10, 6))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.horizontal(|ui| {
+                ui.vertical(|ui| {
+                    ui.label(RichText::new(name).strong().color(name_color));
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 5.0;
                         ui.label(RichText::new(detail).small().color(theme::text_muted()));
-                    });
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        match button {
-                            RowButton::Installed => chrome::badge(ui, "Installed", theme::ok()),
-                            RowButton::Install => {
-                                let b = ui.add_enabled(enabled, egui::Button::new("Install"));
-                                clicked = b.clicked();
-                            }
-                        }
-                        fit_badge(ui, fit);
-                        if recommended {
-                            chrome::badge(ui, "Recommended", theme::accent());
-                        }
+                        ui.label(RichText::new("\u{b7}").small().color(theme::text_muted()));
+                        ui.hyperlink_to(RichText::new("Docs").small(), hf_url(repo));
                     });
                 });
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    match button {
+                        RowButton::Installed => {
+                            pill(ui, "Ready", theme::ok());
+                        }
+                        RowButton::Install => {
+                            let b =
+                                ui.add_enabled(enabled && !too_large, egui::Button::new("Install"));
+                            clicked = b.clicked();
+                        }
+                    }
+                    fit_badge(ui, fit);
+                    if recommended {
+                        pill(ui, "Recommended", theme::accent());
+                    }
+                });
             });
-    });
+        });
     ui.add_space(4.0);
     clicked
 }
@@ -300,7 +374,16 @@ fn recommended(
         } else {
             RowButton::Install
         };
-        if model_row(ui, &row.name, &detail, &row.fit, false, button, !vm.busy()) {
+        if model_row(
+            ui,
+            &row.name,
+            &detail,
+            &row.repo,
+            &row.fit,
+            false,
+            button,
+            !vm.busy(),
+        ) {
             actions.push(Action::Install(InstallSource::Catalog {
                 repo: row.repo.clone(),
                 quant: row.quant.clone(),
@@ -311,10 +394,30 @@ fn recommended(
     if shown == 0 {
         ui.label(RichText::new("No curated model fits this machine.").color(theme::text_muted()));
     }
-    ui.checkbox(
-        &mut vm.show_too_large,
-        "Show models too large for this machine",
-    );
+    ui.scope(|ui| {
+        // `theme.rs` sets `widgets.inactive.bg_fill = accent()` for scrollbar handles; override it
+        // locally so an unchecked box is empty instead of solid accent.
+        let w = &mut ui.visuals_mut().widgets;
+        w.inactive.bg_fill = if vm.show_too_large {
+            theme::accent()
+        } else {
+            theme::bg_panel()
+        };
+        w.hovered.bg_fill = if vm.show_too_large {
+            theme::accent_hover()
+        } else {
+            theme::bg_hover()
+        };
+        w.active.bg_fill = theme::bg_hover();
+        if vm.show_too_large {
+            w.inactive.fg_stroke.color = theme::on_accent();
+            w.hovered.fg_stroke.color = theme::on_accent();
+        }
+        ui.checkbox(
+            &mut vm.show_too_large,
+            "Show models too large for this machine",
+        );
+    });
 }
 
 fn huggingface(
@@ -323,70 +426,88 @@ fn huggingface(
     local: &LocalProvider,
     actions: &mut Vec<Action>,
 ) {
-    ui.label(theme::title("Any HuggingFace GGUF", 15.0));
-    ui.add_space(4.0);
-    let loading = matches!(vm.fetch, FetchState::Loading(_));
-    ui.horizontal(|ui| {
-        let width = (ui.available_width() - 80.0).max(120.0);
-        let input = ui.add(
-            egui::TextEdit::singleline(&mut vm.hf_input)
-                .hint_text("owner/repo or HuggingFace URL")
-                .desired_width(width),
-        );
-        let enter = input.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-        let can = !loading && !vm.hf_input.trim().is_empty();
-        let fetch = ui.add_enabled(can, egui::Button::new("Fetch")).clicked();
-        if can && (fetch || enter) {
-            actions.push(Action::Fetch);
-        }
-    });
-    ui.add_space(4.0);
-    match &vm.fetch {
-        FetchState::Idle => {}
-        FetchState::Loading(_) => {
+    egui::Frame::new()
+        .fill(theme::bg_raised())
+        .stroke(egui::Stroke::new(1.0, theme::border()))
+        .inner_margin(egui::Margin::same(10))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
             ui.horizontal(|ui| {
-                crate::widgets::spinner(ui, 12.0);
-                ui.label(RichText::new("Fetching\u{2026}").color(theme::text_muted()));
+                ui.spacing_mut().item_spacing.x = 6.0;
+                if let Some(icon) = hf_icon(ui.ctx()) {
+                    ui.add(icon);
+                }
+                ui.label(theme::title("Any HuggingFace GGUF", 15.0));
             });
-        }
-        FetchState::Failed(message) => {
-            ui.label(RichText::new(message).color(theme::danger()));
-        }
-        FetchState::Done {
-            owner,
-            repo,
-            variants,
-        } => {
-            let Some(hw) = local.hardware_if_known() else {
-                ui.label(RichText::new("Checking what fits\u{2026}").color(theme::text_muted()));
-                return;
-            };
-            let slug = format!("{owner}/{repo}");
-            for row in variant_rows(owner, repo, variants, hw, &vm.installed) {
-                let detail = variant_detail(&row.variant);
-                let button = if row.installed {
-                    RowButton::Installed
-                } else {
-                    RowButton::Install
-                };
-                let name = format!("{} ({})", repo, row.variant.id);
-                if model_row(
-                    ui,
-                    &name,
-                    &detail,
-                    &row.fit,
-                    row.recommended,
-                    button,
-                    !vm.busy(),
-                ) {
-                    actions.push(Action::Install(InstallSource::Variant {
-                        repo: slug.clone(),
-                        variant: row.variant.clone(),
-                    }));
+            ui.add_space(6.0);
+            let loading = matches!(vm.fetch, FetchState::Loading(_));
+            ui.horizontal(|ui| {
+                let width = (ui.available_width() - 80.0).max(120.0);
+                let input = ui.add(
+                    egui::TextEdit::singleline(&mut vm.hf_input)
+                        .hint_text("owner/repo or HuggingFace URL")
+                        .desired_width(width),
+                );
+                let enter = input.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                let can = !loading && !vm.hf_input.trim().is_empty();
+                let fetch = ui.add_enabled(can, egui::Button::new("Fetch")).clicked();
+                if can && (fetch || enter) {
+                    actions.push(Action::Fetch);
+                }
+            });
+            match &vm.fetch {
+                FetchState::Idle => {}
+                FetchState::Loading(_) => {
+                    ui.add_space(6.0);
+                    ui.horizontal(|ui| {
+                        crate::widgets::spinner(ui, 12.0);
+                        ui.label(RichText::new("Fetching\u{2026}").color(theme::text_muted()));
+                    });
+                }
+                FetchState::Failed(message) => {
+                    ui.add_space(6.0);
+                    ui.label(RichText::new(message).color(theme::danger()));
+                }
+                FetchState::Done {
+                    owner,
+                    repo,
+                    variants,
+                } => {
+                    ui.add_space(6.0);
+                    let Some(hw) = local.hardware_if_known() else {
+                        ui.label(
+                            RichText::new("Checking what fits\u{2026}").color(theme::text_muted()),
+                        );
+                        return;
+                    };
+                    let slug = format!("{owner}/{repo}");
+                    for row in variant_rows(owner, repo, variants, hw, &vm.installed) {
+                        let detail = variant_detail(&row.variant);
+                        let button = if row.installed {
+                            RowButton::Installed
+                        } else {
+                            RowButton::Install
+                        };
+                        let name = format!("{} ({})", repo, row.variant.id);
+                        if model_row(
+                            ui,
+                            &name,
+                            &detail,
+                            &slug,
+                            &row.fit,
+                            row.recommended,
+                            button,
+                            !vm.busy(),
+                        ) {
+                            actions.push(Action::Install(InstallSource::Variant {
+                                repo: slug.clone(),
+                                variant: row.variant.clone(),
+                            }));
+                        }
+                    }
                 }
             }
-        }
-    }
+        });
 }
 
 fn variant_detail(variant: &GgufVariant) -> String {
@@ -413,15 +534,20 @@ fn installed(ui: &mut egui::Ui, vm: &mut LocalModelsVm, actions: &mut Vec<Action
                 ui.horizontal(|ui| {
                     ui.vertical(|ui| {
                         ui.label(RichText::new(&model.name).strong());
-                        ui.label(
-                            RichText::new(format!(
-                                "{} \u{b7} {}",
-                                model.repo,
-                                gb(model.total_bytes)
-                            ))
-                            .small()
-                            .color(theme::text_muted()),
-                        );
+                        ui.horizontal(|ui| {
+                            ui.spacing_mut().item_spacing.x = 5.0;
+                            ui.label(
+                                RichText::new(format!(
+                                    "{} \u{b7} {}",
+                                    model.repo,
+                                    gb(model.total_bytes)
+                                ))
+                                .small()
+                                .color(theme::text_muted()),
+                            );
+                            ui.label(RichText::new("\u{b7}").small().color(theme::text_muted()));
+                            ui.hyperlink_to(RichText::new("Docs").small(), hf_url(&model.repo));
+                        });
                     });
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         if vm.confirm_delete.as_deref() == Some(model.id.as_str()) {
@@ -563,7 +689,7 @@ mod tests {
             "Apple M5 Pro \u{2022} 34 GB usable (Metal)",
             "Recommended for your hardware",
             "Inkling 2 Mini",
-            "Fits",
+            "Compatible",
             "Install",
             "Show models too large for this machine",
             "Any HuggingFace GGUF",
@@ -591,7 +717,7 @@ mod tests {
         assert!(has(&t, "New chat") && has(&t, "Delete"), "{t:?}");
         assert!(!has(&t, "Nothing installed yet."));
         // The curated row for it reads Installed, not Install.
-        assert!(has(&t, "Installed"));
+        assert!(has(&t, "Ready"));
         rig.app.local_models.confirm_delete =
             Some("unsloth/Inkling-2-Mini-GGUF:UD-Q4_K_M".to_string());
         let t = texts(&mut rig);

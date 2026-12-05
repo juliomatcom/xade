@@ -102,7 +102,7 @@ fn setup(id: ProviderId) -> Setup {
         },
         // No vendor CLI to install or sign in to: Xade sets it up from its own screen.
         ProviderId::Local => Setup {
-            name: "Local",
+            name: "Local AI",
             install: "",
             sign_in: "",
             docs: "https://github.com/juliomatcom/xade/blob/main/docs/local.md",
@@ -401,7 +401,7 @@ mod tests {
     #[test]
     fn local_offers_a_setup_button_not_terminal_commands() {
         let texts = painted(&[row(ProviderId::Local, State::NotInstalled)]);
-        assert!(texts.iter().any(|t| t == "Local"), "{texts:?}");
+        assert!(texts.iter().any(|t| t == "Local AI"), "{texts:?}");
         assert!(texts.iter().any(|t| t == "Not set up"), "{texts:?}");
         assert!(texts.iter().any(|t| t == "Set up Local AI"), "{texts:?}");
         assert!(

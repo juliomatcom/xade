@@ -33,12 +33,15 @@ pub(crate) fn seed(
 }
 
 #[cfg(unix)]
-pub(crate) use fakes::{crashing_binary, fake_binary, flaky_binary};
+pub(crate) use fakes::{crashing_binary, fake_binary, flaky_binary, SLOTS};
 
 #[cfg(unix)]
 mod fakes {
     use std::path::{Path, PathBuf};
     use std::time::{Duration, Instant};
+
+    /// What a real `llama-server` answered to `GET /slots` while reading a 9.6k-token prompt.
+    pub(crate) const SLOTS: &str = r#"[{"id":0,"n_ctx":32768,"speculative":false,"is_processing":true,"id_task":2,"n_prompt_tokens":9643,"n_prompt_tokens_processed":8192,"n_prompt_tokens_cache":0,"next_token":[{"has_next_token":false,"has_new_line":false,"n_remain":8192,"n_decoded":0}]}]"#;
 
     /// The test binary doubles as the fake `llama-server`: run with `--ignored`, this test
     /// answers `/health` on `$XADE_FAKE_PORT` (`503` for `$XADE_FAKE_LOAD_MS` first) until killed.
@@ -56,7 +59,18 @@ mod fakes {
         for stream in listener.incoming().flatten() {
             let mut stream = stream;
             let mut buf = [0u8; 512];
-            let _ = stream.read(&mut buf);
+            let n = stream.read(&mut buf).unwrap_or(0);
+            if buf[..n].starts_with(b"GET /slots") {
+                // A slot reading a long prompt, as a real server reports it (captured).
+                let body = SLOTS;
+                let head = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    body.len()
+                );
+                let _ = stream.write_all(head.as_bytes());
+                let _ = stream.write_all(body.as_bytes());
+                continue;
+            }
             let reply: &[u8] = if Instant::now() >= ready {
                 b"HTTP/1.1 200 OK\r\nContent-Length: 15\r\nConnection: close\r\n\r\n{\"status\":\"ok\"}"
             } else {

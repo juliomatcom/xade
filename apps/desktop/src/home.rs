@@ -334,13 +334,19 @@ pub(crate) fn provider_icon(ctx: &egui::Context, id: ProviderId) -> Option<egui:
 
 const PROVIDER_ICON_SIZE: f32 = 14.0;
 
-/// Picks the provider of new sessions; hidden unless two or more providers are available.
+/// Picks the provider of new sessions; hidden unless two or more providers are available
+/// (including the Local setup entry when Local is not ready yet).
 fn provider_dropdown(app: &mut App, ui: &mut egui::Ui) {
     let ids = app.selectable_providers();
-    let Some(current) = app.new_provider().filter(|_| ids.len() > 1) else {
+    let local_setup = app.local.is_some() && !ids.contains(&ProviderId::Local);
+    let Some(current) = app
+        .new_provider()
+        .filter(|_| ids.len() + usize::from(local_setup) > 1)
+    else {
         return;
     };
     let mut picked = None;
+    let mut open_local = false;
     if let Some(icon) = provider_icon(ui.ctx(), current) {
         ui.add(icon);
     }
@@ -357,9 +363,22 @@ fn provider_dropdown(app: &mut App, ui: &mut egui::Ui) {
                     picked = Some(id);
                 }
             }
+            if local_setup {
+                let name = app.provider_name(ProviderId::Local);
+                let row = match provider_icon(ui.ctx(), ProviderId::Local) {
+                    Some(icon) => egui::Button::selectable(false, (icon, name)),
+                    None => egui::Button::selectable(false, name),
+                };
+                if ui.add(row).clicked() {
+                    open_local = true;
+                }
+            }
         });
     if picked.is_some() {
         app.home.provider_pick = picked;
+    }
+    if open_local {
+        app.open_local_models_modal();
     }
 }
 
@@ -882,9 +901,13 @@ fn app_menu(app: &mut App, ui: &mut egui::Ui) {
             app.open_teams(app.focused_team(), Tab::Members);
             ui.close();
         }
+        let local_btn = match provider_icon(ui.ctx(), ProviderId::Local) {
+            Some(icon) => egui::Button::image_and_text(icon, "Local models\u{2026}"),
+            None => egui::Button::new("Local models\u{2026}"),
+        };
         if ui
-            .button(icons::with(icons::PROVIDERS, "Local models\u{2026}"))
-            .on_hover_text("Run coding agents on this computer with downloaded models")
+            .add(local_btn)
+            .on_hover_text("Run models and coding agents locally on this machine")
             .clicked()
         {
             app.open_local_models = true;

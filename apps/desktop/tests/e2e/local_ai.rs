@@ -99,8 +99,7 @@ fn local(data: &Path, installed: bool, pool_binary: Option<&Path>) -> Arc<LocalP
 fn open_local_models(x: &mut Xade) {
     x.ui.get_by_label(icons::MENU).click();
     x.settle();
-    x.ui.get_by_label(&icons::with(icons::PROVIDERS, "Local models\u{2026}"))
-        .click();
+    x.ui.get_by_label("Local models\u{2026}").click();
     x.wait_for("the Local Models screen", |ui| {
         ui.query_by_label("Local Models").is_some()
     });
@@ -110,26 +109,26 @@ fn has(ui: &Harness<'static, xade::App>, label: &str) -> bool {
     ui.query_by_label(label).is_some()
 }
 
-/// Whether the provider picker is on screen: it shows only with two or more available
-/// providers (here the mocked one, called "Fake", and Local), and reads the current one's name.
-fn picker_shown(x: &Xade) -> bool {
-    picker_shown_in(&x.ui)
-}
-
-/// The menu opens the screen; it shows this machine, hides what does not fit until asked, and
-/// lists the builds of any repo, with a split model grouped as one.
+/// The provider list always offers Local at the end; clicking it before anything is installed
+/// opens the Local Models screen, which shows this machine, hides what does not fit until asked,
+/// and lists the builds of any repo with split models grouped as one.
 #[test]
 fn the_local_models_screen_judges_models_by_the_hardware_and_fetches_any_repo() {
     let mut x = Xade::start_with_local(&[], [1280.0, 1100.0], |d| local(d, false, None));
-    open_local_models(&mut x);
+    x.wait_for("the provider picker", picker_shown_in);
+    x.ui.get_all_by_role(egui::accesskit::Role::ComboBox)
+        .find(|n| n.value().as_deref() == Some("Fake"))
+        .expect("provider picker")
+        .click();
+    x.settle();
+    x.ui.get_by_label("Local AI").click();
+    x.wait_for("the Local Models screen", |ui| {
+        ui.query_by_label("Local Models").is_some()
+    });
     x.wait_for("the hardware and the curated list", |ui| {
         has(ui, "Apple M5 Pro \u{2022} 34 GB usable (Metal)") && has(ui, "Inkling 2 Mini")
     });
     assert!(!has(&x.ui, "Qwen4 35B A3B Uncensored"), "too large: hidden");
-    assert!(
-        !picker_shown(&x),
-        "Local has no models yet, so it is not offered"
-    );
 
     x.ui.get_by_label("Show models too large for this machine")
         .click();
@@ -183,7 +182,11 @@ fn an_installed_model_makes_local_a_provider_and_deleting_it_takes_it_away() {
     });
     assert!(!dir.exists(), "the files are deleted");
     x.ui.get_by_label("Close").click();
-    x.wait_for("Local gone from the picker", |ui| !picker_shown_in(ui));
+    x.wait_for("Local no longer selectable", |ui| {
+        !ui.state()
+            .selectable_providers()
+            .contains(&xade_core::ProviderId::Local)
+    });
 }
 
 fn picker_shown_in(ui: &Harness<'static, xade::App>) -> bool {

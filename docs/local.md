@@ -11,7 +11,7 @@ Local AI runs coding agents on your own computer, from models downloaded to your
 ## One-click setup
 
 1. Open **Local models…** from the app menu (or the Local row in Status or the setup guide).
-2. Pick a model marked **Fits** for your machine.
+2. Pick a model marked **Compatible** for your machine.
 3. Click **Install**.
 
 Xade installs OpenCode and llama-server itself, verifying each download's SHA-256 checksum, then downloads the model. Each step is shown in the screen, and **Cancel** stops it at any point. Installs run one at a time.
@@ -20,8 +20,8 @@ Xade installs OpenCode and llama-server itself, verifying each download's SHA-25
 
 The screen reads your hardware and marks each model:
 
-- **Fits**: runs fully in GPU or unified memory, at full speed.
-- **Tight**: runs with partial offload or on the CPU. Works, but slower.
+- **Compatible**: runs fully in GPU or unified memory, at full speed.
+- **Slower**: runs with partial offload or on the CPU. Works, but slower.
 - **Too large**: needs more memory than your machine has. Hidden by default; show it with the toggle to see it dimmed.
 
 On Apple Silicon, the GPU can use about 70% of your RAM. A 48 GB Mac has about 34 GB usable for models. The screen picks the best quantization that fits.

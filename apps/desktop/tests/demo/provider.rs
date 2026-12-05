@@ -78,7 +78,7 @@ impl AgentProvider for DemoProvider {
             ProviderId::OpenCode => "OpenCode",
             ProviderId::Grok => "Grok",
             ProviderId::Copilot => "Copilot",
-            ProviderId::Local => "Local",
+            ProviderId::Local => "Local AI",
         }
     }
     fn models(&self) -> Vec<ModelOption> {

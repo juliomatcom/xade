@@ -1,10 +1,10 @@
 import { Footer, GitHubIcon, Header, REPO } from "./Layout";
 import Backdrop from "./Backdrop";
 
-const heading = "Coding agents on";
-const headingAccent = "your own computer";
+const heading = "Models and agents";
+const headingAccent = "100% local";
 const intro =
-  "Local AI in Xade runs coding agents from open-weight models downloaded to your machine. Open Local models, pick one that fits your hardware and click Install. No API keys, no terminal commands and no JSON config.";
+  "Run both the coding agent and the open-weight model directly on your own hardware. Open Local models, pick a compatible GGUF and click Install. No cloud API, no API keys, no terminal commands and no JSON config.";
 
 const steps: [num: string, title: string, text: string][] = [
   ["01", "Open Local models", "Open Local models… in Xade. It lists a curated set of open-weight coding models, such as Qwen and GLM, and shows how each one fits your computer."],
@@ -13,8 +13,8 @@ const steps: [num: string, title: string, text: string][] = [
 ];
 
 const fits: [state: string, tone: string, text: string][] = [
-  ["Fits", "text-jade", "The model should run comfortably on your hardware."],
-  ["Tight", "text-amber-300", "It runs with partial offload or on the CPU, so it is slower."],
+  ["Compatible", "text-jade", "The model should run comfortably on your hardware."],
+  ["Slower", "text-amber-300", "It runs with partial offload or on the CPU, so it is slower."],
   ["Too large", "text-slate-400", "The model is larger than your hardware can hold."],
 ];
 
@@ -24,7 +24,7 @@ const questions: [string, string][] = [
   ["What is Local AI in Xade?", "Local AI lets Xade run a coding agent on open-weight models that you download and run on your own computer. Xade installs and checks what it needs, so there are no API keys, terminal commands or JSON config to set up."],
   ["Does my code leave my computer?", "No. Local models run on your machine. The only network use is downloading Xade's tools from GitHub and models from Hugging Face."],
   ["Which models can I run?", "Xade lists a curated set of open-weight coding models, such as Qwen and GLM, and you can paste any Hugging Face owner/repo or URL to install any GGUF model."],
-  ["How do I know a model will run on my computer?", "Xade detects Apple Silicon, NVIDIA, AMD or CPU hardware and marks each model as Fits, Tight or Too large."],
+  ["How do I know a model will run on my computer?", "Xade detects Apple Silicon, NVIDIA, AMD or CPU hardware and marks each model as Compatible, Slower or Too large."],
   ["Can I use Local and cloud agents together?", "Yes. Local is one more agent in Xade, so you can mix it with Claude Code, Codex, OpenCode, Antigravity, Grok and GitHub Copilot, including in a Team or a Multi-Session."],
   ["Which platforms does Local AI support?", "macOS (Apple Silicon), Linux and Windows (x64). One local model runs at a time."],
 ];
@@ -37,13 +37,13 @@ export default function LocalAI() {
       <main className="relative mx-auto max-w-6xl px-3 sm:px-6">
         <section className="relative pb-4 pt-12 text-center md:pb-4 md:pt-24">
           <p className="mb-5 font-mono text-base font-medium uppercase tracking-[0.2em] text-jade sm:text-xl">Local AI</p>
-          <h1 className="mx-auto max-w-2xl text-balance text-4xl font-semibold leading-[1.08] tracking-tight text-white sm:text-6xl">
+          <h1 className="mx-auto max-w-4xl text-balance text-4xl font-semibold leading-[1.08] tracking-tight text-white sm:text-6xl">
             {heading}{" "}
             <span className="bg-gradient-to-r from-emerald-300 to-jade-deep bg-clip-text text-transparent">{headingAccent}</span>
           </h1>
           <p className="mx-auto mt-6 max-w-5xl text-balance text-lg text-slate-300">{intro}</p>
           <div className="mt-8 flex flex-wrap justify-center gap-3">
-            <a href="/#install" className="rounded-lg bg-jade-deep px-6 py-3 text-sm font-semibold text-white shadow-[0_6px_22px_rgb(0_0_0/0.65)] ring-1 ring-emerald-400/40 transition hover:bg-emerald-600">Install Xade</a>
+            <a href="/#install" className="rounded-lg bg-jade-deep px-6 py-3 text-sm font-semibold text-white shadow-[0_6px_22px_rgb(0_0_0/0.65)] ring-1 ring-emerald-400/40 transition hover:bg-emerald-600">Run local models</a>
             <a href={REPO} rel="noopener" className="flex items-center gap-2 rounded-lg border border-edge bg-ink/85 px-6 py-3 text-sm font-semibold text-white shadow-[0_6px_22px_rgb(0_0_0/0.65)] transition hover:border-slate-500">
               <GitHubIcon /> View on GitHub
             </a>
@@ -176,7 +176,7 @@ export default function LocalAI() {
           <h2 id="cta" className="text-3xl font-semibold tracking-tight text-white">Try a local agent in Xade</h2>
           <p className="mx-auto mt-3 max-w-xl text-sm leading-relaxed text-slate-400">Install Xade, open Local models… and install a model that fits your computer.</p>
           <div className="mt-6 flex flex-wrap justify-center gap-3">
-            <a href="/#install" className="rounded-lg bg-jade-deep px-6 py-3 text-sm font-semibold text-white shadow-[0_6px_22px_rgb(0_0_0/0.65)] ring-1 ring-emerald-400/40 transition hover:bg-emerald-600">Install Xade</a>
+            <a href="/#install" className="rounded-lg bg-jade-deep px-6 py-3 text-sm font-semibold text-white shadow-[0_6px_22px_rgb(0_0_0/0.65)] ring-1 ring-emerald-400/40 transition hover:bg-emerald-600">Run local models</a>
             <a href={REPO} rel="noopener" className="flex items-center gap-2 rounded-lg border border-edge bg-ink/85 px-6 py-3 text-sm font-semibold text-white transition hover:border-slate-500">
               <GitHubIcon /> View on GitHub
             </a>
