@@ -240,6 +240,10 @@ impl Launch {
             initial_workspace,
         );
         app.local = self.local;
+        // `App::new` applied the settings before the provider was attached.
+        if let Some(local) = &app.local {
+            local.set_disabled_tools(app.config.local_ai_disabled_tools.clone());
+        }
         app
     }
 }

@@ -20,10 +20,23 @@ Xade reads `settings.json` from its data folder (`<data dir>/xade/`, or `XADE_DA
 | `rich_output_prompt` | `"prompts/rich-output.md"` | File with the short note sent in front of the first prompt of a new provider conversation, telling the model that chat renders visuals. Resumed and imported sessions never get it, and a first prompt that is a slash command goes alone (the note follows with the next one). Same path rules and first-run file as `fork_handoff_prompt`; it is read at startup and when `settings.json` changes. A missing or unreadable file shows a status-bar warning and the bundled note is used. `null`, `""` or an empty file sends nothing. |
 | `fork_handoff_prompt` | `"prompts/fork-handoff.md"` | File with the prompt a fork asks the source provider to write its state hand-off with. A relative path is relative to the data folder; absolute paths work too. Xade creates the default file on first run and never overwrites it, so edit it freely. A missing, empty or unreadable file shows a status-bar warning and the bundled prompt is used. |
 | `fork_resume_prompt` | `"prompts/fork-resume.md"` | File with the short instruction placed after the hand-off file in a fork's first prompt, so the new provider continues the conversation instead of talking about the file. Same path rules, first-run file and fallback as `fork_handoff_prompt`. |
+| `local_ai` | see below | Local AI settings. `disabled_tools` is the tools Local AI sessions do not get, to keep the prompt small. See [Local AI prompt size](#local-ai-prompt-size). |
 | `shortcuts` | see below | Keyboard shortcuts by action name. |
 | `theme_mode` | `"dark"` | `"dark"` or `"light"`. The menu's Theme item writes it. |
 | `theme` | see below | Dark theme colors by key. |
 | `theme_light` | see below | Light theme colors by key. |
+
+## Local AI prompt size
+
+A local model reads the whole prompt itself before it answers, and the agent behind Local AI (OpenCode) describes every tool it has in each request. Left alone, that baseline is about 6k tokens in an empty folder, so every message starts with a long "Reading prompt…" wait. `local_ai.disabled_tools` removes the tools a coding chat rarely needs: subagents, web search and fetch, skills, and the catalog of automation, image and video generation and OpenCode's own session tools. That cuts the baseline by more than half. The agent keeps reading, editing, searching and shell tools.
+
+- **Format.** A block, `"local_ai": {"disabled_tools": ["subagent", "webfetch", "websearch", "skill", "automation*", "generate_*", "opencode*"]}`, which is also the default. The list holds OpenCode permission names; `*` matches any run of characters, such as `"generate_*"`.
+- **Only Local AI.** It never changes the OpenCode provider, which keeps all its tools.
+- **Change it.** Add or remove names and save; the next Local session uses the list. Running sessions keep theirs.
+- **Bring one back.** Remove its name. To get web search back, delete `"websearch"`.
+- **Disable nothing.** `[]` gives the agent every tool, at the full prompt cost.
+- **Back to the default.** Delete the `disabled_tools` line, or the whole `local_ai` block (or set either to `null`). A key you leave out follows the default, so a later Xade version can change the list for you; a copy kept in the file stays as it is.
+- **Your own OpenCode rules.** Xade puts these rules in front of the ones in your own OpenCode config, so an `allow` there still wins.
 
 ## Shared memory
 

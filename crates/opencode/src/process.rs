@@ -193,7 +193,28 @@ pub fn merge_config_json(
     }
     let mut config = parse_existing(existing, what(auto_off))?;
     if let Some(extra) = extra {
-        deep_merge(&mut config, extra);
+        // `permissions` is a rule list where the last match wins: `extra`'s rules go in front so
+        // the user's own rules still override them, instead of being replaced like other arrays.
+        let mut extra = extra.clone();
+        let rules = extra
+            .as_object_mut()
+            .and_then(|o| o.remove("permissions"))
+            .and_then(|r| match r {
+                Value::Array(list) => Some(list),
+                _ => None,
+            });
+        deep_merge(&mut config, &extra);
+        if let Some(rules) = rules {
+            let root = config
+                .as_object_mut()
+                .ok_or_else(|| config_error(what(auto_off), "it is not a JSON object"))?;
+            let slot = root.entry("permissions").or_insert_with(|| json!([]));
+            let mut list = slot.as_array().cloned().ok_or_else(|| {
+                config_error(what(auto_off), "a `permissions` in it is not a list")
+            })?;
+            list.splice(0..0, rules);
+            *slot = Value::Array(list);
+        }
     }
     if auto_off {
         add_ask_rules(&mut config)?;
@@ -1168,7 +1189,10 @@ mod tests {
                 assert_eq!(effects(&c["agents"][agent]["permissions"]), want, "{agent}");
             }
             assert!(!c.to_string().contains("allow"));
+            // The OpenCode provider passes no `extra`: only Local's tool denies come from one.
+            assert!(!c.to_string().contains("deny"));
         }
+        assert_eq!(merge_config_json(None, None, false).expect("merge"), None);
         let c = config(None);
         let actions: Vec<String> = effects(&c["permissions"])
             .into_iter()
@@ -1238,6 +1262,26 @@ mod tests {
         assert_ne!(rules[0].2, "ask", "the user's rule stays first");
         assert!(rules[1..].iter().all(|r| r.2 == "ask"));
         assert!(c["agents"]["build"]["permissions"].is_array());
+    }
+
+    #[test]
+    fn extra_permission_rules_go_before_the_users_and_the_ask_rules() {
+        let mine =
+            json!({"permissions": [{"action": "webfetch", "resource": "*", "effect": "allow"}]});
+        let mut extra = local_provider();
+        extra["permissions"] = json!([{"action": "webfetch", "resource": "*", "effect": "deny"}]);
+        for auto_off in [false, true] {
+            let c = merged(Some(&mine.to_string()), Some(&extra), auto_off).expect("config");
+            let rules = effects(&c["permissions"]);
+            assert_eq!(rules[0].2, "deny", "extra first");
+            assert_eq!(rules[1].2, "allow", "the user's rule wins as the later one");
+            assert_eq!(
+                rules.len(),
+                2 + if auto_off { ASK_ACTIONS.len() } else { 0 }
+            );
+        }
+        let c = merged(None, Some(&extra), false).expect("config");
+        assert_eq!(effects(&c["permissions"]).len(), 1);
     }
 
     #[test]

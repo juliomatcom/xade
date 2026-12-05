@@ -30,6 +30,23 @@ const PROVIDER_KEY: &str = "local";
 /// Tokens a reply may take.
 const OUTPUT_LIMIT: u64 = 8192;
 
+/// The default of the `local_ai.disabled_tools` setting: tools OpenCode would describe to the model on
+/// every request, which are subagents, web access, skills and the Code Mode catalog (automation,
+/// image and video generation, OpenCode's own session tools). A local model reads that prompt
+/// itself, so each one costs time before the first token; denying them cuts the baseline prompt
+/// by more than half. Entries are OpenCode permission actions (`*` matches any run of
+/// characters). They go in front of the user's own OpenCode rules, so a user's `allow` still
+/// brings one back.
+pub const DEFAULT_DISABLED_TOOLS: [&str; 7] = [
+    "subagent",
+    "webfetch",
+    "websearch",
+    "skill",
+    "automation*",
+    "generate_*",
+    "opencode*",
+];
+
 /// Lists a repo's GGUF variants: `(owner, repo, HF token)`. The live fetch, or a fake in tests.
 pub type RepoFetcher =
     Arc<dyn Fn(&str, &str, Option<&str>) -> Result<Vec<GgufVariant>, LocalError> + Send + Sync>;
@@ -58,6 +75,8 @@ pub struct LocalProvider {
     /// Runs this instead of the Xade-managed `opencode` (tests).
     opencode_override: Option<PathBuf>,
     quiet: Duration,
+    /// Tools denied to the next Local sessions; see [`DEFAULT_DISABLED_TOOLS`].
+    disabled_tools: RwLock<Vec<String>>,
 }
 
 fn read<T: Clone>(lock: &RwLock<T>) -> T {
@@ -85,6 +104,12 @@ impl LocalProvider {
             fetcher: Arc::new(crate::hf::fetch_repo_variants),
             opencode_override: None,
             quiet: QUIET_PERIOD,
+            disabled_tools: RwLock::new(
+                DEFAULT_DISABLED_TOOLS
+                    .iter()
+                    .map(|t| t.to_string())
+                    .collect(),
+            ),
         };
         provider.refresh_models();
         provider
@@ -112,6 +137,12 @@ impl LocalProvider {
     pub fn with_quiet_period(mut self, quiet: Duration) -> Self {
         self.quiet = quiet;
         self
+    }
+
+    /// The tools new Local sessions deny (the `local_ai.disabled_tools` setting); sessions already
+    /// running keep theirs.
+    pub fn set_disabled_tools(&self, tools: Vec<String>) {
+        write(&self.disabled_tools, tools);
     }
 
     pub fn store(&self) -> &Arc<LocalModelStore> {
@@ -183,8 +214,8 @@ fn model_option(model: &InstalledModel) -> ModelOption {
 
 /// What the child needs to reach the server: OpenCode's `provider.local` entry and the model to
 /// start on. Everything else in the user's config is left as it is.
-fn opencode_config(model: &InstalledModel, lease: &ServerLease) -> Value {
-    json!({
+fn opencode_config(model: &InstalledModel, lease: &ServerLease, disabled: &[String]) -> Value {
+    let mut config = json!({
         "model": format!("{PROVIDER_KEY}/{}", model.id),
         "provider": {
             PROVIDER_KEY: {
@@ -200,7 +231,14 @@ fn opencode_config(model: &InstalledModel, lease: &ServerLease) -> Value {
                 },
             },
         },
-    })
+    });
+    if !disabled.is_empty() {
+        config["permissions"] = disabled
+            .iter()
+            .map(|a| json!({"action": a, "resource": "*", "effect": "deny"}))
+            .collect();
+    }
+    config
 }
 
 impl AgentProvider for LocalProvider {
@@ -267,6 +305,7 @@ impl AgentProvider for LocalProvider {
                 pool: self.pool.clone(),
                 opencode,
                 quiet: self.quiet,
+                disabled_tools: read(&self.disabled_tools),
             },
             cfg,
             cmd_rx,
@@ -294,6 +333,7 @@ struct Launch {
     pool: ServerPool,
     opencode: PathBuf,
     quiet: Duration,
+    disabled_tools: Vec<String>,
 }
 
 /// Ends a session that never started: the error, then the exit the session waits for.
@@ -329,6 +369,7 @@ async fn run_session(
         pool,
         opencode,
         quiet,
+        disabled_tools,
     } = launch;
     let id = cfg.model_id.clone();
     let model = {
@@ -383,7 +424,7 @@ async fn run_session(
     // Loaded: an empty status clears "Loading…".
     let _ = events.send(ProviderEvent::Status(String::new()));
     cfg.model_id = format!("{PROVIDER_KEY}/{}", model.id);
-    let extra = opencode_config(&model, &lease);
+    let extra = opencode_config(&model, &lease, &disabled_tools);
     let mut inner = match spawn_session_with_config(&opencode, cfg, quiet, Some(extra)) {
         Ok(inner) => inner,
         Err(e) => {
@@ -807,8 +848,12 @@ mod tests {
             let entry = &local["models"][model_id];
             assert_eq!(entry["tool_call"], true);
             assert_eq!(entry["limit"], json!({"context": 32768, "output": 8192}));
-            // Auto OFF keeps Xade's ask rules next to the provider; Auto ON adds none.
-            assert_eq!(config.get("permissions").is_some(), !auto, "auto={auto}");
+            // The lean deny rules are always there; Auto OFF adds Xade's ask rules after them.
+            let rules = config["permissions"].as_array().unwrap();
+            let effect = |e: &str| rules.iter().filter(|r| r["effect"] == e).count();
+            assert_eq!(effect("deny"), DEFAULT_DISABLED_TOOLS.len(), "auto={auto}");
+            assert_eq!(effect("ask") > 0, !auto, "auto={auto}");
+            assert_eq!(rules[0]["effect"], "deny", "denies come first");
 
             // OpenCode is asked for the prefixed model, never the bare one.
             let chosen: Vec<_> = rig

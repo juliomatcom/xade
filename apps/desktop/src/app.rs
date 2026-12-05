@@ -914,6 +914,9 @@ impl App {
         let _ = self
             .cmd_tx
             .send(ManagerCmd::SetMemoryEnabled(next.shared_memory));
+        if let Some(local) = &self.local {
+            local.set_disabled_tools(next.local_ai_disabled_tools.clone());
+        }
         if next.font_family != self.config.font_family
             || next.code_font_family != self.config.code_font_family
         {

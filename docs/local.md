@@ -41,6 +41,7 @@ The list is a curated set of open-weight coding models (Qwen, GLM and more).
 - The model picker in a Local session switches models and offers **Manage local models…**.
 - Auto mode and diff review work as they do with OpenCode. With Auto off, Xade asks before commands and file changes.
 - One model runs at a time. Sessions on the same model share it.
+- Local sessions leave out OpenCode's subagent, web, skill and automation tools so each message is read faster. Change that with `local_ai.disabled_tools` in [Settings](settings.md#local-ai-prompt-size).
 - The first message waits while the model loads, which can take tens of seconds.
 - The model stays loaded for about a minute after the last Local chat closes, so quick follow-ups do not reload it.
 

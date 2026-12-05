@@ -18,5 +18,5 @@ pub mod store;
 mod testing;
 
 pub use error::LocalError;
-pub use provider::{LocalProvider, LocalStatus};
+pub use provider::{LocalProvider, LocalStatus, DEFAULT_DISABLED_TOOLS};
 pub use store::LocalModelStore;
