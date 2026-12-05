@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.19.0
+
+- **Zero-Config Local AI provider**: run both the open-weight GGUF model and the coding agent 100% locally with 1-click setup—no API keys, terminal commands, or JSON config. Open **Local models…** (or pick **Local AI** from the provider dropdown) to browse a hardware-ranked catalog (`Qwen3`, `Devstral Small 2507`, `GLM-4`, `Inkling 2 Mini`, and more) or fetch any HuggingFace GGUF repo. Xade automatically installs and checksum-verifies `llama-server` and `opencode`, shows live model-load and prompt-prefill progress, and reaps `llama-server` cleanly on idle or quit. See [docs/local.md](docs/local.md).
+
 ## 0.18.1
 
 - **ACP provider consistency**: unified shared protocol, process shutdown, and permission handling across Antigravity, OpenCode, Grok, and GitHub Copilot so improvements apply consistently across all four providers.

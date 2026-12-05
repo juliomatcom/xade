@@ -549,7 +549,7 @@ mod tests {
     #[test]
     fn the_catalog_is_judged_against_this_machine() {
         let rows = catalog_rows(&catalog(), &mac48(), &[]);
-        assert_eq!(rows.len(), 7);
+        assert_eq!(rows.len(), 8);
         let devstral = row(&rows, "Devstral");
         assert_eq!(
             (devstral.quant.as_str(), &devstral.fit),

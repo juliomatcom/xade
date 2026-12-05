@@ -31,6 +31,15 @@
     ]
   },
   {
+    "id": "inkling-2-mini",
+    "name": "Inkling 2 Mini",
+    "family": "Inkling",
+    "repo": "unsloth/Inkling-2-Mini-GGUF",
+    "quants": [
+      { "id": "UD-Q3_K_XL", "bytes": 13631779296 }
+    ]
+  },
+  {
     "id": "devstral-small-2507",
     "name": "Devstral Small 2507",
     "family": "Mistral",

@@ -66,7 +66,7 @@ mod tests {
     use crate::hf::parse_repo_input;
 
     #[test]
-    fn the_embedded_catalog_is_the_seven_verified_repos() {
+    fn the_embedded_catalog_is_the_eight_verified_repos() {
         let catalog = Catalog::embedded().unwrap();
         let repos: Vec<_> = catalog.entries.iter().map(|e| e.repo.as_str()).collect();
         assert_eq!(
@@ -75,6 +75,7 @@ mod tests {
                 "unsloth/Qwen3-4B-GGUF",
                 "unsloth/Qwen3-8B-GGUF",
                 "unsloth/Qwen3-14B-GGUF",
+                "unsloth/Inkling-2-Mini-GGUF",
                 "unsloth/Devstral-Small-2507-GGUF",
                 "unsloth/Qwen3-Coder-30B-A3B-Instruct-GGUF",
                 "unsloth/GLM-4-32B-0414-GGUF",
