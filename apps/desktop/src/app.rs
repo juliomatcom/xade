@@ -451,6 +451,10 @@ pub struct App {
     pub keymaps_open: bool,
     pub about_open: bool,
     pub status_open: bool,
+    /// The Local provider, when the app has one: what the Local screens manage.
+    pub local: Option<Arc<xade_local::LocalProvider>>,
+    /// Set by the Status and guide buttons to open the Local models screen.
+    pub open_local_models: bool,
     /// The git changes modal, when open.
     pub git_modal: Option<crate::widgets::git_modal::GitModal>,
     git_list_gen: u64,
@@ -620,6 +624,8 @@ impl App {
             keymaps_open: false,
             about_open: false,
             status_open: false,
+            local: None,
+            open_local_models: false,
             git_modal: None,
             git_list_gen: 0,
             git_diff_gen: 0,
@@ -744,6 +750,8 @@ impl App {
             keymaps_open: false,
             about_open: false,
             status_open: false,
+            local: None,
+            open_local_models: false,
             git_modal: None,
             git_list_gen: 0,
             git_diff_gen: 0,
@@ -4362,6 +4370,7 @@ impl eframe::App for App {
             tracing::warn!(dirty, "exiting with unsaved editors");
         }
         if self.quit.as_ref().is_some_and(|q| q.done) {
+            self.stop_local_servers();
             return;
         }
         let (tx, rx) = tokio::sync::oneshot::channel();
@@ -4373,6 +4382,18 @@ impl eframe::App for App {
             if waited.is_err() {
                 tracing::warn!("sessions did not shut down in time");
             }
+        }
+        self.stop_local_servers();
+    }
+}
+
+impl App {
+    /// Kills every llama-server now, whatever idle grace is pending: after the sessions are
+    /// shut down and before the runtime stops, which would drop the grace timers and leave the
+    /// servers running. Safe to repeat.
+    fn stop_local_servers(&self) {
+        if let Some(local) = &self.local {
+            local.shutdown();
         }
     }
 }
@@ -4399,6 +4420,10 @@ impl App {
                      recover."
                 ),
             ));
+        }
+        // The Local models screen takes this over; until then the buttons say so.
+        if std::mem::take(&mut self.open_local_models) {
+            self.warn("The Local models screen is not available yet.");
         }
         if let Some((_, at)) = &self.warning {
             let left = WARNING_TTL.saturating_sub(at.elapsed());

@@ -32,7 +32,7 @@ use xade_acp::rpc::{self, Incoming, RpcError};
 /// Shorter grace when Stop recycles the child to kill a background subagent.
 const RECYCLE_WAIT: Duration = Duration::from_millis(500);
 /// How long a turn with no prompt behind it must stay silent to count as over.
-pub(crate) const QUIET_PERIOD: Duration = Duration::from_secs(5);
+pub const QUIET_PERIOD: Duration = Duration::from_secs(5);
 
 const CONFIG_ENV: &str = "OPENCODE_CONFIG_CONTENT";
 /// What Auto OFF makes OpenCode ask about. Reading (and `external_directory`, which a fork's

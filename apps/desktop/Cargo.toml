@@ -11,6 +11,7 @@ xade-antigravity = { path = "../../crates/antigravity" }
 xade-claude = { path = "../../crates/claude" }
 xade-codex = { path = "../../crates/codex" }
 xade-opencode = { path = "../../crates/opencode" }
+xade-local = { path = "../../crates/local" }
 xade-grok = { path = "../../crates/grok" }
 xade-copilot = { path = "../../crates/copilot" }
 xade-core = { path = "../../crates/core" }

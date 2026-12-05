@@ -549,74 +549,7 @@ pub fn cleanup_stale_pids(store: &LocalModelStore) -> usize {
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
-    use crate::testing::seed;
-
-    /// The test binary doubles as the fake `llama-server`: run with `--ignored`, this test
-    /// answers `/health` on `$XADE_FAKE_PORT` (`503` for `$XADE_FAKE_LOAD_MS` first) until killed.
-    #[test]
-    #[ignore = "runs as the fake llama-server"]
-    fn fake_llama_server() {
-        use std::io::{Read, Write};
-        let port: u16 = std::env::var("XADE_FAKE_PORT").unwrap().parse().unwrap();
-        let load_ms: u64 = std::env::var("XADE_FAKE_LOAD_MS")
-            .ok()
-            .and_then(|v| v.parse().ok())
-            .unwrap_or(0);
-        let ready = Instant::now() + Duration::from_millis(load_ms);
-        let listener = std::net::TcpListener::bind(("127.0.0.1", port)).unwrap();
-        for stream in listener.incoming().flatten() {
-            let mut stream = stream;
-            let mut buf = [0u8; 512];
-            let _ = stream.read(&mut buf);
-            let reply: &[u8] = if Instant::now() >= ready {
-                b"HTTP/1.1 200 OK\r\nContent-Length: 15\r\nConnection: close\r\n\r\n{\"status\":\"ok\"}"
-            } else {
-                b"HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
-            };
-            let _ = stream.write_all(reply);
-        }
-    }
-
-    /// A `llama-server` stand-in that takes `load_ms` to become healthy.
-    fn fake_binary(dir: &Path, name: &str, load_ms: u64) -> PathBuf {
-        use std::os::unix::fs::PermissionsExt;
-        let exe = std::env::current_exe().unwrap();
-        let script = format!(
-            "#!/bin/sh\nwhile [ $# -gt 0 ]; do\n  case \"$1\" in --port) XADE_FAKE_PORT=\"$2\"; shift ;; esac\n  shift\ndone\nexport XADE_FAKE_PORT XADE_FAKE_LOAD_MS={load_ms}\nexec \"{}\" --ignored --exact server::tests::fake_llama_server --nocapture\n",
-            exe.display()
-        );
-        let path = dir.join(name);
-        std::fs::write(&path, script).unwrap();
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
-        path
-    }
-
-    fn crashing_binary(dir: &Path) -> PathBuf {
-        use std::os::unix::fs::PermissionsExt;
-        let path = dir.join("crash");
-        std::fs::write(
-            &path,
-            "#!/bin/sh\necho 'boom: cannot load model' >&2\nexit 3\n",
-        )
-        .unwrap();
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
-        path
-    }
-
-    /// Fails like a server that lost the port race the first time it runs, then behaves.
-    fn flaky_binary(dir: &Path, healthy: &Path) -> PathBuf {
-        use std::os::unix::fs::PermissionsExt;
-        let marker = dir.join("tried-once");
-        let script = format!(
-            "#!/bin/sh\nif [ ! -e \"{m}\" ]; then\n  touch \"{m}\"\n  echo \"couldn't bind HTTP server socket, hostname: 127.0.0.1\" >&2\n  exit 1\nfi\nexec \"{h}\" \"$@\"\n",
-            m = marker.display(),
-            h = healthy.display()
-        );
-        let path = dir.join("flaky");
-        std::fs::write(&path, script).unwrap();
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
-        path
-    }
+    use crate::testing::{crashing_binary, fake_binary, flaky_binary, seed};
 
     struct Rig {
         _tmp: tempfile::TempDir,
@@ -858,7 +791,7 @@ mod tests {
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn a_lost_port_race_is_retried_once_with_another_port() {
         let rig = rig(0);
-        let flaky = flaky_binary(rig._tmp.path(), &rig.binary);
+        let flaky = flaky_binary(rig._tmp.path());
         let pool = ServerPool::with_options(
             rig.store.clone(),
             PoolOptions {

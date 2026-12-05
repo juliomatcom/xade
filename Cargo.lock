@@ -5578,6 +5578,7 @@ dependencies = [
  "xade-copilot",
  "xade-core",
  "xade-grok",
+ "xade-local",
  "xade-opencode",
  "xade-runtime",
  "xade-store",
@@ -5693,6 +5694,7 @@ dependencies = [
  "ureq",
  "xade-acp",
  "xade-core",
+ "xade-opencode",
  "zip",
 ]
 

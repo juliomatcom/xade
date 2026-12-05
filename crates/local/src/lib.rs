@@ -9,6 +9,7 @@ mod extract;
 pub mod fit;
 pub mod hardware;
 pub mod hf;
+pub mod provider;
 pub mod runtime_manifest;
 pub mod server;
 pub mod store;
@@ -17,3 +18,5 @@ pub mod store;
 mod testing;
 
 pub use error::LocalError;
+pub use provider::{LocalProvider, LocalStatus};
+pub use store::LocalModelStore;

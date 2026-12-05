@@ -848,6 +848,7 @@ const XAI_SYMBOL: &[u8] = include_bytes!("../../../assets/xai-symbol.png");
 const GROK_SYMBOL: &[u8] = include_bytes!("../../../assets/grok-symbol.png");
 const GITHUB_SYMBOL: &[u8] = include_bytes!("../../../assets/github-symbol.png");
 const COPILOT_SYMBOL: &[u8] = include_bytes!("../../../assets/copilot-symbol.png");
+const LOCAL_SYMBOL: &[u8] = include_bytes!("../../../assets/local-symbol.png");
 
 /// Tint applied when drawing a provider's CLI symbol: white-on-transparent PNGs (OpenAI, OpenCode, Grok, GitHub Copilot)
 /// tint with `theme::text()` so they stay legible on both dark and light themes.
@@ -887,8 +888,8 @@ pub(crate) fn company_symbol(
         ProviderId::OpenCode => ("anomaly_symbol", ANOMALY_SYMBOL),
         ProviderId::Grok => ("xai_symbol", XAI_SYMBOL),
         ProviderId::Copilot => ("github_symbol", GITHUB_SYMBOL),
-        // Placeholder until Local has its own mark.
-        ProviderId::Local => ("opencode_symbol", OPENCODE_SYMBOL),
+        // Local has no company behind it: its own mark serves both.
+        ProviderId::Local => ("local_symbol", LOCAL_SYMBOL),
     };
     symbol(ctx, name, png)
 }
@@ -902,8 +903,8 @@ pub(crate) fn cli_symbol(ctx: &egui::Context, provider: ProviderId) -> Option<eg
         ProviderId::OpenCode => ("opencode_symbol", OPENCODE_SYMBOL),
         ProviderId::Grok => ("grok_symbol", GROK_SYMBOL),
         ProviderId::Copilot => ("copilot_symbol", COPILOT_SYMBOL),
-        // Placeholder until Local has its own mark.
-        ProviderId::Local => ("opencode_symbol", OPENCODE_SYMBOL),
+        // Local has no company behind it: its own mark serves both.
+        ProviderId::Local => ("local_symbol", LOCAL_SYMBOL),
     };
     symbol(ctx, name, png)
 }
@@ -952,8 +953,8 @@ mod symbol_tests {
             }
         }
         // Claude, Antigravity, OpenCode, Grok and Copilot have distinct company + CLI marks; Codex shares OpenAI's,
-        // and Local borrows OpenCode's CLI mark for both until it has its own.
-        assert_eq!(ids.len(), 11);
+        // and Local has one mark for both.
+        assert_eq!(ids.len(), 12);
         assert_eq!(super::symbol_tint(ProviderId::Grok), crate::theme::text());
         assert_eq!(
             super::symbol_tint(ProviderId::Copilot),
