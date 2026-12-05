@@ -4,13 +4,11 @@
 
 use std::collections::{BTreeSet, HashMap, VecDeque};
 use std::path::Path;
-use std::process::ExitStatus;
-use std::sync::{Arc, Mutex, MutexGuard};
-use std::time::Duration;
+use std::sync::Arc;
 
 use serde_json::{json, Value};
-use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
-use tokio::process::{Child, ChildStderr, ChildStdin, ChildStdout, Command};
+use tokio::io::AsyncWriteExt;
+use tokio::process::{Child, ChildStdin, Command};
 use tokio::sync::mpsc::{self, UnboundedReceiver, UnboundedSender};
 use tokio::time::timeout;
 use tracing::debug;
@@ -20,11 +18,9 @@ use xade_core::{
 };
 
 use crate::translate::Translator;
+use xade_acp::io::{killpg, lock, read_stderr, read_stdout, shutdown, StderrTail, SIGTERM_WAIT};
 use xade_acp::rpc::{self, Incoming, RpcError};
 
-const STDERR_LINES: usize = 50;
-const STDIN_CLOSE_WAIT: Duration = Duration::from_secs(3);
-const SIGTERM_WAIT: Duration = Duration::from_secs(2);
 const NOT_SIGNED_IN: &str = "Grok is not signed in. Run `grok` in a terminal and sign in.";
 /// Per-session ACP `_meta` that pins ask mode whatever `permission_mode` the user's config says
 /// (always-approve and auto would otherwise skip every `session/request_permission`). Xade's own
@@ -33,12 +29,7 @@ fn ask_mode_meta() -> Value {
     json!({"yoloMode": false, "autoMode": false})
 }
 
-type StderrTail = Arc<Mutex<VecDeque<String>>>;
 type Events = UnboundedSender<ProviderEvent>;
-
-fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
-    m.lock().unwrap_or_else(|e| e.into_inner())
-}
 
 /// Spawns the child and its tasks. Must be called inside a tokio runtime. Nothing is sent to grok
 /// but `initialize` until the first prompt: the conversation is created lazily.
@@ -66,8 +57,8 @@ pub fn spawn_session(binary: &Path, cfg: SpawnConfig) -> Result<SessionHandle, P
     let (line_tx, line_rx) = mpsc::unbounded_channel();
     let stderr_tail: StderrTail = Arc::default();
 
-    let reader = tokio::spawn(read_stdout(stdout, line_tx));
-    let err_reader = tokio::spawn(read_stderr(stderr, stderr_tail.clone()));
+    let reader = tokio::spawn(read_stdout(stdout, line_tx, "grok"));
+    let err_reader = tokio::spawn(read_stderr(stderr, stderr_tail.clone(), "grok"));
     tokio::spawn(run(
         Agent::new(cfg, stdin, ev_tx),
         Process {
@@ -84,51 +75,6 @@ pub fn spawn_session(binary: &Path, cfg: SpawnConfig) -> Result<SessionHandle, P
         commands: cmd_tx,
         events: ev_rx,
     })
-}
-
-/// Forwards each stdout line. No length cap (tool outputs can be large); a line that is not UTF-8
-/// is skipped.
-async fn read_stdout(stdout: ChildStdout, lines: UnboundedSender<String>) {
-    let mut reader = BufReader::new(stdout);
-    let mut buf = Vec::new();
-    loop {
-        buf.clear();
-        match reader.read_until(b'\n', &mut buf).await {
-            Ok(0) => break,
-            Ok(_) => match std::str::from_utf8(&buf) {
-                Ok(line) if !line.trim().is_empty() => {
-                    if lines.send(line.to_string()).is_err() {
-                        break;
-                    }
-                }
-                Ok(_) => {}
-                Err(_) => debug!("skipping a non-UTF-8 stdout line"),
-            },
-            Err(e) => {
-                tracing::warn!(error = %e, "reading grok stdout failed");
-                break;
-            }
-        }
-    }
-}
-
-async fn read_stderr(stderr: ChildStderr, tail: StderrTail) {
-    let mut lines = BufReader::new(stderr).lines();
-    loop {
-        let line = match lines.next_line().await {
-            Ok(Some(line)) => line,
-            Ok(None) => break,
-            Err(e) => {
-                tracing::warn!(error = %e, "reading grok stderr failed");
-                break;
-            }
-        };
-        let mut t = lock(&tail);
-        if t.len() == STDERR_LINES {
-            t.pop_front();
-        }
-        t.push_back(line);
-    }
 }
 
 // ---- pure helpers -------------------------------------------------------------------------
@@ -687,32 +633,6 @@ async fn run(mut agent: Agent, mut p: Process) {
         )));
     }
     agent.emit(ProviderEvent::Exited { code });
-}
-
-/// Close stdin, wait 3 s, SIGTERM the group, wait 2 s, SIGKILL. No `session/close`: it is not
-/// needed and a dead pipe would make it fail.
-async fn shutdown(
-    child: &mut Child,
-    stdin: &mut Option<ChildStdin>,
-    pid: Option<u32>,
-) -> Option<ExitStatus> {
-    stdin.take();
-    if let Ok(st) = timeout(STDIN_CLOSE_WAIT, child.wait()).await {
-        return st.ok();
-    }
-    killpg(pid, false);
-    if let Ok(st) = timeout(SIGTERM_WAIT, child.wait()).await {
-        return st.ok();
-    }
-    killpg(pid, true);
-    child.wait().await.ok()
-}
-
-/// Signals the child's process group; an empty group is fine and ignored.
-fn killpg(pid: Option<u32>, force: bool) {
-    if let Some(pid) = pid {
-        xade_core::proc::kill_group(pid, force);
-    }
 }
 
 #[cfg(test)]

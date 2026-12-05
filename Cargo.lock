@@ -5457,6 +5457,9 @@ name = "xade-acp"
 version = "0.18.0"
 dependencies = [
  "serde_json",
+ "tokio",
+ "tracing",
+ "xade-core",
 ]
 
 [[package]]
