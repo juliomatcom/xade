@@ -5545,6 +5545,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "xade-local"
+version = "0.18.1"
+dependencies = [
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tracing",
+ "ureq",
+]
+
+[[package]]
 name = "xade-opencode"
 version = "0.18.1"
 dependencies = [

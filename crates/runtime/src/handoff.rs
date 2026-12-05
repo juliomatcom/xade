@@ -112,6 +112,7 @@ fn provider_name(p: ProviderId) -> &'static str {
         ProviderId::OpenCode => "opencode",
         ProviderId::Grok => "grok",
         ProviderId::Copilot => "copilot",
+        ProviderId::Local => "local",
     }
 }
 
@@ -123,6 +124,7 @@ fn parse_provider(s: &str) -> Option<ProviderId> {
         ProviderId::OpenCode,
         ProviderId::Grok,
         ProviderId::Copilot,
+        ProviderId::Local,
     ]
     .into_iter()
     .find(|p| provider_name(*p) == s)
@@ -253,6 +255,22 @@ pub(crate) fn first_prompt(dir: Option<&Path>, id: SessionId, text: String) -> O
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_provider_name_parses_back() {
+        for p in [
+            ProviderId::Claude,
+            ProviderId::Antigravity,
+            ProviderId::Codex,
+            ProviderId::OpenCode,
+            ProviderId::Grok,
+            ProviderId::Copilot,
+            ProviderId::Local,
+        ] {
+            assert_eq!(parse_provider(provider_name(p)), Some(p));
+        }
+        assert_eq!(parse_provider("nope"), None);
+    }
 
     #[cfg(unix)]
     #[test]

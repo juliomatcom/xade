@@ -371,7 +371,8 @@ fn provider_color(id: ProviderId) -> egui::Color32 {
         | ProviderId::Codex
         | ProviderId::OpenCode
         | ProviderId::Grok
-        | ProviderId::Copilot => theme::text_muted(),
+        | ProviderId::Copilot
+        | ProviderId::Local => theme::text_muted(),
     }
 }
 
@@ -447,7 +448,8 @@ fn quota_url(provider: ProviderId) -> Option<&'static str> {
         | ProviderId::Antigravity
         | ProviderId::Codex
         | ProviderId::Grok
-        | ProviderId::Copilot => None,
+        | ProviderId::Copilot
+        | ProviderId::Local => None,
     }
 }
 

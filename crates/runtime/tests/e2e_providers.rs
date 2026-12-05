@@ -73,6 +73,8 @@ impl Cleanup {
                 ProviderId::OpenCode => OpenCodeProvider::new().delete_session(id),
                 ProviderId::Grok => GrokProvider::new().delete_session(id),
                 ProviderId::Copilot => CopilotProvider::new().delete_session(id),
+                // `xade-runtime` never names `xade-local`; no live test starts one.
+                ProviderId::Local => Ok(()),
             };
             if let Err(e) = res {
                 eprintln!("could not delete conversation {id}: {e}");
@@ -134,6 +136,7 @@ fn model(p: ProviderId) -> &'static str {
         ProviderId::OpenCode => OPENCODE,
         ProviderId::Grok => GROK,
         ProviderId::Copilot => COPILOT,
+        ProviderId::Local => "local",
     }
 }
 

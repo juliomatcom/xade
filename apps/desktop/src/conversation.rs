@@ -853,9 +853,11 @@ const COPILOT_SYMBOL: &[u8] = include_bytes!("../../../assets/copilot-symbol.png
 /// tint with `theme::text()` so they stay legible on both dark and light themes.
 pub(crate) fn symbol_tint(provider: ProviderId) -> egui::Color32 {
     match provider {
-        ProviderId::Codex | ProviderId::OpenCode | ProviderId::Grok | ProviderId::Copilot => {
-            theme::text()
-        }
+        ProviderId::Codex
+        | ProviderId::OpenCode
+        | ProviderId::Grok
+        | ProviderId::Copilot
+        | ProviderId::Local => theme::text(),
         ProviderId::Claude | ProviderId::Antigravity => egui::Color32::WHITE,
     }
 }
@@ -865,7 +867,9 @@ pub(crate) fn symbol_tint(provider: ProviderId) -> egui::Color32 {
 /// off-white one.
 pub(crate) fn company_symbol_tint(provider: ProviderId) -> egui::Color32 {
     match provider {
-        ProviderId::Codex | ProviderId::Grok | ProviderId::Copilot => theme::text(),
+        ProviderId::Codex | ProviderId::Grok | ProviderId::Copilot | ProviderId::Local => {
+            theme::text()
+        }
         ProviderId::Claude if theme::mode() == theme::Mode::Light => theme::text(),
         ProviderId::Claude | ProviderId::Antigravity | ProviderId::OpenCode => egui::Color32::WHITE,
     }
@@ -883,6 +887,8 @@ pub(crate) fn company_symbol(
         ProviderId::OpenCode => ("anomaly_symbol", ANOMALY_SYMBOL),
         ProviderId::Grok => ("xai_symbol", XAI_SYMBOL),
         ProviderId::Copilot => ("github_symbol", GITHUB_SYMBOL),
+        // Placeholder until Local has its own mark.
+        ProviderId::Local => ("opencode_symbol", OPENCODE_SYMBOL),
     };
     symbol(ctx, name, png)
 }
@@ -896,6 +902,8 @@ pub(crate) fn cli_symbol(ctx: &egui::Context, provider: ProviderId) -> Option<eg
         ProviderId::OpenCode => ("opencode_symbol", OPENCODE_SYMBOL),
         ProviderId::Grok => ("grok_symbol", GROK_SYMBOL),
         ProviderId::Copilot => ("copilot_symbol", COPILOT_SYMBOL),
+        // Placeholder until Local has its own mark.
+        ProviderId::Local => ("opencode_symbol", OPENCODE_SYMBOL),
     };
     symbol(ctx, name, png)
 }
@@ -933,6 +941,7 @@ mod symbol_tests {
             ProviderId::OpenCode,
             ProviderId::Grok,
             ProviderId::Copilot,
+            ProviderId::Local,
         ] {
             for load in [super::company_symbol, super::cli_symbol] {
                 let tex = load(&ctx, p).expect("symbol");
@@ -942,7 +951,8 @@ mod symbol_tests {
                 ids.insert(tex.id());
             }
         }
-        // Claude, Antigravity, OpenCode, Grok and Copilot have distinct company + CLI marks; Codex shares OpenAI's.
+        // Claude, Antigravity, OpenCode, Grok and Copilot have distinct company + CLI marks; Codex shares OpenAI's,
+        // and Local borrows OpenCode's CLI mark for both until it has its own.
         assert_eq!(ids.len(), 11);
         assert_eq!(super::symbol_tint(ProviderId::Grok), crate::theme::text());
         assert_eq!(
@@ -964,6 +974,11 @@ mod symbol_tests {
         assert_eq!(
             super::company_symbol_tint(ProviderId::OpenCode),
             egui::Color32::WHITE
+        );
+        assert_eq!(super::symbol_tint(ProviderId::Local), crate::theme::text());
+        assert_eq!(
+            super::company_symbol_tint(ProviderId::Local),
+            crate::theme::text()
         );
         assert_eq!(super::symbol_tint(ProviderId::Codex), crate::theme::text());
         assert_eq!(

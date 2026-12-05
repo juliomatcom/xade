@@ -2605,7 +2605,8 @@ fn imported_rows(
         | ProviderId::Antigravity
         | ProviderId::OpenCode
         | ProviderId::Grok
-        | ProviderId::Copilot => SessionOrigin::ClaudeCode,
+        | ProviderId::Copilot
+        | ProviderId::Local => SessionOrigin::ClaudeCode,
     };
     let session = Session {
         id,

@@ -90,6 +90,13 @@ fn setup(id: ProviderId) -> Setup {
             sign_in: "copilot login",
             docs: "https://docs.github.com/copilot/how-tos/copilot-cli",
         },
+        // No vendor CLI to install or sign in to; the "Set up Local AI" button replaces these.
+        ProviderId::Local => Setup {
+            name: "Local",
+            install: "",
+            sign_in: "",
+            docs: "https://github.com/juliomatcom/xade/blob/main/docs/local.md",
+        },
     }
 }
 

@@ -69,7 +69,7 @@ struct Spawned {
 fn spawn_child(
     binary: &Path,
     cwd: &Path,
-    auto_off_env: Option<&str>,
+    config_env: Option<&str>,
 ) -> Result<Spawned, ProviderError> {
     let mut command = Command::new(binary);
     command
@@ -80,7 +80,7 @@ fn spawn_child(
         .stderr(std::process::Stdio::piped())
         .kill_on_drop(true)
         .lead_group();
-    if let Some(config) = auto_off_env {
+    if let Some(config) = config_env {
         command.env(CONFIG_ENV, config);
     }
     let mut child = command
@@ -117,15 +117,26 @@ pub fn spawn_session(
     cfg: SpawnConfig,
     quiet: Duration,
 ) -> Result<SessionHandle, ProviderError> {
-    let auto_off_env = if !cfg.auto_mode {
-        let existing = std::env::var_os(CONFIG_ENV)
-            .map(|v| v.into_string().map_err(|_| bad_config("it is not UTF-8")))
-            .transpose()?;
-        Some(auto_off_config(existing.as_deref())?)
-    } else {
-        None
-    };
-    let spawned = spawn_child(binary, &cfg.cwd, auto_off_env.as_deref())?;
+    spawn_session_with_config(binary, cfg, quiet, None)
+}
+
+/// [`spawn_session`] with `extra_config` (a JSON object, such as a `provider` entry) merged into
+/// the child's `OPENCODE_CONFIG_CONTENT` in both Auto modes; see [`merge_config_json`]. The merged
+/// text is kept so a Stop-recycle respawn runs with the same config.
+pub fn spawn_session_with_config(
+    binary: &Path,
+    cfg: SpawnConfig,
+    quiet: Duration,
+    extra_config: Option<Value>,
+) -> Result<SessionHandle, ProviderError> {
+    let existing = std::env::var_os(CONFIG_ENV)
+        .map(|v| {
+            v.into_string()
+                .map_err(|_| config_error(what(!cfg.auto_mode), "it is not UTF-8"))
+        })
+        .transpose()?;
+    let config_env = merge_config_json(existing.as_deref(), extra_config.as_ref(), !cfg.auto_mode)?;
+    let spawned = spawn_child(binary, &cfg.cwd, config_env.as_deref())?;
 
     let (cmd_tx, cmd_rx) = mpsc::unbounded_channel();
     let (ev_tx, ev_rx) = mpsc::unbounded_channel();
@@ -133,7 +144,7 @@ pub fn spawn_session(
         Agent::new(cfg, quiet, spawned.stdin, ev_tx),
         Process {
             binary: binary.to_path_buf(),
-            auto_off_env,
+            config_env,
             child: spawned.child,
             pid: spawned.pid,
             cmd_rx,
@@ -151,10 +162,74 @@ pub fn spawn_session(
 
 // ---- pure helpers -------------------------------------------------------------------------
 
+fn config_error(what: &str, why: &str) -> ProviderError {
+    ProviderError::Protocol(format!("cannot {what}: {CONFIG_ENV} is set and {why}"))
+}
+
 fn bad_config(why: &str) -> ProviderError {
-    ProviderError::Protocol(format!(
-        "cannot turn Auto off: {CONFIG_ENV} is set and {why}"
-    ))
+    config_error(what(true), why)
+}
+
+/// What a config error refused to do: the auto-off rules, or only the merge of `extra`.
+fn what(auto_off: bool) -> &'static str {
+    if auto_off {
+        "turn Auto off"
+    } else {
+        "add the provider config"
+    }
+}
+
+/// The `OPENCODE_CONFIG_CONTENT` for a child: `existing` (the user's own) deep-merged with
+/// `extra` (objects merge key by key; anything else in `extra` replaces), and with `auto_off`
+/// the `ask` rules of [`add_ask_rules`] on top. `None` when there is nothing to add, so the
+/// child keeps the user's environment untouched.
+pub fn merge_config_json(
+    existing: Option<&str>,
+    extra: Option<&Value>,
+    auto_off: bool,
+) -> Result<Option<String>, ProviderError> {
+    if extra.is_none() && !auto_off {
+        return Ok(None);
+    }
+    let mut config = parse_existing(existing, what(auto_off))?;
+    if let Some(extra) = extra {
+        deep_merge(&mut config, extra);
+    }
+    if auto_off {
+        add_ask_rules(&mut config)?;
+    }
+    Ok(Some(config.to_string()))
+}
+
+fn parse_existing(existing: Option<&str>, what: &str) -> Result<Value, ProviderError> {
+    match existing.map(str::trim).filter(|s| !s.is_empty()) {
+        Some(text) => {
+            let value: Value = serde_json::from_str(text)
+                .map_err(|_| config_error(what, "it is not valid JSON"))?;
+            if value.is_object() {
+                Ok(value)
+            } else {
+                Err(config_error(what, "it is not a JSON object"))
+            }
+        }
+        None => Ok(json!({})),
+    }
+}
+
+fn deep_merge(base: &mut Value, extra: &Value) {
+    match (base, extra) {
+        (Value::Object(base), Value::Object(extra)) => {
+            for (key, value) in extra {
+                match base.get_mut(key) {
+                    Some(slot) => deep_merge(slot, value),
+                    None => {
+                        base.insert(key.clone(), value.clone());
+                    }
+                }
+            }
+        }
+        (slot, value) => *slot = value.clone(),
+    }
 }
 
 /// `existing` (the user's own `OPENCODE_CONFIG_CONTENT`) with an `ask` rule appended for every
@@ -164,11 +239,7 @@ fn bad_config(why: &str) -> ProviderError {
 /// block, and this gated process never auto-allows requests even if Auto is toggled on mid-turn
 /// (the idle respawn starts a clean process where user `deny` rules apply again). Anything that
 /// cannot be extended safely is an error, never silently dropped.
-fn auto_off_config(existing: Option<&str>) -> Result<String, ProviderError> {
-    let mut config: Value = match existing.map(str::trim).filter(|s| !s.is_empty()) {
-        Some(text) => serde_json::from_str(text).map_err(|_| bad_config("it is not valid JSON"))?,
-        None => json!({}),
-    };
+fn add_ask_rules(config: &mut Value) -> Result<(), ProviderError> {
     let rules = ASK_ACTIONS.map(|a| json!({"action": a, "resource": "*", "effect": "ask"}));
     let append = |scope: &mut Map<String, Value>| {
         scope
@@ -195,7 +266,7 @@ fn auto_off_config(existing: Option<&str>) -> Result<String, ProviderError> {
             .ok_or_else(|| bad_config("an agent in it is not an object"))?;
         append(agent)?;
     }
-    Ok(config.to_string())
+    Ok(())
 }
 
 /// The `effort` option value. `Default` is a value too: a resumed session keeps its last effort.
@@ -942,7 +1013,7 @@ fn is_subagent_update(update: &Value) -> bool {
 
 struct Process {
     binary: PathBuf,
-    auto_off_env: Option<String>,
+    config_env: Option<String>,
     child: Child,
     pid: Option<u32>,
     cmd_rx: UnboundedReceiver<SessionCommand>,
@@ -979,7 +1050,7 @@ async fn run(mut agent: Agent, mut p: Process) {
                 .session_id
                 .clone()
                 .or_else(|| agent.cfg.resume.clone());
-            match spawn_child(&p.binary, &agent.cfg.cwd, p.auto_off_env.as_deref()) {
+            match spawn_child(&p.binary, &agent.cfg.cwd, p.config_env.as_deref()) {
                 Ok(next) => {
                     p.child = next.child;
                     p.pid = next.pid;
@@ -1069,7 +1140,8 @@ mod tests {
     use super::*;
 
     fn config(existing: Option<&str>) -> Value {
-        serde_json::from_str(&auto_off_config(existing).expect("config")).expect("json")
+        let text = merge_config_json(existing, None, true).expect("config");
+        serde_json::from_str(&text.expect("some")).expect("json")
     }
 
     fn effects(rules: &Value) -> Vec<(String, String, String)> {
@@ -1130,6 +1202,87 @@ mod tests {
         }
     }
 
+    fn merged(existing: Option<&str>, extra: Option<&Value>, auto_off: bool) -> Option<Value> {
+        merge_config_json(existing, extra, auto_off)
+            .expect("merge")
+            .map(|s| serde_json::from_str(&s).expect("json"))
+    }
+
+    fn local_provider() -> Value {
+        json!({"provider": {"local": {
+            "npm": "@ai-sdk/openai-compatible",
+            "options": {"baseURL": "http://127.0.0.1:1/v1"},
+        }}})
+    }
+
+    #[test]
+    fn auto_off_merges_the_provider_with_the_users_config_and_the_ask_rules() {
+        let mine = json!({
+            "theme": "x",
+            "provider": {"other": {"name": "O"}, "local": {"name": "Mine", "npm": "old"}},
+            "permissions": [{"action": "shell", "resource": "rm *", "effect": "deny"}],
+        });
+        let extra = local_provider();
+        let c = merged(Some(&mine.to_string()), Some(&extra), true).expect("config");
+        assert_eq!(c["theme"], "x");
+        assert_eq!(c["provider"]["other"], json!({"name": "O"}));
+        // The extra wins on a scalar the user also set; keys only the user set survive.
+        assert_eq!(c["provider"]["local"]["npm"], "@ai-sdk/openai-compatible");
+        assert_eq!(c["provider"]["local"]["name"], "Mine");
+        assert_eq!(
+            c["provider"]["local"]["options"]["baseURL"],
+            "http://127.0.0.1:1/v1"
+        );
+        let rules = effects(&c["permissions"]);
+        assert_eq!(rules.len(), 1 + ASK_ACTIONS.len());
+        assert_ne!(rules[0].2, "ask", "the user's rule stays first");
+        assert!(rules[1..].iter().all(|r| r.2 == "ask"));
+        assert!(c["agents"]["build"]["permissions"].is_array());
+    }
+
+    #[test]
+    fn auto_on_merges_the_provider_without_any_ask_rule() {
+        let extra = local_provider();
+        let c = merged(Some(r#"{"theme": "x"}"#), Some(&extra), false).expect("config");
+        assert_eq!(c["theme"], "x");
+        assert_eq!(c["provider"]["local"]["npm"], "@ai-sdk/openai-compatible");
+        assert!(c.get("permissions").is_none());
+        assert!(c.get("agents").is_none());
+        let c = merged(None, Some(&extra), false).expect("config");
+        assert_eq!(c, extra);
+    }
+
+    #[test]
+    fn extra_arrays_replace_and_nothing_to_add_leaves_the_environment_alone() {
+        let c = merged(
+            Some(r#"{"enabled_providers": ["a", "b"]}"#),
+            Some(&json!({"enabled_providers": ["local"]})),
+            false,
+        )
+        .expect("config");
+        assert_eq!(c["enabled_providers"], json!(["local"]));
+        // Even a user config this module could not extend is left to the child as it is.
+        assert_eq!(merge_config_json(None, None, false).expect("merge"), None);
+        assert_eq!(
+            merge_config_json(Some("// not json"), None, false).expect("merge"),
+            None
+        );
+    }
+
+    #[test]
+    fn a_merge_that_cannot_extend_the_users_config_is_refused_in_both_modes() {
+        let extra = local_provider();
+        for auto_off in [true, false] {
+            for bad in ["{", "[]", "1"] {
+                let err = merge_config_json(Some(bad), Some(&extra), auto_off);
+                assert!(
+                    matches!(&err, Err(ProviderError::Protocol(m)) if m.contains(CONFIG_ENV)),
+                    "{bad}: {err:?}"
+                );
+            }
+        }
+    }
+
     #[test]
     fn a_config_that_cannot_be_extended_is_refused() {
         for bad in [
@@ -1142,7 +1295,7 @@ mod tests {
             r#"{"agents": {"build": 1}}"#,
             r#"{"agents": {"explore": {"permissions": "ask"}}}"#,
         ] {
-            let err = auto_off_config(Some(bad));
+            let err = merge_config_json(Some(bad), None, true);
             assert!(
                 matches!(&err, Err(ProviderError::Protocol(m)) if m.contains(CONFIG_ENV)),
                 "{bad}: {err:?}"

@@ -1,0 +1,63 @@
+[
+  {
+    "id": "qwen3-8b",
+    "name": "Qwen3 8B",
+    "family": "Qwen",
+    "repo": "unsloth/Qwen3-8B-GGUF",
+    "quants": [
+      { "id": "Q4_K_M", "bytes": 5027784512 },
+      { "id": "Q8_0", "bytes": 8709519168 }
+    ]
+  },
+  {
+    "id": "qwen3-14b",
+    "name": "Qwen3 14B",
+    "family": "Qwen",
+    "repo": "unsloth/Qwen3-14B-GGUF",
+    "quants": [
+      { "id": "Q4_K_M", "bytes": 9001753984 },
+      { "id": "Q8_0", "bytes": 15698534784 }
+    ]
+  },
+  {
+    "id": "inkling-2-mini",
+    "name": "Inkling 2 Mini",
+    "family": "Inkling",
+    "repo": "unsloth/Inkling-2-Mini-GGUF",
+    "quants": [
+      { "id": "UD-IQ4_XS", "bytes": 15733756512 },
+      { "id": "UD-Q4_K_M", "bytes": 16610544608 }
+    ]
+  },
+  {
+    "id": "qwen3-coder-30b-a3b",
+    "name": "Qwen3 Coder 30B A3B",
+    "family": "Qwen",
+    "repo": "unsloth/Qwen3-Coder-30B-A3B-Instruct-GGUF",
+    "quants": [
+      { "id": "IQ4_XS", "bytes": 16378076320 },
+      { "id": "Q4_K_M", "bytes": 18556689568 },
+      { "id": "Q8_0", "bytes": 32483935392 }
+    ]
+  },
+  {
+    "id": "glm-4-32b",
+    "name": "GLM-4 32B",
+    "family": "GLM",
+    "repo": "unsloth/GLM-4-32B-0414-GGUF",
+    "quants": [
+      { "id": "IQ4_XS", "bytes": 17628541248 },
+      { "id": "Q4_K_M", "bytes": 19680022848 }
+    ]
+  },
+  {
+    "id": "qwen4-35b-a3b-uncensored",
+    "name": "Qwen4 35B A3B Uncensored",
+    "family": "Qwen",
+    "repo": "AtomicChat/Qwen4-35B-A3B-Uncensored-GGUF",
+    "quants": [
+      { "id": "AD-IQ4_XS", "bytes": 35430220064 },
+      { "id": "AD-Q4_K_M", "bytes": 38576714016 }
+    ]
+  }
+]

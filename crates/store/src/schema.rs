@@ -323,6 +323,7 @@ pub(crate) fn provider_str(p: ProviderId) -> &'static str {
         ProviderId::OpenCode => "opencode",
         ProviderId::Grok => "grok",
         ProviderId::Copilot => "copilot",
+        ProviderId::Local => "local",
     }
 }
 
@@ -334,6 +335,7 @@ pub(crate) fn parse_provider(idx: usize, s: &str) -> rusqlite::Result<ProviderId
         "opencode" => Ok(ProviderId::OpenCode),
         "grok" => Ok(ProviderId::Grok),
         "copilot" => Ok(ProviderId::Copilot),
+        "local" => Ok(ProviderId::Local),
         other => Err(conversion_error(idx, UnknownValue(other.to_string()))),
     }
 }
