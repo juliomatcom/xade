@@ -2,8 +2,6 @@
 
 <div align="center"><h1 align="center">Xade Pro</h1></div>
 
-<p align="center"><a href="https://github.com/juliomatcom/xade/actions/workflows/ci.yml"><img src="https://github.com/juliomatcom/xade/actions/workflows/ci.yml/badge.svg" alt="CI"></a></p>
-
 <p align="center"><strong>Agentic Development Environment. Open, Free and Independent.</strong></p>
 
 <p align="center"><a href="#install"><b>Install</b></a> · <a href="#downloads"><b>Downloads</b></a> · <a href="https://github.com/juliomatcom/xade/releases/latest"><b>Releases</b></a> · <a href="docs/README.md"><b>Docs</b></a></p>
@@ -46,6 +44,8 @@ Xade runs the official CLIs you already have installed and logged in, and never 
 The name is short for X-provider Agentic Development Environment (pronounced "zade").
 
 ## Status
+
+[![CI](https://github.com/juliomatcom/xade/actions/workflows/ci.yml/badge.svg)](https://github.com/juliomatcom/xade/actions/workflows/ci.yml)
 
 **Beta.** Actively developed and shipping improvements quickly. macOS, Linux (x86_64, aarch64) and Windows (x86_64). Local models are coming soon.
 
