@@ -1,10 +1,12 @@
 <p align="center"><img src="assets/xade-icon.png" alt="Xade icon" width="128"></p>
 
-# Xade
+<div align="center"><h1 align="center">Xade Pro</h1></div>
 
-[![CI](https://github.com/juliomatcom/xade/actions/workflows/ci.yml/badge.svg)](https://github.com/juliomatcom/xade/actions/workflows/ci.yml)
+<p align="center"><strong>Agentic Development Environment. Open, Free and Independent.</strong></p>
 
-**Agentic Development Environment. Open, Free and Independent.** Bring your own subscription and orchestrate your coding agents in one place: they plan, build and review in loops while you lead the team. Or run them in separate windows, all in a native Rust app with no Electron. **100% free and open source (MIT)**
+<p align="center"><a href="#install"><b>Install</b></a> · <a href="#downloads"><b>Downloads</b></a> · <a href="https://github.com/juliomatcom/xade/releases/latest"><b>Releases</b></a> · <a href="docs/README.md"><b>Docs</b></a></p>
+
+Bring your own subscription and orchestrate your coding agents in one place: they plan, build and review in loops while you lead the team. Or run them in separate windows, all in a native Rust app with no Electron. **100% free and open source (MIT)**
 
 Works with Claude Code, Codex, Antigravity, OpenCode, Grok and GitHub Copilot. Local models are coming soon.
 
@@ -42,6 +44,8 @@ Xade runs the official CLIs you already have installed and logged in, and never 
 The name is short for X-provider Agentic Development Environment (pronounced "zade").
 
 ## Status
+
+[![CI](https://github.com/juliomatcom/xade/actions/workflows/ci.yml/badge.svg)](https://github.com/juliomatcom/xade/actions/workflows/ci.yml)
 
 **Beta.** Actively developed and shipping improvements quickly. macOS, Linux (x86_64, aarch64) and Windows (x86_64). Local models are coming soon.
 
