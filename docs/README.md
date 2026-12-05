@@ -14,6 +14,7 @@
 - [OpenCode](opencode.md)
 - [Grok](grok.md)
 - [GitHub Copilot](copilot.md)
+- [Local AI](local.md): open models on your own computer, no API key.
 
 ## Internals
 

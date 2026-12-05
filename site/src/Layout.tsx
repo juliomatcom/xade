@@ -150,6 +150,7 @@ export function Header() {
 
         <nav aria-label="Main" className="flex items-center gap-3 text-sm font-medium text-white md:gap-5">
           <a href="/teams/" className="whitespace-nowrap transition hover:text-jade">Teams</a>
+          <a href="/local-ai/" className="whitespace-nowrap transition hover:text-jade">Local AI</a>
           <a href="/#why" className="hidden whitespace-nowrap transition hover:text-jade md:inline">Why Xade</a>
           <a href="/#install" className="hidden whitespace-nowrap transition hover:text-jade md:inline">Install</a>
           <a
@@ -186,6 +187,7 @@ export function Header() {
         >
           <div className="flex flex-col gap-1 text-sm font-medium text-white">
             <a href="/teams/" onClick={() => setMenuOpen(false)} className="rounded-lg px-3 py-2 transition hover:bg-slab hover:text-jade">Teams</a>
+            <a href="/local-ai/" onClick={() => setMenuOpen(false)} className="rounded-lg px-3 py-2 transition hover:bg-slab hover:text-jade">Local AI</a>
             <a href="/#why" onClick={() => setMenuOpen(false)} className="rounded-lg px-3 py-2 transition hover:bg-slab hover:text-jade">Why Xade</a>
             <a href="/#install" onClick={() => setMenuOpen(false)} className="rounded-lg px-3 py-2 transition hover:bg-slab hover:text-jade">Install</a>
             <a
@@ -230,6 +232,7 @@ export function Footer() {
             <h2 className="text-sm font-semibold text-white">Product</h2>
             <ul className="mt-4 space-y-3 text-sm text-slate-400">
               <li><a href="/teams/" className="hover:text-white">Teams</a></li>
+              <li><a href="/local-ai/" className="hover:text-white">Local AI</a></li>
               <li><a href="/shared-memory/" className="hover:text-white">Shared Memory</a></li>
               <li><a href="/#why" className="hover:text-white">Why Xade</a></li>
               <li><a href="/#install" className="hover:text-white">Install</a></li>

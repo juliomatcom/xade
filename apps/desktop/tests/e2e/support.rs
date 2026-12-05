@@ -1,6 +1,6 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Once;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -34,9 +34,14 @@ pub struct Xade {
     /// The mocked model's gate (see `advance`).
     gate: Arc<Notify>,
     prompts: Arc<Mutex<Vec<String>>>,
+    /// The Local provider, when the app was started with one.
+    pub local: Option<Arc<xade_local::LocalProvider>>,
     // The session manager runs on this; it must outlive the window.
-    _rt: tokio::runtime::Runtime,
+    rt: tokio::runtime::Runtime,
 }
+
+/// Builds the Local provider over Xade's data folder.
+type LocalBuilder = Box<dyn FnOnce(&Path) -> Arc<xade_local::LocalProvider>>;
 
 impl Xade {
     /// Starts the app on a new workspace with `files` in it, in a window of `size`, over a
@@ -51,6 +56,25 @@ impl Xade {
         files: &[(&str, &str)],
         size: impl Into<Vec2>,
         history: &[(&str, &[(Role, &str)])],
+    ) -> Self {
+        Self::build(files, size, history, None)
+    }
+
+    /// Like `start`, with a Local provider built over the data folder by `local`: the way a test
+    /// seeds models and fakes the hardware, with no network and no real server.
+    pub fn start_with_local(
+        files: &[(&str, &str)],
+        size: impl Into<Vec2>,
+        local: impl FnOnce(&Path) -> Arc<xade_local::LocalProvider> + 'static,
+    ) -> Self {
+        Self::build(files, size, &[], Some(Box::new(local)))
+    }
+
+    fn build(
+        files: &[(&str, &str)],
+        size: impl Into<Vec2>,
+        history: &[(&str, &[(Role, &str)])],
+        local: Option<LocalBuilder>,
     ) -> Self {
         isolate();
         // Under the target dir, not the system temp dir: imports skip temp dirs.
@@ -70,9 +94,14 @@ impl Xade {
         let provider = FakeProvider::new(&workspace, history);
         let gate = provider.gate.clone();
         let prompts = provider.prompts.clone();
-        let providers: Vec<Arc<dyn AgentProvider>> = vec![Arc::new(provider)];
-        let (rt, launch) =
+        let mut providers: Vec<Arc<dyn AgentProvider>> = vec![Arc::new(provider)];
+        let local = local.map(|build| build(&dir.join("data")));
+        if let Some(local) = &local {
+            providers.push(local.clone());
+        }
+        let (rt, mut launch) =
             xade::backend_with(&dir.join("data"), providers).expect("backend starts");
+        launch.local = local.clone();
         let ui = Harness::builder()
             .with_size(size)
             // Background tasks (git, tree, running polls) wake the UI via `Bridge::send`, so a
@@ -86,7 +115,8 @@ impl Xade {
             dir,
             gate,
             prompts,
-            _rt: rt,
+            local,
+            rt,
         };
         // The workspace is added by a background task; every flow starts once its session window
         // is up and the top bar has enabled the workspace actions.
@@ -98,6 +128,11 @@ impl Xade {
                     .is_some_and(|n| !n.accesskit_node().is_disabled())
         });
         xade
+    }
+
+    /// The runtime the session manager runs on, for a test that starts background work itself.
+    pub fn rt(&self) -> &tokio::runtime::Runtime {
+        &self.rt
     }
 
     /// Frames until nothing asks for another one right away.
