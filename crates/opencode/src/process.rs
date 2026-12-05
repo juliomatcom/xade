@@ -22,9 +22,11 @@ use xade_core::{
 };
 
 use crate::translate::Translator;
+use xade_acp::config::config_option;
 use xade_acp::io::{
     killpg, lock, read_stderr, read_stdout, shutdown, shutdown_with, StderrTail, SIGTERM_WAIT,
 };
+use xade_acp::permission::{cancelled, parse_options, permission_reply, PermOption};
 use xade_acp::rpc::{self, Incoming, RpcError};
 
 /// Shorter grace when Stop recycles the child to kill a background subagent.
@@ -196,82 +198,9 @@ fn auto_off_config(existing: Option<&str>) -> Result<String, ProviderError> {
     Ok(config.to_string())
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-struct PermOption {
-    id: String,
-    kind: String,
-}
-
-fn parse_options(params: &Value) -> Vec<PermOption> {
-    params
-        .get("options")
-        .and_then(Value::as_array)
-        .map(|a| {
-            a.iter()
-                .filter_map(|o| {
-                    Some(PermOption {
-                        id: o.get("optionId")?.as_str()?.to_string(),
-                        kind: o.get("kind").and_then(Value::as_str)?.to_string(),
-                    })
-                })
-                .collect()
-        })
-        .unwrap_or_default()
-}
-
-/// The `outcome` for a permission request. Allowing picks `allow_once`, then any `allow*`: Xade
-/// never saves a standing approval while it can avoid it. Denying picks `reject_once`, then any
-/// `reject*`; none fitting is `cancelled`.
-fn choose_outcome(options: &[PermOption], allow: bool) -> Value {
-    let (prefix, once) = if allow {
-        ("allow", "allow_once")
-    } else {
-        ("reject", "reject_once")
-    };
-    let pick = options
-        .iter()
-        .find(|o| o.kind == once)
-        .or_else(|| options.iter().find(|o| o.kind.starts_with(prefix)));
-    match pick {
-        Some(o) => json!({"outcome": {"outcome": "selected", "optionId": o.id}}),
-        None => cancelled(),
-    }
-}
-
-fn cancelled() -> Value {
-    json!({"outcome": {"outcome": "cancelled"}})
-}
-
-/// The reply line to a permission request. `id` is the request's original JSON value, so a string
-/// id stays a string.
-fn permission_reply(id: &Value, options: &[PermOption], allow: bool) -> String {
-    rpc::response_ok(id, choose_outcome(options, allow))
-}
-
 /// The `effort` option value. `Default` is a value too: a resumed session keeps its last effort.
 fn effort_value(effort: Effort) -> &'static str {
     effort.cli_value().unwrap_or("default")
-}
-
-/// `(currentValue, values)` of the config option `id` in a `configOptions` array.
-fn config_option<'a>(options: &'a Value, id: &str) -> (Option<&'a str>, Vec<&'a str>) {
-    let Some(opt) = options.as_array().and_then(|a| {
-        a.iter()
-            .find(|o| o.get("id").and_then(Value::as_str) == Some(id))
-    }) else {
-        return (None, vec![]);
-    };
-    let current = opt.get("currentValue").and_then(Value::as_str);
-    let values = opt
-        .get("options")
-        .and_then(Value::as_array)
-        .map(|a| {
-            a.iter()
-                .filter_map(|o| o.get("value").and_then(Value::as_str))
-                .collect()
-        })
-        .unwrap_or_default();
-    (current, values)
 }
 
 /// The major number of `agentInfo.version`.
@@ -540,7 +469,8 @@ impl Agent {
             SessionCommand::RespondPermission { request_id, allow } => {
                 // Unknown: already answered or cancelled.
                 if let Some((id, options)) = self.permissions.remove(&request_id) {
-                    self.write(permission_reply(&id, &options, allow)).await;
+                    self.write(permission_reply(&id, &options, allow, false))
+                        .await;
                 }
             }
             SessionCommand::SetAutoMode(on) => {
@@ -554,7 +484,8 @@ impl Agent {
                 if on {
                     let pending: Vec<_> = self.permissions.drain().collect();
                     for (_, (id, options)) in pending {
-                        self.write(permission_reply(&id, &options, true)).await;
+                        self.write(permission_reply(&id, &options, true, false))
+                            .await;
                     }
                 }
             }
@@ -837,7 +768,8 @@ impl Agent {
             // Not ours, or raised after Stop: never shown, and never auto-allowed.
             self.write(rpc::response_ok(&id, cancelled())).await;
         } else if self.auto {
-            self.write(permission_reply(&id, &options, true)).await;
+            self.write(permission_reply(&id, &options, true, false))
+                .await;
         } else {
             let key = rpc::id_key(&id);
             let evs = self.translator.on_permission_request(key.clone(), params);
@@ -1136,72 +1068,6 @@ async fn run(mut agent: Agent, mut p: Process) {
 mod tests {
     use super::*;
 
-    fn opts(list: &[(&str, &str)]) -> Vec<PermOption> {
-        list.iter()
-            .map(|(id, kind)| PermOption {
-                id: (*id).into(),
-                kind: (*kind).into(),
-            })
-            .collect()
-    }
-
-    fn chosen(o: &Value) -> Option<&str> {
-        o.pointer("/outcome/optionId").and_then(Value::as_str)
-    }
-
-    /// OpenCode's own three options, in its order.
-    fn offered() -> Vec<PermOption> {
-        opts(&[
-            ("once", "allow_once"),
-            ("always", "allow_always"),
-            ("reject", "reject_once"),
-        ])
-    }
-
-    #[test]
-    fn allow_picks_once_and_deny_picks_reject() {
-        assert_eq!(chosen(&choose_outcome(&offered(), true)), Some("once"));
-        assert_eq!(chosen(&choose_outcome(&offered(), false)), Some("reject"));
-        let reordered = opts(&[("a", "allow_always"), ("o", "allow_once")]);
-        assert_eq!(chosen(&choose_outcome(&reordered, true)), Some("o"));
-        let always = opts(&[("a", "allow_always"), ("r", "reject_always")]);
-        assert_eq!(chosen(&choose_outcome(&always, true)), Some("a"));
-        assert_eq!(chosen(&choose_outcome(&always, false)), Some("r"));
-    }
-
-    #[test]
-    fn no_fitting_option_is_cancelled() {
-        assert_eq!(
-            choose_outcome(&opts(&[("a", "allow_once")]), false),
-            cancelled()
-        );
-        assert_eq!(choose_outcome(&[], true), cancelled());
-    }
-
-    #[test]
-    fn options_parse_from_the_request_and_skip_malformed_ones() {
-        let p = json!({"options": [
-            {"optionId": "once", "name": "Allow once", "kind": "allow_once"},
-            {"name": "no id", "kind": "allow_once"},
-            {"optionId": "reject", "kind": "reject_once"},
-        ]});
-        assert_eq!(
-            parse_options(&p),
-            opts(&[("once", "allow_once"), ("reject", "reject_once")])
-        );
-        assert!(parse_options(&json!({})).is_empty());
-    }
-
-    #[test]
-    fn permission_replies_keep_the_request_id_type() {
-        for id in [json!("1"), json!(0)] {
-            let v: Value =
-                serde_json::from_str(&permission_reply(&id, &offered(), true)).expect("json");
-            assert_eq!(v["id"], id);
-            assert_eq!(v["result"]["outcome"]["outcome"], "selected");
-        }
-    }
-
     fn config(existing: Option<&str>) -> Value {
         serde_json::from_str(&auto_off_config(existing).expect("config")).expect("json")
     }
@@ -1318,16 +1184,6 @@ mod tests {
             init(2, "2.4.2".into()),
             Some("Unsupported OpenCode ACP version")
         );
-    }
-
-    #[test]
-    fn config_option_reads_current_and_values() {
-        let o = json!([
-            {"id": "model", "currentValue": "m1", "options": [{"value": "m1"}, {"value": "m2"}]},
-        ]);
-        assert_eq!(config_option(&o, "model"), (Some("m1"), vec!["m1", "m2"]));
-        assert_eq!(config_option(&o, "effort"), (None, vec![]));
-        assert_eq!(config_option(&Value::Null, "model"), (None, vec![]));
     }
 
     #[test]

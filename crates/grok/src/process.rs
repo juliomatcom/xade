@@ -18,7 +18,9 @@ use xade_core::{
 };
 
 use crate::translate::Translator;
+use xade_acp::config::config_option;
 use xade_acp::io::{killpg, lock, read_stderr, read_stdout, shutdown, StderrTail, SIGTERM_WAIT};
+use xade_acp::permission::{cancelled, parse_options, permission_reply, PermOption};
 use xade_acp::rpc::{self, Incoming, RpcError};
 
 const NOT_SIGNED_IN: &str = "Grok is not signed in. Run `grok` in a terminal and sign in.";
@@ -78,78 +80,6 @@ pub fn spawn_session(binary: &Path, cfg: SpawnConfig) -> Result<SessionHandle, P
 }
 
 // ---- pure helpers -------------------------------------------------------------------------
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-struct PermOption {
-    id: String,
-    kind: String,
-}
-
-fn parse_options(params: &Value) -> Vec<PermOption> {
-    params
-        .get("options")
-        .and_then(Value::as_array)
-        .map(|a| {
-            a.iter()
-                .filter_map(|o| {
-                    Some(PermOption {
-                        id: o.get("optionId")?.as_str()?.to_string(),
-                        kind: o.get("kind").and_then(Value::as_str)?.to_string(),
-                    })
-                })
-                .collect()
-        })
-        .unwrap_or_default()
-}
-
-/// The `outcome` for a permission request: allow picks `allow_once`, `allow_always`, then any
-/// `allow*`; deny picks `reject_once`, `reject_always`, then any `reject*`; none fitting is `cancelled`.
-fn choose_outcome(options: &[PermOption], allow: bool) -> Value {
-    let (prefix, order) = if allow {
-        ("allow", ["allow_once", "allow_always"])
-    } else {
-        ("reject", ["reject_once", "reject_always"])
-    };
-    let pick = order
-        .iter()
-        .find_map(|kind| options.iter().find(|o| o.kind == *kind))
-        .or_else(|| options.iter().find(|o| o.kind.starts_with(prefix)));
-    match pick {
-        Some(o) => json!({"outcome": {"outcome": "selected", "optionId": o.id}}),
-        None => cancelled(),
-    }
-}
-
-fn cancelled() -> Value {
-    json!({"outcome": {"outcome": "cancelled"}})
-}
-
-/// The reply line to a permission request. `id` is the request's original JSON value, so a string
-/// id stays a string.
-fn permission_reply(id: &Value, options: &[PermOption], allow: bool) -> String {
-    rpc::response_ok(id, choose_outcome(options, allow))
-}
-
-/// `(currentValue, values)` of the config option `id` in a `configOptions` array.
-fn config_option<'a>(options: &'a Value, id: &str) -> (Option<&'a str>, Vec<&'a str>) {
-    let Some(opt) = options.as_array().and_then(|a| {
-        a.iter()
-            .find(|o| o.get("id").and_then(Value::as_str) == Some(id))
-    }) else {
-        return (None, vec![]);
-    };
-    let current = opt.get("currentValue").and_then(Value::as_str);
-    let values = opt
-        .get("options")
-        .and_then(Value::as_array)
-        .map(|a| {
-            a.iter()
-                .filter_map(|o| o.get("value").and_then(Value::as_str))
-                .collect()
-        })
-        .unwrap_or_default();
-    (current, values)
-}
 
 /// User-facing text for a failed `session/new` or `session/resume`.
 fn session_error(err: &RpcError, resuming: bool) -> String {
@@ -308,7 +238,8 @@ impl Agent {
             SessionCommand::RespondPermission { request_id, allow } => {
                 // Unknown: already answered or cancelled.
                 if let Some((id, options)) = self.permissions.remove(&request_id) {
-                    self.write(permission_reply(&id, &options, allow)).await;
+                    self.write(permission_reply(&id, &options, allow, true))
+                        .await;
                 }
             }
             SessionCommand::SetAutoMode(on) => {
@@ -316,7 +247,8 @@ impl Agent {
                 if on {
                     let pending: Vec<_> = self.permissions.drain().collect();
                     for (_, (id, options)) in pending {
-                        self.write(permission_reply(&id, &options, true)).await;
+                        self.write(permission_reply(&id, &options, true, true))
+                            .await;
                     }
                 }
             }
@@ -428,7 +360,8 @@ impl Agent {
             // never auto-allowed.
             self.write(rpc::response_ok(&id, cancelled())).await;
         } else if self.auto {
-            self.write(permission_reply(&id, &options, true)).await;
+            self.write(permission_reply(&id, &options, true, true))
+                .await;
         } else {
             let key = rpc::id_key(&id);
             let evs = self.translator.on_permission_request(key.clone(), params);
@@ -640,82 +573,6 @@ async fn run(mut agent: Agent, mut p: Process) {
 mod tests {
     use super::*;
 
-    fn opts(list: &[(&str, &str)]) -> Vec<PermOption> {
-        list.iter()
-            .map(|(id, kind)| PermOption {
-                id: (*id).into(),
-                kind: (*kind).into(),
-            })
-            .collect()
-    }
-
-    fn chosen(o: &Value) -> Option<&str> {
-        o.pointer("/outcome/optionId").and_then(Value::as_str)
-    }
-
-    #[test]
-    fn allow_prefers_once_then_always_then_any_allow() {
-        let both = opts(&[
-            ("a", "allow_always"),
-            ("o", "allow_once"),
-            ("d", "reject_once"),
-        ]);
-        assert_eq!(chosen(&choose_outcome(&both, true)), Some("o"));
-        let always = opts(&[("d", "reject_once"), ("a", "allow_always")]);
-        assert_eq!(chosen(&choose_outcome(&always, true)), Some("a"));
-        let other = opts(&[("d", "reject_once"), ("x", "allow_for_session")]);
-        assert_eq!(chosen(&choose_outcome(&other, true)), Some("x"));
-    }
-
-    #[test]
-    fn deny_prefers_once_then_always_then_any_reject() {
-        let list = opts(&[
-            ("a", "allow_once"),
-            ("r", "reject_always"),
-            ("d", "reject_once"),
-        ]);
-        assert_eq!(chosen(&choose_outcome(&list, false)), Some("d"));
-        let always = opts(&[("a", "allow_once"), ("r", "reject_always")]);
-        assert_eq!(chosen(&choose_outcome(&always, false)), Some("r"));
-        let other = opts(&[("a", "allow_once"), ("x", "reject_forever")]);
-        assert_eq!(chosen(&choose_outcome(&other, false)), Some("x"));
-    }
-
-    #[test]
-    fn no_fitting_option_is_cancelled() {
-        let only_allow = opts(&[("a", "allow_once")]);
-        assert_eq!(choose_outcome(&only_allow, false), cancelled());
-        assert_eq!(choose_outcome(&[], true), cancelled());
-    }
-
-    #[test]
-    fn options_parse_from_the_request_and_skip_malformed_ones() {
-        let p = json!({"options": [
-            {"optionId": "allow", "name": "Allow", "kind": "allow_once"},
-            {"name": "no id", "kind": "allow_once"},
-            {"optionId": "deny", "kind": "reject_once"},
-        ]});
-        assert_eq!(
-            parse_options(&p),
-            opts(&[("allow", "allow_once"), ("deny", "reject_once")])
-        );
-        assert!(parse_options(&json!({})).is_empty());
-    }
-
-    #[test]
-    fn permission_replies_keep_the_request_id_type() {
-        let o = opts(&[("allow", "allow_once"), ("deny", "reject_once")]);
-        for id in [json!("1"), json!(42)] {
-            let v: Value = serde_json::from_str(&permission_reply(&id, &o, true)).expect("json");
-            assert_eq!(v["id"], id);
-            assert_eq!(v["result"]["outcome"]["outcome"], "selected");
-            assert_eq!(v["result"]["outcome"]["optionId"], "allow");
-        }
-        let v: Value =
-            serde_json::from_str(&permission_reply(&json!("7"), &o, false)).expect("json");
-        assert_eq!(v["result"]["outcome"]["optionId"], "deny");
-    }
-
     #[test]
     fn the_recorded_options_pick_by_kind_and_keep_the_integer_id() {
         // Recorded `session/request_permission` options and id (edit fixture).
@@ -726,11 +583,11 @@ mod tests {
         ]});
         let o = parse_options(&p);
         let allow: Value =
-            serde_json::from_str(&permission_reply(&json!(0), &o, true)).expect("json");
+            serde_json::from_str(&permission_reply(&json!(0), &o, true, true)).expect("json");
         assert_eq!(allow["id"], json!(0));
         assert_eq!(allow["result"]["outcome"]["optionId"], "allow-once");
         let deny: Value =
-            serde_json::from_str(&permission_reply(&json!(0), &o, false)).expect("json");
+            serde_json::from_str(&permission_reply(&json!(0), &o, false, true)).expect("json");
         assert_eq!(deny["result"]["outcome"]["optionId"], "reject-once");
     }
 
@@ -740,21 +597,6 @@ mod tests {
             ask_mode_meta(),
             json!({"yoloMode": false, "autoMode": false})
         );
-    }
-
-    #[test]
-    fn config_option_reads_current_and_values() {
-        let o = json!([
-            {"id": "model", "currentValue": "m1", "options": [{"value": "m1"}, {"value": "m2"}]},
-            {"id": "other", "currentValue": "high", "options": [{"value": "low"}, {"value": "high"}]},
-        ]);
-        assert_eq!(config_option(&o, "model"), (Some("m1"), vec!["m1", "m2"]));
-        assert_eq!(
-            config_option(&o, "other"),
-            (Some("high"), vec!["low", "high"])
-        );
-        assert_eq!(config_option(&o, "mode"), (None, vec![]));
-        assert_eq!(config_option(&Value::Null, "model"), (None, vec![]));
     }
 
     #[test]
