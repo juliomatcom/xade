@@ -196,7 +196,7 @@ fn job(ui: &mut egui::Ui, vm: &LocalModelsVm, actions: &mut Vec<Action>) {
             });
         ui.add_space(8.0);
     } else if vm.draining.is_some() {
-        ui.label(RichText::new("Cancelling\u{2026}").color(theme::text_muted()));
+        ui.label(RichText::new("Stopping previous download\u{2026}").color(theme::text_muted()));
         ui.add_space(8.0);
     }
 }
@@ -625,7 +625,7 @@ mod tests {
         assert!(!rig.app.local_models.job.is_none());
         rig.app.cancel_local_job();
         let t = texts(&mut rig);
-        assert!(has(&t, "Cancelling\u{2026}"), "{t:?}");
+        assert!(has(&t, "Stopping previous download\u{2026}"), "{t:?}");
         assert!(!has(&t, "Cancel"));
     }
 
