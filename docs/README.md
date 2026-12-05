@@ -1,0 +1,22 @@
+# Xade docs
+
+## Using Xade
+
+- [Multi-Session](multi-session.md): several models in one window and one folder.
+- [Saved Teams](teams.md): reusable rosters with their own instructions and memory.
+- [Settings](settings.md): where Xade stores its settings and what they do.
+
+## Providers
+
+- [Claude Code](../README.md#how-it-works): runs over its JSON streaming mode.
+- [Codex](codex.md)
+- [Antigravity](antigravity.md)
+- [OpenCode](opencode.md)
+- [Grok](grok.md)
+- [GitHub Copilot](copilot.md)
+
+## Internals
+
+- [Provider protocols](provider-protocols.md)
+- [Database architecture](database.md)
+- [Recording demo media](demo.md)

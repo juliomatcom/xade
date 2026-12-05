@@ -1,10 +1,14 @@
 <p align="center"><img src="assets/xade-icon.png" alt="Xade icon" width="128"></p>
 
-# Xade
+<div align="center"><h1 align="center">Xade Pro</h1></div>
 
-[![CI](https://github.com/juliomatcom/xade/actions/workflows/ci.yml/badge.svg)](https://github.com/juliomatcom/xade/actions/workflows/ci.yml)
+<p align="center"><a href="https://github.com/juliomatcom/xade/actions/workflows/ci.yml"><img src="https://github.com/juliomatcom/xade/actions/workflows/ci.yml/badge.svg" alt="CI"></a></p>
 
-**Agentic Development Environment. Open, Free and Independent.** Bring your own subscription and orchestrate your coding agents in one place: they plan, build and review in loops while you lead the team. Or run them in separate windows, all in a native Rust app with no Electron. **100% free and open source (MIT)**
+<p align="center"><strong>Agentic Development Environment. Open, Free and Independent.</strong></p>
+
+<p align="center"><a href="#install"><b>Install</b></a> · <a href="#downloads"><b>Downloads</b></a> · <a href="https://github.com/juliomatcom/xade/releases/latest"><b>Releases</b></a> · <a href="docs/README.md"><b>Docs</b></a></p>
+
+Bring your own subscription and orchestrate your coding agents in one place: they plan, build and review in loops while you lead the team. Or run them in separate windows, all in a native Rust app with no Electron. **100% free and open source (MIT)**
 
 Works with Claude Code, Codex, Antigravity, OpenCode, Grok and GitHub Copilot. Local models are coming soon.
 
