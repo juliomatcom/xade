@@ -185,7 +185,14 @@ impl ServerPool {
             kill: None,
             pid_file: None,
         };
-        let spawned = self.start(&binary, model, &mut starting).await?;
+        // The port is picked by binding and releasing it, so another process can take it before
+        // the server binds; one retry with a new port covers that.
+        let mut spawned = self.start(&binary, model, &mut starting).await;
+        if matches!(&spawned, Err(f) if f.port_taken) {
+            tracing::debug!("llama-server port was taken; retrying with another");
+            spawned = self.start(&binary, model, &mut starting).await;
+        }
+        let spawned = spawned.map_err(|f| ProviderError::Spawn(f.message))?;
         let mut st = lock(&inner.state);
         st.next_instance += 1;
         let mut running = Running {
@@ -207,7 +214,7 @@ impl ServerPool {
         binary: &Path,
         model: &InstalledModel,
         starting: &mut Starting,
-    ) -> Result<Running, ProviderError> {
+    ) -> Result<Running, StartFailure> {
         let opts = &self.inner.options;
         let port = free_port()?;
         let mut command = Command::new(binary);
@@ -238,10 +245,10 @@ impl ServerPool {
         }
         let mut child = command
             .spawn()
-            .map_err(|e| ProviderError::Spawn(format!("llama-server: {e}")))?;
+            .map_err(|e| StartFailure::new(format!("llama-server: {e}")))?;
         let pid = child
             .id()
-            .ok_or_else(|| ProviderError::Spawn("llama-server exited at once".into()))?;
+            .ok_or_else(|| StartFailure::new("llama-server exited at once".into()))?;
         starting.kill = Some(pid);
         let tail: StderrTail = Arc::default();
         let stderr = match child.stderr.take() {
@@ -265,12 +272,16 @@ impl ServerPool {
         }
 
         let deadline = Instant::now() + opts.startup_timeout;
+        let mut port_taken = false;
         let failure = loop {
             match child.try_wait() {
                 Ok(Some(status)) => {
                     // Let the reader see the last lines before they are quoted.
                     let _ = timeout(Duration::from_millis(500), &mut { stderr }).await;
                     let lines: Vec<String> = lock(&tail).iter().cloned().collect();
+                    let text = lines.join("\n").to_ascii_lowercase();
+                    port_taken =
+                        text.contains("address already in use") || text.contains("couldn't bind");
                     break unexpected_exit_message("llama-server", Some(status), &lines);
                 }
                 Ok(None) => {}
@@ -300,7 +311,13 @@ impl ServerPool {
             }
             sleep(opts.health_poll).await;
         };
-        Err(ProviderError::Spawn(failure))
+        // Nothing of this attempt is left for the guard to clean up twice.
+        let _ = std::fs::remove_file(starting.pid_file.take().unwrap_or_default());
+        starting.kill = None;
+        Err(StartFailure {
+            message: failure,
+            port_taken,
+        })
     }
 
     /// Whether a session holds, or is waiting on, a server for this model.
@@ -427,11 +444,27 @@ fn terminate(mut r: Running) {
     let _ = std::fs::remove_file(&r.pid_file);
 }
 
-fn free_port() -> Result<u16, ProviderError> {
+/// Why one start attempt failed.
+struct StartFailure {
+    message: String,
+    /// The server exited because its port was taken.
+    port_taken: bool,
+}
+
+impl StartFailure {
+    fn new(message: String) -> Self {
+        Self {
+            message,
+            port_taken: false,
+        }
+    }
+}
+
+fn free_port() -> Result<u16, StartFailure> {
     std::net::TcpListener::bind(("127.0.0.1", 0))
         .and_then(|l| l.local_addr())
         .map(|a| a.port())
-        .map_err(|e| ProviderError::Spawn(format!("no free port: {e}")))
+        .map_err(|e| StartFailure::new(format!("no free port: {e}")))
 }
 
 /// The status `GET /health` answers (`503` while the model loads), or `None` if nothing answers.
@@ -566,6 +599,21 @@ mod tests {
             "#!/bin/sh\necho 'boom: cannot load model' >&2\nexit 3\n",
         )
         .unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        path
+    }
+
+    /// Fails like a server that lost the port race the first time it runs, then behaves.
+    fn flaky_binary(dir: &Path, healthy: &Path) -> PathBuf {
+        use std::os::unix::fs::PermissionsExt;
+        let marker = dir.join("tried-once");
+        let script = format!(
+            "#!/bin/sh\nif [ ! -e \"{m}\" ]; then\n  touch \"{m}\"\n  echo \"couldn't bind HTTP server socket, hostname: 127.0.0.1\" >&2\n  exit 1\nfi\nexec \"{h}\" \"$@\"\n",
+            m = marker.display(),
+            h = healthy.display()
+        );
+        let path = dir.join("flaky");
+        std::fs::write(&path, script).unwrap();
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
         path
     }
@@ -805,6 +853,39 @@ mod tests {
         );
         assert!(!crash.has_active_lease(&m.id), "no claim left behind");
         assert!(pids(&rig.store).is_empty());
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_lost_port_race_is_retried_once_with_another_port() {
+        let rig = rig(0);
+        let flaky = flaky_binary(rig._tmp.path(), &rig.binary);
+        let pool = ServerPool::with_options(
+            rig.store.clone(),
+            PoolOptions {
+                health_poll: Duration::from_millis(20),
+                binary: Some(flaky),
+                ..PoolOptions::default()
+            },
+        );
+        let m = seed(&rig.store, "o", "A-GGUF", "Q4_K_M");
+        let lease = pool.acquire(&m).await.unwrap();
+        assert!(serving(lease.port()).await);
+        assert_eq!(
+            pids(&rig.store).len(),
+            1,
+            "the failed attempt left no pid file"
+        );
+        pool.shutdown_all();
+        // Any other early exit is not retried.
+        let crash = ServerPool::with_options(
+            rig.store.clone(),
+            PoolOptions {
+                binary: Some(crashing_binary(rig._tmp.path())),
+                health_poll: Duration::from_millis(20),
+                ..PoolOptions::default()
+            },
+        );
+        assert!(crash.acquire(&m).await.is_err());
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

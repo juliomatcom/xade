@@ -97,6 +97,9 @@ fn agent() -> ureq::Agent {
         .redirect_auth_headers(ureq::config::RedirectAuthHeaders::Never)
         .timeout_connect(Some(Duration::from_secs(20)))
         .timeout_recv_response(Some(Duration::from_secs(60)))
+        // A stalled connection errors out (the partial file is kept for a resume); there is no
+        // total timeout, since a GGUF takes as long as it takes.
+        .timeout_per_read(Some(Duration::from_secs(60)))
         .user_agent("Xade")
         .build()
         .into()
@@ -373,6 +376,18 @@ fn download_model_with(
     // Local names come from the listing's basenames, each checked and unique.
     let mut names: Vec<String> = Vec::new();
     for file in &variant.files {
+        // The path is the repo's; it must stay a plain relative path of plain segments.
+        if file.path.contains('\\')
+            || file
+                .path
+                .split('/')
+                .any(|seg| seg.is_empty() || seg == "." || seg == "..")
+        {
+            return Err(LocalError::Parse(format!(
+                "unsafe file path: {}",
+                file.path
+            )));
+        }
         let name = file.path.rsplit('/').next().unwrap_or(&file.path);
         if !is_safe_file_name(name) || !name.to_ascii_lowercase().ends_with(".gguf") {
             return Err(LocalError::Parse(format!("unsafe file name: {name}")));
@@ -931,6 +946,12 @@ mod tests {
         let data = b"x".to_vec();
         for paths in [
             vec!["a/..", "ok.gguf"],
+            vec!["../x.gguf"],
+            vec!["/abs/x.gguf"],
+            vec!["a//x.gguf"],
+            vec!["./x.gguf"],
+            vec!["a/../x.gguf"],
+            vec!["a\\x.gguf"],
             vec!["a/b:c.gguf"],
             vec!["a/x.bin"],
             vec!["a/x.gguf", "b/x.gguf"],
