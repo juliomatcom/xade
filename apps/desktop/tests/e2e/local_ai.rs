@@ -126,7 +126,7 @@ fn the_local_models_screen_judges_models_by_the_hardware_and_fetches_any_repo() 
         ui.query_by_label("Local Models").is_some()
     });
     x.wait_for("the hardware and the curated list", |ui| {
-        has(ui, "Apple M5 Pro \u{2022} 34 GB usable (Metal)") && has(ui, "Inkling 2 Mini")
+        has(ui, "Apple M5 Pro \u{2022} 34 GB usable (Metal)") && has(ui, "Devstral Small 2507")
     });
     assert!(!has(&x.ui, "Qwen4 35B A3B Uncensored"), "too large: hidden");
 
@@ -144,13 +144,17 @@ fn the_local_models_screen_judges_models_by_the_hardware_and_fetches_any_repo() 
         .click();
     x.settle();
     x.type_text("someone/Some-GGUF");
+    // The curated rows already carry Recommended pills; the fetched repo adds one more.
+    let recommended =
+        |ui: &Harness<'static, xade::App>| ui.query_all_by_label("Recommended").count();
+    let before = recommended(&x.ui);
     x.ui.get_by_label("Fetch").click();
     x.wait_for("the repo's builds", |ui| {
         has(ui, "Some-GGUF (Q4_K_M)")
             && has(ui, "Some-GGUF (Q6_K)")
             && has(ui, "Some-GGUF (Q8_0)")
             && ui.query_by_label_contains("2 files").is_some()
-            && has(ui, "Recommended")
+            && recommended(ui) == before + 1
     });
 }
 
@@ -171,6 +175,9 @@ fn an_installed_model_makes_local_a_provider_and_deleting_it_takes_it_away() {
     assert!(dir.exists());
 
     open_local_models(&mut x);
+    // Installed models have their own tab, which counts them.
+    x.wait_for("the installed count", |ui| has(ui, "Installed (1)"));
+    x.ui.get_by_label("Installed (1)").click();
     x.wait_for("the installed model", |ui| {
         has(ui, NAME) && has(ui, "New chat")
     });
@@ -224,6 +231,8 @@ fn a_model_in_use_cannot_be_deleted() {
     });
 
     open_local_models(&mut x);
+    x.wait_for("the installed count", |ui| has(ui, "Installed (1)"));
+    x.ui.get_by_label("Installed (1)").click();
     x.wait_for("the installed model", |ui| has(ui, NAME));
     x.ui.get_by_label("Delete").click();
     x.settle();

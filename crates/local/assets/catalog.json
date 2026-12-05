@@ -1,5 +1,16 @@
 [
   {
+    "id": "qwen3-4b",
+    "name": "Qwen3 4B",
+    "family": "Qwen",
+    "repo": "unsloth/Qwen3-4B-GGUF",
+    "quants": [
+      { "id": "IQ4_XS", "bytes": 2270752032 },
+      { "id": "Q4_K_M", "bytes": 2497281312 },
+      { "id": "Q8_0", "bytes": 4280405792 }
+    ]
+  },
+  {
     "id": "qwen3-8b",
     "name": "Qwen3 8B",
     "family": "Qwen",
@@ -20,13 +31,14 @@
     ]
   },
   {
-    "id": "inkling-2-mini",
-    "name": "Inkling 2 Mini",
-    "family": "Inkling",
-    "repo": "unsloth/Inkling-2-Mini-GGUF",
+    "id": "devstral-small-2507",
+    "name": "Devstral Small 2507",
+    "family": "Mistral",
+    "repo": "unsloth/Devstral-Small-2507-GGUF",
     "quants": [
-      { "id": "UD-IQ4_XS", "bytes": 15733756512 },
-      { "id": "UD-Q4_K_M", "bytes": 16610544608 }
+      { "id": "IQ4_XS", "bytes": 12779896032 },
+      { "id": "Q4_K_M", "bytes": 14333918432 },
+      { "id": "Q8_0", "bytes": 25054788576 }
     ]
   },
   {

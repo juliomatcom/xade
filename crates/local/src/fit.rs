@@ -139,11 +139,12 @@ mod tests {
     #[test]
     fn an_11_gb_cpu_box_runs_small_models_slowly_and_nothing_bigger() {
         let hw = HardwareInfo::cpu_only("Linux aarch64", 11 * GIB);
+        assert_eq!(status(&hw, "qwen3-4b", "Q4_K_M"), tight("CPU only — slow"));
         assert_eq!(status(&hw, "qwen3-8b", "Q4_K_M"), tight("CPU only — slow"));
         assert_eq!(status(&hw, "qwen3-8b", "Q8_0"), FitStatus::TooLarge);
         assert_eq!(status(&hw, "qwen3-14b", "Q4_K_M"), FitStatus::TooLarge);
         assert_eq!(
-            status(&hw, "inkling-2-mini", "UD-Q4_K_M"),
+            status(&hw, "devstral-small-2507", "Q4_K_M"),
             FitStatus::TooLarge
         );
     }
@@ -151,6 +152,7 @@ mod tests {
     #[test]
     fn a_16_gb_mac_fits_the_8b_and_not_the_14b() {
         let hw = HardwareInfo::apple_silicon("Apple M4", 16 * GIB);
+        assert_eq!(status(&hw, "qwen3-4b", "Q4_K_M"), FitStatus::Fits);
         assert_eq!(status(&hw, "qwen3-8b", "Q4_K_M"), FitStatus::Fits);
         assert_eq!(status(&hw, "qwen3-8b", "Q8_0"), FitStatus::Fits);
         // One pool: no partial offload on unified memory.
@@ -158,9 +160,12 @@ mod tests {
     }
 
     #[test]
-    fn a_48_gb_mac_fits_inkling_and_the_30b_but_not_the_qwen4() {
+    fn a_48_gb_mac_fits_devstral_and_the_30b_but_not_the_qwen4() {
         let hw = HardwareInfo::apple_silicon("Apple M5 Pro", 48 * GIB);
-        assert_eq!(status(&hw, "inkling-2-mini", "UD-Q4_K_M"), FitStatus::Fits);
+        assert_eq!(
+            status(&hw, "devstral-small-2507", "Q4_K_M"),
+            FitStatus::Fits
+        );
         assert_eq!(
             status(&hw, "qwen3-coder-30b-a3b", "Q4_K_M"),
             FitStatus::Fits

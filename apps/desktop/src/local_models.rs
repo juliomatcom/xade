@@ -87,8 +87,17 @@ pub struct Job {
     pub cancel: DownloadCancel,
 }
 
+/// The screen's two pages: what to install, and what is installed.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub enum LocalModelsTab {
+    #[default]
+    Browse,
+    Installed,
+}
+
 #[derive(Debug, Default)]
 pub struct LocalModelsVm {
+    pub tab: LocalModelsTab,
     pub catalog: Vec<CatalogEntry>,
     pub installed: Vec<InstalledModel>,
     pub hf_input: String,
@@ -133,6 +142,7 @@ pub struct CatalogRow {
     pub quant: String,
     pub bytes: u64,
     pub fit: FitStatus,
+    pub recommended: bool,
     pub installed: bool,
     pub kv_bytes: Option<u64>,
 }
@@ -142,7 +152,7 @@ pub fn catalog_rows(
     hw: &HardwareInfo,
     installed: &[InstalledModel],
 ) -> Vec<CatalogRow> {
-    catalog
+    let mut rows: Vec<CatalogRow> = catalog
         .iter()
         .filter_map(|entry| {
             let quant = entry
@@ -155,13 +165,36 @@ pub fn catalog_rows(
                 quant: quant.id.clone(),
                 bytes: quant.bytes,
                 fit: evaluate_fit(quant.bytes, entry.kv_bytes, hw).status,
+                recommended: false,
                 installed: installed
                     .iter()
                     .any(|m| m.repo == entry.repo && m.quant == quant.id),
                 kv_bytes: entry.kv_bytes,
             })
         })
-        .collect()
+        .collect();
+    // Order best-for-hardware first: Compatible before Slower before Too large. On GPUs / unified
+    // memory, surface the strongest fitting models first; on CPU-only boxes, surface the smallest
+    // (fastest) models first.
+    let cpu_only = hw.vram_bytes.is_none();
+    let tier = |fit: &FitStatus| match fit {
+        FitStatus::Fits => 0u8,
+        FitStatus::Tight { .. } => 1,
+        FitStatus::TooLarge => 2,
+    };
+    rows.sort_by(|a, b| {
+        tier(&a.fit).cmp(&tier(&b.fit)).then_with(|| {
+            if cpu_only || a.fit == FitStatus::TooLarge {
+                a.bytes.cmp(&b.bytes)
+            } else {
+                b.bytes.cmp(&a.bytes)
+            }
+        })
+    });
+    if let Some(best) = rows.iter_mut().find(|r| r.fit != FitStatus::TooLarge) {
+        best.recommended = true;
+    }
+    rows
 }
 
 /// One variant of a fetched repo.
@@ -516,14 +549,17 @@ mod tests {
     #[test]
     fn the_catalog_is_judged_against_this_machine() {
         let rows = catalog_rows(&catalog(), &mac48(), &[]);
-        assert_eq!(rows.len(), 6);
-        let inkling = row(&rows, "Inkling");
+        assert_eq!(rows.len(), 7);
+        let devstral = row(&rows, "Devstral");
         assert_eq!(
-            (inkling.quant.as_str(), &inkling.fit),
-            ("UD-Q4_K_M", &FitStatus::Fits)
+            (devstral.quant.as_str(), &devstral.fit),
+            ("Q4_K_M", &FitStatus::Fits)
         );
-        assert!(!inkling.installed);
-        // Too big for 70% of 48 GB: still listed, with its smallest build.
+        assert!(!devstral.installed);
+        // Strongest fitting model is recommended at the top on a 48 GB Mac.
+        assert!(rows[0].recommended);
+        assert_eq!(rows[0].fit, FitStatus::Fits);
+        // Too big for 70% of 48 GB: still listed at the end, with its smallest build.
         let qwen4 = row(&rows, "Qwen4");
         assert_eq!(qwen4.fit, FitStatus::TooLarge);
         assert_eq!(qwen4.quant, "AD-IQ4_XS");
@@ -533,6 +569,9 @@ mod tests {
     fn a_cpu_only_machine_is_offered_the_best_build_that_runs_slowly() {
         let cpu = HardwareInfo::cpu_only("Linux x86_64", 16 * GIB);
         let rows = catalog_rows(&catalog(), &cpu, &[]);
+        // On CPU-only, the smallest/fastest runnable model comes first.
+        assert_eq!(rows[0].name, "Qwen3 4B");
+        assert!(rows[0].recommended);
         let qwen8 = row(&rows, "Qwen3-8B");
         assert_eq!(qwen8.quant, "Q4_K_M");
         assert!(
@@ -546,11 +585,11 @@ mod tests {
     #[test]
     fn installed_means_that_repo_and_that_quant() {
         let have = [
-            installed("unsloth/Inkling-2-Mini-GGUF", "UD-Q4_K_M"),
+            installed("unsloth/Devstral-Small-2507-GGUF", "Q4_K_M"),
             installed("unsloth/Qwen3-8B-GGUF", "Q8_0"),
         ];
         let rows = catalog_rows(&catalog(), &mac48(), &have);
-        assert!(row(&rows, "Inkling").installed);
+        assert!(row(&rows, "Devstral").installed);
         // Another quant of the same repo is not the one on offer.
         assert!(!row(&rows, "Qwen3-8B").installed);
     }
@@ -823,9 +862,8 @@ mod tests {
         app.status_open = true;
         app.open_local_models_modal();
         assert!(app.local_models_open && !app.status_open);
-        assert_eq!(
-            app.local_models.catalog.len(),
-            6,
+        assert!(
+            app.local_models.catalog.len() >= 6,
             "the curated list is loaded"
         );
         let _ = std::fs::remove_dir_all(&dir);

@@ -66,15 +66,16 @@ mod tests {
     use crate::hf::parse_repo_input;
 
     #[test]
-    fn the_embedded_catalog_is_the_six_verified_repos() {
+    fn the_embedded_catalog_is_the_seven_verified_repos() {
         let catalog = Catalog::embedded().unwrap();
         let repos: Vec<_> = catalog.entries.iter().map(|e| e.repo.as_str()).collect();
         assert_eq!(
             repos,
             [
+                "unsloth/Qwen3-4B-GGUF",
                 "unsloth/Qwen3-8B-GGUF",
                 "unsloth/Qwen3-14B-GGUF",
-                "unsloth/Inkling-2-Mini-GGUF",
+                "unsloth/Devstral-Small-2507-GGUF",
                 "unsloth/Qwen3-Coder-30B-A3B-Instruct-GGUF",
                 "unsloth/GLM-4-32B-0414-GGUF",
                 "AtomicChat/Qwen4-35B-A3B-Uncensored-GGUF",
@@ -94,14 +95,21 @@ mod tests {
     #[test]
     fn the_best_quant_depends_on_the_machine() {
         let catalog = Catalog::embedded().unwrap();
-        let inkling = catalog
+        let devstral = catalog
             .entries
             .iter()
-            .find(|e| e.id == "inkling-2-mini")
+            .find(|e| e.id == "devstral-small-2507")
             .unwrap();
         let mac = HardwareInfo::apple_silicon("Apple M5 Pro", 48 * 1024 * 1024 * 1024);
-        assert_eq!(inkling.best_quant(&mac).unwrap().id, "UD-Q4_K_M");
+        assert_eq!(devstral.best_quant(&mac).unwrap().id, "Q4_K_M");
+        let rtx5080 = HardwareInfo::discrete_gpu(
+            "RTX 5080",
+            16 * 1024 * 1024 * 1024,
+            32 * 1024 * 1024 * 1024,
+            crate::hardware::AccelBackend::Cuda,
+        );
+        assert_eq!(devstral.best_quant(&rtx5080).unwrap().id, "IQ4_XS");
         let small = HardwareInfo::cpu_only("Linux", 8 * 1024 * 1024 * 1024);
-        assert!(inkling.best_quant(&small).is_none());
+        assert!(devstral.best_quant(&small).is_none());
     }
 }

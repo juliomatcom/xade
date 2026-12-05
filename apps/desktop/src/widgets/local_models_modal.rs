@@ -10,7 +10,7 @@ use xade_local::LocalProvider;
 use crate::app::App;
 use crate::chrome;
 use crate::local_models::{
-    catalog_rows, gb, variant_rows, FetchState, InstallSource, LocalModelsVm,
+    catalog_rows, gb, variant_rows, FetchState, InstallSource, LocalModelsTab, LocalModelsVm,
 };
 use crate::theme;
 
@@ -113,7 +113,13 @@ fn draw(
         return;
     };
     header(ui, local);
-    ui.add_space(8.0);
+    ui.add_space(6.0);
+    tabs(ui, vm);
+    ui.separator();
+    ui.add_space(4.0);
+    // Above the pages, so neither is hidden by the tab or the scroll position.
+    errors(ui, vm);
+    job(ui, vm, actions);
     let height = (ui.ctx().content_rect().height() - BODY_RESERVED).clamp(200.0, BODY_MAX);
     // Always this tall: a modal sizes itself from the last frame, so a body sized from its content
     // stays as short as it began.
@@ -121,14 +127,13 @@ fn draw(
         .max_height(height)
         .min_scrolled_height(height)
         .auto_shrink([false, false])
-        .show(ui, |ui| {
-            errors(ui, vm);
-            job(ui, vm, actions);
-            recommended(ui, vm, local, actions);
-            ui.add_space(12.0);
-            huggingface(ui, vm, local, actions);
-            ui.add_space(12.0);
-            installed(ui, vm, actions);
+        .show(ui, |ui| match vm.tab {
+            LocalModelsTab::Browse => {
+                recommended(ui, vm, local, actions);
+                ui.add_space(12.0);
+                huggingface(ui, vm, local, actions);
+            }
+            LocalModelsTab::Installed => installed(ui, vm, actions),
         });
     ui.add_space(6.0);
     ui.separator();
@@ -149,6 +154,27 @@ fn header(ui: &mut egui::Ui, local: &LocalProvider) {
             });
         }
     }
+}
+
+/// The two pages; Installed carries its count once there is one.
+fn tabs(ui: &mut egui::Ui, vm: &mut LocalModelsVm) {
+    let installed = match vm.installed.len() {
+        0 => "Installed".to_string(),
+        n => format!("Installed ({n})"),
+    };
+    ui.horizontal(|ui| {
+        for (tab, label) in [
+            (LocalModelsTab::Browse, "Browse".to_string()),
+            (LocalModelsTab::Installed, installed),
+        ] {
+            if ui
+                .add(egui::Button::selectable(vm.tab == tab, label))
+                .clicked()
+            {
+                vm.tab = tab;
+            }
+        }
+    });
 }
 
 /// Subtle runtime attribution at the bottom of the dialog.
@@ -380,7 +406,7 @@ fn recommended(
             &detail,
             &row.repo,
             &row.fit,
-            false,
+            row.recommended,
             button,
             !vm.busy(),
         ) {
@@ -518,8 +544,6 @@ fn variant_detail(variant: &GgufVariant) -> String {
 }
 
 fn installed(ui: &mut egui::Ui, vm: &mut LocalModelsVm, actions: &mut Vec<Action>) {
-    ui.label(theme::title("Installed", 15.0));
-    ui.add_space(4.0);
     if vm.installed.is_empty() {
         ui.label(RichText::new("Nothing installed yet.").color(theme::text_muted()));
         return;
@@ -688,17 +712,19 @@ mod tests {
             "Close",
             "Apple M5 Pro \u{2022} 34 GB usable (Metal)",
             "Recommended for your hardware",
-            "Inkling 2 Mini",
+            "Devstral Small 2507",
             "Compatible",
             "Install",
             "Show models too large for this machine",
             "Any HuggingFace GGUF",
             "Fetch",
+            "Browse",
             "Installed",
-            "Nothing installed yet.",
         ] {
             assert!(has(&t, want), "{want}: {t:?}");
         }
+        // The installed models are on their own tab.
+        assert!(!has(&t, "Nothing installed yet."), "{t:?}");
         // Too large for this machine: hidden until asked for.
         assert!(!has(&t, "Qwen4 35B A3B Uncensored"), "{t:?}");
         assert!(!has(&t, "Too large"));
@@ -709,20 +735,51 @@ mod tests {
     }
 
     #[test]
-    fn an_installed_model_offers_a_chat_and_a_two_step_delete() {
+    fn an_installed_model_offers_a_chat_and_a_two_step_delete_on_the_installed_tab() {
         let mut rig = rig(true);
+        // Nothing installed: the tab says so.
+        rig.app.local_models.tab = LocalModelsTab::Installed;
+        let t = texts(&mut rig);
+        assert!(has(&t, "Nothing installed yet."), "{t:?}");
+        assert!(!has(&t, "Recommended for your hardware"), "{t:?}");
+
         rig.app.local_models.installed = vec![model("unsloth/Inkling-2-Mini-GGUF", "UD-Q4_K_M")];
         let t = texts(&mut rig);
+        assert!(has(&t, "Installed (1)"), "the tab counts them: {t:?}");
         assert!(has(&t, "Inkling (UD-Q4_K_M)"), "{t:?}");
         assert!(has(&t, "New chat") && has(&t, "Delete"), "{t:?}");
         assert!(!has(&t, "Nothing installed yet."));
-        // The curated row for it reads Installed, not Install.
-        assert!(has(&t, "Ready"));
+        // Browse is the other page: the model's controls are not there.
+        rig.app.local_models.tab = LocalModelsTab::Browse;
+        let t = texts(&mut rig);
+        assert!(has(&t, "Recommended for your hardware"), "{t:?}");
+        assert!(!has(&t, "New chat") && !has(&t, "Delete"), "{t:?}");
+        rig.app.local_models.tab = LocalModelsTab::Installed;
         rig.app.local_models.confirm_delete =
             Some("unsloth/Inkling-2-Mini-GGUF:UD-Q4_K_M".to_string());
         let t = texts(&mut rig);
         assert!(has(&t, "Confirm") && has(&t, "Cancel"), "{t:?}");
         assert!(!has(&t, "Delete") && !has(&t, "New chat"), "{t:?}");
+    }
+
+    #[test]
+    fn the_install_and_its_errors_show_on_both_tabs() {
+        let mut rig = rig(true);
+        rig.app.local_models.error = Some("network error: down".into());
+        rig.app.local_models.job = Some(Job {
+            id: 1,
+            label: "Installing OpenCode\u{2026}".into(),
+            progress: None,
+            cancel: DownloadCancel::new(),
+        });
+        for tab in [LocalModelsTab::Browse, LocalModelsTab::Installed] {
+            rig.app.local_models.tab = tab;
+            let t = texts(&mut rig);
+            assert!(has(&t, "network error: down"), "{tab:?}: {t:?}");
+            assert!(has(&t, "Installing OpenCode\u{2026}"), "{tab:?}: {t:?}");
+            assert!(has(&t, "Cancel"), "{tab:?}: {t:?}");
+            assert!(has(&t, "Powered by"), "the footer stays: {tab:?}: {t:?}");
+        }
     }
 
     #[test]
