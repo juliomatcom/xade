@@ -261,7 +261,7 @@ fn tree_url(owner: &str, repo: &str) -> String {
 }
 
 /// Whether the bearer token may be sent to `url`: only to huggingface.co itself over https.
-fn may_send_token(url: &str) -> bool {
+pub(crate) fn may_send_token(url: &str) -> bool {
     url.strip_prefix("https://")
         .and_then(|rest| rest.split(['/', '?', '#']).next())
         .is_some_and(|host| host == HF_HOST)
