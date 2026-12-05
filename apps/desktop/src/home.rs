@@ -184,10 +184,12 @@ pub fn top_bar(app: &mut App, ui: &mut egui::Ui) {
                     .data(|d| d.get_temp::<f32>(egui::Id::unique("view_toggle_width")))
                     .unwrap_or(190.0);
                 let room = ui.min_rect().left() - left_end;
-                // Every available provider gets a group, even one that reports no quota.
+                // Every available CLI provider gets a group, even one that reports no quota.
+                // Local AI runs on this machine, so it has no quota to chart.
                 let shown: Vec<(ProviderId, Vec<QuotaGroup>)> = app
                     .selectable_providers()
                     .into_iter()
+                    .filter(|p| *p != ProviderId::Local)
                     .map(|p| (p, quota_groups(app, p)))
                     .collect();
                 let widths: Vec<f32> = shown
