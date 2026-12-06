@@ -1,0 +1,287 @@
+//! The settings file: paths, defaults, edits, loading and the mtime watch.
+
+use super::*;
+
+/// The settings file; a pre-rename `config.json` is moved to it when `settings.json` is absent.
+pub fn path(data_dir: &Path) -> PathBuf {
+    let new = data_dir.join("settings.json");
+    let old = data_dir.join("config.json");
+    if old.exists() && !new.exists() {
+        match std::fs::rename(&old, &new) {
+            Ok(()) => tracing::info!("config.json renamed to settings.json"),
+            Err(e) => tracing::warn!(error = %e, "could not rename config.json"),
+        }
+    }
+    new
+}
+
+/// The settings file as first written: every key with its default value, related keys together and
+/// the nested blocks last.
+pub(super) fn defaults_json() -> String {
+    fn value(v: impl Into<Value>) -> String {
+        v.into().to_string()
+    }
+    let shortcuts = keymap::default_shortcuts();
+    json_object([
+        ("font_family", value(BUNDLED_FONT)),
+        ("code_font_family", value(MONO_FONT)),
+        ("font_size", value(DEFAULT_FONT_SIZE)),
+        ("show_whitespace", value(true)),
+        ("word_wrap", value(true)),
+        ("show_fps", value(false)),
+        ("restore_windows", value(true)),
+        ("shared_memory", value(true)),
+        ("input_break_all", value(true)),
+        ("send_on_enter", value(true)),
+        ("send_while_running", value("queue")),
+        ("rich_output_prompt", value(DEFAULT_RICH_OUTPUT_PROMPT_FILE)),
+        ("fork_handoff_prompt", value(DEFAULT_FORK_PROMPT_FILE)),
+        ("fork_resume_prompt", value(DEFAULT_FORK_RESUME_PROMPT_FILE)),
+        ("theme_mode", value(Mode::default().key())),
+        (
+            "local_ai",
+            json_object([(
+                "disabled_tools",
+                value(Value::from(DEFAULT_DISABLED_TOOLS.to_vec())),
+            )]),
+        ),
+        (
+            "shortcuts",
+            json_object(shortcuts.into_iter().map(|(k, v)| (k, value(v)))),
+        ),
+        (Mode::Dark.block(), colors_json(Mode::Dark)),
+        (Mode::Light.block(), colors_json(Mode::Light)),
+    ])
+}
+
+/// `mode`'s default colors as the block settings.json holds them.
+pub(super) fn colors_json(mode: Mode) -> String {
+    let entries = Palette::default_entries(mode);
+    json_object(
+        entries
+            .into_iter()
+            .map(|(key, hex)| (key, Value::from(hex).to_string())),
+    )
+}
+
+/// `text`, a settings file, with the fonts and both color blocks at today's defaults; everything
+/// else stays as written. A key the file lacks already means the default; the update's new keys
+/// are also written beside a related one, where they can be found.
+pub fn reset_appearance(text: &str) -> Result<String, String> {
+    serde_json::from_str::<serde_json::Map<String, Value>>(text)
+        .map_err(|e| format!("settings.json is invalid ({e})"))?;
+    // Indented as a value of the top-level object.
+    let block = |mode| colors_json(mode).replace('\n', "\n  ");
+    let defaults = [
+        ("font_family", Value::from(BUNDLED_FONT).to_string()),
+        ("code_font_family", Value::from(MONO_FONT).to_string()),
+        (Mode::Dark.block(), block(Mode::Dark)),
+        (Mode::Light.block(), block(Mode::Light)),
+    ];
+    let mut out = defaults
+        .iter()
+        .fold(text.to_string(), |text, (key, value)| {
+            replace_values(&text, key, value)
+        });
+    let new_keys = [
+        ("code_font_family", Value::from(MONO_FONT), "font_family"),
+        ("word_wrap", Value::from(true), "show_whitespace"),
+    ];
+    for (key, value, beside) in new_keys {
+        if top_level_values(&out, key).is_empty() {
+            if let Some(span) = top_level_values(&out, beside).pop() {
+                out.insert_str(span.end, &format!(",\n  \"{key}\": {value}"));
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// `text`, a valid JSON object, with every value of the top-level `key` replaced by `value`.
+pub(super) fn replace_values(text: &str, key: &str, value: &str) -> String {
+    let mut out = text.to_string();
+    // Back to front, so earlier spans keep their positions.
+    for span in top_level_values(text, key).into_iter().rev() {
+        out.replace_range(span, value);
+    }
+    out
+}
+
+/// A pretty-printed object that keeps the order given (a `serde_json::Value` object sorts its
+/// keys). Each value is already JSON text.
+pub(super) fn json_object<'a>(entries: impl IntoIterator<Item = (&'a str, String)>) -> String {
+    let lines: Vec<String> = entries
+        .into_iter()
+        .map(|(key, value)| {
+            // JSON strings hold no raw newline, so this only indents nested lines.
+            let value = value.replace('\n', "\n  ");
+            format!("  {}: {value}", Value::from(key))
+        })
+        .collect();
+    format!("{{\n{}\n}}", lines.join(",\n"))
+}
+
+/// Replaces `path` with the defaults, keeping the old file as `<name>.bak`. The live reload
+/// applies them.
+pub fn restore_defaults(path: &Path) -> Result<(), String> {
+    if path.exists() {
+        let mut bak = path.as_os_str().to_owned();
+        bak.push(".bak");
+        std::fs::copy(path, &bak).map_err(|e| format!("could not back up settings ({e})"))?;
+    }
+    std::fs::write(path, defaults_json() + "\n")
+        .map_err(|e| format!("could not write settings ({e})"))
+}
+
+/// Sets `theme_mode` in the settings file, leaving the rest of its text as written. A file that
+/// is not a JSON object is left alone. Blocking.
+pub fn save_theme_mode(path: &Path, mode: Mode) -> Result<(), String> {
+    // The write replaces the file, so a symlinked settings.json is followed first.
+    let path = std::fs::canonicalize(path).map_err(|e| format!("cannot read settings ({e})"))?;
+    let text = std::fs::read_to_string(&path).map_err(|e| format!("cannot read settings ({e})"))?;
+    let next = with_string_key(&text, "theme_mode", mode.key())?;
+    crate::workspace::editor::write_atomic(&path, &next)
+        .map_err(|e| format!("could not write settings ({e})"))
+}
+
+/// `text`, a JSON object, with the top-level `key` set to the string `value`: an existing value is
+/// replaced where it is (every one, if the key repeats), else the key is added first.
+pub(super) fn with_string_key(text: &str, key: &str, value: &str) -> Result<String, String> {
+    let object: serde_json::Map<String, Value> =
+        serde_json::from_str(text).map_err(|e| format!("settings.json is invalid ({e})"))?;
+    let quoted = Value::from(value).to_string();
+    if !top_level_values(text, key).is_empty() {
+        return Ok(replace_values(text, key, &quoted));
+    }
+    let mut out = text.to_string();
+    let open = text.find('{').ok_or("settings.json is not an object")? + 1;
+    let comma = if object.is_empty() { "\n" } else { "," };
+    out.insert_str(open, &format!("\n  {}: {quoted}{comma}", Value::from(key)));
+    Ok(out)
+}
+
+/// Where the values of the top-level `key` sit in `text`, which must be a valid JSON object.
+pub(super) fn top_level_values(text: &str, key: &str) -> Vec<std::ops::Range<usize>> {
+    let bytes = text.as_bytes();
+    let skip_space = |mut i: usize| {
+        while bytes.get(i).is_some_and(u8::is_ascii_whitespace) {
+            i += 1;
+        }
+        i
+    };
+    let mut found = Vec::new();
+    let (mut depth, mut i) = (0usize, 0);
+    while i < bytes.len() {
+        match bytes[i] {
+            b'{' | b'[' => depth += 1,
+            b'}' | b']' => depth = depth.saturating_sub(1),
+            b'"' => {
+                let end = string_end(bytes, i);
+                let colon = skip_space(end);
+                if depth == 1
+                    && bytes.get(colon) == Some(&b':')
+                    && serde_json::from_str::<String>(&text[i..end]).is_ok_and(|k| k == key)
+                {
+                    let start = skip_space(colon + 1);
+                    let mut values =
+                        serde_json::Deserializer::from_str(&text[start..]).into_iter::<Value>();
+                    if values.next().is_some_and(|v| v.is_ok()) {
+                        found.push(start..start + values.byte_offset());
+                        i = start + values.byte_offset();
+                        continue;
+                    }
+                }
+                i = end;
+                continue;
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    found
+}
+
+/// The index just past the string starting at `bytes[start]` (a quote).
+pub(super) fn string_end(bytes: &[u8], start: usize) -> usize {
+    let mut i = start + 1;
+    while i < bytes.len() {
+        match bytes[i] {
+            b'\\' => i += 2,
+            b'"' => return i + 1,
+            _ => i += 1,
+        }
+    }
+    bytes.len()
+}
+
+/// Reads `path`, writing the defaults first when it does not exist. A bad file yields the
+/// defaults and the reason.
+pub fn load(path: &Path) -> (Config, Option<String>) {
+    if !path.exists() {
+        let defaults = defaults_json();
+        if let Err(e) = std::fs::write(path, defaults + "\n") {
+            tracing::warn!(error = %e, "could not write settings.json");
+        }
+        return (Config::default(), None);
+    }
+    let parsed = std::fs::read_to_string(path)
+        .map_err(|e| format!("cannot read ({e})"))
+        .and_then(|text| Config::parse(&text));
+    match parsed {
+        Ok(cfg) => (cfg, None),
+        Err(reason) => {
+            tracing::warn!(%reason, "settings.json ignored");
+            (Config::default(), Some(format!("settings.json: {reason}")))
+        }
+    }
+}
+
+/// Schedules checks of the file's mtime, at most one per `POLL`; the stat itself is the
+/// caller's to run off the UI thread.
+pub struct Watch {
+    pub(super) path: PathBuf,
+    pub(super) mtime: Option<SystemTime>,
+    pub(super) checked: Instant,
+    pub(super) in_flight: bool,
+}
+
+impl Watch {
+    pub fn new(path: PathBuf) -> Self {
+        let mtime = mtime(&path);
+        Watch {
+            path,
+            mtime,
+            checked: Instant::now(),
+            in_flight: false,
+        }
+    }
+
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
+    /// Whether a check should start now: one per `POLL`, none while another is in flight.
+    pub fn due(&mut self, now: Instant) -> bool {
+        if self.in_flight || now.saturating_duration_since(self.checked) < POLL {
+            return false;
+        }
+        self.checked = now;
+        self.in_flight = true;
+        true
+    }
+
+    /// The mtime the last finished check saw.
+    pub fn known(&self) -> Option<SystemTime> {
+        self.mtime
+    }
+
+    /// Records a finished check's mtime and allows the next one.
+    pub fn landed(&mut self, mtime: Option<SystemTime>) {
+        self.mtime = mtime;
+        self.in_flight = false;
+    }
+}
+
+pub(crate) fn mtime(path: &Path) -> Option<SystemTime> {
+    std::fs::metadata(path).and_then(|m| m.modified()).ok()
+}
