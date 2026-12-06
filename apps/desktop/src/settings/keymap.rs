@@ -601,12 +601,12 @@ pub fn send_other_hint_key(send_on_enter: bool) -> String {
 }
 
 /// Composer hint while a turn is streaming: names both the default key and the opposite one.
-pub fn running_send_hint(send_on_enter: bool, mode: crate::config::SendMode) -> String {
+pub fn running_send_hint(send_on_enter: bool, mode: crate::settings::config::SendMode) -> String {
     let primary = send_hint_key(send_on_enter);
     let other = send_other_hint_key(send_on_enter);
     let (first, second) = match mode {
-        crate::config::SendMode::Queue => ("queue", "steer"),
-        crate::config::SendMode::Steer => ("steer", "queue"),
+        crate::settings::config::SendMode::Queue => ("queue", "steer"),
+        crate::settings::config::SendMode::Steer => ("steer", "queue"),
     };
     format!("{primary} to {first}, {other} to {second}")
 }
@@ -1058,12 +1058,12 @@ mod tests {
         input.events.push(key_ev(CMD_SHIFT));
         assert_eq!(take_send(&mut input, true), Some(Action::SendOther));
 
-        let q = running_send_hint(true, crate::config::SendMode::Queue);
+        let q = running_send_hint(true, crate::settings::config::SendMode::Queue);
         assert!(
             q.starts_with("Enter to queue, ") && q.ends_with(" to steer"),
             "{q}"
         );
-        let s = running_send_hint(true, crate::config::SendMode::Steer);
+        let s = running_send_hint(true, crate::settings::config::SendMode::Steer);
         assert!(
             s.starts_with("Enter to steer, ") && s.ends_with(" to queue"),
             "{s}"

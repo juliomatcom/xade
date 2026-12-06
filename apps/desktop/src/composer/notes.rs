@@ -6,9 +6,10 @@ use xade_core::SessionStatus;
 use super::controls::effort_label;
 use super::meters::fmt_tokens;
 use crate::app::SessionVm;
+use crate::icons;
 use crate::running::{self, CacheKind};
+use crate::settings::theme;
 use crate::workspace::Env;
-use crate::{icons, theme};
 
 /// Shown above the input when the prompt cache has expired: the next message resends the whole
 /// context at full price. While the cache is warm there is nothing worth saying.
@@ -192,7 +193,7 @@ mod tests {
             fork_targets: &[],
             vscode: None,
             maximized: None,
-            send_mode: crate::config::SendMode::Queue,
+            send_mode: crate::settings::config::SendMode::Queue,
             send_on_enter: false,
             break_all: true,
             ide_context: None,

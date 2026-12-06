@@ -11,8 +11,9 @@ use xade_core::{
 use xade_runtime::ManagerCmd;
 
 use crate::app::{App, SessionVm};
+use crate::settings::theme;
 use crate::widgets::teams_modal::Tab;
-use crate::{chrome, icons, teams, theme};
+use crate::{chrome, icons, teams};
 
 const MIN_WIDTH: f32 = 760.0;
 pub(super) const COL_HANDLE: f32 = 116.0;

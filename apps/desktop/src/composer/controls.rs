@@ -6,8 +6,9 @@ use xade_runtime::ManagerCmd;
 
 use super::meters::session_stats;
 use crate::app::SessionVm;
+use crate::settings::theme;
 use crate::workspace::Env;
-use crate::{conversation, icons, theme};
+use crate::{conversation, icons};
 
 /// Side of the CLI mark before the model picker.
 const CLI_MARK: f32 = 16.0;

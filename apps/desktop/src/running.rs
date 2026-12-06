@@ -12,7 +12,8 @@ use time::OffsetDateTime;
 use xade_core::{RunState, RunningSession, SessionId};
 
 use crate::app::App;
-use crate::{icons, theme};
+use crate::icons;
+use crate::settings::theme;
 
 /// How often `AgentProvider::running_sessions` is polled.
 pub const POLL: Duration = Duration::from_secs(3);
@@ -394,7 +395,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("xade-confirm-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
         let ctx = egui::Context::default();
-        crate::theme::apply(&ctx);
+        crate::settings::theme::apply(&ctx);
         let mut app = App::for_test(&ctx, rt.handle().clone(), &dir.join("workspace.db"));
         app.pending_open = Some(PendingOpen {
             id: SessionId::new(),

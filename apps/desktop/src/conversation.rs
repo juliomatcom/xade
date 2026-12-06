@@ -11,7 +11,7 @@ use xade_core::{Delivery, Message, ProviderId, Role, SessionId, SessionStatus};
 use crate::app::SessionVm;
 use crate::media::MediaCache;
 use crate::memory::{Place, SharedMemory};
-use crate::theme;
+use crate::settings::theme;
 use crate::widgets::changes_summary;
 use crate::widgets::memory_card::{self, Chat};
 use crate::widgets::path_links::PathLinks;
@@ -961,36 +961,45 @@ mod symbol_tests {
         // Claude, Antigravity, OpenCode, Grok and Copilot have distinct company + CLI marks; Codex shares OpenAI's,
         // and Local has one mark for both.
         assert_eq!(ids.len(), 12);
-        assert_eq!(super::symbol_tint(ProviderId::Grok), crate::theme::text());
+        assert_eq!(
+            super::symbol_tint(ProviderId::Grok),
+            crate::settings::theme::text()
+        );
         assert_eq!(
             super::symbol_tint(ProviderId::Copilot),
-            crate::theme::text()
+            crate::settings::theme::text()
         );
         assert_eq!(
             super::company_symbol_tint(ProviderId::Copilot),
-            crate::theme::text()
+            crate::settings::theme::text()
         );
         assert_eq!(
             super::company_symbol_tint(ProviderId::Grok),
-            crate::theme::text()
+            crate::settings::theme::text()
         );
         assert_eq!(
             super::symbol_tint(ProviderId::OpenCode),
-            crate::theme::text()
+            crate::settings::theme::text()
         );
         assert_eq!(
             super::company_symbol_tint(ProviderId::OpenCode),
             egui::Color32::WHITE
         );
-        assert_eq!(super::symbol_tint(ProviderId::Local), crate::theme::text());
+        assert_eq!(
+            super::symbol_tint(ProviderId::Local),
+            crate::settings::theme::text()
+        );
         assert_eq!(
             super::company_symbol_tint(ProviderId::Local),
-            crate::theme::text()
+            crate::settings::theme::text()
         );
-        assert_eq!(super::symbol_tint(ProviderId::Codex), crate::theme::text());
+        assert_eq!(
+            super::symbol_tint(ProviderId::Codex),
+            crate::settings::theme::text()
+        );
         assert_eq!(
             super::company_symbol_tint(ProviderId::Codex),
-            crate::theme::text()
+            crate::settings::theme::text()
         );
         assert_eq!(super::symbol_tint(ProviderId::Claude), egui::Color32::WHITE);
     }
@@ -1201,7 +1210,7 @@ mod tests {
     /// Renders the transcript for a few frames and returns the rows of the last one.
     fn render(vm: &mut SessionVm, cards: Cards) -> Vec<probe::Row> {
         let ctx = egui::Context::default();
-        crate::theme::apply(&ctx);
+        crate::settings::theme::apply(&ctx);
         let mut cache = CommonMarkCache::default();
         let mut rows = Vec::new();
         for _ in 0..4 {
@@ -1385,7 +1394,7 @@ mod tests {
         let id = egui::Id::unique(("user_expanded", m.id));
         let mut v = vm(vec![m]);
         let ctx = egui::Context::default();
-        crate::theme::apply(&ctx);
+        crate::settings::theme::apply(&ctx);
         let mut cache = CommonMarkCache::default();
         ctx.data_mut(|d| d.insert_temp(id, true));
         let input = egui::RawInput {
@@ -1553,7 +1562,7 @@ mod tests {
     #[test]
     fn a_bubble_and_its_tail_stay_inside_the_width_on_either_side() {
         let ctx = egui::Context::default();
-        crate::theme::apply(&ctx);
+        crate::settings::theme::apply(&ctx);
         for tail in [Tail::Left, Tail::Right] {
             let input = egui::RawInput {
                 screen_rect: Some(egui::Rect::from_min_size(
@@ -1586,7 +1595,7 @@ mod tests {
     #[test]
     fn sending_jumps_to_the_bottom_and_keeps_following_new_messages() {
         let ctx = egui::Context::default();
-        crate::theme::apply(&ctx);
+        crate::settings::theme::apply(&ctx);
         let rows: Vec<_> = (0..40)
             .map(|i| msg(Role::Assistant, &format!("filler row {i}"), None, None))
             .collect();
@@ -1641,7 +1650,7 @@ mod tests {
     #[test]
     fn a_long_chat_draws_only_what_is_on_screen_and_keeps_to_the_bottom() {
         let ctx = egui::Context::default();
-        crate::theme::apply(&ctx);
+        crate::settings::theme::apply(&ctx);
         let rows: Vec<_> = (0..200)
             .map(|i| {
                 let role = if i % 2 == 0 {
@@ -1674,7 +1683,7 @@ mod tests {
     #[test]
     fn a_search_lands_on_matches_far_off_screen() {
         let ctx = egui::Context::default();
-        crate::theme::apply(&ctx);
+        crate::settings::theme::apply(&ctx);
         let rows: Vec<_> = (0..200)
             .map(|i| msg(Role::Assistant, &format!("row {i} zz{i}zz"), None, None))
             .collect();
@@ -1704,7 +1713,7 @@ mod tests {
     #[test]
     fn streaming_right_after_send_keeps_sticking_to_bottom() {
         let ctx = egui::Context::default();
-        crate::theme::apply(&ctx);
+        crate::settings::theme::apply(&ctx);
         let mut cache = CommonMarkCache::default();
         let rows: Vec<_> = (0..40)
             .map(|i| msg(Role::Assistant, &format!("filler row {i}"), None, None))
@@ -1798,7 +1807,7 @@ mod tests {
     #[test]
     fn user_and_assistant_messages_show_their_time_on_a_line_above_at_the_right() {
         let ctx = egui::Context::default();
-        crate::theme::apply(&ctx);
+        crate::settings::theme::apply(&ctx);
         let mut cache = CommonMarkCache::default();
         let rows = vec![
             msg(Role::User, "zzuser", None, None),
@@ -1916,7 +1925,7 @@ mod tests {
     #[test]
     fn multiline_error_starts_collapsed_in_conversation() {
         let ctx = egui::Context::default();
-        crate::theme::apply(&ctx);
+        crate::settings::theme::apply(&ctx);
         let mut cache = CommonMarkCache::default();
         let mut v = vm(vec![]);
         v.error = Some("agy exited unexpectedly (exit code 1)\nhidden stderr line".into());

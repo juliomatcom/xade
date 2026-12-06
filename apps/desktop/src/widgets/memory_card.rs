@@ -10,8 +10,9 @@ use xade_core::{MemoryRejectReason, MemoryScope, MemoryTag, MultiSessionId, Sess
 
 use super::rich_message::RichView;
 use crate::memory::{parts, CardId, CardState, Outcome, Part, Place, SharedMemory, NOTICE_TTL};
+use crate::settings::theme;
 use crate::workspace::WindowKind;
-use crate::{chrome, find, theme};
+use crate::{chrome, find};
 
 /// The chat a message belongs to.
 pub struct Chat<'a> {

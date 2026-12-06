@@ -11,7 +11,7 @@ use egui::{
 };
 use serde_json::{Map, Value};
 
-use crate::config;
+use crate::settings::config;
 
 /// Hex of `c` as written in settings.json: `#rrggbb`, or `#rrggbbaa` when not opaque.
 fn to_hex(c: Color32) -> String {

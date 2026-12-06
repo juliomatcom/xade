@@ -9,7 +9,7 @@ use crate::chrome;
 use crate::conversation;
 use crate::icons;
 use crate::session_view::ViewOut;
-use crate::theme;
+use crate::settings::theme;
 
 const CONTENT_WIDTH: f32 = 620.0;
 /// Width of a step's name, so the commands line up.
@@ -331,7 +331,7 @@ mod tests {
     /// Every text a headless frame of the guide paints.
     fn painted(rows: &[Row]) -> Vec<String> {
         let ctx = egui::Context::default();
-        crate::theme::apply(&ctx);
+        crate::settings::theme::apply(&ctx);
         let input = || egui::RawInput {
             screen_rect: Some(Rect::from_min_size(
                 egui::Pos2::ZERO,

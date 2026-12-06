@@ -12,7 +12,7 @@ use two_face::re_exports::syntect::highlighting::{Theme, ThemeSet};
 use two_face::re_exports::syntect::util::LinesWithEndings;
 
 use crate::find::FindMark;
-use crate::theme::Mode;
+use crate::settings::theme::Mode;
 use crate::widgets::scroll_list::{self, RowSpec, VirtualHeights};
 use pulldown_cmark::{CodeBlockKind, Event, Options, Parser, Tag, TagEnd};
 
@@ -203,7 +203,7 @@ fn code_view(ui: &mut egui::Ui, lang: &str, code: &str, find: Option<BlockFind<'
     let job = ui.memory_mut(|m| {
         m.caches
             .cache::<HighlightCache>()
-            .get((&font, plain, crate::theme::mode(), lang, text))
+            .get((&font, plain, crate::settings::theme::mode(), lang, text))
             .clone()
     });
     let mut layouter = |ui: &egui::Ui, _: &dyn egui::TextBuffer, wrap: f32| {
@@ -299,7 +299,7 @@ fn code_view(ui: &mut egui::Ui, lang: &str, code: &str, find: Option<BlockFind<'
 /// code theme sets no background, so blocks take egui's `extreme_bg_color`.
 fn prepare(ui: &mut egui::Ui) {
     ui.set_max_width((ui.available_width() - CODE_BLOCK_OVERSHOOT).max(40.0));
-    ui.visuals_mut().extreme_bg_color = crate::theme::bg_terminal();
+    ui.visuals_mut().extreme_bg_color = crate::settings::theme::bg_terminal();
 }
 
 /// A markdown file's preview, searchable (draws every block; used by non-scrolling tests).
@@ -427,8 +427,8 @@ fn search_viewer(ui: &mut egui::Ui, cache: &mut CommonMarkCache, id: egui::Id, t
     CommonMarkViewer::new()
         .syntax_theme_dark(CODE_THEME)
         .syntax_theme_light(CODE_THEME_LIGHT)
-        .search_match_color(crate::theme::find_match())
-        .search_active_match_color(crate::theme::find_current())
+        .search_match_color(crate::settings::theme::find_match())
+        .search_active_match_color(crate::settings::theme::find_current())
         .show_with_id(id, ui, cache, text);
 }
 

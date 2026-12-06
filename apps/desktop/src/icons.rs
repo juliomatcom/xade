@@ -61,7 +61,7 @@ pub fn with(icon: &str, label: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::config;
+    use crate::settings::config;
 
     #[test]
     fn glyphs_exist() {

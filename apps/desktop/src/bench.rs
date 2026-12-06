@@ -20,7 +20,7 @@ pub fn frames_with(
     mut draw: impl FnMut(&mut egui::Ui),
 ) {
     let ctx = egui::Context::default();
-    crate::theme::apply(&ctx);
+    crate::settings::theme::apply(&ctx);
     let mut times = Vec::new();
     for frame in 0..FRAMES {
         let input = egui::RawInput {

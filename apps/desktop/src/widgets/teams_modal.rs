@@ -15,8 +15,9 @@ use super::loading;
 use super::multi_modal::{self, Columns, MemberFields};
 use crate::app::App;
 use crate::memory::Place;
+use crate::settings::theme;
 use crate::widgets::delete_modal::{PendingDelete, PendingDeleteTarget};
-use crate::{chrome, icons, teams, theme};
+use crate::{chrome, icons, teams};
 
 const LIST_WIDTH: f32 = 240.0;
 const DETAIL_WIDTH: f32 = 640.0;

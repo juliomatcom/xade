@@ -23,12 +23,13 @@ use xade_core::{Delivery, SessionStatus};
 use xade_runtime::ManagerCmd;
 
 use crate::app::{push_user_message, SessionVm};
-use crate::config::SendMode;
-use crate::keymap::{self, Action};
 use crate::memory::{self, SharedMemory};
+use crate::settings::config::SendMode;
+use crate::settings::keymap::{self, Action};
+use crate::settings::theme;
 use crate::widgets::memory_card;
 use crate::workspace::{Env, WindowKind};
-use crate::{chrome, icons, send_anim, theme};
+use crate::{chrome, icons, send_anim};
 use controls::controls;
 use mention_popup::{mention_popup_show, mention_popup_start};
 use notes::{note_frame, running_subagents, send_note, settings_note, subagent_badge};
@@ -360,7 +361,7 @@ mod tests {
             fork_targets: &[],
             vscode: None,
             maximized: None,
-            send_mode: crate::config::SendMode::Queue,
+            send_mode: crate::settings::config::SendMode::Queue,
             send_on_enter: false,
             break_all: true,
             ide_context: None,
@@ -429,7 +430,7 @@ mod tests {
     #[test]
     fn the_labels_of_the_side_buttons_are_vertically_centered() {
         let ctx = egui::Context::default();
-        crate::theme::apply(&ctx);
+        crate::settings::theme::apply(&ctx);
         for _ in 0..2 {
             ctx.run_ui(egui::RawInput::default(), |ui| {
                 let mut rects = None;
@@ -465,7 +466,7 @@ mod tests {
         use xade_core::{Delivery, SessionStatus};
         let run_key = |send_mode: SendMode, modifiers: egui::Modifiers| {
             let ctx = egui::Context::default();
-            crate::theme::apply(&ctx);
+            crate::settings::theme::apply(&ctx);
             let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
             let env = Env {
                 cmd_tx: &tx,

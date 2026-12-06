@@ -8,7 +8,8 @@ use egui::RichText;
 use time::format_description::well_known::Rfc3339;
 use time::OffsetDateTime;
 
-use crate::{chrome, icons, theme};
+use crate::settings::theme;
+use crate::{chrome, icons};
 
 const ISSUES_URL: &str = "https://github.com/juliomatcom/xade/issues/new";
 /// The whole issue URL stays under this many characters.
@@ -419,7 +420,7 @@ mod tests {
     #[test]
     fn modal_renders_headless_and_dismisses_on_escape() {
         let ctx = egui::Context::default();
-        crate::theme::apply(&ctx);
+        crate::settings::theme::apply(&ctx);
         let mut q = ErrorQueue::default();
         q.push(report("the message"));
         q.push(report("the message"));

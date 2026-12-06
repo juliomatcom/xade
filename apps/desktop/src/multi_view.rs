@@ -13,11 +13,12 @@ use xade_core::{
 use xade_runtime::{ManagerCmd, TeamRef};
 
 use crate::app::SessionVm;
-use crate::config::SendMode;
-use crate::keymap::{self, Action};
 use crate::media::MediaCache;
 use crate::memory::{self, Place, SharedMemory};
 use crate::session_view::{self, ViewOut};
+use crate::settings::config::SendMode;
+use crate::settings::keymap::{self, Action};
+use crate::settings::theme;
 use crate::widgets::memory_card::{self, Chat};
 use crate::widgets::path_links::PathLinks;
 use crate::widgets::rich_blocks::RichBlocksCache;
@@ -26,7 +27,7 @@ use crate::widgets::scroll_list::{self, RowSpec};
 use crate::widgets::scroll_nav;
 use crate::widgets::working;
 use crate::workspace::{Env, WindowKind};
-use crate::{chrome, composer, conversation, icons, teams, theme};
+use crate::{chrome, composer, conversation, icons, teams};
 
 /// Matches standalone `composer.rs` input sizing and button geometry.
 const INPUT_MIN_ROWS: usize = 2;
@@ -1567,7 +1568,7 @@ mod tests {
     /// Every text painted by the window on `tab`, with where it landed.
     fn painted(tab: MultiTab, member: SessionVm) -> Vec<(String, egui::Rect)> {
         let ctx = egui::Context::default();
-        crate::theme::apply(&ctx);
+        crate::settings::theme::apply(&ctx);
         let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
         let env = Env {
             cmd_tx: &tx,
@@ -1661,7 +1662,7 @@ mod tests {
     #[test]
     fn team_feed_autoscrolls_after_send_for_all_and_individual_targets() {
         let ctx = egui::Context::default();
-        crate::theme::apply(&ctx);
+        crate::settings::theme::apply(&ctx);
         let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
         let env = Env {
             cmd_tx: &tx,

@@ -14,12 +14,13 @@ mod highlight;
 use highlight::{syntax_token, HighlightKey, TextGalley};
 pub use highlight::{HighlightJob, Highlighted, Loaded};
 
-use crate::keymap::{self, Action};
+use crate::chrome;
 use crate::session_view::ViewOut;
+use crate::settings::keymap::{self, Action};
+use crate::settings::theme;
 use crate::widgets::markdown::preview_virtual;
 use crate::widgets::scroll_list::VirtualHeights;
 use crate::widgets::tool_card::language_from_path;
-use crate::{chrome, theme};
 
 /// Larger text files are refused.
 pub const MAX_FILE_BYTES: u64 = 5 * 1024 * 1024;
@@ -78,7 +79,9 @@ pub static SYNTAX: LazyLock<SyntectSettings> = LazyLock::new(|| {
         ps: two_face::syntax::extra_newlines(),
         ts: two_face::re_exports::syntect::highlighting::ThemeSet::load_defaults(),
     };
-    if let Some(theme) = crate::widgets::markdown::load_code_theme(crate::theme::Mode::Light) {
+    if let Some(theme) =
+        crate::widgets::markdown::load_code_theme(crate::settings::theme::Mode::Light)
+    {
         settings.ts.themes.insert(EGUI_LIGHT_THEME.into(), theme);
     }
     settings

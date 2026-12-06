@@ -6,7 +6,8 @@ use egui::{Align, Layout, RichText};
 use xade_runtime::GitState;
 
 use crate::app::App;
-use crate::{chrome, icons, keymap, theme, update};
+use crate::settings::{keymap, theme, update};
+use crate::{chrome, icons};
 
 /// Width reserved for the FPS text, wide enough for "~999+ fps" in any font.
 const FPS_SLOT_WIDTH: f32 = 64.0;
@@ -465,7 +466,7 @@ mod tests {
         let root = dir.join(name);
         std::fs::create_dir_all(&root).unwrap();
         let ctx = egui::Context::default();
-        crate::theme::apply(&ctx);
+        crate::settings::theme::apply(&ctx);
         let mut app = App::for_test(&ctx, rt.handle().clone(), &dir.join("workspace.db"));
         app.home.workspaces.push(xade_core::Workspace {
             id: xade_core::WorkspaceId::new(),
@@ -622,7 +623,7 @@ mod tests {
     #[test]
     fn widest_fps_label_fits_its_slot() {
         let ctx = egui::Context::default();
-        crate::theme::apply(&ctx);
+        crate::settings::theme::apply(&ctx);
         let mut w = 0.0;
         let out = ctx.run_ui(egui::RawInput::default(), |ui| {
             let g = ui.painter().layout_no_wrap(
@@ -658,7 +659,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("xade-bar-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
         let ctx = egui::Context::default();
-        crate::theme::apply(&ctx);
+        crate::settings::theme::apply(&ctx);
         let mut app = App::for_test(&ctx, rt.handle().clone(), &dir.join("workspace.db"));
         app.providers
             .push(std::sync::Arc::new(crate::app::StubProvider::antigravity()));
@@ -745,7 +746,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("xade-bar-upd-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
         let ctx = egui::Context::default();
-        crate::theme::apply(&ctx);
+        crate::settings::theme::apply(&ctx);
         let mut app = App::for_test(&ctx, rt.handle().clone(), &dir.join("workspace.db"));
         app.config.show_fps = true;
         app.update_status = Some(update::UpdateStatus::Available("0.11.0".into()));

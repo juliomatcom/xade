@@ -10,37 +10,40 @@ use serde_json::Value;
 
 use xade_local::DEFAULT_DISABLED_TOOLS;
 
-use crate::keymap::{self, Keymap};
-use crate::theme::{Mode, Palette};
+use crate::settings::keymap::{self, Keymap};
+use crate::settings::theme::{Mode, Palette};
 
 pub const DEFAULT_FONT_SIZE: f32 = 13.5;
 /// The UI family shipped inside the app (Inter, SIL OFL) and the default `font_family`; it needs
 /// no install.
 pub const BUNDLED_FONT: &str = "Inter";
-const INTER_DATA: &[u8] = include_bytes!("../../../assets/fonts/Inter-Regular.ttf");
-const INTER_SEMIBOLD_DATA: &[u8] = include_bytes!("../../../assets/fonts/Inter-SemiBold.ttf");
+const INTER_DATA: &[u8] = include_bytes!("../../../../assets/fonts/Inter-Regular.ttf");
+const INTER_SEMIBOLD_DATA: &[u8] = include_bytes!("../../../../assets/fonts/Inter-SemiBold.ttf");
 /// The family of code and file windows (JetBrains Mono, SIL OFL), shipped too.
 pub const MONO_FONT: &str = "JetBrains Mono";
-pub const MONO_FONT_DATA: &[u8] = include_bytes!("../../../assets/fonts/JetBrainsMono-Regular.ttf");
+pub const MONO_FONT_DATA: &[u8] =
+    include_bytes!("../../../../assets/fonts/JetBrainsMono-Regular.ttf");
 /// The glyphs `icons.rs` names (a Phosphor subset, MIT), at codepoints no text font uses.
 const ICON_FONT: &str = "Xade Icons";
-const ICON_FONT_DATA: &[u8] = include_bytes!("../../../assets/fonts/XadeIcons.ttf");
+const ICON_FONT_DATA: &[u8] = include_bytes!("../../../../assets/fonts/XadeIcons.ttf");
 const SEMIBOLD_FONT: &str = "Inter SemiBold";
 const CHAT_FONT: &str = "Inter Chat";
 /// A row of chat text in ems; Inter's own is 1.21.
 const CHAT_ROW_EM: f32 = 1.45;
 /// The prompt a fork asks the source provider to write its state hand-off with (shipped in the
 /// app, copied to `DEFAULT_FORK_PROMPT_FILE` on first run).
-pub const BUNDLED_FORK_PROMPT: &str = include_str!("../../../assets/prompts/fork-handoff.md");
+pub const BUNDLED_FORK_PROMPT: &str = include_str!("../../../../assets/prompts/fork-handoff.md");
 /// Where the prompt file lives by default, relative to the data dir.
 pub const DEFAULT_FORK_PROMPT_FILE: &str = "prompts/fork-handoff.md";
 /// The preamble after a fork's hand-off file that makes the new provider continue the
 /// conversation instead of discussing the hand-off (same handling as the fork prompt).
-pub const BUNDLED_FORK_RESUME_PROMPT: &str = include_str!("../../../assets/prompts/fork-resume.md");
+pub const BUNDLED_FORK_RESUME_PROMPT: &str =
+    include_str!("../../../../assets/prompts/fork-resume.md");
 pub const DEFAULT_FORK_RESUME_PROMPT_FILE: &str = "prompts/fork-resume.md";
 /// The note a new provider conversation starts with, so models know chat renders visuals (same
 /// handling as the fork prompt).
-pub const BUNDLED_RICH_OUTPUT_PROMPT: &str = include_str!("../../../assets/prompts/rich-output.md");
+pub const BUNDLED_RICH_OUTPUT_PROMPT: &str =
+    include_str!("../../../../assets/prompts/rich-output.md");
 pub const DEFAULT_RICH_OUTPUT_PROMPT_FILE: &str = "prompts/rich-output.md";
 const MIN_FONT_SIZE: f32 = 9.0;
 const MAX_FONT_SIZE: f32 = 28.0;

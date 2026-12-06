@@ -5,7 +5,7 @@ use egui::{epaint::PathStroke, Color32, Pos2, Shape, Stroke, Vec2};
 
 use xade_core::SessionId;
 
-use crate::theme;
+use crate::settings::theme;
 
 /// Seconds from send to the last fading shard.
 pub const DURATION: f64 = 0.9;

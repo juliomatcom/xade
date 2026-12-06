@@ -17,11 +17,12 @@ use xade_store::SessionCard;
 
 use crate::app::{App, View};
 use crate::file_tree::{self, TreeAction};
-use crate::keymap::{self, Action};
+use crate::settings::keymap::{self, Action};
+use crate::settings::theme;
 use crate::widgets::markdown::markdown;
 use crate::widgets::teams_modal::Tab;
 use crate::workspace::WindowKind;
-use crate::{chrome, icons, running, theme};
+use crate::{chrome, icons, running};
 
 /// The home grid is `GRID` x `GRID` tiles per page.
 const GRID: usize = 3;
@@ -1620,7 +1621,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("xade-ui-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
         let ctx = egui::Context::default();
-        crate::theme::apply(&ctx);
+        crate::settings::theme::apply(&ctx);
         let mut app = App::for_test(&ctx, rt.handle().clone(), &dir.join("workspace.db"));
         if two {
             app.providers
@@ -1726,7 +1727,7 @@ mod tests {
         assert_eq!(quota_url(ProviderId::Claude), None);
 
         let ctx = egui::Context::default();
-        crate::theme::apply(&ctx);
+        crate::settings::theme::apply(&ctx);
         let draw = |input: egui::RawInput| {
             let mut out = ctx.run_ui(input, |ui| {
                 ui.set_height(24.0);
@@ -1928,7 +1929,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("xade-card-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
         let ctx = egui::Context::default();
-        crate::theme::apply(&ctx);
+        crate::settings::theme::apply(&ctx);
         let app = App::for_test(&ctx, rt.handle().clone(), &dir.join("workspace.db"));
         let mut card = test_card(None, 60);
         card.preview_snippet = "Some **bold** and `code`\n\n- item one".into();
@@ -1952,7 +1953,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("xade-card-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
         let ctx = egui::Context::default();
-        crate::theme::apply(&ctx);
+        crate::settings::theme::apply(&ctx);
         let mut app = App::for_test(&ctx, rt.handle().clone(), &dir.join("workspace.db"));
         let idle = test_card(Some("p-idle"), 10 * 60);
         let busy = test_card(Some("p-busy"), 10 * 60);
@@ -2058,7 +2059,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("xade-trash-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
         let ctx = egui::Context::default();
-        crate::theme::apply(&ctx);
+        crate::settings::theme::apply(&ctx);
         let mut app = App::for_test(&ctx, rt.handle().clone(), &dir.join("workspace.db"));
         let (tx, mut cmds) = tokio::sync::mpsc::unbounded_channel();
         app.cmd_tx = tx;
@@ -2158,7 +2159,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("xade-home-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
         let ctx = egui::Context::default();
-        crate::theme::apply(&ctx);
+        crate::settings::theme::apply(&ctx);
         let mut app = App::for_test(&ctx, rt.handle().clone(), &dir.join("workspace.db"));
         if two {
             app.providers

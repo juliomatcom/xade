@@ -1,14 +1,12 @@
 //! Reusable pieces of the session windows.
 
 pub mod about_modal;
-pub mod backup_modal;
 pub mod changes_summary;
 pub mod delete_modal;
 pub mod diff_modal;
 pub mod file_picker;
 pub mod git_modal;
 pub mod help_modal;
-pub mod keymaps_modal;
 pub mod loading;
 pub mod local_models_modal;
 pub mod markdown;
@@ -60,7 +58,7 @@ pub fn paint_spinner(painter: &egui::Painter, rect: egui::Rect) {
         .collect();
     painter.add(egui::Shape::line(
         points,
-        egui::Stroke::new(stroke_w, crate::theme::accent()),
+        egui::Stroke::new(stroke_w, crate::settings::theme::accent()),
     ));
     painter.ctx().request_repaint_after(SPINNER_FRAME);
 }

@@ -5,7 +5,7 @@ use std::time::Duration;
 use egui::RichText;
 use xade_core::UsageTotals;
 
-use crate::theme;
+use crate::settings::theme;
 
 const DONUT_SIZE: f32 = 20.0;
 const DONUT_STROKE: f32 = 4.5;

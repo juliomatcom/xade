@@ -8,7 +8,8 @@ use xade_core::Message;
 
 use super::markdown::markdown;
 use crate::diff::is_code_change;
-use crate::{icons, theme};
+use crate::icons;
+use crate::settings::theme;
 
 const OUTPUT_LIMIT: usize = 4096;
 const SUMMARY_LIMIT: usize = 80;

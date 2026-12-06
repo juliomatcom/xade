@@ -8,8 +8,9 @@ use xade_runtime::ManagerCmd;
 use crate::app::SessionVm;
 use crate::diff::is_code_change;
 use crate::media::MediaCache;
+use crate::settings::theme;
 use crate::workspace::Env;
-use crate::{chrome, composer, conversation, home, icons, running, send_anim, theme};
+use crate::{chrome, composer, conversation, home, icons, running, send_anim};
 
 pub const HEADER_HEIGHT: f32 = 36.0;
 

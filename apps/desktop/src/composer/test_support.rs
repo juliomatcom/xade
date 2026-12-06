@@ -70,7 +70,7 @@ pub(crate) fn vm(input: String) -> SessionVm {
 /// input box.
 pub(super) fn height_with_note(note: Option<(String, std::time::Instant)>) -> f32 {
     let ctx = egui::Context::default();
-    crate::theme::apply(&ctx);
+    crate::settings::theme::apply(&ctx);
     let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
     let env = Env {
         cmd_tx: &tx,
@@ -78,7 +78,7 @@ pub(super) fn height_with_note(note: Option<(String, std::time::Instant)>) -> f3
         fork_targets: &[],
         vscode: None,
         maximized: None,
-        send_mode: crate::config::SendMode::Queue,
+        send_mode: crate::settings::config::SendMode::Queue,
         send_on_enter: false,
         break_all: true,
         ide_context: None,
@@ -111,7 +111,7 @@ pub(super) fn height_with_note(note: Option<(String, std::time::Instant)>) -> f3
 /// The composer's rect after a few frames at this input.
 pub(super) fn render(input: String) -> egui::Rect {
     let ctx = egui::Context::default();
-    crate::theme::apply(&ctx);
+    crate::settings::theme::apply(&ctx);
     let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
     let env = Env {
         cmd_tx: &tx,
@@ -119,7 +119,7 @@ pub(super) fn render(input: String) -> egui::Rect {
         fork_targets: &[],
         vscode: None,
         maximized: None,
-        send_mode: crate::config::SendMode::Queue,
+        send_mode: crate::settings::config::SendMode::Queue,
         send_on_enter: false,
         break_all: true,
         ide_context: None,
@@ -147,7 +147,7 @@ pub(super) fn render(input: String) -> egui::Rect {
 /// Left and right edge of the message box in a 700 wide composer.
 pub(super) fn box_sides(status: SessionStatus) -> (f32, f32) {
     let ctx = egui::Context::default();
-    crate::theme::apply(&ctx);
+    crate::settings::theme::apply(&ctx);
     let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
     let env = Env {
         cmd_tx: &tx,
@@ -155,7 +155,7 @@ pub(super) fn box_sides(status: SessionStatus) -> (f32, f32) {
         fork_targets: &[],
         vscode: None,
         maximized: None,
-        send_mode: crate::config::SendMode::Queue,
+        send_mode: crate::settings::config::SendMode::Queue,
         send_on_enter: false,
         break_all: true,
         ide_context: None,
@@ -212,7 +212,7 @@ pub(super) fn frame(
         fork_targets: &[],
         vscode: None,
         maximized: None,
-        send_mode: crate::config::SendMode::Queue,
+        send_mode: crate::settings::config::SendMode::Queue,
         send_on_enter: false,
         break_all: true,
         ide_context: None,

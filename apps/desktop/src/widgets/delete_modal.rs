@@ -5,7 +5,7 @@ use xade_core::{MultiSessionId, ProviderId, SessionId, TeamId};
 use xade_runtime::ManagerCmd;
 
 use crate::app::App;
-use crate::theme;
+use crate::settings::theme;
 
 /// Minimum width of the modal's content.
 const MIN_WIDTH: f32 = 480.0;
@@ -140,7 +140,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("xade-del-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
         let ctx = egui::Context::default();
-        crate::theme::apply(&ctx);
+        crate::settings::theme::apply(&ctx);
         let mut app = App::for_test(&ctx, rt.handle().clone(), &dir.join("workspace.db"));
         let (tx, mut cmds) = tokio::sync::mpsc::unbounded_channel();
         app.cmd_tx = tx;

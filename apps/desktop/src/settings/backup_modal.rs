@@ -1,8 +1,9 @@
 //! Confirm and refusal modals for importing a backup file.
 
 use crate::app::App;
-use crate::backup::ValidatedBackup;
-use crate::{icons, theme};
+use crate::icons;
+use crate::settings::backup::ValidatedBackup;
+use crate::settings::theme;
 
 /// Minimum width of the modal's content.
 const MIN_WIDTH: f32 = 480.0;

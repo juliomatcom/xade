@@ -4,7 +4,8 @@ use egui::RichText;
 use xade_core::{ProviderError, ProviderId};
 
 use crate::app::App;
-use crate::{conversation, icons, theme};
+use crate::settings::theme;
+use crate::{conversation, icons};
 
 #[derive(Debug, PartialEq, Eq)]
 enum State {
@@ -195,7 +196,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("xade-status-local-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
         let ctx = egui::Context::default();
-        crate::theme::apply(&ctx);
+        crate::settings::theme::apply(&ctx);
         let mut app = App::for_test(&ctx, rt.handle().clone(), &dir.join("workspace.db"));
         use xade_core::AgentProvider;
         let store = std::sync::Arc::new(xade_local::LocalModelStore::new(dir.join("local")));
@@ -260,7 +261,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("xade-status-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
         let ctx = egui::Context::default();
-        crate::theme::apply(&ctx);
+        crate::settings::theme::apply(&ctx);
         let mut app = App::for_test(&ctx, rt.handle().clone(), &dir.join("workspace.db"));
         app.providers.push(std::sync::Arc::new(
             crate::app::StubProvider::antigravity().with_version("1.5.23"),

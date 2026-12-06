@@ -2,8 +2,8 @@
 
 use egui::RichText;
 
-use crate::keymap::{self, Action, Show, GROUPS};
-use crate::theme;
+use crate::settings::keymap::{self, Action, Show, GROUPS};
+use crate::settings::theme;
 
 /// Draws the modal; returns true when it should close.
 pub fn show(ctx: &egui::Context, send_on_enter: bool) -> bool {
@@ -59,7 +59,7 @@ mod tests {
     #[test]
     fn renders_headless_and_closes_on_escape() {
         let ctx = egui::Context::default();
-        crate::theme::apply(&ctx);
+        crate::settings::theme::apply(&ctx);
         let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280.0, 800.0));
         let run = |events: Vec<egui::Event>| {
             let input = egui::RawInput {

@@ -6,7 +6,7 @@ use egui::{
     StrokeKind,
 };
 
-use crate::theme;
+use crate::settings::theme;
 
 const SPINNER: f32 = 22.0;
 const GAP: f32 = 14.0;
@@ -69,7 +69,7 @@ mod tests {
     #[test]
     fn the_overlay_is_fully_visible_on_its_first_frame() {
         let ctx = egui::Context::default();
-        crate::theme::apply(&ctx);
+        crate::settings::theme::apply(&ctx);
         let mut out = ctx.run_ui(egui::RawInput::default(), |ui| show(ui.ctx(), "Working"));
         out.textures_delta.clear();
         let label = out.shapes.iter().find_map(|c| match &c.shape {

@@ -8,7 +8,7 @@ use uuid::Uuid;
 use xade_core::{Message, Role};
 
 use crate::diff::{is_code_change, DiffData};
-use crate::theme;
+use crate::settings::theme;
 
 /// One file edited during a turn, summed over its successful calls.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -282,7 +282,7 @@ mod tests {
             calls: Vec::new(),
         });
         let ctx = egui::Context::default();
-        crate::theme::apply(&ctx);
+        crate::settings::theme::apply(&ctx);
         let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
             show(ui, Uuid::nil(), Path::new("/w"), &files, source);
         });

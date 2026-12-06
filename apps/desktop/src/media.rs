@@ -14,7 +14,7 @@ use image::{DynamicImage, ImageDecoder};
 use resvg::usvg;
 
 use crate::canvas::Canvases;
-use crate::config;
+use crate::settings::config;
 
 const MAX_BYTES: usize = 10 * 1024 * 1024;
 const HTTP_TIMEOUT: Duration = Duration::from_secs(10);

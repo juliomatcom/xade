@@ -7,13 +7,13 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{json, Value};
 
-use crate::config;
-use crate::update::parse_version;
+use crate::settings::config;
+use crate::settings::update::parse_version;
 
 /// The appearance the settings are moved to; raising it resets everyone's font and colors again.
 const APPEARANCE: u64 = 1;
 /// The release notes shipped in the app: one `## <version>` section per release, newest first.
-const CHANGELOG: &str = include_str!("../../../CHANGELOG.md");
+const CHANGELOG: &str = include_str!("../../../../CHANGELOG.md");
 
 /// What this launch has to show.
 #[derive(Debug, Default)]
@@ -187,7 +187,7 @@ fn back_up(first: &Path, text: &str) -> std::io::Result<PathBuf> {
 
 /// The notes of the running version, for reopening them.
 pub fn current_notes() -> String {
-    notes(CHANGELOG, None, crate::update::CURRENT_VERSION)
+    notes(CHANGELOG, None, crate::settings::update::CURRENT_VERSION)
 }
 
 /// The sections of `changelog` after version `since` up to `current`, newest first; without
@@ -217,7 +217,7 @@ fn notes(changelog: &str, since: Option<(u64, u64, u64)>, current: &str) -> Stri
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
-    use crate::config::Config;
+    use crate::settings::config::Config;
 
     /// Settings as an earlier version left them, with a custom color and other choices.
     const OLD: &str = "{\n  \"font_family\": \"JetBrains Mono\",\n  \"font_size\": 15,\n  \"show_whitespace\": false,\n  \"theme_mode\": \"light\",\n  \"theme\": {\n    \"bg_window\": \"#342c2c\"\n  },\n  \"theme_light\": {\"text\": \"#000000\"}\n}\n";
@@ -255,7 +255,7 @@ mod tests {
         }
     }
 
-    const VERSION: &str = crate::update::CURRENT_VERSION;
+    const VERSION: &str = crate::settings::update::CURRENT_VERSION;
 
     #[test]
     fn a_new_install_is_only_recorded() {
@@ -298,7 +298,7 @@ mod tests {
         assert!(dir
             .read("settings.json")
             .contains("\"show_whitespace\": false,\n  \"word_wrap\": true,"));
-        assert_eq!(cfg.theme_mode, crate::theme::Mode::Light);
+        assert_eq!(cfg.theme_mode, crate::settings::theme::Mode::Light);
         // The next launch announces nothing, keeps later changes and still knows the backup.
         std::fs::write(dir.settings(), "{\"font_family\": \"Menlo\"}").unwrap();
         let again = run(&dir.settings(), VERSION);

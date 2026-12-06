@@ -1173,7 +1173,7 @@ mod tests {
     #[test]
     fn single_line_edit_reuses_unchanged_line_galleys() {
         let ctx = egui::Context::default();
-        crate::theme::apply(&ctx);
+        crate::settings::theme::apply(&ctx);
         let text: String = (0..100)
             .map(|i| format!("let var_{i} = {i}; // line {i}\n"))
             .collect();
@@ -1227,7 +1227,7 @@ mod tests {
     #[test]
     fn a_new_wrap_width_lays_out_only_the_lines_it_changes() {
         let ctx = egui::Context::default();
-        crate::theme::apply(&ctx);
+        crate::settings::theme::apply(&ctx);
         let text = format!("short\n{}\nend\n", "word ".repeat(60));
         ctx.run_ui(egui::RawInput::default(), |ui| {
             let mut tg = TextGalley::default();
@@ -1256,7 +1256,7 @@ mod tests {
     #[test]
     fn budget_exceeded_defers_tail_to_background_continuation() {
         let ctx = egui::Context::default();
-        crate::theme::apply(&ctx);
+        crate::settings::theme::apply(&ctx);
         let style = ctx.global_style();
 
         let text: String = (0..80).map(|i| format!("let x_{i} = {i};\n")).collect();
@@ -1288,7 +1288,7 @@ mod tests {
     #[test]
     fn superseded_continuation_job_is_cancelled_before_running() {
         let ctx = egui::Context::default();
-        crate::theme::apply(&ctx);
+        crate::settings::theme::apply(&ctx);
         let style = ctx.global_style();
 
         let text: String = (0..80).map(|i| format!("let x_{i} = {i};\n")).collect();
@@ -1335,7 +1335,7 @@ mod tests {
     #[test]
     fn concatenated_galley_matches_single_layout_for_newline_shapes() {
         let ctx = egui::Context::default();
-        crate::theme::apply(&ctx);
+        crate::settings::theme::apply(&ctx);
         let samples = [
             "",
             "\n",

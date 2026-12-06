@@ -21,25 +21,26 @@ use xade_runtime::git::{git_status, GitState};
 use xade_runtime::{AppEvent, AppEventKind, ManagerCmd, MemoryStore, TeamStore};
 use xade_store::{Page, SessionCard, StoreReader, WriteOp, WriterHandle};
 
-use crate::backup;
 use crate::canvas;
-use crate::config::{self, Config};
 use crate::diff::{is_code_change, DiffData};
 use crate::editor::{self, CloseChoice, EditorId, Editors, SaveOutcome};
 use crate::errors::{self, ErrorQueue, ErrorReport, ModalAction};
 use crate::file_tree::{self, FileTree, Listing, TreeAction};
 use crate::guide::GuideVm;
 use crate::home::HomeState;
-use crate::keymap::{self, Action, Chord};
 use crate::media::{self, MediaCache};
 use crate::memory::{self, SharedMemory};
 use crate::multi_view::{MultiSessionVm, MultiTab};
 use crate::running::{self, PendingOpen};
+use crate::settings::backup;
+use crate::settings::backup_modal;
+use crate::settings::config::{self, Config};
+use crate::settings::keymap::{self, Action, Chord};
+use crate::settings::keymaps_modal;
+use crate::settings::theme;
 use crate::widgets::about_modal;
-use crate::widgets::backup_modal;
 use crate::widgets::delete_modal::{self, PendingDelete, PendingDeleteTarget};
 use crate::widgets::file_picker::{self, FilePicker};
-use crate::widgets::keymaps_modal;
 use crate::widgets::loading;
 use crate::widgets::multi_modal::{self, MultiCreateState};
 use crate::widgets::path_links::PathLinks;
@@ -51,7 +52,7 @@ use crate::widgets::teams_modal::{self, TeamsModal};
 use crate::widgets::whats_new::{self, WhatsNew};
 use crate::windows_state::Saved;
 use crate::workspace::{Tiling, WindowKind};
-use crate::{composer, home, logging, status_bar, theme, workspace};
+use crate::{composer, home, logging, status_bar, workspace};
 
 /// The only provider that reports quota so far; the runtime's quota event carries no provider.
 /// A second one adds its id to that event and replaces this constant where it is read.
@@ -195,7 +196,7 @@ pub enum UiMsg {
         result: Result<Listing, String>,
     },
     /// Verified outcome of the startup release check.
-    UpdateChecked(crate::update::UpdateStatus),
+    UpdateChecked(crate::settings::update::UpdateStatus),
     /// Export Backup finished: the file written, or why not.
     BackupExported(Result<(PathBuf, backup::ExportSummary), String>),
     /// A file picked in Import Backup, read and checked in full, or why it was refused.
@@ -520,7 +521,7 @@ pub struct App {
     git_dir: Option<PathBuf>,
     git_checked: Instant,
     /// Verified startup release check outcome; `None` while in flight or if check failed.
-    pub update_status: Option<crate::update::UpdateStatus>,
+    pub update_status: Option<crate::settings::update::UpdateStatus>,
     /// The pictures chat shows, shared by every window.
     pub(crate) media: MediaCache,
     /// Every saved team, as last reported.
@@ -562,7 +563,8 @@ impl App {
         cc.egui_ctx
             .add_plugin(crate::widgets::selection_menu::SelectionWatcher::default());
         // Before the first read: an update may rewrite the settings.
-        let mut upgrade = crate::upgrade::run(&config_path, crate::update::CURRENT_VERSION);
+        let mut upgrade =
+            crate::settings::upgrade::run(&config_path, crate::settings::update::CURRENT_VERSION);
         let upgrade_warning = upgrade.warning.take();
         let (config, config_error) = config::load(&config_path);
         let (tx, events_rx) = std::sync::mpsc::channel();
@@ -1531,7 +1533,7 @@ impl App {
         if let Err(e) = std::thread::Builder::new()
             .name("xade-update-check".into())
             .spawn(move || {
-                if let Some(status) = crate::update::check_latest() {
+                if let Some(status) = crate::settings::update::check_latest() {
                     bridge.send(UiMsg::UpdateChecked(status));
                 }
             })
@@ -5631,7 +5633,7 @@ mod tests {
             .unwrap();
         let (mut app, dir) = test_app(&rt);
         let ctx = egui::Context::default();
-        crate::theme::apply(&ctx);
+        crate::settings::theme::apply(&ctx);
         let id = app.editors.create(None, "x".into());
         app.editors.map.get_mut(&id).unwrap().dirty = true;
         app.focus(WindowKind::Editor(id));

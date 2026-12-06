@@ -8,7 +8,7 @@ use egui::{Align, Key, Layout, Modifiers, RichText};
 
 use crate::app::App;
 use crate::mention;
-use crate::theme;
+use crate::settings::theme;
 
 /// Rows ranked and listed; the list scrolls.
 const SHOWN: usize = 100;
@@ -341,7 +341,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("xade-fpicker-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
         let ctx = egui::Context::default();
-        crate::theme::apply(&ctx);
+        crate::settings::theme::apply(&ctx);
         let mut app = App::for_test(&ctx, rt.handle().clone(), &dir.join("workspace.db"));
         app.file_picker = Some(picker(&[("proj", "/proj")], true));
         let frame = |app: &mut App| {
@@ -398,7 +398,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("xade-fpicker-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
         let ctx = egui::Context::default();
-        crate::theme::apply(&ctx);
+        crate::settings::theme::apply(&ctx);
         let mut app = App::for_test(&ctx, rt.handle().clone(), &dir.join("workspace.db"));
         let mut picker = picker(&[("proj", dir.to_str().unwrap())], true);
         picker.set_files(vec![vec![

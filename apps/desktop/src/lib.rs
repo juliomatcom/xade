@@ -1,12 +1,10 @@
 mod app;
 mod attach;
-mod backup;
 #[cfg(test)]
 mod bench;
 mod canvas;
 mod chrome;
 mod composer;
-mod config;
 mod conversation;
 mod diff;
 mod editor;
@@ -17,7 +15,6 @@ mod git_changes;
 mod guide;
 mod home;
 pub mod icons;
-mod keymap;
 mod local_models;
 mod logging;
 mod media;
@@ -28,12 +25,10 @@ mod running;
 mod scope;
 mod send_anim;
 mod session_view;
+mod settings;
 mod status_bar;
 mod teams;
-mod theme;
 mod turn_files;
-mod update;
-mod upgrade;
 mod widgets;
 mod windows_state;
 mod workspace;
@@ -306,7 +301,7 @@ pub fn backend_with(
         local: None,
         writer,
         reader,
-        config_path: config::path(dir),
+        config_path: settings::config::path(dir),
         logs: logging::log_dir(dir),
     };
     Ok((rt, launch))

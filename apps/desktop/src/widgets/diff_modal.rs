@@ -10,7 +10,8 @@ use egui_extras::syntax_highlighting::{highlight_with, CodeTheme};
 
 use crate::diff::{Cell, DiffData, Kind, Row};
 use crate::editor::SYNTAX;
-use crate::{chrome, icons, theme};
+use crate::settings::theme;
+use crate::{chrome, icons};
 
 const GUTTER: f32 = 44.0;
 

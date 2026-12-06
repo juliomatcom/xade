@@ -175,15 +175,15 @@ pub fn streaming_card(ui: &mut egui::Ui, kind: StreamKind, title: Option<&str>, 
         (StreamKind::Canvas, Some(title)) => format!("Building canvas: {title}…").into(),
     };
     egui::Frame::new()
-        .fill(crate::theme::bg_raised())
-        .stroke(egui::Stroke::new(1.0, crate::theme::border()))
+        .fill(crate::settings::theme::bg_raised())
+        .stroke(egui::Stroke::new(1.0, crate::settings::theme::border()))
         .corner_radius(crate::chrome::BADGE_RADIUS)
         .inner_margin(8)
         .show(ui, |ui| {
             ui.horizontal(|ui| {
                 crate::widgets::spinner(ui, 12.0);
                 ui.label(label);
-                ui.colored_label(crate::theme::text_muted(), format_bytes(bytes));
+                ui.colored_label(crate::settings::theme::text_muted(), format_bytes(bytes));
             });
         });
 }

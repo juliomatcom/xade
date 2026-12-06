@@ -3,7 +3,7 @@
 use egui::RichText;
 
 use crate::app::App;
-use crate::theme;
+use crate::settings::theme;
 
 /// Minimum width of the modal's content.
 const MIN_WIDTH: f32 = 480.0;

@@ -6,8 +6,9 @@ use std::path::PathBuf;
 use egui::RichText;
 
 use crate::app::App;
+use crate::settings::{theme, upgrade};
 use crate::widgets::markdown::markdown;
-use crate::{chrome, icons, theme, upgrade};
+use crate::{chrome, icons};
 
 const WIDTH: f32 = 480.0;
 const NOTES_HEIGHT: f32 = 320.0;

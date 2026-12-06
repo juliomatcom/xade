@@ -12,13 +12,13 @@ use xade_core::{AgentProvider, MultiSessionId, ProviderId, SessionId};
 use xade_runtime::ManagerCmd;
 
 use crate::app::{App, SessionVm};
-use crate::config::SendMode;
 use crate::editor::{self, EditorId, EditorVm};
 use crate::guide::{self, GuideVm};
 use crate::media::MediaCache;
 use crate::multi_view::{self, MultiSessionVm};
 use crate::session_view;
-use crate::theme;
+use crate::settings::config::SendMode;
+use crate::settings::theme;
 use crate::widgets::diff_modal::{self, ModalAction};
 use crate::widgets::teams_modal::Tab;
 
@@ -1112,7 +1112,7 @@ mod tests {
     #[test]
     fn tiled_windows_land_on_their_tiles_and_stay_there() {
         let ctx = egui::Context::default();
-        crate::theme::apply(&ctx);
+        crate::settings::theme::apply(&ctx);
         let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
         let env = Env {
             cmd_tx: &tx,
@@ -1163,7 +1163,7 @@ mod tests {
     #[test]
     fn session_view_renders_banner_modal_and_collapsed_header() {
         let ctx = egui::Context::default();
-        crate::theme::apply(&ctx);
+        crate::settings::theme::apply(&ctx);
         let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
         let env = Env {
             cmd_tx: &tx,
@@ -1209,7 +1209,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("xade-ws-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
         let ctx = egui::Context::default();
-        crate::theme::apply(&ctx);
+        crate::settings::theme::apply(&ctx);
         let mut app = App::for_test(&ctx, rt.handle().clone(), &dir.join("workspace.db"));
         let (s1, s2) = (vm(), vm());
         let (id1, id2) = (s1.session.id, s2.session.id);
@@ -1287,7 +1287,7 @@ mod tests {
     #[test]
     fn header_badges_share_one_muted_color_and_sit_right_of_the_title() {
         let ctx = egui::Context::default();
-        crate::theme::apply(&ctx);
+        crate::settings::theme::apply(&ctx);
         let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
         // The badge's color and left edge, and the title's right edge, in one header.
         let probe = |origin: xade_core::SessionOrigin, focused: bool, label: &str| {
@@ -1361,7 +1361,7 @@ mod tests {
         steps: impl Fn(egui::Pos2) -> Vec<Vec<egui::Event>>,
     ) -> (SessionVm, Vec<Option<String>>) {
         let ctx = egui::Context::default();
-        crate::theme::apply(&ctx);
+        crate::settings::theme::apply(&ctx);
         let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
         let mut v = vm();
         v.session.origin = origin;
@@ -1495,7 +1495,7 @@ mod tests {
     /// popup (a settled selection outside a marked text box).
     fn header_selection_settles(origin: xade_core::SessionOrigin) -> bool {
         let ctx = egui::Context::default();
-        crate::theme::apply(&ctx);
+        crate::settings::theme::apply(&ctx);
         let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
         let mut v = vm();
         v.session.origin = origin;
@@ -1636,7 +1636,7 @@ mod tests {
     #[test]
     fn editor_header_right_click_opens_menu_and_reveals_in_sidebar() {
         let ctx = egui::Context::default();
-        crate::theme::apply(&ctx);
+        crate::settings::theme::apply(&ctx);
         let mut editors = crate::editor::Editors::default();
         let path = PathBuf::from("/w/proj/src/lib.rs");
         let id = editors.create(Some(path.clone()), "fn main() {}".into());
@@ -1708,7 +1708,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("xade-drag-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
         let ctx = egui::Context::default();
-        crate::theme::apply(&ctx);
+        crate::settings::theme::apply(&ctx);
         let mut app = App::for_test(&ctx, rt.handle().clone(), &dir.join("workspace.db"));
         let eid = app.editors.create(None, String::new());
         app.open_windows.push(WindowKind::Editor(eid));

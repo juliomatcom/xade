@@ -12,7 +12,7 @@ use crate::chrome;
 use crate::local_models::{
     catalog_rows, gb, variant_rows, FetchState, InstallSource, LocalModelsTab, LocalModelsVm,
 };
-use crate::theme;
+use crate::settings::theme;
 
 /// Width of the dialog's content.
 const WIDTH: f32 = 640.0;
@@ -629,7 +629,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("xade-local-modal-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
         let ctx = egui::Context::default();
-        crate::theme::apply(&ctx);
+        crate::settings::theme::apply(&ctx);
         let mut app = App::for_test(&ctx, rt.handle().clone(), &dir.join("workspace.db"));
         if with_local {
             let store = Arc::new(LocalModelStore::new(dir.join("local")));

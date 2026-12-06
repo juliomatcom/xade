@@ -9,7 +9,8 @@ use egui::text::{LayoutJob, TextWrapping};
 use egui::{Sense, TextStyle};
 use ignore::gitignore::{Gitignore, GitignoreBuilder};
 
-use crate::{icons, theme};
+use crate::icons;
+use crate::settings::theme;
 
 /// Entries shown per folder; the rest collapse into a "… N more" row.
 pub const MAX_ENTRIES: usize = 2000;

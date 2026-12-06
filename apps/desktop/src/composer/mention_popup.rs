@@ -5,7 +5,8 @@ use std::path::{Path, PathBuf};
 use super::notes::set_attach_note;
 use super::ComposerOut;
 use crate::app::SessionVm;
-use crate::{attach, mention, theme};
+use crate::settings::theme;
+use crate::{attach, mention};
 use egui::{Key, Modifiers, RichText};
 
 /// A mention being typed at the cursor, while the popup is showing.
@@ -286,7 +287,7 @@ mod tests {
     #[test]
     fn typing_at_opens_the_popup_and_enter_inserts_the_file() {
         let ctx = egui::Context::default();
-        crate::theme::apply(&ctx);
+        crate::settings::theme::apply(&ctx);
         let mut v = vm(String::new());
         v.mention
             .set_files(vec!["README.md".into(), "src/main.rs".into()]);
@@ -311,7 +312,7 @@ mod tests {
     #[test]
     fn escape_dismisses_the_popup_until_a_new_mention_starts() {
         let ctx = egui::Context::default();
-        crate::theme::apply(&ctx);
+        crate::settings::theme::apply(&ctx);
         let mut v = vm(String::new());
         v.mention.set_files(vec!["src/main.rs".into()]);
         frame(&ctx, &mut v, vec![], true);
@@ -327,7 +328,7 @@ mod tests {
     #[test]
     fn an_unloaded_list_is_requested_when_the_popup_opens() {
         let ctx = egui::Context::default();
-        crate::theme::apply(&ctx);
+        crate::settings::theme::apply(&ctx);
         let mut v = vm(String::new());
         frame(&ctx, &mut v, vec![], true);
         frame(&ctx, &mut v, vec![egui::Event::Text("@".into())], false);

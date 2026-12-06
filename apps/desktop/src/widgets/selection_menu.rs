@@ -326,7 +326,7 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let ctx = egui::Context::default();
         ctx.add_plugin(SelectionWatcher::default());
-        crate::theme::apply(&ctx);
+        crate::settings::theme::apply(&ctx);
         let mut app = App::for_test(&ctx, rt.handle().clone(), &dir.join("workspace.db"));
         let now = time::OffsetDateTime::now_utc();
         let sid = xade_core::SessionId::new();

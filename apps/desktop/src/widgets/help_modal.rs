@@ -6,8 +6,9 @@ use std::path::PathBuf;
 use egui::RichText;
 
 use crate::app::App;
-use crate::keymap::{self, Action};
-use crate::{icons, logging, theme};
+use crate::settings::keymap::{self, Action};
+use crate::settings::theme;
+use crate::{icons, logging};
 
 const ISSUES_URL: &str = concat!(env!("CARGO_PKG_REPOSITORY"), "/issues/new");
 /// Width of one column; the dialog is two of them plus the gap.
@@ -288,7 +289,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("xade-help-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
         let ctx = egui::Context::default();
-        crate::theme::apply(&ctx);
+        crate::settings::theme::apply(&ctx);
         let mut app = App::for_test(&ctx, rt.handle().clone(), &dir.join("workspace.db"));
         app.help_open = true;
         let frame = |app: &mut App, events: Vec<egui::Event>| {

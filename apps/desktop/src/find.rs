@@ -15,7 +15,7 @@ use xade_core::{split_broadcast_segments, Message, Role, TextSegment};
 
 use crate::app::{App, SessionVm};
 use crate::conversation::segment_id;
-use crate::theme;
+use crate::settings::theme;
 use crate::widgets::markdown::{self, Block};
 use crate::widgets::rich_blocks::{RichBlock, RichBlocksCache};
 use crate::workspace::WindowKind;
@@ -667,12 +667,12 @@ mod tests {
         let ctx = egui::Context::default();
         let mut app = App::for_test(&ctx, rt.handle().clone(), &dir.join("workspace.db"));
         // Nothing focused: the action only warns.
-        app.run_action(crate::keymap::Action::Find);
+        app.run_action(crate::settings::keymap::Action::Find);
         assert!(app.find.is_none());
         let id = app.editors.create(None, "Foo bar foo\nfoo".into());
         let other = app.editors.create(None, "nothing here".into());
         app.focus(WindowKind::Editor(id));
-        app.run_action(crate::keymap::Action::Find);
+        app.run_action(crate::settings::keymap::Action::Find);
         app.find.as_mut().unwrap().query = "foo".into();
         let pass = |app: &mut App| {
             ctx.run_pass(egui::RawInput::default(), |ctx| update(app, ctx))
@@ -771,10 +771,10 @@ mod tests {
     #[test]
     fn the_current_chat_match_is_redrawn_in_its_own_font_and_place() {
         let ctx = egui::Context::default();
-        crate::theme::apply(&ctx);
+        crate::settings::theme::apply(&ctx);
         for _ in 0..2 {
             ctx.run_ui(egui::RawInput::default(), |ui| {
-                crate::theme::chat_text(ui);
+                crate::settings::theme::chat_text(ui);
                 let from = next_shape(ui);
                 ui.horizontal_wrapped(|ui| {
                     ui.label("open ");
@@ -833,7 +833,7 @@ mod tests {
         let id = app.editors.create(None, text.into());
         app.editors.map.get_mut(&id).unwrap().preview = true;
         app.focus(WindowKind::Editor(id));
-        app.run_action(crate::keymap::Action::Find);
+        app.run_action(crate::settings::keymap::Action::Find);
         app.find.as_mut().unwrap().query = "500".into();
         let pass = |app: &mut App| {
             ctx.run_pass(egui::RawInput::default(), |ctx| update(app, ctx))
@@ -994,7 +994,7 @@ mod tests {
             crate::multi_view::MultiSessionVm::new(multi, dir.clone(), vec![sid], team_msgs),
         );
         app.focus(WindowKind::MultiSession(multi_id));
-        app.run_action(crate::keymap::Action::Find);
+        app.run_action(crate::settings::keymap::Action::Find);
         app.find.as_mut().unwrap().query = "needle".into();
 
         let pass = |app: &mut App| {

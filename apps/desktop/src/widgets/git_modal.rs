@@ -10,9 +10,10 @@ use crate::app::App;
 use crate::diff::DiffData;
 use crate::file_tree::{self, TreeAction};
 use crate::git_changes::{ChangedFile, Changes, ListError, Scope, Status};
+use crate::settings::theme;
 use crate::status_bar::GIT_DOWNLOAD_URL;
 use crate::widgets::diff_modal;
-use crate::{chrome, icons, theme};
+use crate::{chrome, icons};
 
 const TREE_WIDTH: f32 = 280.0;
 
@@ -542,7 +543,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("xade-gitmodal-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
         let ctx = egui::Context::default();
-        crate::theme::apply(&ctx);
+        crate::settings::theme::apply(&ctx);
         let mut app = App::for_test(&ctx, rt.handle().clone(), &dir.join("workspace.db"));
         let mut modal = GitModal::new(dir.clone());
         let files = vec![

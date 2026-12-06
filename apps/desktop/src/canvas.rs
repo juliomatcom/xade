@@ -10,7 +10,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 use egui::Color32;
 
-use crate::theme;
+use crate::settings::theme;
 
 const DIR: &str = "xade-canvas";
 /// How long a written canvas stays on disk.

@@ -7,7 +7,7 @@ use crate::app::App;
 use crate::editor::EditorId;
 use crate::home;
 use crate::running;
-use crate::theme;
+use crate::settings::theme;
 use crate::workspace::WindowKind;
 
 /// Rows the picker asks the reader for.
@@ -235,7 +235,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("xade-picker-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
         let ctx = egui::Context::default();
-        crate::theme::apply(&ctx);
+        crate::settings::theme::apply(&ctx);
         let mut app = App::for_test(&ctx, rt.handle().clone(), &dir.join("workspace.db"));
         let cards = vec![
             card("first"),

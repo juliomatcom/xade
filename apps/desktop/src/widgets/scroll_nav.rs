@@ -4,7 +4,7 @@
 
 use egui::{Id, Rect, Sense, Stroke, Vec2};
 
-use crate::theme;
+use crate::settings::theme;
 
 const DIAMETER: f32 = 28.0;
 /// Right gap clears the floating scroll bar.

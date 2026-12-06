@@ -294,7 +294,7 @@ fn validate_text(text: &str) -> Result<ValidatedBackup, String> {
     })?;
 
     if let Some(settings) = &backup.settings {
-        crate::config::Config::parse(settings)
+        crate::settings::config::Config::parse(settings)
             .map_err(|e| format!("The settings in this backup are invalid ({e})."))?;
     }
     check_references(&backup.store)?;
