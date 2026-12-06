@@ -222,6 +222,7 @@ pub fn show(
 }
 
 fn paused_banner(ui: &mut egui::Ui, vm: &MultiSessionVm, env: &Env) {
+    let tw = &crate::i18n::t().windows;
     egui::Frame::new()
         .fill(theme::bg_raised())
         .stroke(egui::Stroke::new(1.0, theme::warn()))
@@ -231,13 +232,13 @@ fn paused_banner(ui: &mut egui::Ui, vm: &MultiSessionVm, env: &Env) {
             ui.horizontal_wrapped(|ui| {
                 ui.label(
                     RichText::new(format!(
-                        "{} Broadcast auto-delivery paused after {} consecutive hops.",
+                        "{} {}",
                         icons::WARNING,
-                        vm.paused_hops
+                        (tw.multi_paused)(vm.paused_hops)
                     ))
                     .color(theme::warn()),
                 );
-                if ui.button("Resume broadcasts").clicked() {
+                if ui.button(tw.multi_resume).clicked() {
                     let _ = env.cmd_tx.send(ManagerCmd::ResumeMultiBroadcasts {
                         multi_id: vm.multi.id,
                     });
@@ -251,6 +252,7 @@ fn approval_jump_strip(
     vm: &mut MultiSessionVm,
     members: &HashMap<SessionId, SessionVm>,
 ) {
+    let tw = &crate::i18n::t().windows;
     let awaiting: Vec<(SessionId, String)> = vm
         .member_ids
         .iter()
@@ -271,12 +273,12 @@ fn approval_jump_strip(
             ui.set_width(ui.available_width());
             ui.horizontal_wrapped(|ui| {
                 ui.label(
-                    RichText::new(format!("{} Awaiting approval:", icons::WARNING))
+                    RichText::new(format!("{} {}", icons::WARNING, tw.multi_awaiting))
                         .small()
                         .color(theme::warn()),
                 );
                 for (sid, handle) in awaiting {
-                    if ui.small_button(format!("Review #{handle}")).clicked() {
+                    if ui.small_button((tw.multi_review)(&handle)).clicked() {
                         vm.active_tab = MultiTab::Member(sid);
                     }
                 }
@@ -308,8 +310,9 @@ fn header(
     maximized: bool,
     out: &mut ViewOut,
 ) {
+    let tw = &crate::i18n::t().windows;
     let title = if vm.multi.title.is_empty() {
-        "New Multi-Session".to_string()
+        tw.home_new_multi_session.to_string()
     } else {
         vm.multi.title.clone()
     };
@@ -319,7 +322,7 @@ fn header(
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default();
     let cli_providers = header_cli_providers(&vm.member_ids, members);
-    let badge = |ui: &mut egui::Ui| controls::header_badge(ui, "Multi");
+    let badge = |ui: &mut egui::Ui| controls::header_badge(ui, tw.top_multi);
     let mut renamed = None;
     let mut edit_team = None;
     header::header(
@@ -329,7 +332,7 @@ fn header(
             collapsed: vm.collapsed,
             focused: env.focused,
         },
-        "Close multi-session",
+        tw.multi_close,
         out,
         &badge,
         |ui| {
@@ -374,6 +377,7 @@ fn team_controls(
     members: &HashMap<SessionId, SessionVm>,
     env: &Env,
 ) -> Option<TeamId> {
+    let tw = &crate::i18n::t().windows;
     if let Some(team) = &vm.saved_team {
         let mut edit = None;
         let mut name: String = team.name.chars().take(TEAM_BADGE_CHARS).collect();
@@ -390,16 +394,16 @@ fn team_controls(
                         .color(theme::text_muted()),
                 );
                 if ui
-                    .button("Edit team")
-                    .on_hover_text("Members, instructions and memory")
+                    .button(tw.multi_edit_team)
+                    .on_hover_text(tw.multi_edit_team_tip)
                     .clicked()
                 {
                     edit = Some(team.id);
                     ui.close();
                 }
                 if ui
-                    .button("Update team")
-                    .on_hover_text("Save these models and efforts to the team")
+                    .button(tw.multi_update_team)
+                    .on_hover_text(tw.multi_update_team_tip)
                     .clicked()
                 {
                     let _ = env.cmd_tx.send(ManagerCmd::SaveTeam(SavedTeam {
@@ -410,8 +414,8 @@ fn team_controls(
                     ui.close();
                 }
                 if ui
-                    .button("Copy as new team")
-                    .on_hover_text("These models, with this team's instructions and memory")
+                    .button(tw.multi_copy_team)
+                    .on_hover_text(tw.multi_copy_team_tip)
                     .clicked()
                 {
                     let _ = env.cmd_tx.send(ManagerCmd::CopyTeam {
@@ -428,8 +432,10 @@ fn team_controls(
     let Some(name) = vm.naming_team.as_mut() else {
         let resp = ui
             .button(icons::with(icons::NEW_SESSION, icons::MULTI))
-            .on_hover_text("Save team");
-        resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Save team"));
+            .on_hover_text(tw.multi_save_team);
+        resp.widget_info(|| {
+            egui::WidgetInfo::labeled(egui::Role::Button, true, tw.multi_save_team)
+        });
         if resp.clicked() {
             vm.begin_naming_team();
         }
@@ -439,7 +445,7 @@ fn team_controls(
     let edit = ui.add(
         egui::TextEdit::singleline(name)
             .id(id)
-            .hint_text("Team name")
+            .hint_text(tw.multi_team_name_hint)
             .desired_width(160.0),
     );
     // The field takes the keyboard as it appears.
@@ -491,7 +497,7 @@ fn multi_title_label(ui: &mut egui::Ui, vm: &mut MultiSessionVm, title: &str) ->
                 .sense(egui::Sense::click()),
         )
         .on_hover_cursor(egui::CursorIcon::Text)
-        .on_hover_text("Click to rename");
+        .on_hover_text(crate::i18n::t().windows.session_rename_tip);
     if resp.clicked() {
         let len = vm.multi.title.chars().count();
         vm.renaming = Some(vm.multi.title.clone());
@@ -547,6 +553,7 @@ fn tab_item(
 }
 
 fn tab_bar(ui: &mut egui::Ui, vm: &mut MultiSessionVm, members: &HashMap<SessionId, SessionVm>) {
+    let tw = &crate::i18n::t().windows;
     egui::Frame::new()
         .fill(theme::bg_raised())
         .stroke(egui::Stroke::new(1.0, theme::border()))
@@ -559,7 +566,7 @@ fn tab_bar(ui: &mut egui::Ui, vm: &mut MultiSessionVm, members: &HashMap<Session
                     ("multi_tab_team", vm.multi.id),
                     vm.active_tab == MultiTab::Team,
                     |ui| {
-                        ui.label(RichText::new("Team").strong());
+                        ui.label(RichText::new(tw.multi_tab_team).strong());
                     },
                 ) {
                     vm.active_tab = MultiTab::Team;
@@ -601,6 +608,7 @@ fn tab_bar(ui: &mut egui::Ui, vm: &mut MultiSessionVm, members: &HashMap<Session
 }
 
 fn member_subbar(ui: &mut egui::Ui, member: &mut SessionVm, env: &Env) {
+    let tw = &crate::i18n::t().windows;
     let found = env
         .providers
         .iter()
@@ -634,7 +642,11 @@ fn member_subbar(ui: &mut egui::Ui, member: &mut SessionVm, env: &Env) {
             ui.set_width(ui.available_width());
             ui.horizontal_wrapped(|ui| {
                 ui.label(RichText::new(model_label).small().strong());
-                ui.label(RichText::new("(locked)").small().color(theme::text_muted()));
+                ui.label(
+                    RichText::new(tw.multi_locked)
+                        .small()
+                        .color(theme::text_muted()),
+                );
                 let mut effort = member.session.effort;
                 egui::ComboBox::from_id_salt(("member_effort", member.session.id))
                     .selected_text(effort_name(effort))
@@ -645,7 +657,7 @@ fn member_subbar(ui: &mut egui::Ui, member: &mut SessionVm, env: &Env) {
                         }
                     })
                     .response
-                    .on_hover_text("Thinking");
+                    .on_hover_text(tw.multi_thinking_tip);
                 if effort != member.session.effort {
                     member.session.effort = effort;
                     let _ = env.cmd_tx.send(ManagerCmd::SetEffort {
@@ -656,14 +668,14 @@ fn member_subbar(ui: &mut egui::Ui, member: &mut SessionVm, env: &Env) {
                 let on = member.session.auto_mode;
                 let (auto_text, fill, fg, stroke) = if on {
                     (
-                        icons::with(icons::AUTO, "Auto: ON"),
+                        icons::with(icons::AUTO, tw.auto_on),
                         theme::ok_bg(),
                         theme::ok(),
                         theme::ok(),
                     )
                 } else {
                     (
-                        icons::with(icons::AUTO, "Auto: OFF"),
+                        icons::with(icons::AUTO, tw.auto_off),
                         theme::bg_hover(),
                         theme::text(),
                         egui::Color32::TRANSPARENT,
@@ -683,7 +695,7 @@ fn member_subbar(ui: &mut egui::Ui, member: &mut SessionVm, env: &Env) {
                     member.status,
                     SessionStatus::Streaming | SessionStatus::NeedsApproval
                 ) && ui
-                    .add(controls::stop_button(icons::with(icons::STOP, "Stop")).small())
+                    .add(controls::stop_button(icons::with(icons::STOP, tw.multi_stop)).small())
                     .clicked()
                 {
                     let _ = env.cmd_tx.send(ManagerCmd::Interrupt {
@@ -695,13 +707,14 @@ fn member_subbar(ui: &mut egui::Ui, member: &mut SessionVm, env: &Env) {
 }
 
 fn effort_name(e: Effort) -> &'static str {
+    let tw = &crate::i18n::t().windows;
     match e {
-        Effort::Default => "Default",
-        Effort::Low => "Low",
-        Effort::Medium => "Medium",
-        Effort::High => "High",
-        Effort::XHigh => "X-High",
-        Effort::Max => "Max",
+        Effort::Default => tw.effort_default,
+        Effort::Low => tw.effort_low,
+        Effort::Medium => tw.effort_medium,
+        Effort::High => tw.effort_high,
+        Effort::XHigh => tw.effort_xhigh,
+        Effort::Max => tw.effort_max,
     }
 }
 
@@ -874,6 +887,7 @@ fn team_feed(
     md_cache: &mut CommonMarkCache,
     media: &MediaCache,
 ) -> Option<PathBuf> {
+    let tw = &crate::i18n::t().windows;
     let entries = combined_feed(vm, members);
     let place = Place {
         workspace_id: vm.multi.workspace_id,
@@ -907,144 +921,136 @@ fn team_feed(
     let nav = scroll_nav::take(ui.ctx(), nav_id);
     let out = nav.area(feed_id).show_viewport(ui, |ui, viewport| {
         theme::chat_text(ui);
-            let content_top = ui.cursor().min;
-            egui::Frame::new()
-                .inner_margin(egui::Margin::same(10))
-                .show(ui, |ui| {
-                    ui.set_width(ui.available_width());
-                    let width = ui.available_width();
-                    let mut rows = vm.row_heights.begin(ui, content_top.y, viewport);
-                    if entries.is_empty() && !any_live {
-                        let roster = handles
-                            .iter()
-                            .map(|h| format!("#{h}"))
-                            .collect::<Vec<_>>()
-                            .join(", ");
-                        ui.label(
-                            RichText::new(format!(
-                                "Team ready ({roster}). Send a prompt to everyone, or address one model with #handle: message."
-                            ))
-                            .color(theme::text_muted()),
-                        );
-                    }
-                    for (i, entry) in entries.iter().enumerate() {
-                        let lines = entry.text.len() as f32 / (width / 8.0).max(20.0);
-                        let spec = RowSpec {
-                            key: scroll_list::key(entry.id),
-                            estimate: (52.0 + lines * 18.0).clamp(60.0, 616.0),
-                            force: current == Some(i),
+        let content_top = ui.cursor().min;
+        egui::Frame::new()
+            .inner_margin(egui::Margin::same(10))
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                let width = ui.available_width();
+                let mut rows = vm.row_heights.begin(ui, content_top.y, viewport);
+                if entries.is_empty() && !any_live {
+                    let roster = handles
+                        .iter()
+                        .map(|h| format!("#{h}"))
+                        .collect::<Vec<_>>()
+                        .join(", ");
+                    ui.label(
+                        RichText::new((tw.multi_team_ready)(&roster)).color(theme::text_muted()),
+                    );
+                }
+                for (i, entry) in entries.iter().enumerate() {
+                    let lines = entry.text.len() as f32 / (width / 8.0).max(20.0);
+                    let spec = RowSpec {
+                        key: scroll_list::key(entry.id),
+                        estimate: (52.0 + lines * 18.0).clamp(60.0, 616.0),
+                        force: current == Some(i),
+                    };
+                    let shapes_before = crate::workspace::find::next_shape(ui);
+                    let mut unsearched = Vec::new();
+                    let drawn = rows.row(ui, spec, |ui| {
+                        let mut view = RichView {
+                            md_cache: &mut *md_cache,
+                            links: &mut vm.path_links,
+                            blocks: &mut vm.rich_blocks,
+                            media,
+                            cwd: &vm.cwd,
+                            unsearched: find_mark.is_some().then_some(&mut unsearched),
                         };
-                        let shapes_before = crate::workspace::find::next_shape(ui);
-                        let mut unsearched = Vec::new();
-                        let drawn = rows.row(ui, spec, |ui| {
-                            let mut view = RichView {
-                                md_cache: &mut *md_cache,
-                                links: &mut vm.path_links,
-                                blocks: &mut vm.rich_blocks,
-                                media,
-                                cwd: &vm.cwd,
-                                unsearched: find_mark.is_some().then_some(&mut unsearched),
-                            };
-                            let drawn = ui.scope(|ui| {
-                                let chat = (&place, vm.multi.id);
-                                combined_entry_row(ui, &mut view, chat, entry, shapes_before)
-                            });
-                            if open_file.is_none() {
-                                open_file = drawn.inner;
-                            }
-                            drawn.response.rect
+                        let drawn = ui.scope(|ui| {
+                            let chat = (&place, vm.multi.id);
+                            combined_entry_row(ui, &mut view, chat, entry, shapes_before)
                         });
-                        if let (Some(mark), Some(rect)) = (&find_mark, drawn) {
-                            if current == Some(i) {
-                                ui.painter().rect_filled(
-                                    rect.expand(3.0),
-                                    0.0,
-                                    theme::find_block(),
-                                );
-                                let nth = mark.current - mark.matches.partition_point(|&x| x < i);
-                                crate::workspace::find::paint_message_words(
-                                    ui,
-                                    shapes_before,
-                                    &unsearched,
-                                    &mark.query,
-                                    nth,
-                                );
-                                if jump {
-                                    ui.scroll_to_rect(rect, Some(egui::Align::Center));
-                                }
-                            }
+                        if open_file.is_none() {
+                            open_file = drawn.inner;
                         }
-                        ui.add_space(8.0);
-                    }
-                    // Show live streaming output or thinking state for busy members at the bottom.
-                    for sid in &vm.member_ids {
-                        let Some(member) = members.get(sid) else {
-                            continue;
-                        };
-                        if member.live_text.is_empty()
-                            && member.thinking_tokens.is_none()
-                            && member.status_text.is_none()
-                        {
-                            continue;
-                        }
-                        let handle = member.session.agent_handle.as_deref().unwrap_or("agent");
-                        let provider = member.session.provider_id;
-                        ui.horizontal_top(|ui| {
-                            let (rect, _) = ui.allocate_exact_size(
-                                egui::vec2(20.0, 20.0),
-                                egui::Sense::hover(),
+                        drawn.response.rect
+                    });
+                    if let (Some(mark), Some(rect)) = (&find_mark, drawn) {
+                        if current == Some(i) {
+                            ui.painter()
+                                .rect_filled(rect.expand(3.0), 0.0, theme::find_block());
+                            let nth = mark.current - mark.matches.partition_point(|&x| x < i);
+                            crate::workspace::find::paint_message_words(
+                                ui,
+                                shapes_before,
+                                &unsearched,
+                                &mark.query,
+                                nth,
                             );
-                            if let Some(tex) = conversation::cli_symbol(ui.ctx(), provider) {
-                                egui::Image::new(&tex)
-                                    .tint(conversation::symbol_tint(provider))
-                                    .paint_at(ui, rect);
+                            if jump {
+                                ui.scroll_to_rect(rect, Some(egui::Align::Center));
                             }
-                            ui.vertical(|ui| {
-                                ui.horizontal(|ui| {
-                                    ui.label(
-                                        RichText::new(format!("#{handle}"))
-                                            .small()
-                                            .strong()
-                                            .color(theme::text()),
-                                    );
-                                    ui.label(
-                                        RichText::new("responding…")
-                                            .small()
-                                            .color(theme::text_muted()),
-                                    );
-                                });
-                                if !member.live_text.is_empty() {
-                                    let mut view = RichView {
-                                        md_cache: &mut *md_cache,
-                                        links: &mut vm.path_links,
-                                        blocks: &mut vm.rich_blocks,
-                                        media,
-                                        cwd: &vm.cwd,
-                                        unsearched: None,
-                                    };
-                                    view.live(ui, ("team_live", sid.0), &member.live_text);
-                                } else if let Some(text) = member.status_text.clone().or_else(|| {
-                                    member
-                                        .thinking_tokens
-                                        .map(|n| format!("Thinking… ~{n} tokens"))
-                                }) {
-                                    ui.horizontal(|ui| {
-                                        crate::ui::spinner(ui, 12.0);
-                                        ui.label(RichText::new(text).color(theme::text_muted()));
-                                    });
-                                }
-                            });
-                        });
-                        ui.add_space(8.0);
+                        }
                     }
-                    working::show(ui, &working_clis);
-                    rows.end(ui, jump || nav.top || nav.bottom || vm.scroll_to_end);
-                });
-            nav.jump_top(ui, content_top);
-            if std::mem::take(&mut vm.scroll_to_end) || nav.bottom {
-                ui.scroll_to_cursor(Some(egui::Align::BOTTOM));
-            }
-        });
+                    ui.add_space(8.0);
+                }
+                // Show live streaming output or thinking state for busy members at the bottom.
+                for sid in &vm.member_ids {
+                    let Some(member) = members.get(sid) else {
+                        continue;
+                    };
+                    if member.live_text.is_empty()
+                        && member.thinking_tokens.is_none()
+                        && member.status_text.is_none()
+                    {
+                        continue;
+                    }
+                    let handle = member.session.agent_handle.as_deref().unwrap_or("agent");
+                    let provider = member.session.provider_id;
+                    ui.horizontal_top(|ui| {
+                        let (rect, _) =
+                            ui.allocate_exact_size(egui::vec2(20.0, 20.0), egui::Sense::hover());
+                        if let Some(tex) = conversation::cli_symbol(ui.ctx(), provider) {
+                            egui::Image::new(&tex)
+                                .tint(conversation::symbol_tint(provider))
+                                .paint_at(ui, rect);
+                        }
+                        ui.vertical(|ui| {
+                            ui.horizontal(|ui| {
+                                ui.label(
+                                    RichText::new(format!("#{handle}"))
+                                        .small()
+                                        .strong()
+                                        .color(theme::text()),
+                                );
+                                ui.label(
+                                    RichText::new(tw.multi_responding)
+                                        .small()
+                                        .color(theme::text_muted()),
+                                );
+                            });
+                            if !member.live_text.is_empty() {
+                                let mut view = RichView {
+                                    md_cache: &mut *md_cache,
+                                    links: &mut vm.path_links,
+                                    blocks: &mut vm.rich_blocks,
+                                    media,
+                                    cwd: &vm.cwd,
+                                    unsearched: None,
+                                };
+                                view.live(ui, ("team_live", sid.0), &member.live_text);
+                            } else if let Some(text) = member
+                                .status_text
+                                .clone()
+                                .or_else(|| member.thinking_tokens.map(tw.multi_thinking_tokens))
+                            {
+                                ui.horizontal(|ui| {
+                                    crate::ui::spinner(ui, 12.0);
+                                    ui.label(RichText::new(text).color(theme::text_muted()));
+                                });
+                            }
+                        });
+                    });
+                    ui.add_space(8.0);
+                }
+                working::show(ui, &working_clis);
+                rows.end(ui, jump || nav.top || nav.bottom || vm.scroll_to_end);
+            });
+        nav.jump_top(ui, content_top);
+        if std::mem::take(&mut vm.scroll_to_end) || nav.bottom {
+            ui.scroll_to_cursor(Some(egui::Align::BOTTOM));
+        }
+    });
     vm.row_heights.after(&out);
     scroll_nav::show(ui, &out, nav_id);
     open_file
@@ -1057,6 +1063,7 @@ fn combined_entry_row(
     entry: &CombinedEntry,
     shapes_before: usize,
 ) -> Option<PathBuf> {
+    let tw = &crate::i18n::t().windows;
     let skip_header = |ui: &egui::Ui, view: &mut RichView<'_>| {
         if let Some(skip) = view.unsearched.as_deref_mut() {
             skip.push(shapes_before..crate::workspace::find::next_shape(ui));
@@ -1071,7 +1078,7 @@ fn combined_entry_row(
             |ui| {
                 let to = target
                     .as_deref()
-                    .map_or_else(|| "To: All".to_string(), |h| format!("To: #{h}"));
+                    .map_or_else(|| tw.multi_to_all.to_string(), |h| (tw.multi_to_handle)(h));
                 ui.label(RichText::new(to).small().strong().color(theme::accent()));
                 skip_header(ui, view);
                 view.links
@@ -1122,7 +1129,7 @@ fn combined_entry_row(
                             );
                         }
                         ui.label(
-                            RichText::new(format!("#{sender_handle} \u{2192} Team"))
+                            RichText::new((tw.multi_to_team)(sender_handle))
                                 .small()
                                 .strong()
                                 .color(theme::text()),
@@ -1134,7 +1141,7 @@ fn combined_entry_row(
                             .inner_margin(egui::Margin::symmetric(5, 1))
                             .show(ui, |ui| {
                                 ui.label(
-                                    RichText::new("Model-to-model")
+                                    RichText::new(tw.multi_model_to_model)
                                         .small()
                                         .color(theme::text_muted()),
                                 );
@@ -1309,23 +1316,18 @@ fn unified_composer(
         ui.fonts_mut(|f| f.layout_job(job))
     };
 
+    let tw = &crate::i18n::t().windows;
     let hint = if target_busy {
-        format!(
-            "Message all models or #handle: ({})",
-            keymap::running_send_hint(env.send_on_enter, env.send_mode)
-        )
+        (tw.multi_hint_busy)(&keymap::running_send_hint(env.send_on_enter, env.send_mode))
     } else {
-        format!(
-            "Message all models or #handle: ({} to send)",
-            keymap::send_hint_key(env.send_on_enter)
-        )
+        (tw.multi_hint_send)(&keymap::send_hint_key(env.send_on_enter))
     };
     let has_body = !parse_user_target(&vm.input, handles).1.is_empty();
     let can_send = has_body && target_alive;
 
     // Input box matching standalone `composer.rs`: same min/max rows, frame, and right-aligned
     // 48x48 Send button + Stop All button.
-    let stop_label = any_busy.then(|| icons::with(icons::STOP, "Stop All"));
+    let stop_label = any_busy.then(|| icons::with(icons::STOP, tw.multi_stop_all));
     composer::show_attach_note(ui, &mut vm.attach_note);
     card::notice(ui, WindowKind::MultiSession(vm.multi.id));
     let input_box = controls::message_box().show(ui, |ui| {
@@ -1362,11 +1364,7 @@ fn unified_composer(
                 if let Some(label) = stop_label.clone() {
                     let stop = controls::stop_button(label)
                         .min_size(egui::vec2(0.0, composer::BUTTON_SIZE));
-                    if ui
-                        .add(stop)
-                        .on_hover_text("Stop all running models and clear queued broadcasts")
-                        .clicked()
-                    {
+                    if ui.add(stop).on_hover_text(tw.multi_stop_all_tip).clicked() {
                         let _ = env.cmd_tx.send(ManagerCmd::InterruptMultiAll {
                             multi_id: vm.multi.id,
                         });
@@ -1377,19 +1375,15 @@ fn unified_composer(
                 let mut resp =
                     ui.add_enabled(can_send, btn)
                         .on_disabled_hover_text(if !target_alive {
-                            "Target model is not running"
+                            tw.multi_target_not_running
                         } else {
-                            "Type a message to send"
+                            tw.multi_type_message
                         });
                 if target_busy {
                     let other = keymap::send_other_hint_key(env.send_on_enter);
                     resp = resp.on_hover_text(match env.send_mode {
-                        SendMode::Queue => {
-                            format!("Queue: sent when the turn ends ({other} to steer)")
-                        }
-                        SendMode::Steer => {
-                            format!("Steer: sent into the running turn ({other} to queue)")
-                        }
+                        SendMode::Queue => (tw.multi_queue_tip)(&other),
+                        SendMode::Steer => (tw.multi_steer_tip)(&other),
                     });
                 }
                 if resp.clicked() {
@@ -1427,10 +1421,14 @@ fn unified_composer(
             if composer::attach_button(ui) {
                 out.attach = true;
             }
-            ui.label(RichText::new("To:").small().color(theme::text_muted()));
+            ui.label(
+                RichText::new(tw.multi_to)
+                    .small()
+                    .color(theme::text_muted()),
+            );
             let is_all = parsed_target.is_none();
             if ui
-                .selectable_label(is_all, RichText::new("All").small())
+                .selectable_label(is_all, RichText::new(tw.multi_all).small())
                 .clicked()
             {
                 strip_target_prefix(&mut vm.input, handles);
@@ -1451,16 +1449,8 @@ fn unified_composer(
             if target_busy {
                 let other = keymap::send_other_hint_key(env.send_on_enter);
                 let (alt_label, alt_steer, alt_tip) = match env.send_mode {
-                    SendMode::Queue => (
-                        "Steer",
-                        true,
-                        format!("Send immediately into running turn ({other})"),
-                    ),
-                    SendMode::Steer => (
-                        "Queue",
-                        false,
-                        format!("Queue until running turn finishes ({other})"),
-                    ),
+                    SendMode::Queue => (tw.multi_steer, true, (tw.multi_steer_now_tip)(&other)),
+                    SendMode::Steer => (tw.multi_queue, false, (tw.multi_queue_later_tip)(&other)),
                 };
                 if ui
                     .add_enabled(

@@ -3,6 +3,7 @@
 use super::*;
 
 pub fn sidebar(app: &mut App, ui: &mut egui::Ui) {
+    let t = &crate::i18n::t().windows;
     let frame = egui::Frame::new()
         .fill(theme::bg_sidebar())
         .stroke(egui::Stroke::new(1.0, theme::border()))
@@ -21,14 +22,15 @@ pub fn sidebar(app: &mut App, ui: &mut egui::Ui) {
                 ui.separator();
                 ui.with_layout(Layout::top_down(Align::Min), |ui| {
                     ui.horizontal(|ui| {
-                        heading(ui, "Workspaces");
+                        heading(ui, t.sidebar_workspaces);
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                            sidebar_toggle(app, ui, icons::PREV, "Hide sidebar");
+                            sidebar_toggle(app, ui, icons::PREV, t.sidebar_hide);
                             collapse_tree_button(app, ui);
                         });
                     });
-                    let all = egui::Button::selectable(app.home.scope.is_none(), "All Workspaces")
-                        .with_class(theme::ROW_CLASS);
+                    let all =
+                        egui::Button::selectable(app.home.scope.is_none(), t.top_all_workspaces)
+                            .with_class(theme::ROW_CLASS);
                     if ui.add(all).clicked() {
                         set_scope(app, None);
                     }
@@ -77,21 +79,23 @@ pub fn sidebar(app: &mut App, ui: &mut egui::Ui) {
                                 }
                                 resp.context_menu(|ui| {
                                     let can_start = app.new_provider().is_some();
-                                    let new =
-                                        ui.add_enabled(can_start, egui::Button::new("New Session"));
+                                    let new = ui.add_enabled(
+                                        can_start,
+                                        egui::Button::new(t.top_new_session),
+                                    );
                                     if new.clicked() {
                                         new_session = Some(*id);
                                         ui.close();
                                     }
-                                    if ui.button("View in explorer").clicked() {
+                                    if ui.button(t.sidebar_view_in_explorer).clicked() {
                                         actions.push(TreeAction::Reveal(root.clone()));
                                         ui.close();
                                     }
-                                    if ui.button("Git changes").clicked() {
+                                    if ui.button(t.sidebar_git_changes).clicked() {
                                         actions.push(TreeAction::GitChanges(root.clone()));
                                         ui.close();
                                     }
-                                    if ui.button("Memory").clicked() {
+                                    if ui.button(t.sidebar_memory).clicked() {
                                         let place = crate::agents::memory::Place {
                                             workspace_id: *id,
                                             cwd: root.clone(),
@@ -100,7 +104,7 @@ pub fn sidebar(app: &mut App, ui: &mut egui::Ui) {
                                         app.open_memory(MemoryScope::Workspace, Some(place));
                                         ui.close();
                                     }
-                                    if ui.button("Close workspace").clicked() {
+                                    if ui.button(t.sidebar_close_workspace).clicked() {
                                         close = Some(*id);
                                         ui.close();
                                     }
@@ -143,17 +147,15 @@ pub fn sidebar(app: &mut App, ui: &mut egui::Ui) {
 
 /// The button that collapses every expanded folder in the sidebar file tree.
 pub(super) fn collapse_tree_button(app: &mut App, ui: &mut egui::Ui) {
+    let t = &crate::i18n::t().windows;
     let enabled = app.tree.has_expanded();
-    let tip = format!(
-        "Collapse file tree ({})",
-        keymap::shortcut_text(Action::CollapseTree)
-    );
+    let tip = (t.sidebar_collapse_tree_tip)(&keymap::shortcut_text(Action::CollapseTree));
     let resp = ui
         .add_enabled(enabled, egui::Button::new(icons::COLLAPSE_TREE).small())
         .on_hover_text(&tip)
         .on_disabled_hover_text(&tip);
     resp.widget_info(|| {
-        egui::WidgetInfo::labeled(egui::Role::Button, enabled, "Collapse file tree")
+        egui::WidgetInfo::labeled(egui::Role::Button, enabled, t.sidebar_collapse_tree)
     });
     if resp.clicked() {
         app.collapse_file_tree();
@@ -197,23 +199,24 @@ pub fn sidebar_collapsed(app: &mut App, ui: &mut egui::Ui) {
         .resizable(false)
         .exact_size(44.0)
         .show(ui, |ui| {
-            sidebar_toggle(app, ui, icons::NEXT, "Show sidebar")
+            sidebar_toggle(app, ui, icons::NEXT, crate::i18n::t().windows.sidebar_show)
         });
 }
 
 /// Forces a refresh of every provider's sessions; shows progress while it runs.
 pub(super) fn refresh_button(app: &mut App, ui: &mut egui::Ui) {
+    let t = &crate::i18n::t().windows;
     let busy = app.home.importing;
     let label = if busy {
-        "Refreshing\u{2026}"
+        t.sidebar_refreshing
     } else {
-        "Refresh sessions"
+        t.sidebar_refresh
     };
     let btn = egui::Button::new(icons::with(icons::RETRY, label)).truncate();
     let resp = ui
         .add_enabled_ui(!busy, |ui| ui.add_sized([ui.available_width(), 28.0], btn))
         .inner
-        .on_hover_text("Re-read the sessions of every provider now");
+        .on_hover_text(t.sidebar_refresh_tip);
     if resp.clicked() {
         app.refresh_sessions();
     }
@@ -222,93 +225,94 @@ pub(super) fn refresh_button(app: &mut App, ui: &mut egui::Ui) {
 /// The top-left menu: every app action (its shortcut beside it), the theme, settings and the
 /// help dialogs.
 pub(super) fn app_menu(app: &mut App, ui: &mut egui::Ui) {
+    let w = &crate::i18n::t().windows;
     ui.menu_button(icons::MENU, |ui| {
         if ui
-            .button(icons::with(icons::ADD_DIR, "Add Directory"))
+            .button(icons::with(icons::ADD_DIR, w.menu_add_directory))
             .clicked()
         {
             app.add_directory();
         }
-        ui.menu_button(icons::with(icons::NEW_SESSION, "Sessions"), |ui| {
-            action_item(app, ui, "New Session", Action::NewSession);
-            action_item(app, ui, "New Multi-Session", Action::NewMultiSession);
-            action_item(app, ui, "Open Session", Action::OpenPicker);
-            action_item(app, ui, "Search Sessions", Action::SearchSessions);
-            if ui.button("Refresh Sessions").clicked() {
+        ui.menu_button(icons::with(icons::NEW_SESSION, w.menu_sessions), |ui| {
+            action_item(app, ui, w.menu_new_session, Action::NewSession);
+            action_item(app, ui, w.menu_new_multi_session, Action::NewMultiSession);
+            action_item(app, ui, w.menu_open_session, Action::OpenPicker);
+            action_item(app, ui, w.menu_search_sessions, Action::SearchSessions);
+            if ui.button(w.menu_refresh_sessions).clicked() {
                 app.refresh_sessions();
             }
             ui.separator();
-            action_item(app, ui, "Stop Turn", Action::Stop);
-            action_item(app, ui, "Toggle Auto Mode", Action::ToggleAuto);
+            action_item(app, ui, w.menu_stop_turn, Action::Stop);
+            action_item(app, ui, w.menu_toggle_auto, Action::ToggleAuto);
         });
-        ui.menu_button(icons::with(icons::FILE, "Files"), |ui| {
-            action_item(app, ui, "New File", Action::NewFile);
-            action_item(app, ui, "Open File", Action::OpenFile);
-            action_item(app, ui, "Open File by Name", Action::QuickOpen);
-            action_item(app, ui, "Reveal in Sidebar", Action::RevealInSidebar);
-            action_item(app, ui, "Collapse File Tree", Action::CollapseTree);
+        ui.menu_button(icons::with(icons::FILE, w.menu_files), |ui| {
+            action_item(app, ui, w.menu_new_file, Action::NewFile);
+            action_item(app, ui, w.menu_open_file, Action::OpenFile);
+            action_item(app, ui, w.menu_open_file_by_name, Action::QuickOpen);
+            action_item(app, ui, w.menu_reveal_in_sidebar, Action::RevealInSidebar);
+            action_item(app, ui, w.menu_collapse_file_tree, Action::CollapseTree);
             ui.separator();
-            action_item(app, ui, "Save", Action::Save);
-            action_item(app, ui, "Save As", Action::SaveAs);
+            action_item(app, ui, w.menu_save, Action::Save);
+            action_item(app, ui, w.menu_save_as, Action::SaveAs);
         });
-        ui.menu_button(icons::with(icons::WORKSPACE, "View"), |ui| {
-            action_item(app, ui, "Home / Workspace", Action::ToggleView);
-            action_item(app, ui, "Toggle Sidebar", Action::ToggleSidebar);
-            action_item(app, ui, "Find in Window", Action::Find);
-            let git = ui.add_enabled(app.active_dir().is_some(), egui::Button::new("Git Changes"));
+        ui.menu_button(icons::with(icons::WORKSPACE, w.menu_view), |ui| {
+            action_item(app, ui, w.menu_home_workspace, Action::ToggleView);
+            action_item(app, ui, w.menu_toggle_sidebar, Action::ToggleSidebar);
+            action_item(app, ui, w.menu_find_in_window, Action::Find);
+            let git = ui.add_enabled(
+                app.active_dir().is_some(),
+                egui::Button::new(w.menu_git_changes),
+            );
             if git.clicked() {
                 app.open_git_changes();
                 ui.close();
             }
             ui.separator();
-            action_item(app, ui, "Re-tile Windows", Action::Retile);
-            action_item(app, ui, "Maximize / Restore", Action::Maximize);
-            action_item(app, ui, "Next Window", Action::NextWindow);
-            action_item(app, ui, "Previous Window", Action::PrevWindow);
-            action_item(app, ui, "Close Window", Action::CloseWindow);
+            action_item(app, ui, w.menu_retile, Action::Retile);
+            action_item(app, ui, w.menu_maximize_restore, Action::Maximize);
+            action_item(app, ui, w.menu_next_window, Action::NextWindow);
+            action_item(app, ui, w.menu_prev_window, Action::PrevWindow);
+            action_item(app, ui, w.menu_close_window, Action::CloseWindow);
         });
-        ui.menu_button(icons::with(icons::MEMORY, "Memory"), |ui| {
-            if ui.button("Global memory").clicked() {
+        ui.menu_button(icons::with(icons::MEMORY, w.sidebar_memory), |ui| {
+            if ui.button(w.menu_global_memory).clicked() {
                 app.open_memory(MemoryScope::Global, None);
                 ui.close();
             }
             let workspace = app.memory_workspace();
-            let button = egui::Button::new("Workspace memory");
+            let button = egui::Button::new(w.menu_workspace_memory);
             let response = ui.add_enabled(workspace.is_some(), button);
             if response.clicked() {
                 app.open_memory(MemoryScope::Workspace, workspace);
                 ui.close();
             }
-            response.on_disabled_hover_text("Select a workspace in the sidebar first.");
+            response.on_disabled_hover_text(w.menu_workspace_memory_tip);
             let team = app.focused_team();
-            let button = egui::Button::new("Team memory");
+            let button = egui::Button::new(w.menu_team_memory);
             let response = ui.add_enabled(team.is_some(), button);
             if response.clicked() {
                 app.open_teams(team, Tab::Memory);
                 ui.close();
             }
-            response.on_disabled_hover_text("Focus a saved team's Multi-Session first.");
+            response.on_disabled_hover_text(w.menu_team_memory_tip);
         });
-        if ui
-            .button(icons::with(icons::MULTI, "Teams\u{2026}"))
-            .clicked()
-        {
+        if ui.button(icons::with(icons::MULTI, w.menu_teams)).clicked() {
             app.open_teams(app.focused_team(), Tab::Members);
             ui.close();
         }
         let local_btn = match provider_icon(ui.ctx(), ProviderId::Local) {
-            Some(icon) => egui::Button::image_and_text(icon, "Local models\u{2026}"),
-            None => egui::Button::new("Local models\u{2026}"),
+            Some(icon) => egui::Button::image_and_text(icon, w.menu_local_models),
+            None => egui::Button::new(w.menu_local_models),
         };
         if ui
             .add(local_btn)
-            .on_hover_text("Run models and coding agents locally on this machine")
+            .on_hover_text(w.menu_local_models_tip)
             .clicked()
         {
             app.open_local_models = true;
             ui.close();
         }
-        ui.menu_button(icons::with(icons::THEME, "Theme"), |ui| {
+        ui.menu_button(icons::with(icons::THEME, w.menu_theme), |ui| {
             for mode in theme::Mode::ALL {
                 if ui
                     .radio(app.config.theme_mode == mode, mode.label())
@@ -334,29 +338,27 @@ pub(super) fn app_menu(app: &mut App, ui: &mut egui::Ui) {
         action_item(
             app,
             ui,
-            &icons::with(icons::SETTINGS, "Settings"),
+            &icons::with(icons::SETTINGS, w.menu_settings),
             Action::OpenSettings,
         );
         if ui
-            .button(icons::with(icons::RETRY, "Restore Default Settings"))
-            .on_hover_text("The current file is kept as settings.json.bak")
+            .button(icons::with(icons::RETRY, w.menu_restore_settings))
+            .on_hover_text(w.top_restore_settings_tip)
             .clicked()
         {
             app.restore_default_settings();
         }
         if ui
-            .button(icons::with(icons::FILE, "Export Backup\u{2026}"))
-            .on_hover_text("Save your sessions, settings, teams and memory to one file")
+            .button(icons::with(icons::FILE, w.menu_export_backup))
+            .on_hover_text(w.menu_export_backup_tip)
             .clicked()
         {
             app.export_backup();
             ui.close();
         }
         if ui
-            .button(icons::with(icons::OPEN_SESSION, "Import Backup\u{2026}"))
-            .on_hover_text(
-                "Restore settings and add sessions from a backup file; existing sessions are kept",
-            )
+            .button(icons::with(icons::OPEN_SESSION, w.menu_import_backup))
+            .on_hover_text(w.menu_import_backup_tip)
             .clicked()
         {
             app.import_backup();
@@ -365,38 +367,41 @@ pub(super) fn app_menu(app: &mut App, ui: &mut egui::Ui) {
         action_item(
             app,
             ui,
-            &icons::with(icons::SHORTCUTS, "Shortcuts"),
+            &icons::with(icons::SHORTCUTS, w.menu_shortcuts),
             Action::Shortcuts,
         );
         ui.separator();
-        if ui.button(icons::with(icons::STATUS, "Status")).clicked() {
+        if ui
+            .button(icons::with(icons::STATUS, w.menu_status))
+            .clicked()
+        {
             app.status_open = true;
         }
         if ui
-            .button(icons::with(icons::GUIDE, "Setup guide"))
+            .button(icons::with(icons::GUIDE, w.menu_setup_guide))
             .clicked()
         {
             app.open_guide();
         }
-        if ui.button(icons::with(icons::HELP, "Help")).clicked() {
+        if ui.button(icons::with(icons::HELP, w.menu_help)).clicked() {
             app.help_open = true;
         }
         if ui
-            .button(icons::with(icons::WHATS_NEW, "What's new"))
+            .button(icons::with(icons::WHATS_NEW, w.menu_whats_new))
             .clicked()
         {
             app.whats_new.open = true;
         }
-        if ui.button(icons::with(icons::ABOUT, "About Xade")).clicked() {
+        if ui.button(icons::with(icons::ABOUT, w.menu_about)).clicked() {
             app.about_open = true;
         }
         ui.separator();
-        if ui.button(icons::with(icons::EXIT, "Exit")).clicked() {
+        if ui.button(icons::with(icons::EXIT, w.menu_exit)).clicked() {
             ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
         }
     })
     .response
-    .on_hover_text("Menu");
+    .on_hover_text(w.menu_tip);
 }
 
 /// A menu row for `action`: its shortcut on the right, greyed out while it would do nothing.
@@ -426,10 +431,11 @@ pub fn origin_badge(ui: &mut egui::Ui, origin: SessionOrigin) {
 }
 
 pub(super) fn origin_filter(app: &mut App, ui: &mut egui::Ui) {
+    let t = &crate::i18n::t().windows;
     let mut picked = None;
     ui.horizontal(|ui| {
         for (label, value) in [
-            ("All", None),
+            (t.sidebar_origin_all, None),
             ("Xade", Some(SessionOrigin::Xade)),
             ("Claude Code", Some(SessionOrigin::ClaudeCode)),
             ("Codex", Some(SessionOrigin::Codex)),

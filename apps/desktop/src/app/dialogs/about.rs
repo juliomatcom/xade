@@ -17,6 +17,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
     if !app.about_open {
         return;
     }
+    let t = &crate::i18n::t().app;
     let mut close = false;
     let resp = crate::ui::modal(ctx, egui::Id::unique("about")).show(ctx, |ui| {
         ui.set_min_width(360.0);
@@ -26,20 +27,20 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
             .num_columns(2)
             .spacing([16.0, 6.0])
             .show(ui, |ui| {
-                ui.label(RichText::new("Version").color(theme::text_muted()));
+                ui.label(RichText::new(t.about_version).color(theme::text_muted()));
                 ui.horizontal(|ui| {
                     ui.label(VERSION);
                     match &app.update_status {
                         Some(UpdateStatus::Available(latest)) => {
                             ui.label(
-                                RichText::new(format!("(v{latest} available)"))
+                                RichText::new((t.about_available)(latest))
                                     .small()
                                     .color(theme::ok()),
                             );
                         }
                         Some(UpdateStatus::UpToDate) => {
                             ui.label(
-                                RichText::new("(Up to date)")
+                                RichText::new(t.about_up_to_date)
                                     .small()
                                     .color(theme::text_muted()),
                             );
@@ -48,7 +49,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                     }
                 });
                 ui.end_row();
-                ui.label(RichText::new("Commit").color(theme::text_muted()));
+                ui.label(RichText::new(t.about_commit).color(theme::text_muted()));
                 if COMMIT == "unknown" {
                     ui.label(COMMIT);
                 } else {
@@ -66,18 +67,18 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                 .as_ref()
                 .and_then(UpdateStatus::available_version)
             {
-                let label = format!("Update to v{latest} {}", icons::EXTERNAL_LINK);
+                let label = format!("{} {}", (t.about_update_to)(latest), icons::EXTERNAL_LINK);
                 let btn = controls::primary_button(label);
                 if ui
                     .add(btn)
-                    .on_hover_text(format!("Open {}", update::INSTALL_URL))
+                    .on_hover_text((t.about_open_url)(update::INSTALL_URL))
                     .clicked()
                 {
                     ui.ctx()
                         .open_url(egui::OpenUrl::new_tab(update::INSTALL_URL));
                 }
             }
-            close = ui.button("Close").clicked();
+            close = ui.button(t.dialog_close).clicked();
         });
     });
     if close || resp.should_close() {

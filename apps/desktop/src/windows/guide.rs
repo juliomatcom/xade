@@ -107,7 +107,7 @@ fn setup(id: ProviderId) -> Setup {
             install: "",
             sign_in: "",
             docs: "https://github.com/juliomatcom/xade/blob/main/docs/local.md",
-            button: Some("Set up Local AI"),
+            button: Some(crate::i18n::t().windows.guide_setup_local),
         },
     }
 }
@@ -140,6 +140,7 @@ pub fn show(
     maximized: bool,
     focused: bool,
 ) -> ViewOut {
+    let t = &crate::i18n::t().windows;
     let mut out = ViewOut::default();
     header::header(
         ui,
@@ -148,11 +149,11 @@ pub fn show(
             collapsed: vm.collapsed,
             focused,
         },
-        "Close guide",
+        t.guide_close,
         &mut out,
-        &|ui| controls::header_badge(ui, "Guide"),
+        &|ui| controls::header_badge(ui, t.guide_badge),
         |ui| {
-            ui.add(egui::Label::new(RichText::new("Get started").strong()).truncate());
+            ui.add(egui::Label::new(RichText::new(t.guide_title).strong()).truncate());
         },
     );
     if vm.collapsed {
@@ -179,17 +180,15 @@ pub fn show(
 }
 
 fn body(ui: &mut egui::Ui, rows: &[Row]) -> Option<GuideAction> {
+    let t = &crate::i18n::t().windows;
     let mut action = None;
     let ready: Vec<_> = rows
         .iter()
         .filter(|r| r.state == State::Ready)
         .map(|r| setup(r.id).name)
         .collect();
-    ui.label(theme::title("Welcome to Xade", 20.0));
-    ui.label(
-        "Xade runs the coding agent CLIs installed on this computer, with your own login. \
-         Set up any one of these in a terminal.",
-    );
+    ui.label(theme::title(t.guide_welcome, 20.0));
+    ui.label(t.guide_intro);
     ui.add_space(12.0);
     for row in rows {
         if let Some(clicked) = card(ui, row) {
@@ -201,9 +200,9 @@ fn body(ui: &mut egui::Ui, rows: &[Row]) -> Option<GuideAction> {
     if !ready.is_empty() {
         ui.label(
             RichText::new(format!(
-                "{} Ready: {}. Open a project folder to start a session.",
+                "{} {}",
                 icons::APPROVE,
-                ready.join(", ")
+                (t.guide_ready)(&ready.join(", "))
             ))
             .color(theme::ok()),
         );
@@ -211,14 +210,14 @@ fn body(ui: &mut egui::Ui, rows: &[Row]) -> Option<GuideAction> {
     ui.horizontal(|ui| {
         if !ready.is_empty()
             && ui
-                .button(icons::with(icons::ADD_DIR, "Open a folder"))
+                .button(icons::with(icons::ADD_DIR, t.guide_open_folder))
                 .clicked()
         {
             action = Some(GuideAction::OpenFolder);
         }
         if ready.len() < rows.len() {
             let idle = rows.iter().all(|r| r.state != State::Checking);
-            let button = egui::Button::new(icons::with(icons::RETRY, "Check again"));
+            let button = egui::Button::new(icons::with(icons::RETRY, t.guide_check_again));
             if ui.add_enabled(idle, button).clicked() {
                 action = Some(GuideAction::CheckAgain);
             }
@@ -231,27 +230,25 @@ fn body(ui: &mut egui::Ui, rows: &[Row]) -> Option<GuideAction> {
     {
         ui.add_space(8.0);
         ui.label(
-            RichText::new(
-                "Installed, but not found? Start Xade from your terminal with `xade .` so it \
-                 sees your PATH.",
-            )
-            .small()
-            .color(theme::text_muted()),
+            RichText::new(t.guide_path_hint)
+                .small()
+                .color(theme::text_muted()),
         );
     }
     action
 }
 
 fn card(ui: &mut egui::Ui, row: &Row) -> Option<GuideAction> {
+    let t = &crate::i18n::t().windows;
     let setup = setup(row.id);
     let mut action = None;
     let (status, color) = match &row.state {
-        State::Checking => ("Checking\u{2026}", theme::text_muted()),
-        State::Ready => ("Ready", theme::ok()),
-        State::NotInstalled if setup.button.is_some() => ("Not set up", theme::text_muted()),
-        State::NotInstalled => ("Not installed", theme::text_muted()),
-        State::NotSignedIn => ("Not signed in", theme::warn()),
-        State::Failed(_) => ("Not working", theme::danger()),
+        State::Checking => (t.guide_checking, theme::text_muted()),
+        State::Ready => (t.guide_ready_state, theme::ok()),
+        State::NotInstalled if setup.button.is_some() => (t.guide_not_set_up, theme::text_muted()),
+        State::NotInstalled => (t.guide_not_installed, theme::text_muted()),
+        State::NotSignedIn => (t.guide_not_signed_in, theme::warn()),
+        State::Failed(_) => (t.guide_not_working, theme::danger()),
     };
     egui::Frame::new()
         .fill(theme::bg_raised())
@@ -270,7 +267,7 @@ fn card(ui: &mut egui::Ui, row: &Row) -> Option<GuideAction> {
                 ui.label(RichText::new(setup.name).strong());
                 ui.label(RichText::new(status).small().color(color));
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    ui.hyperlink_to(RichText::new("Docs").small(), setup.docs);
+                    ui.hyperlink_to(RichText::new(t.guide_docs).small(), setup.docs);
                 });
             });
             match (&row.state, setup.button) {
@@ -282,10 +279,10 @@ fn card(ui: &mut egui::Ui, row: &Row) -> Option<GuideAction> {
                     }
                 }
                 (State::NotInstalled, None) => {
-                    command(ui, "Install", setup.install);
-                    command(ui, "Sign in", setup.sign_in);
+                    command(ui, t.guide_step_install, setup.install);
+                    command(ui, t.guide_step_sign_in, setup.sign_in);
                 }
-                (State::NotSignedIn, None) => command(ui, "Sign in", setup.sign_in),
+                (State::NotSignedIn, None) => command(ui, t.guide_step_sign_in, setup.sign_in),
                 (State::Failed(error), _) => {
                     ui.label(RichText::new(error).small().color(theme::danger()));
                 }
@@ -312,7 +309,11 @@ fn command(ui: &mut egui::Ui, step: &str, text: &str) {
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        if ui.small_button(icons::COPY).on_hover_text("Copy").clicked() {
+                        if ui
+                            .small_button(icons::COPY)
+                            .on_hover_text(crate::i18n::t().windows.guide_copy)
+                            .clicked()
+                        {
                             ui.ctx().copy_text(text.to_owned());
                         }
                         ui.with_layout(Layout::left_to_right(Align::Center), |ui| {

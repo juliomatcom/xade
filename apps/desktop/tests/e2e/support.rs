@@ -129,7 +129,7 @@ impl Xade {
             ))
             .is_some()
                 && ui
-                    .query_by_label(&icons::with(icons::MULTI, "Multi"))
+                    .query_by_label(&icons::with(icons::MULTI, xade::i18n::EN.windows.top_multi))
                     .is_some_and(|n| !n.accesskit_node().is_disabled())
         });
         xade

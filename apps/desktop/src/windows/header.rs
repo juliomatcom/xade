@@ -42,6 +42,7 @@ pub fn header_with_menu(
         collapsed,
         focused,
     } = state;
+    let t = &crate::i18n::t().windows;
     let resp = egui::Frame::new()
         .inner_margin(egui::Margin {
             left: 10,
@@ -62,17 +63,17 @@ pub fn header_with_menu(
                     out.close = true;
                 }
                 let (glyph, tip) = if collapsed {
-                    (icons::RESTORE, "Expand")
+                    (icons::RESTORE, t.win_expand)
                 } else {
-                    (icons::COLLAPSE, "Collapse")
+                    (icons::COLLAPSE, t.win_collapse)
                 };
                 if ui.small_button(glyph).on_hover_text(tip).clicked() {
                     out.collapse = true;
                 }
                 let (glyph, tip) = if maximized {
-                    (icons::RESTORE, "Restore")
+                    (icons::RESTORE, t.win_restore)
                 } else {
-                    (icons::MAXIMIZE, "Maximize")
+                    (icons::MAXIMIZE, t.win_maximize)
                 };
                 if ui.small_button(glyph).on_hover_text(tip).clicked() {
                     out.maximize = true;
@@ -88,14 +89,22 @@ pub fn header_with_menu(
     }
     resp.container_context_menu(|ui| {
         menu(ui);
-        let max_label = if maximized { "Restore" } else { "Maximize" };
+        let max_label = if maximized {
+            t.win_restore
+        } else {
+            t.win_maximize
+        };
         let max_btn =
             egui::Button::new(max_label).shortcut_text(keymap::shortcut_text(Action::Maximize));
         if ui.add(max_btn).clicked() {
             out.maximize = true;
             ui.close();
         }
-        let col_label = if collapsed { "Expand" } else { "Collapse" };
+        let col_label = if collapsed {
+            t.win_expand
+        } else {
+            t.win_collapse
+        };
         if ui.button(col_label).clicked() {
             out.collapse = true;
             ui.close();

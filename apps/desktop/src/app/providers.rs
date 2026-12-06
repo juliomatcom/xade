@@ -8,7 +8,7 @@ impl App {
         self.rt.spawn(async move {
             match reader.load_quota().await {
                 Ok(q) => bridge.send(UiMsg::SavedQuota(q)),
-                Err(e) => read_failed(&bridge, "usage limits", &e),
+                Err(e) => read_failed(&bridge, crate::i18n::t().app.err_read_usage, &e),
             }
         });
     }
@@ -90,7 +90,7 @@ impl App {
             match reader.list_sessions(None, None, 0, 1).await {
                 Ok(page) if page.total == 0 => bridge.send(UiMsg::NoSessions),
                 Ok(_) => {}
-                Err(e) => read_failed(&bridge, "sessions", &e),
+                Err(e) => read_failed(&bridge, crate::i18n::t().app.err_read_sessions, &e),
             }
         });
     }
@@ -135,7 +135,8 @@ impl App {
 
     /// The provider's name for messages; the id has no name of its own.
     pub fn provider_name(&self, id: ProviderId) -> &'static str {
-        self.provider(id).map_or("Provider", |p| p.display_name())
+        self.provider(id)
+            .map_or(crate::i18n::t().app.provider_fallback, |p| p.display_name())
     }
 
     /// Whether `id` passed its preflight (not one still running in the background).
@@ -161,9 +162,9 @@ impl App {
     /// `preflight_error` naming the provider, or `None` when it is available.
     pub fn unavailable_text(&self, id: ProviderId) -> Option<String> {
         let err = self.preflight_error(id)?;
-        Some(format!(
-            "{} is not available: {err}",
-            self.provider_name(id)
+        Some((crate::i18n::t().app.provider_unavailable)(
+            self.provider_name(id),
+            &err,
         ))
     }
 
@@ -242,7 +243,7 @@ impl App {
             match reader.last_provider().await {
                 Ok(p) => bridge.send(UiMsg::LastProvider(p)),
                 Err(e) => {
-                    read_failed(&bridge, "last provider", &e);
+                    read_failed(&bridge, crate::i18n::t().app.err_read_last_provider, &e);
                     bridge.send(UiMsg::LastProvider(None));
                 }
             }

@@ -223,6 +223,7 @@ pub fn modal(ctx: &egui::Context, queue: &ErrorQueue) -> ModalAction {
     };
     let mut action = ModalAction::None;
     let more = queue.pending() - 1;
+    let t = &crate::i18n::t().app;
     let resp = crate::ui::modal(ctx, egui::Id::unique("error_modal")).show(ctx, |ui| {
         ui.set_width(560.0);
         ui.horizontal(|ui| {
@@ -250,29 +251,29 @@ pub fn modal(ctx: &egui::Context, queue: &ErrorQueue) -> ModalAction {
             });
         ui.add_space(8.0);
         crate::ui::modal_actions(ui, |ui| {
-            if ui.button(icons::with(icons::COPY, "Copy")).clicked() {
+            if ui.button(icons::with(icons::COPY, t.err_copy)).clicked() {
                 action = ModalAction::Copy;
             }
             if ui
-                .button(icons::with(icons::BUG, "Open GitHub issue"))
+                .button(icons::with(icons::BUG, t.err_open_issue))
                 .clicked()
             {
                 action = ModalAction::OpenIssue;
             }
             if ui
-                .button(icons::with(icons::FOLDER_OPEN, "Open logs folder"))
+                .button(icons::with(icons::FOLDER_OPEN, t.help_open_logs))
                 .clicked()
             {
                 action = ModalAction::OpenLogs;
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let dismiss = controls::primary_button(icons::with(icons::CLOSE, "Dismiss"));
+                let dismiss = controls::primary_button(icons::with(icons::CLOSE, t.err_dismiss));
                 if ui.add(dismiss).clicked() {
                     action = ModalAction::Dismiss;
                 }
                 if more > 0 {
                     ui.label(
-                        RichText::new(format!("{more} more"))
+                        RichText::new((t.err_more)(more))
                             .small()
                             .color(theme::text_muted()),
                     );

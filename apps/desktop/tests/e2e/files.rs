@@ -73,5 +73,8 @@ fn an_image_file_opens_in_a_file_window() {
 
     x.ui.get_by_label("1:1").click();
     x.settle();
-    assert!(x.ui.query_by_label("Could not open the file").is_none());
+    assert!(x
+        .ui
+        .query_by_label(xade::i18n::EN.app.err_open_file)
+        .is_none());
 }

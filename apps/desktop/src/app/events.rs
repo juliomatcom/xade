@@ -69,16 +69,16 @@ impl App {
         match action {
             Action::NewSession => {
                 if self.home.scope.is_none() {
-                    self.warn("Select a workspace in the sidebar first.");
+                    self.warn(crate::i18n::t().app.warn_select_workspace);
                 } else {
                     self.new_session();
                 }
             }
             Action::NewMultiSession => {
                 if self.home.scope.is_none() {
-                    self.warn("Select a workspace in the sidebar first.");
+                    self.warn(crate::i18n::t().app.warn_select_workspace);
                 } else if self.selectable_providers().is_empty() {
-                    self.warn("No provider is available.");
+                    self.warn(crate::i18n::t().app.warn_no_provider);
                 } else {
                     self.open_multi_create();
                 }
@@ -101,7 +101,7 @@ impl App {
                 self.home.focus_search = true;
             }
             Action::Find => match (&mut self.find, self.focused) {
-                (_, None) => self.warn("Focus a window to search in it."),
+                (_, None) => self.warn(crate::i18n::t().app.warn_focus_window),
                 (Some(f), _) => f.refocus(),
                 (None, _) => self.find = Some(crate::workspace::find::FindState::new()),
             },
@@ -114,7 +114,7 @@ impl App {
                 if let (true, Some(id)) = (in_workspace, focused_editor) {
                     match self.editors.map.get(&id).and_then(|vm| vm.path.clone()) {
                         Some(path) => self.reveal_file_in_sidebar(&path),
-                        None => self.warn("Save this file before revealing it in the sidebar."),
+                        None => self.warn(crate::i18n::t().app.warn_save_before_reveal),
                     }
                 }
             }
@@ -260,7 +260,7 @@ impl App {
                 }
             }
             (_, AppEventKind::ForkFailed { message, .. }) => {
-                self.report(ErrorReport::new("Something went wrong", message))
+                self.report(ErrorReport::new(crate::i18n::t().app.err_generic, message))
             }
             (_, AppEventKind::Quota(q)) => {
                 self.quota.retain(|(_, x)| x.kind != q.kind);
@@ -306,7 +306,7 @@ impl App {
                 if let Some(modal) = self.teams_modal.as_mut() {
                     modal.on_error();
                 }
-                self.report(ErrorReport::new("Something went wrong", msg));
+                self.report(ErrorReport::new(crate::i18n::t().app.err_generic, msg));
             }
             (Some(id), AppEventKind::SessionDeleted { .. }) => {
                 self.drop_session(id);
@@ -432,7 +432,7 @@ impl App {
                 self.drop_multi_session(multi_id);
                 if !was_restoring {
                     self.report(ErrorReport::new(
-                        "Could not open the multi-session",
+                        crate::i18n::t().app.err_open_multi,
                         message,
                     ));
                 }

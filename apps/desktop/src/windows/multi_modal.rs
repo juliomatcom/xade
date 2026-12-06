@@ -157,25 +157,27 @@ pub(crate) fn default_spec(app: &App, provider_id: ProviderId) -> MultiMemberSpe
 }
 
 fn effort_label(e: Effort) -> &'static str {
+    let tw = &crate::i18n::t().windows;
     match e {
-        Effort::Default => "Default",
-        Effort::Low => "Low",
-        Effort::Medium => "Medium",
-        Effort::High => "High",
-        Effort::XHigh => "X-High",
-        Effort::Max => "Max",
+        Effort::Default => tw.effort_default,
+        Effort::Low => tw.effort_low,
+        Effort::Medium => tw.effort_medium,
+        Effort::High => tw.effort_high,
+        Effort::XHigh => tw.effort_xhigh,
+        Effort::Max => tw.effort_max,
     }
 }
 
 /// A `×` remove button painted dead-center inside `COL_REMOVE × ROW_HEIGHT`.
 pub(crate) fn remove_button(ui: &mut egui::Ui, enabled: bool) -> egui::Response {
+    let tw = &crate::i18n::t().windows;
     let sense = if enabled {
         egui::Sense::click()
     } else {
         egui::Sense::hover()
     };
     let (rect, mut resp) = ui.allocate_exact_size(egui::vec2(COL_REMOVE, ROW_HEIGHT), sense);
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, "Remove model"));
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, tw.mm_remove_model));
     if enabled {
         resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
     }
@@ -210,7 +212,7 @@ pub(crate) fn remove_button(ui: &mut egui::Ui, enabled: bool) -> egui::Response 
         let pos = rect.center() - galley.mesh_bounds.center().to_vec2();
         ui.painter().galley(pos, galley, color);
     }
-    resp.on_hover_text("Remove model")
+    resp.on_hover_text(tw.mm_remove_model)
 }
 
 pub(crate) fn cell(ui: &mut egui::Ui, width: f32, add: impl FnOnce(&mut egui::Ui)) {
@@ -226,16 +228,17 @@ pub(crate) fn cell(ui: &mut egui::Ui, width: f32, add: impl FnOnce(&mut egui::Ui
 }
 
 fn auto_toggle_button(ui: &mut egui::Ui, on: &mut bool) {
+    let tw = &crate::i18n::t().windows;
     let (text, fill, fg, stroke) = if *on {
         (
-            icons::with(icons::AUTO, "Auto: ON"),
+            icons::with(icons::AUTO, tw.auto_on),
             theme::ok_bg(),
             theme::ok(),
             theme::ok(),
         )
     } else {
         (
-            icons::with(icons::AUTO, "Auto: OFF"),
+            icons::with(icons::AUTO, tw.auto_off),
             theme::bg_hover(),
             theme::text(),
             egui::Color32::TRANSPARENT,
@@ -245,11 +248,7 @@ fn auto_toggle_button(ui: &mut egui::Ui, on: &mut bool) {
         .fill(fill)
         .stroke(egui::Stroke::new(1.0, stroke))
         .min_size(egui::vec2(COL_AUTO, ROW_HEIGHT));
-    if ui
-        .add(btn)
-        .on_hover_text("Auto-approve tool calls for this model")
-        .clicked()
-    {
+    if ui.add(btn).on_hover_text(tw.mm_auto_tip).clicked() {
         *on = !*on;
     }
 }
@@ -383,17 +382,17 @@ pub(crate) fn member_fields(
 
 /// The `Team:` dropdown; returns a new choice (`Some(None)` is a one-off).
 fn team_picker(app: &App, ui: &mut egui::Ui, current: Option<TeamId>) -> Option<Option<TeamId>> {
-    const ONE_OFF: &str = "New (one-off)";
+    let one_off = crate::i18n::t().windows.mm_one_off;
     let selected = current
         .and_then(|id| app.saved_team(id))
-        .map_or(ONE_OFF, |t| t.name.as_str());
+        .map_or(one_off, |t| t.name.as_str());
     let mut choice = None;
     egui::ComboBox::from_id_salt("multi_team")
         .selected_text(selected)
         .width(COL_MODEL + COL_PROVIDER)
         .truncate()
         .show_ui(ui, |ui| {
-            if ui.selectable_label(current.is_none(), ONE_OFF).clicked() {
+            if ui.selectable_label(current.is_none(), one_off).clicked() {
                 choice = Some(None);
             }
             for team in &app.saved_teams {
@@ -418,6 +417,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
     let Some(mut st) = app.multi_create.take() else {
         return;
     };
+    let tw = &crate::i18n::t().windows;
     let providers = app.selectable_providers();
     let ws_open = app
         .home
@@ -452,173 +452,166 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
     let mut manage = false;
 
     let promoting = st.source_session.is_some();
-    let resp =
-        crate::ui::modal(ctx, egui::Id::unique("create_multi_session")).show(ctx, |ui| {
-            ui.set_min_width(MIN_WIDTH);
-            ui.label(theme::title(
-                if promoting {
-                    "Continue as Multi-Session"
-                } else {
-                    "New Multi-Session"
-                },
-                18.0,
-            ));
-            let subtitle = if promoting {
-                format!(
-                    "Workspace: {ws_name} \u{2022} Copies this conversation's messages (without tool calls); the original session stays intact."
-                )
+    let resp = crate::ui::modal(ctx, egui::Id::unique("create_multi_session")).show(ctx, |ui| {
+        ui.set_min_width(MIN_WIDTH);
+        ui.label(theme::title(
+            if promoting {
+                tw.mm_title_continue
             } else {
-                format!(
-                    "Workspace: {ws_name} \u{2022} Models cannot be added or removed after start."
-                )
-            };
-            ui.label(RichText::new(subtitle).small().color(theme::text_muted()));
-            ui.add_space(10.0);
-            ui.horizontal(|ui| {
-                ui.label("Team:");
-                picked = team_picker(app, ui, st.team);
-                manage = ui
-                    .button("Manage\u{2026}")
-                    .on_hover_text("Edit saved teams, their instructions and memory")
-                    .clicked();
-            });
-            ui.add_space(6.0);
-            ui.horizontal(|ui| {
-                ui.label("Title:");
-                ui.add(
-                    egui::TextEdit::singleline(&mut st.title)
-                        .hint_text("Optional (derived from first message if empty)")
-                        .desired_width(f32::INFINITY),
-                );
-            });
-            ui.add_space(12.0);
-            ui.label(RichText::new("Team members").strong());
-            ui.add_space(4.0);
+                tw.mm_title_new
+            },
+            18.0,
+        ));
+        let subtitle = if promoting {
+            (tw.mm_subtitle_promote)(&ws_name)
+        } else {
+            (tw.mm_subtitle_new)(&ws_name)
+        };
+        ui.label(RichText::new(subtitle).small().color(theme::text_muted()));
+        ui.add_space(10.0);
+        ui.horizontal(|ui| {
+            ui.label(tw.mm_team_label);
+            picked = team_picker(app, ui, st.team);
+            manage = ui
+                .button(tw.mm_manage)
+                .on_hover_text(tw.mm_manage_tip)
+                .clicked();
+        });
+        ui.add_space(6.0);
+        ui.horizontal(|ui| {
+            ui.label(tw.mm_title_label);
+            ui.add(
+                egui::TextEdit::singleline(&mut st.title)
+                    .hint_text(tw.mm_title_hint)
+                    .desired_width(f32::INFINITY),
+            );
+        });
+        ui.add_space(12.0);
+        ui.label(RichText::new(tw.mm_members).strong());
+        ui.add_space(4.0);
 
-            // Column headers aligned with the member rows below.
-            egui::Frame::new()
-                .inner_margin(egui::Margin::symmetric(10, 0))
-                .show(ui, |ui| {
-                    ui.set_width(ui.available_width());
-                    ui.horizontal(|ui| {
-                        let hdr = |ui: &mut egui::Ui, w: f32, text: &str| {
-                            cell(ui, w, |ui| {
-                                ui.label(RichText::new(text).small().color(theme::text_muted()));
-                            });
-                        };
-                        hdr(ui, COL_HANDLE, "Handle");
-                        if show_provider {
-                            hdr(ui, COL_PROVIDER, "Provider");
-                        }
-                        hdr(ui, model_col, "Model");
-                        hdr(ui, COL_EFFORT, "Thinking");
-                        hdr(ui, COL_AUTO, "Auto");
-                    });
+        // Column headers aligned with the member rows below.
+        egui::Frame::new()
+            .inner_margin(egui::Margin::symmetric(10, 0))
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.horizontal(|ui| {
+                    let hdr = |ui: &mut egui::Ui, w: f32, text: &str| {
+                        cell(ui, w, |ui| {
+                            ui.label(RichText::new(text).small().color(theme::text_muted()));
+                        });
+                    };
+                    hdr(ui, COL_HANDLE, tw.mm_col_handle);
+                    if show_provider {
+                        hdr(ui, COL_PROVIDER, tw.mm_col_provider);
+                    }
+                    hdr(ui, model_col, tw.mm_col_model);
+                    hdr(ui, COL_EFFORT, tw.mm_col_thinking);
+                    hdr(ui, COL_AUTO, tw.mm_col_auto);
                 });
-            ui.add_space(2.0);
+            });
+        ui.add_space(2.0);
 
-            let can_remove = st.rows.len() > 1;
-            egui::ScrollArea::vertical()
-                .max_height(380.0)
-                .auto_shrink([false, true])
-                .show(ui, |ui| {
-                    for (i, row) in st.rows.iter_mut().enumerate() {
-                        let handle = handles.get(i).map_or("agent", String::as_str);
-                        // A saved member keeps what it says until the user replaces it.
-                        let usable = usable(app, &providers, row.provider_id, &row.model_id);
-                        unavailable |= !usable;
-                        egui::Frame::new()
-                            .fill(theme::bg_raised())
-                            .stroke(egui::Stroke::new(1.0, theme::border()))
-                            .inner_margin(egui::Margin::symmetric(10, 8))
-                            .show(ui, |ui| {
-                                ui.set_width(ui.available_width());
-                                ui.horizontal(|ui| {
-                                    cell(ui, COL_HANDLE, |ui| {
-                                        ui.add(
-                                            egui::Label::new(
-                                                RichText::new(format!("#{handle}"))
-                                                    .strong()
-                                                    .color(theme::accent()),
-                                            )
-                                            .truncate(),
-                                        );
-                                    });
-                                    let fields = MemberFields {
-                                        provider_id: &mut row.provider_id,
-                                        model_id: &mut row.model_id,
-                                        effort: &mut row.effort,
-                                    };
-                                    member_fields(app, ui, i, &providers, columns, fields);
-                                    cell(ui, COL_AUTO, |ui| {
-                                        auto_toggle_button(ui, &mut row.auto_mode);
-                                    });
-                                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                                        if remove_button(ui, can_remove).clicked() {
-                                            remove_idx = Some(i);
-                                        }
-                                    });
-                                });
-                                if !usable {
-                                    ui.label(
-                                        RichText::new(
-                                            "Not available here: pick another provider or model.",
+        let can_remove = st.rows.len() > 1;
+        egui::ScrollArea::vertical()
+            .max_height(380.0)
+            .auto_shrink([false, true])
+            .show(ui, |ui| {
+                for (i, row) in st.rows.iter_mut().enumerate() {
+                    let handle = handles.get(i).map_or("agent", String::as_str);
+                    // A saved member keeps what it says until the user replaces it.
+                    let usable = usable(app, &providers, row.provider_id, &row.model_id);
+                    unavailable |= !usable;
+                    egui::Frame::new()
+                        .fill(theme::bg_raised())
+                        .stroke(egui::Stroke::new(1.0, theme::border()))
+                        .inner_margin(egui::Margin::symmetric(10, 8))
+                        .show(ui, |ui| {
+                            ui.set_width(ui.available_width());
+                            ui.horizontal(|ui| {
+                                cell(ui, COL_HANDLE, |ui| {
+                                    ui.add(
+                                        egui::Label::new(
+                                            RichText::new(format!("#{handle}"))
+                                                .strong()
+                                                .color(theme::accent()),
                                         )
+                                        .truncate(),
+                                    );
+                                });
+                                let fields = MemberFields {
+                                    provider_id: &mut row.provider_id,
+                                    model_id: &mut row.model_id,
+                                    effort: &mut row.effort,
+                                };
+                                member_fields(app, ui, i, &providers, columns, fields);
+                                cell(ui, COL_AUTO, |ui| {
+                                    auto_toggle_button(ui, &mut row.auto_mode);
+                                });
+                                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                    if remove_button(ui, can_remove).clicked() {
+                                        remove_idx = Some(i);
+                                    }
+                                });
+                            });
+                            if !usable {
+                                ui.label(
+                                    RichText::new(tw.mm_unavailable)
                                         .small()
                                         .color(theme::warn()),
-                                    );
-                                }
-                            });
-                        ui.add_space(6.0);
-                    }
-                });
-
-            ui.add_space(4.0);
-            if ui
-                .button(icons::with(icons::NEW_SESSION, "Add model"))
-                .clicked()
-            {
-                add_row = true;
-            }
-
-            ui.add_space(10.0);
-            match st.team.and_then(|id| app.saved_team(id)) {
-                None => {
-                    ui.horizontal(|ui| {
-                        ui.label("Save as team:");
-                        ui.add(
-                            egui::TextEdit::singleline(&mut st.save_as)
-                                .hint_text("Name (blank keeps it a one-off)")
-                                .desired_width(f32::INFINITY),
-                        );
-                    });
+                                );
+                            }
+                        });
+                    ui.add_space(6.0);
                 }
-                Some(team) if st.edits(team) => {
-                    let complete = st.rows.iter().all(|r| !r.model_id.is_empty());
-                    update_team = ui
-                        .add_enabled(complete, egui::Button::new("Update team"))
-                        .on_hover_text("Save these members to the team; Start alone does not")
-                        .clicked();
-                }
-                Some(_) => {}
-            }
-
-            ui.add_space(14.0);
-            crate::ui::modal_actions(ui, |ui| {
-                let can_start = !unavailable
-                    && !st.rows.is_empty()
-                    && st.rows.iter().all(|r| !r.model_id.is_empty());
-                let start_label = if promoting {
-                    "Continue as Multi-Session"
-                } else {
-                    "Start Multi-Session"
-                };
-                start = ui
-                    .add_enabled(can_start, controls::primary_button(start_label))
-                    .clicked();
-                cancel = ui.button("Cancel").clicked();
             });
+
+        ui.add_space(4.0);
+        if ui
+            .button(icons::with(icons::NEW_SESSION, tw.mm_add_model))
+            .clicked()
+        {
+            add_row = true;
+        }
+
+        ui.add_space(10.0);
+        match st.team.and_then(|id| app.saved_team(id)) {
+            None => {
+                ui.horizontal(|ui| {
+                    ui.label(tw.mm_save_as_team);
+                    ui.add(
+                        egui::TextEdit::singleline(&mut st.save_as)
+                            .hint_text(tw.mm_save_as_hint)
+                            .desired_width(f32::INFINITY),
+                    );
+                });
+            }
+            Some(team) if st.edits(team) => {
+                let complete = st.rows.iter().all(|r| !r.model_id.is_empty());
+                update_team = ui
+                    .add_enabled(complete, egui::Button::new(tw.mm_update_team))
+                    .on_hover_text(tw.mm_update_team_tip)
+                    .clicked();
+            }
+            Some(_) => {}
+        }
+
+        ui.add_space(14.0);
+        crate::ui::modal_actions(ui, |ui| {
+            let can_start = !unavailable
+                && !st.rows.is_empty()
+                && st.rows.iter().all(|r| !r.model_id.is_empty());
+            let start_label = if promoting {
+                tw.mm_title_continue
+            } else {
+                tw.mm_start
+            };
+            start = ui
+                .add_enabled(can_start, controls::primary_button(start_label))
+                .clicked();
+            cancel = ui.button(tw.win_cancel).clicked();
         });
+    });
 
     if let Some(idx) = remove_idx {
         if st.rows.len() > 1 && idx < st.rows.len() {

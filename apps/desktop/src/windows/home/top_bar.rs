@@ -13,6 +13,7 @@ pub(super) fn search_width(available: f32) -> f32 {
 
 /// The Home / Workspace toggle, boxed and centered in the top bar so the two read as one control.
 pub(super) fn view_toggle(app: &mut App, ui: &mut egui::Ui, area: egui::Rect) {
+    let t = &crate::i18n::t().windows;
     let id = egui::Id::unique("view_toggle_width");
     let width = ui.data(|d| d.get_temp::<f32>(id)).unwrap_or(190.0);
     // The gap between the clusters as of the previous frame; centered on the bar when it
@@ -40,16 +41,15 @@ pub(super) fn view_toggle(app: &mut App, ui: &mut egui::Ui, area: egui::Rect) {
         .inner_margin(egui::Margin::symmetric(4, 2))
         .show(&mut child, |ui| {
             let to_home = ui
-                .selectable_label(app.view == View::Home, icons::with(icons::HOME, "Home"))
-                .on_hover_text(format!(
-                    "Home / Workspace ({})",
-                    keymap::shortcut_text(Action::ToggleView)
-                ))
+                .selectable_label(app.view == View::Home, icons::with(icons::HOME, t.top_home))
+                .on_hover_text((t.top_toggle_tip)(&keymap::shortcut_text(
+                    Action::ToggleView,
+                )))
                 .clicked();
             let to_ws = ui
                 .selectable_label(
                     app.view == View::Workspace,
-                    icons::with(icons::WORKSPACE, "Workspace"),
+                    icons::with(icons::WORKSPACE, t.top_workspace),
                 )
                 .clicked();
             if to_home {
@@ -66,6 +66,7 @@ pub(super) fn view_toggle(app: &mut App, ui: &mut egui::Ui, area: egui::Rect) {
 }
 
 pub fn top_bar(app: &mut App, ui: &mut egui::Ui) {
+    let t = &crate::i18n::t().windows;
     let frame = egui::Frame::new()
         .fill(theme::bg_app())
         .stroke(egui::Stroke::new(1.0, theme::border()))
@@ -80,13 +81,12 @@ pub fn top_bar(app: &mut App, ui: &mut egui::Ui) {
             let resp = ui
                 .add(
                     egui::TextEdit::singleline(&mut app.home.search)
-                        .hint_text("Fuzzy search sessions")
+                        .hint_text(t.top_search_hint)
                         .desired_width(search_width(ui.available_width())),
                 )
-                .on_hover_text(format!(
-                    "Fuzzy search sessions ({})",
-                    keymap::shortcut_text(Action::SearchSessions)
-                ));
+                .on_hover_text((t.top_search_tip)(&keymap::shortcut_text(
+                    Action::SearchSessions,
+                )));
             if std::mem::take(&mut app.home.focus_search) {
                 resp.request_focus();
             }
@@ -98,10 +98,9 @@ pub fn top_bar(app: &mut App, ui: &mut egui::Ui) {
                 settings_button(app, ui);
                 if ui
                     .button(icons::SHORTCUTS)
-                    .on_hover_text(format!(
-                        "Keyboard shortcuts ({})",
-                        keymap::shortcut_text(Action::Shortcuts)
-                    ))
+                    .on_hover_text((t.top_shortcuts_tip)(&keymap::shortcut_text(
+                        Action::Shortcuts,
+                    )))
                     .clicked()
                 {
                     app.keymaps_open = true;
@@ -110,12 +109,9 @@ pub fn top_bar(app: &mut App, ui: &mut egui::Ui) {
                 if ui
                     .add_enabled(
                         can_tile,
-                        egui::Button::new(icons::with(icons::TILE, "Tile")),
+                        egui::Button::new(icons::with(icons::TILE, t.top_tile)),
                     )
-                    .on_hover_text(format!(
-                        "Re-tile windows into a grid ({})",
-                        keymap::shortcut_text(Action::Retile)
-                    ))
+                    .on_hover_text((t.top_tile_tip)(&keymap::shortcut_text(Action::Retile)))
                     .clicked()
                 {
                     app.tiling.retile();
@@ -154,17 +150,19 @@ pub fn top_bar(app: &mut App, ui: &mut egui::Ui) {
 
 /// The gear at the top right: click opens `settings.json`, right-click offers the defaults.
 pub(super) fn settings_button(app: &mut App, ui: &mut egui::Ui) {
-    let gear = ui.button(icons::SETTINGS).on_hover_text(format!(
-        "Settings ({}). Right-click to restore the defaults.",
-        keymap::shortcut_text(Action::OpenSettings)
-    ));
+    let t = &crate::i18n::t().windows;
+    let gear = ui
+        .button(icons::SETTINGS)
+        .on_hover_text((t.top_settings_tip)(&keymap::shortcut_text(
+            Action::OpenSettings,
+        )));
     if gear.clicked() {
         app.open_settings();
     }
     gear.context_menu(|ui| {
         if ui
-            .button("Restore default settings")
-            .on_hover_text("The current file is kept as settings.json.bak")
+            .button(t.top_restore_settings)
+            .on_hover_text(t.top_restore_settings_tip)
             .clicked()
         {
             app.restore_default_settings();
@@ -174,17 +172,18 @@ pub(super) fn settings_button(app: &mut App, ui: &mut egui::Ui) {
 }
 
 pub(super) fn scope_dropdown(app: &mut App, ui: &mut egui::Ui) {
+    let t = &crate::i18n::t().windows;
     let current = app
         .home
         .scope
         .map(|id| app.workspace_name(id))
-        .unwrap_or_else(|| "All Workspaces".into());
+        .unwrap_or_else(|| t.top_all_workspaces.into());
     let mut picked = None;
     egui::ComboBox::from_id_salt("scope")
         .selected_text(current)
         .show_ui(ui, |ui| {
             if ui
-                .selectable_label(app.home.scope.is_none(), "All Workspaces")
+                .selectable_label(app.home.scope.is_none(), t.top_all_workspaces)
                 .clicked()
             {
                 picked = Some(None);
@@ -212,6 +211,7 @@ pub(super) fn set_scope(app: &mut App, scope: Option<WorkspaceId>) {
 /// Open session, New Session and (when 2+ providers are available) the provider picker, grouped
 /// in one container on the left of the top bar.
 pub(super) fn session_controls(app: &mut App, ui: &mut egui::Ui) {
+    let t = &crate::i18n::t().windows;
     egui::Frame::new()
         .stroke(egui::Stroke::new(1.0, theme::border_strong()))
         .inner_margin(egui::Margin::symmetric(4, 2))
@@ -219,10 +219,9 @@ pub(super) fn session_controls(app: &mut App, ui: &mut egui::Ui) {
             ui.horizontal(|ui| {
                 if ui
                     .button(icons::OPEN_SESSION)
-                    .on_hover_text(format!(
-                        "Open session ({})",
-                        keymap::shortcut_text(Action::OpenPicker)
-                    ))
+                    .on_hover_text((t.top_open_session_tip)(&keymap::shortcut_text(
+                        Action::OpenPicker,
+                    )))
                     .clicked()
                 {
                     app.run_action(Action::OpenPicker);
@@ -231,31 +230,32 @@ pub(super) fn session_controls(app: &mut App, ui: &mut egui::Ui) {
                 let new = ui
                     .add_enabled(
                         enabled,
-                        controls::primary_button(icons::with(icons::NEW_SESSION, "New Session")),
+                        controls::primary_button(icons::with(
+                            icons::NEW_SESSION,
+                            t.top_new_session,
+                        )),
                     )
-                    .on_disabled_hover_text("Select a workspace in the sidebar first")
-                    .on_hover_text(format!(
-                        "New session ({})",
-                        keymap::shortcut_text(Action::NewSession)
-                    ));
+                    .on_disabled_hover_text(t.top_select_workspace)
+                    .on_hover_text((t.top_new_session_tip)(&keymap::shortcut_text(
+                        Action::NewSession,
+                    )));
                 if new.clicked() {
                     app.new_session();
                 }
                 let disabled_tip = if app.home.scope.is_none() {
-                    "Select a workspace in the sidebar first"
+                    t.top_select_workspace
                 } else {
-                    "No provider is available"
+                    t.top_no_provider
                 };
                 let multi_btn = ui
                     .add_enabled(
                         enabled,
-                        egui::Button::new(icons::with(icons::MULTI, "Multi")),
+                        egui::Button::new(icons::with(icons::MULTI, t.top_multi)),
                     )
                     .on_disabled_hover_text(disabled_tip)
-                    .on_hover_text(format!(
-                        "New multi-session ({})",
-                        keymap::shortcut_text(Action::NewMultiSession)
-                    ));
+                    .on_hover_text((t.top_new_multi_tip)(&keymap::shortcut_text(
+                        Action::NewMultiSession,
+                    )));
                 if multi_btn.clicked() {
                     app.open_multi_create();
                 }

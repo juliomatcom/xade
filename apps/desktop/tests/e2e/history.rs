@@ -19,7 +19,8 @@ fn a_session_from_history_loads_and_can_be_continued() {
     )];
     let mut x = Xade::start_with(&[("README.md", "hi")], [1280.0, 800.0], history);
 
-    x.ui.get_by_label(&icons::with(icons::HOME, "Home")).click();
+    x.ui.get_by_label(&icons::with(icons::HOME, xade::i18n::EN.windows.top_home))
+        .click();
     x.wait_for("the imported session on Home", |ui| {
         ui.query_by_label_contains("The token expires too early.")
             .is_some()

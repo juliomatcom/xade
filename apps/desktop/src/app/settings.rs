@@ -100,9 +100,7 @@ impl App {
             return;
         };
         match config::restore_defaults(&path) {
-            Ok(()) => {
-                self.warn("Settings restored to defaults (old file kept as settings.json.bak)")
-            }
+            Ok(()) => self.warn(crate::i18n::t().app.settings_restored),
             Err(e) => self.warn(e),
         }
     }
@@ -134,7 +132,7 @@ impl App {
         );
         self.rt.spawn(async move {
             let Some(file) = rfd::AsyncFileDialog::new()
-                .set_title("Export Xade backup")
+                .set_title(crate::i18n::t().app.backup_export_title)
                 .set_file_name(name)
                 .add_filter("Xade backup", &["json"])
                 .save_file()
@@ -156,7 +154,7 @@ impl App {
         let (rt, bridge) = (self.rt.clone(), self.bridge.clone());
         self.rt.spawn(async move {
             let Some(file) = rfd::AsyncFileDialog::new()
-                .set_title("Import Xade backup")
+                .set_title(crate::i18n::t().app.backup_import_title)
                 .add_filter("Xade backup", &["json"])
                 .pick_file()
                 .await
@@ -167,7 +165,9 @@ impl App {
             let result = rt
                 .spawn_blocking(move || backup::read_and_validate(&path))
                 .await
-                .unwrap_or_else(|e| Err(format!("The check stopped unexpectedly: {e}")));
+                .unwrap_or_else(|e| {
+                    Err((crate::i18n::t().app.backup_check_stopped)(&e.to_string()))
+                });
             bridge.send(UiMsg::BackupValidated(result));
         });
     }
@@ -192,13 +192,15 @@ impl App {
         result: Result<(PathBuf, backup::ExportSummary), String>,
     ) {
         match result {
-            Ok((path, s)) => self.warn(format!(
-                "Backup saved to {} ({} sessions, {} multi-sessions)",
-                path.display(),
+            Ok((path, s)) => self.warn((crate::i18n::t().app.backup_saved)(
+                &path.display().to_string(),
                 s.sessions,
-                s.multi_sessions
+                s.multi_sessions,
             )),
-            Err(e) => self.report(ErrorReport::new("Export failed", e)),
+            Err(e) => self.report(ErrorReport::new(
+                crate::i18n::t().app.backup_export_failed,
+                e,
+            )),
         }
     }
 
@@ -218,18 +220,22 @@ impl App {
     pub(super) fn on_backup_imported(&mut self, result: Result<backup::ImportOutcome, String>) {
         let outcome = match result {
             Ok(outcome) => outcome,
-            Err(e) => return self.report(ErrorReport::new("Import failed", e)),
+            Err(e) => {
+                return self.report(ErrorReport::new(
+                    crate::i18n::t().app.backup_import_failed,
+                    e,
+                ))
+            }
         };
         let c = outcome.counts;
-        self.warn(format!(
-            "Backup imported: {} sessions and {} multi-sessions added, {} skipped as already here",
+        self.warn((crate::i18n::t().app.backup_imported)(
             c.sessions_added,
             c.multi_sessions_added,
-            c.sessions_skipped + c.multi_sessions_skipped
+            c.sessions_skipped + c.multi_sessions_skipped,
         ));
         if !outcome.warnings.is_empty() {
             self.report(ErrorReport::new(
-                "Backup imported, but some files were not written",
+                crate::i18n::t().app.backup_imported_partial,
                 outcome.warnings.join("\n"),
             ));
         }
@@ -288,7 +294,9 @@ impl App {
         let bridge = self.bridge.clone();
         self.rt.spawn_blocking(move || {
             if let Err(e) = config::save_theme_mode(&path, mode) {
-                bridge.send(UiMsg::Warn(format!("Theme not saved: {e}")));
+                bridge.send(UiMsg::Warn((crate::i18n::t().app.theme_not_saved)(
+                    &e.to_string(),
+                )));
             }
         });
     }

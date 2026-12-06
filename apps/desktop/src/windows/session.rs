@@ -88,16 +88,17 @@ pub fn show(
 }
 
 fn header(ui: &mut egui::Ui, vm: &mut SessionVm, env: &Env, out: &mut ViewOut) {
+    let t = &crate::i18n::t().windows;
     let found = env
         .providers
         .iter()
         .find(|p| p.id() == vm.session.provider_id);
-    let provider = found.map_or("agent", |p| p.display_name());
+    let provider = found.map_or(t.session_agent_fallback, |p| p.display_name());
     let model = found
         .and_then(|p| p.models().into_iter().find(|m| m.id == vm.session.model_id))
         .map_or_else(|| vm.session.model_id.clone(), |m| m.label);
     let title = match vm.session.title.is_empty() {
-        true => "New session".to_string(),
+        true => t.session_untitled.to_string(),
         false => vm.session.title.clone(),
     };
     let cwd = vm
@@ -118,7 +119,7 @@ fn header(ui: &mut egui::Ui, vm: &mut SessionVm, env: &Env, out: &mut ViewOut) {
             collapsed: vm.collapsed,
             focused: env.focused,
         },
-        "Close session",
+        t.session_close,
         out,
         &badge,
         |ui| {
@@ -180,7 +181,7 @@ fn title_label(ui: &mut egui::Ui, vm: &mut SessionVm, title: &str) -> Option<Str
     let resp = ui
         .add(label.sense(egui::Sense::click()))
         .on_hover_cursor(egui::CursorIcon::Text)
-        .on_hover_text("Click to rename");
+        .on_hover_text(crate::i18n::t().windows.session_rename_tip);
     if resp.clicked() {
         let len = vm.session.title.chars().count();
         vm.renaming = Some(vm.session.title.clone());
@@ -199,14 +200,15 @@ fn title_label(ui: &mut egui::Ui, vm: &mut SessionVm, title: &str) -> Option<Str
 
 /// Why the session cannot be forked now, or `None` when it can.
 pub(crate) fn fork_blocker(vm: &SessionVm, targets: &[ProviderId]) -> Option<&'static str> {
+    let t = &crate::i18n::t().windows;
     if vm.fork_preparing {
-        Some("Preparing fork\u{2026}")
+        Some(t.session_fork_preparing)
     } else if vm.messages.is_empty() {
-        Some("Nothing to fork yet")
+        Some(t.session_fork_empty)
     } else if vm.status != SessionStatus::Idle {
-        Some("Fork when the session is idle")
+        Some(t.session_fork_busy)
     } else if targets.is_empty() {
-        Some("No provider available to fork to")
+        Some(t.session_fork_no_provider)
     } else {
         None
     }
@@ -215,11 +217,12 @@ pub(crate) fn fork_blocker(vm: &SessionVm, targets: &[ProviderId]) -> Option<&'s
 /// Fork menu: one entry per available provider, enabled while the session is idle (or closed
 /// and dormant) and has history; a fork mid-turn would copy a half-finished turn.
 fn fork_button(ui: &mut egui::Ui, vm: &SessionVm, env: &Env) -> Option<ProviderId> {
+    let t = &crate::i18n::t().windows;
     let why_not = fork_blocker(vm, env.fork_targets);
     let mut chosen = None;
     if vm.fork_preparing {
         ui.label(
-            RichText::new("Preparing fork\u{2026}")
+            RichText::new(t.session_fork_preparing)
                 .small()
                 .color(theme::text_muted()),
         );
@@ -232,8 +235,8 @@ fn fork_button(ui: &mut egui::Ui, vm: &SessionVm, env: &Env) -> Option<ProviderI
                         .providers
                         .iter()
                         .find(|p| p.id() == *target)
-                        .map_or("agent", |p| p.display_name());
-                    if ui.button(format!("Fork to {name}")).clicked() {
+                        .map_or(t.session_agent_fallback, |p| p.display_name());
+                    if ui.button((t.session_fork_to)(name)).clicked() {
                         chosen = Some(*target);
                         ui.close();
                     }
@@ -244,19 +247,20 @@ fn fork_button(ui: &mut egui::Ui, vm: &SessionVm, env: &Env) -> Option<ProviderI
         .inner;
     match why_not {
         Some(tip) => resp.on_disabled_hover_text(tip),
-        None => resp.on_hover_text("Fork this session to a provider"),
+        None => resp.on_hover_text(t.session_fork_tip),
     };
     chosen
 }
 
 /// Why this single session cannot be promoted to a multi-session now, or `None` when it can.
 pub(crate) fn multi_blocker(vm: &SessionVm, targets: &[ProviderId]) -> Option<&'static str> {
+    let t = &crate::i18n::t().windows;
     if vm.fork_preparing {
-        Some("Preparing fork\u{2026}")
+        Some(t.session_fork_preparing)
     } else if vm.status != SessionStatus::Idle {
-        Some("Add models when the session is idle")
+        Some(t.session_multi_busy)
     } else if targets.is_empty() {
-        Some("No provider available")
+        Some(t.session_multi_no_provider)
     } else {
         None
     }
@@ -269,7 +273,7 @@ fn multi_button(ui: &mut egui::Ui, vm: &SessionVm, env: &Env) -> bool {
     let clicked = resp.clicked();
     match why_not {
         Some(tip) => resp.on_disabled_hover_text(tip),
-        None => resp.on_hover_text("Add models to continue as a Multi-Session"),
+        None => resp.on_hover_text(crate::i18n::t().windows.session_multi_tip),
     };
     clicked
 }
@@ -277,6 +281,7 @@ fn multi_button(ui: &mut egui::Ui, vm: &SessionVm, env: &Env) -> bool {
 /// The fork warnings under the header: the session is open in another process too, or that
 /// process appended to the transcript. Returns whether Reload was clicked.
 fn fork_strips(ui: &mut egui::Ui, vm: &SessionVm) -> bool {
+    let tr = &crate::i18n::t().windows;
     if let Some(location) = &vm.sync.elsewhere {
         egui::Frame::new()
             .fill(theme::warn())
@@ -286,9 +291,9 @@ fn fork_strips(ui: &mut egui::Ui, vm: &SessionVm) -> bool {
                 ui.add(
                     egui::Label::new(
                         RichText::new(format!(
-                            "{} Also open in {location} \u{2014} replies here and there will fork. \
-                             Close one of them.",
-                            icons::WARNING
+                            "{} {}",
+                            icons::WARNING,
+                            (tr.session_open_elsewhere)(location)
                         ))
                         .color(theme::bg_app()),
                     )
@@ -308,11 +313,11 @@ fn fork_strips(ui: &mut egui::Ui, vm: &SessionVm) -> bool {
                 ui.set_width(ui.available_width());
                 ui.horizontal(|ui| {
                     ui.label(
-                        RichText::new("Updated elsewhere \u{2014}")
+                        RichText::new(tr.session_updated_elsewhere)
                             .small()
                             .color(theme::warn()),
                     );
-                    reload = ui.small_button("Reload").clicked();
+                    reload = ui.small_button(tr.session_reload).clicked();
                 });
             });
     }
@@ -320,16 +325,19 @@ fn fork_strips(ui: &mut egui::Ui, vm: &SessionVm) -> bool {
 }
 
 pub(crate) fn status_dot(ui: &mut egui::Ui, status: &SessionStatus) {
+    let t = &crate::i18n::t().windows;
     let (color, tip) = match status {
-        SessionStatus::Idle => (theme::text_muted(), "Idle".to_string()),
-        SessionStatus::Streaming => (theme::accent(), "Streaming".to_string()),
-        SessionStatus::NeedsApproval => (theme::warn(), "Needs approval".to_string()),
+        SessionStatus::Idle => (theme::text_muted(), t.session_status_idle.to_string()),
+        SessionStatus::Streaming => (theme::accent(), t.session_status_streaming.to_string()),
+        SessionStatus::NeedsApproval => {
+            (theme::warn(), t.session_status_needs_approval.to_string())
+        }
         SessionStatus::Error(e) => (
             theme::danger(),
-            format!("Error: {}", conversation::error_summary(e)),
+            (t.session_status_error)(&conversation::error_summary(e)),
         ),
-        SessionStatus::Starting => (theme::text_muted(), "Starting".to_string()),
-        SessionStatus::Closed => (theme::text_muted(), "Closed".to_string()),
+        SessionStatus::Starting => (theme::text_muted(), t.session_status_starting.to_string()),
+        SessionStatus::Closed => (theme::text_muted(), t.session_status_closed.to_string()),
     };
     let (rect, resp) = ui.allocate_exact_size(egui::vec2(10.0, 10.0), egui::Sense::hover());
     if ui.is_rect_visible(rect) {
@@ -350,6 +358,7 @@ pub(crate) fn banner(ui: &mut egui::Ui, vm: &mut SessionVm, env: &Env) {
     let Some(p) = vm.pending_permission.as_ref() else {
         return;
     };
+    let t = &crate::i18n::t().windows;
     let id = vm.session.id;
     let (request_id, tool_use_id) = (p.request_id.clone(), p.tool_use_id.clone());
     let mut respond = None;
@@ -361,24 +370,30 @@ pub(crate) fn banner(ui: &mut egui::Ui, vm: &mut SessionVm, env: &Env) {
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             let summary = crate::chat::rich::tool_card::summary(&p.tool_name, &p.input_json);
-            ui.label(RichText::new(format!("Allow {}?", p.tool_name)).color(theme::warn()));
+            ui.label(RichText::new((t.session_allow_tool)(&p.tool_name)).color(theme::warn()));
             ui.add(egui::Label::new(RichText::new(summary).color(theme::text_muted())).truncate());
             ui.horizontal_wrapped(|ui| {
                 if p.reviewable && is_code_change(&p.tool_name) {
                     review = ui
-                        .button(icons::with(icons::REVIEW, "Review changes"))
+                        .button(icons::with(icons::REVIEW, t.session_review_changes))
                         .clicked();
                 } else {
-                    if ui.button(icons::with(icons::APPROVE, "Approve")).clicked() {
+                    if ui
+                        .button(icons::with(icons::APPROVE, t.session_approve))
+                        .clicked()
+                    {
                         respond = Some((true, false));
                     }
                     if ui
-                        .button(icons::with(icons::APPROVE, "Approve & Enable Auto"))
+                        .button(icons::with(icons::APPROVE, t.session_approve_auto))
                         .clicked()
                     {
                         respond = Some((true, true));
                     }
-                    if ui.button(icons::with(icons::DENY, "Deny")).clicked() {
+                    if ui
+                        .button(icons::with(icons::DENY, t.session_deny))
+                        .clicked()
+                    {
                         respond = Some((false, false));
                     }
                 }
@@ -412,15 +427,16 @@ fn subagent_window(
     if !vm.view_subagents {
         return;
     }
+    let t = &crate::i18n::t().windows;
     let mut open = true;
-    egui::Window::new("Subagent")
+    egui::Window::new(t.session_subagent_title)
         .id(egui::Id::unique(("subagent_window", vm.session.id)))
         .open(&mut open)
         .default_size([480.0, 520.0])
         .resizable(true)
         .show(ctx, |ui| {
             ui.label(
-                RichText::new("This is a subagent working for the main chat. Read-only.")
+                RichText::new(t.session_subagent_note)
                     .small()
                     .color(theme::text_muted()),
             );

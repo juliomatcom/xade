@@ -28,28 +28,24 @@ pub struct PendingDelete {
 /// What the CLI keeps of the session, which Delete removes too; `None` when the CLI has no way to
 /// delete it (Copilot keeps its own copy).
 fn history(provider: ProviderId) -> Option<&'static str> {
+    let t = &crate::i18n::t().app;
     match provider {
-        ProviderId::Claude => Some("Claude Code transcript"),
-        ProviderId::Antigravity => Some("Antigravity history"),
-        ProviderId::Codex => Some("Codex history"),
+        ProviderId::Claude => Some(t.delete_history_claude),
+        ProviderId::Antigravity => Some(t.delete_history_antigravity),
+        ProviderId::Codex => Some(t.delete_history_codex),
         // Local chats run through OpenCode, which keeps (and deletes) their history.
-        ProviderId::OpenCode | ProviderId::Local => Some("OpenCode history"),
-        ProviderId::Grok => Some("Grok history"),
+        ProviderId::OpenCode | ProviderId::Local => Some(t.delete_history_opencode),
+        ProviderId::Grok => Some(t.delete_history_grok),
         ProviderId::Copilot => None,
     }
 }
 
 /// The confirmation text for a single session.
 fn session_body(title: &str, provider: ProviderId) -> String {
+    let t = &crate::i18n::t().app;
     match history(provider) {
-        Some(history) => format!(
-            "\u{201c}{title}\u{201d} will be removed from Xade and its {history} will be deleted. \
-             This can't be undone."
-        ),
-        None => format!(
-            "\u{201c}{title}\u{201d} will be removed from Xade. Copilot keeps its own copy in \
-             ~/.copilot. This can't be undone."
-        ),
+        Some(history) => (t.delete_session_body)(title, history),
+        None => (t.delete_session_body_kept)(title),
     }
 }
 
@@ -58,35 +54,23 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
     let Some(p) = app.pending_delete.as_ref() else {
         return;
     };
+    let t = &crate::i18n::t().app;
     let is_multi = matches!(p.target, PendingDeleteTarget::Multi(_));
     let title = if p.title.is_empty() {
         if is_multi {
-            "New Multi-Session"
+            t.delete_untitled_multi
         } else {
-            "New session"
+            t.delete_untitled_session
         }
     } else {
         &p.title
     };
     let (heading, body) = if matches!(p.target, PendingDeleteTarget::Team(_)) {
-        (
-            "Delete team forever?",
-            format!(
-                "\u{201c}{}\u{201d} will be deleted, with its instructions.md and its team \
-                 memory file. Past chats stay. This can't be undone.",
-                p.title
-            ),
-        )
+        (t.delete_team_title, (t.delete_team_body)(&p.title))
     } else if is_multi {
-        (
-            "Delete multi-session forever?",
-            format!(
-                "\u{201c}{title}\u{201d} and all of its member sessions (plus the CLI \
-                 transcripts each CLI can delete) will be deleted. This can't be undone."
-            ),
-        )
+        (t.delete_multi_title, (t.delete_multi_body)(title))
     } else {
-        ("Delete session forever?", session_body(title, p.provider))
+        (t.delete_session_title, session_body(title, p.provider))
     };
     let (mut delete, mut cancel) = (false, false);
     let resp = crate::ui::modal(ctx, egui::Id::unique("confirm_delete_session")).show(ctx, |ui| {
@@ -98,11 +82,11 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
         crate::ui::modal_actions(ui, |ui| {
             delete = ui
                 .add(
-                    egui::Button::new(RichText::new("Delete").color(theme::bg_app()))
+                    egui::Button::new(RichText::new(t.delete_button).color(theme::bg_app()))
                         .fill(theme::danger()),
                 )
                 .clicked();
-            cancel = ui.button("Cancel").clicked();
+            cancel = ui.button(t.dialog_cancel).clicked();
         });
     });
     if delete {

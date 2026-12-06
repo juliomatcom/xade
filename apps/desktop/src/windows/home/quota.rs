@@ -91,6 +91,7 @@ pub(super) fn quota_group(
     name: &str,
     groups: &[QuotaGroup],
 ) {
+    let t = &crate::i18n::t().windows;
     let now = OffsetDateTime::now_utc();
     let height = ui.available_height();
     let url = groups.is_empty().then(|| quota_url(provider)).flatten();
@@ -147,7 +148,7 @@ pub(super) fn quota_group(
         painter.text(
             egui::pos2(bars_left + width / 2.0, mid - 1.0),
             egui::Align2::CENTER_CENTER,
-            format!("web {}", icons::EXTERNAL_LINK),
+            format!("{} {}", t.quota_web, icons::EXTERNAL_LINK),
             egui::FontId::proportional(10.0),
             color,
         );
@@ -159,14 +160,18 @@ pub(super) fn quota_group(
         ui.label(RichText::new(name).strong());
         if groups.is_empty() {
             if let Some(url) = url {
-                ui.label("Usage quota is not reported by the CLI.");
+                ui.label(t.quota_not_reported);
                 let host = url.strip_prefix("https://").unwrap_or(url);
                 ui.label(
-                    RichText::new(format!("Click to open {host} {}", icons::EXTERNAL_LINK))
-                        .color(theme::accent()),
+                    RichText::new(format!(
+                        "{} {}",
+                        (t.quota_open_url)(host),
+                        icons::EXTERNAL_LINK
+                    ))
+                    .color(theme::accent()),
                 );
             } else {
-                ui.label("No usage data yet.");
+                ui.label(t.quota_no_data_yet);
             }
         }
         for g in groups {
@@ -175,18 +180,18 @@ pub(super) fn quota_group(
             }
             for kind in [QuotaKind::FiveHour, QuotaKind::SevenDay] {
                 let label = match kind {
-                    QuotaKind::FiveHour => "5h session",
-                    QuotaKind::SevenDay => "Weekly",
+                    QuotaKind::FiveHour => t.quota_five_hour,
+                    QuotaKind::SevenDay => t.quota_weekly,
                 };
                 ui.label(match g.windows.iter().find(|q| q.kind == kind) {
                     Some(q) => {
-                        let used = format!("{label}: {:.0}% used", quota_pct(q, now));
+                        let used = (t.quota_used)(label, quota_pct(q, now));
                         match reset_text(q, now) {
                             Some(r) => format!("{used} \u{b7} {}", r.to_lowercase()),
                             None => used,
                         }
                     }
-                    None => format!("{label}: no data"),
+                    None => (t.quota_no_data)(label),
                 });
             }
         }
@@ -206,10 +211,9 @@ pub(super) fn quota_pct(q: &QuotaWindow, now: OffsetDateTime) -> f32 {
 /// count down to.
 pub(super) fn reset_text(q: &QuotaWindow, now: OffsetDateTime) -> Option<String> {
     let at = q.resets_at.filter(|at| *at > now)?;
-    Some(format!(
-        "Resets in {}",
-        duration_text((at - now).whole_seconds())
-    ))
+    Some((crate::i18n::t().windows.quota_resets_in)(&duration_text(
+        (at - now).whole_seconds(),
+    )))
 }
 
 pub(super) fn duration_text(secs: i64) -> String {

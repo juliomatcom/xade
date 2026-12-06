@@ -65,7 +65,7 @@ impl App {
             .spawn_blocking(move || match store.ensure_file(scope, &place) {
                 Ok(path) => bridge.send(UiMsg::FilePicked(path)),
                 Err(e) => bridge.send(UiMsg::Report(ErrorReport::new(
-                    "Could not open the memory file",
+                    crate::i18n::t().app.err_open_memory,
                     e.to_string(),
                 ))),
             });
@@ -81,7 +81,7 @@ impl App {
             .spawn_blocking(move || match store.ensure_instructions(id) {
                 Ok(path) => bridge.send(UiMsg::FilePicked(path)),
                 Err(e) => bridge.send(UiMsg::Report(ErrorReport::new(
-                    "Could not open the instructions",
+                    crate::i18n::t().app.err_open_instructions,
                     e.to_string(),
                 ))),
             });
@@ -149,7 +149,7 @@ impl App {
             self.media.canvases.finished(hash, done.result.is_ok());
         }
         if let Err(e) = done.result {
-            self.report(ErrorReport::new("Could not open it in the browser", e));
+            self.report(ErrorReport::new(crate::i18n::t().app.err_open_browser, e));
         }
     }
 
@@ -252,7 +252,7 @@ impl App {
     /// symlinks), and schedules a scroll to the row once loaded.
     pub fn reveal_file_in_sidebar(&mut self, path: &Path) {
         let Some((root, target)) = self.resolve_in_open_workspace(path) else {
-            self.warn("This file is not inside an open workspace.");
+            self.warn(crate::i18n::t().app.warn_not_in_workspace);
             return;
         };
         if let Some((dirs, scroll_row)) = file_tree::reveal_plan(&root, &target) {
@@ -327,7 +327,8 @@ impl App {
             match listed {
                 Ok(files) => bridge.send(UiMsg::Files { target, files }),
                 Err(e) => {
-                    let report = ErrorReport::new("Could not list files", e.to_string());
+                    let report =
+                        ErrorReport::new(crate::i18n::t().app.err_list_files, e.to_string());
                     bridge.send(UiMsg::Report(report));
                     bridge.send(UiMsg::Files {
                         target,
@@ -368,7 +369,8 @@ impl App {
                     files,
                 }),
                 Err(e) => {
-                    let report = ErrorReport::new("Could not list files", e.to_string());
+                    let report =
+                        ErrorReport::new(crate::i18n::t().app.err_list_files, e.to_string());
                     bridge.send(UiMsg::Report(report));
                     bridge.send(UiMsg::PickerFiles {
                         files: vec![Vec::new(); paths.len()],
@@ -395,7 +397,7 @@ impl App {
                 Ok(Err(message)) => bridge.send(UiMsg::AttachFailed { target, message }),
                 Err(e) => bridge.send(UiMsg::AttachFailed {
                     target,
-                    message: format!("Could not save the image: {e}"),
+                    message: (crate::i18n::t().app.err_save_image)(&e.to_string()),
                 }),
             }
         });
@@ -466,7 +468,7 @@ impl App {
                 if restoring {
                     tracing::warn!(error = %e, "skipping a window that did not reopen");
                 } else {
-                    self.report(ErrorReport::new("Could not open the file", e));
+                    self.report(ErrorReport::new(crate::i18n::t().app.err_open_file, e));
                 }
             }
         }
@@ -572,7 +574,9 @@ impl App {
                 self.refresh_memory(&path);
             }
             SaveOutcome::Cancelled => {}
-            SaveOutcome::Failed(e) => self.report(ErrorReport::new("Could not save the file", e)),
+            SaveOutcome::Failed(e) => {
+                self.report(ErrorReport::new(crate::i18n::t().app.err_save_file, e))
+            }
         }
     }
 

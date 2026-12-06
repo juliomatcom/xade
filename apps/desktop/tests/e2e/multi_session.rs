@@ -13,20 +13,27 @@ fn create_multi_session_send_targeted_broadcast_and_persist_card() {
     let mut x = Xade::start(&[("README.md", "hi")], [1280.0, 800.0]);
 
     // Open the "New Multi-Session" modal from the top bar and launch the default 2-model team.
-    x.ui.get_by_label_contains("Multi").click();
+    x.ui.get_by_label_contains(xade::i18n::EN.windows.top_multi)
+        .click();
     x.settle();
     x.wait_for("the New Multi-Session modal", |ui| {
-        ui.query_by_label("New Multi-Session").is_some()
+        ui.query_by_label(xade::i18n::EN.windows.mm_title_new)
+            .is_some()
     });
-    x.ui.get_by_label("Start Multi-Session").click();
+    x.ui.get_by_label(xade::i18n::EN.windows.mm_start).click();
     x.settle();
 
     x.wait_for("the composite Multi-Session window", |ui| {
-        ui.query_by_label("Team").is_some() && ui.get_all_by_label("#fake-model-1").next().is_some()
+        ui.query_by_label(xade::i18n::EN.windows.multi_tab_team)
+            .is_some()
+            && ui.get_all_by_label("#fake-model-1").next().is_some()
     });
 
     // Send a targeted prompt to #fake-model-1 that produces both private text and a <broadcast>.
-    x.write_where("Team", "#fake-model-1: TRIGGER_BROADCAST");
+    x.write_where(
+        xade::i18n::EN.windows.multi_tab_team,
+        "#fake-model-1: TRIGGER_BROADCAST",
+    );
     x.press(Modifiers::COMMAND, Key::Enter);
 
     // Combined Team view shows all responses together (#fake-model-1's reply, its distinct
@@ -37,7 +44,9 @@ fn create_multi_session_send_targeted_broadcast_and_persist_card() {
             && ui
                 .query_by_label_contains("Plan ready from teammate")
                 .is_some()
-            && ui.query_by_label("Model-to-model").is_some()
+            && ui
+                .query_by_label(xade::i18n::EN.windows.multi_model_to_model)
+                .is_some()
             && ui
                 .query_by_label_contains("Received team broadcast!")
                 .is_some()
@@ -50,7 +59,11 @@ fn create_multi_session_send_targeted_broadcast_and_persist_card() {
 
     // Click the #fake-model-1 tab (on the same row as the "Team" tab) and check that its private
     // note is shown in its own transcript.
-    let tab_y = x.ui.get_by_label("Team").rect().center().y;
+    let tab_y =
+        x.ui.get_by_label(xade::i18n::EN.windows.multi_tab_team)
+            .rect()
+            .center()
+            .y;
     let tab1 =
         x.ui.get_all_by_label("#fake-model-1")
             .find(|n| n.rect().y_range().contains(tab_y))
@@ -80,10 +93,12 @@ fn create_multi_session_send_targeted_broadcast_and_persist_card() {
     // reopen it from Home and verify SQLite round-trip of the team feed and member transcripts.
     x.press(Modifiers::COMMAND, Key::W);
     x.wait_for("Multi-Session window closed", |ui| {
-        ui.query_by_label("Team").is_none()
+        ui.query_by_label(xade::i18n::EN.windows.multi_tab_team)
+            .is_none()
     });
 
-    x.ui.get_by_label(&icons::with(icons::HOME, "Home")).click();
+    x.ui.get_by_label(&icons::with(icons::HOME, xade::i18n::EN.windows.top_home))
+        .click();
     x.settle();
     x.wait_for("Multi-Session card on Home", |ui| {
         ui.query_by_label_contains("Plan ready from teammate")
@@ -102,12 +117,17 @@ fn create_multi_session_send_targeted_broadcast_and_persist_card() {
         .click();
     x.settle();
     x.wait_for("reopened Multi-Session Team feed", |ui| {
-        ui.query_by_label("Team").is_some()
+        ui.query_by_label(xade::i18n::EN.windows.multi_tab_team)
+            .is_some()
             && ui
                 .query_by_label_contains("Plan ready from teammate")
                 .is_some()
     });
-    let reopened_tab_y = x.ui.get_by_label("Team").rect().center().y;
+    let reopened_tab_y =
+        x.ui.get_by_label(xade::i18n::EN.windows.multi_tab_team)
+            .rect()
+            .center()
+            .y;
     x.ui.get_all_by_label("#fake-model-2")
         .find(|n| n.rect().y_range().contains(reopened_tab_y))
         .expect("reopened #fake-model-2 tab")

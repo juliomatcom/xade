@@ -80,7 +80,8 @@ impl App {
         );
         self.rt.spawn(async move {
             if let Err(e) = writer.send(WriteOp::CloseWorkspace(id)) {
-                let report = ErrorReport::new("Could not close the workspace", e.to_string());
+                let report =
+                    ErrorReport::new(crate::i18n::t().app.err_close_workspace, e.to_string());
                 return bridge.send(UiMsg::Report(report));
             }
             xade_runtime::flush(&writer).await;
@@ -88,7 +89,7 @@ impl App {
             let generation = gen_counter.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
             match reader.list_workspaces().await {
                 Ok(ws) => bridge.send(UiMsg::Workspaces(generation, ws)),
-                Err(e) => read_failed(&bridge, "workspaces", &e),
+                Err(e) => read_failed(&bridge, crate::i18n::t().app.err_read_workspaces, &e),
             }
         });
     }
@@ -339,10 +340,10 @@ impl App {
     pub(super) fn loading_overlay(&mut self, ctx: &egui::Context) {
         let frame = ctx.cumulative_frame_nr();
         if let Some(quit) = self.quit.as_mut() {
-            loading::show(ctx, "Saving workspaces…");
+            loading::show(ctx, crate::i18n::t().app.loading_saving);
             quit.shown.get_or_insert(frame);
         } else if let Some(pending) = self.pending_theme.as_mut() {
-            loading::show(ctx, "Applying theme…");
+            loading::show(ctx, crate::i18n::t().app.loading_theme);
             let shown = *pending.shown.get_or_insert(frame);
             // A later frame, in a pass egui will not throw away.
             if frame > shown && !ctx.will_discard() {
