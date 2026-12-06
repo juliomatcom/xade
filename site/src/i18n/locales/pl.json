@@ -1,1 +1,951 @@
-{}
+{
+  "meta": {
+    "home": {
+      "title": "Xade: agentowe środowisko programistyczne. Otwarte, darmowe, niezależne",
+      "description": "Xade to otwarte, darmowe i niezależne agentowe środowisko programistyczne. Orkiestruj Claude Code, Codex, Antigravity, OpenCode, Grok i GitHub Copilot w jednej natywnej aplikacji w Rust.",
+      "ogTitle": "Xade: agentowe środowisko programistyczne. Otwarte, darmowe, niezależne",
+      "ogDescription": "Xade to otwarte, darmowe i niezależne agentowe środowisko programistyczne. Orkiestruj Claude Code, Codex, Antigravity, OpenCode, Grok i GitHub Copilot w jednej natywnej aplikacji w Rust."
+    },
+    "t3": {
+      "title": "Alternatywa dla T3 Code: Xade, natywna i 10x mniejsza",
+      "description": "Wypróbuj Xade, natywną alternatywę dla T3 Code: zespół modeli w jednym czacie, pobieranie ponad 10x mniejsze, bez Electron i bez telemetrii. Za darmo na macOS i Linux.",
+      "ogTitle": "Alternatywa dla T3 Code: Xade",
+      "ogDescription": "Zespół modeli w jednym czacie, pobieranie ponad 10x mniejsze, bez Electron i bez telemetrii. Darmowe i open source."
+    },
+    "memory": {
+      "title": "Xade Shared Memory: wspólna pamięć dla Twoich agentów",
+      "description": "Xade Shared Memory przechowuje zwykłe notatki w Markdown, które Claude Code, Codex, Antigravity, OpenCode, Grok i GitHub Copilot odczytują w każdej sesji. Pliki lokalne, z limitem, z opcją Cofnij.",
+      "ogTitle": "Xade Shared Memory: jedna pamięć dla Twoich agentów",
+      "ogDescription": "Zwykła pamięć w Markdown, którą Claude Code, Codex, Antigravity, OpenCode, Grok i GitHub Copilot współdzielą w Xade. Pliki lokalne, limit 4 KB na zakres, Cofnij i polecenia bez tokenów."
+    },
+    "teams": {
+      "title": "Zespoły | Xade",
+      "description": "Twórz wielokrotnego użytku zespoły modeli Claude Code, Codex, Antigravity, OpenCode, Grok i GitHub Copilot w jednym oknie, z plikiem instructions.md i pamięcią zespołu.",
+      "ogTitle": "Zespoły: wielokrotnego użytku zespoły modeli w jednym oknie",
+      "ogDescription": "Zapisz zespół modeli w Xade wraz z jego członkami, instructions.md i własną pamięcią zespołu, a potem uruchom go w jednym oknie."
+    },
+    "localAi": {
+      "title": "Lokalne AI | Xade",
+      "description": "Uruchamiaj agenta kodującego i modele GGUF o otwartych wagach w 100% lokalnie, na własnym sprzęcie. Lokalne AI w Xade bez konfiguracji: wybierz zgodny model i kliknij Zainstaluj. Bez chmury i kluczy API.",
+      "ogTitle": "Lokalne AI: modele i agenci w 100% lokalnie",
+      "ogDescription": "Lokalne AI w Xade bez konfiguracji: uruchamiaj model GGUF o otwartych wagach i agenta kodującego bezpośrednio na własnym sprzęcie. Wybierz zgodny model i kliknij Zainstaluj."
+    },
+    "privacy": {
+      "title": "Prywatność — Xade",
+      "description": "Jak Xade chroni prywatność: lokalne przechowywanie w SQLite, zero telemetrii i śledzenia, nienaruszone dane logowania CLI, brak kont w chmurze i pełna przejrzystość żądań sieciowych.",
+      "ogTitle": "Prywatność — Xade",
+      "ogDescription": "Lokalnie działający natywny obszar roboczy w Rust, bez telemetrii, bez kont i z nienaruszonymi danymi logowania CLI."
+    },
+    "terms": {
+      "title": "Warunki korzystania z usługi — Xade",
+      "description": "Warunki korzystania z usługi Xade: oprogramowanie open source na licencji MIT, informacja o znakach towarowych, zewnętrzni dostawcy CLI i zastrzeżenie „w stanie, w jakim jest”.",
+      "ogTitle": "Warunki korzystania z usługi — Xade",
+      "ogDescription": "Podstawowe warunki korzystania z Xade i xade.pro: licencja MIT, znaki towarowe, zewnętrzne CLI i zastrzeżenie „w stanie, w jakim jest”."
+    }
+  },
+  "layout": {
+    "language": "Język",
+    "logoAlt": "Logo Xade",
+    "rust": "Zbudowane w Rust",
+    "nav": {
+      "main": "Główne",
+      "mobile": "Mobilne",
+      "product": "Produkt",
+      "project": "Projekt"
+    },
+    "header": {
+      "teams": "Zespoły",
+      "localAi": "Lokalne AI",
+      "why": "Dlaczego Xade",
+      "install": "Instalacja",
+      "download": "Pobierz",
+      "downloadTitleCount": "Pobrania wydań od początku (mierzone przez GitHub)",
+      "downloadTitle": "Pobierz Xade",
+      "closeMenu": "Zamknij menu",
+      "openMenu": "Otwórz menu"
+    },
+    "footer": {
+      "tagline": "Agentowe środowisko programistyczne. Zespół agentów kodujących w jednym oknie. Natywne Rust, otwarte, darmowe i niezależne.",
+      "viewOnGithub": "Zobacz na GitHub",
+      "teams": "Zespoły",
+      "localAi": "Lokalne AI",
+      "sharedMemory": "Wspólna pamięć",
+      "why": "Dlaczego Xade",
+      "install": "Instalacja",
+      "faq": "FAQ",
+      "t3": "Alternatywa dla T3 Code",
+      "github": "GitHub",
+      "releases": "Wydania",
+      "reportIssue": "Zgłoś problem",
+      "privacy": "Prywatność",
+      "terms": "Warunki",
+      "license": "Licencja MIT",
+      "rights": "© {{year}} {{owner}}. Wszelkie prawa zastrzeżone.",
+      "licenseNote": "Kod źródłowy Xade udostępniono na <license>licencji MIT</license>. Xade oraz logo Xade są znakami towarowymi: {{owner}}; licencja nie przyznaje praw do nazwy ani logo."
+    }
+  },
+  "home": {
+    "hero": {
+      "eyebrow": "Otwarte, darmowe i niezależne",
+      "title": "Agentowe <gradient>środowisko programistyczne</gradient>",
+      "subtitle": "Użyj własnej subskrypcji. Orkiestruj agentów kodujących w jednym miejscu. Zbuduj własną fabrykę oprogramowania AI, niezależną od dostawców.",
+      "installIn": "Zainstaluj w {{os}}",
+      "installXade": "Zainstaluj Xade",
+      "installTip": "Jedno polecenie, instalacja w kilka sekund.",
+      "viewOnGithub": "Zobacz na GitHub",
+      "privacy": "Zero telemetrii, zero śledzenia. Xade zapisuje historię sesji na Twoim komputerze."
+    },
+    "clis": {
+      "label": "Obsługiwane CLI agentów"
+    },
+    "carousel": {
+      "region": "Demo i zrzuty ekranu Xade",
+      "previous": "Poprzedni slajd",
+      "next": "Następny slajd",
+      "choose": "Wybierz slajd",
+      "play": "Odtwórz",
+      "pause": "Wstrzymaj",
+      "multi": {
+        "label": "Multi-Session",
+        "alt": "Demo Xade: Multi-Session z #neon-1 na Antigravity, #opus-1 na Claude Code i #v4-flash-1 na OpenCode planuje, koduje i testuje funkcję w jednym oknie, a obok samodzielna sesja naprawia wolne zapytanie"
+      },
+      "home": {
+        "label": "Start",
+        "alt": "Widok główny Xade: siatka przeszukiwalnych sesji, w tym karta Multi-Session z uchwytami członków, ze statusem i licznikami pamięci podręcznej promptów"
+      }
+    },
+    "scroll": {
+      "top": "Przewiń na górę",
+      "down": "Przewiń w dół"
+    },
+    "speed": {
+      "eyebrow": "Zbudowane w Rust",
+      "title": "Bardzo szybkie, bo natywne",
+      "text": "Bez silnika przeglądarki i bez środowiska webowego. Xade to pojedynczy natywny plik binarny Rust, który renderuje na GPU, zaprojektowany tak, by pozostawać responsywnym, gdy kilku agentów strumieniuje odpowiedzi jednocześnie.",
+      "rendered": "renderowane"
+    },
+    "charts": {
+      "region": "Porównanie Xade i T3 Code",
+      "choose": "Wybierz wykres",
+      "lowerIsBetter": "Im mniej, tym lepiej",
+      "sourceXade": "Wydania Xade",
+      "sourceT3": "Wydania T3 Code",
+      "memory": {
+        "tab": "Pamięć i CPU",
+        "title": "2.6x mniej pamięci w spoczynku",
+        "idleMemory": "Pamięć w spoczynku",
+        "idleMemoryDetail": "Zakres: Xade 136–311, T3 Code 622–809",
+        "idleCpu": "Obciążenie CPU w spoczynku, udział jednego rdzenia",
+        "idleCpuDetail": "Zakres: Xade 0.48–0.77, T3 Code 0.71–2.47",
+        "footnote": "Pomiar wykonany przez autora Xade dnia {{measured}}: Xade 0.10.0 i T3 Code (Beta) 0.1.13 na Apple M5 Pro (CPU 18-rdzeniowy), 48 GB RAM, macOS 27.2. Mediana z 3 uruchomień. Pamięć to fizyczny ślad wszystkich procesów aplikacji 60 s po uruchomieniu; CPU obejmuje kolejne 60 s. Inne aplikacje pozostały otwarte. Xade przechowywał więcej historii (10,408 wiadomości wobec 2,319), a rozmiary okien nieznacznie się różniły. Czasu startu nie mierzono."
+      },
+      "size": {
+        "tab": "Rozmiar pobierania",
+        "title": "Ponad 10x mniejsze do pobrania",
+        "footnote": "Pobierane aplikacje desktopowe: Xade 0.10.0 i najmniejszy pakiet desktopowy T3 Code 0.1.13 dla każdej platformy (.zip na macOS, .deb na Linux). 1 MB to 1,000,000 bajtów. Sprawdzono {{measured}}."
+      }
+    },
+    "why": {
+      "title": "Jedno miejsce dla każdego agenta i modelu",
+      "text": "Obecnie Xade uruchamia Claude Code, Codex, Antigravity, OpenCode, Grok, GitHub Copilot i lokalne modele na Twoim komputerze — solo lub jako zapisane zespoły ze wspólną pamięcią — a sesje można przenosić między nimi.",
+      "pillars": {
+        "teams": {
+          "title": "Zapisane zespoły i wspólna pamięć",
+          "desc": "Zapisz listę modeli z ich poziomami myślenia, plik instructions.md i pamięć w Markdown współdzieloną przez wszystkie CLI. Pamięć jest wczytywana raz na sesję, więc pamięć podręczna promptów dostawców pozostaje nienaruszona."
+        },
+        "setup": {
+          "title": "Twoja konfiguracja, bez zmian",
+          "desc": "Xade uruchamia oficjalne CLI agentów, które już masz zainstalowane i zalogowane, wraz z Twoimi ustawieniami, serwerami MCP, skillami i regułami uprawnień. Nie wklejasz kluczy API i nie musisz niczego konfigurować."
+        },
+        "fork": {
+          "title": "Trafiasz na limit? Zmień dostawcę",
+          "desc": "Przenieś sesję do innego dostawcy, gdy trafisz na limit szybkości lub chcesz drugiej opinii. Nowy agent zaczyna od podsumowania pracy, bez wychodzenia z obszaru roboczego."
+        },
+        "free": {
+          "title": "100% darmowe, lokalne i open source",
+          "desc": "Licencja MIT, zero telemetrii, bez konta Xade i bez paywalla. Historia sesji, zapisane zespoły i pamięć zostają na Twoim komputerze w SQLite i zwykłych plikach Markdown."
+        }
+      }
+    },
+    "features": {
+      "title": "Wszystko, czego potrzebujesz, bez zbędnych dodatków",
+      "text": "Prosto, z własnym zdaniem i naprawdę szybko. Historia zapisywana jest lokalnie; Xade uruchamia oficjalne CLI, które już masz.",
+      "sideBySide": {
+        "title": "Obok siebie",
+        "desc": "Uruchamiaj wiele sesji agentów w oknach obok siebie."
+      },
+      "setup": {
+        "title": "Twoja konfiguracja, bez zmian",
+        "desc": "Twoje logowanie, pliki CLAUDE.md, serwery MCP, skille i reguły uprawnień — wszystko działa."
+      },
+      "review": {
+        "title": "Przegląd przed wprowadzeniem",
+        "desc": "Każda zmiana pojawia się w porównaniu obok siebie (diff). Automatyczne zatwierdzanie włączasz lub wyłączasz osobno dla każdej sesji."
+      },
+      "search": {
+        "title": "Przeszukiwalne sesje",
+        "desc": "Zapisane lokalnie w SQLite i przeszukiwalne. Literówki nie przeszkadzają. Importuj i wznawiaj istniejące sesje."
+      },
+      "model": {
+        "title": "Model, wysiłek, kontekst",
+        "desc": "Wybierz model i poziom wysiłku oraz obserwuj wskaźniki kontekstu i tokenów."
+      },
+      "git": {
+        "title": "Git na widoku",
+        "desc": "Gałąź i liczba zmienionych plików pozostają widoczne na dolnym pasku."
+      }
+    },
+    "install": {
+      "title": "Instalacja",
+      "text": "Jedno polecenie dla macOS (Apple Silicon), Linux (x86_64, aarch64) i Windows (x86_64). Uruchom ponownie, aby zaktualizować.",
+      "requires": "Wymaga git i co najmniej jednego z poniższych, zainstalowanego i zalogowanego: Claude Code, Codex (<code>codex</code>), Antigravity (<code>agy</code>), OpenCode (<code>opencode</code>), Grok (<code>grok</code>) lub GitHub Copilot (<code>copilot</code>). VS Code z poleceniem <code>code</code> jest opcjonalny. Linux wymaga sterownika GPU z obsługą Vulkan.",
+      "copy": "kopiuj",
+      "copied": "skopiowano",
+      "orDownload": "Lub pobierz build",
+      "builds": "Buildy są publikowane przy każdym wypchnięciu do main.",
+      "allReleases": "Wszystkie wydania",
+      "unsigned": "Buildy niepodpisane: na macOS kliknij prawym przyciskiem Xade.app → Otwórz; w Windows SmartScreen → Więcej informacji → Uruchom mimo to."
+    },
+    "faq": {
+      "title": "Często zadawane pytania",
+      "t3": "Przechodzisz z T3 Code? <t3>Zobacz, jak Xade wypada jako alternatywa dla T3 Code</t3>.",
+      "items": {
+        "what": {
+          "q": "Czym jest Xade?",
+          "a": "Xade to szybka, natywna aplikacja desktopowa napisana w Rust, w której zespół agentów AI kodujących dzieli jedno okno: rozmawiają ze sobą i razem planują, budują oraz recenzują, a Ty nimi kierujesz. Sesje możesz też uruchamiać obok siebie. Nazwa to skrót od X-provider Agentic Development Environment i wymawia się ją „zade”."
+        },
+        "free": {
+          "q": "Czy Xade jest darmowe? Czy potrzebuję subskrypcji?",
+          "a": "Tak. Xade jest w 100% darmowe i open source na licencji MIT. Nie ma subskrypcji Xade, konta ani paywalla; po prostu uruchamia oficjalne CLI agentów, które już masz zainstalowane."
+        },
+        "t3": {
+          "q": "Jak Xade wypada na tle T3 Code (t3.codes)?",
+          "a": "Xade umieszcza zespół modeli z Claude Code, Codex, Antigravity, OpenCode, Grok i GitHub Copilot w jednym czacie i jednym folderze. To natywna aplikacja w Rust, bez Electron i bez środowiska Node, a jej pobieranie na macOS ma {{xade}} MB, czyli ponad 10x mniej niż {{t3}} MB w T3 Code. Xade nie wysyła telemetrii, a telemetria użycia w T3 Code jest domyślnie włączona (stan na listopad 2026)."
+        },
+        "multiVsT3": {
+          "q": "Czym różni się Multi-Session od T3 Code?",
+          "a": "W T3 Code każdy agent pracuje we własnym wątku. Multi-Session w Xade to wspólny pokój, w którym rozmawiasz z kilkoma równorzędnymi modelami w jednym czacie, wszystkimi naraz, bez pośredniczącego agenta-strażnika."
+        },
+        "agents": {
+          "q": "Jakich agentów kodujących AI obsługuje Xade?",
+          "a": "Obecnie Xade uruchamia Claude Code, Codex, Antigravity, OpenCode, Grok i GitHub Copilot, a także lokalne modele działające na Twoim komputerze. Sesję można przenieść z jednego z nich do drugiego."
+        },
+        "privacy": {
+          "q": "Czy mój kod zostaje na moim komputerze?",
+          "a": "Xade nie zbiera telemetrii i zapisuje historię sesji na Twoim komputerze. Agenci, których uruchamiasz, nadal wysyłają prompty i kod do dostawców modeli, na Twoim koncie u każdego z nich."
+        },
+        "handoff": {
+          "q": "Czy potrzebuję pliku handoff.md, aby przekazywać pracę między agentami?",
+          "a": "Nie. W Multi-Session agenci dzielą jedno okno i jeden folder, a plany i wyniki przekazują sobie przez rozgłoszenia, więc nie piszesz pliku markdown ani nie przenosisz go do kolejnego agenta."
+        },
+        "multi": {
+          "q": "Czym jest Multi-Session?",
+          "a": "Multi-Session to zespół modeli w jednym oknie, pracujących w tym samym folderze. Piszesz do wszystkich albo do jednego, wskazując go przez #uchwyt, a oni przekazują sobie plany i wyniki przez rozgłoszenia. Członków wybiera się przy uruchomieniu, a Auto jest włączone dla każdego, dopóki go nie wyłączysz."
+        },
+        "broadcasts": {
+          "q": "Czy modele w Multi-Session widzą wszystko, co pisze każdy z nich?",
+          "a": "Nie. Zwykła odpowiedź modelu jest widoczna tylko dla Ciebie. Koledzy z zespołu dostają tylko to, co model oznaczy jako rozgłoszenie; są one wyróżnione w kanale zespołu. Po 12 kolejnych rundach rozgłoszeń dostarczanie wstrzymuje się, dopóki go nie wznowisz lub nie wyślesz wiadomości."
+        },
+        "keys": {
+          "q": "Czy potrzebuję kluczy API?",
+          "a": "Nie. Xade uruchamia CLI agentów, które już masz zainstalowane i zalogowane, więc Twoje istniejące logowanie CLI, ustawienia, pliki CLAUDE.md, serwery MCP i skille działają bez zmian."
+        },
+        "platforms": {
+          "q": "Na jakich platformach działa Xade?",
+          "a": "macOS (Apple Silicon), Linux (x86_64 i aarch64) oraz Windows (x86_64). Linux wymaga sterownika GPU z obsługą Vulkan."
+        },
+        "fast": {
+          "q": "Dlaczego Xade jest szybki?",
+          "a": "To pojedynczy natywny plik binarny Rust renderowany na GPU, bez Electron i bez środowiska webowego."
+        },
+        "review": {
+          "q": "Czy mogę przejrzeć zmiany, które wprowadza agent?",
+          "a": "Tak. Każda zmiana pojawia się w porównaniu obok siebie, zanim zostanie zastosowana. Automatyczne zatwierdzanie możesz włączać lub wyłączać osobno dla każdej sesji, a zmiany i tak pojawią się później do przeglądu."
+        }
+      }
+    },
+    "openSource": {
+      "label": "Zbudowane z jadeitu",
+      "title": "Open source, budowane otwarcie",
+      "text": "Xade jest objęte licencją MIT i napisane w Rust. Czytaj kod, zgłaszaj problemy albo wysyłaj pull requesty.",
+      "viewOnGithub": "Zobacz na GitHub",
+      "reportIssue": "Zgłoś problem"
+    }
+  },
+  "t3": {
+    "headingStart": "Xade: alternatywa dla T3 Code",
+    "headingEnd": "dla zespołów modeli",
+    "intro": "Podczas gdy T3 Code daje każdemu agentowi własny wątek, Xade umieszcza kilka modeli w jednym czacie i jednym folderze, dzięki czemu przekazują sobie pracę. To natywna aplikacja w Rust, bez Electron, bez środowiska Node i bez telemetrii.",
+    "switchCta": "Przejdź z T3 Code",
+    "viewGithub": "Zobacz na GitHub",
+    "stats": {
+      "download": "Pobieranie Xade na macOS, ponad 10x mniejsze niż T3 Code",
+      "electron": "Electron w Xade",
+      "telemetry": "Telemetria w Xade"
+    },
+    "reasonsTitle": "Dlaczego warto wypróbować Xade",
+    "reasons": {
+      "team": {
+        "title": "Zbuduj zespół modeli",
+        "text": "Claude, Codex, Antigravity, OpenCode, Grok i GitHub Copilot pracują w jednym czacie i jednym folderze. Pisz do wszystkich naraz albo wyślij zadanie jednemu, wskazując go przez #uchwyt. Przekazują sobie plany, kod i wyniki testów, a jeden kanał pokazuje każdą odpowiedź."
+      },
+      "small": {
+        "title": "Mała, natywna aplikacja",
+        "text": "Xade to natywny kod w Rust, renderowany na GPU. Bez Electron, bez środowiska Node i bez własnego serwera. Pobieranie na macOS ma {{mac}}, a na Linux x86_64 — {{linux}}."
+      },
+      "telemetry": {
+        "title": "Zero telemetrii",
+        "text": "Xade nie wysyła telemetrii. Historia sesji zostaje w lokalnym pliku SQLite na Twoim komputerze."
+      },
+      "screen": {
+        "title": "Wszystko na ekranie",
+        "text": "Każda otwarta sesja jest automatycznie ułożona w siatkę, więc widzisz je wszystkie naraz."
+      },
+      "diff": {
+        "title": "Przejrzyj diff, zanim wejdzie",
+        "text": "Przy wyłączonym Auto każda zmiana kodu pojawia się jako porównanie obok siebie. Zaakceptuj lub odrzuć ją, zanim zostanie wprowadzona. Przy włączonym Auto przejrzysz ją później."
+      },
+      "switch": {
+        "title": "Zmień dostawcę po osiągnięciu limitu",
+        "text": "Trafiasz na limit? Przenieś sesję do innego dostawcy. Agent, który wykonał pracę, zapisuje podsumowanie stanu, a nowy podejmuje je od tego miejsca."
+      }
+    },
+    "appAlt": "Xade uruchamiający zespół wielu modeli w jednym oknie obok sesji samodzielnego agenta kodującego",
+    "compareTitle": "Xade vs T3 Code",
+    "table": {
+      "xade": "Xade",
+      "t3": "T3 Code"
+    },
+    "rows": {
+      "models": {
+        "topic": "Praca z kilkoma modelami",
+        "xade": "Jeden czat, jeden folder. Pisz do wszystkich modeli naraz albo do jednego przez #uchwyt",
+        "t3": "Każdy agent pracuje we własnym wątku"
+      },
+      "size": {
+        "topic": "Rozmiar pobierania",
+        "xade": "{{mac}} na macOS (Apple Silicon), {{linux}} na Linux (x86_64)",
+        "t3": "{{mac}} na macOS (Apple Silicon) .zip, {{linux}} na Linux (x86_64) .deb"
+      },
+      "memory": {
+        "topic": "Pamięć w spoczynku",
+        "xade": "{{mem}} na macOS, mediana z 3 uruchomień",
+        "t3": "{{mem}} w tym samym teście"
+      },
+      "telemetry": {
+        "topic": "Telemetria",
+        "xade": "Brak. Historia sesji zostaje w lokalnym pliku SQLite",
+        "t3": "Domyślnie włączona. Można ją wyłączyć zmienną środowiskową lub zasadą zarządzaną"
+      },
+      "app": {
+        "topic": "Aplikacja",
+        "xade": "Natywna, w Rust, renderowana na GPU. Bez Electron, bez środowiska Node i bez własnego serwera",
+        "t3": "Electron z dołączonym serwerem Node.js"
+      }
+    },
+    "switchTitle": "Wypróbuj w kilka minut",
+    "switching": "Przejście zajmuje kilka minut. Xade uruchamia Claude Code, Codex, Antigravity, OpenCode, Grok i GitHub Copilot, które już masz, wraz z istniejącymi logowaniami, subskrypcjami, kluczami API, serwerami MCP, skillami i subagentami. Importuje też istniejące sesje Claude Code i Codex, więc nic nie trzeba budować od nowa.",
+    "switchTo": "Przejdź do Xade",
+    "free": "Za darmo · macOS (Apple Silicon), Linux i Windows",
+    "questionsTitle": "Częste pytania",
+    "questions": {
+      "best": {
+        "q": "Która jest najlepszą alternatywą dla T3 Code?",
+        "a": "Xade. Uruchamia zespół modeli od różnych dostawców w jednym czacie i jednym folderze, w natywnej aplikacji w Rust, bez telemetrii. Jest darmowa i open source (MIT) na macOS, Linux i Windows."
+      },
+      "electron": {
+        "q": "Czy istnieje alternatywa dla T3 Code bez Electron?",
+        "a": "Tak. Xade to natywna aplikacja w Rust renderowana na GPU. Nie ma Electron, środowiska Node ani własnego serwera, a jej pobieranie na macOS ma {{mac}}."
+      },
+      "telemetry": {
+        "q": "Czy istnieje alternatywa dla T3 Code bez telemetrii?",
+        "a": "Tak. Xade nie wysyła telemetrii. Historia sesji zostaje w lokalnym pliku SQLite na Twoim komputerze. Agenci, których uruchamiasz, nadal wysyłają prompty i kod do dostawców modeli."
+      },
+      "setup": {
+        "q": "Czy mogę zachować moją konfigurację Claude Code, Codex, OpenCode, Grok lub GitHub Copilot?",
+        "a": "Tak. Xade uruchamia CLI, które już masz, z istniejącymi logowaniami, subskrypcjami, kluczami API, serwerami MCP, skillami i subagentami. Importuje też istniejące sesje Claude Code i Codex."
+      }
+    },
+    "sourcesLabel": "Źródła",
+    "sourcesNote": "Rozmiary pobierania i pomiary sprawdzono dnia {{measured}}, a pozostałe szczegóły T3 Code dnia {{checked}}. Wszystko mogło się od tego czasu zmienić. Xade nie jest powiązane z T3 Code ani T3 Tools, Inc. i nie jest przez nie rekomendowane; ich nazwy i znaki należą do nich.",
+    "sources": {
+      "t3Releases": "Wydania T3 Code",
+      "xadeReleases": "Wydania Xade",
+      "architecture": "Dokumentacja architektury T3 Code",
+      "telemetry": "Dokumentacja telemetrii T3 Code",
+      "subagents": "Dokumentacja subagentów i wątków T3 Code"
+    }
+  },
+  "privacy": {
+    "eyebrow": "Prywatność",
+    "title": "Lokalnie z założenia.",
+    "intro": "Xade działa w całości na Twoim komputerze jako natywna aplikacja w Rust. Bez kont, bez przechowywania w chmurze, bez telemetrii i bez pośrednika między Tobą a agentami kodującymi.",
+    "updated": "Ostatnia aktualizacja: 3 grudnia 2026",
+    "guaranteesTitle": "Jak Xade chroni Twoją pracę",
+    "pillars": {
+      "p1": {
+        "title": "Zero telemetrii i zero śledzenia",
+        "body": "Xade nie zbiera analityki, metryk użycia, liczby sesji ani automatycznych sygnałów o awariach. Nie ma backendu Xade, do którego cokolwiek wysyłamy, a ta strona nie ustawia plików cookie ani skryptów śledzących stron trzecich."
+      },
+      "p2": {
+        "title": "Twoje dane logowania CLI pozostają nienaruszone",
+        "body": "Xade uruchamia oficjalne CLI agentów, które już zainstalowałeś (Claude Code, Codex, Antigravity, OpenCode, Grok, GitHub Copilot), bez modyfikacji. Nigdy nie odczytuje, nie kopiuje, nie loguje ani nie przesyła Twoich tokenów OAuth, kluczy API ani plików z danymi logowania. Etykiety kont (np. Twój e-mail lub „API key”) są przechowywane w pamięci wyłącznie do wyświetlania i nigdy nie są zapisywane ani logowane."
+      },
+      "p3": {
+        "title": "Przechowywanie w 100% lokalne",
+        "body": "Sesje, wiadomości, indeksy wyszukiwania i ustawienia znajdują się na Twoim komputerze, w lokalnej bazie SQLite oraz w pliku settings.json w katalogu danych systemu (lub w XADE_DATA_DIR). Aby zaimportować i pokazać istniejącą historię, Xade odczytuje lokalne pliki sesji obsługiwanych CLI (np. ~/.claude/projects i ~/.claude/sessions); usunięcie sesji w Xade usuwa też bazową kopię w CLI (np. transkrypty Claude lub konwersacje Antigravity)."
+      },
+      "p4": {
+        "title": "Bez konta Xade, bez pośrednika, bez rozliczeń",
+        "body": "Nie ma rejestracji, subskrypcji ani narzutu na tokeny. Prompty i kod przechodzą bezpośrednio między zainstalowanymi CLI dostawców a ich dostawcami modeli, na Twoich istniejących logowaniach i zgodnie z Twoimi regułami uprawnień."
+      },
+      "p5": {
+        "title": "Wyłącznie ręczne zgłoszenia błędów",
+        "body": "Raporty o błędach i awariach nigdy nie są wysyłane automatycznie. Kliknięcie Kopiuj umieszcza raport i ostatnią część logu w lokalnym schowku bez zmian. Kliknięcie Otwórz zgłoszenie na GitHub otwiera wstępnie wypełniony adres zgłoszenia na github.com — ze ścieżkami domowymi i adresami e-mail zanonimizowanymi — co wysyła ten zanonimizowany fragment na github.com w adresie URL, abyś mógł go przejrzeć przed opublikowaniem."
+      },
+      "p6": {
+        "title": "Open source i możliwe do audytu",
+        "body": "Cały kod Xade i tej strony jest publikowany na licencji MIT na GitHub. Możesz sprawdzić kod, zbudować go ze źródeł i samodzielnie zweryfikować każdy lokalny dostęp do plików oraz każde żądanie sieciowe."
+      }
+    },
+    "networkTitle": "Co korzysta z sieci",
+    "networkIntro": "Xade nie ma własnych serwerów. Oto żądania sieciowe, które Xade i ta strona wykonują lub otwierają.",
+    "network": {
+      "n1": {
+        "title": "Sprawdzenie wydania przy starcie",
+        "body": "Gdy Xade się uruchamia, wysyła jedno żądanie GET w tle do api.github.com/repos/juliomatcom/xade/releases/latest z ogólnym user agentem Xade/<version>, aby sprawdzić, czy opublikowano nowsze wydanie. Jak każde żądanie HTTPS do GitHub, GitHub otrzymuje Twój adres IP i wersję Xade; nie jest wysyłany żaden identyfikator użytkownika, identyfikator maszyny ani dane obszaru roboczego, a błędy są po cichu ignorowane."
+      },
+      "n2": {
+        "title": "Zainstalowane CLI agentów",
+        "body": "Każde CLI, które uruchamiasz w Xade (claude, codex, agy, opencode, grok, copilot), wysyła Twoje prompty, pliki i wyniki narzędzi bezpośrednio do własnego dostawcy modeli. Xade wywołuje też zainstalowane CLI w tle przy starcie i okresowo — bez promptu — aby sprawdzić status logowania, wylistować modele i odczytać limit użycia; może to kontaktować się z ich dostawcami zgodnie z polityką prywatności każdego producenta. Polecenia, narzędzia i serwery MCP uruchamiane przez agenta mogą również korzystać z sieci, zgodnie z ustawieniami Twojego CLI."
+      },
+      "n3": {
+        "title": "Linki w przeglądarce, płótna i obrazy w tekście",
+        "body": "Kliknięcie linków internetowych lub lokalnych plików .html w czacie otwiera je w domyślnej przeglądarce (lokalne pliki .html otwierają się bez piaskownicy). Interaktywne płótna wygenerowane w czacie otwierają się w przeglądarce, w piaskownicy dokumentu srcdoc, bez dostępu same-origin i bez Content Security Policy, więc kod płótna może ładować biblioteki z CDN lub wykonywać żądania. Bezpośrednie adresy URL obrazów http(s) w odpowiedziach asystenta są pobierane przez Xade w celu wyświetlenia w tekście."
+      },
+      "n4": {
+        "title": "Ta strona (xade.pro)",
+        "body": "xade.pro to statyczna strona hostowana na GitHub Pages. GitHub Pages otrzymuje standardowe metadane żądań webowych (w tym adresy IP odwiedzających), aby podać strony. Aby pokazać w nagłówku łączną liczbę pobrań (mierzoną przez GitHub Releases), Twoja przeglądarka wysyła jedno żądanie GET tylko do odczytu do api.github.com/repos/juliomatcom/xade/releases i zapisuje sumę w sessionStorage na 15 minut; nie jest wysyłany żaden identyfikator użytkownika. Xade nie dodaje plików cookie, analityki ani zewnętrznych trackerów."
+      }
+    },
+    "verifyTitle": "Sprawdź sam",
+    "verifyBody": "Xade jest darmowe i open source na licencji MIT. Pytania lub obawy dotyczące prywatności można zgłaszać bezpośrednio na GitHub.",
+    "inspect": "Przejrzyj kod źródłowy",
+    "report": "Zgłoś problem"
+  },
+  "terms": {
+    "eyebrow": "Warunki korzystania z usługi",
+    "title": "Proste warunki dla oprogramowania open source.",
+    "intro": "Niniejsze warunki dotyczą xade.pro oraz ogólnych zawiadomień dotyczących Xade, nie ograniczając Twoich praw wynikających z licencji MIT. Informacje o tym, jak obsługiwane są dane i żądania sieciowe, znajdziesz na <privacy>stronie Prywatność</privacy>.",
+    "updated": "Ostatnia aktualizacja: 1 grudnia 2026",
+    "label": "Warunki",
+    "sections": {
+      "s1": {
+        "title": "Licencja open source",
+        "body": "Kod źródłowy Xade jest objęty licencją MIT. Możesz swobodnie używać, kopiować, modyfikować, łączyć, publikować i dystrybuować oprogramowanie. Kopie muszą zawierać informację o prawach autorskich i zgodę z pliku LICENSE. Nic na tej stronie nie ogranicza praw przyznanych przez licencję MIT."
+      },
+      "s2": {
+        "title": "Znaki towarowe",
+        "body": "Xade oraz logo Xade są znakami towarowymi Julio César Martín Cabrera. Licencja MIT obejmuje wyłącznie kod źródłowy i nie przyznaje praw do używania nazwy ani logo Xade w sposób sugerujący poparcie lub oficjalny status."
+      },
+      "s3": {
+        "title": "Zewnętrzne CLI i dostawcy modeli",
+        "body": "Xade to lokalny interfejs desktopowy, który uruchamia zewnętrzne CLI agentów instalowane przez Ciebie osobno (takie jak Claude Code, Codex, Antigravity, OpenCode, Grok i GitHub Copilot). Korzystanie z tych CLI, modeli i kont regulują wyłącznie Twoje umowy z ich dostawcami. Xade jest niezależne i nie jest powiązane z tymi dostawcami ani przez nich rekomendowane."
+      },
+      "s4": {
+        "title": "Twoja odpowiedzialność przy uruchamianiu agentów",
+        "body": "Agenci kodujący mogą edytować pliki i wykonywać polecenia na Twoim komputerze. Wyłącznie Ty odpowiadasz za przegląd zmian i poleceń — zwłaszcza przy włączonym trybie Auto — przed ich zatwierdzeniem, uruchomieniem lub publikacją."
+      },
+      "s5": {
+        "title": "Brak gwarancji i ograniczenie odpowiedzialności",
+        "body": "Xade i xade.pro są udostępniane „w stanie, w jakim są”, bez jakiejkolwiek gwarancji, wyraźnej ani dorozumianej, w tym gwarancji przydatności handlowej, przydatności do określonego celu i nienaruszania praw. W maksymalnym zakresie dozwolonym przez prawo autor i współtwórcy nie ponoszą odpowiedzialności za jakiekolwiek roszczenia, szkody ani inne zobowiązania wynikające z korzystania z oprogramowania lub strony."
+      },
+      "s6": {
+        "title": "Zmiany i kontakt",
+        "body": "Niniejsze warunki mogą być aktualizowane wraz z rozwojem projektu; najnowsza wersja jest zawsze publikowana na tej stronie. W razie pytań lub zawiadomień otwórz zgłoszenie na GitHub."
+      }
+    },
+    "license": "Pełny tekst licencji: <license>Licencja MIT na GitHub</license>"
+  },
+  "multi": {
+    "eyebrow": "Nowość: Zespoły i wspólna pamięć",
+    "title": "<accent>Zespół modeli</accent> gotowy w każdym repozytorium",
+    "intro": "Ustaw kilka modeli do tego samego zadania w tym samym folderze — i zapisz skład, plik instructions.md oraz wspólną pamięć, aby kolejna sesja startowała od razu gotowa.",
+    "carouselLabel": "Jak działają zespoły agentów",
+    "previous": "Poprzednia karta",
+    "next": "Następna karta",
+    "chooseStep": "Wybierz krok",
+    "stepLabel": "Krok {{n}}: {{title}}",
+    "openWith": "Otwórz przez Multi lub Cmd+Shift+T.",
+    "teamsLink": "Zespoły →",
+    "memoryLink": "Wspólna pamięć →",
+    "guideLink": "Przewodnik po zespołach",
+    "art": {
+      "teamName": "Zespół: Core Trio",
+      "teamFiles": "instructions.md · pamięć zespołu",
+      "level": "Wysoki",
+      "prompt": "zaplanuj przepływ płatności",
+      "send": "Wyślij",
+      "broadcast": "rozgłoszenie",
+      "msgApi": "Kontrakt API jest gotowy: POST /checkout",
+      "msgForm": "Przyjęte. Buduję formularz na jego podstawie.",
+      "msgTests": "12 testów przeszło względem kontraktu.",
+      "feed": "Kanał zespołu",
+      "stopAll": "Zatrzymaj wszystkie",
+      "statusReview": "przegląd diffa",
+      "statusEdit": "edycja 3 plików",
+      "statusDone": "gotowe"
+    },
+    "steps": {
+      "pick": {
+        "title": "Wybierz lub zapisz zespół",
+        "text": "Łącz modele i dostawców albo wybierz zapisany zespół, który już zbudowałeś. Każdy członek zachowuje swój uchwyt i poziom myślenia, a także Twój plik instructions.md i pamięć zespołu."
+      },
+      "talk": {
+        "title": "Rozmawiaj ze wszystkimi lub z jednym",
+        "text": "Wiadomość trafia do wszystkich. Zacznij od #uchwyt:, aby zlecić zadanie tylko jednemu, np. liderowi, który planuje i przekazuje pracę dalej."
+      },
+      "share": {
+        "title": "Rozmawiają ze sobą",
+        "text": "Odpowiedź jest tylko dla Twoich oczu. To, co model oznaczy jako rozgłoszenie, trafia do kolegów z zespołu, więc plany, kontrakty API i wyniki testów przepływają bez Twojego kopiowania i wklejania."
+      },
+      "charge": {
+        "title": "Ty dowodzisz",
+        "text": "Kanał zespołu pokazuje każdą odpowiedź i rozgłoszenie, a karta każdego modelu pokazuje jego wywołania narzędzi i edycje. Zatrzymaj wszystkie zatrzymuje wszystkich, a długie łańcuchy przekazów między modelami czekają na Twoją decyzję."
+      }
+    }
+  },
+  "localAi": {
+    "hero": {
+      "eyebrow": "Lokalne AI",
+      "heading": "Modele i agenci",
+      "headingAccent": "w 100% lokalnie",
+      "intro": "Uruchamiaj zarówno agenta kodującego, jak i model o otwartych wagach bezpośrednio na własnym sprzęcie. Otwórz Modele lokalne, wybierz zgodny GGUF i kliknij Zainstaluj. Bez chmury, bez kluczy API, bez poleceń w terminalu i bez konfiguracji JSON.",
+      "cta": "Uruchom modele lokalne",
+      "github": "Zobacz na GitHub"
+    },
+    "how": {
+      "title": "Jak to działa",
+      "steps": {
+        "open": {
+          "title": "Otwórz Modele lokalne",
+          "text": "Otwórz Modele lokalne… w Xade. Lista zawiera wyselekcjonowany zestaw modeli kodujących o otwartych wagach, takich jak Qwen i GLM, i pokazuje, jak każdy z nich mieści się w Twoim komputerze."
+        },
+        "install": {
+          "title": "Kliknij Zainstaluj",
+          "text": "Xade pobiera model i instaluje llama-server z llama.cpp oraz samo OpenCode, sprawdzając sumę kontrolną każdego pobrania. Nie uruchamiasz żadnego polecenia i nie edytujesz pliku konfiguracyjnego."
+        },
+        "start": {
+          "title": "Zacznij kodować",
+          "text": "Uruchom sesję Lokalną jak każdą inną. Agent działa na Twoim komputerze, a jego wywołania narzędzi, uprawnienia i przegląd diffów działają tak samo jak przy każdym innym agencie w Xade."
+        }
+      }
+    },
+    "hardware": {
+      "eyebrow": "Dopasowanie sprzętu",
+      "title": "Modele, które pasują do Twojego komputera",
+      "body": "Xade wykrywa Twój sprzęt i oznacza każdy model na liście, abyś mógł wybrać taki, który dobrze działa, zanim go pobierzesz.",
+      "detected": "Wykryty sprzęt",
+      "fits": {
+        "compatible": {
+          "state": "Zgodny",
+          "text": "Model powinien działać komfortowo na Twoim sprzęcie."
+        },
+        "slower": {
+          "state": "Wolniejszy",
+          "text": "Działa z częściowym odciążeniem lub na CPU, dlatego jest wolniejszy."
+        },
+        "tooLarge": {
+          "state": "Za duży",
+          "text": "Model jest większy, niż Twój sprzęt może pomieścić."
+        }
+      }
+    },
+    "gguf": {
+      "eyebrow": "Dowolny GGUF z Hugging Face",
+      "title": "Wklej repozytorium, zainstaluj dowolny GGUF",
+      "body": "Poza wyselekcjonowaną listą wklej dowolny owner/repo lub adres URL z Hugging Face. Xade odfiltrowuje pliki, które nie są modelami, i grupuje pliki podzielone, więc instalujesz jeden model jednym kliknięciem.",
+      "repoNote": "Repozytorium z Hugging Face",
+      "urlNote": "Adres URL z Hugging Face"
+    },
+    "hybrid": {
+      "eyebrow": "Lokalnie i w chmurze razem",
+      "title": "Łącz agentów lokalnych i chmurowych",
+      "body": "Lokalny agent to kolejny agent obok Claude Code, Codex, OpenCode, Antigravity, Grok i GitHub Copilot. Użyj go w jednej sesji albo umieść agentów lokalnych i chmurowych w tym samym Zespole lub Multi-Session.",
+      "teamsLink": "Zapisane zespoły →",
+      "privateEyebrow": "Prywatnie",
+      "privateTitle": "Działa na Twoim komputerze",
+      "privateBody": "Modele lokalne działają na Twoim komputerze, więc Twoje prompty i kod tam zostają. Jedynym użyciem sieci jest pobieranie narzędzi Xade z GitHub i modeli z Hugging Face."
+    },
+    "limits": {
+      "title": "Warto wiedzieć",
+      "items": {
+        "oneModel": {
+          "title": "Jeden model lokalny naraz",
+          "text": "Xade uruchamia jeden model lokalny naraz. Obok niego użyj agentów chmurowych do pozostałej części zespołu."
+        },
+        "platforms": {
+          "title": "Platformy",
+          "text": "macOS (Apple Silicon), Linux i Windows (x64)."
+        },
+        "safety": {
+          "title": "Takie samo bezpieczeństwo jak w innych agentach",
+          "text": "Sesje lokalne korzystają z normalnych wywołań narzędzi Xade, jego uprawnień i przeglądu diffów."
+        },
+        "hardware": {
+          "title": "Twój sprzęt wyznacza limit",
+          "text": "Większe modele potrzebują więcej pamięci. Pasuje, Na granicy i Za duży informują Cię, zanim pobierzesz model."
+        }
+      }
+    },
+    "faq": {
+      "title": "Częste pytania",
+      "items": {
+        "what": {
+          "q": "Czym jest Lokalne AI w Xade?",
+          "a": "Lokalne AI pozwala Xade uruchomić agenta kodującego na modelach o otwartych wagach, które pobierasz i uruchamiasz na własnym komputerze. Xade instaluje i sprawdza to, czego potrzebuje, więc nie trzeba konfigurować kluczy API, poleceń w terminalu ani pliku JSON."
+        },
+        "leave": {
+          "q": "Czy mój kod opuszcza mój komputer?",
+          "a": "Nie. Modele lokalne działają na Twoim komputerze. Jedynym użyciem sieci jest pobieranie narzędzi Xade z GitHub i modeli z Hugging Face."
+        },
+        "models": {
+          "q": "Jakie modele mogę uruchomić?",
+          "a": "Xade udostępnia wyselekcjonowany zestaw modeli kodujących o otwartych wagach, takich jak Qwen i GLM, a możesz wkleić dowolny owner/repo lub adres URL z Hugging Face, aby zainstalować dowolny model GGUF."
+        },
+        "fit": {
+          "q": "Skąd wiem, że model będzie działał na moim komputerze?",
+          "a": "Xade wykrywa sprzęt Apple Silicon, NVIDIA, AMD lub CPU i oznacza każdy model jako Zgodny, Wolniejszy lub Za duży."
+        },
+        "mix": {
+          "q": "Czy mogę używać agentów lokalnych i chmurowych razem?",
+          "a": "Tak. Lokalny agent to kolejny agent w Xade, więc możesz łączyć go z Claude Code, Codex, OpenCode, Antigravity, Grok i GitHub Copilot, także w Zespole lub Multi-Session."
+        },
+        "platforms": {
+          "q": "Jakie platformy obsługuje Lokalne AI?",
+          "a": "macOS (Apple Silicon), Linux i Windows (x64). Naraz działa jeden model lokalny."
+        }
+      }
+    },
+    "cta": {
+      "title": "Wypróbuj lokalnego agenta w Xade",
+      "body": "Zainstaluj Xade, otwórz Modele lokalne… i zainstaluj model, który pasuje do Twojego komputera."
+    }
+  },
+  "teams": {
+    "hero": {
+      "eyebrow": "Zespoły",
+      "heading": "Zapisz",
+      "headingAccent": "zespół modeli",
+      "intro": "Zapisany zespół przechowuje swoich członków, ich poziomy myślenia, napisany przez Ciebie plik instructions.md oraz własną pamięć zespołu. Wybierz zespół, a ten sam skład uruchomi się w jednym oknie i jednym folderze, z tymi samymi instrukcjami i pamięcią.",
+      "cta": "Utwórz zespół",
+      "github": "Zobacz na GitHub"
+    },
+    "figure": {
+      "label": "Jak działają Zespoły",
+      "todayTitle": "Jak większość ludzi pracuje dziś",
+      "today": {
+        "window": {
+          "title": "Jedno okno na model",
+          "text": "Uwięzieni w odizolowanych wtyczkach VS Code lub kartach terminala, kopiując przekazania między nimi."
+        },
+        "roles": {
+          "title": "Brak trwałych ról",
+          "text": "Za każdym zadaniem ponownie wybierasz modele i tłumaczysz, kto planuje, kto buduje, a kto recenzuje."
+        },
+        "amnesia": {
+          "title": "Amnezja w każdej sesji",
+          "text": "Powtarzanie tych samych poleceń testowych, zasad błędów i konwencji od zera."
+        }
+      },
+      "teamTitle": "Z Zespołem Xade",
+      "layers": {
+        "instructions": {
+          "title": "Twój instructions.md",
+          "text": "Idzie na początku tury 1 — kto prowadzi, kto buduje, kto recenzuje."
+        },
+        "roster": {
+          "title": "Skład i uchwyty",
+          "text": "Te same modele, poziomy myślenia i reguły <broadcast> w jednym oknie."
+        },
+        "memory": {
+          "title": "Wspólna pamięć",
+          "text": "Pamięć globalna, obszaru roboczego i zespołu wczytywana automatycznie."
+        },
+        "prompt": {
+          "title": "Twój prompt",
+          "text": "Zacznij pracować od razu, zamiast powtarzać konfigurację."
+        }
+      },
+      "caption": "Wysyłane raz na początku każdej nowej sesji zespołu · pozostaje w pamięci podręcznej promptów · tryb Auto pozostaje per sesja."
+    },
+    "manageTitle": "Zarządzanie zespołem",
+    "manage": {
+      "save": {
+        "what": "Zapisz",
+        "how": "Wybierz Nowy w oknie Zespołów, wpisz nazwę i wybierz Zapisz. Jednorazową sesję można zapisać z jej nagłówka."
+      },
+      "reuse": {
+        "what": "Użyj ponownie",
+        "how": "Wybierz zespół na liście Zespół w oknie Nowe Multi-Session. Jego członkowie wypełnią wiersze, a przed startem możesz ich zmienić."
+      },
+      "update": {
+        "what": "Aktualizuj",
+        "how": "Aktualizuj zespół w menu nagłówka sesji uruchomionej z zespołu zapisuje członków tej sesji i ich poziomy myślenia w zespole."
+      },
+      "copy": {
+        "what": "Kopiuj",
+        "how": "Kopiuj w oknie Zespołów tworzy drugi zespół z wybranego. Kopiuj jako nowy zespół w menu nagłówka sesji tworzy zespół z jej składu."
+      },
+      "delete": {
+        "what": "Usuń",
+        "how": "Usuwa zespół, jego instructions.md i jego pamięć zespołu. Dawne czaty pozostają i otwierają się jako jednorazowe sesje."
+      }
+    },
+    "steps": {
+      "save": {
+        "title": "Zapisz na trzy sposoby",
+        "text": "W oknie Nowe Multi-Session wybierz Nowy (jednorazowy) i wpisz nazwę w polu Zapisz jako zespół. Z działającej lub wznowionej jednorazowej sesji użyj Zapisz zespół w jej nagłówku. Możesz też utworzyć zespół w oknie Zespołów."
+      },
+      "start": {
+        "title": "Uruchom z zespołu",
+        "text": "W oknie Nowe Multi-Session wybierz zespół na liście Zespół. Jego członkowie wypełnią wiersze, a przed startem nadal możesz ich zmienić. Start z edycjami zachowuje powiązanie, ale nie zmienia zapisanego zespołu."
+      },
+      "handles": {
+        "title": "Uchwyty od modeli",
+        "text": "Każdy członek dostaje uchwyt od swojego modelu i miejsca w zapisanej kolejności, np. #opus-1 lub #sonnet-1. Instrukcje mogą się do nich odwoływać, np.: #opus-1 prowadzi."
+      },
+      "instructions": {
+        "title": "Instrukcje, które napiszesz",
+        "text": "instructions.md jest wysyłany raz, na początku pierwszego promptu każdego członka w nowej sesji zespołu. Zmiany dotyczą sesji zespołów uruchomionych później. Działające i wznowione sesje nic nowego nie otrzymują, co zachowuje pamięć podręczną promptów dostawców."
+      },
+      "memory": {
+        "title": "Własna pamięć zespołu",
+        "text": "Pamięć zespołu jest częścią Wspólnej pamięci i jest współdzielona przez ten zespół w każdym obszarze roboczym. Model może tylko zaproponować zmianę, którą zapisujesz lub odrzucasz jednym kliknięciem. Wpisane ręcznie /remember -t i /forget -t działają od razu."
+      },
+      "copy": {
+        "title": "Aktualizuj lub kopiuj",
+        "text": "Aktualizuj zespół zapisuje członków i poziomy myślenia tej sesji w zespole. Kopiuj jako nowy zespół tworzy drugi zespół ze składu tej sesji, z instrukcjami i pamięcią zespołu, a sesja pozostaje powiązana z oryginałem."
+      }
+    },
+    "table": {
+      "title": "Co zachowuje zapisany zespół",
+      "item": "Pozycja",
+      "saved": "Zapisane z zespołem?",
+      "notes": "Uwagi",
+      "yes": "Tak",
+      "no": "Nie",
+      "rows": {
+        "members": {
+          "item": "Członkowie i kolejność",
+          "note": "Dostawca i model każdego członka, w zapisanej kolejności. Członek, którego dostawca lub model jest niedostępny, zostaje zachowany i oznaczony, a Start pozostaje wyłączony do czasu jego zastąpienia."
+        },
+        "thinking": {
+          "item": "Poziom myślenia",
+          "note": "Zachowywany dla każdego członka. Aktualizuj zespół zapisuje poziomy używane teraz w tej sesji."
+        },
+        "instructions": {
+          "item": "instructions.md",
+          "note": "Napisany przez Ciebie i wysłany raz, w pierwszym prompcie nowej sesji zespołu. Bez limitu rozmiaru. Żaden tag ani polecenie Xade nie pozwala modelowi go zmienić."
+        },
+        "memory": {
+          "item": "Pamięć zespołu",
+          "note": "Część Wspólnej pamięci, do 4 KB, współdzielona przez zespół w każdym obszarze roboczym."
+        },
+        "auto": {
+          "item": "Tryb Auto",
+          "note": "Auto nadaje uprawnienie do jednego repozytorium. Nowi członkowie startują z włączonym Auto, a zmienić to możesz w oknie Multi przed startem."
+        },
+        "chats": {
+          "item": "Czaty",
+          "note": "Dawne czaty pozostają w Xade i otwierają się jako jednorazowe sesje."
+        }
+      }
+    },
+    "memoryLink": {
+      "eyebrow": "Wspólna pamięć",
+      "title": "Pamięć zespołu jest częścią Wspólnej pamięci",
+      "body": "Każdy zapisany zespół ma własną pamięć, przechowywaną w tym samym zwykłym formacie Markdown co pozostałe pliki pamięci. Wspólna pamięć wyjaśnia pliki, limity rozmiaru i sposób zapisywania zmian.",
+      "link": "Zobacz, jak działa Wspólna pamięć",
+      "guide": "Przeczytaj przewodnik po Zespołach",
+      "global": "Każdy obszar roboczy",
+      "workspace": "Bieżące repo",
+      "team": "Ten zespół, w każdym repo"
+    },
+    "faq": {
+      "title": "Częste pytania",
+      "items": {
+        "tokens": {
+          "q": "Czy zapisane zespoły kosztują dodatkowe tokeny?",
+          "a": "Instrukcje i pamięć zespołu trafiają przed pierwszy prompt każdego członka w nowej sesji zespołu. Działające i wznowione sesje nie dostają nic nowego, więc pamięć podręczna promptów dostawców pozostaje nienaruszona. Polecenia nie zużywają tokenów."
+        },
+        "edit": {
+          "q": "Co, jeśli edytuję instrukcje, gdy zespół działa?",
+          "a": "Zmiana zostaje zapisana w instructions.md i dotyczy sesji zespołów uruchomionych później. Działające i wznowione sesje nic nowego nie dostają. Jeśli plik zmienił się na dysku, gdy okno Zespołów ma go otwartego, wybierz Wczytaj lub Nadpisz."
+        },
+        "change": {
+          "q": "Czy model może zmienić instrukcje?",
+          "a": "Nie. Xade nie ma tagu ani polecenia, które pozwala modelowi zmienić instructions.md. Wbudowane narzędzia plików CLI mogłyby go jednak edytować, jeśli na to pozwolisz."
+        },
+        "unavailable": {
+          "q": "Co, jeśli model z zapisanego zespołu nie jest już dostępny?",
+          "a": "Członek zostaje zachowany w zapisanej postaci i oznaczony, a Start pozostaje wyłączony, dopóki go nie zastąpisz. Nic nie zostaje zmienione za Ciebie."
+        },
+        "delete": {
+          "q": "Czy usunięcie zespołu usuwa jego czaty?",
+          "a": "Nie. Usunięcie zespołu usuwa zespół, jego instructions.md i jego pamięć zespołu. Dawne czaty pozostają i otwierają się jako jednorazowe sesje."
+        }
+      }
+    }
+  },
+  "memory": {
+    "hero": {
+      "eyebrow": "Wspólna pamięć",
+      "heading": "Wspólna pamięć dla Twoich agentów",
+      "headingAccent": "między sesjami i modelami",
+      "intro": "Xade Shared Memory przechowuje fakty, których potrzebują Twoi agenci — np. konwencje projektu lub podjętą przez Ciebie decyzję — w zwykłych plikach Markdown na Twoim komputerze. Claude Code, Codex, Antigravity, OpenCode, Grok i GitHub Copilot odczytują te same pliki w każdej sesji utworzonej w Xade.",
+      "scopes": "Zakresy pamięci",
+      "global": "każdy obszar roboczy",
+      "workspace": "to repo",
+      "team": "ten zespół"
+    },
+    "how": {
+      "title": "Jak to działa",
+      "steps": {
+        "clis": {
+          "title": "Sześć CLI, jedna pamięć",
+          "text": "Ta sama pamięć trafia do Claude Code, Codex, Antigravity, OpenCode, Grok i GitHub Copilot, w pojedynczych sesjach i w zespołach Multi-Session utworzonych w Xade. Nie ma serwera MCP, bazy danych, dodatkowej usługi ani konta, a CLI dostawców nie są modyfikowane."
+        },
+        "files": {
+          "title": "Zwykłe pliki na dysku",
+          "text": "Pamięć to Markdown w katalogu danych Xade: jeden plik dla wszystkich obszarów roboczych, po jednym na obszar roboczy i po jednym na zapisany zespół. Nagłówki i inny tekst to Twoje własne notatki. Otwórz pliki w Xade lub w dowolnym edytorze."
+        },
+        "read": {
+          "title": "Odczyt raz, bezpiecznie dla pamięci podręcznej",
+          "text": "Pamięć jest odczytywana, gdy zaczyna się nowa rozmowa z dostawcą, i trafia przed jej pierwszy prompt. Wznowione i zaimportowane sesje jej nie dostają. Działające sesje się nie zmieniają, więc pamięć podręczna promptów dostawców pozostaje nienaruszona, a nowe sesje widzą najnowszą pamięć."
+        },
+        "proposals": {
+          "title": "Propozycje, Zapisz i Cofnij",
+          "text": "Gdy model prosi o zapamiętanie czegoś, Xade pokazuje kartę. Zapis lub usunięcie w obszarze roboczym, które model oznaczy jako zlecone przez Ciebie, w turze, którą zacząłeś, jest stosowane od razu z opcją Cofnij. Wszystko inne czeka na kliknięcie Zapisz lub Odrzuć."
+        },
+        "guard": {
+          "title": "Strażnik sekretów i limity",
+          "text": "Strażnik odrzuca nieprawidłowe klucze i tekst wyglądający na sekret, np. klucze API, tokeny i klucze prywatne. To heurystyka, a nie gwarancja. Każdy zakres przechowuje do 4 KB wpisów, a zapis ponad limit jest odrzucany, nigdy po cichu obcinany."
+        },
+        "commands": {
+          "title": "Polecenia bez tokenów",
+          "text": "Wpisz /remember lub /forget w polu wiadomości, a Xade odpowie bez wywoływania modelu, więc polecenie nie kosztuje tokenów. Nad polem pojawia się krótkie potwierdzenie z opcjami Cofnij i Otwórz."
+        }
+      },
+      "exampleTitle": "Plik pamięci obszaru roboczego",
+      "commands": {
+        "remember": "Zapisz pamięć obszaru roboczego. Klucz tworzony jest z pierwszych słów albo wpisz /remember some-key: tekst, aby go wybrać.",
+        "rememberGlobal": "Zapisz pamięć globalną, współdzieloną przez wszystkie obszary robocze.",
+        "forget": "Usuń pamięć obszaru roboczego po jej kluczu.",
+        "forgetGlobal": "Usuń pamięć globalną po jej kluczu.",
+        "rememberTeam": "Zapisz pamięć zespołu dla zapisanego zespołu, którego używa ta sesja. Jest współdzielona przez ten zespół w każdym obszarze roboczym i działa od razu.",
+        "forgetTeam": "Usuń pamięć zespołu po jej kluczu."
+      }
+    },
+    "compare": {
+      "title": "Porównanie",
+      "columns": {
+        "xade": "Wspólna pamięć Xade",
+        "claudeCode": "Automatyczna pamięć Claude Code"
+      },
+      "rows": {
+        "models": {
+          "topic": "Działa z wieloma modelami",
+          "xade": "Tak. Claude Code, Codex, Antigravity, OpenCode, Grok i GitHub Copilot odczytują te same pliki w sesjach utworzonych w Xade.",
+          "claudeCode": "Udokumentowane wyłącznie dla Claude Code.",
+          "claudeMem": "Działa z Claude Code, Codex, Cursor, OpenCode i 11 innymi agentami. Niektóre z nich mogą tylko wyszukiwać.",
+          "mcp": "Dowolny klient MCP. Mem0 wymienia Claude, Claude Code, Codex, Cursor, Windsurf, VS Code i OpenCode. Supermemory wymienia ChatGPT web, Claude i Cursor."
+        },
+        "setup": {
+          "topic": "Konfiguracja i infrastruktura",
+          "xade": "Brak. Wbudowane w Xade. Pliki zostają na tym komputerze, chyba że je synchronizujesz.",
+          "claudeCode": "Wbudowane i domyślnie włączone w sesjach lokalnych. Bez bazy danych i usługi.",
+          "claudeMem": "Instalacja jako wtyczka lub przez npx, lokalny proces w tle uruchamiany przez Bun, SQLite i Chroma oraz Node 20.19+ lub 22.12+.",
+          "mcp": "Mem0 oferuje usługę hostowaną (konto lub klucz API) i samodzielnie hostowane OpenMemory MCP. Supermemory to hostowany zdalny serwer z OAuth."
+        },
+        "tokens": {
+          "topic": "Dodatkowe tokeny i wywołania",
+          "xade": "Polecenia nie zużywają tokenów. Pamięć trafia raz z pierwszym promptem nowej rozmowy, plus kilka linii o tym, jak zapisywać.",
+          "claudeCode": "Start sesji wczytuje pierwsze 200 linii lub 25 KB z MEMORY.md. Pliki tematyczne są odczytywane na żądanie.",
+          "claudeMem": "Drugi model obserwator zapisuje obserwacje i podsumowania. Kompaktowy indeks wczytywany jest na starcie sesji, około 50–100 tokenów na wynik.",
+          "mcp": "Agent wywołuje narzędzia pamięci, więc zapisy i przywołania są wywołaniami narzędzi. Koszt w tokenach nie jest podany na tych stronach."
+        },
+        "editable": {
+          "topic": "Czytelne i edytowalne",
+          "xade": "Zwykły Markdown w katalogu danych, edytowalny w Xade lub w dowolnym edytorze.",
+          "claudeCode": "Zwykły Markdown w ~/.claude/projects/<project>/memory/, który możesz edytować lub usunąć.",
+          "claudeMem": "Przechowywane w bazie danych, którą zarządzasz przez przeglądarkę internetową.",
+          "mcp": "Mem0 przechowuje pamięci na Twoim koncie, widoczne w jego panelu, z narzędziami do aktualizacji i usuwania. Supermemory ma narzędzie do zapominania."
+        },
+        "approval": {
+          "topic": "Zatwierdzanie, cofanie i sekrety",
+          "xade": "Propozycje są zapisywane dopiero po kliknięciu. Cofnij i Odrzuć działają do zamknięcia Xade. Heurystyczny strażnik odrzuca tekst przypominający sekret.",
+          "claudeCode": "Strona nie opisuje kroku potwierdzenia ani filtrowania sekretów. Możesz edytować lub usuwać pliki pamięci.",
+          "claudeMem": "Przechwytywanie jest automatyczne. Zatwierdzanie i cofanie nie są opisane. Tekst w tagach <private> nigdy nie jest zapisywany.",
+          "mcp": "Agent sam decyduje, kiedy zapisać. Opcjonalny widget Supermemory zapisuje dopiero po jego wysłaniu. Filtrowanie sekretów nie jest opisane."
+        },
+        "concurrent": {
+          "topic": "Kilka sesji naraz",
+          "xade": "Zapisy są bezpieczne między sesjami i procesami Xade (blokada pliku, atomowa zmiana nazwy). Działające sesje nie dostają aktualizacji; nowe sesje odczytują najnowszą pamięć.",
+          "claudeCode": "Worktree i podkatalogi jednego repozytorium git współdzielą jeden katalog. Równoległe zapisy nie są rozwiązane.",
+          "claudeMem": "Jeden lokalny worker odbiera aktywność z hooków agenta. Równoległe zapisy nie są opisane.",
+          "mcp": "Pamięć hostowana jest współdzielona przez połączonych asystentów. Supermemory organizuje ją w przestrzenie."
+        },
+        "size": {
+          "topic": "Rozmiar i skala",
+          "xade": "4 KB wpisów na zakres: 8 KB łącznie dla globalnego i obszaru roboczego, do 12 KB z zakresem zespołu. Pełny zakres odrzuca zapisy. Brak wyszukiwania i pobierania semantycznego.",
+          "claudeCode": "Ograniczony jest tylko wczyt przy starcie. Nie podano łącznego limitu rozmiaru, a pliki tematyczne ładują się na żądanie.",
+          "claudeMem": "Magazyn SQLite z Chroma do wyszukiwania semantycznego. Wartość limitu obserwacji nie jest podana.",
+          "mcp": "Usługi hostowane z narzędziami wyszukiwania pamięci, niepowiązane z jedną maszyną. Na tych stronach nie podano limitów."
+        }
+      }
+    },
+    "teamsLink": {
+      "title": "Zespoły",
+      "body": "Każdy zespół może przechowywać własną pamięć, współdzieloną w każdym obszarze roboczym, obok swoich modeli, poziomów myślenia i instructions.md.",
+      "link": "Poznaj Zespoły"
+    },
+    "faq": {
+      "title": "Częste pytania",
+      "items": {
+        "where": {
+          "q": "Gdzie przechowywana jest pamięć?",
+          "a": "W zwykłych plikach Markdown w katalogu danych Xade: global.md dla wszystkich obszarów roboczych, jeden plik na obszar roboczy i jeden plik na zapisany zespół. Pamięcią są tylko linie zaczynające się od „- key: content”. Inne Twoje notatki w tych plikach są zachowywane i nigdy nie trafiają do modelu."
+        },
+        "cache": {
+          "q": "Czy to zmienia pamięć podręczną promptów lub zużywa tokeny?",
+          "a": "Dodaje tekst pamięci, ograniczony do 4 KB na zakres, do pierwszego promptu nowej rozmowy, więc te tokeny zużywają się raz. Działające sesje nic nie dostają, co zachowuje pamięć podręczną promptów dostawców. Polecenia nie zużywają tokenów."
+        },
+        "save": {
+          "q": "Czy model może zapisać bez pytania?",
+          "a": "Tylko w pliku obszaru roboczego i tylko wtedy, gdy model oznaczy zapis lub usunięcie jako zlecone przez Ciebie w turze, którą rozpocząłeś. Te zmiany są stosowane od razu i pokazują kartę Cofnij. Wszystko inne, w tym każda zmiana globalna lub zespołowa oraz wszystko, co uruchamia rozgłoszenie kolegi z zespołu lub CLI, jest propozycją zapisywaną dopiero po kliknięciu Zapisz. Zmiany wpisane ręcznie przez /remember lub /forget, w dowolnym zakresie, działają od razu, a edycje w oknie Zespołów również działają od razu."
+        },
+        "off": {
+          "q": "Jak to wyłączyć?",
+          "a": "Ustaw shared_memory na false w settings.json. Notatka o pamięci, tagi odpowiedzi oraz polecenia /remember i /forget przestają działać. Pliki pozostają na dysku, a menu Pamięć w lewym górnym rogu nadal je otwiera. Zapisane zespoły zachowują członków i instrukcje, ale ich pamięć zespołu nie jest wysyłana."
+        },
+        "multi": {
+          "q": "Czy działa w Multi-Session?",
+          "a": "Tak. Sesje utworzone w Xade ją dostają, w tym członkowie Multi-Session. Wznowione i zaimportowane sesje — nie. Zapisane zespoły mają też własną pamięć zespołu, współdzieloną w każdym obszarze roboczym. Zmiany wywołane rozgłoszeniem kolegi z zespołu są propozycjami, a nie automatycznymi zapisami."
+        }
+      }
+    },
+    "sources": {
+      "label": "Źródła",
+      "note": "Szczegóły innych produktów sprawdzono 1 grudnia 2026. Szczegóły mogły się od tego czasu zmienić. Xade nie jest powiązane z Anthropic, claude-mem, Mem0 ani Supermemory i nie jest przez nie rekomendowane; ich nazwy i znaki należą do nich.",
+      "links": {
+        "claudeCode": "Dokumentacja pamięci Claude Code",
+        "claudeMem": "claude-mem na GitHub",
+        "mem0": "Dokumentacja Mem0 MCP",
+        "openMemory": "Dokumentacja OpenMemory MCP",
+        "supermemoryIntro": "Wprowadzenie do Supermemory MCP",
+        "supermemorySetup": "Konfiguracja Supermemory MCP"
+      }
+    }
+  }
+}

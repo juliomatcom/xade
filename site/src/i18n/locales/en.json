@@ -208,7 +208,7 @@
     },
     "faq": {
       "title": "Frequently asked questions",
-      "t3": "Coming from T3 Code? <link>See how Xade compares as a T3 Code alternative</link>.",
+      "t3": "Coming from T3 Code? <t3>See how Xade compares as a T3 Code alternative</t3>.",
       "items": {
         "what": {
           "q": "What is Xade?",

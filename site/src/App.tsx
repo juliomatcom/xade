@@ -319,7 +319,7 @@ export default function App() {
             ))}
           </div>
           <p className="mt-4 text-sm text-slate-400">
-            <Trans i18nKey="home.faq.t3" components={{ link: <a href={href("/t3-code-alternative/")} className="underline hover:text-white" /> }} />
+            <Trans i18nKey="home.faq.t3" components={{ t3: <a href={href("/t3-code-alternative/")} className="underline hover:text-white" /> }} />
           </p>
           <script
             type="application/ld+json"
