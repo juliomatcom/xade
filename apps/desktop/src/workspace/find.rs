@@ -495,7 +495,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                 ui.horizontal(|ui| {
                     let edit = ui.add(
                         egui::TextEdit::singleline(&mut f.query)
-                            .hint_text("Find in window")
+                            .hint_text(crate::i18n::t().workspace.find_hint)
                             .desired_width(220.0),
                     );
                     if f.focus {
@@ -517,11 +517,11 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                     }
                     let has_window = f.key.as_ref().is_some_and(|k| k.1.is_some());
                     let text = if !has_window {
-                        "No window".to_string()
+                        crate::i18n::t().workspace.find_no_window.to_string()
                     } else if f.query.is_empty() {
                         String::new()
                     } else if f.matches.is_empty() {
-                        "No results".to_string()
+                        crate::i18n::t().workspace.find_no_results.to_string()
                     } else {
                         format!("{} / {}", f.current + 1, f.matches.len())
                     };

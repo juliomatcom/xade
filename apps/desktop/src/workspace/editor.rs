@@ -334,7 +334,10 @@ impl EditorVm {
 
     /// Replaces the text with the file's current content.
     pub fn reload(&mut self) -> Result<(), String> {
-        let path = self.path.clone().ok_or("no file to reload")?;
+        let path = self
+            .path
+            .clone()
+            .ok_or(crate::i18n::t().workspace.editor_no_file_to_reload)?;
         self.apply_disk_text(read_file(&path)?, mtime(&path));
         Ok(())
     }

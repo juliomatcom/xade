@@ -106,7 +106,9 @@ async fn git_output(dir: &Path, args: &[&str]) -> Result<Output, ListError> {
         Ok(Ok(out)) => Ok(out),
         Ok(Err(e)) if e.kind() == std::io::ErrorKind::NotFound => Err(ListError::GitMissing),
         Ok(Err(e)) => Err(ListError::Failed(e.to_string())),
-        Err(_) => Err(ListError::Failed("git command timed out".into())),
+        Err(_) => Err(ListError::Failed(
+            crate::i18n::t().workspace.git_timed_out.into(),
+        )),
     }
 }
 
@@ -138,7 +140,12 @@ async fn resolve_base(dir: &Path) -> Option<(String, String)> {
     );
     let (head, upstream) = (head?, upstream?);
     let base = git_line(dir, &["merge-base", &upstream, "HEAD"]).await?;
-    (base != head).then(|| (base, format!("vs {upstream}")))
+    (base != head).then(|| {
+        (
+            base,
+            (crate::i18n::t().workspace.git_vs_upstream)(&upstream),
+        )
+    })
 }
 
 /// The changed files at or below `dir`, sorted by path. Includes unpushed commits when the branch
@@ -181,7 +188,7 @@ pub async fn list(dir: &Path) -> Result<Changes, ListError> {
         let msg = stderr
             .lines()
             .find(|l| !l.trim().is_empty())
-            .unwrap_or("git status failed")
+            .unwrap_or(crate::i18n::t().workspace.git_status_failed)
             .trim()
             .to_string();
         return Err(ListError::Failed(msg));
@@ -382,9 +389,9 @@ fn parse(out: &str) -> Vec<ChangedFile> {
 
 fn decode_text(bytes: Vec<u8>) -> Result<String, String> {
     if bytes.len() as u64 > MAX_BYTES || bytes.contains(&0) {
-        return Err("Binary, unreadable or too large to diff".into());
+        return Err(crate::i18n::t().workspace.git_diff_binary.into());
     }
-    String::from_utf8(bytes).map_err(|_| "Binary, unreadable or too large to diff".into())
+    String::from_utf8(bytes).map_err(|_| crate::i18n::t().workspace.git_diff_binary.into())
 }
 
 /// Reads `<rev>:<rel>` capped at `MAX_BYTES` so large or binary blobs are never buffered or
@@ -394,12 +401,12 @@ async fn read_rev(top: &Path, rev: &str, rel: &str) -> Result<String, String> {
     let mut cmd = git_cmd(top, &["show", &spec]);
     let mut child = cmd
         .spawn()
-        .map_err(|e| format!("Could not read base version: {e}"))?;
+        .map_err(|e| (crate::i18n::t().workspace.git_base_failed_why)(&e.to_string()))?;
     let Some(stdout) = child.stdout.take() else {
-        return Err("Could not read base version".into());
+        return Err(crate::i18n::t().workspace.git_base_failed.into());
     };
     let Some(stderr) = child.stderr.take() else {
-        return Err("Could not read base version".into());
+        return Err(crate::i18n::t().workspace.git_base_failed.into());
     };
     let fut = async {
         let mut out_buf = Vec::new();
@@ -414,14 +421,14 @@ async fn read_rev(top: &Path, rev: &str, rel: &str) -> Result<String, String> {
         if out_buf.len() as u64 > MAX_BYTES {
             let _ = child.kill().await;
             let _ = child.wait().await;
-            return Err("Binary, unreadable or too large to diff".to_string());
+            return Err(crate::i18n::t().workspace.git_diff_binary.to_string());
         }
-        r_out.map_err(|e| format!("Could not read base version: {e}"))?;
+        r_out.map_err(|e| (crate::i18n::t().workspace.git_base_failed_why)(&e.to_string()))?;
         let _ = r_err;
         let status = child
             .wait()
             .await
-            .map_err(|e| format!("Could not read base version: {e}"))?;
+            .map_err(|e| (crate::i18n::t().workspace.git_base_failed_why)(&e.to_string()))?;
         if !status.success() {
             let err = String::from_utf8_lossy(&err_buf);
             // File absent from base rev (e.g., unborn repo, `AD`, or `AA`/`AU`/`UA` conflict).
@@ -432,13 +439,13 @@ async fn read_rev(top: &Path, rev: &str, rel: &str) -> Result<String, String> {
             {
                 return Ok(String::new());
             }
-            return Err("Could not read base version".into());
+            return Err(crate::i18n::t().workspace.git_base_failed.into());
         }
         decode_text(out_buf)
     };
     timeout(GIT_TIMEOUT, fut)
         .await
-        .map_err(|_| "Timed out reading base version".to_string())?
+        .map_err(|_| crate::i18n::t().workspace.git_base_timed_out.to_string())?
 }
 
 fn read_worktree(path: &Path, status: Status) -> Result<String, String> {
@@ -450,21 +457,21 @@ fn read_worktree(path: &Path, status: Status) -> Result<String, String> {
         Err(e) if status == Status::Conflict && e.kind() == std::io::ErrorKind::NotFound => {
             return Ok(String::new());
         }
-        Err(_) => return Err("Binary, unreadable or too large to diff".into()),
+        Err(_) => return Err(crate::i18n::t().workspace.git_diff_binary.into()),
     };
     if meta.file_type().is_symlink() {
         let target = std::fs::read_link(path)
-            .map_err(|_| "Binary, unreadable or too large to diff".to_string())?;
+            .map_err(|_| crate::i18n::t().workspace.git_diff_binary.to_string())?;
         return Ok(target.to_string_lossy().into_owned());
     }
     if meta.is_dir() {
-        return Err("Submodule or nested repository".into());
+        return Err(crate::i18n::t().workspace.git_nested_repo.into());
     }
     if meta.len() > MAX_BYTES {
-        return Err("Binary, unreadable or too large to diff".into());
+        return Err(crate::i18n::t().workspace.git_diff_binary.into());
     }
     let bytes =
-        std::fs::read(path).map_err(|_| "Binary, unreadable or too large to diff".to_string())?;
+        std::fs::read(path).map_err(|_| crate::i18n::t().workspace.git_diff_binary.to_string())?;
     decode_text(bytes)
 }
 
@@ -473,7 +480,7 @@ pub async fn diff(top: &Path, base: &str, file: &ChangedFile) -> Result<DiffData
     let path = top.join(&file.rel);
     if file.status != Status::Deleted && std::fs::symlink_metadata(&path).is_ok_and(|m| m.is_dir())
     {
-        return Err("Submodule or nested repository".into());
+        return Err(crate::i18n::t().workspace.git_nested_repo.into());
     }
     let rev = file.base_override.as_deref().unwrap_or(base);
     let old = match file.status {
@@ -489,7 +496,7 @@ pub async fn diff(top: &Path, base: &str, file: &ChangedFile) -> Result<DiffData
         Ok(DiffData::from_texts(&path, &old, &new))
     })
     .await
-    .map_err(|_| "Diff task cancelled".to_string())?
+    .map_err(|_| crate::i18n::t().workspace.git_diff_cancelled.to_string())?
 }
 
 #[cfg(test)]

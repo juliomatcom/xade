@@ -475,7 +475,7 @@ fn show_in(
                 }
             }
             if l.more > 0 {
-                note(ui, depth, &format!("… {} more", l.more));
+                note(ui, depth, &(crate::i18n::t().workspace.tree_more)(l.more));
             }
         }
     }
@@ -581,6 +581,7 @@ fn row(
     highlighted: bool,
     scroll_to: bool,
 ) -> (Option<TreeAction>, bool) {
+    let t = &crate::i18n::t().workspace;
     let color = if dirty {
         theme::warn()
     } else if e.ignored {
@@ -595,20 +596,20 @@ fn row(
         .on_hover_text(&e.name);
     let mut action = None;
     resp.context_menu(|ui| {
-        if ui.button("View in explorer").clicked() {
+        if ui.button(t.path_view_in_explorer).clicked() {
             action = Some(reveal_action(e));
             ui.close();
         }
         let (relative, full) = path_texts(root, &e.path);
-        if e.kind == Kind::Dir && ui.button("Git changes").clicked() {
+        if e.kind == Kind::Dir && ui.button(t.tree_git_changes).clicked() {
             action = Some(TreeAction::GitChanges(e.path.clone()));
             ui.close();
         }
-        if ui.button("Copy relative path").clicked() {
+        if ui.button(t.path_copy_relative).clicked() {
             ui.ctx().copy_text(relative);
             ui.close();
         }
-        if ui.button("Copy full path").clicked() {
+        if ui.button(t.path_copy_full).clicked() {
             ui.ctx().copy_text(full);
             ui.close();
         }

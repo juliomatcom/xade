@@ -149,7 +149,10 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         .filter(|k| app.window_exists(*k))
         .collect();
     if kinds.is_empty() {
-        ui.label(egui::RichText::new("Opening session…").color(theme::text_muted()));
+        ui.label(
+            egui::RichText::new(crate::i18n::t().workspace.workspace_opening_session)
+                .color(theme::text_muted()),
+        );
         return;
     }
     let tiles = layout(
@@ -515,7 +518,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     }
     if let Some(e) = errors.pop() {
         app.report(crate::app::errors::ErrorReport::new(
-            "Could not reload the file",
+            crate::i18n::t().workspace.workspace_reload_failed,
             e,
         ));
     }

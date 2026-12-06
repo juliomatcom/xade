@@ -79,6 +79,7 @@ pub fn show(
     can_decide: bool,
     vscode: Option<&Path>,
 ) -> ModalAction {
+    let t = &crate::i18n::t().workspace;
     let mut action = ModalAction::None;
     // The padding sits outside this size, so the whole modal stays within 80%.
     let size = ctx.content_rect().size() * 0.8
@@ -87,16 +88,16 @@ pub fn show(
         ui.set_min_size(size);
         ui.set_max_size(size);
         ui.horizontal(|ui| {
-            ui.label(RichText::new(format!("Review File Changes: {rel_path}")).strong());
+            ui.label(RichText::new((t.diff_review_title)(rel_path)).strong());
             if ui
-                .button(icons::with(icons::FILE, "Open in Xade"))
+                .button(icons::with(icons::FILE, t.diff_open_in_xade))
                 .clicked()
             {
                 action = ModalAction::OpenInXade;
             }
             if let Some(code) = vscode {
                 if ui
-                    .button(icons::with(icons::VSCODE, "Open in VS Code"))
+                    .button(icons::with(icons::VSCODE, t.diff_open_in_vscode))
                     .clicked()
                 {
                     open_in_vscode(code, &data.path, data.first_changed_line);
@@ -104,30 +105,33 @@ pub fn show(
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 if can_decide {
-                    if ui.button(icons::with(icons::CANCEL, "Cancel")).clicked() {
+                    if ui
+                        .button(icons::with(icons::CANCEL, t.diff_cancel))
+                        .clicked()
+                    {
                         action = ModalAction::Cancel;
                     }
                     let accept = |t: String| controls::primary_button(t);
                     if ui
-                        .add(accept(icons::with(icons::ACCEPT, "Accept")))
+                        .add(accept(icons::with(icons::ACCEPT, t.diff_accept)))
                         .clicked()
                     {
                         action = ModalAction::Accept;
                     }
                     if ui
-                        .add(accept(icons::with(icons::ACCEPT, "Accept & Enable Auto")))
+                        .add(accept(icons::with(icons::ACCEPT, t.diff_accept_auto)))
                         .clicked()
                     {
                         action = ModalAction::AcceptAuto;
                     }
-                } else if ui.button(icons::with(icons::CLOSE, "Close")).clicked() {
+                } else if ui.button(icons::with(icons::CLOSE, t.diff_close)).clicked() {
                     action = ModalAction::Close;
                 }
             });
         });
         ui.separator();
         if data.too_large {
-            ui.label(RichText::new("File too large to diff").color(theme::text_muted()));
+            ui.label(RichText::new(t.diff_too_large).color(theme::text_muted()));
         } else {
             body(ui, data);
         }
