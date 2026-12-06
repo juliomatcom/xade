@@ -55,6 +55,7 @@ pub struct ComposerOut {
 }
 
 pub fn show(ui: &mut egui::Ui, vm: &mut SessionVm, env: &Env) -> ComposerOut {
+    let t = &crate::i18n::t().chat;
     let mut out = ComposerOut::default();
     vm.transcript.sync(&vm.messages);
     let id = vm.session.id;
@@ -115,7 +116,7 @@ pub fn show(ui: &mut egui::Ui, vm: &mut SessionVm, env: &Env) -> ComposerOut {
         job.wrap.break_anywhere = break_all;
         ui.fonts_mut(|f| f.layout_job(job))
     };
-    let stop_label = streaming.then(|| icons::with(icons::STOP, "Stop"));
+    let stop_label = streaming.then(|| icons::with(icons::STOP, t.composer_stop));
     let input_box = crate::ui::controls::message_box().show(ui, |ui| {
         ui.horizontal_top(|ui| {
             let w = input_width(ui, stop_label.as_deref());
@@ -136,23 +137,20 @@ pub fn show(ui: &mut egui::Ui, vm: &mut SessionVm, env: &Env) -> ComposerOut {
                                     .desired_rows(INPUT_MIN_ROWS)
                                     .layouter(&mut layouter)
                                     .hint_text(if streaming {
-                                        format!(
-                                            "Message ({})",
-                                            keymap::running_send_hint(
+                                        (t.composer_placeholder_streaming)(
+                                            &keymap::running_send_hint(
                                                 env.send_on_enter,
-                                                env.send_mode
-                                            )
+                                                env.send_mode,
+                                            ),
                                         )
                                     } else if running {
-                                        format!(
-                                            "Message ({} to queue)",
-                                            keymap::send_hint_key(env.send_on_enter)
-                                        )
+                                        (t.composer_placeholder_queue)(&keymap::send_hint_key(
+                                            env.send_on_enter,
+                                        ))
                                     } else {
-                                        format!(
-                                            "Message ({} to send)",
-                                            keymap::send_hint_key(env.send_on_enter)
-                                        )
+                                        (t.composer_placeholder_send)(&keymap::send_hint_key(
+                                            env.send_on_enter,
+                                        ))
                                     }),
                             );
                         });
@@ -177,15 +175,11 @@ pub fn show(ui: &mut egui::Ui, vm: &mut SessionVm, env: &Env) -> ComposerOut {
                 if streaming {
                     let other = keymap::send_other_hint_key(env.send_on_enter);
                     resp = resp.on_hover_text(match env.send_mode {
-                        SendMode::Queue => {
-                            format!("Queue: sent when the turn ends ({other} to steer)")
-                        }
-                        SendMode::Steer => {
-                            format!("Steer: sent into the running turn ({other} to queue)")
-                        }
+                        SendMode::Queue => (t.composer_tip_queue_or_steer)(&other),
+                        SendMode::Steer => (t.composer_tip_steer_or_queue)(&other),
                     });
                 } else if running {
-                    resp = resp.on_hover_text("Queue: sent when the turn ends");
+                    resp = resp.on_hover_text(t.composer_tip_queue);
                 }
                 if resp.clicked() {
                     send = Some(false);
@@ -323,12 +317,13 @@ fn last_activity(vm: &SessionVm) -> time::OffsetDateTime {
 
 /// One row per queued message, each cancellable.
 fn queued_rows(ui: &mut egui::Ui, vm: &mut SessionVm) {
+    let t = &crate::i18n::t().chat;
     let mut cancel = None;
     for (i, text) in vm.queued.iter().enumerate() {
         ui.horizontal(|ui| {
             if ui
                 .small_button(icons::CLOSE)
-                .on_hover_text("Cancel this queued message")
+                .on_hover_text(t.composer_cancel_queued)
                 .clicked()
             {
                 cancel = Some(i);
@@ -336,7 +331,7 @@ fn queued_rows(ui: &mut egui::Ui, vm: &mut SessionVm) {
             let line = text.lines().next().unwrap_or_default();
             ui.add(
                 egui::Label::new(
-                    RichText::new(format!("Queued: {line}"))
+                    RichText::new((t.composer_queued_line)(line))
                         .small()
                         .color(theme::text_muted()),
                 )

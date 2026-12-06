@@ -40,6 +40,7 @@ pub fn show(
     md_cache: &mut CommonMarkCache,
     media: &MediaCache,
 ) -> Option<PathBuf> {
+    let t = &crate::i18n::t().chat;
     let mark_target = match vm.session.multi_session_id {
         Some(mid) => crate::workspace::WindowKind::MultiSession(mid),
         None => crate::workspace::WindowKind::Session(vm.session.id),
@@ -312,7 +313,7 @@ pub fn show(
                 // What the provider says it is doing wins over the thinking estimate.
                 let progress = status_text
                     .clone()
-                    .or_else(|| thinking_tokens.map(|n| format!("Thinking… ~{n} tokens")));
+                    .or_else(|| thinking_tokens.map(t.conversation_thinking));
                 if let (Some(text), true) = (progress, live_text.is_empty()) {
                     ui.horizontal(|ui| {
                         crate::ui::spinner(ui, 12.0);
@@ -324,9 +325,8 @@ pub fn show(
                 let last_reply = transcript.last_reply.map(|r| &messages[r]);
                 if let (Some(m), false) = (last_reply, busy) {
                     ui.label(
-                        RichText::new(format!(
-                            "Last reply {}",
-                            crate::windows::home::relative_time(m.created_at)
+                        RichText::new((t.conversation_last_reply)(
+                            &crate::windows::home::relative_time(m.created_at),
                         ))
                         .small()
                         .color(theme::text_muted()),

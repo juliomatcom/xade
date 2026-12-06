@@ -69,10 +69,11 @@ impl Job {
             } => {
                 let page = build_wrapper(&title, &source, &theme_css, &background);
                 let result = xade_runtime::private_temp_dir(DIR)
-                    .ok_or_else(|| "the canvas folder is not private to you".to_string())
+                    .ok_or_else(|| crate::i18n::t().chat.canvas_not_private.to_string())
                     .and_then(|dir| {
-                        write_canvas(&dir, hash, &page)
-                            .map_err(|e| format!("could not write the canvas ({e})"))
+                        write_canvas(&dir, hash, &page).map_err(|e| {
+                            (crate::i18n::t().chat.canvas_write_failed)(&e.to_string())
+                        })
                     })
                     .and_then(|path| open_in_browser(&path));
                 Done {
@@ -84,7 +85,9 @@ impl Job {
                 let result = if path.is_file() {
                     open_in_browser(&path)
                 } else {
-                    Err(format!("{} is not a file", path.display()))
+                    Err((crate::i18n::t().chat.canvas_not_a_file)(
+                        &path.display().to_string(),
+                    ))
                 };
                 Done { hash: None, result }
             }
@@ -265,7 +268,7 @@ fn open_in_browser(path: &Path) -> Result<(), String> {
     let mut cmd = Command::new(program);
     cmd.arg(path);
     crate::workspace::diff::modal::try_spawn_detached(cmd)
-        .map_err(|e| format!("could not start {program} ({e})"))
+        .map_err(|e| (crate::i18n::t().chat.canvas_start_failed)(program, &e.to_string()))
 }
 
 #[cfg(test)]

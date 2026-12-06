@@ -22,18 +22,15 @@ pub(super) fn send_note(
         return None;
     }
     let (_, kind) = running::cache_label(last_activity, now);
-    (kind == CacheKind::Expired).then(|| {
-        format!(
-            "Cache expired: sending will resend ~{} tokens of context at full price",
-            fmt_tokens(context_tokens)
-        )
-    })
+    (kind == CacheKind::Expired)
+        .then(|| (crate::i18n::t().chat.note_cache_expired)(&fmt_tokens(context_tokens)))
 }
 
 /// A warning line with the warning icon, above the input.
 /// Says what changed since the last message and what the next one costs for it: a different
 /// model or thinking effort resends the whole context at full price.
 pub(super) fn settings_note(vm: &SessionVm, env: &Env) -> Option<String> {
+    let t = &crate::i18n::t().chat;
     let context = vm.session.usage.context_tokens_used;
     if context == 0 {
         return None;
@@ -52,27 +49,21 @@ pub(super) fn settings_note(vm: &SessionVm, env: &Env) -> Option<String> {
     };
     let mut changes = Vec::new();
     if vm.session.effort != vm.sent_effort {
-        changes.push(format!(
-            "Thinking effort changed from {} to {}",
+        changes.push((t.note_effort_changed)(
             effort_label(vm.sent_effort),
-            effort_label(vm.session.effort)
+            effort_label(vm.session.effort),
         ));
     }
     if vm.session.model_id != vm.sent_model {
-        changes.push(format!(
-            "Model changed from {} to {}",
-            label(&vm.sent_model),
-            label(&vm.session.model_id)
+        changes.push((t.note_model_changed)(
+            &label(&vm.sent_model),
+            &label(&vm.session.model_id),
         ));
     }
     if changes.is_empty() {
         return None;
     }
-    Some(format!(
-        "{}. The next message resends ~{} tokens of context at full price.",
-        changes.join("; "),
-        fmt_tokens(context)
-    ))
+    Some((t.note_resend)(&changes.join("; "), &fmt_tokens(context)))
 }
 
 /// Subagents (the `Task` / `Agent` tool) whose call has no result yet; none once the turn ended.
@@ -89,6 +80,7 @@ pub(super) fn running_subagents(vm: &SessionVm) -> usize {
 
 /// A pill toggling the subagent chat; returns whether it was clicked.
 pub(super) fn subagent_badge(ui: &mut egui::Ui, count: usize, active: bool) -> bool {
+    let t = &crate::i18n::t().chat;
     let frame = egui::Frame::new()
         .fill(if active {
             theme::claude().gamma_multiply(0.25)
@@ -101,11 +93,7 @@ pub(super) fn subagent_badge(ui: &mut egui::Ui, count: usize, active: bool) -> b
         .show(ui, |ui| {
             ui.horizontal(|ui| {
                 crate::ui::spinner(ui, 10.0);
-                let text = if count == 1 {
-                    "Subagent running".to_string()
-                } else {
-                    format!("{count} subagents running")
-                };
+                let text = (t.subagent_running)(count);
                 ui.label(RichText::new(text).small().color(theme::claude()));
             });
         });
@@ -117,9 +105,9 @@ pub(super) fn subagent_badge(ui: &mut egui::Ui, count: usize, active: bool) -> b
         )
         .on_hover_cursor(egui::CursorIcon::PointingHand)
         .on_hover_text(if active {
-            "Close the subagent window"
+            t.subagent_close_tip
         } else {
-            "Open the subagent chat in its own window"
+            t.subagent_open_tip
         });
     ui.add_space(4.0);
     resp.clicked()

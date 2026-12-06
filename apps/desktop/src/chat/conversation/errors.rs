@@ -45,7 +45,11 @@ pub(super) fn error_block(ui: &mut egui::Ui, session_id: SessionId, msg: &str) {
         egui::collapsing_header::CollapsingState::load_with_default_open(ui.ctx(), id, false);
     state
         .show_header(ui, |ui| {
-            ui.label(RichText::new("Details").small().color(theme::text_muted()));
+            ui.label(
+                RichText::new(crate::i18n::t().chat.error_details)
+                    .small()
+                    .color(theme::text_muted()),
+            );
         })
         .body(|ui| {
             egui::Frame::new()

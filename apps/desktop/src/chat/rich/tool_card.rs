@@ -197,6 +197,7 @@ pub fn show(
     status: CardStatus,
     awaiting: bool,
 ) -> bool {
+    let t = &crate::i18n::t().chat;
     let name = call.tool_name.as_deref().unwrap_or("tool");
     let input = call.tool_payload_json.as_deref().unwrap_or("");
     let id = Id::unique(("tool_card", call.id));
@@ -218,12 +219,9 @@ pub fn show(
                 if awaiting {
                     review = ui
                         .add(
-                            egui::Button::new(icons::with(
-                                icons::REVIEW,
-                                "Review changes (awaiting approval)",
-                            ))
-                            .small()
-                            .wrap(),
+                            egui::Button::new(icons::with(icons::REVIEW, t.tool_review))
+                                .small()
+                                .wrap(),
                         )
                         .clicked();
                 }
@@ -248,7 +246,7 @@ pub fn show(
                 };
                 let lang = output_lang(name, input);
                 markdown(ui, cache, (id, "out"), &fenced(lang, shown));
-                if cut && ui.small_button("Show all").clicked() {
+                if cut && ui.small_button(t.tool_show_all).clicked() {
                     ui.data_mut(|d| d.insert_temp(all_id, true));
                 }
             });
@@ -320,6 +318,7 @@ fn group_info(calls: &[GroupCall]) -> GroupInfo {
 
 /// The single line a collapsed group shows: count, tools, failure count, and the running call.
 fn group_line(ui: &egui::Ui, info: &GroupInfo) -> egui::text::LayoutJob {
+    let t = &crate::i18n::t().chat;
     let font = egui::TextStyle::Body.resolve(ui.style());
     let mut job = egui::text::LayoutJob::default();
     job.wrap.max_rows = 1;
@@ -336,11 +335,11 @@ fn group_line(ui: &egui::Ui, info: &GroupInfo) -> egui::text::LayoutJob {
             },
         );
     };
-    add(&format!("{} tool calls", info.total), theme::text());
+    add(&(t.tool_group_count)(info.total), theme::text());
     add(&format!("  \u{b7}  {}", info.names), theme::text_muted());
     if info.failed > 0 {
         add(
-            &format!("  \u{b7}  {} failed", info.failed),
+            &format!("  \u{b7}  {}", (t.tool_group_failed)(info.failed)),
             theme::danger(),
         );
     }

@@ -116,6 +116,7 @@ pub(super) fn user_bubble(
     cwd: &Path,
     m: &Message,
 ) -> Option<PathBuf> {
+    let t = &crate::i18n::t().chat;
     let total = m.content_text.lines().count();
     let long = total > USER_PREVIEW_LINES;
     let open_id = egui::Id::unique(("user_expanded", m.id));
@@ -128,7 +129,7 @@ pub(super) fn user_bubble(
         |ui| {
             if let Some(sender) = &m.sender_handle {
                 ui.label(
-                    RichText::new(format!("Broadcast from #{sender}"))
+                    RichText::new((t.bubble_broadcast_from)(sender))
                         .small()
                         .strong()
                         .color(theme::accent()),
@@ -136,8 +137,8 @@ pub(super) fn user_bubble(
             }
             if let Some(d) = Delivery::of(m) {
                 let (label, color) = match d {
-                    Delivery::Queued => ("Queued", theme::text_muted()),
-                    Delivery::Steered => ("Steering", theme::warn()),
+                    Delivery::Queued => (t.bubble_queued, theme::text_muted()),
+                    Delivery::Steered => (t.bubble_steering, theme::warn()),
                 };
                 ui.label(RichText::new(label).small().strong().color(color));
             }
@@ -154,9 +155,9 @@ pub(super) fn user_bubble(
             let clicked = links.markdown(ui, cache, cwd, m.id, shown);
             if long {
                 let label = if open {
-                    "Show less".to_string()
+                    t.bubble_show_less.to_string()
                 } else {
-                    format!("Show all ({total} lines)")
+                    (t.bubble_show_all)(total)
                 };
                 if ui.small_button(label).clicked() {
                     ui.data_mut(|d| d.insert_temp(open_id, !open));
@@ -212,7 +213,7 @@ pub(super) fn render_multi_assistant(
                     .show(ui, |ui| {
                         ui.set_width(ui.available_width());
                         ui.label(
-                            RichText::new("Broadcast to team")
+                            RichText::new(crate::i18n::t().chat.bubble_broadcast_to)
                                 .small()
                                 .strong()
                                 .color(theme::text_muted()),

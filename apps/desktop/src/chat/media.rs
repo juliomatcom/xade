@@ -180,7 +180,7 @@ impl Job {
         let result = catch_unwind(AssertUnwindSafe(|| {
             load(&self.source, &self.slot, self.limits)
         }))
-        .unwrap_or_else(|_| Err("the decoder crashed".into()));
+        .unwrap_or_else(|_| Err(crate::i18n::t().chat.media_decoder_crashed.into()));
         if let Err(e) = &result {
             tracing::debug!(error = %e, "media not loaded");
         }
@@ -220,7 +220,9 @@ fn read_capped(reader: impl Read) -> Result<Vec<u8>, String> {
         .read_to_end(&mut bytes)
         .map_err(|e| e.to_string())?;
     if bytes.len() > MAX_BYTES {
-        return Err(format!("larger than {} MB", MAX_BYTES / (1024 * 1024)));
+        return Err((crate::i18n::t().chat.media_too_large)(
+            MAX_BYTES / (1024 * 1024),
+        ));
     }
     Ok(bytes)
 }
@@ -229,10 +231,12 @@ fn read_file(path: &Path) -> Result<Vec<u8>, String> {
     // Checked before opening: a pipe or a device would block or never end.
     let meta = std::fs::metadata(path).map_err(|e| e.to_string())?;
     if !meta.is_file() {
-        return Err("not a file".into());
+        return Err(crate::i18n::t().chat.media_not_a_file.into());
     }
     if meta.len() > MAX_BYTES as u64 {
-        return Err(format!("larger than {} MB", MAX_BYTES / (1024 * 1024)));
+        return Err((crate::i18n::t().chat.media_too_large)(
+            MAX_BYTES / (1024 * 1024),
+        ));
     }
     read_capped(std::fs::File::open(path).map_err(|e| e.to_string())?)
 }
@@ -240,7 +244,7 @@ fn read_file(path: &Path) -> Result<Vec<u8>, String> {
 /// The body of a web address and whether it is an SVG.
 fn fetch(url: &str) -> Result<(Vec<u8>, bool), String> {
     if !is_web_url(url) {
-        return Err("only http and https addresses are supported".into());
+        return Err(crate::i18n::t().chat.media_http_only.into());
     }
     static AGENT: OnceLock<ureq::Agent> = OnceLock::new();
     let agent = AGENT.get_or_init(|| {
@@ -364,7 +368,7 @@ fn decode_raster(bytes: &[u8], max_side: u32) -> Result<Decoded, String> {
     reader.limits(limits);
     let mut decoder = reader.into_decoder().map_err(|e| e.to_string())?;
     if decoder.total_bytes() > MAX_DECODE_BYTES {
-        return Err("too many pixels to decode".into());
+        return Err(crate::i18n::t().chat.media_too_many_pixels.into());
     }
     let orientation = decoder.orientation().map_err(|e| e.to_string())?;
     let mut image = DynamicImage::from_decoder(decoder).map_err(|e| e.to_string())?;
@@ -452,7 +456,7 @@ impl MediaCache {
             pixels_per_point: ctx.pixels_per_point(),
         };
         if let MediaKey::Outside(_) = key {
-            let reason = "it is outside the workspace";
+            let reason = crate::i18n::t().chat.media_outside_workspace;
             let entry = Entry {
                 state: MediaState::Failed(reason.into()),
                 mtime: None,

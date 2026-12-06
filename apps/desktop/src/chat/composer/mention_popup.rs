@@ -169,9 +169,9 @@ pub(crate) fn show_for(
                 ui.set_width(width - 16.0);
                 if mention.matches.is_empty() {
                     let msg = if matches!(mention.files, mention::Files::Ready { .. }) {
-                        "No matching files"
+                        crate::i18n::t().chat.mention_none
                     } else {
-                        "Listing files\u{2026}"
+                        crate::i18n::t().chat.mention_listing
                     };
                     ui.label(RichText::new(msg).small().color(theme::text_muted()));
                 }
