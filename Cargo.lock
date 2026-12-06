@@ -5541,7 +5541,7 @@ checksum = "ea6fc2961e4ef194dcbfe56bb845534d0dc8098940c7e5c012a258bfec6701bd"
 
 [[package]]
 name = "xade"
-version = "0.20.0"
+version = "0.20.1"
 dependencies = [
  "arboard",
  "chrono",
@@ -5587,7 +5587,7 @@ dependencies = [
 
 [[package]]
 name = "xade-acp"
-version = "0.20.0"
+version = "0.20.1"
 dependencies = [
  "serde_json",
  "tokio",
@@ -5597,7 +5597,7 @@ dependencies = [
 
 [[package]]
 name = "xade-antigravity"
-version = "0.20.0"
+version = "0.20.1"
 dependencies = [
  "libc",
  "serde_json",
@@ -5611,7 +5611,7 @@ dependencies = [
 
 [[package]]
 name = "xade-claude"
-version = "0.20.0"
+version = "0.20.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -5625,7 +5625,7 @@ dependencies = [
 
 [[package]]
 name = "xade-codex"
-version = "0.20.0"
+version = "0.20.1"
 dependencies = [
  "libc",
  "serde_json",
@@ -5638,7 +5638,7 @@ dependencies = [
 
 [[package]]
 name = "xade-copilot"
-version = "0.20.0"
+version = "0.20.1"
 dependencies = [
  "libc",
  "serde_json",
@@ -5651,7 +5651,7 @@ dependencies = [
 
 [[package]]
 name = "xade-core"
-version = "0.20.0"
+version = "0.20.1"
 dependencies = [
  "libc",
  "serde",
@@ -5665,7 +5665,7 @@ dependencies = [
 
 [[package]]
 name = "xade-grok"
-version = "0.20.0"
+version = "0.20.1"
 dependencies = [
  "libc",
  "serde_json",
@@ -5679,7 +5679,7 @@ dependencies = [
 
 [[package]]
 name = "xade-local"
-version = "0.20.0"
+version = "0.20.1"
 dependencies = [
  "flate2",
  "hex",
@@ -5701,7 +5701,7 @@ dependencies = [
 
 [[package]]
 name = "xade-opencode"
-version = "0.20.0"
+version = "0.20.1"
 dependencies = [
  "libc",
  "serde_json",
@@ -5715,7 +5715,7 @@ dependencies = [
 
 [[package]]
 name = "xade-runtime"
-version = "0.20.0"
+version = "0.20.1"
 dependencies = [
  "libc",
  "serde_json",
@@ -5737,7 +5737,7 @@ dependencies = [
 
 [[package]]
 name = "xade-store"
-version = "0.20.0"
+version = "0.20.1"
 dependencies = [
  "nucleo-matcher",
  "rusqlite",

@@ -2,13 +2,14 @@
 
 use super::*;
 
-/// Room the view toggle and right-hand cluster (buttons, quota meters) take; the top-bar test
-/// fails if they outgrow it.
-pub(super) const TOP_BAR_RESERVED: f32 = 214.0 + 180.0;
+/// Fallback room for the centered toggle plus the right-hand buttons, used until both have been
+/// measured (translations widen them).
+const TOP_BAR_RESERVED: f32 = 214.0 + 180.0;
 
-/// The search field shrinks with the space left of `TOP_BAR_RESERVED`.
-pub(super) fn search_width(available: f32) -> f32 {
-    (available - TOP_BAR_RESERVED).clamp(160.0, 320.0)
+/// The search field shrinks into the space left of the toggle and right-hand buttons, measured
+/// the previous frame so longer translations never push them over it.
+pub(super) fn search_width(available: f32, reserved: Option<f32>) -> f32 {
+    (available - reserved.unwrap_or(TOP_BAR_RESERVED)).clamp(60.0, 320.0)
 }
 
 /// The Home / Workspace toggle, boxed and centered in the top bar so the two read as one control.
@@ -74,6 +75,11 @@ pub fn top_bar(app: &mut App, ui: &mut egui::Ui) {
     egui::Panel::top("top_bar").frame(frame).show(ui, |ui| {
         let area = ui.max_rect();
         view_toggle(app, ui, area);
+        let reserved = ui.data(|d| {
+            let toggle = d.get_temp::<f32>(egui::Id::unique("view_toggle_width"))?;
+            let buttons = d.get_temp::<f32>(egui::Id::unique("top_bar_buttons_width"))?;
+            Some(toggle + buttons + 48.0)
+        });
         ui.horizontal(|ui| {
             app_menu(app, ui);
             scope_dropdown(app, ui);
@@ -82,7 +88,7 @@ pub fn top_bar(app: &mut App, ui: &mut egui::Ui) {
                 .add(
                     egui::TextEdit::singleline(&mut app.home.search)
                         .hint_text(t.top_search_hint)
-                        .desired_width(search_width(ui.available_width())),
+                        .desired_width(search_width(ui.available_width(), reserved)),
                 )
                 .on_hover_text((t.top_search_tip)(&keymap::shortcut_text(
                     Action::SearchSessions,
@@ -116,6 +122,8 @@ pub fn top_bar(app: &mut App, ui: &mut egui::Ui) {
                 {
                     app.tiling.retile();
                 }
+                let buttons = ui.min_rect().width();
+                ui.data_mut(|d| d.insert_temp(egui::Id::unique("top_bar_buttons_width"), buttons));
                 // The meters give way when the centered toggle would not fit beside them.
                 let toggle = ui
                     .data(|d| d.get_temp::<f32>(egui::Id::unique("view_toggle_width")))
