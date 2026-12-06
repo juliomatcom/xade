@@ -5,8 +5,8 @@ use xade_core::{ProviderError, ProviderId};
 
 use crate::app::App;
 use crate::chat::conversation;
-use crate::icons;
 use crate::settings::theme;
+use crate::ui::icons;
 
 #[derive(Debug, PartialEq, Eq)]
 enum State {
@@ -100,7 +100,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
     let mut close = false;
     let mut retry = None;
     let mut manage_local = false;
-    let resp = crate::widgets::modal(ctx, egui::Id::unique("status")).show(ctx, |ui| {
+    let resp = crate::ui::modal(ctx, egui::Id::unique("status")).show(ctx, |ui| {
         ui.set_min_width(400.0);
         ui.label(theme::title(icons::with(icons::PROVIDERS, "Status"), 20.0));
         ui.add_space(8.0);

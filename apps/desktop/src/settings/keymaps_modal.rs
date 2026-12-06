@@ -9,7 +9,7 @@ use crate::settings::theme;
 pub fn show(ctx: &egui::Context, send_on_enter: bool) -> bool {
     let mac = cfg!(target_os = "macos");
     let km = keymap::current();
-    let resp = crate::widgets::modal(ctx, egui::Id::unique("keymaps")).show(ctx, |ui| {
+    let resp = crate::ui::modal(ctx, egui::Id::unique("keymaps")).show(ctx, |ui| {
         ui.set_width(460.0);
         ui.label(theme::title("Keyboard shortcuts", 16.0));
         ui.add_space(6.0);

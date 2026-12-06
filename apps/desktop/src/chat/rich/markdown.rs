@@ -12,7 +12,7 @@ use two_face::re_exports::syntect::highlighting::{Theme, ThemeSet};
 use two_face::re_exports::syntect::util::LinesWithEndings;
 
 use crate::settings::theme::Mode;
-use crate::widgets::scroll_list::{self, RowSpec, VirtualHeights};
+use crate::ui::scroll_list::{self, RowSpec, VirtualHeights};
 use crate::workspace::find::FindMark;
 use pulldown_cmark::{CodeBlockKind, Event, Options, Parser, Tag, TagEnd};
 

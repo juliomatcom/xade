@@ -1,5 +1,5 @@
 //! Files a turn changed, found by comparing the working tree before and after it. Unlike the
-//! per-call view of `widgets::changes_summary`, this sees edits made through Bash too.
+//! per-call view of `changes_summary`, this sees edits made through Bash too.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};

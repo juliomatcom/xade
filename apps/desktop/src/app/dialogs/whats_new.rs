@@ -7,9 +7,9 @@ use egui::RichText;
 
 use crate::app::App;
 use crate::chat::rich::markdown::markdown;
-use crate::icons;
 use crate::settings::{theme, upgrade};
-use crate::windows::header;
+use crate::ui::controls;
+use crate::ui::icons;
 
 const WIDTH: f32 = 480.0;
 const NOTES_HEIGHT: f32 = 320.0;
@@ -45,7 +45,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
         md_cache,
         ..
     } = app;
-    let resp = crate::widgets::modal(ctx, egui::Id::unique("whats_new")).show(ctx, |ui| {
+    let resp = crate::ui::modal(ctx, egui::Id::unique("whats_new")).show(ctx, |ui| {
         ui.set_width(WIDTH);
         ui.label(theme::title("What's new in Xade", 20.0));
         ui.add_space(8.0);
@@ -71,7 +71,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
             });
         }
         ui.add_space(12.0);
-        close = ui.add(header::primary_button("Close")).clicked();
+        close = ui.add(controls::primary_button("Close")).clicked();
     });
     if close || resp.should_close() || open_backup.is_some() {
         app.whats_new.open = false;

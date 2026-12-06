@@ -7,8 +7,8 @@ use xade_runtime::ManagerCmd;
 use super::meters::session_stats;
 use crate::app::SessionVm;
 use crate::chat::conversation;
-use crate::icons;
 use crate::settings::theme;
+use crate::ui::icons;
 use crate::workspace::Env;
 
 /// Side of the CLI mark before the model picker.

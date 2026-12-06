@@ -7,9 +7,9 @@ use std::path::{Path, PathBuf};
 use egui::{Align, Layout, RichText};
 
 use crate::app::App;
-use crate::icons;
 use crate::settings::theme;
-use crate::windows::header;
+use crate::ui::controls;
+use crate::ui::icons;
 use crate::windows::status_bar::GIT_DOWNLOAD_URL;
 use crate::workspace::diff::modal;
 use crate::workspace::diff::model::DiffData;
@@ -149,8 +149,8 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
     let vscode = app.vscode.clone();
     let mut action = Action::None;
     let size = ctx.content_rect().size() * 0.8
-        - egui::Vec2::splat(2.0 * f32::from(crate::widgets::MODAL_MARGIN));
-    let resp = crate::widgets::modal(ctx, egui::Id::unique("git_modal")).show(ctx, |ui| {
+        - egui::Vec2::splat(2.0 * f32::from(crate::ui::MODAL_MARGIN));
+    let resp = crate::ui::modal(ctx, egui::Id::unique("git_modal")).show(ctx, |ui| {
         ui.set_min_size(size);
         ui.set_max_size(size);
         header(ui, modal, &mut action);
@@ -275,7 +275,7 @@ fn tree(ui: &mut egui::Ui, modal: &GitModal, action: &mut Action) {
         match &modal.state {
             LoadState::Loading => {
                 ui.horizontal(|ui| {
-                    crate::widgets::spinner(ui, 12.0);
+                    crate::ui::spinner(ui, 12.0);
                     ui.label(RichText::new("Loading\u{2026}").color(theme::text_muted()));
                 });
                 return;
@@ -437,7 +437,7 @@ fn detail(ui: &mut egui::Ui, modal: &GitModal, vscode: Option<&Path>, action: &m
     let shown = modal.diff.as_ref().filter(|(r, _)| r == rel);
     // One line tall, laid out right-to-left first so long paths truncate without pushing buttons
     // away, and without stretching vertically over the diff body.
-    crate::widgets::result_line(ui, |ui| {
+    crate::ui::result_line(ui, |ui| {
         if let Some((_, Ok(data))) = shown {
             ui.label(
                 RichText::new(format!("+{}  \u{2212}{}", data.added, data.removed))
@@ -474,7 +474,7 @@ fn detail(ui: &mut egui::Ui, modal: &GitModal, vscode: Option<&Path>, action: &m
                     Scope::Committed => ("Unpushed", theme::text_muted()),
                     Scope::Both => ("Unpushed + uncommitted", theme::warn()),
                 };
-                header::badge(ui, label, color);
+                controls::badge(ui, label, color);
             }
             ui.add(egui::Label::new(RichText::new(&title).strong()).truncate())
                 .on_hover_text(&title);
@@ -484,7 +484,7 @@ fn detail(ui: &mut egui::Ui, modal: &GitModal, vscode: Option<&Path>, action: &m
     match shown {
         None => {
             ui.horizontal(|ui| {
-                crate::widgets::spinner(ui, 12.0);
+                crate::ui::spinner(ui, 12.0);
                 ui.label(RichText::new("Loading\u{2026}").color(theme::text_muted()));
             });
         }

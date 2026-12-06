@@ -9,8 +9,9 @@ use crate::agents::running;
 use crate::app::SessionVm;
 use crate::chat::media::MediaCache;
 use crate::chat::{composer, conversation, send_anim};
-use crate::icons;
 use crate::settings::theme;
+use crate::ui::controls;
+use crate::ui::icons;
 use crate::windows::{header, home};
 use crate::workspace::diff::model::is_code_change;
 use crate::workspace::Env;
@@ -106,7 +107,7 @@ fn header(ui: &mut egui::Ui, vm: &mut SessionVm, env: &Env, out: &mut ViewOut) {
         .unwrap_or_default();
     let maximized = env.maximized == Some(vm.session.id);
     let origin = vm.session.origin;
-    let badge = |ui: &mut egui::Ui| header::header_badge(ui, home::origin_label(origin));
+    let badge = |ui: &mut egui::Ui| controls::header_badge(ui, home::origin_label(origin));
     let mut fork = None;
     let mut promote_multi = false;
     let mut renamed = None;
@@ -157,7 +158,7 @@ fn title_label(ui: &mut egui::Ui, vm: &mut SessionVm, title: &str) -> Option<Str
     let id = egui::Id::unique(("rename_title", vm.session.id));
     if let Some(buf) = vm.renaming.as_mut() {
         // Its selections are not chat text: no Copy / Quote popup.
-        crate::widgets::selection_menu::mark_text_box(ui.ctx());
+        crate::ui::selection_menu::mark_text_box(ui.ctx());
         ui.label(RichText::new("•").strong());
         let edit = ui.add(
             egui::TextEdit::singleline(buf)

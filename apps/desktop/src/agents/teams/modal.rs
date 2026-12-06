@@ -13,12 +13,12 @@ use xade_runtime::{ManagerCmd, TeamRef};
 
 use crate::agents::memory::Place;
 use crate::agents::teams;
+use crate::app::dialogs::delete::{PendingDelete, PendingDeleteTarget};
 use crate::app::App;
-use crate::icons;
 use crate::settings::theme;
-use crate::widgets::delete_modal::{PendingDelete, PendingDeleteTarget};
-use crate::widgets::loading;
-use crate::windows::header;
+use crate::ui::controls;
+use crate::ui::icons;
+use crate::ui::loading;
 use crate::windows::multi_modal::{self, Columns, MemberFields};
 
 const LIST_WIDTH: f32 = 240.0;
@@ -526,7 +526,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
         return;
     };
     let mut actions = Vec::new();
-    let response = crate::widgets::modal(ctx, egui::Id::unique("teams_modal")).show(ctx, |ui| {
+    let response = crate::ui::modal(ctx, egui::Id::unique("teams_modal")).show(ctx, |ui| {
         ui.set_width(LIST_WIDTH + DETAIL_WIDTH);
         ui.label(theme::title("Teams", 18.0));
         ui.add_space(8.0);
@@ -812,7 +812,7 @@ fn members(app: &App, ui: &mut egui::Ui, modal: &mut TeamsModal, actions: &mut V
         }
         let valid = xade_core::validate_team(form).is_ok();
         if ui
-            .add_enabled(dirty && valid, header::primary_button("Save"))
+            .add_enabled(dirty && valid, controls::primary_button("Save"))
             .clicked()
         {
             actions.push(Action::SaveMembers);
@@ -887,7 +887,7 @@ fn instructions(ui: &mut egui::Ui, modal: &mut TeamsModal, actions: &mut Vec<Act
     ui.horizontal(|ui| {
         let can_save = dirty && i.saving.is_none() && !i.conflict;
         if ui
-            .add_enabled(can_save, header::primary_button("Save"))
+            .add_enabled(can_save, controls::primary_button("Save"))
             .clicked()
         {
             actions.push(Action::SaveInstructions { overwrite: false });
@@ -980,7 +980,7 @@ fn memory(ui: &mut egui::Ui, modal: &mut TeamsModal, actions: &mut Vec<Action>) 
     ui.horizontal(|ui| {
         let can_save = dirty && doc.saving.is_none() && !doc.conflict;
         if ui
-            .add_enabled(can_save, header::primary_button("Save"))
+            .add_enabled(can_save, controls::primary_button("Save"))
             .clicked()
         {
             actions.push(Action::SaveMemory { overwrite: false });

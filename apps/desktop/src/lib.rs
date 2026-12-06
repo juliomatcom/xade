@@ -3,11 +3,9 @@ mod app;
 #[cfg(test)]
 mod bench;
 mod chat;
-mod errors;
-pub mod icons;
 mod logging;
 mod settings;
-mod widgets;
+mod ui;
 mod windows;
 mod workspace;
 
@@ -26,6 +24,7 @@ use xade_runtime::SessionManager;
 use xade_store::{StoreReader, StoreWriter};
 
 pub use crate::app::App;
+pub use crate::ui::icons;
 
 /// Smallest main window that still fits the top bar without overlap.
 pub const MIN_WINDOW_SIZE: [f32; 2] = [1280.0, 760.0];

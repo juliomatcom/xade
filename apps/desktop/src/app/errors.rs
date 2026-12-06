@@ -8,9 +8,9 @@ use egui::RichText;
 use time::format_description::well_known::Rfc3339;
 use time::OffsetDateTime;
 
-use crate::icons;
 use crate::settings::theme;
-use crate::windows::header;
+use crate::ui::controls;
+use crate::ui::icons;
 
 const ISSUES_URL: &str = "https://github.com/juliomatcom/xade/issues/new";
 /// The whole issue URL stays under this many characters.
@@ -223,7 +223,7 @@ pub fn modal(ctx: &egui::Context, queue: &ErrorQueue) -> ModalAction {
     };
     let mut action = ModalAction::None;
     let more = queue.pending() - 1;
-    let resp = crate::widgets::modal(ctx, egui::Id::unique("error_modal")).show(ctx, |ui| {
+    let resp = crate::ui::modal(ctx, egui::Id::unique("error_modal")).show(ctx, |ui| {
         ui.set_width(560.0);
         ui.horizontal(|ui| {
             ui.label(
@@ -249,7 +249,7 @@ pub fn modal(ctx: &egui::Context, queue: &ErrorQueue) -> ModalAction {
                 );
             });
         ui.add_space(8.0);
-        crate::widgets::modal_actions(ui, |ui| {
+        crate::ui::modal_actions(ui, |ui| {
             if ui.button(icons::with(icons::COPY, "Copy")).clicked() {
                 action = ModalAction::Copy;
             }
@@ -266,7 +266,7 @@ pub fn modal(ctx: &egui::Context, queue: &ErrorQueue) -> ModalAction {
                 action = ModalAction::OpenLogs;
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let dismiss = header::primary_button(icons::with(icons::CLOSE, "Dismiss"));
+                let dismiss = controls::primary_button(icons::with(icons::CLOSE, "Dismiss"));
                 if ui.add(dismiss).clicked() {
                     action = ModalAction::Dismiss;
                 }

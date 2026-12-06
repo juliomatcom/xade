@@ -3,10 +3,10 @@
 use egui::RichText;
 
 use crate::app::App;
-use crate::icons;
 use crate::settings::theme;
 use crate::settings::update::{self, UpdateStatus};
-use crate::windows::header;
+use crate::ui::controls;
+use crate::ui::icons;
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 const COMMIT: &str = env!("XADE_COMMIT");
@@ -18,7 +18,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
         return;
     }
     let mut close = false;
-    let resp = crate::widgets::modal(ctx, egui::Id::unique("about")).show(ctx, |ui| {
+    let resp = crate::ui::modal(ctx, egui::Id::unique("about")).show(ctx, |ui| {
         ui.set_min_width(360.0);
         ui.label(theme::title("Xade", 20.0));
         ui.add_space(8.0);
@@ -67,7 +67,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                 .and_then(UpdateStatus::available_version)
             {
                 let label = format!("Update to v{latest} {}", icons::EXTERNAL_LINK);
-                let btn = header::primary_button(label);
+                let btn = controls::primary_button(label);
                 if ui
                     .add(btn)
                     .on_hover_text(format!("Open {}", update::INSTALL_URL))

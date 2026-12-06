@@ -18,7 +18,8 @@ use crate::chat::rich::markdown::preview_virtual;
 use crate::chat::rich::tool_card::language_from_path;
 use crate::settings::keymap::{self, Action};
 use crate::settings::theme;
-use crate::widgets::scroll_list::VirtualHeights;
+use crate::ui::controls;
+use crate::ui::scroll_list::VirtualHeights;
 use crate::windows::header;
 use crate::windows::session::ViewOut;
 
@@ -682,7 +683,7 @@ fn switch_view(ui: &mut egui::Ui, vm: &mut EditorVm, area: egui::Rect) {
     } else {
         "Loading preview…"
     };
-    crate::widgets::loading::show_over(ui, area, label);
+    crate::ui::loading::show_over(ui, area, label);
     if ui.ctx().cumulative_frame_nr() > asked && !ui.ctx().will_discard() {
         vm.preview = !vm.preview;
         vm.switching = None;
@@ -728,7 +729,7 @@ fn content(
         },
         "Close file",
         &mut out.view,
-        &header::file_badge,
+        &controls::file_badge,
         |ui| {
             ui.add(egui::Label::new(RichText::new(label).strong()).truncate())
                 .on_hover_text(hover);
@@ -738,12 +739,12 @@ fn content(
                         .small()
                         .color(theme::text_muted()),
                 );
-                if header::toggle(ui, img.actual_size, "1:1").clicked() {
+                if controls::toggle(ui, img.actual_size, "1:1").clicked() {
                     img.actual_size = !img.actual_size;
                 }
             } else if markdown_file
                 && !vm.loading
-                && header::toggle(ui, vm.preview, "Preview").clicked()
+                && controls::toggle(ui, vm.preview, "Preview").clicked()
             {
                 let frame = ui.ctx().cumulative_frame_nr();
                 vm.switching.get_or_insert(frame);
@@ -783,7 +784,7 @@ fn content(
         .show(ui, |ui| {
             if vm.loading {
                 let area = ui.max_rect();
-                crate::widgets::loading::show_over(ui, area, "Loading file…");
+                crate::ui::loading::show_over(ui, area, "Loading file…");
             } else if is_image {
                 show_image(ui, vm, &title);
             } else {
@@ -828,7 +829,7 @@ fn content(
                     vm.poll_highlight_continuation(ui.style(), &mut out.highlight);
                 } else {
                     let area = ui.available_rect_before_wrap();
-                    crate::widgets::loading::show_over(ui, area, "Loading file…");
+                    crate::ui::loading::show_over(ui, area, "Loading file…");
                 }
             }
         });
@@ -995,7 +996,7 @@ fn edit(ui: &mut egui::Ui, vm: &mut EditorVm, options: TextOptions) {
                 // Follows the cursor only while the text has focus: clicking into a session's
                 // composer must not forget what was selected here.
                 if output.response.has_focus() {
-                    crate::widgets::selection_menu::mark_text_box(ui.ctx());
+                    crate::ui::selection_menu::mark_text_box(ui.ctx());
                     // Scanning the text for line numbers only when the cursor or text moved.
                     if output.cursor_range != *last_cursor || output.response.changed() {
                         *last_cursor = output.cursor_range;
@@ -1070,7 +1071,7 @@ pub enum CloseChoice {
 /// "Save changes to <name>?"; Esc cancels.
 pub fn close_modal(ctx: &egui::Context, name: &str) -> Option<CloseChoice> {
     let mut choice = None;
-    let resp = crate::widgets::modal(ctx, egui::Id::unique("editor_close")).show(ctx, |ui| {
+    let resp = crate::ui::modal(ctx, egui::Id::unique("editor_close")).show(ctx, |ui| {
         ui.set_width(380.0);
         ui.label(theme::title(format!("Save changes to {name}?"), 16.0));
         ui.label(
@@ -1078,8 +1079,8 @@ pub fn close_modal(ctx: &egui::Context, name: &str) -> Option<CloseChoice> {
                 .color(theme::text_muted()),
         );
         ui.add_space(6.0);
-        crate::widgets::modal_actions(ui, |ui| {
-            if ui.add(header::primary_button("Save")).clicked() {
+        crate::ui::modal_actions(ui, |ui| {
+            if ui.add(controls::primary_button("Save")).clicked() {
                 choice = Some(CloseChoice::Save);
             }
             if ui.button("Don't Save").clicked() {

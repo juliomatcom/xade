@@ -1,9 +1,9 @@
 //! Confirm and refusal modals for importing a backup file.
 
 use crate::app::App;
-use crate::icons;
 use crate::settings::backup::ValidatedBackup;
 use crate::settings::theme;
+use crate::ui::icons;
 
 /// Minimum width of the modal's content.
 const MIN_WIDTH: f32 = 480.0;
@@ -37,9 +37,8 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
         PendingImport::Refused(reason) => {
             let reason = reason.clone();
             let mut ok = false;
-            let resp = crate::widgets::modal(ctx, egui::Id::unique("refuse_import_backup")).show(
-                ctx,
-                |ui| {
+            let resp =
+                crate::ui::modal(ctx, egui::Id::unique("refuse_import_backup")).show(ctx, |ui| {
                     ui.set_min_width(MIN_WIDTH);
                     ui.label(
                         theme::title(format!("{} Cannot import this file", icons::WARNING), 18.0)
@@ -48,11 +47,10 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                     ui.add_space(6.0);
                     ui.label(&reason);
                     ui.add_space(12.0);
-                    crate::widgets::modal_actions(ui, |ui| {
+                    crate::ui::modal_actions(ui, |ui| {
                         ok = ui.button("OK").clicked();
                     });
-                },
-            );
+                });
             if ok || resp.should_close() {
                 app.pending_import = None;
             }
@@ -83,7 +81,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                 },
             ];
             let (mut import, mut cancel) = (false, false);
-            let resp = crate::widgets::modal(ctx, egui::Id::unique("confirm_import_backup")).show(
+            let resp = crate::ui::modal(ctx, egui::Id::unique("confirm_import_backup")).show(
                 ctx,
                 |ui| {
                     ui.set_min_width(MIN_WIDTH);
@@ -97,7 +95,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                         "Anything already in Xade is kept. Importing the same file again adds nothing.",
                     );
                     ui.add_space(12.0);
-                    crate::widgets::modal_actions(ui, |ui| {
+                    crate::ui::modal_actions(ui, |ui| {
                         import = ui.button("Import").clicked();
                         cancel = ui.button("Cancel").clicked();
                     });

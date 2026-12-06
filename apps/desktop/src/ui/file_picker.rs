@@ -173,7 +173,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
     let mut open = enter
         .then(|| st.matches.get(st.selected).copied())
         .flatten();
-    let resp = crate::widgets::modal(ctx, egui::Id::unique("file_picker")).show(ctx, |ui| {
+    let resp = crate::ui::modal(ctx, egui::Id::unique("file_picker")).show(ctx, |ui| {
         ui.set_width(640.0);
         ui.label(theme::title(st.title(), 16.0));
         let edit = ui.add(
@@ -203,7 +203,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                     .color(theme::text_muted()),
             );
         }
-        crate::widgets::result_list().show(ui, |ui| {
+        crate::ui::result_list().show(ui, |ui| {
             let Some(listed) = &st.listed else { return };
             for (n, &i) in st.matches.iter().enumerate() {
                 let selected = n == st.selected;
@@ -239,7 +239,7 @@ fn row(ui: &mut egui::Ui, path: &str, workspace: Option<&str>, selected: bool) -
         .inner_margin(egui::Margin::symmetric(8, 5))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
-            crate::widgets::result_line(ui, |ui| {
+            crate::ui::result_line(ui, |ui| {
                 if let Some(name) = workspace {
                     ui.label(RichText::new(name).small().color(theme::text_muted()));
                 }

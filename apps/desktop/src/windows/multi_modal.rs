@@ -13,9 +13,9 @@ use xade_runtime::ManagerCmd;
 use crate::agents::teams;
 use crate::agents::teams::modal::Tab;
 use crate::app::{App, SessionVm};
-use crate::icons;
 use crate::settings::theme;
-use crate::windows::header;
+use crate::ui::controls;
+use crate::ui::icons;
 
 const MIN_WIDTH: f32 = 760.0;
 pub(crate) const COL_HANDLE: f32 = 116.0;
@@ -453,7 +453,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
 
     let promoting = st.source_session.is_some();
     let resp =
-        crate::widgets::modal(ctx, egui::Id::unique("create_multi_session")).show(ctx, |ui| {
+        crate::ui::modal(ctx, egui::Id::unique("create_multi_session")).show(ctx, |ui| {
             ui.set_min_width(MIN_WIDTH);
             ui.label(theme::title(
                 if promoting {
@@ -604,7 +604,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
             }
 
             ui.add_space(14.0);
-            crate::widgets::modal_actions(ui, |ui| {
+            crate::ui::modal_actions(ui, |ui| {
                 let can_start = !unavailable
                     && !st.rows.is_empty()
                     && st.rows.iter().all(|r| !r.model_id.is_empty());
@@ -614,7 +614,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                     "Start Multi-Session"
                 };
                 start = ui
-                    .add_enabled(can_start, header::primary_button(start_label))
+                    .add_enabled(can_start, controls::primary_button(start_label))
                     .clicked();
                 cancel = ui.button("Cancel").clicked();
             });

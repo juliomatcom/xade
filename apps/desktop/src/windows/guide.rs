@@ -6,8 +6,9 @@ use xade_core::{ProviderError, ProviderId};
 
 use crate::app::App;
 use crate::chat::conversation;
-use crate::icons;
 use crate::settings::theme;
+use crate::ui::controls;
+use crate::ui::icons;
 use crate::windows::header;
 use crate::windows::session::ViewOut;
 
@@ -149,7 +150,7 @@ pub fn show(
         },
         "Close guide",
         &mut out,
-        &|ui| header::header_badge(ui, "Guide"),
+        &|ui| controls::header_badge(ui, "Guide"),
         |ui| {
             ui.add(egui::Label::new(RichText::new("Get started").strong()).truncate());
         },

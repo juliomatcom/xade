@@ -12,7 +12,7 @@ use crate::agents::local_models::{
 };
 use crate::app::App;
 use crate::settings::theme;
-use crate::windows::header;
+use crate::ui::controls;
 
 /// Width of the dialog's content.
 const WIDTH: f32 = 640.0;
@@ -69,7 +69,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
     // Taken out for the frame: the widgets edit it while the app stays free for the actions.
     let mut vm = std::mem::take(&mut app.local_models);
     let mut actions = Vec::new();
-    let resp = crate::widgets::modal(ctx, egui::Id::NULL.with("local_models")).show(ctx, |ui| {
+    let resp = crate::ui::modal(ctx, egui::Id::NULL.with("local_models")).show(ctx, |ui| {
         ui.set_width(WIDTH);
         draw(ui, &mut vm, local.as_deref(), &mut actions);
     });
@@ -149,7 +149,7 @@ fn header(ui: &mut egui::Ui, local: &LocalProvider) {
         }
         None => {
             ui.horizontal(|ui| {
-                crate::widgets::spinner(ui, 12.0);
+                crate::ui::spinner(ui, 12.0);
                 ui.label(RichText::new("Detecting hardware\u{2026}").color(theme::text_muted()));
             });
         }
@@ -230,7 +230,7 @@ fn job(ui: &mut egui::Ui, vm: &LocalModelsVm, actions: &mut Vec<Action>) {
             .show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 ui.horizontal(|ui| {
-                    crate::widgets::spinner(ui, 12.0);
+                    crate::ui::spinner(ui, 12.0);
                     ui.label(RichText::new(&job.label).strong());
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         if ui.button("Cancel").clicked() {
@@ -281,7 +281,7 @@ fn pill(ui: &mut egui::Ui, text: &str, color: egui::Color32) -> egui::Response {
         let p = ui.painter();
         p.rect(
             rect,
-            header::BADGE_RADIUS,
+            controls::BADGE_RADIUS,
             color.gamma_multiply(0.12),
             egui::Stroke::new(1.0, color.gamma_multiply(0.45)),
             egui::StrokeKind::Inside,
@@ -488,7 +488,7 @@ fn huggingface(
                 FetchState::Loading(_) => {
                     ui.add_space(6.0);
                     ui.horizontal(|ui| {
-                        crate::widgets::spinner(ui, 12.0);
+                        crate::ui::spinner(ui, 12.0);
                         ui.label(RichText::new("Fetching\u{2026}").color(theme::text_muted()));
                     });
                 }

@@ -13,7 +13,7 @@ use crate::agents::memory::{
 };
 use crate::chat::rich::message::RichView;
 use crate::settings::theme;
-use crate::windows::header;
+use crate::ui::controls;
 use crate::workspace::find;
 use crate::workspace::WindowKind;
 
@@ -149,7 +149,7 @@ fn card(ui: &mut egui::Ui, memory: &SharedMemory, chat: &Chat<'_>, id: CardId, t
     frame(border).show(ui, |ui| {
         ui.set_width(ui.available_width());
         ui.horizontal_wrapped(|ui| {
-            header::badge(ui, badge, tint);
+            controls::badge(ui, badge, tint);
             ui.label(RichText::new(title).small().strong().color(theme::text()));
             // A proposal's title already names the scope.
             if !matches!(state, CardState::Proposal { .. }) {
@@ -178,7 +178,7 @@ fn card(ui: &mut egui::Ui, memory: &SharedMemory, chat: &Chat<'_>, id: CardId, t
         ui.horizontal(|ui| match state {
             CardState::Proposal { .. } => {
                 let verb = if forget { "Forget" } else { "Save" };
-                if ui.add(header::primary_button(verb)).clicked() {
+                if ui.add(controls::primary_button(verb)).clicked() {
                     memory.lock().accept(chat.session_id, chat.place, tag);
                 }
                 if ui.button("Dismiss").clicked() {
@@ -238,7 +238,7 @@ pub fn notice(ui: &mut egui::Ui, window: WindowKind) {
     frame(color).show(ui, |ui| {
         ui.set_width(ui.available_width());
         ui.horizontal_wrapped(|ui| {
-            header::badge(ui, "MEMORY", color);
+            controls::badge(ui, "MEMORY", color);
             ui.label(RichText::new(text).small().color(theme::text()));
             if notice.can_undo && ui.small_button("Undo").clicked() {
                 let mut state = memory.lock();

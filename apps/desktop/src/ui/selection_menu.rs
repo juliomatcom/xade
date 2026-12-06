@@ -3,7 +3,7 @@
 use egui::{Event, Id, Key, PointerButton, Pos2, Rect};
 
 use crate::app::{App, View};
-use crate::icons;
+use crate::ui::icons;
 use crate::workspace::{win_id, WindowKind};
 
 const SETTLED: &str = "xade_selection_settled";

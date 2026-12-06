@@ -26,11 +26,10 @@ use crate::agents::memory::card;
 use crate::agents::memory::{self, SharedMemory};
 use crate::app::{push_user_message, SessionVm};
 use crate::chat::send_anim;
-use crate::icons;
 use crate::settings::config::SendMode;
 use crate::settings::keymap::{self, Action};
 use crate::settings::theme;
-use crate::windows::header;
+use crate::ui::icons;
 use crate::workspace::{Env, WindowKind};
 use controls::controls;
 use mention_popup::{mention_popup_show, mention_popup_start};
@@ -68,7 +67,7 @@ pub fn show(ui: &mut egui::Ui, vm: &mut SessionVm, env: &Env) -> ComposerOut {
     let input_id = ui.scope_id().with("composer_input");
     let focused = ui.memory(|m| m.has_focus(input_id));
     if focused {
-        crate::widgets::selection_menu::mark_text_box(ui.ctx());
+        crate::ui::selection_menu::mark_text_box(ui.ctx());
     }
     // Pasting copied files or an image attaches them, like the attach button.
     if focused {
@@ -117,7 +116,7 @@ pub fn show(ui: &mut egui::Ui, vm: &mut SessionVm, env: &Env) -> ComposerOut {
         ui.fonts_mut(|f| f.layout_job(job))
     };
     let stop_label = streaming.then(|| icons::with(icons::STOP, "Stop"));
-    let input_box = header::message_box().show(ui, |ui| {
+    let input_box = crate::ui::controls::message_box().show(ui, |ui| {
         ui.horizontal_top(|ui| {
             let w = input_width(ui, stop_label.as_deref());
             // A pasted wall of text scrolls inside the box instead of growing the panel.
@@ -163,15 +162,17 @@ pub fn show(ui: &mut egui::Ui, vm: &mut SessionVm, env: &Env) -> ComposerOut {
                 .height();
             side_buttons(ui, input_h, |ui| {
                 if let Some(label) = stop_label.clone() {
-                    let stop = header::stop_button(label).min_size(egui::vec2(0.0, BUTTON_SIZE));
+                    let stop = crate::ui::controls::stop_button(label)
+                        .min_size(egui::vec2(0.0, BUTTON_SIZE));
                     if ui.add(stop).clicked() {
                         vm.queued.clear();
                         let _ = env.cmd_tx.send(ManagerCmd::Interrupt { session_id: id });
                     }
                 }
                 let can_send = (idle || running) && !vm.input.trim().is_empty();
-                let btn = header::primary_button(RichText::new(icons::SEND).size(26.0))
-                    .min_size(egui::vec2(BUTTON_SIZE, BUTTON_SIZE));
+                let btn =
+                    crate::ui::controls::primary_button(RichText::new(icons::SEND).size(26.0))
+                        .min_size(egui::vec2(BUTTON_SIZE, BUTTON_SIZE));
                 let mut resp = ui.add_enabled(can_send, btn);
                 if streaming {
                     let other = keymap::send_other_hint_key(env.send_on_enter);
@@ -440,7 +441,8 @@ mod tests {
                     side_buttons(ui, 60.0, |ui| {
                         let tall = egui::vec2(0.0, BUTTON_SIZE);
                         let from = crate::workspace::find::next_shape(ui);
-                        let button = ui.add(header::stop_button("Stop".into()).min_size(tall));
+                        let button =
+                            ui.add(crate::ui::controls::stop_button("Stop".into()).min_size(tall));
                         let label = ui.ctx().graphics(|g| {
                             let list = g.get(ui.layer_id()).into_iter();
                             list.flat_map(|l| l.all_entries().skip(from)).find_map(|c| {

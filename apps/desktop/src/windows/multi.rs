@@ -21,13 +21,14 @@ use crate::chat::rich::blocks::RichBlocksCache;
 use crate::chat::rich::message::RichView;
 use crate::chat::rich::path_links::PathLinks;
 use crate::chat::{composer, conversation};
-use crate::icons;
 use crate::settings::config::SendMode;
 use crate::settings::keymap::{self, Action};
 use crate::settings::theme;
-use crate::widgets::scroll_list::{self, RowSpec};
-use crate::widgets::scroll_nav;
-use crate::widgets::working;
+use crate::ui::controls;
+use crate::ui::icons;
+use crate::ui::scroll_list::{self, RowSpec};
+use crate::ui::scroll_nav;
+use crate::ui::working;
 use crate::windows::header;
 use crate::windows::session::{self, ViewOut};
 use crate::workspace::{Env, WindowKind};
@@ -75,7 +76,7 @@ pub struct MultiSessionVm {
     /// The Team feed, rebuilt only when a message arrives.
     pub feed: FeedCache,
     /// Heights of the Team feed's rows, so only those on screen are drawn.
-    pub row_heights: crate::widgets::scroll_list::VirtualHeights,
+    pub row_heights: crate::ui::scroll_list::VirtualHeights,
 }
 
 impl MultiSessionVm {
@@ -318,7 +319,7 @@ fn header(
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default();
     let cli_providers = header_cli_providers(&vm.member_ids, members);
-    let badge = |ui: &mut egui::Ui| header::header_badge(ui, "Multi");
+    let badge = |ui: &mut egui::Ui| controls::header_badge(ui, "Multi");
     let mut renamed = None;
     let mut edit_team = None;
     header::header(
@@ -434,7 +435,7 @@ fn team_controls(
         }
         return None;
     };
-    crate::widgets::selection_menu::mark_text_box(ui.ctx());
+    crate::ui::selection_menu::mark_text_box(ui.ctx());
     let edit = ui.add(
         egui::TextEdit::singleline(name)
             .id(id)
@@ -469,7 +470,7 @@ fn team_controls(
 fn multi_title_label(ui: &mut egui::Ui, vm: &mut MultiSessionVm, title: &str) -> Option<String> {
     let id = egui::Id::unique(("rename_multi_title", vm.multi.id));
     if let Some(buf) = vm.renaming.as_mut() {
-        crate::widgets::selection_menu::mark_text_box(ui.ctx());
+        crate::ui::selection_menu::mark_text_box(ui.ctx());
         ui.label(RichText::new("•").strong());
         let edit = ui.add(
             egui::TextEdit::singleline(buf)
@@ -682,7 +683,7 @@ fn member_subbar(ui: &mut egui::Ui, member: &mut SessionVm, env: &Env) {
                     member.status,
                     SessionStatus::Streaming | SessionStatus::NeedsApproval
                 ) && ui
-                    .add(header::stop_button(icons::with(icons::STOP, "Stop")).small())
+                    .add(controls::stop_button(icons::with(icons::STOP, "Stop")).small())
                     .clicked()
                 {
                     let _ = env.cmd_tx.send(ManagerCmd::Interrupt {
@@ -1028,7 +1029,7 @@ fn team_feed(
                                         .map(|n| format!("Thinking… ~{n} tokens"))
                                 }) {
                                     ui.horizontal(|ui| {
-                                        crate::widgets::spinner(ui, 12.0);
+                                        crate::ui::spinner(ui, 12.0);
                                         ui.label(RichText::new(text).color(theme::text_muted()));
                                     });
                                 }
@@ -1129,7 +1130,7 @@ fn combined_entry_row(
                         egui::Frame::new()
                             .fill(theme::bg_app())
                             .stroke(egui::Stroke::new(1.0, theme::broadcast_border()))
-                            .corner_radius(crate::windows::header::BADGE_RADIUS)
+                            .corner_radius(crate::ui::controls::BADGE_RADIUS)
                             .inner_margin(egui::Margin::symmetric(5, 1))
                             .show(ui, |ui| {
                                 ui.label(
@@ -1163,7 +1164,7 @@ fn unified_composer(
 
     // Only suppress the Copy/Quote popup when this text box actually has focus.
     if input_focused {
-        crate::widgets::selection_menu::mark_text_box(ui.ctx());
+        crate::ui::selection_menu::mark_text_box(ui.ctx());
         if let Some(files) =
             ui.input_mut(|i| composer::take_pasted_files(&mut i.events, composer::clipboard_files))
         {
@@ -1327,7 +1328,7 @@ fn unified_composer(
     let stop_label = any_busy.then(|| icons::with(icons::STOP, "Stop All"));
     composer::show_attach_note(ui, &mut vm.attach_note);
     card::notice(ui, WindowKind::MultiSession(vm.multi.id));
-    let input_box = header::message_box().show(ui, |ui| {
+    let input_box = controls::message_box().show(ui, |ui| {
         ui.horizontal_top(|ui| {
             let w = composer::input_width(ui, stop_label.as_deref());
             let max_h = INPUT_MAX_ROWS as f32 * ui.text_style_height(&egui::TextStyle::Body);
@@ -1359,8 +1360,8 @@ fn unified_composer(
                 .height();
             composer::side_buttons(ui, input_h, |ui| {
                 if let Some(label) = stop_label.clone() {
-                    let stop =
-                        header::stop_button(label).min_size(egui::vec2(0.0, composer::BUTTON_SIZE));
+                    let stop = controls::stop_button(label)
+                        .min_size(egui::vec2(0.0, composer::BUTTON_SIZE));
                     if ui
                         .add(stop)
                         .on_hover_text("Stop all running models and clear queued broadcasts")
@@ -1371,7 +1372,7 @@ fn unified_composer(
                         });
                     }
                 }
-                let btn = header::primary_button(RichText::new(icons::SEND).size(26.0))
+                let btn = controls::primary_button(RichText::new(icons::SEND).size(26.0))
                     .min_size(egui::vec2(composer::BUTTON_SIZE, composer::BUTTON_SIZE));
                 let mut resp =
                     ui.add_enabled(can_send, btn)

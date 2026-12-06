@@ -1,5 +1,8 @@
 //! `App`: all UI state, the event bridge, and the shared shell (top bar, status bar, sidebar).
 
+pub mod dialogs;
+pub mod errors;
+
 use std::collections::{HashMap, HashSet};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
@@ -24,6 +27,11 @@ use xade_store::{Page, SessionCard, StoreReader, WriteOp, WriterHandle};
 use crate::agents::memory::{self, SharedMemory};
 use crate::agents::running::{self, PendingOpen};
 use crate::agents::teams::modal::{self, TeamsModal};
+use crate::app::dialogs::about;
+use crate::app::dialogs::delete::{self, PendingDelete, PendingDeleteTarget};
+use crate::app::dialogs::quit;
+use crate::app::dialogs::whats_new::{self, WhatsNew};
+use crate::app::errors::{ErrorQueue, ErrorReport, ModalAction};
 use crate::chat::canvas;
 use crate::chat::composer;
 use crate::chat::media::{self, MediaCache};
@@ -31,19 +39,14 @@ use crate::chat::rich::blocks::RichBlocksCache;
 use crate::chat::rich::message;
 use crate::chat::rich::path_links::PathLinks;
 use crate::chat::session_picker::{self, PickerState};
-use crate::errors::{self, ErrorQueue, ErrorReport, ModalAction};
 use crate::settings::backup;
 use crate::settings::backup_modal;
 use crate::settings::config::{self, Config};
 use crate::settings::keymap::{self, Action, Chord};
 use crate::settings::keymaps_modal;
 use crate::settings::theme;
-use crate::widgets::about_modal;
-use crate::widgets::delete_modal::{self, PendingDelete, PendingDeleteTarget};
-use crate::widgets::file_picker::{self, FilePicker};
-use crate::widgets::loading;
-use crate::widgets::quit_modal;
-use crate::widgets::whats_new::{self, WhatsNew};
+use crate::ui::file_picker::{self, FilePicker};
+use crate::ui::loading;
 use crate::windows::guide::GuideVm;
 use crate::windows::home::HomeState;
 use crate::windows::multi::{MultiSessionVm, MultiTab};
@@ -321,7 +324,7 @@ pub struct SessionVm {
     /// What the transcript draws from `messages`, kept between frames.
     pub transcript: crate::chat::conversation::TranscriptCache,
     /// Heights of the transcript's rows, so only those on screen are drawn.
-    pub row_heights: crate::widgets::scroll_list::VirtualHeights,
+    pub row_heights: crate::ui::scroll_list::VirtualHeights,
 }
 
 pub struct DiffState {
@@ -501,7 +504,7 @@ pub struct App {
     /// A checked backup file waiting for the user to confirm its import, or a refusal warning.
     pub pending_import: Option<backup_modal::PendingImport>,
     /// Text selected in a chat and where the pointer left it: the Copy / Quote popup.
-    pub selection_menu: Option<crate::widgets::selection_menu::Pending>,
+    pub selection_menu: Option<crate::ui::selection_menu::Pending>,
     running_checked: Option<Instant>,
     tree_checked: Option<Instant>,
     running_inflight: bool,
@@ -566,7 +569,7 @@ impl App {
             );
         }
         cc.egui_ctx
-            .add_plugin(crate::widgets::selection_menu::SelectionWatcher::default());
+            .add_plugin(crate::ui::selection_menu::SelectionWatcher::default());
         // Before the first read: an update may rewrite the settings.
         let mut upgrade =
             crate::settings::upgrade::run(&config_path, crate::settings::update::CURRENT_VERSION);
@@ -4689,16 +4692,16 @@ impl App {
         multi_modal::show(self, &ctx);
         modal::show(self, &ctx);
         // Last, so its question is on top of the dialog that asked it.
-        delete_modal::show(self, &ctx);
+        delete::show(self, &ctx);
         backup_modal::show(self, &ctx);
-        quit_modal::show(self, &ctx);
-        crate::widgets::selection_menu::show(self, &ctx);
-        about_modal::show(self, &ctx);
+        quit::show(self, &ctx);
+        crate::ui::selection_menu::show(self, &ctx);
+        about::show(self, &ctx);
         whats_new::show(self, &ctx);
-        crate::widgets::status_modal::show(self, &ctx);
+        crate::app::dialogs::status::show(self, &ctx);
         crate::agents::local_models::modal::show(self, &ctx);
         crate::workspace::git::modal::show(self, &ctx);
-        crate::widgets::help_modal::show(self, &ctx);
+        crate::app::dialogs::help::show(self, &ctx);
         crate::workspace::find::show(self, &ctx);
         self.editor_modal(&ctx);
         if self.keymaps_open && keymaps_modal::show(&ctx, self.config.send_on_enter) {

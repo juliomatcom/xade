@@ -62,7 +62,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
         .then(|| files.get(st.selected - sessions).map(|f| f.0))
         .flatten();
     let mut changed = false;
-    let resp = crate::widgets::modal(ctx, egui::Id::unique("session_picker")).show(ctx, |ui| {
+    let resp = crate::ui::modal(ctx, egui::Id::unique("session_picker")).show(ctx, |ui| {
         ui.set_width(560.0);
         ui.label(theme::title("Open session", 16.0));
         let edit = ui.add(
@@ -78,7 +78,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
         if st.results.is_empty() && files.is_empty() {
             ui.label(RichText::new("No sessions found.").color(theme::text_muted()));
         }
-        crate::widgets::result_list().show(ui, |ui| {
+        crate::ui::result_list().show(ui, |ui| {
             for (i, card) in st.results.iter().enumerate() {
                 let selected = i == st.selected;
                 let r = row(app, ui, card, selected);
@@ -129,8 +129,8 @@ fn file_row(ui: &mut egui::Ui, name: &str, selected: bool) -> egui::Response {
         .inner_margin(egui::Margin::symmetric(8, 5))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
-            crate::widgets::result_line(ui, |ui| {
-                crate::windows::header::file_badge(ui);
+            crate::ui::result_line(ui, |ui| {
+                crate::ui::controls::file_badge(ui);
                 ui.add(egui::Label::new(name).truncate());
             });
         })
@@ -150,7 +150,7 @@ fn row(app: &App, ui: &mut egui::Ui, card: &SessionCard, selected: bool) -> egui
         .inner_margin(egui::Margin::symmetric(8, 5))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
-            crate::widgets::result_line(ui, |ui| {
+            crate::ui::result_line(ui, |ui| {
                 ui.label(
                     RichText::new(home::relative_time(card.updated_at))
                         .small()

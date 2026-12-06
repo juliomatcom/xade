@@ -89,23 +89,22 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
         ("Delete session forever?", session_body(title, p.provider))
     };
     let (mut delete, mut cancel) = (false, false);
-    let resp =
-        crate::widgets::modal(ctx, egui::Id::unique("confirm_delete_session")).show(ctx, |ui| {
-            ui.set_min_width(MIN_WIDTH);
-            ui.label(theme::title(heading, 18.0));
-            ui.add_space(6.0);
-            ui.label(body);
-            ui.add_space(12.0);
-            crate::widgets::modal_actions(ui, |ui| {
-                delete = ui
-                    .add(
-                        egui::Button::new(RichText::new("Delete").color(theme::bg_app()))
-                            .fill(theme::danger()),
-                    )
-                    .clicked();
-                cancel = ui.button("Cancel").clicked();
-            });
+    let resp = crate::ui::modal(ctx, egui::Id::unique("confirm_delete_session")).show(ctx, |ui| {
+        ui.set_min_width(MIN_WIDTH);
+        ui.label(theme::title(heading, 18.0));
+        ui.add_space(6.0);
+        ui.label(body);
+        ui.add_space(12.0);
+        crate::ui::modal_actions(ui, |ui| {
+            delete = ui
+                .add(
+                    egui::Button::new(RichText::new("Delete").color(theme::bg_app()))
+                        .fill(theme::danger()),
+                )
+                .clicked();
+            cancel = ui.button("Cancel").clicked();
         });
+    });
     if delete {
         if let Some(p) = app.pending_delete.take() {
             match p.target {

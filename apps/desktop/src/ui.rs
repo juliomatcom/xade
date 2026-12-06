@@ -1,16 +1,12 @@
-//! Reusable pieces of the session windows.
+//! Shared UI primitives: icons, controls, loading and scrolling widgets, pickers and modal helpers.
 
-pub mod about_modal;
-pub mod delete_modal;
+pub mod controls;
 pub mod file_picker;
-pub mod help_modal;
+pub mod icons;
 pub mod loading;
-pub mod quit_modal;
 pub mod scroll_list;
 pub mod scroll_nav;
 pub mod selection_menu;
-pub mod status_modal;
-pub mod whats_new;
 pub mod working;
 
 /// Redraw interval of a spinner on screen.

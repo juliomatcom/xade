@@ -678,7 +678,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         app.highlight_later(job);
     }
     if let Some(e) = errors.pop() {
-        app.report(crate::errors::ErrorReport::new(
+        app.report(crate::app::errors::ErrorReport::new(
             "Could not reload the file",
             e,
         ));
@@ -1531,7 +1531,7 @@ mod tests {
                 let mut marked = false;
                 let out = ctx.run_ui(input, |ui| {
                     session::show(ui, v, &mut cache, &env);
-                    marked = crate::widgets::selection_menu::in_text_box(ui.ctx());
+                    marked = crate::ui::selection_menu::in_text_box(ui.ctx());
                 });
                 // A settled selection the app would turn into the popup: not from a text box.
                 settled |= !marked

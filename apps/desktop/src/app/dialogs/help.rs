@@ -6,9 +6,10 @@ use std::path::PathBuf;
 use egui::RichText;
 
 use crate::app::App;
+use crate::logging;
 use crate::settings::keymap::{self, Action};
 use crate::settings::theme;
-use crate::{icons, logging};
+use crate::ui::icons;
 
 const ISSUES_URL: &str = concat!(env!("CARGO_PKG_REPOSITORY"), "/issues/new");
 /// Width of one column; the dialog is two of them plus the gap.
@@ -196,12 +197,12 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
     }
     let data = data_dir(app).map_or_else(
         || "the data folder".to_string(),
-        |d| crate::errors::redact(&d.display().to_string(), dirs::home_dir().as_deref()),
+        |d| crate::app::errors::redact(&d.display().to_string(), dirs::home_dir().as_deref()),
     );
     let (left, right) = entries(&data, app.config.send_on_enter);
     let mut close = false;
     let mut action = None;
-    let resp = crate::widgets::modal(ctx, egui::Id::unique("help")).show(ctx, |ui| {
+    let resp = crate::ui::modal(ctx, egui::Id::unique("help")).show(ctx, |ui| {
         let width = COLUMN_WIDTH * 2.0 + COLUMN_GAP;
         ui.set_width(width);
         ui.label(theme::title(icons::with(icons::HELP, "Help"), 20.0));

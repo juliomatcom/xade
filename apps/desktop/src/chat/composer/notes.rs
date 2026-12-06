@@ -7,8 +7,8 @@ use super::controls::effort_label;
 use super::meters::fmt_tokens;
 use crate::agents::running::{self, CacheKind};
 use crate::app::SessionVm;
-use crate::icons;
 use crate::settings::theme;
+use crate::ui::icons;
 use crate::workspace::Env;
 
 /// Shown above the input when the prompt cache has expired: the next message resends the whole
@@ -96,11 +96,11 @@ pub(super) fn subagent_badge(ui: &mut egui::Ui, count: usize, active: bool) -> b
             egui::Color32::TRANSPARENT
         })
         .stroke(egui::Stroke::new(1.0, theme::claude()))
-        .corner_radius(crate::windows::header::BADGE_RADIUS)
+        .corner_radius(crate::ui::controls::BADGE_RADIUS)
         .inner_margin(egui::Margin::symmetric(6, 0))
         .show(ui, |ui| {
             ui.horizontal(|ui| {
-                crate::widgets::spinner(ui, 10.0);
+                crate::ui::spinner(ui, 10.0);
                 let text = if count == 1 {
                     "Subagent running".to_string()
                 } else {

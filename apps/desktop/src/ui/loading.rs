@@ -53,7 +53,7 @@ fn paint(painter: &Painter, area: Rect, label: &str) {
     );
     let inner = card.shrink2(PADDING);
     let spinner = Align2::LEFT_CENTER.align_size_within_rect(egui::Vec2::splat(SPINNER), inner);
-    crate::widgets::paint_spinner(painter, spinner);
+    crate::ui::paint_spinner(painter, spinner);
     let at = egui::pos2(
         spinner.right() + GAP,
         inner.center().y - text.size().y / 2.0,

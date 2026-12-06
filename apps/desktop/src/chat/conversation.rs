@@ -17,9 +17,9 @@ use crate::chat::rich::message::RichView;
 use crate::chat::rich::path_links::PathLinks;
 use crate::chat::rich::tool_card::{self, CardStatus};
 use crate::settings::theme;
-use crate::widgets::scroll_list::{self, RowSpec};
-use crate::widgets::scroll_nav;
-use crate::widgets::working;
+use crate::ui::scroll_list::{self, RowSpec};
+use crate::ui::scroll_nav;
+use crate::ui::working;
 
 /// Draws the transcript; returns a file path the user clicked.
 pub fn show(
@@ -303,7 +303,7 @@ pub fn show(
                     .or_else(|| thinking_tokens.map(|n| format!("Thinking… ~{n} tokens")));
                 if let (Some(text), true) = (progress, live_text.is_empty()) {
                     ui.horizontal(|ui| {
-                        crate::widgets::spinner(ui, 12.0);
+                        crate::ui::spinner(ui, 12.0);
                         ui.label(RichText::new(text).color(theme::text_muted()));
                     });
                 }
