@@ -9,6 +9,7 @@ use std::ops::Range;
 use pulldown_cmark::{CodeBlockKind, Event, Options, Parser, Tag, TagEnd};
 use uuid::Uuid;
 
+#[cfg(test)]
 const FALLBACK_TITLE: &str = "Interactive Canvas";
 
 #[derive(Debug, PartialEq, Eq)]
@@ -79,7 +80,9 @@ impl CachedBlock {
                 source,
                 hash,
             } => RichBlock::Canvas {
-                title: title.clone().map_or(FALLBACK_TITLE, |r| &text[r]),
+                title: title
+                    .clone()
+                    .map_or(crate::i18n::t().chat.rich_canvas_title, |r| &text[r]),
                 source: &text[source.clone()],
                 hash: *hash,
             },
@@ -169,10 +172,11 @@ pub fn parse_streaming(live_text: &str) -> Vec<RichBlock<'_>> {
 
 /// The square card standing in for a block that is still streaming.
 pub fn streaming_card(ui: &mut egui::Ui, kind: StreamKind, title: Option<&str>, bytes: usize) {
+    let t = &crate::i18n::t().chat;
     let label: Cow<'_, str> = match (kind, title) {
-        (StreamKind::Svg, _) => "Drawing visual…".into(),
-        (StreamKind::Canvas, None) => "Building canvas…".into(),
-        (StreamKind::Canvas, Some(title)) => format!("Building canvas: {title}…").into(),
+        (StreamKind::Svg, _) => t.rich_drawing_visual.into(),
+        (StreamKind::Canvas, None) => t.rich_building_canvas.into(),
+        (StreamKind::Canvas, Some(title)) => (t.rich_building_canvas_titled)(title).into(),
     };
     egui::Frame::new()
         .fill(crate::settings::theme::bg_raised())
@@ -265,7 +269,7 @@ fn finished<'a>(kind: StreamKind, title: Option<&'a str>, source: &'a str) -> Ri
     match kind {
         StreamKind::Svg => RichBlock::Svg { source, hash },
         StreamKind::Canvas => RichBlock::Canvas {
-            title: title.unwrap_or(FALLBACK_TITLE),
+            title: title.unwrap_or(crate::i18n::t().chat.rich_canvas_title),
             source,
             hash,
         },

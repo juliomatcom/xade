@@ -200,6 +200,7 @@ impl Canvas<'_> {
         canvases: &Canvases,
         id: egui::Id,
     ) {
+        let t = &crate::i18n::t().chat;
         let open_id = id.with("source");
         let was_open = ui.data(|d| d.get_temp::<bool>(open_id)).unwrap_or(false);
         let mut open = was_open;
@@ -213,14 +214,18 @@ impl Canvas<'_> {
                     egui::Sides::new().shrink_left().truncate().show(
                         ui,
                         |ui| {
-                            controls::badge(ui, "CANVAS", theme::accent());
+                            controls::badge(ui, t.rich_canvas_badge, theme::accent());
                             ui.label(RichText::new(self.title).strong());
                             let size = format_bytes(self.source.len());
                             ui.colored_label(theme::text_muted(), size);
                         },
                         // Laid out from the right.
                         |ui| {
-                            let label = if open { "Hide source" } else { "Show source" };
+                            let label = if open {
+                                t.rich_hide_source
+                            } else {
+                                t.rich_show_source
+                            };
                             if ui.add(secondary_button(label)).clicked() {
                                 open = !open;
                             }
@@ -238,19 +243,20 @@ impl Canvas<'_> {
     }
 
     fn open_button(&self, ui: &mut egui::Ui, canvases: &Canvases) {
+        let t = &crate::i18n::t().chat;
         let label = match canvases.status(self.hash) {
             None => {
-                if ui.add(secondary_button("Open")).clicked() {
+                if ui.add(secondary_button(t.rich_open)).clicked() {
                     canvases.open(self.title, self.source, self.hash);
                 }
                 return;
             }
-            Some(Status::Opening) => "Opening…",
+            Some(Status::Opening) => t.rich_opening,
             Some(Status::Opened(at)) => {
                 // Back to "Open" on time even when nothing else repaints.
                 ui.ctx()
                     .request_repaint_after(OPENED_FOR.saturating_sub(at.elapsed()));
-                "Opened in browser"
+                t.rich_opened
             }
         };
         ui.add_enabled(false, secondary_button(label));
@@ -273,6 +279,7 @@ impl Picture<'_> {
         media: &MediaCache,
         id: egui::Id,
     ) {
+        let t = &crate::i18n::t().chat;
         let open_id = id.with("source");
         let was_open = ui.data(|d| d.get_temp::<bool>(open_id)).unwrap_or(false);
         let mut open = was_open;
@@ -303,7 +310,7 @@ impl Picture<'_> {
                             .clicked()
                     });
                     ui.horizontal(|ui| {
-                        let zoom = ui.add(secondary_small_button("Zoom")).clicked();
+                        let zoom = ui.add(secondary_small_button(t.rich_zoom)).clicked();
                         if zoom || framed.inner {
                             media.zoom(Zoom {
                                 key: self.key.clone(),
@@ -322,11 +329,8 @@ impl Picture<'_> {
                         .inner_margin(8)
                         .show(ui, |ui| {
                             ui.horizontal_wrapped(|ui| {
-                                ui.colored_label(
-                                    theme::danger(),
-                                    format!("Could not load image: {reason}"),
-                                );
-                                if ui.add(secondary_small_button("Retry")).clicked() {
+                                ui.colored_label(theme::danger(), (t.rich_image_failed)(reason));
+                                if ui.add(secondary_small_button(t.rich_retry)).clicked() {
                                     media.retry(&self.key);
                                 }
                                 self.actions(ui, &mut open);
@@ -351,14 +355,19 @@ impl Picture<'_> {
 
     /// "Show source" for an SVG block, "Open URL" for a web image.
     fn actions(&self, ui: &mut egui::Ui, open: &mut bool) {
+        let t = &crate::i18n::t().chat;
         if self.source.is_some() {
-            let label = if *open { "Hide source" } else { "Show source" };
+            let label = if *open {
+                t.rich_hide_source
+            } else {
+                t.rich_show_source
+            };
             if ui.add(secondary_small_button(label)).clicked() {
                 *open = !*open;
             }
         }
         if let MediaKey::Url(url) = &self.key {
-            if media::is_web_url(url) && ui.add(secondary_small_button("Open URL")).clicked() {
+            if media::is_web_url(url) && ui.add(secondary_small_button(t.rich_open_url)).clicked() {
                 ui.ctx().open_url(egui::OpenUrl::new_tab(url));
             }
         }
@@ -368,10 +377,11 @@ impl Picture<'_> {
 /// The placeholder of a picture while it loads: as large as it will be when it was seen before
 /// (`known`: its 1:1 size and whether vector), so the chat does not jump when it lands.
 fn skeleton(ui: &mut egui::Ui, svg: bool, known: Option<(Vec2, bool)>) -> egui::Rect {
+    let t = &crate::i18n::t().chat;
     let label = if svg {
-        "Rendering SVG…"
+        t.rich_rendering_svg
     } else {
-        "Loading image…"
+        t.rich_loading_image
     };
     let size = known.map_or(SKELETON, |(size, vector)| {
         let room = egui::vec2(
@@ -437,6 +447,7 @@ fn framed<R>(
 
 /// The zoomed picture over the whole window; Esc, Close or a click outside ends it.
 pub fn lightbox(ctx: &egui::Context, media: &MediaCache) {
+    let t = &crate::i18n::t().chat;
     let Some(zoom) = media.zoomed() else {
         return;
     };
@@ -468,7 +479,7 @@ pub fn lightbox(ctx: &egui::Context, media: &MediaCache) {
             |ui| {
                 ui.label(RichText::new(&zoom.title).strong());
             },
-            |ui| close = ui.button("Close").clicked(),
+            |ui| close = ui.button(t.rich_close).clicked(),
         );
         ui.vertical_centered(|ui| match &shown {
             Some(MediaState::Ready {
@@ -483,7 +494,7 @@ pub fn lightbox(ctx: &egui::Context, media: &MediaCache) {
                 });
             }
             Some(MediaState::Failed(reason)) => {
-                ui.colored_label(theme::danger(), format!("Could not load image: {reason}"));
+                ui.colored_label(theme::danger(), (t.rich_image_failed)(reason));
             }
             None | Some(MediaState::Loading) => {
                 let size = ui.spacing().interact_size.y;

@@ -37,40 +37,52 @@ fn a_streamed_turn_draws_its_visuals_as_they_complete() {
     // The provider waits for `advance` between chunks, so each state holds until seen.
     assert_eq!(RICH_CHUNKS.len(), 3);
     x.wait_for("the SVG being drawn", |ui| {
-        shown(ui, "Drawing visual…") == 1
+        shown(ui, xade::i18n::EN.chat.rich_drawing_visual) == 1
     });
-    assert_eq!(shown(&x.ui, "Show source"), 0);
+    assert_eq!(shown(&x.ui, xade::i18n::EN.chat.rich_show_source), 0);
 
     x.advance();
     // The first visual drawn: see `wait_up_to`.
     x.wait_up_to(
         Duration::from_secs(30),
         "the closed SVG and the canvas being built",
-        |ui| shown(ui, "Building canvas: Demo App…") == 1 && shown(ui, "Zoom") == 1,
+        |ui| {
+            shown(
+                ui,
+                &(xade::i18n::EN.chat.rich_building_canvas_titled)("Demo App"),
+            ) == 1
+                && shown(ui, xade::i18n::EN.chat.rich_zoom) == 1
+        },
     );
-    assert_eq!(shown(&x.ui, "Drawing visual…"), 0);
-    assert_eq!(shown(&x.ui, "Show source"), 1);
-    assert_eq!(shown(&x.ui, "CANVAS"), 0);
+    assert_eq!(shown(&x.ui, xade::i18n::EN.chat.rich_drawing_visual), 0);
+    assert_eq!(shown(&x.ui, xade::i18n::EN.chat.rich_show_source), 1);
+    assert_eq!(shown(&x.ui, xade::i18n::EN.chat.rich_canvas_badge), 0);
 
     x.advance();
     x.wait_for("the canvas card while the turn still runs", |ui| {
-        shown(ui, "CANVAS") == 1
+        shown(ui, xade::i18n::EN.chat.rich_canvas_badge) == 1
     });
-    assert_eq!(shown(&x.ui, "Building canvas: Demo App…"), 0);
+    assert_eq!(
+        shown(
+            &x.ui,
+            &(xade::i18n::EN.chat.rich_building_canvas_titled)("Demo App")
+        ),
+        0
+    );
 
     x.advance();
     x.wait_for("the finished message with its picture", |ui| {
         // The SVG and the picture, both loaded.
-        shown(ui, "Zoom") == 2 && shown(ui, "chart") == 1
+        shown(ui, xade::i18n::EN.chat.rich_zoom) == 2 && shown(ui, "chart") == 1
     });
-    assert_eq!(shown(&x.ui, "Loading image…"), 0);
+    assert_eq!(shown(&x.ui, xade::i18n::EN.chat.rich_loading_image), 0);
     assert!(x
         .ui
-        .query_by_label_contains("Could not load image")
+        .query_by_label_contains(&(xade::i18n::EN.chat.rich_image_failed)(""))
         .is_none());
     assert_eq!(shown(&x.ui, "Demo App"), 1);
     // One card only: the `html` block stays code.
-    assert_eq!(shown(&x.ui, "CANVAS"), 1);
-    assert_eq!(shown(&x.ui, "Open"), 1);
-    assert_eq!(shown(&x.ui, "Show source"), 2);
+    assert_eq!(shown(&x.ui, xade::i18n::EN.chat.rich_canvas_badge), 1);
+    assert_eq!(shown(&x.ui, xade::i18n::EN.chat.rich_open), 1);
+    assert_eq!(shown(&x.ui, xade::i18n::EN.chat.rich_show_source), 2);
 }

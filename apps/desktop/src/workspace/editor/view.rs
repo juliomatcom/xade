@@ -63,13 +63,14 @@ pub fn show(
 /// Swaps preview and source behind a loading overlay over this window, once that is on screen:
 /// the first frame of either can block on a large file.
 pub(super) fn switch_view(ui: &mut egui::Ui, vm: &mut EditorVm, area: egui::Rect) {
+    let t = &crate::i18n::t().workspace;
     let Some(asked) = vm.switching else {
         return;
     };
     let label = if vm.preview {
-        "Loading file…"
+        t.editor_loading_file
     } else {
-        "Loading preview…"
+        t.editor_loading_preview
     };
     crate::ui::loading::show_over(ui, area, label);
     if ui.ctx().cumulative_frame_nr() > asked && !ui.ctx().will_discard() {
@@ -88,6 +89,7 @@ pub(super) fn content(
     focused: bool,
     options: TextOptions,
 ) -> EditorOut {
+    let t = &crate::i18n::t().workspace;
     let mut out = EditorOut {
         view: ViewOut::default(),
         error: None,
@@ -115,7 +117,7 @@ pub(super) fn content(
             collapsed: vm.collapsed,
             focused,
         },
-        "Close file",
+        t.editor_close_file,
         &mut out.view,
         &controls::file_badge,
         |ui| {
@@ -132,29 +134,29 @@ pub(super) fn content(
                 }
             } else if markdown_file
                 && !vm.loading
-                && controls::toggle(ui, vm.preview, "Preview").clicked()
+                && controls::toggle(ui, vm.preview, t.editor_preview).clicked()
             {
                 let frame = ui.ctx().cumulative_frame_nr();
                 vm.switching.get_or_insert(frame);
             }
         },
         |ui| {
-            let reveal_btn = egui::Button::new("Reveal in sidebar")
+            let reveal_btn = egui::Button::new(t.editor_reveal_in_sidebar)
                 .shortcut_text(keymap::shortcut_text(Action::RevealInSidebar));
             if ui
                 .add_enabled(path.is_some(), reveal_btn)
-                .on_disabled_hover_text("Save this file first")
+                .on_disabled_hover_text(t.editor_save_first)
                 .clicked()
             {
                 reveal_in_sidebar = path.clone();
                 ui.close();
             }
             if let Some(p) = &path {
-                if ui.button("View in explorer").clicked() {
+                if ui.button(t.path_view_in_explorer).clicked() {
                     reveal_in_explorer = Some(p.parent().unwrap_or(p).to_path_buf());
                     ui.close();
                 }
-                if ui.button("Copy full path").clicked() {
+                if ui.button(t.path_copy_full).clicked() {
                     ui.ctx().copy_text(p.display().to_string());
                     ui.close();
                 }
@@ -172,7 +174,7 @@ pub(super) fn content(
         .show(ui, |ui| {
             if vm.loading {
                 let area = ui.max_rect();
-                crate::ui::loading::show_over(ui, area, "Loading file…");
+                crate::ui::loading::show_over(ui, area, t.editor_loading_file);
             } else if is_image {
                 show_image(ui, vm, &title);
             } else {
@@ -217,7 +219,7 @@ pub(super) fn content(
                     vm.poll_highlight_continuation(ui.style(), &mut out.highlight);
                 } else {
                     let area = ui.available_rect_before_wrap();
-                    crate::ui::loading::show_over(ui, area, "Loading file…");
+                    crate::ui::loading::show_over(ui, area, t.editor_loading_file);
                 }
             }
         });
@@ -280,17 +282,18 @@ pub(super) fn show_image(ui: &mut egui::Ui, vm: &mut EditorVm, title: &str) {
 }
 
 pub(super) fn disk_bar(ui: &mut egui::Ui, vm: &mut EditorVm) -> Option<String> {
+    let t = &crate::i18n::t().workspace;
     let mut err = None;
     ui.horizontal(|ui| {
         ui.label(
-            RichText::new("Changed on disk")
+            RichText::new(t.editor_changed_on_disk)
                 .small()
                 .color(theme::text_muted()),
         );
-        if ui.small_button("Reload").clicked() {
+        if ui.small_button(t.editor_reload).clicked() {
             err = vm.reload().err();
         }
-        if ui.small_button("Keep mine").clicked() {
+        if ui.small_button(t.editor_keep_mine).clicked() {
             vm.disk_changed = false;
             vm.disk_mtime = vm.path.as_deref().and_then(mtime);
         }
@@ -458,23 +461,21 @@ pub enum CloseChoice {
 
 /// "Save changes to <name>?"; Esc cancels.
 pub fn close_modal(ctx: &egui::Context, name: &str) -> Option<CloseChoice> {
+    let t = &crate::i18n::t().workspace;
     let mut choice = None;
     let resp = crate::ui::modal(ctx, egui::Id::unique("editor_close")).show(ctx, |ui| {
         ui.set_width(380.0);
-        ui.label(theme::title(format!("Save changes to {name}?"), 16.0));
-        ui.label(
-            RichText::new("Your changes are lost if you don't save them.")
-                .color(theme::text_muted()),
-        );
+        ui.label(theme::title((t.editor_save_changes_title)(name), 16.0));
+        ui.label(RichText::new(t.editor_unsaved_hint).color(theme::text_muted()));
         ui.add_space(6.0);
         crate::ui::modal_actions(ui, |ui| {
-            if ui.add(controls::primary_button("Save")).clicked() {
+            if ui.add(controls::primary_button(t.editor_save)).clicked() {
                 choice = Some(CloseChoice::Save);
             }
-            if ui.button("Don't Save").clicked() {
+            if ui.button(t.editor_dont_save).clicked() {
                 choice = Some(CloseChoice::DontSave);
             }
-            if ui.button("Cancel").clicked() {
+            if ui.button(t.editor_cancel).clicked() {
                 choice = Some(CloseChoice::Cancel);
             }
         });

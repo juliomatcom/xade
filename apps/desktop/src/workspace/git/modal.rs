@@ -195,29 +195,32 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
 }
 
 fn header(ui: &mut egui::Ui, modal: &GitModal, action: &mut Action) {
+    let t = &crate::i18n::t().workspace;
     ui.horizontal(|ui| {
         let name = modal.dir.file_name().map_or_else(
             || modal.dir.display().to_string(),
             |n| n.to_string_lossy().into_owned(),
         );
-        ui.label(theme::title(format!("Git changes: {name}"), 16.0))
+        ui.label(theme::title((t.git_title)(&name), 16.0))
             .on_hover_text(modal.dir.display().to_string());
         if let LoadState::Ready {
             files, base_label, ..
         } = &modal.state
         {
-            let noun = if files.len() == 1 { "file" } else { "files" };
             let summary = match base_label {
-                Some(label) => format!("{} {noun} · {label}", files.len()),
-                None => format!("{} {noun}", files.len()),
+                Some(label) => (t.git_summary_vs)(files.len(), label),
+                None => (t.git_summary)(files.len()),
             };
             ui.label(RichText::new(summary).color(theme::text_muted()));
         }
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            if ui.button(icons::with(icons::CLOSE, "Close")).clicked() {
+            if ui.button(icons::with(icons::CLOSE, t.diff_close)).clicked() {
                 *action = Action::Close;
             }
-            if ui.button(icons::with(icons::RETRY, "Refresh")).clicked() {
+            if ui
+                .button(icons::with(icons::RETRY, t.git_refresh))
+                .clicked()
+            {
                 *action = Action::Refresh;
             }
         });
@@ -271,18 +274,18 @@ fn display_label(file: &ChangedFile) -> String {
 }
 
 fn tree(ui: &mut egui::Ui, modal: &GitModal, action: &mut Action) {
+    let t = &crate::i18n::t().workspace;
     let (files, uncommitted_tree, uncommitted_count, committed_tree, committed_count) =
         match &modal.state {
             LoadState::Loading => {
                 ui.horizontal(|ui| {
                     crate::ui::spinner(ui, 12.0);
-                    ui.label(RichText::new("Loading\u{2026}").color(theme::text_muted()));
+                    ui.label(RichText::new(t.git_loading).color(theme::text_muted()));
                 });
                 return;
             }
             LoadState::Error(ListError::GitMissing) => {
-                let hint = RichText::new("Git is not installed \u{2014} install it to see changes")
-                    .color(theme::warn());
+                let hint = RichText::new(t.git_missing_hint).color(theme::warn());
                 let resp = ui
                     .add(
                         egui::Label::new(hint)
@@ -290,17 +293,14 @@ fn tree(ui: &mut egui::Ui, modal: &GitModal, action: &mut Action) {
                             .sense(egui::Sense::click()),
                     )
                     .on_hover_cursor(egui::CursorIcon::PointingHand)
-                    .on_hover_text(format!(
-                        "Xade uses git for branch and change info. Install it, then restart Xade \
-                     ({GIT_DOWNLOAD_URL})."
-                    ));
+                    .on_hover_text((t.git_missing_tip)(GIT_DOWNLOAD_URL));
                 if resp.clicked() {
                     ui.ctx().open_url(egui::OpenUrl::new_tab(GIT_DOWNLOAD_URL));
                 }
                 return;
             }
             LoadState::Error(ListError::NotARepo) => {
-                ui.label(RichText::new("Not a git repository").color(theme::text_muted()));
+                ui.label(RichText::new(t.git_not_a_repo).color(theme::text_muted()));
                 return;
             }
             LoadState::Error(ListError::Failed(why)) => {
@@ -323,7 +323,7 @@ fn tree(ui: &mut egui::Ui, modal: &GitModal, action: &mut Action) {
             ),
         };
     if files.is_empty() {
-        ui.label(RichText::new("No local changes").color(theme::text_muted()));
+        ui.label(RichText::new(t.git_no_changes).color(theme::text_muted()));
         return;
     }
     egui::ScrollArea::vertical()
@@ -340,11 +340,11 @@ fn tree(ui: &mut egui::Ui, modal: &GitModal, action: &mut Action) {
                 draw_dir(ui, uncommitted_tree, "", 0, &ctx, action);
             } else {
                 if uncommitted_count > 0 {
-                    section_heading(ui, &format!("UNCOMMITTED ({uncommitted_count})"));
+                    section_heading(ui, &(t.git_section_uncommitted)(uncommitted_count));
                     draw_dir(ui, uncommitted_tree, "", 0, &ctx, action);
                     ui.add_space(8.0);
                 }
-                section_heading(ui, &format!("UNPUSHED COMMITS ({committed_count})"));
+                section_heading(ui, &(t.git_section_unpushed)(committed_count));
                 draw_dir(ui, committed_tree, "c:", 0, &ctx, action);
             }
         });
@@ -425,9 +425,10 @@ fn draw_dir(
 }
 
 fn detail(ui: &mut egui::Ui, modal: &GitModal, vscode: Option<&Path>, action: &mut Action) {
+    let t = &crate::i18n::t().workspace;
     let Some(rel) = modal.selected.as_deref() else {
         if matches!(&modal.state, LoadState::Ready { files, .. } if !files.is_empty()) {
-            ui.label(RichText::new("Select a file").color(theme::text_muted()));
+            ui.label(RichText::new(t.git_select_file).color(theme::text_muted()));
         }
         return;
     };
@@ -446,14 +447,14 @@ fn detail(ui: &mut egui::Ui, modal: &GitModal, vscode: Option<&Path>, action: &m
             if !deleted {
                 if let Some(code) = vscode {
                     if ui
-                        .button(icons::with(icons::VSCODE, "Open in VS Code"))
+                        .button(icons::with(icons::VSCODE, t.diff_open_in_vscode))
                         .clicked()
                     {
                         modal::open_in_vscode(code, &data.path, data.first_changed_line);
                     }
                 }
                 if ui
-                    .button(icons::with(icons::FILE, "Open in Xade"))
+                    .button(icons::with(icons::FILE, t.diff_open_in_xade))
                     .clicked()
                 {
                     *action = Action::OpenInXade(data.path.clone());
@@ -470,9 +471,9 @@ fn detail(ui: &mut egui::Ui, modal: &GitModal, vscode: Option<&Path>, action: &m
             ) = (file, &modal.state)
             {
                 let (label, color) = match f.scope {
-                    Scope::Uncommitted => ("Uncommitted", theme::warn()),
-                    Scope::Committed => ("Unpushed", theme::text_muted()),
-                    Scope::Both => ("Unpushed + uncommitted", theme::warn()),
+                    Scope::Uncommitted => (t.git_scope_uncommitted, theme::warn()),
+                    Scope::Committed => (t.git_scope_unpushed, theme::text_muted()),
+                    Scope::Both => (t.git_scope_both, theme::warn()),
                 };
                 controls::badge(ui, label, color);
             }
@@ -485,17 +486,17 @@ fn detail(ui: &mut egui::Ui, modal: &GitModal, vscode: Option<&Path>, action: &m
         None => {
             ui.horizontal(|ui| {
                 crate::ui::spinner(ui, 12.0);
-                ui.label(RichText::new("Loading\u{2026}").color(theme::text_muted()));
+                ui.label(RichText::new(t.git_loading).color(theme::text_muted()));
             });
         }
         Some((_, Err(why))) => {
             ui.label(RichText::new(why).color(theme::text_muted()));
         }
         Some((_, Ok(data))) if data.too_large => {
-            ui.label(RichText::new("File too large to diff").color(theme::text_muted()));
+            ui.label(RichText::new(t.diff_too_large).color(theme::text_muted()));
         }
         Some((_, Ok(data))) if data.rows.is_empty() => {
-            ui.label(RichText::new("No content differences").color(theme::text_muted()));
+            ui.label(RichText::new(t.git_no_diff).color(theme::text_muted()));
         }
         Some((_, Ok(data))) => modal::body(ui, data),
     }

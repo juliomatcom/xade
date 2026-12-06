@@ -58,28 +58,35 @@ pub fn mtime(path: &Path) -> Option<SystemTime> {
 /// Reads a UTF-8 text file of at most `MAX_FILE_BYTES`.
 pub fn read_file(path: &Path) -> Result<String, String> {
     let name = display_name(path);
-    let meta = std::fs::metadata(path).map_err(|e| format!("Cannot open {name}: {e}"))?;
+    let meta = std::fs::metadata(path)
+        .map_err(|e| (crate::i18n::t().workspace.editor_cannot_open)(&name, &e.to_string()))?;
     if meta.len() > MAX_FILE_BYTES {
-        return Err(format!("{name} is larger than 5 MB"));
+        return Err((crate::i18n::t().workspace.editor_too_large)(
+            &name,
+            MAX_FILE_BYTES / (1024 * 1024),
+        ));
     }
-    std::fs::read_to_string(path).map_err(|e| format!("Cannot open {name}: {e}"))
+    std::fs::read_to_string(path)
+        .map_err(|e| (crate::i18n::t().workspace.editor_cannot_open)(&name, &e.to_string()))
 }
 
 /// Decodes a raster image of at most `MAX_IMAGE_BYTES` into RGBA pixels (blocking).
 pub fn read_image(path: &Path) -> Result<egui::ColorImage, String> {
     let name = display_name(path);
-    let meta = std::fs::metadata(path).map_err(|e| format!("Cannot open {name}: {e}"))?;
+    let meta = std::fs::metadata(path)
+        .map_err(|e| (crate::i18n::t().workspace.editor_cannot_open)(&name, &e.to_string()))?;
     if meta.len() > MAX_IMAGE_BYTES {
         let mb = MAX_IMAGE_BYTES / (1024 * 1024);
-        return Err(format!("{name} is larger than {mb} MB"));
+        return Err((crate::i18n::t().workspace.editor_too_large)(&name, mb));
     }
-    let bytes = std::fs::read(path).map_err(|e| format!("Cannot open {name}: {e}"))?;
+    let bytes = std::fs::read(path)
+        .map_err(|e| (crate::i18n::t().workspace.editor_cannot_open)(&name, &e.to_string()))?;
     let reader = image::ImageReader::new(std::io::Cursor::new(bytes))
         .with_guessed_format()
-        .map_err(|e| format!("Cannot open {name}: {e}"))?;
+        .map_err(|e| (crate::i18n::t().workspace.editor_cannot_open)(&name, &e.to_string()))?;
     let rgba = reader
         .decode()
-        .map_err(|e| format!("Cannot open {name}: {e}"))?
+        .map_err(|e| (crate::i18n::t().workspace.editor_cannot_open)(&name, &e.to_string()))?
         .into_rgba8();
     let (w, h) = rgba.dimensions();
     Ok(egui::ColorImage::from_rgba_unmultiplied(

@@ -42,12 +42,13 @@ pub(crate) fn attach_button(ui: &mut egui::Ui) -> bool {
         egui::FontId::proportional(20.0),
         visuals.fg_stroke.color,
     );
-    resp.on_hover_text("Attach files (or type @ or drop files here): adds @path mentions")
+    resp.on_hover_text(crate::i18n::t().chat.composer_attach_tip)
         .clicked()
 }
 
 /// Returns whether the attach button was clicked.
 pub(super) fn controls(ui: &mut egui::Ui, vm: &mut SessionVm, env: &Env) -> bool {
+    let t = &crate::i18n::t().chat;
     let id = vm.session.id;
     let provider = env
         .providers
@@ -68,7 +69,7 @@ pub(super) fn controls(ui: &mut egui::Ui, vm: &mut SessionVm, env: &Env) -> bool
                     .tint(conversation::symbol_tint(vm.session.provider_id))
                     .fit_to_exact_size(egui::Vec2::splat(CLI_MARK)),
             )
-            .on_hover_text(provider.map_or("agent", |p| p.display_name()));
+            .on_hover_text(provider.map_or(t.composer_agent, |p| p.display_name()));
         }
         let current = models
             .iter()
@@ -104,7 +105,7 @@ pub(super) fn controls(ui: &mut egui::Ui, vm: &mut SessionVm, env: &Env) -> bool
                 if vm.session.provider_id == ProviderId::Local {
                     ui.separator();
                     if ui
-                        .selectable_label(false, "Manage local models\u{2026}")
+                        .selectable_label(false, t.composer_manage_local)
                         .clicked()
                     {
                         crate::agents::local_models::request_open(ui.ctx());
@@ -130,18 +131,18 @@ pub(super) fn controls(ui: &mut egui::Ui, vm: &mut SessionVm, env: &Env) -> bool
                 }
             })
             .response
-            .on_hover_text("Thinking");
+            .on_hover_text(t.composer_thinking_tip);
         let on = vm.session.auto_mode;
         let (text, fill, fg, stroke) = if on {
             (
-                icons::with(icons::AUTO, "Auto: ON"),
+                icons::with(icons::AUTO, t.composer_auto_on),
                 theme::ok_bg(),
                 theme::ok(),
                 theme::ok(),
             )
         } else {
             (
-                icons::with(icons::AUTO, "Auto: OFF"),
+                icons::with(icons::AUTO, t.composer_auto_off),
                 theme::bg_hover(),
                 theme::text(),
                 egui::Color32::TRANSPARENT,
@@ -159,7 +160,7 @@ pub(super) fn controls(ui: &mut egui::Ui, vm: &mut SessionVm, env: &Env) -> bool
         }
         if waits_for_next_turn(vm) {
             ui.label(
-                RichText::new("applies to next turn")
+                RichText::new(t.composer_next_turn)
                     .small()
                     .color(theme::warn()),
             );
@@ -218,13 +219,14 @@ fn reconcile_effort(current: Effort, supported: &[Effort]) -> Effort {
 }
 
 pub(super) fn effort_label(e: Effort) -> &'static str {
+    let t = &crate::i18n::t().chat;
     match e {
-        Effort::Default => "Default",
-        Effort::Low => "Low",
-        Effort::Medium => "Medium",
-        Effort::High => "High",
-        Effort::XHigh => "X-High",
-        Effort::Max => "Max",
+        Effort::Default => t.effort_default,
+        Effort::Low => t.effort_low,
+        Effort::Medium => t.effort_medium,
+        Effort::High => t.effort_high,
+        Effort::XHigh => t.effort_xhigh,
+        Effort::Max => t.effort_max,
     }
 }
 

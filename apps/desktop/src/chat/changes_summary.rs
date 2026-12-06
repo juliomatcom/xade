@@ -116,6 +116,7 @@ pub fn show(
     files: &[FileChange],
     source: Source,
 ) -> Option<usize> {
+    let t = &crate::i18n::t().chat;
     let mut clicked = None;
     egui::Frame::new()
         .fill(theme::bg_raised())
@@ -130,15 +131,12 @@ pub fn show(
             );
             ui.horizontal(|ui| {
                 state.show_toggle_button(ui, egui::collapsing_header::paint_default_icon);
-                let noun = if files.len() == 1 { "file" } else { "files" };
-                let what = match source {
-                    Source::Edits => "changed",
-                    Source::Tree => "changed in the working tree",
+                let text = match source {
+                    Source::Edits => (t.changes_edits)(files.len()),
+                    Source::Tree => (t.changes_tree)(files.len()),
                 };
-                let title = egui::Label::new(
-                    RichText::new(format!("{} {noun} {what}", files.len())).strong(),
-                )
-                .sense(egui::Sense::click());
+                let title =
+                    egui::Label::new(RichText::new(text).strong()).sense(egui::Sense::click());
                 if ui
                     .add(title)
                     .on_hover_cursor(egui::CursorIcon::PointingHand)

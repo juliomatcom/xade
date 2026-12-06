@@ -112,7 +112,10 @@ impl DiffData {
             merged.removed += p.removed;
             merged
                 .rows
-                .push(Row::Sep(format!("Edit {} of {total}", i + 1)));
+                .push(Row::Sep((crate::i18n::t().workspace.diff_edit_of)(
+                    i + 1,
+                    total,
+                )));
             merged
                 .rows
                 .extend(p.rows.into_iter().filter(|r| !matches!(r, Row::Sep(_))));
@@ -231,7 +234,10 @@ fn multi_edit_rows(input: &Value, file: Option<String>) -> Vec<Row> {
             .as_deref()
             .and_then(|f| start_line(f, &old))
             .unwrap_or(1);
-        rows.push(Row::Sep(format!("Edit {} of {total}", i + 1)));
+        rows.push(Row::Sep((crate::i18n::t().workspace.diff_edit_of)(
+            i + 1,
+            total,
+        )));
         rows.extend(rows_from_text(&old, &str_of(e, "new_string"), start));
     }
     rows
@@ -261,7 +267,9 @@ fn collapse_unchanged(rows: Vec<Row>) -> Vec<Row> {
             out.extend(rows[i..end].iter().cloned());
         } else {
             out.extend(rows[i..i + keep_head].iter().cloned());
-            out.push(Row::Sep(format!("{hidden} unchanged lines")));
+            out.push(Row::Sep((crate::i18n::t().workspace.diff_unchanged)(
+                hidden,
+            )));
             out.extend(rows[end - keep_tail..end].iter().cloned());
         }
         i = end;
@@ -458,7 +466,10 @@ pub fn rows_from_hunks(hunks: &[Value]) -> Vec<Row> {
         let num = |k: &str| h.get(k).and_then(Value::as_u64).unwrap_or(1) as usize;
         let (mut old_no, mut new_no) = (num("oldStart"), num("newStart"));
         if hunks.len() > 1 {
-            rows.push(Row::Sep(format!("Hunk {} of {}", i + 1, hunks.len())));
+            rows.push(Row::Sep((crate::i18n::t().workspace.diff_hunk_of)(
+                i + 1,
+                hunks.len(),
+            )));
         }
         let (mut dels, mut adds) = (Vec::new(), Vec::new());
         let lines = h

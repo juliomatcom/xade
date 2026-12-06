@@ -66,7 +66,7 @@ pub(crate) fn session_stats(ui: &mut egui::Ui, u: &UsageTotals, working: bool) {
         context_donut(ui, u, working);
         let stats = usage_text(u);
         let tip = if working {
-            format!("{stats} \u{b7} updating when turn completes")
+            (crate::i18n::t().chat.meters_updating)(&stats)
         } else {
             stats.clone()
         };
@@ -139,33 +139,33 @@ pub(super) fn fmt_tokens(n: u64) -> String {
 }
 
 fn context_text(u: &UsageTotals, working: bool) -> String {
+    let t = &crate::i18n::t().chat;
     let base = if u.context_window_max == 0 {
         if u.context_tokens_used == 0 {
-            "ctx \u{2014}".to_string()
+            t.meters_ctx_empty.to_string()
         } else {
-            format!("ctx {} / ?", fmt_tokens(u.context_tokens_used))
+            (t.meters_ctx_unknown)(&fmt_tokens(u.context_tokens_used))
         }
     } else {
         let pct = u.context_tokens_used as f64 / u.context_window_max as f64 * 100.0;
-        format!(
-            "ctx {} / {} ({pct:.0}%)",
-            fmt_tokens(u.context_tokens_used),
-            fmt_tokens(u.context_window_max)
+        (t.meters_ctx_usage)(
+            &fmt_tokens(u.context_tokens_used),
+            &fmt_tokens(u.context_window_max),
+            pct,
         )
     };
     if working {
-        format!("{base} \u{b7} updating when turn completes")
+        (t.meters_updating)(&base)
     } else {
         base
     }
 }
 
 fn usage_text(u: &UsageTotals) -> String {
-    format!(
-        "in {} · out {} · cache {}",
-        fmt_tokens(u.input_tokens),
-        fmt_tokens(u.output_tokens),
-        fmt_tokens(u.cache_read_tokens),
+    (crate::i18n::t().chat.meters_usage)(
+        &fmt_tokens(u.input_tokens),
+        &fmt_tokens(u.output_tokens),
+        &fmt_tokens(u.cache_read_tokens),
     )
 }
 

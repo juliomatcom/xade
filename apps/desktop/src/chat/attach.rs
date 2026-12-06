@@ -62,6 +62,7 @@ fn is_text(sample: &[u8]) -> bool {
 
 /// The status-bar text for the files that were not attached.
 pub fn rejected_message(rejected: &[(PathBuf, Reject)]) -> String {
+    let t = &crate::i18n::t().chat;
     let limit = MAX_BYTES / (1024 * 1024);
     let parts: Vec<String> = rejected
         .iter()
@@ -71,23 +72,21 @@ pub fn rejected_message(rejected: &[(PathBuf, Reject)]) -> String {
                 |n| n.to_string_lossy().into(),
             );
             match why {
-                Reject::TooBig => format!("{name} (over {limit} MB)"),
-                Reject::Binary => format!("{name} (binary)"),
-                Reject::Unreadable => format!("{name} (unreadable)"),
+                Reject::TooBig => (t.attach_too_big)(&name, limit),
+                Reject::Binary => (t.attach_binary)(&name),
+                Reject::Unreadable => (t.attach_unreadable)(&name),
             }
         })
         .collect();
-    format!(
-        "Not attached: {}. Text, code, images and PDFs up to {limit} MB only.",
-        parts.join(", ")
-    )
+    (t.attach_not_attached)(&parts.join(", "), limit)
 }
 
 /// Saves a pasted clipboard image as a PNG under the temp dir and returns its path.
 /// Blocking: encoding a large screenshot takes a while.
 pub fn save_pasted_image(image: &egui::ColorImage) -> Result<PathBuf, String> {
+    let t = &crate::i18n::t().chat;
     let dir = std::env::temp_dir().join("xade-attachments");
-    std::fs::create_dir_all(&dir).map_err(|e| format!("Could not save the image: {e}"))?;
+    std::fs::create_dir_all(&dir).map_err(|e| (t.attach_save_failed)(&e.to_string()))?;
     prune(&dir);
     let rgba: Vec<u8> = image
         .pixels
@@ -104,14 +103,11 @@ pub fn save_pasted_image(image: &egui::ColorImage) -> Result<PathBuf, String> {
         image::ColorType::Rgba8,
         image::ImageFormat::Png,
     )
-    .map_err(|e| format!("Could not save the image: {e}"))?;
+    .map_err(|e| (t.attach_save_failed)(&e.to_string()))?;
     let size = std::fs::metadata(&path).map_or(0, |m| m.len());
     if size > MAX_BYTES {
         let _ = std::fs::remove_file(&path);
-        return Err(format!(
-            "The pasted image is over {} MB.",
-            MAX_BYTES / (1024 * 1024)
-        ));
+        return Err((t.attach_pasted_too_big)(MAX_BYTES / (1024 * 1024)));
     }
     Ok(path)
 }

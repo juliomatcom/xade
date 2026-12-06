@@ -1,6 +1,204 @@
 //! The words of files, editor, find, diff and git (`workspace/`), with their English.
 
 /// One field per text: `&'static str` when fixed, `fn` when built from values.
-pub struct Strings {}
+pub struct Strings {
+    /// Accepts a code change under review.
+    pub diff_accept: &'static str,
+    /// Accepts a code change and turns auto mode on.
+    pub diff_accept_auto: &'static str,
+    /// Rejects a code change under review.
+    pub diff_cancel: &'static str,
+    /// Closes the diff or git changes window.
+    pub diff_close: &'static str,
+    /// Separator of one edit among several (index from 1, total).
+    pub diff_edit_of: fn(usize, usize) -> String,
+    /// Separator of one hunk among several (index from 1, total).
+    pub diff_hunk_of: fn(usize, usize) -> String,
+    /// Opens a file in VS Code.
+    pub diff_open_in_vscode: &'static str,
+    /// Opens a file in Xade's editor.
+    pub diff_open_in_xade: &'static str,
+    /// Title of the diff review window (relative path).
+    pub diff_review_title: fn(&str) -> String,
+    /// A diff that is too large to show.
+    pub diff_too_large: &'static str,
+    /// Separator replacing unchanged lines (count).
+    pub diff_unchanged: fn(usize) -> String,
+    /// Keeps an editor open when asked to save.
+    pub editor_cancel: &'static str,
+    /// A file could not be opened (name, error).
+    pub editor_cannot_open: fn(&str, &str) -> String,
+    /// Bar warning that the open file changed on disk.
+    pub editor_changed_on_disk: &'static str,
+    /// Hover text of the close button of an editor.
+    pub editor_close_file: &'static str,
+    /// Closes an editor discarding its changes.
+    pub editor_dont_save: &'static str,
+    /// Keeps the editor's text over the file changed on disk.
+    pub editor_keep_mine: &'static str,
+    /// Overlay while a file loads.
+    pub editor_loading_file: &'static str,
+    /// Overlay while the Markdown preview loads.
+    pub editor_loading_preview: &'static str,
+    /// Reload of an editor that has no file.
+    pub editor_no_file_to_reload: &'static str,
+    /// Toggle showing a Markdown file rendered.
+    pub editor_preview: &'static str,
+    /// Reloads the file changed on disk.
+    pub editor_reload: &'static str,
+    /// Menu entry revealing the file in the sidebar tree.
+    pub editor_reveal_in_sidebar: &'static str,
+    /// Saves the editor's file.
+    pub editor_save: &'static str,
+    /// Title asking to save before closing (file name).
+    pub editor_save_changes_title: fn(&str) -> String,
+    /// Hover text of a menu entry that needs a saved file.
+    pub editor_save_first: &'static str,
+    /// A file is larger than the limit (name, MB).
+    pub editor_too_large: fn(&str, u64) -> String,
+    /// Warns that closing loses the unsaved changes.
+    pub editor_unsaved_hint: &'static str,
+    /// Hint of the find-in-window input.
+    pub find_hint: &'static str,
+    /// Find-in-window without matches.
+    pub find_no_results: &'static str,
+    /// Find-in-window with no window to search.
+    pub find_no_window: &'static str,
+    /// The base version of a file could not be read.
+    pub git_base_failed: &'static str,
+    /// The base version of a file could not be read (error).
+    pub git_base_failed_why: fn(&str) -> String,
+    /// Reading the base version of a file timed out.
+    pub git_base_timed_out: &'static str,
+    /// A file that cannot be diffed as text.
+    pub git_diff_binary: &'static str,
+    /// The diff task was cancelled.
+    pub git_diff_cancelled: &'static str,
+    /// Git changes while loading.
+    pub git_loading: &'static str,
+    /// Git changes when git is not installed.
+    pub git_missing_hint: &'static str,
+    /// Hover text of the missing git hint (download address).
+    pub git_missing_tip: fn(&str) -> String,
+    /// A path that is a submodule or nested repository.
+    pub git_nested_repo: &'static str,
+    /// Git changes without changes.
+    pub git_no_changes: &'static str,
+    /// A changed file whose content does not differ.
+    pub git_no_diff: &'static str,
+    /// Git changes in a folder that is not a repository.
+    pub git_not_a_repo: &'static str,
+    /// Reloads the git changes.
+    pub git_refresh: &'static str,
+    /// Badge of a file with unpushed and uncommitted changes.
+    pub git_scope_both: &'static str,
+    /// Badge of a file with uncommitted changes.
+    pub git_scope_uncommitted: &'static str,
+    /// Badge of a file with unpushed commits.
+    pub git_scope_unpushed: &'static str,
+    /// Heading of the uncommitted files (count).
+    pub git_section_uncommitted: fn(usize) -> String,
+    /// Heading of the unpushed commits' files (count).
+    pub git_section_unpushed: fn(usize) -> String,
+    /// Git changes detail with no file selected.
+    pub git_select_file: &'static str,
+    /// `git status` failed without saying why.
+    pub git_status_failed: &'static str,
+    /// Count of changed files.
+    pub git_summary: fn(usize) -> String,
+    /// Count of changed files against an upstream (count, label).
+    pub git_summary_vs: fn(usize, &str) -> String,
+    /// A git command timed out.
+    pub git_timed_out: &'static str,
+    /// Title of the git changes window (folder name).
+    pub git_title: fn(&str) -> String,
+    /// Label of the changes against the upstream branch (its name).
+    pub git_vs_upstream: fn(&str) -> String,
+    /// Copies the full path of a file or folder.
+    pub path_copy_full: &'static str,
+    /// Copies the path relative to the workspace.
+    pub path_copy_relative: &'static str,
+    /// Shows a file or folder in the system file manager.
+    pub path_view_in_explorer: &'static str,
+    /// Opens the git changes of a folder.
+    pub tree_git_changes: &'static str,
+    /// Note of a listing cut short (entries left out).
+    pub tree_more: fn(usize) -> String,
+    /// Shown while the session of a window opens.
+    pub workspace_opening_session: &'static str,
+    /// Title of the error when a file cannot be reloaded.
+    pub workspace_reload_failed: &'static str,
+}
 
-pub const EN: Strings = Strings {};
+pub const EN: Strings = Strings {
+    diff_accept: "Accept",
+    diff_accept_auto: "Accept & Enable Auto",
+    diff_cancel: "Cancel",
+    diff_close: "Close",
+    diff_edit_of: |i, total| format!("Edit {i} of {total}"),
+    diff_hunk_of: |i, total| format!("Hunk {i} of {total}"),
+    diff_open_in_vscode: "Open in VS Code",
+    diff_open_in_xade: "Open in Xade",
+    diff_review_title: |path| format!("Review File Changes: {path}"),
+    diff_too_large: "File too large to diff",
+    diff_unchanged: |n| format!("{n} unchanged lines"),
+    editor_cancel: "Cancel",
+    editor_cannot_open: |name, e| format!("Cannot open {name}: {e}"),
+    editor_changed_on_disk: "Changed on disk",
+    editor_close_file: "Close file",
+    editor_dont_save: "Don't Save",
+    editor_keep_mine: "Keep mine",
+    editor_loading_file: "Loading file\u{2026}",
+    editor_loading_preview: "Loading preview\u{2026}",
+    editor_no_file_to_reload: "no file to reload",
+    editor_preview: "Preview",
+    editor_reload: "Reload",
+    editor_reveal_in_sidebar: "Reveal in sidebar",
+    editor_save: "Save",
+    editor_save_changes_title: |name| format!("Save changes to {name}?"),
+    editor_save_first: "Save this file first",
+    editor_too_large: |name, mb| format!("{name} is larger than {mb} MB"),
+    editor_unsaved_hint: "Your changes are lost if you don't save them.",
+    find_hint: "Find in window",
+    find_no_results: "No results",
+    find_no_window: "No window",
+    git_base_failed: "Could not read base version",
+    git_base_failed_why: |e| format!("Could not read base version: {e}"),
+    git_base_timed_out: "Timed out reading base version",
+    git_diff_binary: "Binary, unreadable or too large to diff",
+    git_diff_cancelled: "Diff task cancelled",
+    git_loading: "Loading\u{2026}",
+    git_missing_hint: "Git is not installed \u{2014} install it to see changes",
+    git_missing_tip: |url| {
+        format!("Xade uses git for branch and change info. Install it, then restart Xade ({url}).")
+    },
+    git_nested_repo: "Submodule or nested repository",
+    git_no_changes: "No local changes",
+    git_no_diff: "No content differences",
+    git_not_a_repo: "Not a git repository",
+    git_refresh: "Refresh",
+    git_scope_both: "Unpushed + uncommitted",
+    git_scope_uncommitted: "Uncommitted",
+    git_scope_unpushed: "Unpushed",
+    git_section_uncommitted: |n| format!("UNCOMMITTED ({n})"),
+    git_section_unpushed: |n| format!("UNPUSHED COMMITS ({n})"),
+    git_select_file: "Select a file",
+    git_status_failed: "git status failed",
+    git_summary: |n| format!("{n} {}", if n == 1 { "file" } else { "files" }),
+    git_summary_vs: |n, label| {
+        format!(
+            "{n} {} \u{b7} {label}",
+            if n == 1 { "file" } else { "files" }
+        )
+    },
+    git_timed_out: "git command timed out",
+    git_title: |name| format!("Git changes: {name}"),
+    git_vs_upstream: |upstream| format!("vs {upstream}"),
+    path_copy_full: "Copy full path",
+    path_copy_relative: "Copy relative path",
+    path_view_in_explorer: "View in explorer",
+    tree_git_changes: "Git changes",
+    tree_more: |n| format!("\u{2026} {n} more"),
+    workspace_opening_session: "Opening session\u{2026}",
+    workspace_reload_failed: "Could not reload the file",
+};

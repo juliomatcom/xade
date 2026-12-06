@@ -22,6 +22,7 @@ pub struct PickerState {
 
 /// Draws the picker when open and applies its decision.
 pub fn show(app: &mut App, ctx: &egui::Context) {
+    let t = &crate::i18n::t().chat;
     let Some(mut st) = app.picker.take() else {
         return;
     };
@@ -64,10 +65,10 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
     let mut changed = false;
     let resp = crate::ui::modal(ctx, egui::Id::unique("session_picker")).show(ctx, |ui| {
         ui.set_width(560.0);
-        ui.label(theme::title("Open session", 16.0));
+        ui.label(theme::title(t.picker_title, 16.0));
         let edit = ui.add(
             egui::TextEdit::singleline(&mut st.query)
-                .hint_text("Search all sessions")
+                .hint_text(t.picker_search_hint)
                 .desired_width(f32::INFINITY),
         );
         if !edit.has_focus() {
@@ -76,7 +77,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
         changed = edit.changed();
         ui.add_space(4.0);
         if st.results.is_empty() && files.is_empty() {
-            ui.label(RichText::new("No sessions found.").color(theme::text_muted()));
+            ui.label(RichText::new(t.picker_none).color(theme::text_muted()));
         }
         crate::ui::result_list().show(ui, |ui| {
             for (i, card) in st.results.iter().enumerate() {
@@ -140,6 +141,7 @@ fn file_row(ui: &mut egui::Ui, name: &str, selected: bool) -> egui::Response {
 }
 
 fn row(app: &App, ui: &mut egui::Ui, card: &SessionCard, selected: bool) -> egui::Response {
+    let t = &crate::i18n::t().chat;
     let fill = if selected {
         theme::bg_hover()
     } else {
@@ -169,10 +171,18 @@ fn row(app: &App, ui: &mut egui::Ui, card: &SessionCard, selected: bool) -> egui
                     }
                 };
                 if is_open {
-                    ui.label(RichText::new("open").small().color(theme::ok()));
+                    ui.label(
+                        RichText::new(t.picker_open_badge)
+                            .small()
+                            .color(theme::ok()),
+                    );
                 }
                 if card.multi_id().is_some() {
-                    ui.label(RichText::new("Multi").small().color(theme::accent()));
+                    ui.label(
+                        RichText::new(t.picker_multi_badge)
+                            .small()
+                            .color(theme::accent()),
+                    );
                 }
                 ui.label(
                     RichText::new(app.workspace_name(card.workspace_id))
@@ -188,9 +198,9 @@ fn row(app: &App, ui: &mut egui::Ui, card: &SessionCard, selected: bool) -> egui
                 }
                 let title = if card.title.is_empty() {
                     if card.multi_id().is_some() {
-                        "New Multi-Session"
+                        t.picker_new_multi
                     } else {
-                        "New session"
+                        t.picker_new_session
                     }
                 } else {
                     &card.title
