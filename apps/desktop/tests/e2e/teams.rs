@@ -17,35 +17,48 @@ fn a_team_is_composed_started_and_copied() {
     x.ui.get_by_label(&icons::with(icons::MULTI, "Teams\u{2026}"))
         .click();
     x.settle();
-    x.ui.get_by_label(&icons::with(icons::NEW_SESSION, "New"))
-        .click();
+    x.ui.get_by_label(&icons::with(
+        icons::NEW_SESSION,
+        xade::i18n::EN.agents.teams_new,
+    ))
+    .click();
     x.settle();
-    x.fill("New team name", "Crew");
-    x.ui.get_by_label("Save").click();
+    x.fill(xade::i18n::EN.agents.teams_name_field, "Crew");
+    x.ui.get_by_label(xade::i18n::EN.agents.teams_save).click();
     x.wait_for("the saved team", |ui| {
         ui.query_by_label("New team (unsaved)").is_none()
     });
 
-    x.ui.get_by_label("Instructions").click();
+    x.ui.get_by_label(xade::i18n::EN.agents.teams_tab_instructions)
+        .click();
     x.wait_for("the instructions editor", |ui| {
-        ui.query_by_label("Team instructions").is_some()
+        ui.query_by_label(xade::i18n::EN.agents.teams_instructions_field)
+            .is_some()
     });
-    x.fill("Team instructions", "#fake-model-1 leads.");
+    x.fill(
+        xade::i18n::EN.agents.teams_instructions_field,
+        "#fake-model-1 leads.",
+    );
     x.press(Modifiers::COMMAND, Key::S);
     x.wait_until("the instructions on disk", |x| {
         x.team_files("instructions.md") == ["#fake-model-1 leads."]
     });
 
-    x.ui.get_by_label("Memory").click();
+    x.ui.get_by_label(xade::i18n::EN.agents.teams_tab_memory)
+        .click();
     x.wait_for("the memory editor", |ui| {
-        ui.query_by_label("Team memory").is_some()
+        ui.query_by_label(xade::i18n::EN.agents.teams_memory_field)
+            .is_some()
     });
-    x.fill("Team memory", "## Style\nBe terse.");
+    x.fill(
+        xade::i18n::EN.agents.teams_memory_field,
+        "## Style\nBe terse.",
+    );
     x.press(Modifiers::COMMAND, Key::S);
     x.wait_until("the team memory on disk", |x| {
         x.team_memories() == ["## Style\nBe terse."]
     });
-    x.ui.get_by_label("Close").click();
+    x.ui.get_by_label(xade::i18n::EN.agents.teams_close).click();
     x.settle();
 
     x.ui.get_by_label(&icons::with(icons::MULTI, "Multi"))
@@ -80,7 +93,8 @@ fn a_team_is_composed_started_and_copied() {
     x.settle();
     x.ui.get_by_label("Edit team").click();
     x.settle();
-    x.ui.get_by_label(&icons::with(icons::COPY, "Copy")).click();
+    x.ui.get_by_label(&icons::with(icons::COPY, xade::i18n::EN.agents.teams_copy))
+        .click();
     x.wait_for("the copy in the list", |ui| {
         ui.query_by_label("Crew").is_some()
     });
@@ -127,8 +141,11 @@ fn a_running_team_is_saved_and_then_deleted() {
     x.settle();
     x.ui.get_by_label("Edit team").click();
     x.settle();
-    x.ui.get_by_label(&icons::with(icons::TRASH, "Delete"))
-        .click();
+    x.ui.get_by_label(&icons::with(
+        icons::TRASH,
+        xade::i18n::EN.agents.teams_delete,
+    ))
+    .click();
     x.settle();
     x.ui.get_by_label("Delete").click();
     x.wait_until("the files to go", |x| {
@@ -137,7 +154,7 @@ fn a_running_team_is_saved_and_then_deleted() {
     x.wait_for("an empty list", |ui| {
         ui.query_by_label("No saved teams yet.").is_some()
     });
-    x.ui.get_by_label("Close").click();
+    x.ui.get_by_label(xade::i18n::EN.agents.teams_close).click();
     x.settle();
 
     x.press(Modifiers::COMMAND, Key::W);

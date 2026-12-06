@@ -101,7 +101,8 @@ fn open_local_models(x: &mut Xade) {
     x.settle();
     x.ui.get_by_label("Local models\u{2026}").click();
     x.wait_for("the Local Models screen", |ui| {
-        ui.query_by_label("Local Models").is_some()
+        ui.query_by_label(xade::i18n::EN.agents.local_title)
+            .is_some()
     });
 }
 
@@ -123,7 +124,8 @@ fn the_local_models_screen_judges_models_by_the_hardware_and_fetches_any_repo() 
     x.settle();
     x.ui.get_by_label("Local AI").click();
     x.wait_for("the Local Models screen", |ui| {
-        ui.query_by_label("Local Models").is_some()
+        ui.query_by_label(xade::i18n::EN.agents.local_title)
+            .is_some()
     });
     x.wait_for("the hardware and the curated list", |ui| {
         has(ui, "Apple M5 Pro \u{2022} 34 GB VRAM / 48 GB RAM (Metal)")
@@ -131,10 +133,10 @@ fn the_local_models_screen_judges_models_by_the_hardware_and_fetches_any_repo() 
     });
     assert!(!has(&x.ui, "Qwen4 35B A3B Uncensored"), "too large: hidden");
 
-    x.ui.get_by_label("Show models too large for this machine")
+    x.ui.get_by_label(xade::i18n::EN.agents.local_show_too_large)
         .click();
     x.wait_for("the too-large model", |ui| {
-        has(ui, "Qwen4 35B A3B Uncensored") && has(ui, "Too large")
+        has(ui, "Qwen4 35B A3B Uncensored") && has(ui, xade::i18n::EN.agents.local_fit_too_large)
     });
 
     // The repo box has no accessible name (its hint is painted); it is the one input left
@@ -146,10 +148,12 @@ fn the_local_models_screen_judges_models_by_the_hardware_and_fetches_any_repo() 
     x.settle();
     x.type_text("someone/Some-GGUF");
     // The curated rows already carry Recommended pills; the fetched repo adds one more.
-    let recommended =
-        |ui: &Harness<'static, xade::App>| ui.query_all_by_label("Recommended").count();
+    let recommended = |ui: &Harness<'static, xade::App>| {
+        ui.query_all_by_label(xade::i18n::EN.agents.local_recommended)
+            .count()
+    };
     let before = recommended(&x.ui);
-    x.ui.get_by_label("Fetch").click();
+    x.ui.get_by_label(xade::i18n::EN.agents.local_fetch).click();
     x.wait_for("the repo's builds", |ui| {
         has(ui, "Some-GGUF (Q4_K_M)")
             && has(ui, "Some-GGUF (Q6_K)")
@@ -180,16 +184,18 @@ fn an_installed_model_makes_local_a_provider_and_deleting_it_takes_it_away() {
     x.wait_for("the installed count", |ui| has(ui, "Installed (1)"));
     x.ui.get_by_label("Installed (1)").click();
     x.wait_for("the installed model", |ui| {
-        has(ui, NAME) && has(ui, "New chat")
+        has(ui, NAME) && has(ui, xade::i18n::EN.agents.local_new_chat)
     });
-    x.ui.get_by_label("Delete").click();
+    x.ui.get_by_label(xade::i18n::EN.agents.local_delete)
+        .click();
     x.settle();
-    x.ui.get_by_label("Confirm").click();
+    x.ui.get_by_label(xade::i18n::EN.agents.local_confirm)
+        .click();
     x.wait_for("the model gone from the list", |ui| {
-        has(ui, "Nothing installed yet.")
+        has(ui, xade::i18n::EN.agents.local_nothing_installed)
     });
     assert!(!dir.exists(), "the files are deleted");
-    x.ui.get_by_label("Close").click();
+    x.ui.get_by_label(xade::i18n::EN.agents.local_close).click();
     x.wait_for("Local no longer selectable", |ui| {
         !ui.state()
             .selectable_providers()
@@ -235,9 +241,11 @@ fn a_model_in_use_cannot_be_deleted() {
     x.wait_for("the installed count", |ui| has(ui, "Installed (1)"));
     x.ui.get_by_label("Installed (1)").click();
     x.wait_for("the installed model", |ui| has(ui, NAME));
-    x.ui.get_by_label("Delete").click();
+    x.ui.get_by_label(xade::i18n::EN.agents.local_delete)
+        .click();
     x.settle();
-    x.ui.get_by_label("Confirm").click();
+    x.ui.get_by_label(xade::i18n::EN.agents.local_confirm)
+        .click();
     x.wait_for("the refusal", |ui| {
         ui.query_by_label_contains("is in use by a session")
             .is_some()

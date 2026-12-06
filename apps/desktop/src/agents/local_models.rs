@@ -242,7 +242,9 @@ fn short_repo(repo: &str) -> &str {
 }
 
 fn variant_not_found(repo: &str, quant: &str) -> LocalError {
-    LocalError::Parse(format!("{repo} has no {quant} build that runs here"))
+    LocalError::Parse((crate::i18n::t().agents.local_variant_not_found)(
+        repo, quant,
+    ))
 }
 
 /// The whole install, on a worker: OpenCode and `llama-server` if missing, the repo's live file
@@ -257,6 +259,7 @@ fn run_install(
     rt: tokio::runtime::Handle,
     token: Option<String>,
 ) {
+    let t = &crate::i18n::t().agents;
     let stage = |label: String| bridge.send(UiMsg::Local(LocalMsg::Stage { job, label }));
     let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
     let progress_bridge = bridge.clone();
@@ -275,12 +278,12 @@ fn run_install(
     let result = (|| -> Result<(), LocalError> {
         let store = local.store();
         if store.installed_opencode().is_none() {
-            stage("Installing OpenCode\u{2026}".into());
+            stage(t.local_installing_opencode.into());
             install_opencode(store, &tx, &cancel)?;
         }
         check()?;
         if store.installed_runtime().is_none() {
-            stage("Installing llama-server\u{2026}".into());
+            stage(t.local_installing_runtime.into());
             install_runtime(store, local.hardware(), &tx, &cancel)?;
         }
         check()?;
@@ -291,7 +294,7 @@ fn run_install(
                 quant,
                 kv_bytes,
             } => {
-                stage(format!("Resolving {}\u{2026}", short_repo(&repo)));
+                stage((t.local_resolving)(short_repo(&repo)));
                 let (owner, name) = parse_repo_input(&repo)?;
                 let variants = local.fetch_repo(&owner, &name, token.as_deref())?;
                 check()?;
@@ -304,11 +307,7 @@ fn run_install(
                 (repo, variant)
             }
         };
-        stage(format!(
-            "Downloading {} ({})\u{2026}",
-            short_repo(&repo),
-            variant.id
-        ));
+        stage((t.local_downloading)(short_repo(&repo), &variant.id));
         download_model(store, &repo, &variant, token.as_deref(), &tx, &cancel)?;
         Ok(())
     })();
@@ -391,7 +390,7 @@ impl App {
         let cancel = DownloadCancel::new();
         self.local_models.job = Some(Job {
             id,
-            label: "Starting\u{2026}".into(),
+            label: crate::i18n::t().agents.local_starting.into(),
             progress: None,
             cancel: cancel.clone(),
         });
@@ -442,7 +441,7 @@ impl App {
                 }
                 self.local_models.fetch = match result {
                     Ok((owner, repo, variants)) if variants.is_empty() => {
-                        FetchState::Failed(format!("No GGUF models found in {owner}/{repo}"))
+                        FetchState::Failed((crate::i18n::t().agents.local_no_gguf)(&owner, &repo))
                     }
                     Ok((owner, repo, variants)) => FetchState::Done {
                         owner,

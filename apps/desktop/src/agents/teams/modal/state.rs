@@ -456,7 +456,7 @@ impl App {
             Leave::New => {
                 let providers = self.selectable_providers();
                 let Some(&first) = providers.first() else {
-                    self.warn("No provider is available.");
+                    self.warn(crate::i18n::t().agents.teams_no_provider);
                     return true;
                 };
                 let second = providers.get(1).copied().unwrap_or(first);

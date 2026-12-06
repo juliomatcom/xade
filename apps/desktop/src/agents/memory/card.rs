@@ -94,53 +94,66 @@ fn muted(text: impl Into<String>) -> RichText {
 }
 
 fn card(ui: &mut egui::Ui, memory: &SharedMemory, chat: &Chat<'_>, id: CardId, tag: &MemoryTag) {
+    let t = &crate::i18n::t().agents;
     let state = memory.lock().card(chat.place, id, tag);
     let (key, scope) = (tag.key(), tag.scope());
     if let CardState::Dismissed { undone } = state {
         let what = if undone {
-            "Memory change undone"
+            t.memory_undone
         } else {
-            "Memory proposal dismissed"
+            t.memory_dismissed
         };
-        ui.label(muted(format!("{what} · {key}")));
+        ui.label(muted((t.memory_with_key)(what, key)));
         return;
     }
     let forget = matches!(tag, MemoryTag::Forget { .. });
     let (badge, title, border, tint) = match &state {
         CardState::Proposal { .. } => {
-            let verb = if forget { "Forget" } else { "Save" };
-            let from = if forget { "from" } else { "to" };
+            let question = if forget {
+                t.memory_forget_question
+            } else {
+                t.memory_save_question
+            };
             (
-                "MEMORY PROPOSAL",
-                format!("{verb} {from} {} memory?", scope.as_str()),
+                t.memory_badge_proposal,
+                question(scope.as_str()),
                 theme::accent(),
                 theme::accent(),
             )
         }
         CardState::Refused(MemoryRejectReason::NotASavedTeam) => (
-            "MEMORY",
-            "Not a saved team".to_string(),
+            t.memory_badge,
+            t.memory_not_saved_team.to_string(),
             theme::warn(),
             theme::warn(),
         ),
-        CardState::Refused(reason) => ("MEMORY", reason.to_string(), theme::warn(), theme::warn()),
+        CardState::Refused(reason) => (
+            t.memory_badge,
+            reason.to_string(),
+            theme::warn(),
+            theme::warn(),
+        ),
         CardState::Applied { .. } => {
-            let verb = if forget { "Forgotten" } else { "Remembered" };
+            let verb = if forget {
+                t.memory_forgotten
+            } else {
+                t.memory_remembered
+            };
             (
-                "MEMORY",
-                format!("{verb} · {key}"),
+                t.memory_badge,
+                (t.memory_with_key)(verb, key),
                 theme::border_light(),
                 theme::text_muted(),
             )
         }
         CardState::Superseded { .. } => (
-            "MEMORY",
-            format!("Changed since · {key}"),
+            t.memory_badge,
+            (t.memory_with_key)(t.memory_changed_since, key),
             theme::border_light(),
             theme::text_muted(),
         ),
         CardState::Loading | CardState::Dismissed { .. } => (
-            "MEMORY",
+            t.memory_badge,
             key.to_string(),
             theme::border_light(),
             theme::text_muted(),
@@ -153,7 +166,7 @@ fn card(ui: &mut egui::Ui, memory: &SharedMemory, chat: &Chat<'_>, id: CardId, t
             ui.label(RichText::new(title).small().strong().color(theme::text()));
             // A proposal's title already names the scope.
             if !matches!(state, CardState::Proposal { .. }) {
-                ui.label(muted(format!("{} memory", scope.as_str())));
+                ui.label(muted((t.memory_scope_label)(scope.as_str())));
             }
         });
         // A refused text may be a secret: it is not repeated.
@@ -170,27 +183,31 @@ fn card(ui: &mut egui::Ui, memory: &SharedMemory, chat: &Chat<'_>, id: CardId, t
             _ => {}
         }
         if let (CardState::Proposal { current: Some(now) }, false) = (&state, forget) {
-            ui.add(egui::Label::new(muted(format!("Replaces: {now}"))).wrap());
+            ui.add(egui::Label::new(muted((t.memory_replaces)(now))).wrap());
         }
         if let CardState::Superseded { current: now } = &state {
-            ui.add(egui::Label::new(muted(format!("Now: {now}"))).wrap());
+            ui.add(egui::Label::new(muted((t.memory_now)(now))).wrap());
         }
         ui.horizontal(|ui| match state {
             CardState::Proposal { .. } => {
-                let verb = if forget { "Forget" } else { "Save" };
+                let verb = if forget {
+                    t.memory_forget
+                } else {
+                    t.memory_save
+                };
                 if ui.add(controls::primary_button(verb)).clicked() {
                     memory.lock().accept(chat.session_id, chat.place, tag);
                 }
-                if ui.button("Dismiss").clicked() {
+                if ui.button(t.memory_dismiss).clicked() {
                     memory.lock().dismiss(id);
                 }
             }
             CardState::Applied { can_undo } => {
-                if can_undo && ui.button("Undo").clicked() {
+                if can_undo && ui.button(t.memory_undo).clicked() {
                     let (session, place) = (chat.session_id, chat.place);
                     memory.lock().undo(session, place, scope, key, Some(id));
                 }
-                if ui.button("Open").clicked() {
+                if ui.button(t.memory_open).clicked() {
                     memory.lock().open(scope, chat.place.clone());
                     ui.ctx().request_repaint();
                 }
@@ -198,14 +215,14 @@ fn card(ui: &mut egui::Ui, memory: &SharedMemory, chat: &Chat<'_>, id: CardId, t
             CardState::Refused(MemoryRejectReason::NotASavedTeam) => {
                 // A single chat has no team to save.
                 if let Some(multi_id) = chat.multi_id {
-                    if ui.button("Save team").clicked() {
+                    if ui.button(t.memory_save_team).clicked() {
                         memory.lock().request_team_save(multi_id);
                         ui.ctx().request_repaint();
                     }
                 }
             }
             CardState::Refused(_) | CardState::Superseded { .. } => {
-                if ui.button("Open").clicked() {
+                if ui.button(t.memory_open).clicked() {
                     memory.lock().open(scope, chat.place.clone());
                     ui.ctx().request_repaint();
                 }
@@ -223,14 +240,21 @@ pub fn notice(ui: &mut egui::Ui, window: WindowKind) {
     let Some(notice) = memory.lock().notice(window) else {
         return;
     };
+    let t = &crate::i18n::t().agents;
     ui.ctx()
         .request_repaint_after(NOTICE_TTL.saturating_sub(notice.at.elapsed()));
     let key = &notice.key;
     let (text, color) = match &notice.outcome {
-        Outcome::Saved(_) => (format!("Remembered · {key}"), theme::accent()),
-        Outcome::Removed => (format!("Forgotten · {key}"), theme::accent()),
+        Outcome::Saved(_) => (
+            (t.memory_with_key)(t.memory_remembered, key),
+            theme::accent(),
+        ),
+        Outcome::Removed => (
+            (t.memory_with_key)(t.memory_forgotten, key),
+            theme::accent(),
+        ),
         Outcome::Missing => (
-            format!("No {} memory named “{key}”", notice.scope.as_str()),
+            (t.memory_missing)(notice.scope.as_str(), key),
             theme::warn(),
         ),
         Outcome::Refused(reason) => (reason.to_string(), theme::warn()),
@@ -238,16 +262,16 @@ pub fn notice(ui: &mut egui::Ui, window: WindowKind) {
     frame(color).show(ui, |ui| {
         ui.set_width(ui.available_width());
         ui.horizontal_wrapped(|ui| {
-            controls::badge(ui, "MEMORY", color);
+            controls::badge(ui, t.memory_badge, color);
             ui.label(RichText::new(text).small().color(theme::text()));
-            if notice.can_undo && ui.small_button("Undo").clicked() {
+            if notice.can_undo && ui.small_button(t.memory_undo).clicked() {
                 let mut state = memory.lock();
                 state.undo(None, &notice.place, notice.scope, key, None);
                 state.clear_notice(window);
             }
             // Without a saved team there is no team file to open.
             let has_file = notice.scope != MemoryScope::Team || notice.place.team.is_some();
-            if has_file && ui.small_button("Open").clicked() {
+            if has_file && ui.small_button(t.memory_open).clicked() {
                 memory.lock().open(notice.scope, notice.place.clone());
                 ui.ctx().request_repaint();
             }

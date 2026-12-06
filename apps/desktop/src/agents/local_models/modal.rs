@@ -99,17 +99,18 @@ fn draw(
     local: Option<&LocalProvider>,
     actions: &mut Vec<Action>,
 ) {
+    let t = &crate::i18n::t().agents;
     ui.horizontal(|ui| {
-        ui.label(theme::title("Local Models", 20.0));
+        ui.label(theme::title(t.local_title, 20.0));
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            if ui.button("Close").clicked() {
+            if ui.button(t.local_close).clicked() {
                 actions.push(Action::Close);
             }
         });
     });
     let Some(local) = local else {
         ui.add_space(8.0);
-        ui.label("Local models are unavailable.");
+        ui.label(t.local_unavailable);
         return;
     };
     header(ui, local);
@@ -143,6 +144,7 @@ fn draw(
 
 /// The detected hardware summary.
 fn header(ui: &mut egui::Ui, local: &LocalProvider) {
+    let t = &crate::i18n::t().agents;
     match local.hardware_if_known() {
         Some(hw) => {
             ui.label(RichText::new(&hw.summary).color(theme::text_muted()));
@@ -150,7 +152,7 @@ fn header(ui: &mut egui::Ui, local: &LocalProvider) {
         None => {
             ui.horizontal(|ui| {
                 crate::ui::spinner(ui, 12.0);
-                ui.label(RichText::new("Detecting hardware\u{2026}").color(theme::text_muted()));
+                ui.label(RichText::new(t.local_detecting_hardware).color(theme::text_muted()));
             });
         }
     }
@@ -158,13 +160,14 @@ fn header(ui: &mut egui::Ui, local: &LocalProvider) {
 
 /// The two pages; Installed carries its count once there is one.
 fn tabs(ui: &mut egui::Ui, vm: &mut LocalModelsVm) {
+    let t = &crate::i18n::t().agents;
     let installed = match vm.installed.len() {
-        0 => "Installed".to_string(),
-        n => format!("Installed ({n})"),
+        0 => t.local_tab_installed.to_string(),
+        n => (t.local_tab_installed_count)(n),
     };
     ui.horizontal(|ui| {
         for (tab, label) in [
-            (LocalModelsTab::Browse, "Browse".to_string()),
+            (LocalModelsTab::Browse, t.local_tab_browse.to_string()),
             (LocalModelsTab::Installed, installed),
         ] {
             if ui
@@ -179,10 +182,11 @@ fn tabs(ui: &mut egui::Ui, vm: &mut LocalModelsVm) {
 
 /// Subtle runtime attribution at the bottom of the dialog.
 fn footer(ui: &mut egui::Ui) {
+    let t = &crate::i18n::t().agents;
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 5.0;
         ui.label(
-            RichText::new("Powered by")
+            RichText::new(t.local_powered_by)
                 .small()
                 .color(theme::text_muted()),
         );
@@ -200,6 +204,7 @@ fn footer(ui: &mut egui::Ui) {
 }
 
 fn errors(ui: &mut egui::Ui, vm: &mut LocalModelsVm) {
+    let t = &crate::i18n::t().agents;
     let Some(message) = vm.error.clone() else {
         return;
     };
@@ -211,7 +216,7 @@ fn errors(ui: &mut egui::Ui, vm: &mut LocalModelsVm) {
             ui.horizontal(|ui| {
                 ui.add(egui::Label::new(RichText::new(message).color(theme::danger())).wrap());
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if ui.button("Dismiss").clicked() {
+                    if ui.button(t.local_dismiss).clicked() {
                         vm.error = None;
                     }
                 });
@@ -222,6 +227,7 @@ fn errors(ui: &mut egui::Ui, vm: &mut LocalModelsVm) {
 
 /// The install in progress: its stage, its bytes and a Cancel.
 fn job(ui: &mut egui::Ui, vm: &LocalModelsVm, actions: &mut Vec<Action>) {
+    let t = &crate::i18n::t().agents;
     if let Some(job) = &vm.job {
         egui::Frame::new()
             .fill(theme::bg_raised())
@@ -233,7 +239,7 @@ fn job(ui: &mut egui::Ui, vm: &LocalModelsVm, actions: &mut Vec<Action>) {
                     crate::ui::spinner(ui, 12.0);
                     ui.label(RichText::new(&job.label).strong());
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        if ui.button("Cancel").clicked() {
+                        if ui.button(t.local_cancel).clicked() {
                             actions.push(Action::Cancel);
                         }
                     });
@@ -246,7 +252,7 @@ fn job(ui: &mut egui::Ui, vm: &LocalModelsVm, actions: &mut Vec<Action>) {
                     };
                     let mut detail = format!("{} / {}", gb(p.downloaded_bytes), gb(p.total_bytes));
                     if p.file_count > 1 {
-                        detail = format!("file {}/{} \u{b7} {detail}", p.file_index, p.file_count);
+                        detail = (t.local_file_progress)(p.file_index, p.file_count, &detail);
                     }
                     ui.add_space(4.0);
                     ui.label(RichText::new(detail).small().color(theme::text_muted()));
@@ -261,7 +267,7 @@ fn job(ui: &mut egui::Ui, vm: &LocalModelsVm, actions: &mut Vec<Action>) {
             });
         ui.add_space(8.0);
     } else if vm.draining.is_some() {
-        ui.label(RichText::new("Stopping previous download\u{2026}").color(theme::text_muted()));
+        ui.label(RichText::new(t.local_stopping).color(theme::text_muted()));
         ui.add_space(8.0);
     }
 }
@@ -296,15 +302,16 @@ fn pill(ui: &mut egui::Ui, text: &str, color: egui::Color32) -> egui::Response {
 }
 
 fn fit_badge(ui: &mut egui::Ui, fit: &FitStatus) {
+    let t = &crate::i18n::t().agents;
     match fit {
         FitStatus::Fits => {
-            pill(ui, "Compatible", theme::ok());
+            pill(ui, t.local_fit_compatible, theme::ok());
         }
         FitStatus::Tight { reason } => {
-            pill(ui, "Slower", theme::warn()).on_hover_text(*reason);
+            pill(ui, t.local_fit_slower, theme::warn()).on_hover_text(*reason);
         }
         FitStatus::TooLarge => {
-            pill(ui, "Too large", theme::danger());
+            pill(ui, t.local_fit_too_large, theme::danger());
         }
     }
 }
@@ -328,6 +335,7 @@ fn model_row(
     button: RowButton,
     enabled: bool,
 ) -> bool {
+    let t = &crate::i18n::t().agents;
     let mut clicked = false;
     let too_large = *fit == FitStatus::TooLarge;
     let name_color = if too_large {
@@ -347,23 +355,25 @@ fn model_row(
                         ui.spacing_mut().item_spacing.x = 5.0;
                         ui.label(RichText::new(detail).small().color(theme::text_muted()));
                         ui.label(RichText::new("\u{b7}").small().color(theme::text_muted()));
-                        ui.hyperlink_to(RichText::new("Docs").small(), hf_url(repo));
+                        ui.hyperlink_to(RichText::new(t.local_docs).small(), hf_url(repo));
                     });
                 });
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     match button {
                         RowButton::Installed => {
-                            pill(ui, "Ready", theme::ok());
+                            pill(ui, t.local_ready, theme::ok());
                         }
                         RowButton::Install => {
-                            let b =
-                                ui.add_enabled(enabled && !too_large, egui::Button::new("Install"));
+                            let b = ui.add_enabled(
+                                enabled && !too_large,
+                                egui::Button::new(t.local_install),
+                            );
                             clicked = b.clicked();
                         }
                     }
                     fit_badge(ui, fit);
                     if recommended {
-                        pill(ui, "Recommended", theme::accent());
+                        pill(ui, t.local_recommended, theme::accent());
                     }
                 });
             });
@@ -378,10 +388,11 @@ fn recommended(
     local: &LocalProvider,
     actions: &mut Vec<Action>,
 ) {
-    ui.label(theme::title("Recommended for your hardware", 15.0));
+    let t = &crate::i18n::t().agents;
+    ui.label(theme::title(t.local_recommended_title, 15.0));
     ui.add_space(4.0);
     let Some(hw) = local.hardware_if_known() else {
-        ui.label(RichText::new("Checking what fits\u{2026}").color(theme::text_muted()));
+        ui.label(RichText::new(t.local_checking_fit).color(theme::text_muted()));
         return;
     };
     let rows = catalog_rows(&vm.catalog, hw, &vm.installed);
@@ -420,7 +431,7 @@ fn recommended(
         }
     }
     if shown == 0 {
-        ui.label(RichText::new("No curated model fits this machine.").color(theme::text_muted()));
+        ui.label(RichText::new(t.local_none_fit).color(theme::text_muted()));
     }
     ui.scope(|ui| {
         // `theme.rs` sets `widgets.inactive.bg_fill = accent()` for scrollbar handles; override it
@@ -441,10 +452,7 @@ fn recommended(
             w.inactive.fg_stroke.color = theme::on_accent();
             w.hovered.fg_stroke.color = theme::on_accent();
         }
-        ui.checkbox(
-            &mut vm.show_too_large,
-            "Show models too large for this machine",
-        );
+        ui.checkbox(&mut vm.show_too_large, t.local_show_too_large);
     });
 }
 
@@ -454,6 +462,7 @@ fn huggingface(
     local: &LocalProvider,
     actions: &mut Vec<Action>,
 ) {
+    let t = &crate::i18n::t().agents;
     egui::Frame::new()
         .fill(theme::bg_raised())
         .stroke(egui::Stroke::new(1.0, theme::border()))
@@ -465,7 +474,7 @@ fn huggingface(
                 if let Some(icon) = hf_icon(ui.ctx()) {
                     ui.add(icon);
                 }
-                ui.label(theme::title("Any HuggingFace GGUF", 15.0));
+                ui.label(theme::title(t.local_hf_title, 15.0));
             });
             ui.add_space(6.0);
             let loading = matches!(vm.fetch, FetchState::Loading(_));
@@ -473,12 +482,14 @@ fn huggingface(
                 let width = (ui.available_width() - 80.0).max(120.0);
                 let input = ui.add(
                     egui::TextEdit::singleline(&mut vm.hf_input)
-                        .hint_text("owner/repo or HuggingFace URL")
+                        .hint_text(t.local_hf_hint)
                         .desired_width(width),
                 );
                 let enter = input.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
                 let can = !loading && !vm.hf_input.trim().is_empty();
-                let fetch = ui.add_enabled(can, egui::Button::new("Fetch")).clicked();
+                let fetch = ui
+                    .add_enabled(can, egui::Button::new(t.local_fetch))
+                    .clicked();
                 if can && (fetch || enter) {
                     actions.push(Action::Fetch);
                 }
@@ -489,7 +500,7 @@ fn huggingface(
                     ui.add_space(6.0);
                     ui.horizontal(|ui| {
                         crate::ui::spinner(ui, 12.0);
-                        ui.label(RichText::new("Fetching\u{2026}").color(theme::text_muted()));
+                        ui.label(RichText::new(t.local_fetching).color(theme::text_muted()));
                     });
                 }
                 FetchState::Failed(message) => {
@@ -503,9 +514,7 @@ fn huggingface(
                 } => {
                     ui.add_space(6.0);
                     let Some(hw) = local.hardware_if_known() else {
-                        ui.label(
-                            RichText::new("Checking what fits\u{2026}").color(theme::text_muted()),
-                        );
+                        ui.label(RichText::new(t.local_checking_fit).color(theme::text_muted()));
                         return;
                     };
                     let slug = format!("{owner}/{repo}");
@@ -541,13 +550,14 @@ fn huggingface(
 fn variant_detail(variant: &GgufVariant) -> String {
     match variant.files.len() {
         1 => gb(variant.total_bytes),
-        n => format!("{} \u{b7} {n} files", gb(variant.total_bytes)),
+        n => (crate::i18n::t().agents.local_variant_files)(&gb(variant.total_bytes), n),
     }
 }
 
 fn installed(ui: &mut egui::Ui, vm: &mut LocalModelsVm, actions: &mut Vec<Action>) {
+    let t = &crate::i18n::t().agents;
     if vm.installed.is_empty() {
-        ui.label(RichText::new("Nothing installed yet.").color(theme::text_muted()));
+        ui.label(RichText::new(t.local_nothing_installed).color(theme::text_muted()));
         return;
     }
     let models = vm.installed.clone();
@@ -572,22 +582,25 @@ fn installed(ui: &mut egui::Ui, vm: &mut LocalModelsVm, actions: &mut Vec<Action
                                 .color(theme::text_muted()),
                             );
                             ui.label(RichText::new("\u{b7}").small().color(theme::text_muted()));
-                            ui.hyperlink_to(RichText::new("Docs").small(), hf_url(&model.repo));
+                            ui.hyperlink_to(
+                                RichText::new(t.local_docs).small(),
+                                hf_url(&model.repo),
+                            );
                         });
                     });
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         if vm.confirm_delete.as_deref() == Some(model.id.as_str()) {
-                            if ui.button("Confirm").clicked() {
+                            if ui.button(t.local_confirm).clicked() {
                                 actions.push(Action::Delete(model.id.clone()));
                             }
-                            if ui.button("Cancel").clicked() {
+                            if ui.button(t.local_cancel).clicked() {
                                 vm.confirm_delete = None;
                             }
                         } else {
-                            if ui.button("Delete").clicked() {
+                            if ui.button(t.local_delete).clicked() {
                                 vm.confirm_delete = Some(model.id.clone());
                             }
-                            if ui.button("New chat").clicked() {
+                            if ui.button(t.local_new_chat).clicked() {
                                 actions.push(Action::NewChat(model.id.clone()));
                             }
                         }

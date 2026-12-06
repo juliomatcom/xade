@@ -33,11 +33,12 @@ pub enum CacheKind {
 /// Prompt-cache freshness of a session last active at `updated_at`; a future timestamp counts as now.
 pub fn cache_label(updated_at: OffsetDateTime, now: OffsetDateTime) -> (String, CacheKind) {
     let elapsed = (now - updated_at).whole_seconds().max(0);
+    let t = &crate::i18n::t().agents;
     if elapsed >= CACHE_TTL_SECS {
-        return ("Expired".into(), CacheKind::Expired);
+        return (t.cache_expired.into(), CacheKind::Expired);
     }
     let left = (CACHE_TTL_SECS - elapsed + 59) / 60;
-    (format!("Cache \u{b7} {left}m left"), CacheKind::Fresh)
+    ((t.cache_fresh)(left), CacheKind::Fresh)
 }
 
 pub fn cache_color(kind: CacheKind) -> egui::Color32 {
@@ -54,11 +55,12 @@ pub fn cache_text(updated_at: OffsetDateTime) -> RichText {
 }
 
 pub fn tooltip(r: &RunningSession) -> String {
+    let t = &crate::i18n::t().agents;
     let state = match r.state {
-        RunState::Busy => "busy",
-        RunState::Idle => "idle",
+        RunState::Busy => t.running_busy,
+        RunState::Idle => t.running_idle,
     };
-    format!("Running in {} \u{b7} {state}", r.location)
+    (t.running_tooltip)(&r.location, state)
 }
 
 /// The running-elsewhere dot: steady yellow while idle, pulsing yellow (`t` in seconds) while busy.
@@ -225,27 +227,28 @@ pub fn confirm_modal(app: &mut App, ctx: &egui::Context) {
         return;
     };
     let location = p.location.clone();
+    let t = &crate::i18n::t().agents;
     let (mut accept, mut cancel) = (false, false);
     let resp = crate::ui::modal(ctx, egui::Id::unique("confirm_open_running")).show(ctx, |ui| {
         ui.set_min_width(MODAL_MIN_WIDTH);
         ui.label(
-            theme::title(format!("{} Session open elsewhere", icons::WARNING), 18.0)
-                .color(theme::warn()),
+            theme::title(
+                format!("{} {}", icons::WARNING, t.running_confirm_title),
+                18.0,
+            )
+            .color(theme::warn()),
         );
         ui.add_space(6.0);
-        ui.label(format!(
-            "This session is running in {location}. If you send messages here and there, the \
-             conversation forks: each side only sees its own replies until it reopens the session."
-        ));
+        ui.label((t.running_confirm_body)(&location));
         ui.add_space(12.0);
         crate::ui::modal_actions(ui, |ui| {
             accept = ui
                 .add(
-                    egui::Button::new(RichText::new("Open anyway").color(theme::bg_app()))
+                    egui::Button::new(RichText::new(t.running_open_anyway).color(theme::bg_app()))
                         .fill(theme::warn()),
                 )
                 .clicked();
-            cancel = ui.button("Cancel").clicked();
+            cancel = ui.button(t.running_cancel).clicked();
         });
     });
     if accept {
