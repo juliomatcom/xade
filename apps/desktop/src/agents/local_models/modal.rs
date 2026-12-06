@@ -11,8 +11,8 @@ use crate::agents::local_models::{
     catalog_rows, gb, variant_rows, FetchState, InstallSource, LocalModelsTab, LocalModelsVm,
 };
 use crate::app::App;
-use crate::chrome;
 use crate::settings::theme;
+use crate::windows::header;
 
 /// Width of the dialog's content.
 const WIDTH: f32 = 640.0;
@@ -186,7 +186,9 @@ fn footer(ui: &mut egui::Ui) {
                 .small()
                 .color(theme::text_muted()),
         );
-        if let Some(icon) = crate::home::provider_icon(ui.ctx(), xade_core::ProviderId::OpenCode) {
+        if let Some(icon) =
+            crate::windows::home::provider_icon(ui.ctx(), xade_core::ProviderId::OpenCode)
+        {
             ui.add(icon);
         }
         ui.label(
@@ -279,7 +281,7 @@ fn pill(ui: &mut egui::Ui, text: &str, color: egui::Color32) -> egui::Response {
         let p = ui.painter();
         p.rect(
             rect,
-            chrome::BADGE_RADIUS,
+            header::BADGE_RADIUS,
             color.gamma_multiply(0.12),
             egui::Stroke::new(1.0, color.gamma_multiply(0.45)),
             egui::StrokeKind::Inside,

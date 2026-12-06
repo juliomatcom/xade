@@ -398,7 +398,7 @@ mod tests {
                 ..Default::default()
             };
             ctx.run_ui(input, |ui| {
-                crate::home::top_bar(app, ui);
+                crate::windows::home::top_bar(app, ui);
                 egui::CentralPanel::default().show(ui, |ui| {
                     crate::workspace::show(app, ui);
                 });

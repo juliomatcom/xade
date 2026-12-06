@@ -8,8 +8,9 @@ use egui::RichText;
 use time::format_description::well_known::Rfc3339;
 use time::OffsetDateTime;
 
+use crate::icons;
 use crate::settings::theme;
-use crate::{chrome, icons};
+use crate::windows::header;
 
 const ISSUES_URL: &str = "https://github.com/juliomatcom/xade/issues/new";
 /// The whole issue URL stays under this many characters.
@@ -265,7 +266,7 @@ pub fn modal(ctx: &egui::Context, queue: &ErrorQueue) -> ModalAction {
                 action = ModalAction::OpenLogs;
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let dismiss = chrome::primary_button(icons::with(icons::CLOSE, "Dismiss"));
+                let dismiss = header::primary_button(icons::with(icons::CLOSE, "Dismiss"));
                 if ui.add(dismiss).clicked() {
                     action = ModalAction::Dismiss;
                 }
@@ -396,7 +397,7 @@ mod tests {
     #[test]
     fn reports_never_carry_the_account_label() {
         use xade_core::AgentProvider;
-        let provider = crate::status_bar::LabelledProvider("zq-org-label");
+        let provider = crate::windows::status_bar::LabelledProvider("zq-org-label");
         let label = provider.account_label().unwrap();
         let r = report("msg");
         let tail = "INFO line";

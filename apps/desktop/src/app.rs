@@ -32,9 +32,6 @@ use crate::chat::rich::message;
 use crate::chat::rich::path_links::PathLinks;
 use crate::chat::session_picker::{self, PickerState};
 use crate::errors::{self, ErrorQueue, ErrorReport, ModalAction};
-use crate::guide::GuideVm;
-use crate::home::HomeState;
-use crate::multi_view::{MultiSessionVm, MultiTab};
 use crate::settings::backup;
 use crate::settings::backup_modal;
 use crate::settings::config::{self, Config};
@@ -45,15 +42,19 @@ use crate::widgets::about_modal;
 use crate::widgets::delete_modal::{self, PendingDelete, PendingDeleteTarget};
 use crate::widgets::file_picker::{self, FilePicker};
 use crate::widgets::loading;
-use crate::widgets::multi_modal::{self, MultiCreateState};
 use crate::widgets::quit_modal;
 use crate::widgets::whats_new::{self, WhatsNew};
-use crate::windows_state::Saved;
+use crate::windows::guide::GuideVm;
+use crate::windows::home::HomeState;
+use crate::windows::multi::{MultiSessionVm, MultiTab};
+use crate::windows::multi_modal::{self, MultiCreateState};
+use crate::windows::saved::Saved;
+use crate::windows::{home, status_bar};
 use crate::workspace::diff::model::{is_code_change, DiffData};
 use crate::workspace::editor::{self, CloseChoice, EditorId, Editors, SaveOutcome};
 use crate::workspace::file_tree::{self, FileTree, Listing, TreeAction};
 use crate::workspace::{Tiling, WindowKind};
-use crate::{home, logging, status_bar, workspace};
+use crate::{logging, workspace};
 
 /// The only provider that reports quota so far; the runtime's quota event carries no provider.
 /// A second one adds its id to that event and replaces this constant where it is read.
@@ -401,7 +402,7 @@ pub struct App {
     pub open_windows: Vec<WindowKind>,
     /// Where the open windows are saved; `None` for a launch with a path, which leaves the plain window's list alone.
     windows_file: Option<PathBuf>,
-    windows_saved: Vec<crate::windows_state::Saved>,
+    windows_saved: Vec<crate::windows::saved::Saved>,
     /// Restored windows still opening; one that fails is dropped quietly instead of reported.
     restoring: HashSet<Saved>,
     /// The windows file whose restore waits for a provider still running its preflight.
@@ -456,7 +457,7 @@ pub struct App {
     /// Live-reload watcher of `settings.json`; absent in headless tests.
     config_watch: Option<config::Watch>,
     pub chord: Chord,
-    pub fps: crate::status_bar::FpsMeter,
+    pub fps: crate::windows::status_bar::FpsMeter,
     pub sidebar_visible: bool,
     pub keymaps_open: bool,
     pub about_open: bool,
@@ -633,7 +634,7 @@ impl App {
             config: Config::default(),
             config_watch: Some(config::Watch::new(config_path.clone())),
             chord: Chord::default(),
-            fps: crate::status_bar::FpsMeter::new(),
+            fps: crate::windows::status_bar::FpsMeter::new(),
             sidebar_visible: true,
             keymaps_open: false,
             about_open: false,
@@ -703,7 +704,7 @@ impl App {
             app.opening_initial_workspace = true;
             app.open_folder(root);
         } else {
-            app.restore_windows(crate::windows_state::path(&config_path));
+            app.restore_windows(crate::windows::saved::path(&config_path));
         }
         app.offer_guide();
         if app.any_available() {
@@ -761,7 +762,7 @@ impl App {
             config: Config::default(),
             config_watch: None,
             chord: Chord::default(),
-            fps: crate::status_bar::FpsMeter::new(),
+            fps: crate::windows::status_bar::FpsMeter::new(),
             sidebar_visible: true,
             keymaps_open: false,
             about_open: false,
@@ -2501,13 +2502,13 @@ impl App {
             // A provider still checking may make it possible once it reports.
             if !self.home.pending.is_empty() {
                 self.deferred_restore_has_saved =
-                    self.config.restore_windows && !crate::windows_state::load(&file).is_empty();
+                    self.config.restore_windows && !crate::windows::saved::load(&file).is_empty();
                 self.deferred_restore = Some(file);
             }
             return;
         }
         self.deferred_restore_has_saved = false;
-        let saved = crate::windows_state::load(&file);
+        let saved = crate::windows::saved::load(&file);
         self.windows_file = Some(file);
         let reopen = self.config.restore_windows;
         for w in saved.iter().filter(|_| reopen) {
@@ -2541,7 +2542,7 @@ impl App {
             return;
         }
         self.windows_saved = now.clone();
-        crate::windows_state::save_later(&self.rt, file, now);
+        crate::windows::saved::save_later(&self.rt, file, now);
     }
 
     pub fn focus(&mut self, kind: WindowKind) {
@@ -4947,7 +4948,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("xade-app-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
         let ctx = egui::Context::default();
-        let file = crate::windows_state::path(&dir.join("settings.json"));
+        let file = crate::windows::saved::path(&dir.join("settings.json"));
         let mut app = App::for_test(&ctx, rt.handle().clone(), &dir.join("workspace.db"));
         app.windows_file = Some(file.clone());
         let (a, b) = (SessionId::new(), SessionId::new());
@@ -4958,10 +4959,10 @@ mod tests {
         let want = vec![Saved::Session(b), Saved::Session(a)];
         // The write runs on the blocking pool.
         let deadline = Instant::now() + Duration::from_secs(5);
-        while crate::windows_state::load(&file) != want && Instant::now() < deadline {
+        while crate::windows::saved::load(&file) != want && Instant::now() < deadline {
             std::thread::sleep(Duration::from_millis(10));
         }
-        assert_eq!(crate::windows_state::load(&file), want);
+        assert_eq!(crate::windows::saved::load(&file), want);
         let mut again = App::for_test(&ctx, rt.handle().clone(), &dir.join("workspace2.db"));
         again.restore_windows(file);
         assert_eq!(
@@ -4980,18 +4981,18 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("xade-app-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
         let ctx = egui::Context::default();
-        let file = crate::windows_state::path(&dir.join("settings.json"));
-        crate::windows_state::save(&file, &[Saved::Session(SessionId::new())]).unwrap();
+        let file = crate::windows::saved::path(&dir.join("settings.json"));
+        crate::windows::saved::save(&file, &[Saved::Session(SessionId::new())]).unwrap();
         let mut app = App::for_test(&ctx, rt.handle().clone(), &dir.join("workspace.db"));
         app.config.restore_windows = false;
         app.restore_windows(file.clone());
         assert!(app.open_windows.is_empty() && app.restoring.is_empty());
         app.add_window(WindowKind::Session(SessionId::new()));
         let deadline = Instant::now() + Duration::from_secs(5);
-        while !crate::windows_state::load(&file).is_empty() && Instant::now() < deadline {
+        while !crate::windows::saved::load(&file).is_empty() && Instant::now() < deadline {
             std::thread::sleep(Duration::from_millis(10));
         }
-        assert!(crate::windows_state::load(&file).is_empty());
+        assert!(crate::windows::saved::load(&file).is_empty());
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -5003,10 +5004,10 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("xade-app-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
         let ctx = egui::Context::default();
-        let file = crate::windows_state::path(&dir.join("settings.json"));
+        let file = crate::windows::saved::path(&dir.join("settings.json"));
         let (gone, good) = (SessionId::new(), SessionId::new());
         let (missing, present) = (dir.join("missing.rs"), dir.join("present.rs"));
-        crate::windows_state::save(
+        crate::windows::saved::save(
             &file,
             &[
                 Saved::Session(gone),
@@ -6218,7 +6219,7 @@ mod tests {
         // With a saved session, startup_loading stays true until preflight finishes.
         let file = dir.join("windows.json");
         let saved_id = SessionId::new();
-        crate::windows_state::save(&file, &[Saved::Session(saved_id)]).unwrap();
+        crate::windows::saved::save(&file, &[Saved::Session(saved_id)]).unwrap();
         app.restore_windows(file.clone());
         assert!(app.startup_loading());
 
@@ -6232,7 +6233,7 @@ mod tests {
         fail(&mut app2, claude, ProviderError::NotInstalled);
         app2.home.pending.insert(agy);
         let file2 = dir2.join("windows.json");
-        crate::windows_state::save(&file2, &[Saved::Session(saved_id)]).unwrap();
+        crate::windows::saved::save(&file2, &[Saved::Session(saved_id)]).unwrap();
         app2.restore_windows(file2);
         assert!(app2.startup_loading());
         app2.on_msg(UiMsg::Preflight(agy, Err(ProviderError::NotInstalled)));

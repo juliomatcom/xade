@@ -13,8 +13,9 @@ use xade_runtime::ManagerCmd;
 use crate::agents::teams;
 use crate::agents::teams::modal::Tab;
 use crate::app::{App, SessionVm};
+use crate::icons;
 use crate::settings::theme;
-use crate::{chrome, icons};
+use crate::windows::header;
 
 const MIN_WIDTH: f32 = 760.0;
 pub(crate) const COL_HANDLE: f32 = 116.0;
@@ -302,7 +303,7 @@ fn with_provider_icon<'a>(
 ) -> egui::Atoms<'a> {
     use egui::IntoAtoms as _;
     let text: egui::WidgetText = label.into();
-    match crate::home::provider_icon(ctx, pid) {
+    match crate::windows::home::provider_icon(ctx, pid) {
         Some(icon) => (icon, text).into_atoms(),
         None => text.into_atoms(),
     }
@@ -613,7 +614,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                     "Start Multi-Session"
                 };
                 start = ui
-                    .add_enabled(can_start, chrome::primary_button(start_label))
+                    .add_enabled(can_start, header::primary_button(start_label))
                     .clicked();
                 cancel = ui.button("Cancel").clicked();
             });

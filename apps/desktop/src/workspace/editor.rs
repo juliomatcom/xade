@@ -16,11 +16,11 @@ pub use highlight::{HighlightJob, Highlighted, Loaded};
 
 use crate::chat::rich::markdown::preview_virtual;
 use crate::chat::rich::tool_card::language_from_path;
-use crate::chrome;
-use crate::session_view::ViewOut;
 use crate::settings::keymap::{self, Action};
 use crate::settings::theme;
 use crate::widgets::scroll_list::VirtualHeights;
+use crate::windows::header;
+use crate::windows::session::ViewOut;
 
 /// Larger text files are refused.
 pub const MAX_FILE_BYTES: u64 = 5 * 1024 * 1024;
@@ -719,16 +719,16 @@ fn content(
     let path = vm.path.clone();
     let mut reveal_in_sidebar = None;
     let mut reveal_in_explorer = None;
-    chrome::header_with_menu(
+    header::header_with_menu(
         ui,
-        chrome::HeaderState {
+        header::HeaderState {
             maximized,
             collapsed: vm.collapsed,
             focused,
         },
         "Close file",
         &mut out.view,
-        &chrome::file_badge,
+        &header::file_badge,
         |ui| {
             ui.add(egui::Label::new(RichText::new(label).strong()).truncate())
                 .on_hover_text(hover);
@@ -738,12 +738,12 @@ fn content(
                         .small()
                         .color(theme::text_muted()),
                 );
-                if chrome::toggle(ui, img.actual_size, "1:1").clicked() {
+                if header::toggle(ui, img.actual_size, "1:1").clicked() {
                     img.actual_size = !img.actual_size;
                 }
             } else if markdown_file
                 && !vm.loading
-                && chrome::toggle(ui, vm.preview, "Preview").clicked()
+                && header::toggle(ui, vm.preview, "Preview").clicked()
             {
                 let frame = ui.ctx().cumulative_frame_nr();
                 vm.switching.get_or_insert(frame);
@@ -1079,7 +1079,7 @@ pub fn close_modal(ctx: &egui::Context, name: &str) -> Option<CloseChoice> {
         );
         ui.add_space(6.0);
         crate::widgets::modal_actions(ui, |ui| {
-            if ui.add(chrome::primary_button("Save")).clicked() {
+            if ui.add(header::primary_button("Save")).clicked() {
                 choice = Some(CloseChoice::Save);
             }
             if ui.button("Don't Save").clicked() {

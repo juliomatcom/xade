@@ -25,7 +25,7 @@ use crate::workspace::WindowKind;
 type MatchKey = (
     String,
     Option<WindowKind>,
-    Option<crate::multi_view::MultiTab>,
+    Option<crate::windows::multi::MultiTab>,
     u64,
 );
 
@@ -350,7 +350,7 @@ fn session_matches(vm: &mut SessionVm, query: &str, memory: bool) -> Vec<usize> 
 }
 
 fn team_matches(
-    vm: &mut crate::multi_view::MultiSessionVm,
+    vm: &mut crate::windows::multi::MultiSessionVm,
     members: &std::collections::HashMap<xade_core::SessionId, SessionVm>,
     query: &str,
     memory: bool,
@@ -359,14 +359,16 @@ fn team_matches(
     if query.is_empty() {
         return found;
     }
-    let entries = crate::multi_view::combined_feed(vm, members);
+    let entries = crate::windows::multi::combined_feed(vm, members);
     for (i, entry) in entries.iter().enumerate() {
         let n = match entry.kind {
-            crate::multi_view::CombinedKind::User { .. } => find_chars(&entry.text, query).len(),
-            crate::multi_view::CombinedKind::MemberReply { .. } => {
+            crate::windows::multi::CombinedKind::User { .. } => {
+                find_chars(&entry.text, query).len()
+            }
+            crate::windows::multi::CombinedKind::MemberReply { .. } => {
                 reply_matches(&mut vm.rich_blocks, entry.id, &entry.text, query, memory)
             }
-            crate::multi_view::CombinedKind::Broadcast { .. } => {
+            crate::windows::multi::CombinedKind::Broadcast { .. } => {
                 markdown_matches(&mut vm.rich_blocks, entry.id, &entry.text, query)
             }
         };
@@ -402,11 +404,11 @@ pub fn update(app: &mut App, ctx: &egui::Context) {
             .multi_sessions
             .get(&id)
             .and_then(|m| match m.active_tab {
-                crate::multi_view::MultiTab::Member(sid) => {
+                crate::windows::multi::MultiTab::Member(sid) => {
                     app.sessions.get(&sid).map(|vm| vm.messages.len() as u64)
                 }
-                crate::multi_view::MultiTab::Team => {
-                    Some(crate::multi_view::feed_revision(m, &app.sessions))
+                crate::windows::multi::MultiTab::Team => {
+                    Some(crate::windows::multi::feed_revision(m, &app.sessions))
                 }
             })
             .unwrap_or(0),
@@ -431,11 +433,11 @@ pub fn update(app: &mut App, ctx: &egui::Context) {
                 .get_mut(&id)
                 .map(|vm| session_matches(vm, &f.query, memory)),
             Some(WindowKind::MultiSession(id)) => match tab {
-                Some(crate::multi_view::MultiTab::Member(sid)) => app
+                Some(crate::windows::multi::MultiTab::Member(sid)) => app
                     .sessions
                     .get_mut(&sid)
                     .map(|vm| session_matches(vm, &f.query, memory)),
-                Some(crate::multi_view::MultiTab::Team) => app
+                Some(crate::windows::multi::MultiTab::Team) => app
                     .multi_sessions
                     .get_mut(&id)
                     .map(|m| team_matches(m, &app.sessions, &f.query, memory)),
@@ -997,7 +999,7 @@ mod tests {
         app.sessions.insert(sid, member);
         app.multi_sessions.insert(
             multi_id,
-            crate::multi_view::MultiSessionVm::new(multi, dir.clone(), vec![sid], team_msgs),
+            crate::windows::multi::MultiSessionVm::new(multi, dir.clone(), vec![sid], team_msgs),
         );
         app.focus(WindowKind::MultiSession(multi_id));
         app.run_action(crate::settings::keymap::Action::Find);
@@ -1016,7 +1018,7 @@ mod tests {
 
         // Switching to the Member tab recomputes for that member and bumps `seq` to jump.
         app.multi_sessions.get_mut(&multi_id).unwrap().active_tab =
-            crate::multi_view::MultiTab::Member(sid);
+            crate::windows::multi::MultiTab::Member(sid);
         pass(&mut app);
         let member_mark = mark(&ctx, WindowKind::MultiSession(multi_id)).expect("member mark");
         assert_eq!(*member_mark.matches, vec![0, 0]);

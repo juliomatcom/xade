@@ -5,7 +5,6 @@ pub mod delete_modal;
 pub mod file_picker;
 pub mod help_modal;
 pub mod loading;
-pub mod multi_modal;
 pub mod quit_modal;
 pub mod scroll_list;
 pub mod scroll_nav;

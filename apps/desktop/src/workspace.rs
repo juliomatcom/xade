@@ -21,11 +21,11 @@ use xade_runtime::ManagerCmd;
 use crate::agents::teams::modal::Tab;
 use crate::app::{App, SessionVm};
 use crate::chat::media::MediaCache;
-use crate::guide::{self, GuideVm};
-use crate::multi_view::{self, MultiSessionVm};
-use crate::session_view;
 use crate::settings::config::SendMode;
 use crate::settings::theme;
+use crate::windows::guide::{self, GuideVm};
+use crate::windows::multi::{self, MultiSessionVm};
+use crate::windows::session;
 use crate::workspace::diff::modal::{self, ModalAction};
 use crate::workspace::editor::{EditorId, EditorVm};
 
@@ -284,10 +284,7 @@ pub fn layout(area: Rect, n: usize, maximized: Option<usize>) -> Vec<(Rect, bool
     if n == 1 {
         return vec![(area, false)];
     }
-    let strip = Rect::from_min_size(
-        area.min,
-        egui::vec2(area.width(), session_view::HEADER_HEIGHT),
-    );
+    let strip = Rect::from_min_size(area.min, egui::vec2(area.width(), session::HEADER_HEIGHT));
     let mut heads = columns(strip, n - 1).into_iter();
     let body = Rect::from_min_max(egui::pos2(area.left(), strip.bottom() + GAP), area.max);
     (0..n)
@@ -496,12 +493,12 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             applying,
             default_pos,
         );
-        let mut out = session_view::ViewOut::default();
+        let mut out = session::ViewOut::default();
         let shown = catch_unwind(AssertUnwindSafe(|| {
             win.show(&ctx, |ui| match &mut taken {
-                Taken::Session(vm) => out = session_view::show(ui, vm, &mut app.md_cache, &env),
+                Taken::Session(vm) => out = session::show(ui, vm, &mut app.md_cache, &env),
                 Taken::Multi { vm, members } => {
-                    out = multi_view::show(ui, vm, members, &mut app.md_cache, &env, is_maximized);
+                    out = multi::show(ui, vm, members, &mut app.md_cache, &env, is_maximized);
                 }
                 Taken::Editor(vm) => {
                     let o = editor::show(
@@ -569,10 +566,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             apply_rect = Some(if collapsed {
                 rect
             } else {
-                Rect::from_min_size(
-                    rect.min,
-                    egui::vec2(rect.width(), session_view::HEADER_HEIGHT),
-                )
+                Rect::from_min_size(rect.min, egui::vec2(rect.width(), session::HEADER_HEIGHT))
             });
             collapsed = !collapsed;
         }
@@ -784,7 +778,7 @@ fn window_movable(
     let Some(rect) = win_rect else {
         return false;
     };
-    let header_bottom = (rect.min.y + session_view::HEADER_HEIGHT + 2.0).min(rect.max.y);
+    let header_bottom = (rect.min.y + session::HEADER_HEIGHT + 2.0).min(rect.max.y);
     let header = Rect::from_min_max(rect.min, egui::pos2(rect.max.x, header_bottom));
     let on_resize_edge = |p: egui::Pos2| {
         if collapsed {
@@ -1152,7 +1146,7 @@ mod tests {
                         area.min,
                     );
                     let resp = win.show(ctx, |ui| {
-                        session_view::show(ui, vm, &mut cache, &env);
+                        session::show(ui, vm, &mut cache, &env);
                     });
                     let rect = resp.map(|r| r.response.rect).unwrap_or(Rect::NOTHING);
                     if f >= 2 {
@@ -1201,7 +1195,7 @@ mod tests {
                     area.min,
                 );
                 win.show(ctx, |ui| {
-                    session_view::show(ui, &mut v, &mut cache, &env);
+                    session::show(ui, &mut v, &mut cache, &env);
                 });
                 let _ = diff_modal_for(ctx, v.session.id, &mut v, &env);
             });
@@ -1264,8 +1258,8 @@ mod tests {
         let mut v = vm();
         v.status = SessionStatus::Idle;
         assert!(!v.messages.is_empty());
-        assert_eq!(session_view::fork_blocker(&v, &both), None);
-        assert!(session_view::fork_blocker(&v, &[]).is_some());
+        assert_eq!(session::fork_blocker(&v, &both), None);
+        assert!(session::fork_blocker(&v, &[]).is_some());
         for busy in [
             SessionStatus::Streaming,
             SessionStatus::NeedsApproval,
@@ -1273,11 +1267,11 @@ mod tests {
             SessionStatus::Error("x".into()),
         ] {
             v.status = busy;
-            assert!(session_view::fork_blocker(&v, &both).is_some());
+            assert!(session::fork_blocker(&v, &both).is_some());
         }
         v.status = SessionStatus::Idle;
         v.messages.clear();
-        assert!(session_view::fork_blocker(&v, &both).is_some());
+        assert!(session::fork_blocker(&v, &both).is_some());
     }
 
     #[test]
@@ -1285,10 +1279,11 @@ mod tests {
         let both = [ProviderId::Claude, ProviderId::Antigravity];
         let mut v = vm();
         v.status = SessionStatus::Idle;
-        assert_eq!(session_view::fork_blocker(&v, &both), None);
+        assert_eq!(session::fork_blocker(&v, &both), None);
         v.fork_preparing = true;
-        assert!(session_view::fork_blocker(&v, &both)
-            .is_some_and(|why| why.starts_with("Preparing fork")));
+        assert!(
+            session::fork_blocker(&v, &both).is_some_and(|why| why.starts_with("Preparing fork"))
+        );
     }
 
     #[test]
@@ -1323,7 +1318,7 @@ mod tests {
                 ..Default::default()
             };
             let out = ctx.run_ui(input, |ui| {
-                session_view::show(ui, &mut v, &mut cache, &env);
+                session::show(ui, &mut v, &mut cache, &env);
             });
             // (color, rect) of the text shape whose text is `needle`.
             fn find(s: &egui::Shape, needle: &str) -> Option<(egui::Color32, Rect)> {
@@ -1399,7 +1394,7 @@ mod tests {
             };
             let mut found = None;
             let out = ctx.run_ui(input, |ui| {
-                renames.push(session_view::show(ui, v, &mut cache, &env).rename);
+                renames.push(session::show(ui, v, &mut cache, &env).rename);
             });
             fn find(s: &egui::Shape, needle: &str, at: &mut Option<egui::Pos2>) {
                 match s {
@@ -1535,7 +1530,7 @@ mod tests {
                 };
                 let mut marked = false;
                 let out = ctx.run_ui(input, |ui| {
-                    session_view::show(ui, v, &mut cache, &env);
+                    session::show(ui, v, &mut cache, &env);
                     marked = crate::widgets::selection_menu::in_text_box(ui.ctx());
                 });
                 // A settled selection the app would turn into the popup: not from a text box.

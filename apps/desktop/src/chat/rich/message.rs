@@ -15,8 +15,8 @@ use super::markdown::markdown;
 use super::path_links::PathLinks;
 use crate::chat::canvas::{Canvases, Status, OPENED_FOR};
 use crate::chat::media::{self, MediaCache, MediaKey, MediaState, Zoom};
-use crate::chrome;
 use crate::settings::theme;
+use crate::windows::header;
 use crate::workspace::find;
 
 /// The placeholder a loading picture holds its place with.
@@ -206,14 +206,14 @@ impl Canvas<'_> {
         egui::Frame::new()
             .fill(theme::bg_raised())
             .stroke(Stroke::new(1.0, theme::broadcast_border()))
-            .corner_radius(chrome::BADGE_RADIUS)
+            .corner_radius(header::BADGE_RADIUS)
             .inner_margin(egui::Margin::symmetric(12, 10))
             .show(ui, |ui| {
                 ui.push_id(id, |ui| {
                     egui::Sides::new().shrink_left().truncate().show(
                         ui,
                         |ui| {
-                            chrome::badge(ui, "CANVAS", theme::accent());
+                            header::badge(ui, "CANVAS", theme::accent());
                             ui.label(RichText::new(self.title).strong());
                             let size = format_bytes(self.source.len());
                             ui.colored_label(theme::text_muted(), size);

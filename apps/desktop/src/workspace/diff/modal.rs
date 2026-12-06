@@ -8,10 +8,11 @@ use egui::text::LayoutJob;
 use egui::{Align, Color32, Layout, RichText, TextStyle};
 use egui_extras::syntax_highlighting::{highlight_with, CodeTheme};
 
+use crate::icons;
 use crate::settings::theme;
+use crate::windows::header;
 use crate::workspace::diff::model::{Cell, DiffData, Kind, Row};
 use crate::workspace::editor::SYNTAX;
-use crate::{chrome, icons};
 
 const GUTTER: f32 = 44.0;
 
@@ -106,7 +107,7 @@ pub fn show(
                     if ui.button(icons::with(icons::CANCEL, "Cancel")).clicked() {
                         action = ModalAction::Cancel;
                     }
-                    let accept = |t: String| chrome::primary_button(t);
+                    let accept = |t: String| header::primary_button(t);
                     if ui
                         .add(accept(icons::with(icons::ACCEPT, "Accept")))
                         .clicked()

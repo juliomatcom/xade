@@ -19,11 +19,12 @@ use crate::agents::running;
 use crate::agents::teams::modal::Tab;
 use crate::app::{App, View};
 use crate::chat::rich::markdown::markdown;
+use crate::icons;
 use crate::settings::keymap::{self, Action};
 use crate::settings::theme;
+use crate::windows::header;
 use crate::workspace::file_tree::{self, TreeAction};
 use crate::workspace::WindowKind;
-use crate::{chrome, icons};
 
 /// The home grid is `GRID` x `GRID` tiles per page.
 const GRID: usize = 3;
@@ -292,7 +293,7 @@ fn session_controls(app: &mut App, ui: &mut egui::Ui) {
                 let new = ui
                     .add_enabled(
                         enabled,
-                        chrome::primary_button(icons::with(icons::NEW_SESSION, "New Session")),
+                        header::primary_button(icons::with(icons::NEW_SESSION, "New Session")),
                     )
                     .on_disabled_hover_text("Select a workspace in the sidebar first")
                     .on_hover_text(format!(
@@ -1020,7 +1021,7 @@ pub fn origin_badge(ui: &mut egui::Ui, origin: SessionOrigin) {
         SessionOrigin::ClaudeCode => theme::claude(),
         SessionOrigin::Codex => theme::text_muted(),
     };
-    crate::chrome::badge(ui, origin_label(origin), color);
+    crate::windows::header::badge(ui, origin_label(origin), color);
 }
 
 fn origin_filter(app: &mut App, ui: &mut egui::Ui) {
@@ -1405,7 +1406,7 @@ fn card_ui(
             egui::Frame::new()
                 .fill(theme::bg_app())
                 .stroke(egui::Stroke::new(1.0, theme::accent()))
-                .corner_radius(crate::chrome::BADGE_RADIUS)
+                .corner_radius(crate::windows::header::BADGE_RADIUS)
                 .inner_margin(egui::Margin::symmetric(5, 1))
                 .show(ui, |ui| {
                     ui.label(RichText::new("Multi").small().color(theme::accent()));
@@ -1415,7 +1416,7 @@ fn card_ui(
                 if label.len() < team.name.len() {
                     label.push('\u{2026}');
                 }
-                crate::chrome::badge(ui, &label, theme::accent());
+                crate::windows::header::badge(ui, &label, theme::accent());
             }
             ui.label(
                 RichText::new(app.workspace_name(card.workspace_id))

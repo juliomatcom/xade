@@ -7,13 +7,14 @@ use std::path::{Path, PathBuf};
 use egui::{Align, Layout, RichText};
 
 use crate::app::App;
+use crate::icons;
 use crate::settings::theme;
-use crate::status_bar::GIT_DOWNLOAD_URL;
+use crate::windows::header;
+use crate::windows::status_bar::GIT_DOWNLOAD_URL;
 use crate::workspace::diff::modal;
 use crate::workspace::diff::model::DiffData;
 use crate::workspace::file_tree::{self, TreeAction};
 use crate::workspace::git::changes::{ChangedFile, Changes, ListError, Scope, Status};
-use crate::{chrome, icons};
 
 const TREE_WIDTH: f32 = 280.0;
 
@@ -473,7 +474,7 @@ fn detail(ui: &mut egui::Ui, modal: &GitModal, vscode: Option<&Path>, action: &m
                     Scope::Committed => ("Unpushed", theme::text_muted()),
                     Scope::Both => ("Unpushed + uncommitted", theme::warn()),
                 };
-                chrome::badge(ui, label, color);
+                header::badge(ui, label, color);
             }
             ui.add(egui::Label::new(RichText::new(&title).strong()).truncate())
                 .on_hover_text(&title);

@@ -9,10 +9,11 @@ use crate::agents::running;
 use crate::app::SessionVm;
 use crate::chat::media::MediaCache;
 use crate::chat::{composer, conversation, send_anim};
+use crate::icons;
 use crate::settings::theme;
+use crate::windows::{header, home};
 use crate::workspace::diff::model::is_code_change;
 use crate::workspace::Env;
-use crate::{chrome, home, icons};
 
 pub const HEADER_HEIGHT: f32 = 36.0;
 
@@ -45,7 +46,7 @@ pub struct ViewOut {
     /// The header asked to edit this saved team.
     pub edit_team: Option<xade_core::TeamId>,
     /// A button of the guide window.
-    pub guide: Option<crate::guide::GuideAction>,
+    pub guide: Option<crate::windows::guide::GuideAction>,
 }
 
 pub fn show(
@@ -105,13 +106,13 @@ fn header(ui: &mut egui::Ui, vm: &mut SessionVm, env: &Env, out: &mut ViewOut) {
         .unwrap_or_default();
     let maximized = env.maximized == Some(vm.session.id);
     let origin = vm.session.origin;
-    let badge = |ui: &mut egui::Ui| chrome::header_badge(ui, home::origin_label(origin));
+    let badge = |ui: &mut egui::Ui| header::header_badge(ui, home::origin_label(origin));
     let mut fork = None;
     let mut promote_multi = false;
     let mut renamed = None;
-    chrome::header(
+    header::header(
         ui,
-        chrome::HeaderState {
+        header::HeaderState {
             maximized,
             collapsed: vm.collapsed,
             focused: env.focused,

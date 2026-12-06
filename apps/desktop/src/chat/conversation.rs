@@ -314,7 +314,7 @@ pub fn show(
                     ui.label(
                         RichText::new(format!(
                             "Last reply {}",
-                            crate::home::relative_time(m.created_at)
+                            crate::windows::home::relative_time(m.created_at)
                         ))
                         .small()
                         .color(theme::text_muted()),

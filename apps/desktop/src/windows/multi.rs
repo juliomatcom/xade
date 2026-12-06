@@ -21,15 +21,16 @@ use crate::chat::rich::blocks::RichBlocksCache;
 use crate::chat::rich::message::RichView;
 use crate::chat::rich::path_links::PathLinks;
 use crate::chat::{composer, conversation};
-use crate::session_view::{self, ViewOut};
+use crate::icons;
 use crate::settings::config::SendMode;
 use crate::settings::keymap::{self, Action};
 use crate::settings::theme;
 use crate::widgets::scroll_list::{self, RowSpec};
 use crate::widgets::scroll_nav;
 use crate::widgets::working;
+use crate::windows::header;
+use crate::windows::session::{self, ViewOut};
 use crate::workspace::{Env, WindowKind};
-use crate::{chrome, icons};
 
 /// Matches standalone `composer.rs` input sizing and button geometry.
 const INPUT_MIN_ROWS: usize = 2;
@@ -194,7 +195,7 @@ pub fn show(
         .show(ui, |ui| {
             if let MultiTab::Member(sid) = vm.active_tab {
                 if let Some(member) = members.get_mut(&sid) {
-                    session_view::banner(ui, member, env);
+                    session::banner(ui, member, env);
                     member.transcript.sync(&member.messages);
                     composer::cost_notes(ui, member, env);
                 }
@@ -317,12 +318,12 @@ fn header(
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default();
     let cli_providers = header_cli_providers(&vm.member_ids, members);
-    let badge = |ui: &mut egui::Ui| chrome::header_badge(ui, "Multi");
+    let badge = |ui: &mut egui::Ui| header::header_badge(ui, "Multi");
     let mut renamed = None;
     let mut edit_team = None;
-    chrome::header(
+    header::header(
         ui,
-        chrome::HeaderState {
+        header::HeaderState {
             maximized,
             collapsed: vm.collapsed,
             focused: env.focused,
@@ -331,7 +332,7 @@ fn header(
         out,
         &badge,
         |ui| {
-            session_view::status_dot(ui, agg_status);
+            session::status_dot(ui, agg_status);
             if !cwd.is_empty() {
                 ui.label(RichText::new(cwd).small().color(theme::text_muted()))
                     .on_hover_text(vm.cwd.display().to_string());
@@ -580,7 +581,7 @@ fn tab_bar(ui: &mut egui::Ui, vm: &mut MultiSessionVm, members: &HashMap<Session
                         RichText::new(format!("#{handle}"))
                     };
                     if tab_item(ui, ("multi_tab_member", vm.multi.id, sid), selected, |ui| {
-                        session_view::status_dot(ui, &m.status);
+                        session::status_dot(ui, &m.status);
                         if let Some(tex) = conversation::cli_symbol(ui.ctx(), m.session.provider_id)
                         {
                             ui.add(
@@ -681,7 +682,7 @@ fn member_subbar(ui: &mut egui::Ui, member: &mut SessionVm, env: &Env) {
                     member.status,
                     SessionStatus::Streaming | SessionStatus::NeedsApproval
                 ) && ui
-                    .add(chrome::stop_button(icons::with(icons::STOP, "Stop")).small())
+                    .add(header::stop_button(icons::with(icons::STOP, "Stop")).small())
                     .clicked()
                 {
                     let _ = env.cmd_tx.send(ManagerCmd::Interrupt {
@@ -1128,7 +1129,7 @@ fn combined_entry_row(
                         egui::Frame::new()
                             .fill(theme::bg_app())
                             .stroke(egui::Stroke::new(1.0, theme::broadcast_border()))
-                            .corner_radius(crate::chrome::BADGE_RADIUS)
+                            .corner_radius(crate::windows::header::BADGE_RADIUS)
                             .inner_margin(egui::Margin::symmetric(5, 1))
                             .show(ui, |ui| {
                                 ui.label(
@@ -1326,7 +1327,7 @@ fn unified_composer(
     let stop_label = any_busy.then(|| icons::with(icons::STOP, "Stop All"));
     composer::show_attach_note(ui, &mut vm.attach_note);
     card::notice(ui, WindowKind::MultiSession(vm.multi.id));
-    let input_box = chrome::message_box().show(ui, |ui| {
+    let input_box = header::message_box().show(ui, |ui| {
         ui.horizontal_top(|ui| {
             let w = composer::input_width(ui, stop_label.as_deref());
             let max_h = INPUT_MAX_ROWS as f32 * ui.text_style_height(&egui::TextStyle::Body);
@@ -1359,7 +1360,7 @@ fn unified_composer(
             composer::side_buttons(ui, input_h, |ui| {
                 if let Some(label) = stop_label.clone() {
                     let stop =
-                        chrome::stop_button(label).min_size(egui::vec2(0.0, composer::BUTTON_SIZE));
+                        header::stop_button(label).min_size(egui::vec2(0.0, composer::BUTTON_SIZE));
                     if ui
                         .add(stop)
                         .on_hover_text("Stop all running models and clear queued broadcasts")
@@ -1370,7 +1371,7 @@ fn unified_composer(
                         });
                     }
                 }
-                let btn = chrome::primary_button(RichText::new(icons::SEND).size(26.0))
+                let btn = header::primary_button(RichText::new(icons::SEND).size(26.0))
                     .min_size(egui::vec2(composer::BUTTON_SIZE, composer::BUTTON_SIZE));
                 let mut resp =
                     ui.add_enabled(can_send, btn)

@@ -3,18 +3,12 @@ mod app;
 #[cfg(test)]
 mod bench;
 mod chat;
-mod chrome;
 mod errors;
-mod guide;
-mod home;
 pub mod icons;
 mod logging;
-mod multi_view;
-mod session_view;
 mod settings;
-mod status_bar;
 mod widgets;
-mod windows_state;
+mod windows;
 mod workspace;
 
 use std::path::{Path, PathBuf};

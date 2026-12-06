@@ -4,9 +4,9 @@ use egui::class::HasClasses as _;
 use egui::{Align, Layout, RichText};
 
 use crate::icons;
-use crate::session_view::{ViewOut, HEADER_HEIGHT};
 use crate::settings::keymap::{self, Action};
 use crate::settings::theme;
+use crate::windows::session::{ViewOut, HEADER_HEIGHT};
 
 /// What the header shows of its window.
 pub struct HeaderState {

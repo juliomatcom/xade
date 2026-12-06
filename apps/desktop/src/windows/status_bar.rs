@@ -6,8 +6,9 @@ use egui::{Align, Layout, RichText};
 use xade_runtime::GitState;
 
 use crate::app::App;
+use crate::icons;
 use crate::settings::{keymap, theme, update};
-use crate::{chrome, icons};
+use crate::windows::header;
 
 /// Width reserved for the FPS text, wide enough for "~999+ fps" in any font.
 const FPS_SLOT_WIDTH: f32 = 64.0;
@@ -212,7 +213,7 @@ fn update_badge(
     let btn = egui::Button::new(RichText::new(&label).small().color(theme::text()))
         .fill(theme::bg_button())
         .stroke(egui::Stroke::new(1.0, theme::border_strong()))
-        .corner_radius(chrome::BADGE_RADIUS);
+        .corner_radius(header::BADGE_RADIUS);
     let resp = child
         .add(btn)
         .on_hover_cursor(egui::CursorIcon::PointingHand)

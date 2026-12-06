@@ -14,11 +14,12 @@ use xade_runtime::{ManagerCmd, TeamRef};
 use crate::agents::memory::Place;
 use crate::agents::teams;
 use crate::app::App;
+use crate::icons;
 use crate::settings::theme;
 use crate::widgets::delete_modal::{PendingDelete, PendingDeleteTarget};
 use crate::widgets::loading;
-use crate::widgets::multi_modal::{self, Columns, MemberFields};
-use crate::{chrome, icons};
+use crate::windows::header;
+use crate::windows::multi_modal::{self, Columns, MemberFields};
 
 const LIST_WIDTH: f32 = 240.0;
 const DETAIL_WIDTH: f32 = 640.0;
@@ -811,7 +812,7 @@ fn members(app: &App, ui: &mut egui::Ui, modal: &mut TeamsModal, actions: &mut V
         }
         let valid = xade_core::validate_team(form).is_ok();
         if ui
-            .add_enabled(dirty && valid, chrome::primary_button("Save"))
+            .add_enabled(dirty && valid, header::primary_button("Save"))
             .clicked()
         {
             actions.push(Action::SaveMembers);
@@ -886,7 +887,7 @@ fn instructions(ui: &mut egui::Ui, modal: &mut TeamsModal, actions: &mut Vec<Act
     ui.horizontal(|ui| {
         let can_save = dirty && i.saving.is_none() && !i.conflict;
         if ui
-            .add_enabled(can_save, chrome::primary_button("Save"))
+            .add_enabled(can_save, header::primary_button("Save"))
             .clicked()
         {
             actions.push(Action::SaveInstructions { overwrite: false });
@@ -979,7 +980,7 @@ fn memory(ui: &mut egui::Ui, modal: &mut TeamsModal, actions: &mut Vec<Action>) 
     ui.horizontal(|ui| {
         let can_save = dirty && doc.saving.is_none() && !doc.conflict;
         if ui
-            .add_enabled(can_save, chrome::primary_button("Save"))
+            .add_enabled(can_save, header::primary_button("Save"))
             .clicked()
         {
             actions.push(Action::SaveMemory { overwrite: false });

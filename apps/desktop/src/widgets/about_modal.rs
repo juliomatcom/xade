@@ -3,9 +3,10 @@
 use egui::RichText;
 
 use crate::app::App;
+use crate::icons;
 use crate::settings::theme;
 use crate::settings::update::{self, UpdateStatus};
-use crate::{chrome, icons};
+use crate::windows::header;
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 const COMMIT: &str = env!("XADE_COMMIT");
@@ -66,7 +67,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                 .and_then(UpdateStatus::available_version)
             {
                 let label = format!("Update to v{latest} {}", icons::EXTERNAL_LINK);
-                let btn = chrome::primary_button(label);
+                let btn = header::primary_button(label);
                 if ui
                     .add(btn)
                     .on_hover_text(format!("Open {}", update::INSTALL_URL))

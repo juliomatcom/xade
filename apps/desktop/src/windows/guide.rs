@@ -6,10 +6,10 @@ use xade_core::{ProviderError, ProviderId};
 
 use crate::app::App;
 use crate::chat::conversation;
-use crate::chrome;
 use crate::icons;
-use crate::session_view::ViewOut;
 use crate::settings::theme;
+use crate::windows::header;
+use crate::windows::session::ViewOut;
 
 const CONTENT_WIDTH: f32 = 620.0;
 /// Width of a step's name, so the commands line up.
@@ -140,16 +140,16 @@ pub fn show(
     focused: bool,
 ) -> ViewOut {
     let mut out = ViewOut::default();
-    chrome::header(
+    header::header(
         ui,
-        chrome::HeaderState {
+        header::HeaderState {
             maximized,
             collapsed: vm.collapsed,
             focused,
         },
         "Close guide",
         &mut out,
-        &|ui| chrome::header_badge(ui, "Guide"),
+        &|ui| header::header_badge(ui, "Guide"),
         |ui| {
             ui.add(egui::Label::new(RichText::new("Get started").strong()).truncate());
         },

@@ -7,8 +7,9 @@ use egui::RichText;
 
 use crate::app::App;
 use crate::chat::rich::markdown::markdown;
+use crate::icons;
 use crate::settings::{theme, upgrade};
-use crate::{chrome, icons};
+use crate::windows::header;
 
 const WIDTH: f32 = 480.0;
 const NOTES_HEIGHT: f32 = 320.0;
@@ -70,7 +71,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
             });
         }
         ui.add_space(12.0);
-        close = ui.add(chrome::primary_button("Close")).clicked();
+        close = ui.add(header::primary_button("Close")).clicked();
     });
     if close || resp.should_close() || open_backup.is_some() {
         app.whats_new.open = false;

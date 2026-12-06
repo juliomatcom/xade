@@ -177,7 +177,7 @@ pub fn streaming_card(ui: &mut egui::Ui, kind: StreamKind, title: Option<&str>, 
     egui::Frame::new()
         .fill(crate::settings::theme::bg_raised())
         .stroke(egui::Stroke::new(1.0, crate::settings::theme::border()))
-        .corner_radius(crate::chrome::BADGE_RADIUS)
+        .corner_radius(crate::windows::header::BADGE_RADIUS)
         .inner_margin(8)
         .show(ui, |ui| {
             ui.horizontal(|ui| {

@@ -5,8 +5,8 @@ use xade_store::SessionCard;
 
 use crate::agents::running;
 use crate::app::App;
-use crate::home;
 use crate::settings::theme;
+use crate::windows::home;
 use crate::workspace::editor::EditorId;
 use crate::workspace::WindowKind;
 
@@ -130,7 +130,7 @@ fn file_row(ui: &mut egui::Ui, name: &str, selected: bool) -> egui::Response {
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             crate::widgets::result_line(ui, |ui| {
-                crate::chrome::file_badge(ui);
+                crate::windows::header::file_badge(ui);
                 ui.add(egui::Label::new(name).truncate());
             });
         })
