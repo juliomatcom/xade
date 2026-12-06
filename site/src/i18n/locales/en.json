@@ -466,5 +466,486 @@
       }
     },
     "license": "Full license text: <license>MIT License on GitHub</license>"
+  },
+  "multi": {
+    "eyebrow": "New: Teams & Shared Memory",
+    "title": "A <accent>team of models</accent>, ready in any repo",
+    "intro": "Put several models on the same task in the same folder—and save the roster, your instructions.md and shared memory so the next session starts ready.",
+    "carouselLabel": "How agent teams work",
+    "previous": "Previous card",
+    "next": "Next card",
+    "chooseStep": "Choose step",
+    "stepLabel": "Step {{n}}: {{title}}",
+    "openWith": "Open with Multi or Cmd+Shift+T.",
+    "teamsLink": "Teams →",
+    "memoryLink": "Shared Memory →",
+    "guideLink": "Teams guide",
+    "art": {
+      "teamName": "Team: Core Trio",
+      "teamFiles": "instructions.md · team memory",
+      "level": "High",
+      "prompt": "plan the checkout flow",
+      "send": "Send",
+      "broadcast": "broadcast",
+      "msgApi": "API contract is ready: POST /checkout",
+      "msgForm": "Got it. Building the form on it.",
+      "msgTests": "12 tests passed against the contract.",
+      "feed": "Team feed",
+      "stopAll": "Stop All",
+      "statusReview": "reviewing the diff",
+      "statusEdit": "editing 3 files",
+      "statusDone": "done"
+    },
+    "steps": {
+      "pick": {
+        "title": "Pick or save a team",
+        "text": "Mix models and providers, or pick a saved team you already built. Each member keeps its handle and thinking level, plus your instructions.md and team memory."
+      },
+      "talk": {
+        "title": "Talk to all, or one",
+        "text": "A message goes to everyone. Start it with #handle: to brief just one, such as a lead who plans and hands off."
+      },
+      "share": {
+        "title": "They talk to each other",
+        "text": "A reply is for your eyes only. What a model marks as a broadcast reaches its teammates, so plans, API contracts and test results move without you copy-pasting."
+      },
+      "charge": {
+        "title": "You stay in charge",
+        "text": "The Team feed shows every reply and broadcast, and each model's tab shows its tool calls and edits. Stop All halts everyone, and long model-to-model chains pause for you."
+      }
+    }
+  },
+  "localAi": {
+    "hero": {
+      "eyebrow": "Local AI",
+      "heading": "Models and agents",
+      "headingAccent": "100% local",
+      "intro": "Run both the coding agent and the open-weight model directly on your own hardware. Open Local models, pick a compatible GGUF and click Install. No cloud API, no API keys, no terminal commands and no JSON config.",
+      "cta": "Run local models",
+      "github": "View on GitHub"
+    },
+    "how": {
+      "title": "How it works",
+      "steps": {
+        "open": {
+          "title": "Open Local models",
+          "text": "Open Local models… in Xade. It lists a curated set of open-weight coding models, such as Qwen and GLM, and shows how each one fits your computer."
+        },
+        "install": {
+          "title": "Click Install",
+          "text": "Xade downloads the model and installs llama.cpp's llama-server and OpenCode itself, checking the checksum of each download. You do not run a command or edit a config file."
+        },
+        "start": {
+          "title": "Start coding",
+          "text": "Start a Local session like any other. The agent runs on your computer, and its tool calls, permissions and diff review work as they do with every other agent in Xade."
+        }
+      }
+    },
+    "hardware": {
+      "eyebrow": "Hardware matching",
+      "title": "Models that fit your computer",
+      "body": "Xade detects your hardware and marks every model in the list, so you pick one that runs well before you download it.",
+      "detected": "Detected hardware",
+      "fits": {
+        "compatible": {
+          "state": "Compatible",
+          "text": "The model should run comfortably on your hardware."
+        },
+        "slower": {
+          "state": "Slower",
+          "text": "It runs with partial offload or on the CPU, so it is slower."
+        },
+        "tooLarge": {
+          "state": "Too large",
+          "text": "The model is larger than your hardware can hold."
+        }
+      }
+    },
+    "gguf": {
+      "eyebrow": "Any Hugging Face GGUF",
+      "title": "Paste a repo, install any GGUF",
+      "body": "Beyond the curated list, paste any Hugging Face owner/repo or URL. Xade filters out files that are not models and groups split files, so you install one model with one click.",
+      "repoNote": "A Hugging Face repo",
+      "urlNote": "A Hugging Face URL"
+    },
+    "hybrid": {
+      "eyebrow": "Local and cloud together",
+      "title": "Mix local and cloud agents",
+      "body": "Local is one more agent next to Claude Code, Codex, OpenCode, Antigravity, Grok and GitHub Copilot. Use it in a single session, or put local and cloud agents in the same Team or Multi-Session.",
+      "teamsLink": "Saved Teams →",
+      "privateEyebrow": "Private",
+      "privateTitle": "Runs on your machine",
+      "privateBody": "Local models run on your computer, so your prompts and code stay there. The only network use is downloading Xade's tools from GitHub and models from Hugging Face."
+    },
+    "limits": {
+      "title": "Good to know",
+      "items": {
+        "oneModel": {
+          "title": "One local model at a time",
+          "text": "Xade runs one local model at once. Use cloud agents next to it for the rest of a team."
+        },
+        "platforms": {
+          "title": "Platforms",
+          "text": "macOS (Apple Silicon), Linux and Windows (x64)."
+        },
+        "safety": {
+          "title": "Same safety as other agents",
+          "text": "Local sessions use Xade's normal tool calls, permissions and diff review."
+        },
+        "hardware": {
+          "title": "Your hardware sets the limit",
+          "text": "Bigger models need more memory. Fits, Tight and Too large tell you before you download."
+        }
+      }
+    },
+    "faq": {
+      "title": "Common questions",
+      "items": {
+        "what": {
+          "q": "What is Local AI in Xade?",
+          "a": "Local AI lets Xade run a coding agent on open-weight models that you download and run on your own computer. Xade installs and checks what it needs, so there are no API keys, terminal commands or JSON config to set up."
+        },
+        "leave": {
+          "q": "Does my code leave my computer?",
+          "a": "No. Local models run on your machine. The only network use is downloading Xade's tools from GitHub and models from Hugging Face."
+        },
+        "models": {
+          "q": "Which models can I run?",
+          "a": "Xade lists a curated set of open-weight coding models, such as Qwen and GLM, and you can paste any Hugging Face owner/repo or URL to install any GGUF model."
+        },
+        "fit": {
+          "q": "How do I know a model will run on my computer?",
+          "a": "Xade detects Apple Silicon, NVIDIA, AMD or CPU hardware and marks each model as Compatible, Slower or Too large."
+        },
+        "mix": {
+          "q": "Can I use Local and cloud agents together?",
+          "a": "Yes. Local is one more agent in Xade, so you can mix it with Claude Code, Codex, OpenCode, Antigravity, Grok and GitHub Copilot, including in a Team or a Multi-Session."
+        },
+        "platforms": {
+          "q": "Which platforms does Local AI support?",
+          "a": "macOS (Apple Silicon), Linux and Windows (x64). One local model runs at a time."
+        }
+      }
+    },
+    "cta": {
+      "title": "Try a local agent in Xade",
+      "body": "Install Xade, open Local models… and install a model that fits your computer."
+    }
+  },
+  "teams": {
+    "hero": {
+      "eyebrow": "Teams",
+      "heading": "Save a",
+      "headingAccent": "team of models",
+      "intro": "A saved team keeps its members, their thinking levels, an instructions.md you write and its own team memory. Pick the team and the same roster starts in one window and one folder, with the same instructions and memory.",
+      "cta": "Create a team",
+      "github": "View on GitHub"
+    },
+    "figure": {
+      "label": "How Teams work",
+      "todayTitle": "How most people work today",
+      "today": {
+        "window": {
+          "title": "One window per model",
+          "text": "Trapped in isolated VS Code plugins or terminal tabs, copy-pasting handoffs between them."
+        },
+        "roles": {
+          "title": "No lasting roles",
+          "text": "Re-picking models and re-explaining who plans, who builds and who reviews on every task."
+        },
+        "amnesia": {
+          "title": "Amnesia every session",
+          "text": "Repeating the same test commands, error rules and conventions from scratch."
+        }
+      },
+      "teamTitle": "With a Xade Team",
+      "layers": {
+        "instructions": {
+          "title": "Your instructions.md",
+          "text": "Goes first on turn 1 — who leads, who builds, who reviews."
+        },
+        "roster": {
+          "title": "Roster & handles",
+          "text": "Same models, thinking levels and <broadcast> rules in one window."
+        },
+        "memory": {
+          "title": "Shared memory",
+          "text": "Global, workspace and team memory loaded automatically."
+        },
+        "prompt": {
+          "title": "Your prompt",
+          "text": "Start working right away instead of repeating the setup."
+        }
+      },
+      "caption": "Sent once at the start of each new team session · stays in the prompt cache · Auto mode stays per session."
+    },
+    "manageTitle": "Manage a team",
+    "manage": {
+      "save": {
+        "what": "Save",
+        "how": "Choose New in the Teams dialog, type a name and choose Save. A one-off session can be saved from its header."
+      },
+      "reuse": {
+        "what": "Reuse",
+        "how": "Pick the team in the Team dropdown of the New Multi-Session dialog. Its members fill the rows, and you can change them before you start."
+      },
+      "update": {
+        "what": "Update",
+        "how": "Update team, in the header menu of a session started from the team, saves this session's members and thinking levels to the team."
+      },
+      "copy": {
+        "what": "Copy",
+        "how": "Copy in the Teams dialog makes a second team from the selected one. Copy as new team in a session's header menu makes one from that session's roster."
+      },
+      "delete": {
+        "what": "Delete",
+        "how": "Removes the team, its instructions.md and its team memory. Past chats stay and reopen as one-off sessions."
+      }
+    },
+    "steps": {
+      "save": {
+        "title": "Save in three ways",
+        "text": "In the New Multi-Session dialog, choose New (one-off) and type a name in Save as team. From a running or reopened one-off session, use Save team in its header. Or create a team in the Teams dialog."
+      },
+      "start": {
+        "title": "Start from a team",
+        "text": "In the New Multi-Session dialog, pick the team in the Team dropdown. Its members fill the rows, and you can still change them before you start. Starting with edits keeps the link but does not change the saved team."
+      },
+      "handles": {
+        "title": "Handles from the models",
+        "text": "Each member gets a handle from its model and its place in the saved order, such as #opus-1 or #sonnet-1. Instructions can refer to them, for example: #opus-1 leads."
+      },
+      "instructions": {
+        "title": "Instructions you write",
+        "text": "instructions.md is sent once, at the top of each member's first prompt in a new team session. Edits apply to team sessions started later. Running and resumed sessions are never sent anything new, which keeps provider prompt caches intact."
+      },
+      "memory": {
+        "title": "Team memory of its own",
+        "text": "A team's memory is part of Shared Memory and is shared by that team in every workspace. A model can only propose a change, which you save or forget with a click. Typed /remember -t and /forget -t apply at once."
+      },
+      "copy": {
+        "title": "Update or copy",
+        "text": "Update team saves this session's members and thinking levels to the team. Copy as new team makes a second team from this session's roster, with the team's instructions and memory, and the session stays linked to the original."
+      }
+    },
+    "table": {
+      "title": "What a saved team keeps",
+      "item": "Item",
+      "saved": "Saved with the team?",
+      "notes": "Notes",
+      "yes": "Yes",
+      "no": "No",
+      "rows": {
+        "members": {
+          "item": "Members and order",
+          "note": "Provider and model of each member, in their saved order. A member whose provider or model is not available is kept and marked, and Start stays off until it is replaced."
+        },
+        "thinking": {
+          "item": "Thinking level",
+          "note": "Kept for each member. Update team saves the levels this session uses now."
+        },
+        "instructions": {
+          "item": "instructions.md",
+          "note": "Written by you and sent once, in a new team session's first prompt. No size cap. No Xade tag or command lets a model change it."
+        },
+        "memory": {
+          "item": "Team memory",
+          "note": "Part of Shared Memory, up to 4 KB, shared by the team in every workspace."
+        },
+        "auto": {
+          "item": "Auto mode",
+          "note": "Auto grants permission over one repository. New members start with Auto on, and you can change it in the Multi dialog before you start."
+        },
+        "chats": {
+          "item": "Chats",
+          "note": "Past chats stay in Xade and reopen as one-off sessions."
+        }
+      }
+    },
+    "memoryLink": {
+      "eyebrow": "Shared Memory",
+      "title": "Team memory is part of Shared Memory",
+      "body": "Each saved team has its own memory, kept in the same plain Markdown format as the other memory files. Shared Memory explains the files, the size limits and how changes are saved.",
+      "link": "See how Shared Memory works",
+      "guide": "Read the Teams guide",
+      "global": "Every workspace",
+      "workspace": "Current repo",
+      "team": "This team, in any repo"
+    },
+    "faq": {
+      "title": "Common questions",
+      "items": {
+        "tokens": {
+          "q": "Do saved teams cost extra tokens?",
+          "a": "Instructions and team memory go in front of each member's first prompt in a new team session. Running and resumed sessions get nothing new, so provider prompt caches stay intact. Commands use no tokens."
+        },
+        "edit": {
+          "q": "What if I edit the instructions while a team is running?",
+          "a": "The edit is saved to instructions.md and applies to team sessions started afterwards. Running and resumed sessions are never sent anything new. If the file changed on disk while the Teams dialog has it open, choose Reload or Overwrite."
+        },
+        "change": {
+          "q": "Can a model change the instructions?",
+          "a": "No. Xade has no tag or command that lets a model change instructions.md. A CLI's own file tools could still edit it if you allow that."
+        },
+        "unavailable": {
+          "q": "What if a saved team's model is no longer available?",
+          "a": "The member is kept as saved and marked, and Start stays off until you replace it. Nothing is changed for you."
+        },
+        "delete": {
+          "q": "Does deleting a team delete its chats?",
+          "a": "No. Deleting a team removes the team, its instructions.md and its team memory. Past chats stay and reopen as one-off sessions."
+        }
+      }
+    }
+  },
+  "memory": {
+    "hero": {
+      "eyebrow": "Shared Memory",
+      "heading": "Shared memory for your agents",
+      "headingAccent": "across sessions and models",
+      "intro": "Xade Shared Memory keeps the facts your agents need, such as a project's conventions or a decision you made, in plain Markdown files on your machine. Claude Code, Codex, Antigravity, OpenCode, Grok and GitHub Copilot read the same files in every session you create in Xade.",
+      "scopes": "Memory scopes",
+      "global": "every workspace",
+      "workspace": "this repo",
+      "team": "this team"
+    },
+    "how": {
+      "title": "How it works",
+      "steps": {
+        "clis": {
+          "title": "Six CLIs, one memory",
+          "text": "The same memory reaches Claude Code, Codex, Antigravity, OpenCode, Grok and GitHub Copilot, in single sessions and Multi-Session teams created in Xade. There is no MCP server, no database, no extra service and no account, and the vendor CLIs are not patched."
+        },
+        "files": {
+          "title": "Plain files on your disk",
+          "text": "Memory is Markdown in your Xade data folder: one file for all workspaces, one per workspace and one per saved team. Headings and other text are your own notes. Open the files in Xade or in any editor."
+        },
+        "read": {
+          "title": "Read once, cache-safe",
+          "text": "Memory is read when a new provider conversation starts and goes in front of its first prompt. Resumed and imported sessions do not get it. Running sessions do not change, so provider prompt caches stay intact, and new sessions see the latest memory."
+        },
+        "proposals": {
+          "title": "Proposals, Save and Undo",
+          "text": "When a model asks to remember something, Xade shows a card. A workspace save or removal that the model marks as requested by you, in a turn you started, is applied at once, with Undo. Anything else waits for a click on Save or Dismiss."
+        },
+        "guard": {
+          "title": "Secret guard and limits",
+          "text": "A guard refuses invalid keys and text that looks like a secret, such as API keys, tokens and private keys. It is a heuristic, not a guarantee. Each scope holds up to 4 KB of entries, and a save over the limit is refused, never cut silently."
+        },
+        "commands": {
+          "title": "Zero-token commands",
+          "text": "Type /remember or /forget in the message box and Xade answers without calling a model, so the command costs no tokens. A short confirmation with Undo and Open appears above the box."
+        }
+      },
+      "exampleTitle": "A workspace memory file",
+      "commands": {
+        "remember": "Save a workspace memory. The key is made from the first words, or write /remember some-key: text to choose it.",
+        "rememberGlobal": "Save a global memory, shared by all workspaces.",
+        "forget": "Remove a workspace memory by its key.",
+        "forgetGlobal": "Remove a global memory by its key.",
+        "rememberTeam": "Save a team memory for the saved team this session uses. It is shared by that team in every workspace and applies at once.",
+        "forgetTeam": "Remove a team memory by its key."
+      }
+    },
+    "compare": {
+      "title": "How it compares",
+      "columns": {
+        "xade": "Xade Shared Memory",
+        "claudeCode": "Claude Code auto memory"
+      },
+      "rows": {
+        "models": {
+          "topic": "Works across models",
+          "xade": "Yes. Claude Code, Codex, Antigravity, OpenCode, Grok and GitHub Copilot read the same files, in sessions created in Xade.",
+          "claudeCode": "Documented for Claude Code only.",
+          "claudeMem": "Works with Claude Code, Codex, Cursor, OpenCode and 11 more agents. Some of them can only search.",
+          "mcp": "Any MCP client. Mem0 lists Claude, Claude Code, Codex, Cursor, Windsurf, VS Code and OpenCode. Supermemory lists ChatGPT web, Claude and Cursor."
+        },
+        "setup": {
+          "topic": "Setup and infrastructure",
+          "xade": "None. Built into Xade. Files stay on this machine unless you sync them.",
+          "claudeCode": "Built in and on by default in local sessions. No database or service.",
+          "claudeMem": "Plugin or npx install, a local background worker run by Bun, SQLite and Chroma, and Node 20.19+ or 22.12+.",
+          "mcp": "Mem0 offers a hosted service (account or API key) and self-hosted OpenMemory MCP. Supermemory is a hosted remote server with OAuth."
+        },
+        "tokens": {
+          "topic": "Extra tokens and calls",
+          "xade": "Commands use no tokens. Memory goes in once with the first prompt of a new conversation, plus a few lines on how to save.",
+          "claudeCode": "Session start loads the first 200 lines or 25 KB of MEMORY.md. Topic files are read on demand.",
+          "claudeMem": "A second observer model writes observations and summaries. A compact index loads at session start, about 50 to 100 tokens per result.",
+          "mcp": "The agent calls memory tools, so saves and recalls are tool calls. Token cost is not stated on these pages."
+        },
+        "editable": {
+          "topic": "Readable and editable",
+          "xade": "Plain Markdown in your data folder, editable in Xade or any editor.",
+          "claudeCode": "Plain Markdown in ~/.claude/projects/<project>/memory/ that you can edit or delete.",
+          "claudeMem": "Stored in a database that you manage through a web viewer.",
+          "mcp": "Mem0 keeps memories in your account, viewable in its dashboard, with update and delete tools. Supermemory has a forget tool."
+        },
+        "approval": {
+          "topic": "Approval, undo and secrets",
+          "xade": "Proposals are saved only after a click. Undo and Dismiss last until Xade closes. A heuristic guard refuses secret-like text.",
+          "claudeCode": "The page describes no confirmation step or secret filtering. You can edit or delete the memory files.",
+          "claudeMem": "Capture is automatic. Approval and undo are not stated. Text inside <private> tags is never stored.",
+          "mcp": "The agent can decide for itself when to save. Supermemory's optional widget saves only after you submit it. Secret filtering is not stated."
+        },
+        "concurrent": {
+          "topic": "Several sessions at once",
+          "xade": "Writes are safe across sessions and Xade processes (file lock, atomic rename). Running sessions get no updates; new sessions read the latest memory.",
+          "claudeCode": "Worktrees and subdirectories of one git repository share one directory. Concurrent writes are not addressed.",
+          "claudeMem": "One local worker receives activity from the agent hooks. Concurrent writes are not described.",
+          "mcp": "Hosted memory is shared by the connected assistants. Supermemory organizes it into spaces."
+        },
+        "size": {
+          "topic": "Size and scale",
+          "xade": "4 KB of entries per scope: 8 KB across global and workspace, up to 12 KB with a team scope. A full scope refuses saves. No search or semantic retrieval.",
+          "claudeCode": "Only the startup load is limited. No total size cap is stated, and topic files load on demand.",
+          "claudeMem": "SQLite storage with Chroma for semantic search. Its observation limit value is not stated.",
+          "mcp": "Hosted services with memory search tools, not limited to one machine. No limits are stated on these pages."
+        }
+      }
+    },
+    "teamsLink": {
+      "title": "Teams",
+      "body": "Each team can keep its own memory, shared in every workspace, alongside its models, thinking levels and instructions.md.",
+      "link": "Explore Teams"
+    },
+    "faq": {
+      "title": "Common questions",
+      "items": {
+        "where": {
+          "q": "Where is the memory stored?",
+          "a": "In plain Markdown files in Xade's data folder: global.md for all workspaces, one file per workspace, and one file per saved team. Only lines that start with \"- key: content\" are memory. Your other notes in those files are kept and never sent to a model."
+        },
+        "cache": {
+          "q": "Does it change prompt caching or cost tokens?",
+          "a": "It adds the memory text, capped at 4 KB per scope, to the first prompt of a new conversation, so those tokens are spent once. Running sessions get no updates, which keeps provider prompt caches intact. Commands use no tokens."
+        },
+        "save": {
+          "q": "Can a model save without asking?",
+          "a": "Only in the workspace file, and only when the model marks a save or forget as requested by you in a turn you started. Those changes are applied at once and show an Undo card. Everything else, including any global or team change and anything a teammate's broadcast or the CLI starts, is a proposal that is saved only after you click Save. Changes you type yourself with /remember or /forget, in any scope, apply at once, and edits made in the Teams dialog apply at once too."
+        },
+        "off": {
+          "q": "How do I turn it off?",
+          "a": "Set shared_memory to false in settings.json. The memory note, the reply tags and the /remember and /forget commands stop. The files stay on disk, and the top-left Memory menu still opens them. Saved teams keep their members and instructions, but their team memory is not sent."
+        },
+        "multi": {
+          "q": "Does it work in Multi-Session?",
+          "a": "Yes. Sessions created in Xade get it, Multi-Session members included. Resumed and imported sessions do not. Saved teams also have a team memory of their own, shared in every workspace. Changes triggered by a teammate's broadcast are proposals, not automatic saves."
+        }
+      }
+    },
+    "sources": {
+      "label": "Sources",
+      "note": "Details of other products were checked on December 1, 2026. Details may have changed since that date. Xade is not affiliated with or endorsed by Anthropic, claude-mem, Mem0 or Supermemory; their names and marks belong to them.",
+      "links": {
+        "claudeCode": "Claude Code memory docs",
+        "claudeMem": "claude-mem on GitHub",
+        "mem0": "Mem0 MCP docs",
+        "openMemory": "OpenMemory MCP docs",
+        "supermemoryIntro": "Supermemory MCP introduction",
+        "supermemorySetup": "Supermemory MCP setup"
+      }
+    }
   }
 }
