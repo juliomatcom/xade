@@ -26,14 +26,16 @@ pub fn sidebar(app: &mut App, ui: &mut egui::Ui) {
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                             sidebar_toggle(app, ui, icons::PREV, t.sidebar_hide);
                             collapse_tree_button(app, ui);
+                            if app.home.scope.is_some()
+                                && ui
+                                    .small_button(t.sidebar_origin_all)
+                                    .on_hover_text(t.top_all_workspaces)
+                                    .clicked()
+                            {
+                                set_scope(app, None);
+                            }
                         });
                     });
-                    let all =
-                        egui::Button::selectable(app.home.scope.is_none(), t.top_all_workspaces)
-                            .with_class(theme::ROW_CLASS);
-                    if ui.add(all).clicked() {
-                        set_scope(app, None);
-                    }
                     let rows: Vec<(WorkspaceId, PathBuf, String, usize)> = app
                         .home
                         .workspaces

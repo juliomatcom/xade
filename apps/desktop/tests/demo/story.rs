@@ -522,13 +522,10 @@ fn open_tree(cam: &mut Camera) {
 fn home(cam: &mut Camera, out: &Path) {
     cam.click(&icons::with(icons::HOME, "Home"));
     cam.run(FPS);
-    let all = cam
-        .ui
-        .get_all_by_label("All Workspaces")
-        .last()
-        .expect("the sidebar's All Workspaces");
-    all.click();
-    cam.run(3);
+    if let Some(all) = cam.ui.query_by_label("All") {
+        all.click();
+        cam.run(3);
+    }
     cam.ui.remove_cursor();
     cam.run(2 * FPS);
     cam.still(&out.join("home.png"));
