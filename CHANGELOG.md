@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.20.0
+
+- **Multilingual UI (English, Spanish, Polish, Traditional Chinese)**: Xade now speaks English, Spanish, Polish, and Traditional Chinese out of the box. Pick a language from the app menu (**Language**) or set `"language"` in `settings.json` (`"auto"` follows your OS locale and falls back to English), with off-thread system CJK font fallback for Traditional Chinese.
+- **Local AI catalog update**: switched `Qwen4 35B A3B Uncensored` to the `AD-IQ3_S` build so it fits comfortably on 48 GB Apple Silicon Macs.
+
 ## 0.19.0
 
 - **Zero-Config Local AI provider**: run both the open-weight GGUF model and the coding agent 100% locally with 1-click setup—no API keys, terminal commands, or JSON config. Open **Local models…** (or pick **Local AI** from the provider dropdown) to browse a hardware-ranked catalog (`Qwen3`, `Devstral Small 2507`, `GLM-4`, `Inkling 2 Mini`, and more) or fetch any HuggingFace GGUF repo. Xade automatically installs and checksum-verifies `llama-server` and `opencode`, shows live model-load and prompt-prefill progress, and reaps `llama-server` cleanly on idle or quit. See [docs/local.md](docs/local.md).
