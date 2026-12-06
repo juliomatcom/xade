@@ -269,7 +269,7 @@ fn session_controls_group_open_new_and_provider_on_the_left() {
     let open = find(icons::OPEN_SESSION);
     let new = find("New Session");
     let provider = find("Claude");
-    let search = find("Fuzzy search sessions");
+    let search = find("Search sessions");
     let home = find("Home");
     assert!(open.right() < new.left(), "{open:?} vs {new:?}");
     assert!(new.right() < provider.left(), "{new:?} vs {provider:?}");

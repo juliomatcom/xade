@@ -22,7 +22,7 @@ pub struct Strings {
     pub keymap_save_as: &'static str,
     /// Shortcut description: Open session picker.
     pub keymap_open_picker: &'static str,
-    /// Shortcut description: Fuzzy search sessions.
+    /// Shortcut description: Search sessions.
     pub keymap_search_sessions: &'static str,
     /// Shortcut description: Open file by name or path.
     pub keymap_quick_open: &'static str,
@@ -185,7 +185,7 @@ pub const EN: Strings = Strings {
     keymap_save: "Save the focused file",
     keymap_save_as: "Save the focused file as",
     keymap_open_picker: "Open session picker",
-    keymap_search_sessions: "Fuzzy search sessions",
+    keymap_search_sessions: "Search sessions",
     keymap_quick_open: "Open file by name or path",
     keymap_reveal_in_sidebar: "Reveal file in sidebar",
     keymap_collapse_tree: "Collapse file tree",

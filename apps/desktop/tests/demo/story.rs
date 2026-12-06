@@ -522,10 +522,6 @@ fn open_tree(cam: &mut Camera) {
 fn home(cam: &mut Camera, out: &Path) {
     cam.click(&icons::with(icons::HOME, "Home"));
     cam.run(FPS);
-    if let Some(all) = cam.ui.query_by_label("All") {
-        all.click();
-        cam.run(3);
-    }
     cam.ui.remove_cursor();
     cam.run(2 * FPS);
     cam.still(&out.join("home.png"));
