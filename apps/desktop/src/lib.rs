@@ -1,25 +1,18 @@
 mod agents;
 mod app;
-mod attach;
 #[cfg(test)]
 mod bench;
-mod canvas;
+mod chat;
 mod chrome;
-mod composer;
-mod conversation;
 mod errors;
 mod guide;
 mod home;
 pub mod icons;
 mod logging;
-mod media;
-mod mention;
 mod multi_view;
-mod send_anim;
 mod session_view;
 mod settings;
 mod status_bar;
-mod turn_files;
 mod widgets;
 mod windows_state;
 mod workspace;

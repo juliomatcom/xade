@@ -28,9 +28,10 @@ const TABLE_PAD_X: f32 = 6.0;
 const TABLE_PAD_Y: f32 = 5.0;
 /// Code block themes: the default dark one paints blocks a bluish gray, lighter than the window.
 const CODE_THEME: &str = "xade-code";
-const CODE_THEME_FILE: &[u8] = include_bytes!("../../../../assets/xade-code.tmTheme");
+const CODE_THEME_FILE: &[u8] = include_bytes!("../../../../../assets/xade-code.tmTheme");
 const CODE_THEME_LIGHT: &str = "xade-code-light";
-const CODE_THEME_LIGHT_FILE: &[u8] = include_bytes!("../../../../assets/xade-code-light.tmTheme");
+const CODE_THEME_LIGHT_FILE: &[u8] =
+    include_bytes!("../../../../../assets/xade-code-light.tmTheme");
 
 /// A markdown cache that knows the code block theme; use it wherever a message is rendered.
 pub fn new_cache() -> CommonMarkCache {

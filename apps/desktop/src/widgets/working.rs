@@ -5,7 +5,7 @@ use std::time::Duration;
 use egui::{pos2, vec2, Rect, Sense};
 use xade_core::{ProviderId, SessionStatus};
 
-use crate::conversation::{self, AVATAR as ICON};
+use crate::chat::conversation::{self, AVATAR as ICON};
 
 const GAP: f32 = 8.0;
 const HOP: f32 = 7.0;

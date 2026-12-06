@@ -4,8 +4,9 @@ use egui::RichText;
 use xade_core::{ProviderError, ProviderId};
 
 use crate::app::App;
+use crate::chat::conversation;
+use crate::icons;
 use crate::settings::theme;
-use crate::{conversation, icons};
 
 #[derive(Debug, PartialEq, Eq)]
 enum State {

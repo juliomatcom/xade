@@ -11,14 +11,14 @@ use xade_core::{Delivery, Message, ProviderId, Role, SessionId, SessionStatus};
 use crate::agents::memory::card::{self, Chat};
 use crate::agents::memory::{Place, SharedMemory};
 use crate::app::SessionVm;
-use crate::media::MediaCache;
+use crate::chat::changes_summary;
+use crate::chat::media::MediaCache;
+use crate::chat::rich::message::RichView;
+use crate::chat::rich::path_links::PathLinks;
+use crate::chat::rich::tool_card::{self, CardStatus};
 use crate::settings::theme;
-use crate::widgets::changes_summary;
-use crate::widgets::path_links::PathLinks;
-use crate::widgets::rich_message::RichView;
 use crate::widgets::scroll_list::{self, RowSpec};
 use crate::widgets::scroll_nav;
-use crate::widgets::tool_card::{self, CardStatus};
 use crate::widgets::working;
 
 /// Draws the transcript; returns a file path the user clicked.
@@ -841,18 +841,18 @@ fn assistant(
 // 80x80 PNGs (4x the avatar) pre-rendered from the unmodified SVG beside each in `assets/`
 // (except `anomaly-symbol.png`, fetched directly as an 80x80 PNG); the marks are their owners'
 // trademarks (sources: wiki-llm/ui.md).
-const ANTHROPIC_SYMBOL: &[u8] = include_bytes!("../../../assets/anthropic-symbol.png");
-const GOOGLE_SYMBOL: &[u8] = include_bytes!("../../../assets/google-symbol.png");
-const CLAUDE_CODE_SYMBOL: &[u8] = include_bytes!("../../../assets/claude-code-symbol.png");
-const ANTIGRAVITY_SYMBOL: &[u8] = include_bytes!("../../../assets/antigravity-symbol.png");
-const OPENAI_SYMBOL: &[u8] = include_bytes!("../../../assets/openai-symbol.png");
-const ANOMALY_SYMBOL: &[u8] = include_bytes!("../../../assets/anomaly-symbol.png");
-const OPENCODE_SYMBOL: &[u8] = include_bytes!("../../../assets/opencode-symbol.png");
-const XAI_SYMBOL: &[u8] = include_bytes!("../../../assets/xai-symbol.png");
-const GROK_SYMBOL: &[u8] = include_bytes!("../../../assets/grok-symbol.png");
-const GITHUB_SYMBOL: &[u8] = include_bytes!("../../../assets/github-symbol.png");
-const COPILOT_SYMBOL: &[u8] = include_bytes!("../../../assets/copilot-symbol.png");
-const LOCAL_SYMBOL: &[u8] = include_bytes!("../../../assets/local-symbol.png");
+const ANTHROPIC_SYMBOL: &[u8] = include_bytes!("../../../../assets/anthropic-symbol.png");
+const GOOGLE_SYMBOL: &[u8] = include_bytes!("../../../../assets/google-symbol.png");
+const CLAUDE_CODE_SYMBOL: &[u8] = include_bytes!("../../../../assets/claude-code-symbol.png");
+const ANTIGRAVITY_SYMBOL: &[u8] = include_bytes!("../../../../assets/antigravity-symbol.png");
+const OPENAI_SYMBOL: &[u8] = include_bytes!("../../../../assets/openai-symbol.png");
+const ANOMALY_SYMBOL: &[u8] = include_bytes!("../../../../assets/anomaly-symbol.png");
+const OPENCODE_SYMBOL: &[u8] = include_bytes!("../../../../assets/opencode-symbol.png");
+const XAI_SYMBOL: &[u8] = include_bytes!("../../../../assets/xai-symbol.png");
+const GROK_SYMBOL: &[u8] = include_bytes!("../../../../assets/grok-symbol.png");
+const GITHUB_SYMBOL: &[u8] = include_bytes!("../../../../assets/github-symbol.png");
+const COPILOT_SYMBOL: &[u8] = include_bytes!("../../../../assets/copilot-symbol.png");
+const LOCAL_SYMBOL: &[u8] = include_bytes!("../../../../assets/local-symbol.png");
 
 /// Tint applied when drawing a provider's CLI symbol: white-on-transparent PNGs (OpenAI, OpenCode, Grok, GitHub Copilot)
 /// tint with `theme::text()` so they stay legible on both dark and light themes.
@@ -1284,7 +1284,7 @@ mod tests {
             msg(Role::User, "run the checks", None, None),
             msg(
                 Role::Assistant,
-                &crate::widgets::markdown::wide_table(),
+                &crate::chat::rich::markdown::wide_table(),
                 None,
                 None,
             ),
@@ -1465,7 +1465,7 @@ mod tests {
 
     #[test]
     fn a_turn_that_edited_through_bash_still_ends_with_a_changes_summary() {
-        let tf = |name: &str| crate::turn_files::TurnFile {
+        let tf = |name: &str| crate::chat::turn_files::TurnFile {
             path: PathBuf::from(format!("/tmp/{name}")),
             added: 2,
             removed: 1,
@@ -1480,7 +1480,7 @@ mod tests {
         assert_stacked(&render(&mut v, Cards::Collapsed), 2);
         let files = vec![tf("a.rs"), tf("b.rs")];
         v.turn_files
-            .insert(anchor, crate::turn_files::TurnChanges { files });
+            .insert(anchor, crate::chat::turn_files::TurnChanges { files });
         let rows = render(&mut v, Cards::Collapsed);
         assert_stacked(&rows, 3);
         assert!(rows[2].allocated.height() > 30.0, "{:?}", rows[2]);
@@ -1496,7 +1496,7 @@ mod tests {
         let anchor = v.messages[1].id;
         v.turn_files.insert(
             anchor,
-            crate::turn_files::TurnChanges {
+            crate::chat::turn_files::TurnChanges {
                 files: vec![tf("a.rs")],
             },
         );

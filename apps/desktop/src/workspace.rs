@@ -20,8 +20,8 @@ use xade_runtime::ManagerCmd;
 
 use crate::agents::teams::modal::Tab;
 use crate::app::{App, SessionVm};
+use crate::chat::media::MediaCache;
 use crate::guide::{self, GuideVm};
-use crate::media::MediaCache;
 use crate::multi_view::{self, MultiSessionVm};
 use crate::session_view;
 use crate::settings::config::SendMode;

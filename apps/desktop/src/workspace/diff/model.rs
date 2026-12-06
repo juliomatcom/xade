@@ -84,7 +84,7 @@ impl DiffData {
         let first_changed_line = first_changed(&rows);
         let (added, removed) = count_changes(&rows);
         DiffData {
-            language: crate::widgets::tool_card::language_from_path(&path.to_string_lossy()),
+            language: crate::chat::rich::tool_card::language_from_path(&path.to_string_lossy()),
             path: path.to_path_buf(),
             rows: if too_large { Vec::new() } else { rows },
             first_changed_line,
@@ -182,7 +182,7 @@ impl DiffData {
         let first_changed_line = first_changed(&rows);
         let (added, removed) = count_changes(&rows);
         Some(DiffData {
-            language: crate::widgets::tool_card::language_from_path(&path.to_string_lossy()),
+            language: crate::chat::rich::tool_card::language_from_path(&path.to_string_lossy()),
             path: abs,
             rows: if too_large { Vec::new() } else { rows },
             first_changed_line,

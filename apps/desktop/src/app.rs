@@ -24,11 +24,16 @@ use xade_store::{Page, SessionCard, StoreReader, WriteOp, WriterHandle};
 use crate::agents::memory::{self, SharedMemory};
 use crate::agents::running::{self, PendingOpen};
 use crate::agents::teams::modal::{self, TeamsModal};
-use crate::canvas;
+use crate::chat::canvas;
+use crate::chat::composer;
+use crate::chat::media::{self, MediaCache};
+use crate::chat::rich::blocks::RichBlocksCache;
+use crate::chat::rich::message;
+use crate::chat::rich::path_links::PathLinks;
+use crate::chat::session_picker::{self, PickerState};
 use crate::errors::{self, ErrorQueue, ErrorReport, ModalAction};
 use crate::guide::GuideVm;
 use crate::home::HomeState;
-use crate::media::{self, MediaCache};
 use crate::multi_view::{MultiSessionVm, MultiTab};
 use crate::settings::backup;
 use crate::settings::backup_modal;
@@ -41,18 +46,14 @@ use crate::widgets::delete_modal::{self, PendingDelete, PendingDeleteTarget};
 use crate::widgets::file_picker::{self, FilePicker};
 use crate::widgets::loading;
 use crate::widgets::multi_modal::{self, MultiCreateState};
-use crate::widgets::path_links::PathLinks;
 use crate::widgets::quit_modal;
-use crate::widgets::rich_blocks::RichBlocksCache;
-use crate::widgets::rich_message;
-use crate::widgets::session_picker::{self, PickerState};
 use crate::widgets::whats_new::{self, WhatsNew};
 use crate::windows_state::Saved;
 use crate::workspace::diff::model::{is_code_change, DiffData};
 use crate::workspace::editor::{self, CloseChoice, EditorId, Editors, SaveOutcome};
 use crate::workspace::file_tree::{self, FileTree, Listing, TreeAction};
 use crate::workspace::{Tiling, WindowKind};
-use crate::{composer, home, logging, status_bar, workspace};
+use crate::{home, logging, status_bar, workspace};
 
 /// The only provider that reports quota so far; the runtime's quota event carries no provider.
 /// A second one adds its id to that event and replaces this constant where it is read.
@@ -126,13 +127,13 @@ pub enum UiMsg {
     /// The working tree when a turn started (`None` outside a git repo).
     TurnBase {
         session: SessionId,
-        base: Option<crate::turn_files::Snapshot>,
+        base: Option<crate::chat::turn_files::Snapshot>,
     },
     /// What a finished turn changed, for the card after message `anchor`.
     TurnFiles {
         session: SessionId,
         anchor: uuid::Uuid,
-        changes: crate::turn_files::TurnChanges,
+        changes: crate::chat::turn_files::TurnChanges,
     },
     /// The git modal's changed files for `dir`.
     GitChanges {
@@ -282,13 +283,13 @@ pub struct SessionVm {
     /// The diff modal, when open.
     pub diff: Option<DiffState>,
     /// Per-turn "files changed" summaries, computed once per finished turn.
-    pub changes: crate::widgets::changes_summary::ChangesCache,
+    pub changes: crate::chat::changes_summary::ChangesCache,
     /// Working tree at the start of the running turn, to find what the turn changed.
-    pub turn_base: Option<crate::turn_files::Snapshot>,
+    pub turn_base: Option<crate::chat::turn_files::Snapshot>,
     /// A snapshot was requested for the running turn.
     pub turn_snapshotting: bool,
     /// Files each finished turn changed, keyed by the turn's last message; memory only.
-    pub turn_files: std::collections::HashMap<uuid::Uuid, crate::turn_files::TurnChanges>,
+    pub turn_files: std::collections::HashMap<uuid::Uuid, crate::chat::turn_files::TurnChanges>,
     /// Model and thinking effort the last message went out with; a different choice now costs
     /// the next message its prompt cache.
     pub sent_model: String,
@@ -301,7 +302,7 @@ pub struct SessionVm {
     /// Whether another process shares or has changed this live session's transcript.
     pub sync: running::SessionSync,
     /// `@` file autocomplete of the composer.
-    pub mention: crate::mention::MentionState,
+    pub mention: crate::chat::mention::MentionState,
     /// Why an attachment was refused, shown above the input until it expires or a send.
     pub attach_note: Option<(String, std::time::Instant)>,
     /// The next composer frame focuses the text box with the cursor at the end (after a quote).
@@ -317,7 +318,7 @@ pub struct SessionVm {
     /// The user just sent a message: the conversation jumps to the bottom and sticks there.
     pub scroll_to_end: bool,
     /// What the transcript draws from `messages`, kept between frames.
-    pub transcript: crate::conversation::TranscriptCache,
+    pub transcript: crate::chat::conversation::TranscriptCache,
     /// Heights of the transcript's rows, so only those on screen are drawn.
     pub row_heights: crate::widgets::scroll_list::VirtualHeights,
 }
@@ -591,7 +592,7 @@ impl App {
                 pending: pending.clone(),
                 ..HomeState::default()
             },
-            md_cache: crate::widgets::markdown::new_cache(),
+            md_cache: crate::chat::rich::markdown::new_cache(),
             sessions: HashMap::new(),
             multi_sessions: HashMap::new(),
             multi_create: None,
@@ -720,7 +721,7 @@ impl App {
         App {
             view: View::Home,
             home: HomeState::default(),
-            md_cache: crate::widgets::markdown::new_cache(),
+            md_cache: crate::chat::rich::markdown::new_cache(),
             sessions: HashMap::new(),
             multi_sessions: HashMap::new(),
             multi_create: None,
@@ -2627,14 +2628,14 @@ impl App {
                 let Some(vm) = self.sessions.get_mut(&id) else {
                     return;
                 };
-                vm.mention.files = crate::mention::Files::Loading;
+                vm.mention.files = crate::chat::mention::Files::Loading;
                 vm.cwd.clone()
             }
             WindowKind::MultiSession(id) => {
                 let Some(vm) = self.multi_sessions.get_mut(&id) else {
                     return;
                 };
-                vm.mention.files = crate::mention::Files::Loading;
+                vm.mention.files = crate::chat::mention::Files::Loading;
                 vm.cwd.clone()
             }
             _ => return,
@@ -2642,7 +2643,7 @@ impl App {
         let bridge = self.bridge.clone();
         self.rt.spawn(async move {
             let listed =
-                tokio::task::spawn_blocking(move || crate::mention::list_files(&root)).await;
+                tokio::task::spawn_blocking(move || crate::chat::mention::list_files(&root)).await;
             match listed {
                 Ok(files) => bridge.send(UiMsg::Files { target, files }),
                 Err(e) => {
@@ -2677,7 +2678,7 @@ impl App {
             let walk = paths.clone();
             let listed = tokio::task::spawn_blocking(move || {
                 walk.iter()
-                    .map(|p| crate::mention::list_files(p))
+                    .map(|p| crate::chat::mention::list_files(p))
                     .collect::<Vec<_>>()
             })
             .await;
@@ -2704,7 +2705,8 @@ impl App {
         let bridge = self.bridge.clone();
         self.rt.spawn(async move {
             let saved =
-                tokio::task::spawn_blocking(move || crate::attach::save_pasted_image(&image)).await;
+                tokio::task::spawn_blocking(move || crate::chat::attach::save_pasted_image(&image))
+                    .await;
             match saved {
                 Ok(Ok(path)) => bridge.send(UiMsg::Attached {
                     target,
@@ -3788,7 +3790,7 @@ impl App {
                         vm.turn_snapshotting = true;
                         let (dir, bridge) = (vm.cwd.clone(), self.bridge.clone());
                         self.rt.spawn(async move {
-                            let base = crate::turn_files::snapshot(&dir).await;
+                            let base = crate::chat::turn_files::snapshot(&dir).await;
                             bridge.send(UiMsg::TurnBase { session: id, base });
                         });
                     }
@@ -4264,11 +4266,11 @@ impl App {
                 {
                     let (dir, bridge) = (vm.cwd.clone(), self.bridge.clone());
                     self.rt.spawn(async move {
-                        let files = crate::turn_files::since(&base, &dir).await;
+                        let files = crate::chat::turn_files::since(&base, &dir).await;
                         bridge.send(UiMsg::TurnFiles {
                             session: id,
                             anchor,
-                            changes: crate::turn_files::TurnChanges { files },
+                            changes: crate::chat::turn_files::TurnChanges { files },
                         });
                     });
                 }
@@ -4616,7 +4618,7 @@ impl App {
                 if let Some(mvm) = self.multi_sessions.get_mut(&mid) {
                     let before = mvm.input.len();
                     let rejected =
-                        crate::composer::append_mentions(&mut mvm.input, &mvm.cwd, &dropped);
+                        crate::chat::composer::append_mentions(&mut mvm.input, &mvm.cwd, &dropped);
                     if mvm.input.len() > before {
                         mvm.focus_input = true;
                     }
@@ -4701,7 +4703,7 @@ impl App {
         if self.keymaps_open && keymaps_modal::show(&ctx, self.config.send_on_enter) {
             self.keymaps_open = false;
         }
-        rich_message::lightbox(&ctx, &self.media);
+        message::lightbox(&ctx, &self.media);
         self.run_chat_jobs();
     }
 
@@ -6605,7 +6607,7 @@ mod tests {
             updated_at: now,
             team_id: None,
         };
-        let mut member = crate::composer::test_support::vm(String::new()).session;
+        let mut member = crate::chat::composer::test_support::vm(String::new()).session;
         member.id = member_id;
         member.workspace_id = ws;
         member.multi_session_id = Some(multi_id);
@@ -6682,7 +6684,7 @@ mod tests {
         let rt = tokio::runtime::Runtime::new().unwrap();
         let (mut app, dir) = test_app(&rt);
         let sid = SessionId::new();
-        let mut session = crate::composer::test_support::vm(String::new()).session;
+        let mut session = crate::chat::composer::test_support::vm(String::new()).session;
         session.id = sid;
         let vm = app.build_session_vm(session, Vec::new(), SessionStatus::Streaming);
         app.sessions.insert(sid, vm);
@@ -6745,7 +6747,7 @@ mod tests {
         let rt = tokio::runtime::Runtime::new().unwrap();
         let (mut app, dir) = test_app(&rt);
         let sid = SessionId::new();
-        let mut session = crate::composer::test_support::vm(String::new()).session;
+        let mut session = crate::chat::composer::test_support::vm(String::new()).session;
         session.id = sid;
         let vm = app.build_session_vm(session, Vec::new(), SessionStatus::Streaming);
         app.sessions.insert(sid, vm);

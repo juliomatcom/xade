@@ -5,8 +5,8 @@ use std::path::{Path, PathBuf};
 use super::notes::set_attach_note;
 use super::ComposerOut;
 use crate::app::SessionVm;
+use crate::chat::{attach, mention};
 use crate::settings::theme;
-use crate::{attach, mention};
 use egui::{Key, Modifiers, RichText};
 
 /// A mention being typed at the cursor, while the popup is showing.
@@ -228,7 +228,7 @@ pub fn insert_mentions(vm: &mut SessionVm, paths: &[PathBuf]) {
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
-    use crate::composer::test_support::{frame, press, vm};
+    use crate::chat::composer::test_support::{frame, press, vm};
 
     #[test]
     fn mentions_are_relative_inside_the_folder_and_quoted_with_spaces() {

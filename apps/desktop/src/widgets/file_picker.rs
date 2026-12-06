@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use egui::{Align, Key, Layout, Modifiers, RichText};
 
 use crate::app::App;
-use crate::mention;
+use crate::chat::mention;
 use crate::settings::theme;
 
 /// Rows ranked and listed; the list scrolls.

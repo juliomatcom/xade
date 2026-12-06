@@ -6,7 +6,7 @@ mod meters;
 mod notes;
 mod paste;
 #[cfg(test)]
-pub(super) mod test_support;
+pub(crate) mod test_support;
 
 pub(crate) use controls::{attach_button, effort_choices};
 pub use mention_popup::{append_mentions, insert_mentions};
@@ -25,11 +25,12 @@ use xade_runtime::ManagerCmd;
 use crate::agents::memory::card;
 use crate::agents::memory::{self, SharedMemory};
 use crate::app::{push_user_message, SessionVm};
+use crate::chat::send_anim;
 use crate::settings::config::SendMode;
 use crate::settings::keymap::{self, Action};
 use crate::settings::theme;
 use crate::workspace::{Env, WindowKind};
-use crate::{chrome, icons, send_anim};
+use crate::{chrome, icons};
 use controls::controls;
 use mention_popup::{mention_popup_show, mention_popup_start};
 use notes::{note_frame, running_subagents, send_note, settings_note, subagent_badge};
@@ -350,7 +351,7 @@ fn queued_rows(ui: &mut egui::Ui, vm: &mut SessionVm) {
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
-    use crate::composer::test_support::{box_sides, render, vm};
+    use crate::chat::composer::test_support::{box_sides, render, vm};
 
     #[test]
     fn sending_clears_the_note() {

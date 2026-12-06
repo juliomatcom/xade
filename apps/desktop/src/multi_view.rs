@@ -16,19 +16,20 @@ use crate::agents::memory::card::{self, Chat};
 use crate::agents::memory::{self, Place, SharedMemory};
 use crate::agents::teams;
 use crate::app::SessionVm;
-use crate::media::MediaCache;
+use crate::chat::media::MediaCache;
+use crate::chat::rich::blocks::RichBlocksCache;
+use crate::chat::rich::message::RichView;
+use crate::chat::rich::path_links::PathLinks;
+use crate::chat::{composer, conversation};
 use crate::session_view::{self, ViewOut};
 use crate::settings::config::SendMode;
 use crate::settings::keymap::{self, Action};
 use crate::settings::theme;
-use crate::widgets::path_links::PathLinks;
-use crate::widgets::rich_blocks::RichBlocksCache;
-use crate::widgets::rich_message::RichView;
 use crate::widgets::scroll_list::{self, RowSpec};
 use crate::widgets::scroll_nav;
 use crate::widgets::working;
 use crate::workspace::{Env, WindowKind};
-use crate::{chrome, composer, conversation, icons};
+use crate::{chrome, icons};
 
 /// Matches standalone `composer.rs` input sizing and button geometry.
 const INPUT_MIN_ROWS: usize = 2;
@@ -52,7 +53,7 @@ pub struct MultiSessionVm {
     pub handle_popup_sel: usize,
     pub handle_popup_dismissed: bool,
     pub handle_popup_rect: Option<egui::Rect>,
-    pub mention: crate::mention::MentionState,
+    pub mention: crate::chat::mention::MentionState,
     pub attach_note: Option<(String, std::time::Instant)>,
     pub broadcasts_paused: bool,
     pub paused_hops: u32,
@@ -102,7 +103,7 @@ impl MultiSessionVm {
             handle_popup_sel: 0,
             handle_popup_dismissed: false,
             handle_popup_rect: None,
-            mention: crate::mention::MentionState::default(),
+            mention: crate::chat::mention::MentionState::default(),
             attach_note: None,
             broadcasts_paused: false,
             paused_hops: 0,
@@ -1635,7 +1636,7 @@ mod tests {
     #[test]
     fn only_a_member_tab_shows_usage_and_the_expired_cache_note() {
         let member = || {
-            let mut m = crate::composer::test_support::vm(String::new());
+            let mut m = crate::chat::composer::test_support::vm(String::new());
             m.session.agent_handle = Some("opus-1".into());
             m.session.updated_at -= time::Duration::hours(2);
             m.session.usage.context_tokens_used = 42_000;
@@ -1678,9 +1679,9 @@ mod tests {
             focused: true,
             media: &Default::default(),
         };
-        let mut opus = crate::composer::test_support::vm(String::new());
+        let mut opus = crate::chat::composer::test_support::vm(String::new());
         opus.session.agent_handle = Some("opus-1".into());
-        let mut sonnet = crate::composer::test_support::vm(String::new());
+        let mut sonnet = crate::chat::composer::test_support::vm(String::new());
         sonnet.session.agent_handle = Some("sonnet-1".into());
         let opus_id = opus.session.id;
         let sonnet_id = sonnet.session.id;
@@ -1863,7 +1864,7 @@ mod tests {
 
     #[test]
     fn the_team_feed_is_rebuilt_only_when_a_message_arrives() {
-        let mut member = crate::composer::test_support::vm(String::new());
+        let mut member = crate::chat::composer::test_support::vm(String::new());
         member.session.agent_handle = Some("opus-1".into());
         let sid = member.session.id;
         let now = member.session.created_at;
@@ -1932,7 +1933,7 @@ mod tests {
         let mut members = HashMap::new();
         let mut ids = Vec::new();
         for handle in ["opus-1", "sonnet-1", "neon-1"] {
-            let mut m = crate::composer::test_support::vm(String::new());
+            let mut m = crate::chat::composer::test_support::vm(String::new());
             m.session.agent_handle = Some(handle.into());
             let (sid, now) = (m.session.id, m.session.created_at);
             for i in 0..150_usize {

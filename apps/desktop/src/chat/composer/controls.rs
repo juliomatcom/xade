@@ -6,9 +6,10 @@ use xade_runtime::ManagerCmd;
 
 use super::meters::session_stats;
 use crate::app::SessionVm;
+use crate::chat::conversation;
+use crate::icons;
 use crate::settings::theme;
 use crate::workspace::Env;
-use crate::{conversation, icons};
 
 /// Side of the CLI mark before the model picker.
 const CLI_MARK: f32 = 16.0;
@@ -254,7 +255,7 @@ mod tests {
 
     #[test]
     fn next_turn_note_needs_a_running_turn_on_another_selection() {
-        let mut v = crate::composer::test_support::vm(String::new());
+        let mut v = crate::chat::composer::test_support::vm(String::new());
         v.session.effort = Effort::High;
         assert!(!waits_for_next_turn(&v), "idle: the next message takes it");
         crate::app::push_user_message(&mut v, "go".into(), None);

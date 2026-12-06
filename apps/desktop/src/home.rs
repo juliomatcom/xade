@@ -18,9 +18,9 @@ use xade_store::SessionCard;
 use crate::agents::running;
 use crate::agents::teams::modal::Tab;
 use crate::app::{App, View};
+use crate::chat::rich::markdown::markdown;
 use crate::settings::keymap::{self, Action};
 use crate::settings::theme;
-use crate::widgets::markdown::markdown;
 use crate::workspace::file_tree::{self, TreeAction};
 use crate::workspace::WindowKind;
 use crate::{chrome, icons};
@@ -327,11 +327,11 @@ fn session_controls(app: &mut App, ui: &mut egui::Ui) {
 
 /// A provider's CLI symbol sized for a text row, tinted like everywhere else.
 pub(crate) fn provider_icon(ctx: &egui::Context, id: ProviderId) -> Option<egui::Image<'static>> {
-    let tex = crate::conversation::cli_symbol(ctx, id)?;
+    let tex = crate::chat::conversation::cli_symbol(ctx, id)?;
     let size = egui::vec2(PROVIDER_ICON_SIZE, PROVIDER_ICON_SIZE);
     Some(
         egui::Image::new((tex.id(), size))
-            .tint(crate::conversation::symbol_tint(id))
+            .tint(crate::chat::conversation::symbol_tint(id))
             .fit_to_exact_size(size),
     )
 }
@@ -496,7 +496,7 @@ fn quota_group(ui: &mut egui::Ui, provider: ProviderId, name: &str, groups: &[Qu
     }
     let painter = ui.painter();
     let mid = rect.center().y;
-    if let Some(tex) = crate::conversation::company_symbol(ui.ctx(), provider) {
+    if let Some(tex) = crate::chat::conversation::company_symbol(ui.ctx(), provider) {
         let r = egui::Rect::from_center_size(
             egui::pos2(rect.left() + QUOTA_SYMBOL / 2.0, mid),
             egui::vec2(QUOTA_SYMBOL, QUOTA_SYMBOL),
@@ -505,7 +505,7 @@ fn quota_group(ui: &mut egui::Ui, provider: ProviderId, name: &str, groups: &[Qu
             tex.id(),
             r,
             egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
-            crate::conversation::company_symbol_tint(provider),
+            crate::chat::conversation::company_symbol_tint(provider),
         );
     }
     let pairs = groups.len().max(1);
@@ -1355,9 +1355,9 @@ fn card_ui(
             egui::pos2(icon_right - CLI_ICON_SIZE, inner.top()),
             egui::vec2(CLI_ICON_SIZE, CLI_ICON_SIZE),
         );
-        if let Some(tex) = crate::conversation::cli_symbol(ui.ctx(), pid) {
+        if let Some(tex) = crate::chat::conversation::cli_symbol(ui.ctx(), pid) {
             egui::Image::new(&tex)
-                .tint(crate::conversation::symbol_tint(pid))
+                .tint(crate::chat::conversation::symbol_tint(pid))
                 .paint_at(ui, icon_rect);
         }
         icon_right -= CLI_ICON_SIZE + CLI_ICON_GAP;

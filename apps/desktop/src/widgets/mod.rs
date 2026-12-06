@@ -1,23 +1,16 @@
 //! Reusable pieces of the session windows.
 
 pub mod about_modal;
-pub mod changes_summary;
 pub mod delete_modal;
 pub mod file_picker;
 pub mod help_modal;
 pub mod loading;
-pub mod markdown;
 pub mod multi_modal;
-pub mod path_links;
 pub mod quit_modal;
-pub mod rich_blocks;
-pub mod rich_message;
 pub mod scroll_list;
 pub mod scroll_nav;
 pub mod selection_menu;
-pub mod session_picker;
 pub mod status_modal;
-pub mod tool_card;
 pub mod whats_new;
 pub mod working;
 

@@ -5,8 +5,8 @@ use egui::{Align, Layout, Margin, Rect, RichText};
 use xade_core::{ProviderError, ProviderId};
 
 use crate::app::App;
+use crate::chat::conversation;
 use crate::chrome;
-use crate::conversation;
 use crate::icons;
 use crate::session_view::ViewOut;
 use crate::settings::theme;

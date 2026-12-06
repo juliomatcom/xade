@@ -240,7 +240,7 @@ mod tests {
         use egui::RawInput;
         let ctx = egui::Context::default();
         ctx.add_plugin(SelectionWatcher::default());
-        let mut cache = crate::widgets::markdown::new_cache();
+        let mut cache = crate::chat::rich::markdown::new_cache();
         let mut run = |events: Vec<Event>| -> bool {
             let mut input = RawInput {
                 screen_rect: Some(egui::Rect::from_min_size(
@@ -251,7 +251,7 @@ mod tests {
             };
             input.events = events;
             let out = ctx.run_ui(input, |ui| {
-                crate::widgets::markdown::markdown(ui, &mut cache, 1, text);
+                crate::chat::rich::markdown::markdown(ui, &mut cache, 1, text);
             });
             let repaint = out
                 .viewport_output

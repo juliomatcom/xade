@@ -14,10 +14,10 @@ use uuid::Uuid;
 use xade_core::{split_broadcast_segments, Message, Role, TextSegment};
 
 use crate::app::{App, SessionVm};
-use crate::conversation::segment_id;
+use crate::chat::conversation::segment_id;
+use crate::chat::rich::blocks::{RichBlock, RichBlocksCache};
+use crate::chat::rich::markdown::{self, Block};
 use crate::settings::theme;
-use crate::widgets::markdown::{self, Block};
-use crate::widgets::rich_blocks::{RichBlock, RichBlocksCache};
 use crate::workspace::WindowKind;
 
 /// What the matches were computed for: the query, the window, its active tab (for multi-session),
@@ -853,7 +853,7 @@ mod tests {
         let draw = |app: &mut App, mark: Option<&FindMark>, jump: bool| {
             let vm = app.editors.map.get_mut(&id).unwrap();
             let out = ctx.run_ui(egui::RawInput::default(), |ui| {
-                crate::widgets::markdown::preview(
+                crate::chat::rich::markdown::preview(
                     ui,
                     &mut app.md_cache,
                     preview_id(id),
@@ -951,7 +951,7 @@ mod tests {
 
         let now = time::OffsetDateTime::now_utc();
         let multi_id = xade_core::MultiSessionId::new();
-        let mut member = crate::composer::test_support::vm(String::new());
+        let mut member = crate::chat::composer::test_support::vm(String::new());
         member.session.multi_session_id = Some(multi_id);
         member.session.agent_handle = Some("opus-1".into());
         let sid = member.session.id;

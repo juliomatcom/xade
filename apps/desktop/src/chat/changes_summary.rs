@@ -20,9 +20,9 @@ pub struct FileChange {
     pub calls: Vec<String>,
 }
 
-impl From<&crate::turn_files::TurnFile> for FileChange {
+impl From<&crate::chat::turn_files::TurnFile> for FileChange {
     /// No calls: the diff comes from the file's two versions, not from edit tool calls.
-    fn from(f: &crate::turn_files::TurnFile) -> Self {
+    fn from(f: &crate::chat::turn_files::TurnFile) -> Self {
         FileChange {
             path: f.path.clone(),
             added: f.added,

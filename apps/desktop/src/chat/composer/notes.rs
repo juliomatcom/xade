@@ -168,8 +168,8 @@ pub(crate) fn show_attach_note(ui: &mut egui::Ui, note: &mut Option<(String, std
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
-    use crate::composer::send_now;
-    use crate::composer::test_support::{height_with_note, vm};
+    use crate::chat::composer::send_now;
+    use crate::chat::composer::test_support::{height_with_note, vm};
     use time::OffsetDateTime;
     use xade_core::{Effort, Role};
 

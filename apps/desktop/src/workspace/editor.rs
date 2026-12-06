@@ -14,13 +14,13 @@ mod highlight;
 use highlight::{syntax_token, HighlightKey, TextGalley};
 pub use highlight::{HighlightJob, Highlighted, Loaded};
 
+use crate::chat::rich::markdown::preview_virtual;
+use crate::chat::rich::tool_card::language_from_path;
 use crate::chrome;
 use crate::session_view::ViewOut;
 use crate::settings::keymap::{self, Action};
 use crate::settings::theme;
-use crate::widgets::markdown::preview_virtual;
 use crate::widgets::scroll_list::VirtualHeights;
-use crate::widgets::tool_card::language_from_path;
 
 /// Larger text files are refused.
 pub const MAX_FILE_BYTES: u64 = 5 * 1024 * 1024;
@@ -80,7 +80,7 @@ pub static SYNTAX: LazyLock<SyntectSettings> = LazyLock::new(|| {
         ts: two_face::re_exports::syntect::highlighting::ThemeSet::load_defaults(),
     };
     if let Some(theme) =
-        crate::widgets::markdown::load_code_theme(crate::settings::theme::Mode::Light)
+        crate::chat::rich::markdown::load_code_theme(crate::settings::theme::Mode::Light)
     {
         settings.ts.themes.insert(EGUI_LIGHT_THEME.into(), theme);
     }
@@ -1289,7 +1289,7 @@ mod tests {
         let mut ed = Editors::default();
         let id = ed.create(
             Some(PathBuf::from("/tmp/xade-nope/notes.md")),
-            crate::widgets::markdown::wide_table(),
+            crate::chat::rich::markdown::wide_table(),
         );
         let vm = ed.map.get_mut(&id).unwrap();
         vm.preview = true;
@@ -1760,7 +1760,7 @@ mod tests {
         let id = ed.create(Some(PathBuf::from("/tmp/xade-nope/plan.md")), text);
         let vm = ed.map.get_mut(&id).unwrap();
         vm.preview = true;
-        let mut cache = crate::widgets::markdown::new_cache();
+        let mut cache = crate::chat::rich::markdown::new_cache();
         let size = egui::vec2(900.0, 900.0);
         crate::bench::frames("markdown preview ~500 lines", size, |ui| {
             show(ui, vm, &mut cache, false, false, TextOptions::default());

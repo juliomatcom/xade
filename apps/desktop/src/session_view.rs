@@ -7,11 +7,12 @@ use xade_runtime::ManagerCmd;
 
 use crate::agents::running;
 use crate::app::SessionVm;
-use crate::media::MediaCache;
+use crate::chat::media::MediaCache;
+use crate::chat::{composer, conversation, send_anim};
 use crate::settings::theme;
 use crate::workspace::diff::model::is_code_change;
 use crate::workspace::Env;
-use crate::{chrome, composer, conversation, home, icons, send_anim};
+use crate::{chrome, home, icons};
 
 pub const HEADER_HEIGHT: f32 = 36.0;
 
@@ -357,7 +358,7 @@ pub(crate) fn banner(ui: &mut egui::Ui, vm: &mut SessionVm, env: &Env) {
         .inner_margin(egui::Margin::same(8))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
-            let summary = crate::widgets::tool_card::summary(&p.tool_name, &p.input_json);
+            let summary = crate::chat::rich::tool_card::summary(&p.tool_name, &p.input_json);
             ui.label(RichText::new(format!("Allow {}?", p.tool_name)).color(theme::warn()));
             ui.add(egui::Label::new(RichText::new(summary).color(theme::text_muted())).truncate());
             ui.horizontal_wrapped(|ui| {

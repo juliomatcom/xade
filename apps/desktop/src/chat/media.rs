@@ -13,7 +13,7 @@ use egui::{SizeHint, Vec2};
 use image::{DynamicImage, ImageDecoder};
 use resvg::usvg;
 
-use crate::canvas::Canvases;
+use crate::chat::canvas::Canvases;
 use crate::settings::config;
 
 const MAX_BYTES: usize = 10 * 1024 * 1024;

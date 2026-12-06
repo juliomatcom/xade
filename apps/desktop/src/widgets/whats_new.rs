@@ -6,8 +6,8 @@ use std::path::PathBuf;
 use egui::RichText;
 
 use crate::app::App;
+use crate::chat::rich::markdown::markdown;
 use crate::settings::{theme, upgrade};
-use crate::widgets::markdown::markdown;
 use crate::{chrome, icons};
 
 const WIDTH: f32 = 480.0;

@@ -10,14 +10,12 @@ use egui::{RichText, Stroke, Vec2};
 use egui_commonmark::CommonMarkCache;
 use uuid::Uuid;
 
+use super::blocks::{format_bytes, parse_streaming, streaming_card, RichBlock, RichBlocksCache};
 use super::markdown::markdown;
 use super::path_links::PathLinks;
-use super::rich_blocks::{
-    format_bytes, parse_streaming, streaming_card, RichBlock, RichBlocksCache,
-};
-use crate::canvas::{Canvases, Status, OPENED_FOR};
+use crate::chat::canvas::{Canvases, Status, OPENED_FOR};
+use crate::chat::media::{self, MediaCache, MediaKey, MediaState, Zoom};
 use crate::chrome;
-use crate::media::{self, MediaCache, MediaKey, MediaState, Zoom};
 use crate::settings::theme;
 use crate::workspace::find;
 
@@ -452,11 +450,11 @@ pub fn lightbox(ctx: &egui::Context, media: &MediaCache) {
             shown = Some(large);
         }
     }
-    let margins = Vec2::splat(2.0 * f32::from(super::MODAL_MARGIN));
+    let margins = Vec2::splat(2.0 * f32::from(crate::widgets::MODAL_MARGIN));
     let room = ctx.content_rect().size() * LIGHTBOX_SHARE - margins;
     let room = room - egui::vec2(0.0, LIGHTBOX_HEADER);
     let mut close = false;
-    let modal = super::modal(ctx, egui::Id::unique("media_lightbox")).show(ctx, |ui| {
+    let modal = crate::widgets::modal(ctx, egui::Id::unique("media_lightbox")).show(ctx, |ui| {
         let (fitted, around) = match &shown {
             Some(MediaState::Ready { size, vector, .. }) => {
                 let around = padding(*vector);
@@ -501,7 +499,7 @@ pub fn lightbox(ctx: &egui::Context, media: &MediaCache) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::canvas::Job;
+    use crate::chat::canvas::Job;
     use egui_kittest::kittest::Queryable;
     use egui_kittest::Harness;
 
