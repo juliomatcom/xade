@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { activeLocale, href, LOCALE_LABEL, LOCALE_TAGS, LOCALES, pageIn } from "./i18n";
 
 // Legal name shown in the footer.
 const OWNER = "Julio César Martín Cabrera";
@@ -123,6 +125,27 @@ function MenuIcon({ open }: { open: boolean }) {
   );
 }
 
+// Links to this page in each language; the current one is marked, not linked.
+function LanguageSwitcher({ className }: { className: string }) {
+  const { t } = useTranslation();
+  const current = activeLocale();
+  return (
+    <nav aria-label={t("layout.language")} className={`items-center gap-1 text-xs font-medium ${className}`}>
+      {LOCALES.map((l) =>
+        l === current ? (
+          <span key={l} aria-current="true" className="rounded px-1.5 py-1 text-jade">
+            {LOCALE_LABEL[l]}
+          </span>
+        ) : (
+          <a key={l} href={pageIn(l)} hrefLang={LOCALE_TAGS[l].lang} lang={LOCALE_TAGS[l].lang} className="rounded px-1.5 py-1 text-slate-400 transition hover:text-white">
+            {LOCALE_LABEL[l]}
+          </a>
+        ),
+      )}
+    </nav>
+  );
+}
+
 export function Header() {
   const downloads = useReleaseDownloads();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -142,19 +165,19 @@ export function Header() {
     <header className="sticky top-0 z-50 border-b border-edge/60 bg-ink/70 backdrop-blur-md">
       <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-3 py-4 sm:px-6">
         <div className="flex shrink-0 items-center gap-4">
-          <a href="/" className="flex items-center gap-2.5 text-lg font-semibold text-white">
+          <a href={href("/")} className="flex items-center gap-2.5 text-lg font-semibold text-white">
             <img src="/favicon.svg" alt="Xade logo" width={28} height={28} className="size-7" /> Xade
           </a>
-          <RustBadge href="/#powered-by-rust" className="hidden border-l border-edge pl-4 sm:flex" />
+          <RustBadge href={href("/#powered-by-rust")} className="hidden border-l border-edge pl-4 sm:flex" />
         </div>
 
         <nav aria-label="Main" className="flex items-center gap-3 text-sm font-medium text-white md:gap-5">
-          <a href="/teams/" className="whitespace-nowrap transition hover:text-jade">Teams</a>
-          <a href="/local-ai/" className="whitespace-nowrap transition hover:text-jade">Local AI</a>
-          <a href="/#why" className="hidden whitespace-nowrap transition hover:text-jade md:inline">Why Xade</a>
-          <a href="/#install" className="hidden whitespace-nowrap transition hover:text-jade md:inline">Install</a>
+          <a href={href("/teams/")} className="whitespace-nowrap transition hover:text-jade">Teams</a>
+          <a href={href("/local-ai/")} className="whitespace-nowrap transition hover:text-jade">Local AI</a>
+          <a href={href("/#why")} className="hidden whitespace-nowrap transition hover:text-jade md:inline">Why Xade</a>
+          <a href={href("/#install")} className="hidden whitespace-nowrap transition hover:text-jade md:inline">Install</a>
           <a
-            href="/#download"
+            href={href("/#download")}
             title={downloadTitle}
             className="hidden items-center gap-2 whitespace-nowrap rounded-lg border border-edge px-3 py-1.5 text-white transition hover:border-slate-500 md:flex"
           >
@@ -166,6 +189,7 @@ export function Header() {
               </span>
             )}
           </a>
+          <LanguageSwitcher className="hidden border-l border-edge pl-3 lg:flex" />
           <button
             type="button"
             onClick={() => setMenuOpen((o) => !o)}
@@ -186,12 +210,12 @@ export function Header() {
           className="border-t border-edge/60 bg-ink/95 px-3 py-4 backdrop-blur-md sm:px-6 md:hidden"
         >
           <div className="flex flex-col gap-1 text-sm font-medium text-white">
-            <a href="/teams/" onClick={() => setMenuOpen(false)} className="rounded-lg px-3 py-2 transition hover:bg-slab hover:text-jade">Teams</a>
-            <a href="/local-ai/" onClick={() => setMenuOpen(false)} className="rounded-lg px-3 py-2 transition hover:bg-slab hover:text-jade">Local AI</a>
-            <a href="/#why" onClick={() => setMenuOpen(false)} className="rounded-lg px-3 py-2 transition hover:bg-slab hover:text-jade">Why Xade</a>
-            <a href="/#install" onClick={() => setMenuOpen(false)} className="rounded-lg px-3 py-2 transition hover:bg-slab hover:text-jade">Install</a>
+            <a href={href("/teams/")} onClick={() => setMenuOpen(false)} className="rounded-lg px-3 py-2 transition hover:bg-slab hover:text-jade">Teams</a>
+            <a href={href("/local-ai/")} onClick={() => setMenuOpen(false)} className="rounded-lg px-3 py-2 transition hover:bg-slab hover:text-jade">Local AI</a>
+            <a href={href("/#why")} onClick={() => setMenuOpen(false)} className="rounded-lg px-3 py-2 transition hover:bg-slab hover:text-jade">Why Xade</a>
+            <a href={href("/#install")} onClick={() => setMenuOpen(false)} className="rounded-lg px-3 py-2 transition hover:bg-slab hover:text-jade">Install</a>
             <a
-              href="/#download"
+              href={href("/#download")}
               title={downloadTitle}
               onClick={() => setMenuOpen(false)}
               className="mt-2 flex items-center justify-center gap-2 rounded-lg border border-edge px-3 py-2 text-white transition hover:border-slate-500"
@@ -205,6 +229,7 @@ export function Header() {
               )}
             </a>
           </div>
+          <LanguageSwitcher className="mt-3 flex justify-center" />
         </nav>
       )}
     </header>
@@ -217,7 +242,7 @@ export function Footer() {
       <div className="mx-auto max-w-6xl px-3 py-14 sm:px-6">
         <div className="grid gap-10 sm:grid-cols-2 lg:grid-cols-5">
           <div className="lg:col-span-2">
-            <a href="/" className="flex items-center gap-2.5 text-lg font-semibold text-white">
+            <a href={href("/")} className="flex items-center gap-2.5 text-lg font-semibold text-white">
               <img src="/favicon.svg" alt="" width={28} height={28} className="size-7" /> Xade
             </a>
             <p className="mt-4 max-w-sm text-sm leading-relaxed text-slate-400">
@@ -231,13 +256,13 @@ export function Footer() {
           <nav aria-label="Product">
             <h2 className="text-sm font-semibold text-white">Product</h2>
             <ul className="mt-4 space-y-3 text-sm text-slate-400">
-              <li><a href="/teams/" className="hover:text-white">Teams</a></li>
-              <li><a href="/local-ai/" className="hover:text-white">Local AI</a></li>
-              <li><a href="/shared-memory/" className="hover:text-white">Shared Memory</a></li>
-              <li><a href="/#why" className="hover:text-white">Why Xade</a></li>
-              <li><a href="/#install" className="hover:text-white">Install</a></li>
-              <li><a href="/#faq" className="hover:text-white">FAQ</a></li>
-              <li><a href="/t3-code-alternative/" className="hover:text-white">T3 Code alternative</a></li>
+              <li><a href={href("/teams/")} className="hover:text-white">Teams</a></li>
+              <li><a href={href("/local-ai/")} className="hover:text-white">Local AI</a></li>
+              <li><a href={href("/shared-memory/")} className="hover:text-white">Shared Memory</a></li>
+              <li><a href={href("/#why")} className="hover:text-white">Why Xade</a></li>
+              <li><a href={href("/#install")} className="hover:text-white">Install</a></li>
+              <li><a href={href("/#faq")} className="hover:text-white">FAQ</a></li>
+              <li><a href={href("/t3-code-alternative/")} className="hover:text-white">T3 Code alternative</a></li>
             </ul>
           </nav>
           <nav aria-label="Project">
@@ -246,8 +271,8 @@ export function Footer() {
               <li><a href={REPO} rel="noopener" className="hover:text-white">GitHub</a></li>
               <li><a href={RELEASES} rel="noopener" className="hover:text-white">Releases</a></li>
               <li><a href={`${REPO}/issues`} rel="noopener" className="hover:text-white">Report an issue</a></li>
-              <li><a href="/privacy/" className="hover:text-white">Privacy</a></li>
-              <li><a href="/terms/" className="hover:text-white">Terms</a></li>
+              <li><a href={href("/privacy/")} className="hover:text-white">Privacy</a></li>
+              <li><a href={href("/terms/")} className="hover:text-white">Terms</a></li>
               <li><a href={`${REPO}/blob/main/LICENSE`} rel="noopener" className="hover:text-white">MIT License</a></li>
             </ul>
           </nav>

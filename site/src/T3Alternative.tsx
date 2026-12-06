@@ -4,6 +4,7 @@ import SpeedCharts from "./SpeedCharts";
 import { measured } from "./benchmarks";
 import { Card, Crossed, DownloadBars, reasonStyles } from "./T3Art";
 import { checked, downloads, heading, intro, questions, reasons, rows, sources, stats, switching } from "./t3Content";
+import { href } from "./i18n";
 
 // One accent per entry of `stats`.
 const statAccents = ["#34d399", "#22d3ee", "#a78bfa"];
@@ -24,7 +25,7 @@ export default function T3Alternative() {
           </h1>
           <p className="relative mx-auto mt-6 max-w-2xl text-lg text-slate-300">{intro}</p>
           <div className="relative mt-8 flex flex-wrap justify-center gap-3">
-            <a href="/#install" className="rounded-lg bg-jade-deep px-6 py-3 text-sm font-semibold text-white shadow-[0_6px_22px_rgb(0_0_0/0.65)] ring-1 ring-emerald-400/40 transition hover:bg-emerald-600">Switch from T3 Code</a>
+            <a href={href("/#install")} className="rounded-lg bg-jade-deep px-6 py-3 text-sm font-semibold text-white shadow-[0_6px_22px_rgb(0_0_0/0.65)] ring-1 ring-emerald-400/40 transition hover:bg-emerald-600">Switch from T3 Code</a>
             <a href={REPO} rel="noopener" className="flex items-center gap-2 rounded-lg border border-edge bg-ink/85 px-6 py-3 text-sm font-semibold text-white shadow-[0_6px_22px_rgb(0_0_0/0.65)] transition hover:border-slate-500">
               <GitHubIcon /> View on GitHub
             </a>
@@ -103,7 +104,7 @@ export default function T3Alternative() {
             <code className="mt-6 block overflow-x-auto whitespace-nowrap rounded-xl border border-edge bg-ink p-4 font-mono text-sm text-emerald-200">$ {INSTALL}</code>
             <code className="mt-3 block overflow-x-auto whitespace-nowrap rounded-xl border border-edge bg-ink p-4 font-mono text-sm text-emerald-200">PS&gt; {INSTALL_WIN}</code>
             <div className="mt-6 flex flex-wrap items-center gap-4">
-              <a href="/#install" className="rounded-lg bg-jade-deep px-6 py-3 text-sm font-semibold text-white shadow-[0_6px_22px_rgb(0_0_0/0.65)] ring-1 ring-emerald-400/40 transition hover:bg-emerald-600">Switch to Xade</a>
+              <a href={href("/#install")} className="rounded-lg bg-jade-deep px-6 py-3 text-sm font-semibold text-white shadow-[0_6px_22px_rgb(0_0_0/0.65)] ring-1 ring-emerald-400/40 transition hover:bg-emerald-600">Switch to Xade</a>
               <span className="text-sm text-slate-400">Free · macOS (Apple Silicon), Linux and Windows</span>
             </div>
           </div>

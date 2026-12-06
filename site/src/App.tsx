@@ -8,6 +8,7 @@ import MultiSession from "./MultiSession";
 import { CliRow } from "./Clis";
 import { faq } from "./faq";
 import { DownloadIcon, Footer, GitHubIcon, Header, INSTALL, INSTALL_WIN, RELEASES, REPO } from "./Layout";
+import { href } from "./i18n";
 
 
 function TeamIcon() {
@@ -325,7 +326,7 @@ export default function App() {
             ))}
           </div>
           <p className="mt-4 text-sm text-slate-400">
-            Coming from T3 Code? <a href="/t3-code-alternative/" className="underline hover:text-white">See how Xade compares as a T3 Code alternative</a>.
+            Coming from T3 Code? <a href={href("/t3-code-alternative/")} className="underline hover:text-white">See how Xade compares as a T3 Code alternative</a>.
           </p>
           <script
             type="application/ld+json"

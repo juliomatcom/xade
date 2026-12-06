@@ -3,6 +3,7 @@ import Backdrop from "./Backdrop";
 import MarkdownBlock from "./MarkdownBlock";
 import { fromMemory } from "./teamsContent";
 import { checked, columns, commands, comparisonTitle, disclaimer, example, heading, headingAccent, intro, questions, rows, sources, steps, stepsTitle } from "./memoryContent";
+import { href } from "./i18n";
 
 export default function SharedMemory() {
   return (
@@ -88,7 +89,7 @@ export default function SharedMemory() {
               <h2 id="teams-link" className="text-xl font-semibold text-white">{fromMemory.title}</h2>
               <p className="mt-1 max-w-2xl text-sm leading-relaxed text-slate-400">{fromMemory.body}</p>
             </div>
-            <a href="/teams/" className="shrink-0 text-sm font-medium text-jade underline decoration-jade/40 underline-offset-4 hover:text-emerald-300">{fromMemory.link} →</a>
+            <a href={href("/teams/")} className="shrink-0 text-sm font-medium text-jade underline decoration-jade/40 underline-offset-4 hover:text-emerald-300">{fromMemory.link} →</a>
           </div>
         </section>
 

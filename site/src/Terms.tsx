@@ -1,5 +1,6 @@
 import Backdrop from "./Backdrop";
 import { Footer, Header, REPO } from "./Layout";
+import { href } from "./i18n";
 
 const sections: [string, string][] = [
   [
@@ -41,7 +42,7 @@ export default function Terms() {
           </h1>
           <p className="mx-auto mt-5 max-w-2xl text-base leading-relaxed text-slate-300 sm:text-lg">
             These terms cover xade.pro and general notices for Xade without limiting your rights under the MIT License. For how data and network requests are handled, see the{" "}
-            <a href="/privacy/" className="text-jade underline hover:text-emerald-300">
+            <a href={href("/privacy/")} className="text-jade underline hover:text-emerald-300">
               Privacy page
             </a>
             .

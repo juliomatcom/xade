@@ -1,4 +1,5 @@
 import { useEffect, useState, type CSSProperties } from "react";
+import { href as localHref } from "./i18n";
 
 // The supported agent CLIs, with the app's own marks (copies of assets/*-symbol.png).
 export const clis = {
@@ -37,7 +38,7 @@ export function CliRow({ swap = false, delay }: { swap?: boolean; delay?: number
       {list.map(({ name, icon, href }, i) => (
         <li key={name} title={name} className="absolute left-0 top-0 flex w-12 justify-center transition-transform duration-700 ease-in-out" style={{ transform: `translateX(${slots[i] * SLOT}px)` }}>
           {href ? (
-            <a href={href} title={name} className="transition hover:opacity-80">
+            <a href={localHref(href)} title={name} className="transition hover:opacity-80">
               <img src={icon} alt={name} width={28} height={28} className="size-7" />
             </a>
           ) : (

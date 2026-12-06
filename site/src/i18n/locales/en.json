@@ -1,0 +1,49 @@
+{
+  "meta": {
+    "home": {
+      "title": "Xade: Agentic Development Environment. Open, Free, Independent",
+      "description": "Xade is an open, free and independent agentic development environment. Orchestrate Claude Code, Codex, Antigravity, OpenCode, Grok and GitHub Copilot in one native Rust app.",
+      "ogTitle": "Xade: Agentic Development Environment. Open, Free, Independent",
+      "ogDescription": "Xade is an open, free and independent agentic development environment. Orchestrate Claude Code, Codex, Antigravity, OpenCode, Grok and GitHub Copilot in one native Rust app."
+    },
+    "t3": {
+      "title": "T3 Code alternative: Xade, native and 10x smaller",
+      "description": "Try Xade, the native T3 Code alternative: a team of models in one chat, a download over 10x smaller, no Electron, no telemetry. Free for macOS and Linux.",
+      "ogTitle": "T3 Code alternative: Xade",
+      "ogDescription": "A team of models in one chat, a download over 10x smaller, no Electron, no telemetry. Free and open source."
+    },
+    "memory": {
+      "title": "Xade Shared Memory: shared memory for your agents",
+      "description": "Xade Shared Memory keeps plain Markdown notes that Claude Code, Codex, Antigravity, OpenCode, Grok and GitHub Copilot read in every session. Local files, capped, with Undo.",
+      "ogTitle": "Xade Shared Memory: one memory for your agents",
+      "ogDescription": "Plain Markdown memory that Claude Code, Codex, Antigravity, OpenCode, Grok and GitHub Copilot share in Xade. Local files, a 4 KB cap per scope, Undo and zero-token commands."
+    },
+    "teams": {
+      "title": "Teams | Xade",
+      "description": "Build reusable teams of Claude Code, Codex, Antigravity, OpenCode, Grok and GitHub Copilot models in one window, with instructions.md and team memory.",
+      "ogTitle": "Teams: reusable model teams in one window",
+      "ogDescription": "Save a team of models in Xade with its members, instructions.md and its own team memory, then start it in one window."
+    },
+    "localAi": {
+      "title": "Local AI | Xade",
+      "description": "Run both the coding agent and open-weight GGUF models 100% locally on your own hardware. Zero-config Local AI in Xade: pick a compatible model and click Install. No cloud API or keys.",
+      "ogTitle": "Local AI: models and agents 100% local",
+      "ogDescription": "Zero-config Local AI in Xade: run both the open-weight GGUF model and the coding agent directly on your own hardware. Pick a compatible model and click Install."
+    },
+    "privacy": {
+      "title": "Privacy — Xade",
+      "description": "How Xade handles privacy: local-first SQLite storage, zero telemetry or tracking, untouched CLI credentials, no cloud accounts, and full transparency on network requests.",
+      "ogTitle": "Privacy — Xade",
+      "ogDescription": "Local-first native Rust workspace with zero telemetry, no accounts, and untouched CLI credentials."
+    },
+    "terms": {
+      "title": "Terms of Service — Xade",
+      "description": "Terms of Service for Xade: MIT-licensed open-source software, trademark notice, third-party CLI providers, and as-is disclaimer.",
+      "ogTitle": "Terms of Service — Xade",
+      "ogDescription": "Basic terms for using Xade and xade.pro: MIT License, trademarks, third-party CLIs, and as-is disclaimer."
+    }
+  },
+  "layout": {
+    "language": "Language"
+  }
+}

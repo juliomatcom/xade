@@ -2,6 +2,7 @@ import { Footer, GitHubIcon, Header, REPO } from "./Layout";
 import Backdrop from "./Backdrop";
 import MarkdownBlock from "./MarkdownBlock";
 import { columns, docsLink, example, heading, headingAccent, intro, manage, manageTitle, memoryLink, questions, rows, steps, tableTitle } from "./teamsContent";
+import { href } from "./i18n";
 
 function TeamContrastFigure() {
   const layers = [
@@ -68,7 +69,7 @@ export default function Teams() {
           </h1>
           <p className="mx-auto mt-6 max-w-5xl text-balance text-lg text-slate-300">{intro}</p>
           <div className="mt-8 flex flex-wrap justify-center gap-3">
-            <a href="/#install" className="rounded-lg bg-jade-deep px-6 py-3 text-sm font-semibold text-white shadow-[0_6px_22px_rgb(0_0_0/0.65)] ring-1 ring-emerald-400/40 transition hover:bg-emerald-600">Create a team</a>
+            <a href={href("/#install")} className="rounded-lg bg-jade-deep px-6 py-3 text-sm font-semibold text-white shadow-[0_6px_22px_rgb(0_0_0/0.65)] ring-1 ring-emerald-400/40 transition hover:bg-emerald-600">Create a team</a>
             <a href={REPO} rel="noopener" className="flex items-center gap-2 rounded-lg border border-edge bg-ink/85 px-6 py-3 text-sm font-semibold text-white shadow-[0_6px_22px_rgb(0_0_0/0.65)] transition hover:border-slate-500">
               <GitHubIcon /> View on GitHub
             </a>
@@ -132,7 +133,7 @@ export default function Teams() {
               <h2 id="memory-link" className="mt-2 text-2xl font-semibold tracking-tight text-white">{memoryLink.title}</h2>
               <p className="mt-3 max-w-xl text-sm leading-relaxed text-slate-400">{memoryLink.body}</p>
               <div className="mt-6 flex flex-wrap items-center gap-6 text-sm">
-                <a href="/shared-memory/" className="font-medium text-jade underline decoration-jade/40 underline-offset-4 hover:text-emerald-300">{memoryLink.link} →</a>
+                <a href={href("/shared-memory/")} className="font-medium text-jade underline decoration-jade/40 underline-offset-4 hover:text-emerald-300">{memoryLink.link} →</a>
                 <a href={docsLink.url} rel="noopener" className="text-slate-300 underline underline-offset-4 hover:text-white">{docsLink.label}</a>
               </div>
             </div>
