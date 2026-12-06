@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
-import { activeLocale, href, LOCALE_LABEL, LOCALE_TAGS, LOCALES, pageIn } from "./i18n";
+import { activeLocale, href, LOCALE_LABEL, LOCALE_NAME, LOCALE_TAGS, LOCALES, pageIn } from "./i18n";
 
 // Legal name shown in the footer.
 const OWNER = "Julio César Martín Cabrera";
@@ -126,7 +126,92 @@ function MenuIcon({ open }: { open: boolean }) {
   );
 }
 
-// Links to this page in each language; the current one is marked, not linked.
+function GlobeIcon({ className = "size-3.5" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 16 16" className={className} fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <circle cx="8" cy="8" r="6" />
+      <path d="M2.2 8h11.6M8 2a9.5 9.5 0 0 1 0 12M8 2a9.5 9.5 0 0 0 0 12" />
+    </svg>
+  );
+}
+
+// Navbar language dropdown button; each language is a menu item linking to this page in that locale.
+function LanguageMenu({ className }: { className: string }) {
+  const { t } = useTranslation();
+  const current = activeLocale();
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    const onDown = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    document.addEventListener("mousedown", onDown);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.removeEventListener("mousedown", onDown);
+    };
+  }, [open]);
+
+  return (
+    <div ref={ref} className={`relative ${className}`}>
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-label={t("layout.language")}
+        className="flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-edge px-2.5 py-1.5 text-xs font-medium text-slate-300 transition hover:border-slate-500 hover:text-white"
+      >
+        <GlobeIcon className="size-3.5 text-slate-400" />
+        <span>{LOCALE_LABEL[current]}</span>
+        <svg viewBox="0 0 12 12" className={`size-3 text-slate-400 transition-transform ${open ? "rotate-180" : ""}`} fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M3 4.5 6 7.5 9 4.5" />
+        </svg>
+      </button>
+      {open && (
+        <div
+          role="menu"
+          aria-label={t("layout.language")}
+          className="absolute right-0 mt-2 min-w-36 rounded-lg border border-edge bg-ink/95 py-1 shadow-xl backdrop-blur-md"
+        >
+          {LOCALES.map((l) =>
+            l === current ? (
+              <span
+                key={l}
+                role="menuitem"
+                aria-current="true"
+                className="flex items-center justify-between px-3 py-1.5 text-xs font-medium text-jade"
+              >
+                <span>{LOCALE_NAME[l]}</span>
+                <span aria-hidden="true">✓</span>
+              </span>
+            ) : (
+              <a
+                key={l}
+                role="menuitem"
+                href={pageIn(l)}
+                hrefLang={LOCALE_TAGS[l].lang}
+                lang={LOCALE_TAGS[l].lang}
+                onClick={() => setOpen(false)}
+                className="block px-3 py-1.5 text-xs font-medium text-slate-300 transition hover:bg-slab hover:text-white"
+              >
+                {LOCALE_NAME[l]}
+              </a>
+            ),
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// Inline language list used inside the mobile drawer.
 function LanguageSwitcher({ className }: { className: string }) {
   const { t } = useTranslation();
   const current = activeLocale();
@@ -135,11 +220,11 @@ function LanguageSwitcher({ className }: { className: string }) {
       {LOCALES.map((l) =>
         l === current ? (
           <span key={l} aria-current="true" className="rounded px-1.5 py-1 text-jade">
-            {LOCALE_LABEL[l]}
+            {LOCALE_NAME[l]}
           </span>
         ) : (
           <a key={l} href={pageIn(l)} hrefLang={LOCALE_TAGS[l].lang} lang={LOCALE_TAGS[l].lang} className="rounded px-1.5 py-1 text-slate-400 transition hover:text-white">
-            {LOCALE_LABEL[l]}
+            {LOCALE_NAME[l]}
           </a>
         ),
       )}
@@ -191,7 +276,7 @@ export function Header() {
               </span>
             )}
           </a>
-          <LanguageSwitcher className="hidden border-l border-edge pl-3 lg:flex" />
+          <LanguageMenu className="hidden md:block" />
           <button
             type="button"
             onClick={() => setMenuOpen((o) => !o)}

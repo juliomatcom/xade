@@ -12,8 +12,9 @@ export type Locale = (typeof LOCALES)[number];
 // The URL prefix of each locale; English has none.
 const PREFIX: Record<Locale, string> = { en: "", es: "/es", pl: "/pl", "zh-TW": "/zh-tw" };
 
-// The language's own name, for the switcher.
+// Short code for the navbar trigger, and full native name for the dropdown menu items.
 export const LOCALE_LABEL: Record<Locale, string> = { en: "EN", es: "ES", pl: "PL", "zh-TW": "繁體中文" };
+export const LOCALE_NAME: Record<Locale, string> = { en: "English", es: "Español", pl: "Polski", "zh-TW": "繁體中文" };
 
 // `<html lang>`, `hreflang` and `og:locale` for each locale.
 export const LOCALE_TAGS: Record<Locale, { lang: string; hreflang: string; og: string }> = {
