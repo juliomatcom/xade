@@ -11,9 +11,9 @@ use two_face::re_exports::syntect::easy::HighlightLines;
 use two_face::re_exports::syntect::highlighting::{Theme, ThemeSet};
 use two_face::re_exports::syntect::util::LinesWithEndings;
 
-use crate::find::FindMark;
 use crate::settings::theme::Mode;
 use crate::widgets::scroll_list::{self, RowSpec, VirtualHeights};
+use crate::workspace::find::FindMark;
 use pulldown_cmark::{CodeBlockKind, Event, Options, Parser, Tag, TagEnd};
 
 const CODE_BLOCK_OVERSHOOT: f32 = 16.0;
@@ -161,7 +161,7 @@ type HighlightCache = egui::cache::FrameCache<Arc<LayoutJob>, Highlighter>;
 fn highlight(font: &egui::FontId, plain: Color32, mode: Mode, lang: &str, code: &str) -> LayoutJob {
     let mut job = LayoutJob::default();
     let format = |color| egui::TextFormat::simple(font.clone(), color);
-    let ps = &crate::editor::SYNTAX.ps;
+    let ps = &crate::workspace::editor::SYNTAX.ps;
     let token = lang
         .split(|c: char| c.is_whitespace() || c == ',')
         .next()
@@ -229,12 +229,12 @@ fn code_view(ui: &mut egui::Ui, lang: &str, code: &str, find: Option<BlockFind<'
         ),
     );
     if let Some(f) = &find {
-        for (seen, start) in crate::find::find_chars(text, &f.mark.query)
+        for (seen, start) in crate::workspace::find::find_chars(text, &f.mark.query)
             .into_iter()
             .enumerate()
         {
             let current = f.before + seen == f.mark.current;
-            crate::find::paint_word(
+            crate::workspace::find::paint_word(
                 ui.painter(),
                 &output.galley,
                 output.galley_pos,
@@ -388,7 +388,7 @@ fn draw_preview_block(
     });
     match block {
         Block::Text(r) => {
-            crate::find::sync_text(
+            crate::workspace::find::sync_text(
                 cache,
                 sid,
                 search.map(|s| s.mark),
@@ -539,7 +539,9 @@ pub fn preview_blocks(text: &str) -> Vec<Block> {
 /// How many times `query` is in the table's cells.
 pub fn table_matches(table: &Table, query: &str) -> usize {
     let cells = table.iter().flatten();
-    cells.map(|c| crate::find::find_chars(c, query).len()).sum()
+    cells
+        .map(|c| crate::workspace::find::find_chars(c, query).len())
+        .sum()
 }
 
 /// The search a table or code block marks: the matches in blocks before it, and whether to scroll.
@@ -691,10 +693,10 @@ fn table_view(ui: &mut egui::Ui, table: &Table, find: Option<BlockFind<'_>>) -> 
                     egui::Label::new(egui::WidgetText::Galley(galley.clone())).selectable(true),
                 );
                 if let Some(f) = &find {
-                    for start in crate::find::find_chars(galley.text(), &f.mark.query) {
+                    for start in crate::workspace::find::find_chars(galley.text(), &f.mark.query) {
                         let current = f.before + seen == f.mark.current;
                         seen += 1;
-                        crate::find::paint_word(
+                        crate::workspace::find::paint_word(
                             &cell.painter().clone(),
                             &galley,
                             slot.min,

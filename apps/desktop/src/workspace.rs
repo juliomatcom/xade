@@ -1,5 +1,12 @@
 //! Workspace view: one `egui::Window` per open session or editor, auto-tiled into a grid.
 
+pub mod diff;
+pub mod editor;
+pub mod file_tree;
+pub mod find;
+pub mod git;
+pub mod scope;
+
 use std::collections::HashMap;
 use std::panic::{catch_unwind, resume_unwind, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
@@ -13,14 +20,14 @@ use xade_runtime::ManagerCmd;
 
 use crate::agents::teams::modal::Tab;
 use crate::app::{App, SessionVm};
-use crate::editor::{self, EditorId, EditorVm};
 use crate::guide::{self, GuideVm};
 use crate::media::MediaCache;
 use crate::multi_view::{self, MultiSessionVm};
 use crate::session_view;
 use crate::settings::config::SendMode;
 use crate::settings::theme;
-use crate::widgets::diff_modal::{self, ModalAction};
+use crate::workspace::diff::modal::{self, ModalAction};
+use crate::workspace::editor::{EditorId, EditorVm};
 
 const GAP: f32 = 6.0;
 const DEFAULT_SIZE: [f32; 2] = [520.0, 640.0];
@@ -850,7 +857,7 @@ fn diff_modal_for(
         .unwrap_or(&diff.data.path)
         .display()
         .to_string();
-    let action = diff_modal::show(
+    let action = modal::show(
         ctx,
         Id::unique(("diff", id)),
         &diff.data,
@@ -893,7 +900,7 @@ fn diff_modal_for(
 mod tests {
     use super::*;
     use crate::app::{DiffState, PendingPermission, SessionVm};
-    use crate::diff::DiffData;
+    use crate::workspace::diff::model::DiffData;
     use egui_commonmark::CommonMarkCache;
     use time::OffsetDateTime;
     use xade_core::{
@@ -1637,7 +1644,7 @@ mod tests {
     fn editor_header_right_click_opens_menu_and_reveals_in_sidebar() {
         let ctx = egui::Context::default();
         crate::settings::theme::apply(&ctx);
-        let mut editors = crate::editor::Editors::default();
+        let mut editors = crate::workspace::editor::Editors::default();
         let path = PathBuf::from("/w/proj/src/lib.rs");
         let id = editors.create(Some(path.clone()), "fn main() {}".into());
         let mut vm = editors.map.remove(&id).unwrap();
@@ -1652,8 +1659,8 @@ mod tests {
             };
             let mut view_out = None;
             let out = ctx.run_ui(input, |ui| {
-                let options = crate::editor::TextOptions::default();
-                let o = crate::editor::show(ui, &mut vm, &mut md, false, true, options);
+                let options = crate::workspace::editor::TextOptions::default();
+                let o = crate::workspace::editor::show(ui, &mut vm, &mut md, false, true, options);
                 view_out = Some(o.view);
             });
             let mut texts = Vec::new();

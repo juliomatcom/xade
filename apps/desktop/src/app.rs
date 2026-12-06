@@ -25,10 +25,7 @@ use crate::agents::memory::{self, SharedMemory};
 use crate::agents::running::{self, PendingOpen};
 use crate::agents::teams::modal::{self, TeamsModal};
 use crate::canvas;
-use crate::diff::{is_code_change, DiffData};
-use crate::editor::{self, CloseChoice, EditorId, Editors, SaveOutcome};
 use crate::errors::{self, ErrorQueue, ErrorReport, ModalAction};
-use crate::file_tree::{self, FileTree, Listing, TreeAction};
 use crate::guide::GuideVm;
 use crate::home::HomeState;
 use crate::media::{self, MediaCache};
@@ -51,6 +48,9 @@ use crate::widgets::rich_message;
 use crate::widgets::session_picker::{self, PickerState};
 use crate::widgets::whats_new::{self, WhatsNew};
 use crate::windows_state::Saved;
+use crate::workspace::diff::model::{is_code_change, DiffData};
+use crate::workspace::editor::{self, CloseChoice, EditorId, Editors, SaveOutcome};
+use crate::workspace::file_tree::{self, FileTree, Listing, TreeAction};
 use crate::workspace::{Tiling, WindowKind};
 use crate::{composer, home, logging, status_bar, workspace};
 
@@ -138,7 +138,10 @@ pub enum UiMsg {
     GitChanges {
         generation: u64,
         dir: PathBuf,
-        result: Result<crate::git_changes::Changes, crate::git_changes::ListError>,
+        result: Result<
+            crate::workspace::git::changes::Changes,
+            crate::workspace::git::changes::ListError,
+        >,
     },
     /// The diff of one file for the git modal.
     GitDiff {
@@ -465,7 +468,7 @@ pub struct App {
     pub local_models: crate::agents::local_models::LocalModelsVm,
     pub local_models_open: bool,
     /// The git changes modal, when open.
-    pub git_modal: Option<crate::widgets::git_modal::GitModal>,
+    pub git_modal: Option<crate::workspace::git::modal::GitModal>,
     git_list_gen: u64,
     git_diff_gen: u64,
     /// Monotonic counter for workspace-list reads so a stale read cannot overwrite a newer one.
@@ -475,7 +478,7 @@ pub struct App {
     /// The release notes dialog.
     pub whats_new: WhatsNew,
     /// The Cmd+F bar, when open.
-    pub find: Option<crate::find::FindState>,
+    pub find: Option<crate::workspace::find::FindState>,
     /// The session picker, when open.
     pub picker: Option<PickerState>,
     picker_generation: u64,
@@ -624,7 +627,7 @@ impl App {
             tiling: Tiling::default(),
             maximized: None,
             raise: None,
-            vscode: crate::widgets::diff_modal::find_code(),
+            vscode: crate::workspace::diff::modal::find_code(),
             // Holds the family `theme::apply` installed; `apply_config` rebuilds for another.
             config: Config::default(),
             config_watch: Some(config::Watch::new(config_path.clone())),
@@ -2278,7 +2281,7 @@ impl App {
 
     /// Opens the modal over the uncommitted changes at or below `dir`.
     pub fn open_git_changes_in(&mut self, dir: PathBuf) {
-        self.git_modal = Some(crate::widgets::git_modal::GitModal::new(dir));
+        self.git_modal = Some(crate::workspace::git::modal::GitModal::new(dir));
         self.refresh_git_changes();
     }
 
@@ -2290,11 +2293,11 @@ impl App {
         self.git_list_gen = self.git_list_gen.wrapping_add(1);
         self.git_diff_gen = self.git_diff_gen.wrapping_add(1);
         let generation = self.git_list_gen;
-        modal.state = crate::widgets::git_modal::LoadState::Loading;
+        modal.state = crate::workspace::git::modal::LoadState::Loading;
         modal.diff = None;
         let (dir, bridge) = (modal.dir.clone(), self.bridge.clone());
         self.rt.spawn(async move {
-            let result = crate::git_changes::list(&dir).await;
+            let result = crate::workspace::git::changes::list(&dir).await;
             bridge.send(UiMsg::GitChanges {
                 generation,
                 dir,
@@ -2307,7 +2310,10 @@ impl App {
         &mut self,
         generation: u64,
         dir: &Path,
-        result: Result<crate::git_changes::Changes, crate::git_changes::ListError>,
+        result: Result<
+            crate::workspace::git::changes::Changes,
+            crate::workspace::git::changes::ListError,
+        >,
     ) {
         if generation != self.git_list_gen {
             return;
@@ -2335,7 +2341,7 @@ impl App {
         modal.diff = None;
         let (dir, bridge) = (modal.dir.clone(), self.bridge.clone());
         self.rt.spawn(async move {
-            let result = crate::git_changes::diff(&top, &base, &file).await;
+            let result = crate::workspace::git::changes::diff(&top, &base, &file).await;
             bridge.send(UiMsg::GitDiff {
                 generation,
                 dir,
@@ -3167,7 +3173,7 @@ impl App {
             Action::Find => match (&mut self.find, self.focused) {
                 (_, None) => self.warn("Focus a window to search in it."),
                 (Some(f), _) => f.refocus(),
-                (None, _) => self.find = Some(crate::find::FindState::new()),
+                (None, _) => self.find = Some(crate::workspace::find::FindState::new()),
             },
             Action::QuickOpen => {
                 if self.file_picker.take().is_none() {
@@ -4642,7 +4648,7 @@ impl App {
     fn draw(&mut self, ui: &mut egui::Ui) {
         // Keeps the editors' galleys valid across views that draw none (Home, a Preview).
         editor::atlas_stamp(ui);
-        crate::find::update(self, ui.ctx());
+        crate::workspace::find::update(self, ui.ctx());
         home::top_bar(self, ui);
         match status_bar::show(self, ui) {
             status_bar::Click::None => {}
@@ -4688,9 +4694,9 @@ impl App {
         whats_new::show(self, &ctx);
         crate::widgets::status_modal::show(self, &ctx);
         crate::agents::local_models::modal::show(self, &ctx);
-        crate::widgets::git_modal::show(self, &ctx);
+        crate::workspace::git::modal::show(self, &ctx);
         crate::widgets::help_modal::show(self, &ctx);
-        crate::find::show(self, &ctx);
+        crate::workspace::find::show(self, &ctx);
         self.editor_modal(&ctx);
         if self.keymaps_open && keymaps_modal::show(&ctx, self.config.send_on_enter) {
             self.keymaps_open = false;
@@ -6997,39 +7003,39 @@ mod tests {
         app.on_msg(UiMsg::GitChanges {
             generation: first_list,
             dir: dir.clone(),
-            result: Ok(crate::git_changes::Changes {
+            result: Ok(crate::workspace::git::changes::Changes {
                 top: dir.clone(),
                 prefix: String::new(),
                 base: "HEAD".into(),
                 base_label: None,
-                files: vec![crate::git_changes::ChangedFile {
+                files: vec![crate::workspace::git::changes::ChangedFile {
                     rel: "stale.rs".into(),
-                    status: crate::git_changes::Status::Modified,
+                    status: crate::workspace::git::changes::Status::Modified,
                     from: None,
-                    scope: crate::git_changes::Scope::Uncommitted,
+                    scope: crate::workspace::git::changes::Scope::Uncommitted,
                     base_override: None,
                 }],
             }),
         });
         assert!(matches!(
             app.git_modal.as_ref().unwrap().state,
-            crate::widgets::git_modal::LoadState::Loading
+            crate::workspace::git::modal::LoadState::Loading
         ));
 
         // The current generation lands and selects fresh.rs.
         app.on_msg(UiMsg::GitChanges {
             generation: second_list,
             dir: dir.clone(),
-            result: Ok(crate::git_changes::Changes {
+            result: Ok(crate::workspace::git::changes::Changes {
                 top: dir.clone(),
                 prefix: String::new(),
                 base: "HEAD".into(),
                 base_label: None,
-                files: vec![crate::git_changes::ChangedFile {
+                files: vec![crate::workspace::git::changes::ChangedFile {
                     rel: "fresh.rs".into(),
-                    status: crate::git_changes::Status::Modified,
+                    status: crate::workspace::git::changes::Status::Modified,
                     from: None,
-                    scope: crate::git_changes::Scope::Uncommitted,
+                    scope: crate::workspace::git::changes::Scope::Uncommitted,
                     base_override: None,
                 }],
             }),

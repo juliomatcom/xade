@@ -16,9 +16,10 @@ use super::rich_blocks::{
     format_bytes, parse_streaming, streaming_card, RichBlock, RichBlocksCache,
 };
 use crate::canvas::{Canvases, Status, OPENED_FOR};
+use crate::chrome;
 use crate::media::{self, MediaCache, MediaKey, MediaState, Zoom};
 use crate::settings::theme;
-use crate::{chrome, find};
+use crate::workspace::find;
 
 /// The placeholder a loading picture holds its place with.
 const SKELETON: Vec2 = egui::vec2(240.0, 120.0);

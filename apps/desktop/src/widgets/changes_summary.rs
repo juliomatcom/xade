@@ -7,8 +7,8 @@ use egui::{Align, Layout, RichText, Stroke};
 use uuid::Uuid;
 use xade_core::{Message, Role};
 
-use crate::diff::{is_code_change, DiffData};
 use crate::settings::theme;
+use crate::workspace::diff::model::{is_code_change, DiffData};
 
 /// One file edited during a turn, summed over its successful calls.
 #[derive(Clone, Debug, PartialEq, Eq)]

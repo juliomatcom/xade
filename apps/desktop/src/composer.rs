@@ -437,7 +437,7 @@ mod tests {
                 ui.horizontal_top(|ui| {
                     side_buttons(ui, 60.0, |ui| {
                         let tall = egui::vec2(0.0, BUTTON_SIZE);
-                        let from = crate::find::next_shape(ui);
+                        let from = crate::workspace::find::next_shape(ui);
                         let button = ui.add(chrome::stop_button("Stop".into()).min_size(tall));
                         let label = ui.ctx().graphics(|g| {
                             let list = g.get(ui.layer_id()).into_iter();

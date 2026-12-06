@@ -889,13 +889,13 @@ fn team_feed(
             .map(|m| (m.session.provider_id, &m.status, m.live_text.as_str())),
     );
     let mut open_file = None;
-    let find_mark = crate::find::mark(
+    let find_mark = crate::workspace::find::mark(
         ui.ctx(),
         crate::workspace::WindowKind::MultiSession(vm.multi.id),
     );
     let jump = find_mark
         .as_ref()
-        .is_some_and(|m| crate::find::take_jump(ui, m));
+        .is_some_and(|m| crate::workspace::find::take_jump(ui, m));
     let current = find_mark
         .as_ref()
         .and_then(|m| m.matches.get(m.current).copied());
@@ -931,7 +931,7 @@ fn team_feed(
                             estimate: (52.0 + lines * 18.0).clamp(60.0, 616.0),
                             force: current == Some(i),
                         };
-                        let shapes_before = crate::find::next_shape(ui);
+                        let shapes_before = crate::workspace::find::next_shape(ui);
                         let mut unsearched = Vec::new();
                         let drawn = rows.row(ui, spec, |ui| {
                             let mut view = RichView {
@@ -959,7 +959,7 @@ fn team_feed(
                                     theme::find_block(),
                                 );
                                 let nth = mark.current - mark.matches.partition_point(|&x| x < i);
-                                crate::find::paint_message_words(
+                                crate::workspace::find::paint_message_words(
                                     ui,
                                     shapes_before,
                                     &unsearched,
@@ -1056,7 +1056,7 @@ fn combined_entry_row(
 ) -> Option<PathBuf> {
     let skip_header = |ui: &egui::Ui, view: &mut RichView<'_>| {
         if let Some(skip) = view.unsearched.as_deref_mut() {
-            skip.push(shapes_before..crate::find::next_shape(ui));
+            skip.push(shapes_before..crate::workspace::find::next_shape(ui));
         }
     };
     conversation::with_time(ui, entry.created_at, |ui| match &entry.kind {

@@ -8,9 +8,9 @@ use egui::text::LayoutJob;
 use egui::{Align, Color32, Layout, RichText, TextStyle};
 use egui_extras::syntax_highlighting::{highlight_with, CodeTheme};
 
-use crate::diff::{Cell, DiffData, Kind, Row};
-use crate::editor::SYNTAX;
 use crate::settings::theme;
+use crate::workspace::diff::model::{Cell, DiffData, Kind, Row};
+use crate::workspace::editor::SYNTAX;
 use crate::{chrome, icons};
 
 const GUTTER: f32 = 44.0;
@@ -80,8 +80,8 @@ pub fn show(
 ) -> ModalAction {
     let mut action = ModalAction::None;
     // The padding sits outside this size, so the whole modal stays within 80%.
-    let size =
-        ctx.content_rect().size() * 0.8 - egui::Vec2::splat(2.0 * f32::from(super::MODAL_MARGIN));
+    let size = ctx.content_rect().size() * 0.8
+        - egui::Vec2::splat(2.0 * f32::from(crate::widgets::MODAL_MARGIN));
     let resp = crate::widgets::modal(ctx, id).show(ctx, |ui| {
         ui.set_min_size(size);
         ui.set_max_size(size);

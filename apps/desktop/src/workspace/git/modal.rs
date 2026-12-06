@@ -7,12 +7,12 @@ use std::path::{Path, PathBuf};
 use egui::{Align, Layout, RichText};
 
 use crate::app::App;
-use crate::diff::DiffData;
-use crate::file_tree::{self, TreeAction};
-use crate::git_changes::{ChangedFile, Changes, ListError, Scope, Status};
 use crate::settings::theme;
 use crate::status_bar::GIT_DOWNLOAD_URL;
-use crate::widgets::diff_modal;
+use crate::workspace::diff::modal;
+use crate::workspace::diff::model::DiffData;
+use crate::workspace::file_tree::{self, TreeAction};
+use crate::workspace::git::changes::{ChangedFile, Changes, ListError, Scope, Status};
 use crate::{chrome, icons};
 
 const TREE_WIDTH: f32 = 280.0;
@@ -147,8 +147,8 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
     };
     let vscode = app.vscode.clone();
     let mut action = Action::None;
-    let size =
-        ctx.content_rect().size() * 0.8 - egui::Vec2::splat(2.0 * f32::from(super::MODAL_MARGIN));
+    let size = ctx.content_rect().size() * 0.8
+        - egui::Vec2::splat(2.0 * f32::from(crate::widgets::MODAL_MARGIN));
     let resp = crate::widgets::modal(ctx, egui::Id::unique("git_modal")).show(ctx, |ui| {
         ui.set_min_size(size);
         ui.set_max_size(size);
@@ -436,7 +436,7 @@ fn detail(ui: &mut egui::Ui, modal: &GitModal, vscode: Option<&Path>, action: &m
     let shown = modal.diff.as_ref().filter(|(r, _)| r == rel);
     // One line tall, laid out right-to-left first so long paths truncate without pushing buttons
     // away, and without stretching vertically over the diff body.
-    super::result_line(ui, |ui| {
+    crate::widgets::result_line(ui, |ui| {
         if let Some((_, Ok(data))) = shown {
             ui.label(
                 RichText::new(format!("+{}  \u{2212}{}", data.added, data.removed))
@@ -448,7 +448,7 @@ fn detail(ui: &mut egui::Ui, modal: &GitModal, vscode: Option<&Path>, action: &m
                         .button(icons::with(icons::VSCODE, "Open in VS Code"))
                         .clicked()
                     {
-                        diff_modal::open_in_vscode(code, &data.path, data.first_changed_line);
+                        modal::open_in_vscode(code, &data.path, data.first_changed_line);
                     }
                 }
                 if ui
@@ -496,7 +496,7 @@ fn detail(ui: &mut egui::Ui, modal: &GitModal, vscode: Option<&Path>, action: &m
         Some((_, Ok(data))) if data.rows.is_empty() => {
             ui.label(RichText::new("No content differences").color(theme::text_muted()));
         }
-        Some((_, Ok(data))) => diff_modal::body(ui, data),
+        Some((_, Ok(data))) => modal::body(ui, data),
     }
 }
 

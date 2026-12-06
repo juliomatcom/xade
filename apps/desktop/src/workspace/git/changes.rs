@@ -10,7 +10,7 @@ use tokio::io::AsyncReadExt;
 use tokio::process::Command;
 use tokio::time::timeout;
 
-use crate::diff::DiffData;
+use crate::workspace::diff::model::DiffData;
 
 /// Bigger or binary files are refused rather than buffered into memory.
 const MAX_BYTES: u64 = 512 * 1024;

@@ -118,7 +118,7 @@ pub fn run(settings: &Path, current: &str) -> Upgrade {
         state.seen_version = Some(current.to_string());
     }
     // Recorded before the notes are on screen, so another process starting now does not repeat them.
-    if let Err(e) = crate::editor::write_atomic(&state_path, &state.to_json()) {
+    if let Err(e) = crate::workspace::editor::write_atomic(&state_path, &state.to_json()) {
         out.warning = Some(format!("cannot write ui_state.json ({e})"));
     }
     out.backup = state.backup.filter(|p| p.is_file());
@@ -143,7 +143,7 @@ fn migrate(settings: &Path, version: &str) -> Result<Option<PathBuf>, String> {
         return Ok(first.is_file().then_some(first));
     }
     let backup = back_up(&first, &text).map_err(|e| format!("could not back them up ({e})"))?;
-    crate::editor::write_atomic(&target, &next)
+    crate::workspace::editor::write_atomic(&target, &next)
         .map_err(|e| format!("could not write settings.json ({e})"))?;
     Ok(Some(backup))
 }

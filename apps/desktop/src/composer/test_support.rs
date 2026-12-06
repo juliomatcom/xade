@@ -177,7 +177,7 @@ pub(super) fn box_sides(status: SessionStatus) -> (f32, f32) {
             egui::CentralPanel::default()
                 .frame(egui::Frame::NONE)
                 .show(ui, |ui| {
-                    let from = crate::find::next_shape(ui);
+                    let from = crate::workspace::find::next_shape(ui);
                     show(ui, &mut v, &env);
                     ui.ctx().graphics(|g| {
                         let list = g.get(ui.layer_id()).into_iter();

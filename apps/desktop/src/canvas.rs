@@ -264,7 +264,7 @@ fn open_in_browser(path: &Path) -> Result<(), String> {
     };
     let mut cmd = Command::new(program);
     cmd.arg(path);
-    crate::widgets::diff_modal::try_spawn_detached(cmd)
+    crate::workspace::diff::modal::try_spawn_detached(cmd)
         .map_err(|e| format!("could not start {program} ({e})"))
 }
 

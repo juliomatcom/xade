@@ -70,7 +70,7 @@ pub fn save(path: &Path, windows: &[Saved]) -> std::io::Result<()> {
             }
         }
     }
-    crate::editor::write_atomic(path, &text)
+    crate::workspace::editor::write_atomic(path, &text)
 }
 
 #[cfg(test)]

@@ -503,7 +503,8 @@ pub fn save_theme_mode(path: &Path, mode: Mode) -> Result<(), String> {
     let path = std::fs::canonicalize(path).map_err(|e| format!("cannot read settings ({e})"))?;
     let text = std::fs::read_to_string(&path).map_err(|e| format!("cannot read settings ({e})"))?;
     let next = with_string_key(&text, "theme_mode", mode.key())?;
-    crate::editor::write_atomic(&path, &next).map_err(|e| format!("could not write settings ({e})"))
+    crate::workspace::editor::write_atomic(&path, &next)
+        .map_err(|e| format!("could not write settings ({e})"))
 }
 
 /// `text`, a JSON object, with the top-level `key` set to the string `value`: an existing value is

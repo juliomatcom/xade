@@ -791,10 +791,14 @@ fn content(
                     out.error = disk_bar(ui, vm);
                 }
                 if vm.preview && markdown_file {
-                    let id = crate::find::preview_id(vm.id);
-                    let mark =
-                        crate::find::mark(ui.ctx(), crate::workspace::WindowKind::Editor(vm.id));
-                    let jump = mark.as_ref().is_some_and(|m| crate::find::take_jump(ui, m));
+                    let id = crate::workspace::find::preview_id(vm.id);
+                    let mark = crate::workspace::find::mark(
+                        ui.ctx(),
+                        crate::workspace::WindowKind::Editor(vm.id),
+                    );
+                    let jump = mark
+                        .as_ref()
+                        .is_some_and(|m| crate::workspace::find::take_jump(ui, m));
                     let out = egui::ScrollArea::vertical()
                         .id_salt(("preview", vm.id))
                         .auto_shrink([false, false])
@@ -815,7 +819,7 @@ fn content(
                                 jump,
                             );
                             if mark.is_some() {
-                                crate::find::blacken_current(ui, from);
+                                crate::workspace::find::blacken_current(ui, from);
                             }
                         });
                     vm.preview_heights.after(&out);
@@ -976,9 +980,14 @@ fn edit(ui: &mut egui::Ui, vm: &mut EditorVm, options: TextOptions) {
                     ui.painter().galley(pos, numbers_galley, color);
                 }
                 if let Some(mark) =
-                    crate::find::mark(ui.ctx(), crate::workspace::WindowKind::Editor(id))
+                    crate::workspace::find::mark(ui.ctx(), crate::workspace::WindowKind::Editor(id))
                 {
-                    crate::find::paint_text_matches(ui, &output.galley, output.galley_pos, &mark);
+                    crate::workspace::find::paint_text_matches(
+                        ui,
+                        &output.galley,
+                        output.galley_pos,
+                        &mark,
+                    );
                 }
                 if options.show_whitespace {
                     paint_whitespace(ui, &output.galley, output.galley_pos);

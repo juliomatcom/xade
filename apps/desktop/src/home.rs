@@ -18,10 +18,10 @@ use xade_store::SessionCard;
 use crate::agents::running;
 use crate::agents::teams::modal::Tab;
 use crate::app::{App, View};
-use crate::file_tree::{self, TreeAction};
 use crate::settings::keymap::{self, Action};
 use crate::settings::theme;
 use crate::widgets::markdown::markdown;
+use crate::workspace::file_tree::{self, TreeAction};
 use crate::workspace::WindowKind;
 use crate::{chrome, icons};
 

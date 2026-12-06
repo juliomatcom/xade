@@ -54,7 +54,7 @@ pub struct FindMark {
 }
 
 /// The id a markdown Preview's search state lives under in the app's markdown cache.
-pub fn preview_id(editor: crate::editor::EditorId) -> egui::Id {
+pub fn preview_id(editor: crate::workspace::editor::EditorId) -> egui::Id {
     egui::Id::unique(("find_preview", editor))
 }
 
@@ -899,10 +899,13 @@ mod tests {
     fn the_current_match_in_a_preview_is_drawn_black_on_the_find_color() {
         let ctx = egui::Context::default();
         let mut cache = markdown::new_cache();
-        let (id, text) = (preview_id(crate::editor::EditorId(1)), "foo bar foo");
+        let (id, text) = (
+            preview_id(crate::workspace::editor::EditorId(1)),
+            "foo bar foo",
+        );
         assert_eq!(preview_matches(&mut cache, id, text, "foo"), vec![0, 0]);
         let mark = FindMark {
-            target: WindowKind::Editor(crate::editor::EditorId(1)),
+            target: WindowKind::Editor(crate::workspace::editor::EditorId(1)),
             matches: Arc::new(vec![0, 0]),
             query: "foo".into(),
             len: 3,

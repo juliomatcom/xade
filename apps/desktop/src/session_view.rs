@@ -7,9 +7,9 @@ use xade_runtime::ManagerCmd;
 
 use crate::agents::running;
 use crate::app::SessionVm;
-use crate::diff::is_code_change;
 use crate::media::MediaCache;
 use crate::settings::theme;
+use crate::workspace::diff::model::is_code_change;
 use crate::workspace::Env;
 use crate::{chrome, composer, conversation, home, icons, send_anim};
 

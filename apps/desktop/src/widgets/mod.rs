@@ -3,9 +3,7 @@
 pub mod about_modal;
 pub mod changes_summary;
 pub mod delete_modal;
-pub mod diff_modal;
 pub mod file_picker;
-pub mod git_modal;
 pub mod help_modal;
 pub mod loading;
 pub mod markdown;

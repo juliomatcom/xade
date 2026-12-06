@@ -66,7 +66,7 @@ impl MediaKey {
 
     /// `File`, or `Outside` when Xade may not read `path` (`scope::may_read`).
     fn file(path: PathBuf, cwd: &Path) -> MediaKey {
-        if crate::scope::may_read(&path, cwd) {
+        if crate::workspace::scope::may_read(&path, cwd) {
             MediaKey::File(path)
         } else {
             MediaKey::Outside(path)
@@ -171,7 +171,7 @@ impl Job {
     /// a decoder becomes a failure, never an endless spinner.
     pub fn run(self) -> Option<Loaded> {
         let mtime = match &self.source {
-            Source::File(path) => crate::editor::mtime(path),
+            Source::File(path) => crate::workspace::editor::mtime(path),
             Source::Svg(_) | Source::Math { .. } | Source::Url(_) => None,
         };
         if self.unless == Some(mtime) {

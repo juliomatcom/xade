@@ -7,9 +7,9 @@ use serde_json::Value;
 use xade_core::Message;
 
 use super::markdown::markdown;
-use crate::diff::is_code_change;
 use crate::icons;
 use crate::settings::theme;
+use crate::workspace::diff::model::is_code_change;
 
 const OUTPUT_LIMIT: usize = 4096;
 const SUMMARY_LIMIT: usize = 80;

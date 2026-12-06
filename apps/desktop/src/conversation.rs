@@ -32,7 +32,7 @@ pub fn show(
         Some(mid) => crate::workspace::WindowKind::MultiSession(mid),
         None => crate::workspace::WindowKind::Session(vm.session.id),
     };
-    let find_mark = crate::find::mark(ui.ctx(), mark_target);
+    let find_mark = crate::workspace::find::mark(ui.ctx(), mark_target);
     let session_id = vm.session.id;
     let provider = vm.session.provider_id;
     let vm_multi = vm.session.multi_session_id.is_some();
@@ -73,7 +73,7 @@ pub fn show(
     // Scrolls to the current match once per step.
     let jump = find_mark
         .as_ref()
-        .is_some_and(|m| crate::find::take_jump(ui, m));
+        .is_some_and(|m| crate::workspace::find::take_jump(ui, m));
     // A call's result and how its card reads.
     let outcome = |m: &Message| {
         let result = m
@@ -114,7 +114,7 @@ pub fn show(
                     // A group is drawn once, with its first call.
                     let draw = run.is_none_or(|(a, _)| *a == i);
                     if draw {
-                        let shapes_before = crate::find::next_shape(ui);
+                        let shapes_before = crate::workspace::find::next_shape(ui);
                         // Shapes of pictures and cards, which a search does not mark.
                         let mut unsearched = Vec::new();
                         let spec = RowSpec {
@@ -211,7 +211,7 @@ pub fn show(
                                     theme::find_block(),
                                 );
                                 let nth = mark.current - mark.matches.partition_point(|&x| x < i);
-                                crate::find::paint_message_words(
+                                crate::workspace::find::paint_message_words(
                                     ui,
                                     shapes_before,
                                     &unsearched,
@@ -489,7 +489,7 @@ impl TranscriptCache {
 fn tool_runs(messages: &[Message]) -> Vec<(usize, usize)> {
     let groupable = |m: &Message| {
         m.role == Role::ToolCall
-            && !crate::diff::is_code_change(m.tool_name.as_deref().unwrap_or(""))
+            && !crate::workspace::diff::model::is_code_change(m.tool_name.as_deref().unwrap_or(""))
     };
     let mut runs = Vec::new();
     let mut i = 0;
@@ -1515,7 +1515,7 @@ mod tests {
             .data
             .rows
             .iter()
-            .filter(|r| matches!(r, crate::diff::Row::Sep(_)));
+            .filter(|r| matches!(r, crate::workspace::diff::model::Row::Sep(_)));
         assert_eq!(seps.count(), 2);
     }
 
@@ -1693,9 +1693,9 @@ mod tests {
             .into_iter()
             .enumerate()
         {
-            crate::find::publish(
+            crate::workspace::find::publish(
                 &ctx,
-                crate::find::FindMark {
+                crate::workspace::find::FindMark {
                     target,
                     matches: std::sync::Arc::new(vec![5, 150]),
                     query: "row".into(),
