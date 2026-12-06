@@ -121,10 +121,12 @@ fn top_bar_rects(width: f32, two: bool) -> (Vec<egui::Rect>, Vec<egui::Rect>) {
         )),
         ..Default::default()
     };
-    // The second pass settles sizes that depend on the first.
-    ctx.run_ui(input(), |ui| top_bar(&mut app, ui))
-        .textures_delta
-        .clear();
+    // The extra passes settle sizes that depend on the previous frame.
+    for _ in 0..2 {
+        ctx.run_ui(input(), |ui| top_bar(&mut app, ui))
+            .textures_delta
+            .clear();
+    }
     let mut out = ctx.run_ui(input(), |ui| top_bar(&mut app, ui));
     out.textures_delta.clear();
     let _ = std::fs::remove_dir_all(&dir);
@@ -239,9 +241,11 @@ fn session_controls_group_open_new_and_provider_on_the_left() {
         )),
         ..Default::default()
     };
-    ctx.run_ui(input(), |ui| top_bar(&mut app, ui))
-        .textures_delta
-        .clear();
+    for _ in 0..2 {
+        ctx.run_ui(input(), |ui| top_bar(&mut app, ui))
+            .textures_delta
+            .clear();
+    }
     let mut out = ctx.run_ui(input(), |ui| top_bar(&mut app, ui));
     out.textures_delta.clear();
     let (mut texts, mut frames) = (Vec::new(), Vec::new());
@@ -592,7 +596,7 @@ fn painted(
         )),
         ..Default::default()
     };
-    // The second pass settles sizes that depend on the first.
+    // The extra passes settle sizes that depend on the previous frame.
     ctx.run_ui(input(), |ui| draw(app, ui))
         .textures_delta
         .clear();

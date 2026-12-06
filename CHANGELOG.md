@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.20.1
+
+- **Top bar fix**: at the minimum window size the top bar no longer overlaps in Spanish, Polish and Traditional Chinese; the search field now shrinks to make room for the view toggle and buttons.
+- **Community files**: added a code of conduct, contributing guide, security policy, and issue and pull request templates.
+
 ## 0.20.0
 
 - **Multilingual UI (English, Spanish, Polish, Traditional Chinese)**: Xade now speaks English, Spanish, Polish, and Traditional Chinese out of the box. Pick a language from the app menu (**Language**) or set `"language"` in `settings.json` (`"auto"` follows your OS locale and falls back to English), with off-thread system CJK font fallback for Traditional Chinese.
