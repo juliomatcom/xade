@@ -17,6 +17,26 @@ function swap(html, re, value, file) {
   return html.replace(re, (_, before, after) => `${before}${value}${after}`);
 }
 
+function localizeJsonLd(html, locale, url, head) {
+  const lang = LOCALE_TAGS[locale].lang;
+  return html.replace(/(<script type="application\/ld\+json">)([\s\S]*?)(<\/script>)/g, (_, open, body, close) => {
+    const data = JSON.parse(body);
+    const nodes = Array.isArray(data["@graph"]) ? data["@graph"] : [data];
+    for (const node of nodes) {
+      if (typeof node.inLanguage === "string") node.inLanguage = lang;
+      if (node["@type"] === "WebPage") {
+        node["@id"] = `${url}#webpage`;
+        node.url = url;
+        node.name = head.title;
+        if (typeof node.description === "string") node.description = head.description;
+      } else if (node["@type"] === "WebSite") {
+        if (typeof node.description === "string") node.description = head.description;
+      }
+    }
+    return `${open}\n      ${JSON.stringify(data, null, 2).replace(/\n/g, "\n      ")}\n    ${close}`;
+  });
+}
+
 function localize(template, file, locale, path, head) {
   const url = ORIGIN + localePath(path, locale);
   const meta = (attr, name, value) => [new RegExp(`(<meta ${attr}="${name}" content=")[^"]*(")`), escape(value)];
@@ -32,16 +52,21 @@ function localize(template, file, locale, path, head) {
     meta("property", "og:locale", LOCALE_TAGS[locale].og),
     meta("property", "og:url", url),
     [/(<link rel="canonical" href=")[^"]*(")/, url],
-    [/("inLanguage": ")[^"]*(")/, LOCALE_TAGS[locale].lang],
   ]) {
     html = swap(html, re, value, file);
   }
+  const ogAlternates = LOCALES.filter((l) => l !== locale)
+    .map((l) => `<meta property="og:locale:alternate" content="${LOCALE_TAGS[l].og}" />`)
+    .join("\n    ");
+  html = html.replace(/\s*<meta property="og:locale:alternate" content="[^"]*" \/>/g, "");
+  html = html.replace(/(<meta property="og:locale" content="[^"]*" \/>)/, `$1\n    ${ogAlternates}`);
   // Every locale lists all of them, plus English as the default.
   const alternates = [...LOCALES.map((l) => [LOCALE_TAGS[l].hreflang, l]), ["x-default", "en"]]
     .map(([tag, l]) => `<link rel="alternate" hreflang="${tag}" href="${ORIGIN}${localePath(path, l)}" />`)
     .join("\n    ");
   html = html.replace(/\s*<link rel="alternate" hreflang="[^"]*" href="[^"]*" \/>/g, "");
-  return html.replace(/(<link rel="canonical" href="[^"]*" \/>)/, `$1\n    ${alternates}`);
+  html = html.replace(/(<link rel="canonical" href="[^"]*" \/>)/, `$1\n    ${alternates}`);
+  return localizeJsonLd(html, locale, url, head);
 }
 
 const urls = [];
@@ -61,10 +86,20 @@ for (const page of pages) {
   }
 }
 
-// Every built page, in every locale, must be listed in the static sitemap, so none ships unindexed.
+// Every built page, in every locale, must be listed in the static sitemap with hreflang alternates.
 const sitemap = readFileSync("dist/sitemap.xml", "utf8");
+if (!sitemap.includes('xmlns:xhtml="http://www.w3.org/1999/xhtml"')) {
+  throw new Error("sitemap.xml is missing xmlns:xhtml namespace for hreflang alternates");
+}
 const missing = urls.filter((path) => !sitemap.includes(`<loc>${ORIGIN}${path}</loc>`));
 if (missing.length) throw new Error(`sitemap.xml is missing: ${missing.join(", ")}`);
+for (const page of pages) {
+  const path = pathOf(page);
+  for (const [tag, l] of [...LOCALES.map((l) => [LOCALE_TAGS[l].hreflang, l]), ["x-default", "en"]]) {
+    const link = `<xhtml:link rel="alternate" hreflang="${tag}" href="${ORIGIN}${localePath(path, l)}"/>`;
+    if (!sitemap.includes(link)) throw new Error(`sitemap.xml is missing alternate: ${link}`);
+  }
+}
 // Pages update at least weekly; keep the declared cadence in that band.
 const freqs = new Set([...sitemap.matchAll(/<changefreq>([^<]+)<\/changefreq>/g)].map((m) => m[1]));
 const invalidFreq = [...freqs].filter((freq) => freq !== "daily" && freq !== "weekly");
