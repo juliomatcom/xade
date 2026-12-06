@@ -7,6 +7,7 @@ pub(super) fn heading(ui: &mut egui::Ui, text: &str) {
 }
 
 pub fn grid(app: &mut App, ui: &mut egui::Ui) {
+    let t = &crate::i18n::t().windows;
     // Only once every startup check has reported and no provider is usable: using a single
     // provider is valid, and the Status modal lists the rest. One banner per installed provider
     // that failed, each with its own Retry; if none is installed, a single provider-neutral note.
@@ -25,13 +26,8 @@ pub fn grid(app: &mut App, ui: &mut egui::Ui) {
             .stroke(egui::Stroke::new(1.0, theme::danger()))
             .inner_margin(egui::Margin::same(12))
             .show(ui, |ui| {
-                ui.label(
-                    RichText::new(
-                        "No coding agent CLI is installed. Set up any supported CLI to get started.",
-                    )
-                    .color(theme::danger()),
-                );
-                if ui.button(icons::with(icons::RETRY, "Retry")).clicked() {
+                ui.label(RichText::new(t.home_no_cli).color(theme::danger()));
+                if ui.button(icons::with(icons::RETRY, t.home_retry)).clicked() {
                     app.recheck_providers();
                 }
             });
@@ -44,7 +40,7 @@ pub fn grid(app: &mut App, ui: &mut egui::Ui) {
             .inner_margin(egui::Margin::same(12))
             .show(ui, |ui| {
                 ui.label(RichText::new(text).color(theme::danger()));
-                if ui.button(icons::with(icons::RETRY, "Retry")).clicked() {
+                if ui.button(icons::with(icons::RETRY, t.home_retry)).clicked() {
                     app.retry_preflight(id);
                 }
             });
@@ -52,7 +48,7 @@ pub fn grid(app: &mut App, ui: &mut egui::Ui) {
     }
     if none_usable {
         if ui
-            .button(icons::with(icons::GUIDE, "Setup guide"))
+            .button(icons::with(icons::GUIDE, t.home_setup_guide))
             .clicked()
         {
             app.open_guide();
@@ -76,20 +72,20 @@ pub fn grid(app: &mut App, ui: &mut egui::Ui) {
                 if ui
                     .add_enabled(
                         page > 0,
-                        egui::Button::new(icons::with(icons::PREV, "Prev")),
+                        egui::Button::new(icons::with(icons::PREV, t.home_prev)),
                     )
                     .clicked()
                 {
                     next_page = Some(page.saturating_sub(1));
                 }
                 ui.label(
-                    RichText::new(format!("Page {} of {}", page + 1, pages))
+                    RichText::new((t.home_page_of)(u64::from(page) + 1, pages))
                         .color(theme::text_muted()),
                 );
                 if ui
                     .add_enabled(
                         u64::from(page) + 1 < pages,
-                        egui::Button::new(icons::with(icons::NEXT, "Next")),
+                        egui::Button::new(icons::with(icons::NEXT, t.home_next)),
                     )
                     .clicked()
                 {
@@ -110,11 +106,11 @@ pub fn grid(app: &mut App, ui: &mut egui::Ui) {
     let mut delete: Option<SessionCard> = None;
     if app.home.cards.is_empty() {
         let msg = if !app.home.search.trim().is_empty() {
-            "No sessions match your search."
+            t.home_empty_search
         } else if !app.home.workspaces.iter().any(|w| w.is_open) {
-            "Add a directory to get started."
+            t.home_empty_no_directory
         } else {
-            "No sessions yet. Select a workspace and start a new session."
+            t.home_empty_no_sessions
         };
         ui.scope_builder(egui::UiBuilder::new().max_rect(area), |ui| {
             ui.label(RichText::new(msg).color(theme::text_muted()));
@@ -216,6 +212,7 @@ pub(super) fn card_ui(
     rect: egui::Rect,
     excerpt: &mut Option<egui::Rect>,
 ) -> Option<CardClick> {
+    let t = &crate::i18n::t().windows;
     let card_uuid = card.target.uuid();
     let resp = ui
         .interact(
@@ -272,9 +269,9 @@ pub(super) fn card_ui(
     };
     let title = if card.title.is_empty() {
         if card.multi_id().is_some() {
-            "New Multi-Session"
+            t.home_new_multi_session
         } else {
-            "New session"
+            t.session_untitled
         }
     } else {
         &card.title
@@ -365,7 +362,7 @@ pub(super) fn card_ui(
                 .corner_radius(crate::ui::controls::BADGE_RADIUS)
                 .inner_margin(egui::Margin::symmetric(5, 1))
                 .show(ui, |ui| {
-                    ui.label(RichText::new("Multi").small().color(theme::accent()));
+                    ui.label(RichText::new(t.top_multi).small().color(theme::accent()));
                 });
             if let Some(team) = card.team_id.and_then(|id| app.saved_team(id)) {
                 let mut label: String = team.name.chars().take(18).collect();
@@ -437,10 +434,10 @@ pub(super) fn card_ui(
         let (color, tip) = match running {
             Some(r) => (
                 theme::text_muted().gamma_multiply(0.4),
-                format!("Running in {} \u{2014} close it there first", r.location),
+                (t.home_running_in)(&r.location),
             ),
-            None if tr.hovered() => (theme::danger(), "Delete forever".to_string()),
-            None => (theme::text_muted(), "Delete forever".to_string()),
+            None if tr.hovered() => (theme::danger(), t.home_delete_forever.to_string()),
+            None => (theme::text_muted(), t.home_delete_forever.to_string()),
         };
         ui.painter().text(
             trash.center(),
@@ -477,22 +474,24 @@ pub(super) fn card_excerpt(
 }
 
 pub(super) fn status_badge(s: &SessionStatus) -> (&'static str, egui::Color32) {
+    let t = &crate::i18n::t().windows;
     match s {
-        SessionStatus::Closed => ("Closed", theme::text_muted()),
-        SessionStatus::Starting => ("Starting", theme::text_muted()),
-        SessionStatus::Idle => ("Idle", theme::ok()),
-        SessionStatus::Streaming => ("Streaming", theme::accent()),
-        SessionStatus::NeedsApproval => ("Needs approval", theme::warn()),
-        SessionStatus::Error(_) => ("Error", theme::danger()),
+        SessionStatus::Closed => (t.home_status_closed, theme::text_muted()),
+        SessionStatus::Starting => (t.home_status_starting, theme::text_muted()),
+        SessionStatus::Idle => (t.home_status_idle, theme::ok()),
+        SessionStatus::Streaming => (t.home_status_streaming, theme::accent()),
+        SessionStatus::NeedsApproval => (t.home_status_needs_approval, theme::warn()),
+        SessionStatus::Error(_) => (t.home_status_error, theme::danger()),
     }
 }
 
 pub fn relative_time(t: OffsetDateTime) -> String {
+    let s = &crate::i18n::t().windows;
     let secs = (OffsetDateTime::now_utc() - t).whole_seconds().max(0);
     match secs {
-        0..=59 => "just now".into(),
-        60..=3599 => format!("{}m ago", secs / 60),
-        3600..=86_399 => format!("{}h ago", secs / 3600),
-        _ => format!("{}d ago", secs / 86_400),
+        0..=59 => s.home_just_now.into(),
+        60..=3599 => (s.home_minutes_ago)(secs / 60),
+        3600..=86_399 => (s.home_hours_ago)(secs / 3600),
+        _ => (s.home_days_ago)(secs / 86_400),
     }
 }

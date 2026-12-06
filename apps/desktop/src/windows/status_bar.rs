@@ -133,6 +133,7 @@ pub enum Click {
 
 /// Draws the bar and reports which section, if any, was clicked.
 pub fn show(app: &App, ui: &mut egui::Ui) -> Click {
+    let t = &crate::i18n::t().windows;
     let mut clicked = Click::None;
     let frame = egui::Frame::new()
         .fill(theme::bg_status())
@@ -169,10 +170,7 @@ pub fn show(app: &App, ui: &mut egui::Ui) -> Click {
                                         .small()
                                         .color(theme::text_muted()),
                                 )
-                                .on_hover_text(
-                                    "Frames per second. Idle: the rate Xade could sustain, \
-                                     from the last frame's CPU time.",
-                                );
+                                .on_hover_text(t.bar_fps_tip);
                             },
                         );
                     });
@@ -191,6 +189,7 @@ fn update_badge(
     right_start: f32,
     version: &str,
 ) {
+    let t = &crate::i18n::t().windows;
     let id = egui::Id::unique("status_update_badge_width");
     let width = ui.data(|d| d.get_temp::<f32>(id)).unwrap_or(170.0);
     let lo = left_end + 12.0;
@@ -209,7 +208,11 @@ fn update_badge(
             .max_rect(rect)
             .layout(Layout::left_to_right(Align::Center)),
     );
-    let label = format!("Update available: v{version} {}", icons::EXTERNAL_LINK);
+    let label = format!(
+        "{} {}",
+        (t.bar_update_available)(version),
+        icons::EXTERNAL_LINK
+    );
     let btn = egui::Button::new(RichText::new(&label).small().color(theme::text()))
         .fill(theme::bg_button())
         .stroke(egui::Stroke::new(1.0, theme::border_strong()))
@@ -217,10 +220,7 @@ fn update_badge(
     let resp = child
         .add(btn)
         .on_hover_cursor(egui::CursorIcon::PointingHand)
-        .on_hover_text(format!(
-            "Download Xade v{version} ({})",
-            update::INSTALL_URL
-        ));
+        .on_hover_text((t.bar_update_tip)(version, update::INSTALL_URL));
     if resp.clicked() {
         ui.ctx()
             .open_url(egui::OpenUrl::new_tab(update::INSTALL_URL));
@@ -265,12 +265,13 @@ fn providers(app: &App, ui: &mut egui::Ui) -> bool {
         egui::Sense::click(),
     )
     .on_hover_cursor(egui::CursorIcon::PointingHand)
-    .on_hover_text("Provider status")
+    .on_hover_text(crate::i18n::t().windows.bar_provider_status)
     .clicked()
 }
 
 /// The providers, the directory name and its git state; reports which section was clicked.
 fn left(app: &App, ui: &mut egui::Ui) -> Click {
+    let t = &crate::i18n::t().windows;
     let muted = |s: String| RichText::new(s).small().color(theme::text_muted());
     let mut clicked = if providers(app, ui) {
         Click::Status
@@ -285,7 +286,7 @@ fn left(app: &App, ui: &mut egui::Ui) -> Click {
         ui.label(muted(warning.to_string()));
     }
     let Some(dir) = app.active_dir() else {
-        ui.label(muted("No directory".into()));
+        ui.label(muted(t.bar_no_directory.into()));
         return clicked;
     };
     let name = dir.file_name().map_or_else(
@@ -296,10 +297,10 @@ fn left(app: &App, ui: &mut egui::Ui) -> Click {
     match app.git.get(&dir) {
         None => {}
         Some(GitState::NotARepo) => {
-            ui.label(muted("Not a git repository".into()));
+            ui.label(muted(t.bar_not_a_repo.into()));
         }
         Some(GitState::GitMissing) => {
-            let hint = RichText::new("Git is not installed \u{2014} install it to see changes")
+            let hint = RichText::new(t.bar_git_missing)
                 .small()
                 .color(theme::warn());
             let resp = ui
@@ -309,10 +310,7 @@ fn left(app: &App, ui: &mut egui::Ui) -> Click {
                         .sense(egui::Sense::click()),
                 )
                 .on_hover_cursor(egui::CursorIcon::PointingHand)
-                .on_hover_text(format!(
-                    "Xade uses git for branch and change info. Install it, then restart Xade \
-                     ({GIT_DOWNLOAD_URL})."
-                ));
+                .on_hover_text((t.bar_git_missing_tip)(GIT_DOWNLOAD_URL));
             if resp.clicked() {
                 ui.ctx().open_url(egui::OpenUrl::new_tab(GIT_DOWNLOAD_URL));
             }
@@ -331,15 +329,15 @@ fn left(app: &App, ui: &mut egui::Ui) -> Click {
             let start = ui.cursor().min;
             let head = match (branch, detached_sha) {
                 (Some(b), _) => b.clone(),
-                (None, Some(sha)) => format!("detached @ {sha}"),
-                (None, None) => "unknown".into(),
+                (None, Some(sha)) => (t.bar_git_detached)(sha),
+                (None, None) => t.bar_git_unknown.into(),
             };
             let label = |ui: &mut egui::Ui, text: String, color: egui::Color32| {
                 ui.add(
                     egui::Label::new(RichText::new(text).small().color(color)).selectable(false),
                 );
             };
-            label(ui, format!("git: {head}"), theme::text_muted());
+            label(ui, (t.bar_git_head)(&head), theme::text_muted());
             if *has_upstream {
                 let up_color = if *ahead > 0 {
                     theme::warn()
@@ -355,16 +353,16 @@ fn left(app: &App, ui: &mut egui::Ui) -> Click {
                 label(ui, format!("\u{2193}{behind}"), down_color);
             }
             let changes = [
-                (*staged, "staged"),
-                (*modified, "modified"),
-                (*untracked, "untracked"),
+                (*staged, t.bar_git_staged),
+                (*modified, t.bar_git_modified),
+                (*untracked, t.bar_git_untracked),
             ]
             .iter()
             .filter(|(n, _)| *n > 0)
             .map(|(n, l)| format!("{n} {l}"))
             .collect::<Vec<_>>();
             if changes.is_empty() {
-                label(ui, "clean".into(), theme::text_muted());
+                label(ui, t.bar_git_clean.into(), theme::text_muted());
             } else {
                 label(ui, changes.join("  "), theme::warn());
             }
@@ -380,7 +378,7 @@ fn left(app: &App, ui: &mut egui::Ui) -> Click {
                     egui::Sense::click(),
                 )
                 .on_hover_cursor(egui::CursorIcon::PointingHand)
-                .on_hover_text("Review local changes");
+                .on_hover_text(t.bar_review_changes);
             if resp.clicked() {
                 clicked = Click::Git;
             }
