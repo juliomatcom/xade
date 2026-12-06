@@ -81,9 +81,9 @@ pub fn show<R>(ui: &egui::Ui, out: &egui::scroll_area::ScrollAreaOutput<R>, nav_
             .interact(rect, id, Sense::click_and_drag())
             .on_hover_cursor(egui::CursorIcon::PointingHand)
             .on_hover_text(if is_up {
-                "Scroll to top"
+                crate::i18n::t().ui.scroll_to_top
             } else {
-                "Scroll to bottom"
+                crate::i18n::t().ui.scroll_to_bottom
             });
         paint(ui, rect, is_up, resp.hovered());
         if resp.clicked() {

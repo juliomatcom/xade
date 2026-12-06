@@ -112,31 +112,22 @@ impl FilePicker {
 
     /// "161 files, 12 folders match", with a nudge when the list is cut.
     fn summary(&self) -> String {
+        let t = &crate::i18n::t().ui;
         let (f, d) = (self.file_total, self.dir_total);
-        let plural =
-            |n: usize, one: &str, many: &str| format!("{n} {}", if n == 1 { one } else { many });
         let typed = !self.query.trim().is_empty();
-        let mut text = format!(
-            "{}, {}{}",
-            plural(f, "file", "files"),
-            plural(d, "folder", "folders"),
-            if typed { " match" } else { "" }
-        );
+        let mut text = (t.file_picker_counts)(f, d, typed);
         if f > self.matches.len() {
-            text.push_str(&format!(
-                " \u{2014} showing the {} {}, type more to narrow",
-                if typed { "best" } else { "first" },
-                self.matches.len()
-            ));
+            text.push_str(&(t.file_picker_cut)(typed, self.matches.len()));
         }
         text
     }
 
     fn title(&self) -> String {
+        let t = &crate::i18n::t().ui;
         match (self.roots.as_slice(), self.scoped) {
-            ([], _) => "Open file".into(),
-            ([r], _) => format!("Open file in {}", r.name),
-            _ => format!("Open file in all workspaces ({})", self.roots.len()),
+            ([], _) => t.file_picker_title.into(),
+            ([r], _) => (t.file_picker_title_in)(&r.name),
+            _ => (t.file_picker_title_all)(self.roots.len()),
         }
     }
 
@@ -173,12 +164,13 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
     let mut open = enter
         .then(|| st.matches.get(st.selected).copied())
         .flatten();
+    let t = &crate::i18n::t().ui;
     let resp = crate::ui::modal(ctx, egui::Id::unique("file_picker")).show(ctx, |ui| {
         ui.set_width(640.0);
         ui.label(theme::title(st.title(), 16.0));
         let edit = ui.add(
             egui::TextEdit::singleline(&mut st.query)
-                .hint_text("Search files by name or path")
+                .hint_text(t.file_picker_hint)
                 .desired_width(f32::INFINITY),
         );
         if !edit.has_focus() {
@@ -188,14 +180,11 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
         st.rank();
         ui.add_space(4.0);
         if st.roots.is_empty() {
-            ui.label(
-                RichText::new("No workspace to search. Add one in the sidebar.")
-                    .color(theme::text_muted()),
-            );
+            ui.label(RichText::new(t.file_picker_no_workspace).color(theme::text_muted()));
         } else if st.listed.is_none() {
-            ui.label(RichText::new("Listing files...").color(theme::text_muted()));
+            ui.label(RichText::new(t.file_picker_listing).color(theme::text_muted()));
         } else if st.matches.is_empty() {
-            ui.label(RichText::new("No files or folders match.").color(theme::text_muted()));
+            ui.label(RichText::new(t.file_picker_no_match).color(theme::text_muted()));
         } else {
             ui.label(
                 RichText::new(st.summary())

@@ -54,7 +54,7 @@ pub fn badge(ui: &mut egui::Ui, text: &str, color: egui::Color32) {
 
 /// The neutral badge editor windows carry where sessions show their origin.
 pub fn file_badge(ui: &mut egui::Ui) {
-    badge(ui, "File", theme::text_muted());
+    badge(ui, crate::i18n::t().ui.badge_file, theme::text_muted());
 }
 
 /// A window header's badge: every kind shares one muted color, focused or not.

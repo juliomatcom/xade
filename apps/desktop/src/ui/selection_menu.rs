@@ -186,8 +186,15 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
         .show(ctx, |ui| {
             egui::Frame::popup(ui.style()).show(ui, |ui| {
                 ui.horizontal(|ui| {
-                    copy = ui.button(icons::with(icons::COPY, "Copy")).clicked();
-                    quote = ui.button(icons::with(icons::QUOTE, "Quote")).clicked();
+                    copy = ui
+                        .button(icons::with(icons::COPY, crate::i18n::t().ui.selection_copy))
+                        .clicked();
+                    quote = ui
+                        .button(icons::with(
+                            icons::QUOTE,
+                            crate::i18n::t().ui.selection_quote,
+                        ))
+                        .clicked();
                 });
             });
         });
