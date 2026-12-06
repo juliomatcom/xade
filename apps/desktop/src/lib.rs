@@ -1,41 +1,13 @@
+mod agents;
 mod app;
-mod attach;
-mod backup;
 #[cfg(test)]
 mod bench;
-mod canvas;
-mod chrome;
-mod composer;
-mod config;
-mod conversation;
-mod diff;
-mod editor;
-mod errors;
-mod file_tree;
-mod find;
-mod git_changes;
-mod guide;
-mod home;
-pub mod icons;
-mod keymap;
-mod local_models;
+mod chat;
+pub mod i18n;
 mod logging;
-mod media;
-mod memory;
-mod mention;
-mod multi_view;
-mod running;
-mod scope;
-mod send_anim;
-mod session_view;
-mod status_bar;
-mod teams;
-mod theme;
-mod turn_files;
-mod update;
-mod upgrade;
-mod widgets;
-mod windows_state;
+mod settings;
+mod ui;
+mod windows;
 mod workspace;
 
 use std::path::{Path, PathBuf};
@@ -53,6 +25,7 @@ use xade_runtime::SessionManager;
 use xade_store::{StoreReader, StoreWriter};
 
 pub use crate::app::App;
+pub use crate::ui::icons;
 
 /// Smallest main window that still fits the top bar without overlap.
 pub const MIN_WINDOW_SIZE: [f32; 2] = [1280.0, 760.0];
@@ -306,7 +279,7 @@ pub fn backend_with(
         local: None,
         writer,
         reader,
-        config_path: config::path(dir),
+        config_path: settings::config::path(dir),
         logs: logging::log_dir(dir),
     };
     Ok((rt, launch))

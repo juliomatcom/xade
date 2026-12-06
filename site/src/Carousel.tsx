@@ -1,11 +1,13 @@
+import type { TFunction } from "i18next";
 import { useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 
 // A video slide shows `src` until it plays: keep that still small, it is the largest paint of the page.
 type Slide = { label: string; src: string; alt: string; video?: boolean };
 
-const slides: Slide[] = [
-  { label: "Multi-Session", src: "/app-poster.webp", video: true, alt: "Xade demo: a Multi-Session of #neon-1 on Antigravity, #opus-1 on Claude Code and #v4-flash-1 on OpenCode plans, codes and tests a feature in one window while a solo session fixes a slow query beside it" },
-  { label: "Home", src: "/app-home.webp", alt: "Xade Home view: a grid of searchable sessions, including a Multi-Session card with its member handles, with status and prompt-cache timers" },
+const getSlides = (t: TFunction): Slide[] => [
+  { label: t("home.carousel.multi.label"), src: "/app-poster.webp", video: true, alt: t("home.carousel.multi.alt") },
+  { label: t("home.carousel.home.label"), src: "/app-home.webp", alt: t("home.carousel.home.alt") },
 ];
 
 const WIDTH = 2960;
@@ -16,6 +18,8 @@ const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").match
 
 // The demo video plays through, then the screenshots advance. Every slide stays in the DOM for crawlers.
 export default function Carousel() {
+  const { t } = useTranslation();
+  const slides = getSlides(t);
   const [i, setI] = useState(0);
   const [hovered, setHovered] = useState(false);
   const [playing, setPlaying] = useState(false);
@@ -63,7 +67,7 @@ export default function Carousel() {
     <div
       role="region"
       aria-roledescription="carousel"
-      aria-label="Xade demo and screenshots"
+      aria-label={t("home.carousel.region")}
       className="group relative"
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
@@ -101,21 +105,21 @@ export default function Carousel() {
 
       <button
         onClick={() => go(i - 1)}
-        aria-label="Previous slide"
+        aria-label={t("home.carousel.previous")}
         className="absolute left-3 top-1/2 flex size-10 -translate-y-1/2 items-center justify-center rounded-full border border-edge bg-ink/70 text-white opacity-0 backdrop-blur transition hover:border-jade focus-visible:opacity-100 group-hover:opacity-100"
       >
         ‹
       </button>
       <button
         onClick={() => go(i + 1)}
-        aria-label="Next slide"
+        aria-label={t("home.carousel.next")}
         className="absolute right-3 top-1/2 flex size-10 -translate-y-1/2 items-center justify-center rounded-full border border-edge bg-ink/70 text-white opacity-0 backdrop-blur transition hover:border-jade focus-visible:opacity-100 group-hover:opacity-100"
       >
         ›
       </button>
 
       <div className="mt-5 flex items-center justify-center gap-2">
-        <div className="flex items-center gap-2" role="tablist" aria-label="Choose slide">
+        <div className="flex items-center gap-2" role="tablist" aria-label={t("home.carousel.choose")}>
           {slides.map((s, n) => (
             <button
               key={s.label}
@@ -130,7 +134,7 @@ export default function Carousel() {
         </div>
         {slides[i].video && (
           <button onClick={toggle} className="rounded-full border border-edge px-4 py-1.5 text-sm text-slate-400 transition hover:border-jade hover:text-white">
-            {playing ? "Pause" : "Play"}
+            {playing ? t("home.carousel.pause") : t("home.carousel.play")}
           </button>
         )}
       </div>

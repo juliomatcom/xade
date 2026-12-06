@@ -1,0 +1,144 @@
+//! Reading, writing and watching files on disk.
+
+use super::*;
+
+/// One editor's file to compare with disk, copied off the UI thread.
+pub struct DiskJob {
+    pub id: EditorId,
+    pub path: PathBuf,
+    /// The mtime the editor last saw.
+    pub known: Option<SystemTime>,
+    pub image: bool,
+    pub dirty: bool,
+}
+
+/// What a changed file turned into: text or pixels read, or just a flag for a dirty editor.
+pub enum DiskChange {
+    Text {
+        text: Result<String, String>,
+    },
+    Image {
+        pixels: Result<egui::ColorImage, String>,
+    },
+    ChangedWhileDirty,
+}
+
+/// Compares one file with its editor (blocking): `None` when the mtime is unchanged or unreadable,
+/// else the new mtime and what to do. Dirty text is not read, only flagged.
+pub fn check_disk(job: DiskJob) -> Option<(EditorId, SystemTime, DiskChange)> {
+    let now = mtime(&job.path)?;
+    if Some(now) == job.known {
+        return None;
+    }
+    let change = if job.image {
+        DiskChange::Image {
+            pixels: read_image(&job.path),
+        }
+    } else if job.dirty {
+        DiskChange::ChangedWhileDirty
+    } else {
+        DiskChange::Text {
+            text: read_file(&job.path),
+        }
+    };
+    Some((job.id, now, change))
+}
+
+pub enum SaveOutcome {
+    Saved(PathBuf),
+    /// The save dialog was dismissed.
+    Cancelled,
+    Failed(String),
+}
+
+pub fn mtime(path: &Path) -> Option<SystemTime> {
+    std::fs::metadata(path).and_then(|m| m.modified()).ok()
+}
+
+/// Reads a UTF-8 text file of at most `MAX_FILE_BYTES`.
+pub fn read_file(path: &Path) -> Result<String, String> {
+    let name = display_name(path);
+    let meta = std::fs::metadata(path)
+        .map_err(|e| (crate::i18n::t().workspace.editor_cannot_open)(&name, &e.to_string()))?;
+    if meta.len() > MAX_FILE_BYTES {
+        return Err((crate::i18n::t().workspace.editor_too_large)(
+            &name,
+            MAX_FILE_BYTES / (1024 * 1024),
+        ));
+    }
+    std::fs::read_to_string(path)
+        .map_err(|e| (crate::i18n::t().workspace.editor_cannot_open)(&name, &e.to_string()))
+}
+
+/// Decodes a raster image of at most `MAX_IMAGE_BYTES` into RGBA pixels (blocking).
+pub fn read_image(path: &Path) -> Result<egui::ColorImage, String> {
+    let name = display_name(path);
+    let meta = std::fs::metadata(path)
+        .map_err(|e| (crate::i18n::t().workspace.editor_cannot_open)(&name, &e.to_string()))?;
+    if meta.len() > MAX_IMAGE_BYTES {
+        let mb = MAX_IMAGE_BYTES / (1024 * 1024);
+        return Err((crate::i18n::t().workspace.editor_too_large)(&name, mb));
+    }
+    let bytes = std::fs::read(path)
+        .map_err(|e| (crate::i18n::t().workspace.editor_cannot_open)(&name, &e.to_string()))?;
+    let reader = image::ImageReader::new(std::io::Cursor::new(bytes))
+        .with_guessed_format()
+        .map_err(|e| (crate::i18n::t().workspace.editor_cannot_open)(&name, &e.to_string()))?;
+    let rgba = reader
+        .decode()
+        .map_err(|e| (crate::i18n::t().workspace.editor_cannot_open)(&name, &e.to_string()))?
+        .into_rgba8();
+    let (w, h) = rgba.dimensions();
+    Ok(egui::ColorImage::from_rgba_unmultiplied(
+        [w as usize, h as usize],
+        rgba.as_raw(),
+    ))
+}
+
+/// Reads `path` as an image when its extension is a supported raster format, else as UTF-8 text.
+pub fn read_entry(path: &Path) -> Result<FileContent, String> {
+    if is_image_path(path) {
+        read_image(path).map(FileContent::Image)
+    } else {
+        read_file(path).map(FileContent::Text)
+    }
+}
+
+pub(super) fn display_name(path: &Path) -> String {
+    path.file_name().map_or_else(
+        || path.display().to_string(),
+        |n| n.to_string_lossy().into_owned(),
+    )
+}
+
+/// Writes through a temp file in the same directory, then renames it over `path`.
+pub fn write_atomic(path: &Path, text: &str) -> std::io::Result<()> {
+    let dir = path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    let name = path.file_name().ok_or_else(|| {
+        std::io::Error::new(std::io::ErrorKind::InvalidInput, "path has no file name")
+    })?;
+    let tmp = dir.join(format!(
+        ".{}.xade-{}.tmp",
+        name.to_string_lossy(),
+        std::process::id()
+    ));
+    let write = || -> std::io::Result<()> {
+        let mut f = std::fs::File::create(&tmp)?;
+        f.write_all(text.as_bytes())?;
+        f.sync_all()?;
+        if let Ok(meta) = std::fs::metadata(path) {
+            if let Err(e) = std::fs::set_permissions(&tmp, meta.permissions()) {
+                tracing::warn!(error = %e, "could not keep the file's permissions");
+            }
+        }
+        std::fs::rename(&tmp, path)
+    };
+    let res = write();
+    if res.is_err() {
+        let _ = std::fs::remove_file(&tmp);
+    }
+    res
+}

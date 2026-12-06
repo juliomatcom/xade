@@ -1,4 +1,6 @@
+import type { TFunction } from "i18next";
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { Trans, useTranslation } from "react-i18next";
 import LazyLogo from "./LazyLogo";
 import Carousel from "./Carousel";
 import Backdrop from "./Backdrop";
@@ -6,8 +8,9 @@ import ScrollArrows from "./ScrollArrows";
 import SpeedCharts from "./SpeedCharts";
 import MultiSession from "./MultiSession";
 import { CliRow } from "./Clis";
-import { faq } from "./faq";
+import { getFaq } from "./faq";
 import { DownloadIcon, Footer, GitHubIcon, Header, INSTALL, INSTALL_WIN, RELEASES, REPO } from "./Layout";
+import { href } from "./i18n";
 
 
 function TeamIcon() {
@@ -42,36 +45,20 @@ function ForkIcon() {
   );
 }
 
-const pillars: [title: string, desc: string, icon: () => ReactNode][] = [
-  [
-    "Saved teams & shared memory",
-    "Save a roster of models with their thinking levels, an instructions.md, and Markdown memory shared across every CLI. Memory is read once per session, so provider prompt caches stay intact.",
-    TeamIcon,
-  ],
-  [
-    "Your setup, as is",
-    "Xade drives the official agent CLIs you already have installed and signed in, with your settings, MCP servers, skills and permission rules. No API keys to paste and nothing new to configure.",
-    TerminalIcon,
-  ],
-  [
-    "Hit a limit? Switch providers",
-    "Fork a session to another provider when you hit a rate limit or want a second opinion. The new agent starts from a summary of the work, without leaving the workspace.",
-    ForkIcon,
-  ],
-  [
-    "100% free, local & open source",
-    "MIT licensed, with zero telemetry, no Xade account, and no paywall. Session history, saved teams and memory stay on your machine in SQLite and plain Markdown files.",
-    () => <ShieldIcon className="size-5" />,
-  ],
+const getPillars = (t: TFunction): [title: string, desc: string, icon: () => ReactNode][] => [
+  [t("home.why.pillars.teams.title"), t("home.why.pillars.teams.desc"), TeamIcon],
+  [t("home.why.pillars.setup.title"), t("home.why.pillars.setup.desc"), TerminalIcon],
+  [t("home.why.pillars.fork.title"), t("home.why.pillars.fork.desc"), ForkIcon],
+  [t("home.why.pillars.free.title"), t("home.why.pillars.free.desc"), () => <ShieldIcon className="size-5" />],
 ];
 
-const features = [
-  ["Side by side", "Run multiple agent sessions in side-by-side windows."],
-  ["Your setup, as is", "Your login, CLAUDE.md files, MCP servers, skills and permission rules all apply."],
-  ["Review before it lands", "Every change shows up in a side-by-side diff. Turn auto-approve on or off per session."],
-  ["Searchable sessions", "Saved locally in SQLite and searchable. Typos are fine. Import and resume existing sessions."],
-  ["Model, effort, context", "Pick the model and effort level, and watch the context and token meters."],
-  ["Git in view", "The branch and changed-file count stay visible in the bottom bar."],
+const getFeatures = (t: TFunction): [string, string][] => [
+  [t("home.features.sideBySide.title"), t("home.features.sideBySide.desc")],
+  [t("home.features.setup.title"), t("home.features.setup.desc")],
+  [t("home.features.review.title"), t("home.features.review.desc")],
+  [t("home.features.search.title"), t("home.features.search.desc")],
+  [t("home.features.model.title"), t("home.features.model.desc")],
+  [t("home.features.git.title"), t("home.features.git.desc")],
 ];
 
 const downloads = [
@@ -115,6 +102,7 @@ function ShieldIcon({ className = "size-4 shrink-0" }: { className?: string }) {
 }
 
 function Copy({ text }: { text: string }) {
+  const { t } = useTranslation();
   const [done, setDone] = useState(false);
   return (
     <button
@@ -126,7 +114,7 @@ function Copy({ text }: { text: string }) {
       }}
       className="shrink-0 rounded-md border border-edge px-2.5 py-1 font-mono text-xs text-slate-400 transition hover:border-jade hover:text-jade"
     >
-      {done ? "copied" : "copy"}
+      {done ? t("home.install.copied") : t("home.install.copy")}
     </button>
   );
 }
@@ -146,6 +134,10 @@ function detectOs(): DetectedOs {
 }
 
 export default function App() {
+  const { t } = useTranslation();
+  const faq = getFaq(t);
+  const pillars = getPillars(t);
+  const features = getFeatures(t);
   const [os, setOs] = useState<DetectedOs>(null);
   useEffect(() => {
     setOs(detectOs());
@@ -159,13 +151,15 @@ export default function App() {
 
       <main className="relative mx-auto max-w-6xl px-3 sm:px-6">
         <section className="pb-20 pt-10 text-center md:pt-16">
-          <p style={{ "--d": "0ms" } as CSSProperties} className="rise mb-5 font-mono text-base font-medium uppercase tracking-[0.2em] text-jade sm:text-xl">Open, Free and Independent</p>
+          <p style={{ "--d": "0ms" } as CSSProperties} className="rise mb-5 font-mono text-base font-medium uppercase tracking-[0.2em] text-jade sm:text-xl">{t("home.hero.eyebrow")}</p>
           <h1 style={{ "--d": "70ms" } as CSSProperties} className="rise mx-auto max-w-6xl text-3xl font-bold leading-[1.1] tracking-tight text-white sm:whitespace-nowrap sm:text-4xl md:text-5xl">
-            Agentic{" "}
-            <span className="bg-gradient-to-r from-emerald-300 to-jade-deep bg-clip-text text-transparent">Development Environment</span>
+            <Trans
+              i18nKey="home.hero.title"
+              components={{ gradient: <span className="bg-gradient-to-r from-emerald-300 to-jade-deep bg-clip-text text-transparent" /> }}
+            />
           </h1>
           <p style={{ "--d": "140ms" } as CSSProperties} className="rise mx-auto mt-6 max-w-2xl text-lg text-slate-400">
-            Bring your own subscription. Orchestrate your Coding Agents in one place. Build your own AI Software Factory, vendor-free.
+            {t("home.hero.subtitle")}
           </p>
           <div className="relative">
             <CliRow swap delay={210} />
@@ -174,21 +168,21 @@ export default function App() {
                 {os === "macOS" && <AppleIcon className="size-5" />}
                 {os === "Linux" && <LinuxIcon className="size-5" />}
                 {os === "Windows" && <WindowsIcon className="size-5" />}
-                <span>{os ? `Install in ${os}` : "Install Xade"}</span>
+                <span>{os ? t("home.hero.installIn", { os }) : t("home.hero.installXade")}</span>
                 <span
                   role="tooltip"
                   className="pointer-events-none absolute bottom-full left-1/2 z-20 mb-2.5 -translate-x-1/2 whitespace-nowrap rounded-lg border border-edge bg-ink/95 px-3 py-1.5 text-xs font-medium text-slate-200 opacity-0 shadow-lg transition group-hover:opacity-100 group-focus-visible:opacity-100"
                 >
-                  One command to install in seconds.
+                  {t("home.hero.installTip")}
                 </span>
               </a>
               <a href={REPO} rel="noopener" className="flex items-center gap-2 rounded-lg border border-edge bg-ink/85 px-6 py-3 text-sm font-semibold text-white shadow-[0_6px_22px_rgb(0_0_0/0.65)] transition hover:border-slate-500">
-                <GitHubIcon /> View on GitHub
+                <GitHubIcon /> {t("home.hero.viewOnGithub")}
               </a>
             </div>
             <p style={{ "--d": "350ms" } as CSSProperties} className="rise mx-auto mt-5 inline-flex items-center justify-center gap-2 text-sm text-slate-400">
               <ShieldIcon className="size-4 shrink-0 text-jade" />
-              <span>Zero telemetry, zero tracking. Xade saves your session history on your machine.</span>
+              <span>{t("home.hero.privacy")}</span>
             </p>
           </div>
 
@@ -202,16 +196,16 @@ export default function App() {
         <section id="powered-by-rust" aria-labelledby="speed" className="scroll-mt-24 pb-24">
           <div className="grid items-center gap-8 rounded-3xl border border-edge bg-gradient-to-br from-slab to-ink p-4 sm:p-8 md:grid-cols-2 md:p-12">
             <div>
-              <p className="font-mono text-sm uppercase tracking-widest text-jade">Powered by Rust</p>
-              <h2 id="speed" className="mt-3 text-3xl font-semibold tracking-tight text-white sm:text-4xl">Super fast, because it is native</h2>
+              <p className="font-mono text-sm uppercase tracking-widest text-jade">{t("home.speed.eyebrow")}</p>
+              <h2 id="speed" className="mt-3 text-3xl font-semibold tracking-tight text-white sm:text-4xl">{t("home.speed.title")}</h2>
               <p className="mt-3 leading-relaxed text-slate-400">
-                No browser engine and no web runtime. Xade is a single native Rust binary that renders on the GPU, built to stay responsive while several agents stream at once.
+                {t("home.speed.text")}
               </p>
               <dl className="mt-8 grid grid-cols-3 gap-3 text-center">
                 {[
                   ["100%", "Rust"],
                   ["0", "Electron"],
-                  ["GPU", "rendered"],
+                  ["GPU", t("home.speed.rendered")],
                 ].map(([v, l]) => (
                   <div key={l} className="rounded-xl border border-edge bg-ink/60 p-3 sm:p-4">
                     <dt className="text-sm text-slate-400">{l}</dt>
@@ -225,18 +219,18 @@ export default function App() {
         </section>
 
         <section id="why" className="scroll-mt-24 pb-24">
-          <h2 className="mx-auto max-w-3xl text-center text-3xl font-semibold tracking-tight text-white sm:text-4xl">One place for every agent and model</h2>
+          <h2 className="mx-auto max-w-3xl text-center text-3xl font-semibold tracking-tight text-white sm:text-4xl">{t("home.why.title")}</h2>
           <p className="mx-auto mt-3 max-w-2xl text-center text-slate-400">
-            Today Xade drives Claude Code, Codex, Antigravity, OpenCode, Grok, GitHub Copilot and Local models on your own computer—solo or as saved teams with shared memory—and sessions can be forked between them.
+            {t("home.why.text")}
           </p>
           <div className="mt-12 grid gap-px overflow-hidden rounded-2xl border border-edge bg-edge md:grid-cols-2">
-            {pillars.map(([t, d, Icon]) => (
-              <article key={t} className="bg-ink p-5 sm:p-8">
+            {pillars.map(([title, d, Icon]) => (
+              <article key={title} className="bg-ink p-5 sm:p-8">
                 <div className="flex items-center gap-3.5">
                   <span className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-jade-deep/50 bg-jade/10 text-jade">
                     <Icon />
                   </span>
-                  <h3 className="text-xl font-semibold text-white">{t}</h3>
+                  <h3 className="text-xl font-semibold text-white">{title}</h3>
                 </div>
                 <p className="mt-4 leading-relaxed text-slate-400">{d}</p>
               </article>
@@ -245,14 +239,14 @@ export default function App() {
         </section>
 
         <section className="pb-24" aria-labelledby="features">
-          <h2 id="features" className="text-3xl font-semibold tracking-tight text-white">Everything you need, nothing you don't</h2>
+          <h2 id="features" className="text-3xl font-semibold tracking-tight text-white">{t("home.features.title")}</h2>
           <p className="mt-3 max-w-2xl text-slate-400">
-            Simple, opinionated and really fast. History is saved locally; it runs the official CLIs you already have.
+            {t("home.features.text")}
           </p>
           <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {features.map(([t, d]) => (
-              <article key={t} className="rounded-xl border border-edge bg-slab/60 p-4 transition hover:border-jade-deep sm:p-6">
-                <h3 className="font-semibold text-white">{t}</h3>
+            {features.map(([title, d]) => (
+              <article key={title} className="rounded-xl border border-edge bg-slab/60 p-4 transition hover:border-jade-deep sm:p-6">
+                <h3 className="font-semibold text-white">{title}</h3>
                 <p className="mt-2 text-sm leading-relaxed text-slate-400">{d}</p>
               </article>
             ))}
@@ -262,9 +256,9 @@ export default function App() {
         <section id="install" className="scroll-mt-24 pb-24">
           <div className="rounded-3xl border border-edge bg-gradient-to-br from-slab to-ink p-4 sm:p-8 md:p-12">
             <h2 className="flex items-center gap-3 text-3xl font-semibold tracking-tight text-white">
-              <TerminalIcon className="size-7 text-jade" /> Install
+              <TerminalIcon className="size-7 text-jade" /> {t("home.install.title")}
             </h2>
-            <p className="mt-3 text-slate-400">One command for macOS (Apple Silicon), Linux (x86_64, aarch64) and Windows (x86_64). Run it again to update.</p>
+            <p className="mt-3 text-slate-400">{t("home.install.text")}</p>
             <div className="mt-6 space-y-3">
               <div>
                 <div className="mb-1.5 font-mono text-xs text-slate-400">macOS &amp; Linux</div>
@@ -282,14 +276,14 @@ export default function App() {
               </div>
             </div>
             <p className="mt-4 text-sm text-slate-400">
-              Requires git and at least one of these, installed and signed in: Claude Code, Codex (<code className="font-mono">codex</code>), Antigravity (<code className="font-mono">agy</code>), OpenCode (<code className="font-mono">opencode</code>) Grok (<code className="font-mono">grok</code>) or GitHub Copilot (<code className="font-mono">copilot</code>). VS Code with the <code className="font-mono">code</code> command is optional. Linux needs a Vulkan-capable GPU driver.
+              <Trans i18nKey="home.install.requires" components={{ code: <code className="font-mono" /> }} />
             </p>
 
             <div id="download" className="mt-8 scroll-mt-24 border-t border-edge pt-8">
               <h3 className="flex items-center gap-2.5 text-xl font-semibold text-white">
-                <DownloadIcon className="size-5 text-jade" /> Or download a build
+                <DownloadIcon className="size-5 text-jade" /> {t("home.install.orDownload")}
               </h3>
-              <p className="mt-2 text-slate-400">Builds are published on every push to main.</p>
+              <p className="mt-2 text-slate-400">{t("home.install.builds")}</p>
               <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 {downloads.map(([os, arch, file]) => (
                   <a key={file} href={`${REPO}/releases/latest/download/${file}`} className="group rounded-xl border border-edge bg-ink/60 p-5 transition hover:border-jade">
@@ -304,16 +298,16 @@ export default function App() {
               </div>
               <div className="mt-6 flex flex-wrap items-center gap-4 text-sm text-slate-400">
                 <a href={RELEASES} className="flex items-center gap-2 rounded-lg border border-edge px-4 py-2 font-medium text-white transition hover:border-slate-500">
-                  <GitHubIcon className="size-4" /> All releases
+                  <GitHubIcon className="size-4" /> {t("home.install.allReleases")}
                 </a>
-                <span>Unsigned builds: right-click Xade.app → Open on macOS; SmartScreen → More info → Run anyway on Windows.</span>
+                <span>{t("home.install.unsigned")}</span>
               </div>
             </div>
           </div>
         </section>
 
         <section id="faq" className="scroll-mt-24 pb-24" aria-labelledby="faq-title">
-          <h2 id="faq-title" className="text-3xl font-semibold tracking-tight text-white">Frequently asked questions</h2>
+          <h2 id="faq-title" className="text-3xl font-semibold tracking-tight text-white">{t("home.faq.title")}</h2>
           <div className="mt-8 divide-y divide-edge rounded-2xl border border-edge">
             {faq.map(([q, a]) => (
               <details key={q} className="group p-4 sm:p-6" open>
@@ -325,7 +319,7 @@ export default function App() {
             ))}
           </div>
           <p className="mt-4 text-sm text-slate-400">
-            Coming from T3 Code? <a href="/t3-code-alternative/" className="underline hover:text-white">See how Xade compares as a T3 Code alternative</a>.
+            <Trans i18nKey="home.faq.t3" components={{ t3: <a href={href("/t3-code-alternative/")} className="underline hover:text-white" /> }} />
           </p>
           <script
             type="application/ld+json"
@@ -339,16 +333,16 @@ export default function App() {
           />
         </section>
 
-        <section className="pb-24" aria-label="Built from jade">
+        <section className="pb-24" aria-label={t("home.openSource.label")}>
           <div className="grid items-center gap-6 overflow-hidden rounded-3xl border border-edge bg-gradient-to-br from-slab to-ink p-4 sm:p-8 md:grid-cols-2 md:p-12">
             <div>
-              <h2 className="text-3xl font-semibold tracking-tight text-white">Open source, built in the open</h2>
-              <p className="mt-3 text-slate-400">Xade is MIT licensed and written in Rust. Read the code, file an issue, or send a pull request.</p>
+              <h2 className="text-3xl font-semibold tracking-tight text-white">{t("home.openSource.title")}</h2>
+              <p className="mt-3 text-slate-400">{t("home.openSource.text")}</p>
               <div className="mt-6 flex flex-wrap gap-3">
                 <a href={REPO} rel="noopener" className="flex items-center gap-2 rounded-lg bg-jade px-5 py-2.5 text-sm font-semibold text-ink transition hover:bg-emerald-300">
-                  <GitHubIcon /> View on GitHub
+                  <GitHubIcon /> {t("home.openSource.viewOnGithub")}
                 </a>
-                <a href={`${REPO}/issues`} className="rounded-lg border border-edge px-5 py-2.5 text-sm font-semibold text-white transition hover:border-slate-500">Report an issue</a>
+                <a href={`${REPO}/issues`} className="rounded-lg border border-edge px-5 py-2.5 text-sm font-semibold text-white transition hover:border-slate-500">{t("home.openSource.reportIssue")}</a>
               </div>
             </div>
             <div className="mx-auto aspect-square w-full max-w-xs">

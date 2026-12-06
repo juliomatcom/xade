@@ -21,10 +21,13 @@ fn memory_is_saved_undone_proposed_and_typed() {
     x.write(REMEMBER_PROMPT);
     x.send(Modifiers::COMMAND, Key::Enter);
     x.wait_for("the saved card", |ui| {
-        ui.query_by_label("Remembered · indent").is_some() && ui.query_by_label("Undo").is_some()
+        ui.query_by_label("Remembered · indent").is_some()
+            && ui
+                .query_by_label(xade::i18n::EN.agents.memory_undo)
+                .is_some()
     });
     assert!(x.workspace_memory().ends_with("- indent: use tabs\n"));
-    x.ui.get_by_label("Undo").click();
+    x.ui.get_by_label(xade::i18n::EN.agents.memory_undo).click();
     x.wait_for("the undone note", |ui| {
         ui.query_by_label("Memory change undone · indent").is_some()
     });
@@ -38,7 +41,7 @@ fn memory_is_saved_undone_proposed_and_typed() {
         ui.query_by_label("Save to global memory?").is_some()
     });
     assert_eq!(x.global_memory(), "", "a proposal writes nothing");
-    x.ui.get_by_label("Save").click();
+    x.ui.get_by_label(xade::i18n::EN.agents.memory_save).click();
     x.wait_for("the accepted card", |ui| {
         ui.query_by_label("Remembered · lint").is_some()
     });
@@ -57,10 +60,14 @@ fn memory_is_saved_undone_proposed_and_typed() {
 
     x.ui.get_by_label(icons::MENU).click();
     x.settle();
-    x.ui.get_by_label_contains(&icons::with(icons::MEMORY, "Memory"))
-        .click();
+    x.ui.get_by_label_contains(&icons::with(
+        icons::MEMORY,
+        xade::i18n::EN.windows.sidebar_memory,
+    ))
+    .click();
     x.settle();
-    x.ui.get_by_label("Global memory").click();
+    x.ui.get_by_label(xade::i18n::EN.windows.menu_global_memory)
+        .click();
     x.wait_up_to(Duration::from_secs(30), "global.md in an editor", |ui| {
         editor_text(ui).is_some()
     });

@@ -27,8 +27,9 @@
 - Version updates are periodic and manual; never upgrade/swap a package without asking (CI builds with `--locked`). egui-family crates move together.
 - `tracing` for logs; never log prompt or message text above `debug`.
 - Never swallow an error: log it, or report it to the user (`App::report`); the UI never panics out of a frame.
-- UI colors only from `theme.rs` tokens.
-- UI is square: windows, panels, menus, text inputs, frames and painted rects have no corner radius (`CornerRadius::ZERO`, painter rounding `0.0`); never add rounding, except buttons and dropdown triggers (`theme::BUTTON_RADIUS`, applied by the button style; a hand-painted button uses the constant), the chat message box (`chrome::message_box`), badges (outlined tags and pills, radius `chrome::BADGE_RADIUS`; prefer `chrome::badge`) and the chat bubble (`conversation::bubble`, shared by single and multi-session chats), rounded with a tail whose side is a parameter (`Tail::Right` for the user, `Tail::Left` for model-to-model).
+- UI colors only from `settings/theme.rs` tokens.
+- UI text only from `i18n::t()`: add a field and its English to the domain's table, `i18n/<domain>.rs` (a `fn` field for counts or values), read as `t().<domain>.<field>`; other locales fall back via `..<domain>::EN`. Never translate provider output, model names, logs, CLI flags or settings keys; tests match English (`i18n::EN`).
+- UI is square: windows, panels, menus, text inputs, frames and painted rects have no corner radius (`CornerRadius::ZERO`, painter rounding `0.0`); never add rounding, except buttons and dropdown triggers (`theme::BUTTON_RADIUS`, applied by the button style; a hand-painted button uses the constant), the chat message box (`ui::controls::message_box`), badges (outlined tags and pills, radius `ui::controls::BADGE_RADIUS`; prefer `ui::controls::badge`) and the chat bubble (`conversation::bubble`, shared by single and multi-session chats), rounded with a tail whose side is a parameter (`Tail::Right` for the user, `Tail::Left` for model-to-model).
 
 ## Docs
 - Wiki edits follow AGENTS.md "Wiki Upkeep". Protocol facts in claude-protocol.md must be backed by a fixture.

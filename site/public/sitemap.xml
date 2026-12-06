@@ -1,49 +1,330 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">
   <url>
     <loc>https://xade.pro/</loc>
-    <lastmod>2026-12-04</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://xade.pro/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://xade.pro/es/"/>
+    <xhtml:link rel="alternate" hreflang="pl" href="https://xade.pro/pl/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://xade.pro/zh-tw/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://xade.pro/"/>
+    <lastmod>2026-12-06</lastmod>
     <changefreq>daily</changefreq>
     <priority>1.0</priority>
     <image:image><image:loc>https://xade.pro/og.png</image:loc></image:image>
   </url>
   <url>
     <loc>https://xade.pro/t3-code-alternative/</loc>
-    <lastmod>2026-12-04</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://xade.pro/t3-code-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://xade.pro/es/t3-code-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="pl" href="https://xade.pro/pl/t3-code-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://xade.pro/zh-tw/t3-code-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://xade.pro/t3-code-alternative/"/>
+    <lastmod>2026-12-06</lastmod>
     <changefreq>daily</changefreq>
     <priority>0.8</priority>
     <image:image><image:loc>https://xade.pro/app.webp</image:loc></image:image>
   </url>
   <url>
     <loc>https://xade.pro/shared-memory/</loc>
-    <lastmod>2026-12-04</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://xade.pro/shared-memory/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://xade.pro/es/shared-memory/"/>
+    <xhtml:link rel="alternate" hreflang="pl" href="https://xade.pro/pl/shared-memory/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://xade.pro/zh-tw/shared-memory/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://xade.pro/shared-memory/"/>
+    <lastmod>2026-12-06</lastmod>
     <changefreq>daily</changefreq>
     <priority>0.8</priority>
     <image:image><image:loc>https://xade.pro/og.png</image:loc></image:image>
   </url>
   <url>
     <loc>https://xade.pro/teams/</loc>
-    <lastmod>2026-12-04</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://xade.pro/teams/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://xade.pro/es/teams/"/>
+    <xhtml:link rel="alternate" hreflang="pl" href="https://xade.pro/pl/teams/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://xade.pro/zh-tw/teams/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://xade.pro/teams/"/>
+    <lastmod>2026-12-06</lastmod>
     <changefreq>daily</changefreq>
     <priority>0.8</priority>
     <image:image><image:loc>https://xade.pro/og.png</image:loc></image:image>
   </url>
   <url>
     <loc>https://xade.pro/local-ai/</loc>
-    <lastmod>2026-12-05</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://xade.pro/local-ai/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://xade.pro/es/local-ai/"/>
+    <xhtml:link rel="alternate" hreflang="pl" href="https://xade.pro/pl/local-ai/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://xade.pro/zh-tw/local-ai/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://xade.pro/local-ai/"/>
+    <lastmod>2026-12-06</lastmod>
     <changefreq>daily</changefreq>
     <priority>0.8</priority>
     <image:image><image:loc>https://xade.pro/og.png</image:loc></image:image>
   </url>
   <url>
     <loc>https://xade.pro/privacy/</loc>
-    <lastmod>2026-12-04</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://xade.pro/privacy/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://xade.pro/es/privacy/"/>
+    <xhtml:link rel="alternate" hreflang="pl" href="https://xade.pro/pl/privacy/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://xade.pro/zh-tw/privacy/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://xade.pro/privacy/"/>
+    <lastmod>2026-12-06</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://xade.pro/terms/</loc>
-    <lastmod>2026-12-04</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://xade.pro/terms/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://xade.pro/es/terms/"/>
+    <xhtml:link rel="alternate" hreflang="pl" href="https://xade.pro/pl/terms/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://xade.pro/zh-tw/terms/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://xade.pro/terms/"/>
+    <lastmod>2026-12-06</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.5</priority>
+  </url>
+  <url>
+    <loc>https://xade.pro/es/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://xade.pro/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://xade.pro/es/"/>
+    <xhtml:link rel="alternate" hreflang="pl" href="https://xade.pro/pl/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://xade.pro/zh-tw/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://xade.pro/"/>
+    <lastmod>2026-12-06</lastmod>
+    <changefreq>daily</changefreq>
+    <priority>1.0</priority>
+    <image:image><image:loc>https://xade.pro/og.png</image:loc></image:image>
+  </url>
+  <url>
+    <loc>https://xade.pro/es/t3-code-alternative/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://xade.pro/t3-code-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://xade.pro/es/t3-code-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="pl" href="https://xade.pro/pl/t3-code-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://xade.pro/zh-tw/t3-code-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://xade.pro/t3-code-alternative/"/>
+    <lastmod>2026-12-06</lastmod>
+    <changefreq>daily</changefreq>
+    <priority>0.8</priority>
+    <image:image><image:loc>https://xade.pro/app.webp</image:loc></image:image>
+  </url>
+  <url>
+    <loc>https://xade.pro/es/shared-memory/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://xade.pro/shared-memory/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://xade.pro/es/shared-memory/"/>
+    <xhtml:link rel="alternate" hreflang="pl" href="https://xade.pro/pl/shared-memory/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://xade.pro/zh-tw/shared-memory/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://xade.pro/shared-memory/"/>
+    <lastmod>2026-12-06</lastmod>
+    <changefreq>daily</changefreq>
+    <priority>0.8</priority>
+    <image:image><image:loc>https://xade.pro/og.png</image:loc></image:image>
+  </url>
+  <url>
+    <loc>https://xade.pro/es/teams/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://xade.pro/teams/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://xade.pro/es/teams/"/>
+    <xhtml:link rel="alternate" hreflang="pl" href="https://xade.pro/pl/teams/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://xade.pro/zh-tw/teams/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://xade.pro/teams/"/>
+    <lastmod>2026-12-06</lastmod>
+    <changefreq>daily</changefreq>
+    <priority>0.8</priority>
+    <image:image><image:loc>https://xade.pro/og.png</image:loc></image:image>
+  </url>
+  <url>
+    <loc>https://xade.pro/es/local-ai/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://xade.pro/local-ai/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://xade.pro/es/local-ai/"/>
+    <xhtml:link rel="alternate" hreflang="pl" href="https://xade.pro/pl/local-ai/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://xade.pro/zh-tw/local-ai/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://xade.pro/local-ai/"/>
+    <lastmod>2026-12-06</lastmod>
+    <changefreq>daily</changefreq>
+    <priority>0.8</priority>
+    <image:image><image:loc>https://xade.pro/og.png</image:loc></image:image>
+  </url>
+  <url>
+    <loc>https://xade.pro/es/privacy/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://xade.pro/privacy/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://xade.pro/es/privacy/"/>
+    <xhtml:link rel="alternate" hreflang="pl" href="https://xade.pro/pl/privacy/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://xade.pro/zh-tw/privacy/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://xade.pro/privacy/"/>
+    <lastmod>2026-12-06</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.6</priority>
+  </url>
+  <url>
+    <loc>https://xade.pro/es/terms/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://xade.pro/terms/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://xade.pro/es/terms/"/>
+    <xhtml:link rel="alternate" hreflang="pl" href="https://xade.pro/pl/terms/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://xade.pro/zh-tw/terms/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://xade.pro/terms/"/>
+    <lastmod>2026-12-06</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.5</priority>
+  </url>
+  <url>
+    <loc>https://xade.pro/pl/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://xade.pro/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://xade.pro/es/"/>
+    <xhtml:link rel="alternate" hreflang="pl" href="https://xade.pro/pl/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://xade.pro/zh-tw/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://xade.pro/"/>
+    <lastmod>2026-12-06</lastmod>
+    <changefreq>daily</changefreq>
+    <priority>1.0</priority>
+    <image:image><image:loc>https://xade.pro/og.png</image:loc></image:image>
+  </url>
+  <url>
+    <loc>https://xade.pro/pl/t3-code-alternative/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://xade.pro/t3-code-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://xade.pro/es/t3-code-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="pl" href="https://xade.pro/pl/t3-code-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://xade.pro/zh-tw/t3-code-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://xade.pro/t3-code-alternative/"/>
+    <lastmod>2026-12-06</lastmod>
+    <changefreq>daily</changefreq>
+    <priority>0.8</priority>
+    <image:image><image:loc>https://xade.pro/app.webp</image:loc></image:image>
+  </url>
+  <url>
+    <loc>https://xade.pro/pl/shared-memory/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://xade.pro/shared-memory/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://xade.pro/es/shared-memory/"/>
+    <xhtml:link rel="alternate" hreflang="pl" href="https://xade.pro/pl/shared-memory/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://xade.pro/zh-tw/shared-memory/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://xade.pro/shared-memory/"/>
+    <lastmod>2026-12-06</lastmod>
+    <changefreq>daily</changefreq>
+    <priority>0.8</priority>
+    <image:image><image:loc>https://xade.pro/og.png</image:loc></image:image>
+  </url>
+  <url>
+    <loc>https://xade.pro/pl/teams/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://xade.pro/teams/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://xade.pro/es/teams/"/>
+    <xhtml:link rel="alternate" hreflang="pl" href="https://xade.pro/pl/teams/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://xade.pro/zh-tw/teams/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://xade.pro/teams/"/>
+    <lastmod>2026-12-06</lastmod>
+    <changefreq>daily</changefreq>
+    <priority>0.8</priority>
+    <image:image><image:loc>https://xade.pro/og.png</image:loc></image:image>
+  </url>
+  <url>
+    <loc>https://xade.pro/pl/local-ai/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://xade.pro/local-ai/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://xade.pro/es/local-ai/"/>
+    <xhtml:link rel="alternate" hreflang="pl" href="https://xade.pro/pl/local-ai/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://xade.pro/zh-tw/local-ai/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://xade.pro/local-ai/"/>
+    <lastmod>2026-12-06</lastmod>
+    <changefreq>daily</changefreq>
+    <priority>0.8</priority>
+    <image:image><image:loc>https://xade.pro/og.png</image:loc></image:image>
+  </url>
+  <url>
+    <loc>https://xade.pro/pl/privacy/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://xade.pro/privacy/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://xade.pro/es/privacy/"/>
+    <xhtml:link rel="alternate" hreflang="pl" href="https://xade.pro/pl/privacy/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://xade.pro/zh-tw/privacy/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://xade.pro/privacy/"/>
+    <lastmod>2026-12-06</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.6</priority>
+  </url>
+  <url>
+    <loc>https://xade.pro/pl/terms/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://xade.pro/terms/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://xade.pro/es/terms/"/>
+    <xhtml:link rel="alternate" hreflang="pl" href="https://xade.pro/pl/terms/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://xade.pro/zh-tw/terms/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://xade.pro/terms/"/>
+    <lastmod>2026-12-06</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.5</priority>
+  </url>
+  <url>
+    <loc>https://xade.pro/zh-tw/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://xade.pro/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://xade.pro/es/"/>
+    <xhtml:link rel="alternate" hreflang="pl" href="https://xade.pro/pl/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://xade.pro/zh-tw/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://xade.pro/"/>
+    <lastmod>2026-12-06</lastmod>
+    <changefreq>daily</changefreq>
+    <priority>1.0</priority>
+    <image:image><image:loc>https://xade.pro/og.png</image:loc></image:image>
+  </url>
+  <url>
+    <loc>https://xade.pro/zh-tw/t3-code-alternative/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://xade.pro/t3-code-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://xade.pro/es/t3-code-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="pl" href="https://xade.pro/pl/t3-code-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://xade.pro/zh-tw/t3-code-alternative/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://xade.pro/t3-code-alternative/"/>
+    <lastmod>2026-12-06</lastmod>
+    <changefreq>daily</changefreq>
+    <priority>0.8</priority>
+    <image:image><image:loc>https://xade.pro/app.webp</image:loc></image:image>
+  </url>
+  <url>
+    <loc>https://xade.pro/zh-tw/shared-memory/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://xade.pro/shared-memory/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://xade.pro/es/shared-memory/"/>
+    <xhtml:link rel="alternate" hreflang="pl" href="https://xade.pro/pl/shared-memory/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://xade.pro/zh-tw/shared-memory/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://xade.pro/shared-memory/"/>
+    <lastmod>2026-12-06</lastmod>
+    <changefreq>daily</changefreq>
+    <priority>0.8</priority>
+    <image:image><image:loc>https://xade.pro/og.png</image:loc></image:image>
+  </url>
+  <url>
+    <loc>https://xade.pro/zh-tw/teams/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://xade.pro/teams/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://xade.pro/es/teams/"/>
+    <xhtml:link rel="alternate" hreflang="pl" href="https://xade.pro/pl/teams/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://xade.pro/zh-tw/teams/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://xade.pro/teams/"/>
+    <lastmod>2026-12-06</lastmod>
+    <changefreq>daily</changefreq>
+    <priority>0.8</priority>
+    <image:image><image:loc>https://xade.pro/og.png</image:loc></image:image>
+  </url>
+  <url>
+    <loc>https://xade.pro/zh-tw/local-ai/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://xade.pro/local-ai/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://xade.pro/es/local-ai/"/>
+    <xhtml:link rel="alternate" hreflang="pl" href="https://xade.pro/pl/local-ai/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://xade.pro/zh-tw/local-ai/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://xade.pro/local-ai/"/>
+    <lastmod>2026-12-06</lastmod>
+    <changefreq>daily</changefreq>
+    <priority>0.8</priority>
+    <image:image><image:loc>https://xade.pro/og.png</image:loc></image:image>
+  </url>
+  <url>
+    <loc>https://xade.pro/zh-tw/privacy/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://xade.pro/privacy/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://xade.pro/es/privacy/"/>
+    <xhtml:link rel="alternate" hreflang="pl" href="https://xade.pro/pl/privacy/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://xade.pro/zh-tw/privacy/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://xade.pro/privacy/"/>
+    <lastmod>2026-12-06</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.6</priority>
+  </url>
+  <url>
+    <loc>https://xade.pro/zh-tw/terms/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://xade.pro/terms/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://xade.pro/es/terms/"/>
+    <xhtml:link rel="alternate" hreflang="pl" href="https://xade.pro/pl/terms/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://xade.pro/zh-tw/terms/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://xade.pro/terms/"/>
+    <lastmod>2026-12-06</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.5</priority>
   </url>

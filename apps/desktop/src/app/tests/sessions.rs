@@ -1,0 +1,244 @@
+use super::*;
+
+#[test]
+fn a_snapshot_turn_is_xades_own_until_it_is_deleted() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let (mut app, dir) = test_app(&rt);
+    let throwaway = |active| AppEvent {
+        session_id: None,
+        kind: AppEventKind::Throwaway {
+            provider_session_id: "psid-1".into(),
+            active,
+        },
+    };
+    assert!(!app.live_provider_ids().contains("psid-1"));
+    app.on_app_event(throwaway(true));
+    assert!(app.live_provider_ids().contains("psid-1"));
+    // A poll that lists it (a child of Xade) is no change in what runs elsewhere.
+    let entry = RunningSession {
+        provider_session_id: "psid-1".into(),
+        state: xade_core::RunState::Busy,
+        location: "SDK".into(),
+        pid: 1,
+    };
+    app.on_running(Vec::new(), Vec::new());
+    app.on_running(vec![entry], Vec::new());
+    assert!(app.running.is_empty() && !app.running_import_due);
+    app.on_app_event(throwaway(false));
+    assert!(!app.live_provider_ids().contains("psid-1"));
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn multi_events_only_scroll_to_end_on_user_prompts() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let (mut app, dir) = two_provider_app(&rt);
+    let now = OffsetDateTime::now_utc();
+    let ws = WorkspaceId::new();
+    let multi_id = MultiSessionId::new();
+    let member_id = SessionId::new();
+    let multi = xade_core::MultiSession {
+        id: multi_id,
+        workspace_id: ws,
+        title: "t".into(),
+        preview_snippet: String::new(),
+        created_at: now,
+        updated_at: now,
+        team_id: None,
+    };
+    let mut member = crate::chat::composer::test_support::vm(String::new()).session;
+    member.id = member_id;
+    member.workspace_id = ws;
+    member.multi_session_id = Some(multi_id);
+    member.agent_handle = Some("opus-1".into());
+    app.insert_multi_vm(multi, vec![(member, Vec::new())], Vec::new());
+
+    // Broadcast on Team feed leaves `scroll_to_end` off.
+    app.on_app_event(AppEvent {
+        session_id: None,
+        kind: AppEventKind::MultiTeamMessage {
+            multi_id,
+            message: xade_core::TeamMessage {
+                id: uuid::Uuid::new_v4(),
+                multi_session_id: multi_id,
+                seq: 1,
+                kind: TeamMessageKind::Broadcast {
+                    sender_handle: "opus-1".into(),
+                    sender_provider: ProviderId::Claude,
+                },
+                content_text: "status update".into(),
+                created_at: now,
+            },
+        },
+    });
+    assert!(!app.multi_sessions[&multi_id].scroll_to_end);
+
+    // User prompt (To: All or `#handle:`) arms `scroll_to_end` on Team feed.
+    for target in [None, Some("opus-1".to_string())] {
+        app.multi_sessions.get_mut(&multi_id).unwrap().scroll_to_end = false;
+        app.on_app_event(AppEvent {
+            session_id: None,
+            kind: AppEventKind::MultiTeamMessage {
+                multi_id,
+                message: xade_core::TeamMessage {
+                    id: uuid::Uuid::new_v4(),
+                    multi_session_id: multi_id,
+                    seq: 2,
+                    kind: TeamMessageKind::User { target },
+                    content_text: "hi".into(),
+                    created_at: now,
+                },
+            },
+        });
+        assert!(app.multi_sessions[&multi_id].scroll_to_end);
+    }
+
+    // Model-to-model broadcast delivered to a member does not yank a scrolled-up member tab.
+    let mut bcast = new_message(
+        &app.sessions[&member_id],
+        Role::User,
+        "from peer".into(),
+        None,
+    );
+    bcast.sender_handle = Some("sonnet-1".into());
+    app.on_app_event(AppEvent {
+        session_id: Some(member_id),
+        kind: AppEventKind::MemberMessage(bcast),
+    });
+    assert!(!app.sessions[&member_id].scroll_to_end);
+
+    // Human user prompt delivered to a member arms `scroll_to_end`.
+    let user_msg = new_message(&app.sessions[&member_id], Role::User, "hi".into(), None);
+    app.on_app_event(AppEvent {
+        session_id: Some(member_id),
+        kind: AppEventKind::MemberMessage(user_msg),
+    });
+    assert!(app.sessions[&member_id].scroll_to_end);
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_status_shows_until_output_starts_and_never_outlives_the_turn() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let (mut app, dir) = test_app(&rt);
+    let sid = SessionId::new();
+    let mut session = crate::chat::composer::test_support::vm(String::new()).session;
+    session.id = sid;
+    let vm = app.build_session_vm(session, Vec::new(), SessionStatus::Streaming);
+    app.sessions.insert(sid, vm);
+    let text = |app: &App| app.sessions[&sid].status_text.clone();
+    let status = |app: &mut App, t: &str| {
+        app.on_provider_event(sid, ProviderEvent::Status(t.into()));
+    };
+
+    status(&mut app, "Reading prompt 8.2k / 9.6k tokens\u{2026}");
+    assert_eq!(
+        text(&app).as_deref(),
+        Some("Reading prompt 8.2k / 9.6k tokens\u{2026}")
+    );
+    // The newest wins; an empty one clears.
+    status(&mut app, "Loading Inkling\u{2026}");
+    assert_eq!(text(&app).as_deref(), Some("Loading Inkling\u{2026}"));
+    status(&mut app, "");
+    assert_eq!(text(&app), None);
+
+    // The first output of any kind ends it.
+    let outputs = [
+        ProviderEvent::TextDelta("hi".into()),
+        ProviderEvent::ThinkingProgress {
+            estimated_tokens: 5,
+        },
+        ProviderEvent::AssistantText { text: "hi".into() },
+        ProviderEvent::ToolUse {
+            tool_use_id: "t".into(),
+            name: "read".into(),
+            input_json: "{}".into(),
+        },
+        ProviderEvent::PermissionRequest {
+            request_id: "r".into(),
+            tool_use_id: "t".into(),
+            tool_name: "bash".into(),
+            input_json: "{}".into(),
+        },
+        ProviderEvent::Error("boom".into()),
+        ProviderEvent::Exited { code: None },
+    ];
+    for ev in outputs {
+        status(&mut app, "Reading prompt 1.0k / 2.0k tokens\u{2026}");
+        assert!(text(&app).is_some());
+        app.on_provider_event(sid, ev.clone());
+        assert_eq!(text(&app), None, "{ev:?}");
+    }
+    // Thinking and a status are separate: the thinking estimate stays after a status clears.
+    app.on_provider_event(
+        sid,
+        ProviderEvent::ThinkingProgress {
+            estimated_tokens: 7,
+        },
+    );
+    assert_eq!(app.sessions[&sid].thinking_tokens, Some(7));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn steering_keeps_in_flight_assistant_text_above_the_steered_prompt() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let (mut app, dir) = test_app(&rt);
+    let sid = SessionId::new();
+    let mut session = crate::chat::composer::test_support::vm(String::new()).session;
+    session.id = sid;
+    let vm = app.build_session_vm(session, Vec::new(), SessionStatus::Streaming);
+    app.sessions.insert(sid, vm);
+
+    // Assistant streams partial text.
+    app.on_provider_event(sid, ProviderEvent::TextDelta("before steer".into()));
+    assert_eq!(app.sessions[&sid].live_text, "before steer");
+
+    // User steers while `live_text` is non-empty: assistant text moves above the steer.
+    push_user_message(
+        app.sessions.get_mut(&sid).unwrap(),
+        "my steer".into(),
+        Some(Delivery::Steered),
+    );
+    assert!(app.sessions[&sid].live_text.is_empty());
+    assert_eq!(app.sessions[&sid].messages.len(), 2);
+    assert_eq!(app.sessions[&sid].messages[0].role, Role::Assistant);
+    assert_eq!(app.sessions[&sid].messages[0].content_text, "before steer");
+    assert_eq!(app.sessions[&sid].messages[1].role, Role::User);
+    assert_eq!(app.sessions[&sid].messages[1].content_text, "my steer");
+
+    // Finalizing AssistantText (even with one trailing token) updates in place without duplicating.
+    app.on_provider_event(
+        sid,
+        ProviderEvent::AssistantText {
+            text: "before steer!".into(),
+        },
+    );
+    assert_eq!(app.sessions[&sid].messages.len(), 2);
+    assert_eq!(app.sessions[&sid].messages[0].content_text, "before steer!");
+
+    // Subsequent reply to the steer appends below the steered user message.
+    app.on_provider_event(sid, ProviderEvent::TextDelta("after steer".into()));
+    app.on_provider_event(
+        sid,
+        ProviderEvent::AssistantText {
+            text: "after steer".into(),
+        },
+    );
+    let summary: Vec<(Role, &str)> = app.sessions[&sid]
+        .messages
+        .iter()
+        .map(|m| (m.role, m.content_text.as_str()))
+        .collect();
+    assert_eq!(
+        summary,
+        vec![
+            (Role::Assistant, "before steer!"),
+            (Role::User, "my steer"),
+            (Role::Assistant, "after steer"),
+        ]
+    );
+
+    let _ = std::fs::remove_dir_all(&dir);
+}

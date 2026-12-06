@@ -1,0 +1,691 @@
+//! Opening, creating, importing, forking and renaming sessions.
+
+use super::*;
+
+/// A store read that failed in a background task: the user sees it, with the cause.
+pub(super) fn read_failed(bridge: &Bridge, what: &str, e: &xade_store::StoreError) {
+    let report = ErrorReport::new((crate::i18n::t().app.err_read)(what), e.to_string());
+    bridge.send(UiMsg::Report(report));
+}
+
+/// Lists `root_path` in the sidebar and refreshes the list; returns its workspace id.
+pub(super) async fn add_workspace(
+    writer: &WriterHandle,
+    reader: &StoreReader,
+    bridge: &Bridge,
+    root_path: PathBuf,
+    gen_counter: &std::sync::atomic::AtomicU64,
+) -> Option<(u64, WorkspaceId, Vec<Workspace>)> {
+    let display_name = root_path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| root_path.display().to_string());
+    let added = writer.send(WriteOp::UpsertWorkspace(Workspace {
+        id: WorkspaceId::new(),
+        root_path: root_path.clone(),
+        display_name,
+        last_opened_at: OffsetDateTime::now_utc(),
+        is_open: true,
+    }));
+    if let Err(e) = added {
+        let report = ErrorReport::new(crate::i18n::t().app.err_add_folder, e.to_string());
+        bridge.send(UiMsg::Report(report));
+        return None;
+    }
+    xade_runtime::flush(writer).await;
+    // Taken after the flush, right before the read, so generation order matches snapshot order.
+    let generation = gen_counter.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+    match reader.list_workspaces().await {
+        Ok(ws) => {
+            let id = ws.iter().find(|w| w.root_path == root_path).map(|w| w.id);
+            bridge.send(UiMsg::Workspaces(generation, ws.clone()));
+            id.map(|id| (generation, id, ws))
+        }
+        Err(e) => {
+            read_failed(bridge, crate::i18n::t().app.err_read_workspaces, &e);
+            None
+        }
+    }
+}
+
+impl App {
+    pub fn refresh_workspaces(&self) {
+        let (reader, bridge, gen_counter) = (
+            self.reader.clone(),
+            self.bridge.clone(),
+            self.workspaces_gen.clone(),
+        );
+        self.rt.spawn(async move {
+            // Taken right before the read so generation order matches SQLite snapshot order.
+            let generation = gen_counter.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+            match reader.list_workspaces().await {
+                Ok(ws) => bridge.send(UiMsg::Workspaces(generation, ws)),
+                Err(e) => read_failed(&bridge, crate::i18n::t().app.err_read_workspaces, &e),
+            }
+        });
+    }
+
+    /// Lists or searches sessions for the current scope, query and page.
+    pub fn refresh_cards(&mut self) {
+        self.home.generation += 1;
+        let generation = self.home.generation;
+        let (scope, origin, query, page) = (
+            self.home.scope,
+            self.home.origin,
+            self.home.search.trim().to_string(),
+            self.home.page,
+        );
+        let (writer, reader, bridge) = (
+            self.writer.clone(),
+            self.reader.clone(),
+            self.bridge.clone(),
+        );
+        self.rt.spawn(async move {
+            xade_runtime::flush(&writer).await;
+            let res = if query.is_empty() {
+                reader
+                    .list_sessions(scope, origin, page, home::PAGE_SIZE)
+                    .await
+            } else {
+                reader
+                    .search(scope, origin, query, page, home::PAGE_SIZE)
+                    .await
+            };
+            match res {
+                Ok(page) => bridge.send(UiMsg::Cards { generation, page }),
+                Err(e) => read_failed(&bridge, crate::i18n::t().app.err_read_sessions, &e),
+            }
+        });
+    }
+
+    /// Lists or searches every session for the picker's query.
+    pub fn refresh_picker(&mut self) {
+        let Some(picker) = &self.picker else { return };
+        self.picker_generation += 1;
+        let generation = self.picker_generation;
+        let query = picker.query.trim().to_string();
+        let (reader, bridge) = (self.reader.clone(), self.bridge.clone());
+        self.rt.spawn(async move {
+            let size = session_picker::PAGE_SIZE;
+            let res = if query.is_empty() {
+                reader.list_sessions(None, None, 0, size).await
+            } else {
+                reader.search(None, None, query, 0, size).await
+            };
+            match res {
+                Ok(page) => bridge.send(UiMsg::PickerCards { generation, page }),
+                Err(e) => read_failed(&bridge, crate::i18n::t().app.err_read_sessions, &e),
+            }
+        });
+    }
+
+    /// Imports every provider's history; one run at a time, finished by the `ImportDone` that
+    /// leaves no provider pending.
+    pub fn start_import(&mut self) {
+        if self.home.importing {
+            return;
+        }
+        self.home.importing = self.cmd_tx.send(ManagerCmd::Import).is_ok();
+    }
+
+    /// Imports one provider's history, e.g. once it became available; the manager runs it after
+    /// any read of that provider already going.
+    pub(super) fn import_provider(&mut self, id: ProviderId) {
+        if self.cmd_tx.send(ManagerCmd::ImportProvider(id)).is_ok() {
+            self.home.importing = true;
+        }
+    }
+
+    /// The Refresh button: re-checks the providers that failed (so a fresh login shows without a
+    /// restart), imports every provider's history now and re-reads the lists, the running
+    /// sessions included, without waiting for their timers.
+    pub fn refresh_sessions(&mut self) {
+        self.recheck_providers();
+        self.start_import();
+        self.refresh_workspaces();
+        self.refresh_cards();
+        self.running_checked = None;
+    }
+
+    /// Polls running sessions every `running::POLL`; one poll in flight at a time.
+    pub(super) fn poll_running(&mut self) {
+        let due = self
+            .running_checked
+            .is_none_or(|t| t.elapsed() >= running::POLL);
+        if !due || self.running_inflight {
+            return;
+        }
+        if self.providers.is_empty() {
+            return;
+        }
+        let providers = self.providers.clone();
+        self.running_checked = Some(Instant::now());
+        self.running_inflight = true;
+        let live = self.live_provider_ids();
+        let jobs: Vec<running::TranscriptJob> = self
+            .sessions
+            .values()
+            .filter(|vm| live_status(&vm.status))
+            .filter_map(|vm| {
+                Some(running::TranscriptJob {
+                    id: vm.session.id,
+                    provider_session_id: vm.session.provider_session_id.clone()?,
+                    path: vm.sync.transcript.path.clone(),
+                })
+            })
+            .collect();
+        let bridge = self.bridge.clone();
+        let last = self.running_last.clone();
+        self.rt.spawn_blocking(move || {
+            let found = providers
+                .iter()
+                .flat_map(|p| p.running_sessions())
+                .collect();
+            let list = running::exclude_own(found, &live, running::is_own_process);
+            let transcripts = running::stat_transcripts(jobs);
+            let unchanged = (&list, &transcripts) == (&last.0, &last.1);
+            let msg = UiMsg::Running { list, transcripts };
+            if unchanged {
+                bridge.send_silent(msg);
+            } else {
+                bridge.send(msg);
+            }
+        });
+    }
+
+    /// Provider session ids Xade runs itself: its live sessions and its fork snapshot turns.
+    pub(super) fn live_provider_ids(&self) -> HashSet<String> {
+        self.sessions
+            .values()
+            .filter(|vm| live_status(&vm.status))
+            .filter_map(|vm| vm.session.provider_session_id.clone())
+            .chain(self.throwaways.iter().cloned())
+            .collect()
+    }
+
+    /// Stores a poll: the fork state of Xade's live sessions, the other sessions as running
+    /// elsewhere, and a queued re-import when that set changed.
+    pub(super) fn on_running(
+        &mut self,
+        list: Vec<RunningSession>,
+        transcripts: Vec<running::TranscriptStat>,
+    ) {
+        self.running_inflight = false;
+        self.running_last = (list.clone(), transcripts.clone());
+        let own = self.live_provider_ids();
+        for vm in self.sessions.values_mut() {
+            vm.sync.elsewhere = running::elsewhere(
+                vm.session.provider_session_id.as_deref(),
+                live_status(&vm.status),
+                &list,
+            )
+            .map(|r| r.location.clone());
+        }
+        for t in transcripts {
+            if let Some(vm) = self.sessions.get_mut(&t.id) {
+                vm.sync.transcript.path = t.path;
+                vm.sync.transcript.mtime = t.mtime;
+            }
+        }
+        let next: HashMap<String, RunningSession> = list
+            .into_iter()
+            .filter(|r| !own.contains(&r.provider_session_id))
+            .map(|r| (r.provider_session_id.clone(), r))
+            .collect();
+        let changed =
+            next.len() != self.running.len() || next.keys().any(|k| !self.running.contains_key(k));
+        // The first poll is the baseline; startup already imports.
+        if changed {
+            tracing::info!(running = next.len(), "running sessions changed");
+        }
+        if changed && self.running_polled {
+            self.running_import_due = true;
+        }
+        self.running_polled = true;
+        self.running = next;
+    }
+
+    /// Closes a session and reopens it once an import has brought in what other processes wrote.
+    pub fn reload_session(&mut self, id: SessionId) {
+        self.close_session(id);
+        self.reloading.insert(id);
+        self.start_import();
+    }
+
+    /// Runs the queued re-import once the 30 s gap has passed and no import is in flight.
+    pub(super) fn run_due_import(&mut self) {
+        let gap_over = self
+            .running_import_at
+            .is_none_or(|t| t.elapsed() >= RUNNING_IMPORT_GAP);
+        if self.running_import_due && !self.home.importing && gap_over {
+            self.running_import_due = false;
+            self.running_import_at = Some(Instant::now());
+            self.start_import();
+        }
+    }
+
+    /// The process running this session outside Xade, unless Xade has it live itself.
+    pub fn running_for(&self, card: &SessionCard) -> Option<&RunningSession> {
+        let id = card.session_id()?;
+        if self.is_live(id) {
+            return None;
+        }
+        self.running.get(card.provider_session_id.as_deref()?)
+    }
+
+    /// Opens a card's session or multi-session, asking first when a standalone session is running
+    /// elsewhere.
+    pub fn request_open(&mut self, card: &SessionCard, background: bool) {
+        match card.target {
+            xade_store::CardTarget::Session(id) => match self.running_for(card) {
+                Some(r) => {
+                    self.pending_open = Some(PendingOpen {
+                        id,
+                        location: r.location.clone(),
+                        background,
+                    });
+                }
+                None => self.open_confirmed(id, background),
+            },
+            xade_store::CardTarget::Multi(mid) => {
+                if background {
+                    self.open_multi_session_background(mid);
+                } else {
+                    self.open_multi_session(mid);
+                }
+            }
+        }
+    }
+
+    /// Asks for confirmation before deleting a card's session or multi-session.
+    pub fn request_delete(&mut self, card: &SessionCard) {
+        let target = match card.target {
+            xade_store::CardTarget::Session(id) => PendingDeleteTarget::Session(id),
+            xade_store::CardTarget::Multi(id) => PendingDeleteTarget::Multi(id),
+        };
+        self.pending_delete = Some(PendingDelete {
+            target,
+            title: card.title.clone(),
+            provider: card.provider_id,
+        });
+    }
+
+    /// Opens the "New Multi-Session" dialog for the currently selected workspace.
+    pub fn open_multi_create(&mut self) {
+        // Another Xade window may have saved teams since the list was read.
+        self.list_teams();
+        let Some(ws_id) = self.home.scope else {
+            return;
+        };
+        let Some(cwd) = self
+            .home
+            .workspaces
+            .iter()
+            .find(|w| w.id == ws_id && w.is_open)
+            .map(|w| w.root_path.clone())
+        else {
+            return;
+        };
+        self.multi_create = MultiCreateState::default_for(self, ws_id, cwd);
+    }
+
+    /// Opens the multi-session dialog pre-filled from an existing single session.
+    pub fn open_promote_multi(&mut self, session_id: SessionId) {
+        let Some(vm) = self.sessions.get(&session_id) else {
+            return;
+        };
+        self.multi_create = MultiCreateState::from_session(self, vm);
+    }
+
+    /// Opens a stored multi-session and focuses its composite window.
+    pub fn open_multi_session(&mut self, id: MultiSessionId) {
+        self.background_multi.remove(&id);
+        if !self.multi_sessions.contains_key(&id) {
+            let _ = self.cmd_tx.send(ManagerCmd::OpenMulti { multi_id: id });
+        }
+        self.focus(WindowKind::MultiSession(id));
+    }
+
+    /// Opens a stored multi-session as a window without leaving Home.
+    pub fn open_multi_session_background(&mut self, id: MultiSessionId) {
+        if self.multi_sessions.contains_key(&id) {
+            self.add_window(WindowKind::MultiSession(id));
+        } else if self.background_multi.insert(id) {
+            let _ = self.cmd_tx.send(ManagerCmd::OpenMulti { multi_id: id });
+        }
+    }
+
+    pub fn close_multi_session(&mut self, id: MultiSessionId) {
+        let _ = self.cmd_tx.send(ManagerCmd::CloseMulti { multi_id: id });
+        self.drop_multi_session(id);
+    }
+
+    pub(super) fn drop_multi_session(&mut self, id: MultiSessionId) {
+        self.background_multi.remove(&id);
+        self.restoring.remove(&Saved::MultiSession(id));
+        if let Some(vm) = self.multi_sessions.remove(&id) {
+            for sid in vm.member_ids {
+                self.sessions.remove(&sid);
+            }
+        }
+        self.drop_window(WindowKind::MultiSession(id));
+    }
+
+    pub fn rename_multi_session(&mut self, id: MultiSessionId, title: String) {
+        let title = title.trim().to_string();
+        let Some(vm) = self.multi_sessions.get_mut(&id) else {
+            return;
+        };
+        if title.is_empty() || vm.multi.title == title {
+            return;
+        }
+        vm.multi.title.clone_from(&title);
+        for card in self
+            .home
+            .cards
+            .iter_mut()
+            .filter(|c| c.multi_id() == Some(id))
+        {
+            card.title.clone_from(&title);
+        }
+        let _ = self.cmd_tx.send(ManagerCmd::RenameMulti {
+            multi_id: id,
+            title,
+        });
+    }
+
+    pub fn open_confirmed(&mut self, id: SessionId, background: bool) {
+        if background {
+            self.open_session_background(id);
+        } else {
+            self.open_session(id);
+        }
+    }
+
+    pub(crate) fn new_session_in(&mut self, ws_id: WorkspaceId) {
+        let Some(provider_id) = self.new_provider() else {
+            return;
+        };
+        self.new_session_with(ws_id, provider_id, None);
+    }
+
+    /// A new chat on a Local model, in the selected folder or else the first open one. `false`
+    /// when there is no folder or Local is not ready, after saying why.
+    pub(crate) fn new_local_chat(&mut self, model_id: String) -> bool {
+        if !self.available(ProviderId::Local) {
+            self.warn(crate::i18n::t().app.warn_local_checking);
+            return false;
+        }
+        let ws = self.home.scope.or_else(|| {
+            self.home
+                .workspaces
+                .iter()
+                .find(|w| w.is_open)
+                .map(|w| w.id)
+        });
+        let Some(ws_id) = ws else {
+            self.warn(crate::i18n::t().app.warn_local_needs_folder);
+            return false;
+        };
+        self.new_session_with(ws_id, ProviderId::Local, Some(model_id));
+        true
+    }
+
+    /// Creates a session in `ws_id` on `provider_id`: on `model` if given, else with the model,
+    /// effort and Auto mode of the last one of that provider, across restarts.
+    pub(super) fn new_session_with(
+        &mut self,
+        ws_id: WorkspaceId,
+        provider_id: ProviderId,
+        model: Option<String>,
+    ) {
+        let Some(provider) = self.provider(provider_id) else {
+            return;
+        };
+        let Some(ws) = self.home.workspaces.iter().find(|w| w.id == ws_id) else {
+            return;
+        };
+        let (cmd_tx, reader) = (self.cmd_tx.clone(), self.reader.clone());
+        let (cwd, default_model) = (ws.root_path.clone(), provider.default_model());
+        let (models, levels) = (provider.models(), provider.effort_levels());
+        self.rt.spawn(async move {
+            let last = reader
+                .last_model_choice(provider_id)
+                .await
+                .unwrap_or_else(|e| {
+                    tracing::warn!(error = %e, "could not read the last model choice");
+                    None
+                });
+            let (model_id, effort, auto_mode) = match (model, last) {
+                (Some(model), last) => {
+                    (model, xade_core::Effort::Default, last.is_some_and(|l| l.2))
+                }
+                (None, last) => last.unwrap_or((default_model, xade_core::Effort::Default, false)),
+            };
+            let supported = composer::effort_choices(&models, &model_id, &levels);
+            let effort = if supported.contains(&effort) {
+                effort
+            } else {
+                xade_core::Effort::Default
+            };
+            let _ = cmd_tx.send(ManagerCmd::Create {
+                workspace_id: ws_id,
+                cwd,
+                provider: provider_id,
+                model_id,
+                effort,
+                auto_mode,
+            });
+        });
+    }
+
+    /// Opens a stored session (spawning it when not live) and shows it.
+    pub fn open_session(&mut self, id: SessionId) {
+        if self.blocked_by_provider(id) {
+            return;
+        }
+        self.background.remove(&id);
+        if !self.is_live(id) {
+            let _ = self.cmd_tx.send(ManagerCmd::Open { session_id: id });
+        }
+        self.focus(WindowKind::Session(id));
+    }
+
+    /// Opens a stored session as a window without leaving the current view (Cmd+click on Home).
+    pub fn open_session_background(&mut self, id: SessionId) {
+        if self.blocked_by_provider(id) {
+            return;
+        }
+        if self.is_live(id) {
+            self.add_window(WindowKind::Session(id));
+        } else if self.background.insert(id) {
+            let _ = self.cmd_tx.send(ManagerCmd::Open { session_id: id });
+        }
+    }
+
+    pub(super) fn is_live(&self, id: SessionId) -> bool {
+        self.sessions
+            .get(&id)
+            .is_some_and(|vm| live_status(&vm.status))
+    }
+
+    pub(super) fn build_session_vm(
+        &self,
+        session: Session,
+        messages: Vec<Message>,
+        status: SessionStatus,
+    ) -> SessionVm {
+        let cwd = self
+            .home
+            .workspaces
+            .iter()
+            .find(|w| w.id == session.workspace_id)
+            .map(|w| w.root_path.clone())
+            .unwrap_or_default();
+        let sent_model = if session.sent_model_id.is_empty() {
+            session.model_id.clone()
+        } else {
+            session.sent_model_id.clone()
+        };
+        let sent_effort = if session.sent_model_id.is_empty() {
+            session.effort
+        } else {
+            session.sent_effort
+        };
+        SessionVm {
+            cwd,
+            session,
+            status,
+            queued: Default::default(),
+            messages,
+            live_text: String::new(),
+            pre_steer_assistant: Default::default(),
+            thinking_tokens: None,
+            status_text: None,
+            pending_permission: None,
+            input: String::new(),
+            error: None,
+            path_links: PathLinks::default(),
+            rich_blocks: RichBlocksCache::default(),
+            diff: None,
+            changes: Default::default(),
+            turn_base: None,
+            turn_snapshotting: false,
+            turn_files: Default::default(),
+            sent_model,
+            sent_effort,
+            collapsed: false,
+            window_rect: None,
+            apply_rect: None,
+            sync: Default::default(),
+            mention: Default::default(),
+            attach_note: None,
+            focus_input: false,
+            subagent_msgs: Vec::new(),
+            view_subagents: false,
+            fork_preparing: false,
+            renaming: None,
+            scroll_to_end: false,
+            transcript: Default::default(),
+            row_heights: Default::default(),
+        }
+    }
+
+    pub(super) fn insert_multi_vm(
+        &mut self,
+        multi: xade_core::MultiSession,
+        members: Vec<(Session, Vec<Message>)>,
+        team_messages: Vec<xade_core::TeamMessage>,
+    ) {
+        let mid = multi.id;
+        let cwd = self
+            .home
+            .workspaces
+            .iter()
+            .find(|w| w.id == multi.workspace_id)
+            .map(|w| w.root_path.clone())
+            .unwrap_or_default();
+        let mut member_ids = Vec::with_capacity(members.len());
+        for (session, messages) in members {
+            let sid = session.id;
+            member_ids.push(sid);
+            let vm = self.build_session_vm(session, messages, SessionStatus::Idle);
+            self.sessions.insert(sid, vm);
+        }
+        let mvm = MultiSessionVm::new(multi, cwd, member_ids, team_messages);
+        self.multi_sessions.insert(mid, mvm);
+        self.sync_team_links();
+        if self.background_multi.remove(&mid) {
+            self.add_window(WindowKind::MultiSession(mid));
+        } else {
+            self.focus(WindowKind::MultiSession(mid));
+        }
+    }
+
+    pub(super) fn insert_vm(&mut self, session: Session, messages: Vec<Message>) {
+        let id = session.id;
+        let vm = self.build_session_vm(session, messages, SessionStatus::Starting);
+        self.sessions.insert(id, vm);
+        if self.background.remove(&id) {
+            self.add_window(WindowKind::Session(id));
+        } else {
+            self.focus(WindowKind::Session(id));
+        }
+    }
+
+    /// Renames a session: the title shows at once, the store and the runtime follow.
+    pub fn rename_session(&mut self, id: SessionId, title: String) {
+        let title = title.trim().to_string();
+        let Some(vm) = self.sessions.get_mut(&id) else {
+            return;
+        };
+        if title.is_empty() || vm.session.title == title {
+            return;
+        }
+        vm.session.title.clone_from(&title);
+        // The card is patched in place: a re-read could land before the store write does.
+        for card in self
+            .home
+            .cards
+            .iter_mut()
+            .filter(|c| c.session_id() == Some(id))
+        {
+            card.title.clone_from(&title);
+        }
+        let _ = self.cmd_tx.send(ManagerCmd::Rename {
+            session_id: id,
+            title,
+        });
+    }
+
+    pub(super) fn set_fork_preparing(&mut self, id: SessionId, on: bool) {
+        if let Some(vm) = self.sessions.get_mut(&id) {
+            vm.fork_preparing = on;
+        }
+    }
+
+    /// Forks a session to `provider`: reads the hand-off prompt off the UI thread, then sends
+    /// `ManagerCmd::Fork`. The session's fork button is off from now until the fork ends.
+    pub fn fork_session(&mut self, id: SessionId, provider: ProviderId) {
+        self.set_fork_preparing(id, true);
+        let dir = self
+            .config_watch
+            .as_ref()
+            .and_then(|w| w.path().parent().map(Path::to_path_buf));
+        let path = dir
+            .as_ref()
+            .map(|dir| dir.join(&self.config.fork_handoff_prompt));
+        let resume_path = dir
+            .as_ref()
+            .map(|dir| dir.join(&self.config.fork_resume_prompt));
+        let bridge = self.bridge.clone();
+        self.rt.spawn_blocking(move || {
+            let (prompt, warning) = config::read_fork_prompt(path.as_deref());
+            let (resume, resume_warning) = config::read_fork_resume_prompt(resume_path.as_deref());
+            let warning = match (warning, resume_warning) {
+                (Some(a), Some(b)) => Some(format!("{a}; {b}")),
+                (a, b) => a.or(b),
+            };
+            bridge.send(UiMsg::ForkPrompt {
+                session: id,
+                provider,
+                prompt,
+                resume,
+                warning,
+            });
+        });
+    }
+
+    /// Sessions mid-turn or waiting on an approval.
+    pub fn busy_sessions(&self) -> usize {
+        self.sessions
+            .values()
+            .filter(|vm| {
+                matches!(
+                    vm.status,
+                    SessionStatus::Streaming | SessionStatus::NeedsApproval
+                )
+            })
+            .count()
+    }
+}

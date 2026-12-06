@@ -99,6 +99,8 @@ impl Xade {
         if let Some(local) = &local {
             providers.push(local.clone());
         }
+        // Labels are matched in English whatever the machine's language (`language: "auto"`).
+        xade::i18n::assume_system_locale(xade::i18n::Locale::En);
         let (rt, mut launch) =
             xade::backend_with(&dir.join("data"), providers).expect("backend starts");
         launch.local = local.clone();
@@ -121,10 +123,13 @@ impl Xade {
         // The workspace is added by a background task; every flow starts once its session window
         // is up and the top bar has enabled the workspace actions.
         xade.wait_for("the workspace's session window", |ui| {
-            ui.query_by_label(&icons::with(icons::AUTO, "Auto: OFF"))
-                .is_some()
+            ui.query_by_label(&icons::with(
+                icons::AUTO,
+                xade::i18n::EN.chat.composer_auto_off,
+            ))
+            .is_some()
                 && ui
-                    .query_by_label(&icons::with(icons::MULTI, "Multi"))
+                    .query_by_label(&icons::with(icons::MULTI, xade::i18n::EN.windows.top_multi))
                     .is_some_and(|n| !n.accesskit_node().is_disabled())
         });
         xade

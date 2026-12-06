@@ -22,10 +22,12 @@ fn a_markdown_file_opens_previews_wrapped_and_is_searchable() {
     // The first markdown file highlights off-thread and compiles two-face's markdown grammar
     // (slow in unoptimized debug builds under parallel CI load).
     x.wait_up_to(Duration::from_secs(30), "the file window", |ui| {
-        ui.query_by_label("Preview").is_some()
+        ui.query_by_label(xade::i18n::EN.workspace.editor_preview)
+            .is_some()
     });
 
-    x.ui.get_by_label("Preview").click();
+    x.ui.get_by_label(xade::i18n::EN.workspace.editor_preview)
+        .click();
     x.settle();
     let cells: Vec<_> =
         x.ui.get_all_by_label_contains("a sentence that is long")
@@ -71,5 +73,8 @@ fn an_image_file_opens_in_a_file_window() {
 
     x.ui.get_by_label("1:1").click();
     x.settle();
-    assert!(x.ui.query_by_label("Could not open the file").is_none());
+    assert!(x
+        .ui
+        .query_by_label(xade::i18n::EN.app.err_open_file)
+        .is_none());
 }

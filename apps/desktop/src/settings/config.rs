@@ -1,0 +1,320 @@
+//! User settings in `<data dir>/settings.json`: parsing, creation, live-reload polling and the
+//! font and colors the file names. The color keys and defaults live in `theme.rs`.
+
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::{Duration, Instant, SystemTime};
+
+use egui::{FontData, FontDefinitions, FontFamily};
+use serde_json::Value;
+
+use xade_local::DEFAULT_DISABLED_TOOLS;
+
+use crate::i18n::Locale;
+use crate::settings::keymap::{self, Keymap};
+use crate::settings::theme::{Mode, Palette};
+
+mod file;
+mod fonts;
+mod prompts;
+#[cfg(test)]
+mod tests;
+
+pub use file::*;
+pub use fonts::*;
+pub use prompts::*;
+
+pub const DEFAULT_FONT_SIZE: f32 = 13.5;
+/// The UI family shipped inside the app (Inter, SIL OFL) and the default `font_family`; it needs
+/// no install.
+pub const BUNDLED_FONT: &str = "Inter";
+const INTER_DATA: &[u8] = include_bytes!("../../../../assets/fonts/Inter-Regular.ttf");
+const INTER_SEMIBOLD_DATA: &[u8] = include_bytes!("../../../../assets/fonts/Inter-SemiBold.ttf");
+/// The family of code and file windows (JetBrains Mono, SIL OFL), shipped too.
+pub const MONO_FONT: &str = "JetBrains Mono";
+pub const MONO_FONT_DATA: &[u8] =
+    include_bytes!("../../../../assets/fonts/JetBrainsMono-Regular.ttf");
+/// The glyphs `icons.rs` names (a Phosphor subset, MIT), at codepoints no text font uses.
+const ICON_FONT: &str = "Xade Icons";
+const ICON_FONT_DATA: &[u8] = include_bytes!("../../../../assets/fonts/XadeIcons.ttf");
+const SEMIBOLD_FONT: &str = "Inter SemiBold";
+const CHAT_FONT: &str = "Inter Chat";
+/// A row of chat text in ems; Inter's own is 1.21.
+const CHAT_ROW_EM: f32 = 1.45;
+/// The prompt a fork asks the source provider to write its state hand-off with (shipped in the
+/// app, copied to `DEFAULT_FORK_PROMPT_FILE` on first run).
+pub const BUNDLED_FORK_PROMPT: &str = include_str!("../../../../assets/prompts/fork-handoff.md");
+/// Where the prompt file lives by default, relative to the data dir.
+pub const DEFAULT_FORK_PROMPT_FILE: &str = "prompts/fork-handoff.md";
+/// The preamble after a fork's hand-off file that makes the new provider continue the
+/// conversation instead of discussing the hand-off (same handling as the fork prompt).
+pub const BUNDLED_FORK_RESUME_PROMPT: &str =
+    include_str!("../../../../assets/prompts/fork-resume.md");
+pub const DEFAULT_FORK_RESUME_PROMPT_FILE: &str = "prompts/fork-resume.md";
+/// The note a new provider conversation starts with, so models know chat renders visuals (same
+/// handling as the fork prompt).
+pub const BUNDLED_RICH_OUTPUT_PROMPT: &str =
+    include_str!("../../../../assets/prompts/rich-output.md");
+pub const DEFAULT_RICH_OUTPUT_PROMPT_FILE: &str = "prompts/rich-output.md";
+const MIN_FONT_SIZE: f32 = 9.0;
+const MAX_FONT_SIZE: f32 = 28.0;
+/// How often the file's mtime is checked.
+pub const POLL: Duration = Duration::from_secs(2);
+
+/// What sending while a turn runs does.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SendMode {
+    /// Hold the message and send it when the turn ends.
+    #[default]
+    Queue,
+    /// Send it now; the CLI folds it into the running turn at the next tool boundary.
+    Steer,
+}
+
+impl SendMode {
+    pub fn other(self) -> SendMode {
+        match self {
+            SendMode::Queue => SendMode::Steer,
+            SendMode::Steer => SendMode::Queue,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Config {
+    /// The interface font, a bundled family or an installed one; `None` (never parsed from the
+    /// file) keeps egui's default.
+    pub font_family: Option<String>,
+    /// The font of code and file windows: a bundled family or an installed one.
+    pub code_font_family: String,
+    pub font_size: f32,
+    pub send_while_running: SendMode,
+    /// When true, plain Enter sends the prompt and Shift+Enter inserts a newline.
+    pub send_on_enter: bool,
+    /// Whether the status bar shows the frame rate.
+    pub show_fps: bool,
+    /// Whether file windows mark every space and tab (`theme.whitespace` colors them).
+    pub show_whitespace: bool,
+    /// Whether file windows wrap long lines instead of scrolling sideways.
+    pub word_wrap: bool,
+    /// Whether the session text box breaks long words anywhere (CSS `word-break: break-all`).
+    pub input_break_all: bool,
+    /// Whether a plain launch reopens the windows left open (they are saved only while true).
+    pub restore_windows: bool,
+    /// Memory that sessions share, kept in `memory/` beside this file.
+    pub shared_memory: bool,
+    /// `local_ai.disabled_tools`: tools new Local AI sessions deny so the agent's prompt stays
+    /// small (OpenCode permission actions, `*` allowed). Absent or `null` is
+    /// `xade_local::DEFAULT_DISABLED_TOOLS`; `[]` denies nothing. Never reaches the OpenCode
+    /// provider.
+    pub local_ai_disabled_tools: Vec<String>,
+    /// File with the prompt a fork asks the source provider; relative to the data dir unless
+    /// absolute.
+    pub fork_handoff_prompt: PathBuf,
+    /// File with the preamble a fork's first prompt ends its hand-off with; same path rules.
+    pub fork_resume_prompt: PathBuf,
+    /// File with the rich output note; same path rules, `None` sends none.
+    pub rich_output_prompt: Option<PathBuf>,
+    pub shortcuts: Arc<Keymap>,
+    /// The interface language; `None` is `"auto"`, the system's (`i18n::system_locale`).
+    pub language: Option<Locale>,
+    /// Which preset is shown.
+    pub theme_mode: Mode,
+    /// The `theme` block: the dark preset's hex colors by name; missing ones keep their defaults.
+    pub theme: Palette,
+    /// The `theme_light` block: the same for the light preset.
+    pub theme_light: Palette,
+}
+
+impl Config {
+    /// The locale the interface shows: the chosen one, else the system's.
+    pub fn locale(&self) -> Locale {
+        self.language.unwrap_or_else(crate::i18n::system_locale)
+    }
+
+    /// The colors of the preset in use.
+    pub fn palette(&self) -> &Palette {
+        match self.theme_mode {
+            Mode::Dark => &self.theme,
+            Mode::Light => &self.theme_light,
+        }
+    }
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        Config {
+            font_family: Some(BUNDLED_FONT.to_string()),
+            code_font_family: MONO_FONT.to_string(),
+            font_size: DEFAULT_FONT_SIZE,
+            send_while_running: SendMode::default(),
+            send_on_enter: true,
+            show_fps: false,
+            show_whitespace: true,
+            word_wrap: true,
+            input_break_all: true,
+            restore_windows: true,
+            shared_memory: true,
+            local_ai_disabled_tools: DEFAULT_DISABLED_TOOLS
+                .iter()
+                .map(|t| t.to_string())
+                .collect(),
+            fork_handoff_prompt: PathBuf::from(DEFAULT_FORK_PROMPT_FILE),
+            fork_resume_prompt: PathBuf::from(DEFAULT_FORK_RESUME_PROMPT_FILE),
+            rich_output_prompt: Some(PathBuf::from(DEFAULT_RICH_OUTPUT_PROMPT_FILE)),
+            shortcuts: Arc::default(),
+            language: None,
+            theme_mode: Mode::default(),
+            theme: Palette::default(),
+            theme_light: Palette::preset(Mode::Light),
+        }
+    }
+}
+
+impl Config {
+    /// Parses schema v1. Missing keys keep their defaults, unknown keys are ignored and
+    /// `font_size` is clamped; anything else invalid (including a bad `shortcuts` block) is an
+    /// error.
+    pub fn parse(text: &str) -> Result<Config, String> {
+        let value: Value = serde_json::from_str(text).map_err(|e| format!("invalid JSON ({e})"))?;
+        let obj = value.as_object().ok_or("expected a JSON object")?;
+        let mut cfg = Config::default();
+        // A font key left out, or null, keeps its default.
+        let family = |key| match obj.get(key) {
+            None | Some(Value::Null) => Ok(None),
+            Some(Value::String(s)) if !s.trim().is_empty() => Ok(Some(s.trim().to_string())),
+            Some(_) => Err(format!("{key} must be null or a family name")),
+        };
+        if let Some(name) = family("font_family")? {
+            cfg.font_family = Some(name);
+        }
+        if let Some(name) = family("code_font_family")? {
+            cfg.code_font_family = name;
+        }
+        match obj.get("font_size") {
+            None => {}
+            Some(Value::Number(n)) => {
+                let size = n.as_f64().ok_or("font_size must be a number")? as f32;
+                cfg.font_size = size.clamp(MIN_FONT_SIZE, MAX_FONT_SIZE);
+            }
+            Some(_) => return Err("font_size must be a number".into()),
+        }
+        match obj.get("send_while_running").and_then(Value::as_str) {
+            None if !obj.contains_key("send_while_running") => {}
+            Some("queue") => cfg.send_while_running = SendMode::Queue,
+            Some("steer") => cfg.send_while_running = SendMode::Steer,
+            _ => return Err("send_while_running must be \"queue\" or \"steer\"".into()),
+        }
+        match obj.get("send_on_enter") {
+            None => {}
+            Some(Value::Bool(b)) => cfg.send_on_enter = *b,
+            Some(_) => return Err("send_on_enter must be true or false".into()),
+        }
+        match obj.get("show_fps") {
+            None => {}
+            Some(Value::Bool(b)) => cfg.show_fps = *b,
+            Some(_) => return Err("show_fps must be true or false".into()),
+        }
+        match obj.get("show_whitespace") {
+            None => {}
+            Some(Value::Bool(b)) => cfg.show_whitespace = *b,
+            Some(_) => return Err("show_whitespace must be true or false".into()),
+        }
+        match obj.get("word_wrap") {
+            None => {}
+            Some(Value::Bool(b)) => cfg.word_wrap = *b,
+            Some(_) => return Err("word_wrap must be true or false".into()),
+        }
+        match obj.get("input_break_all") {
+            None => {}
+            Some(Value::Bool(b)) => cfg.input_break_all = *b,
+            Some(_) => return Err("input_break_all must be true or false".into()),
+        }
+        match obj.get("restore_windows") {
+            None => {}
+            Some(Value::Bool(b)) => cfg.restore_windows = *b,
+            Some(_) => return Err("restore_windows must be true or false".into()),
+        }
+        match obj.get("shared_memory") {
+            None => {}
+            Some(Value::Bool(b)) => cfg.shared_memory = *b,
+            Some(_) => return Err("shared_memory must be true or false".into()),
+        }
+        match obj.get("local_ai") {
+            None | Some(Value::Null) => {}
+            Some(Value::Object(block)) => match block.get("disabled_tools") {
+                None | Some(Value::Null) => {}
+                Some(Value::Array(items)) => {
+                    let tool = |v: &Value| match v {
+                        Value::String(t) if !t.trim().is_empty() => Ok(t.trim().to_string()),
+                        _ => Err("local_ai.disabled_tools must be a list of tool names"),
+                    };
+                    cfg.local_ai_disabled_tools =
+                        items.iter().map(tool).collect::<Result<_, _>>()?;
+                }
+                Some(_) => {
+                    return Err("local_ai.disabled_tools must be a list of tool names".into())
+                }
+            },
+            Some(_) => return Err("local_ai must be a block of settings".into()),
+        }
+        match obj.get("fork_handoff_prompt") {
+            None => {}
+            Some(Value::String(s)) if !s.trim().is_empty() => {
+                cfg.fork_handoff_prompt = PathBuf::from(s.trim());
+            }
+            Some(_) => return Err("fork_handoff_prompt must be a file path".into()),
+        }
+        match obj.get("fork_resume_prompt") {
+            None => {}
+            Some(Value::String(s)) if !s.trim().is_empty() => {
+                cfg.fork_resume_prompt = PathBuf::from(s.trim());
+            }
+            Some(_) => return Err("fork_resume_prompt must be a file path".into()),
+        }
+        match obj.get("rich_output_prompt") {
+            None => {}
+            Some(Value::Null) => cfg.rich_output_prompt = None,
+            Some(Value::String(s)) => {
+                let file = s.trim();
+                cfg.rich_output_prompt = (!file.is_empty()).then(|| PathBuf::from(file));
+            }
+            Some(_) => return Err("rich_output_prompt must be null or a file path".into()),
+        }
+        match obj.get("shortcuts") {
+            None => {}
+            Some(Value::Object(map)) => cfg.shortcuts = Arc::new(Keymap::parse(map)?),
+            Some(_) => return Err("shortcuts must be an object".into()),
+        }
+        match obj.get("language").map(Value::as_str) {
+            None | Some(Some("auto")) => {}
+            Some(code) => {
+                cfg.language = Some(
+                    code.and_then(Locale::from_code)
+                        .ok_or("language must be \"auto\", \"en\", \"es\", \"pl\" or \"zh-TW\"")?,
+                );
+            }
+        }
+        match obj.get("theme_mode") {
+            None => {}
+            Some(v) => {
+                cfg.theme_mode = Mode::ALL
+                    .into_iter()
+                    .find(|m| v.as_str() == Some(m.key()))
+                    .ok_or("theme_mode must be \"dark\" or \"light\"")?;
+            }
+        }
+        match obj.get("theme") {
+            // A string was an old, unused key; it is ignored.
+            None | Some(Value::String(_)) => {}
+            Some(Value::Object(map)) => cfg.theme = Palette::parse(Mode::Dark, map)?,
+            Some(_) => return Err("theme must be an object of hex colors".into()),
+        }
+        match obj.get("theme_light") {
+            None => {}
+            Some(Value::Object(map)) => cfg.theme_light = Palette::parse(Mode::Light, map)?,
+            Some(_) => return Err("theme_light must be an object of hex colors".into()),
+        }
+        Ok(cfg)
+    }
+}

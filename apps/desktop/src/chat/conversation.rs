@@ -1,0 +1,404 @@
+//! The scrolling transcript of one session.
+
+use std::borrow::Cow;
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+
+use egui::{Color32, RichText};
+use egui_commonmark::CommonMarkCache;
+use xade_core::{Delivery, Message, ProviderId, Role, SessionId, SessionStatus};
+
+use crate::agents::memory::card::{self, Chat};
+use crate::agents::memory::{Place, SharedMemory};
+use crate::app::SessionVm;
+use crate::chat::changes_summary;
+use crate::chat::media::MediaCache;
+use crate::chat::rich::message::RichView;
+use crate::chat::rich::path_links::PathLinks;
+use crate::chat::rich::tool_card::{self, CardStatus};
+use crate::settings::theme;
+use crate::ui::scroll_list::{self, RowSpec};
+use crate::ui::scroll_nav;
+use crate::ui::working;
+
+mod bubble;
+mod errors;
+mod symbols;
+#[cfg(test)]
+mod tests;
+mod transcript;
+
+pub(crate) use bubble::*;
+pub(crate) use errors::*;
+pub(crate) use symbols::*;
+pub use transcript::*;
+
+/// Draws the transcript; returns a file path the user clicked.
+pub fn show(
+    ui: &mut egui::Ui,
+    vm: &mut SessionVm,
+    md_cache: &mut CommonMarkCache,
+    media: &MediaCache,
+) -> Option<PathBuf> {
+    let t = &crate::i18n::t().chat;
+    let mark_target = match vm.session.multi_session_id {
+        Some(mid) => crate::workspace::WindowKind::MultiSession(mid),
+        None => crate::workspace::WindowKind::Session(vm.session.id),
+    };
+    let find_mark = crate::workspace::find::mark(ui.ctx(), mark_target);
+    let session_id = vm.session.id;
+    let provider = vm.session.provider_id;
+    let vm_multi = vm.session.multi_session_id.is_some();
+    let multi_id = vm.session.multi_session_id;
+    let place = Place {
+        workspace_id: vm.session.workspace_id,
+        cwd: vm.cwd.clone(),
+        team: multi_id.and_then(|id| SharedMemory::active(ui.ctx())?.lock().team_of(id)),
+    };
+    let mut review = None;
+    let mut open = None;
+    let mut changes_review = None;
+    let mut turn_review: Option<(uuid::Uuid, usize)> = None;
+    let SessionVm {
+        cwd,
+        messages,
+        path_links,
+        rich_blocks,
+        changes,
+        turn_files,
+        live_text,
+        thinking_tokens,
+        status_text,
+        status,
+        pending_permission,
+        error,
+        scroll_to_end,
+        transcript,
+        row_heights,
+        ..
+    } = &mut *vm;
+    transcript.sync(messages);
+    let transcript = &*transcript;
+    let busy = matches!(
+        status,
+        SessionStatus::Streaming | SessionStatus::NeedsApproval
+    );
+    // Scrolls to the current match once per step.
+    let jump = find_mark
+        .as_ref()
+        .is_some_and(|m| crate::workspace::find::take_jump(ui, m));
+    // A call's result and how its card reads.
+    let outcome = |m: &Message| {
+        let result = m
+            .tool_use_id
+            .as_deref()
+            .and_then(|t| transcript.results.get(t))
+            .map(|&r| &messages[r]);
+        let status = match result {
+            Some(r) if r.is_error => CardStatus::Error,
+            Some(_) => CardStatus::Ok,
+            None if busy => CardStatus::Running,
+            None => CardStatus::Unknown,
+        };
+        (result, status)
+    };
+    let scroll_id = ("conversation", session_id);
+    let nav_id = ui.make_persistent_id(scroll_id);
+    let nav = scroll_nav::take(ui.ctx(), nav_id);
+    // The search's current message is drawn even off screen, so it can be scrolled to.
+    let current = find_mark
+        .as_ref()
+        .and_then(|m| m.matches.get(m.current).copied());
+    let out = nav.area(scroll_id).show_viewport(ui, |ui, viewport| {
+        theme::chat_text(ui);
+        let content_top = ui.cursor().min;
+        egui::Frame::new()
+            .inner_margin(egui::Margin::same(10))
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                let width = ui.available_width();
+                let mut rows = row_heights.begin(ui, content_top.y, viewport);
+                let mut turn_start = 0;
+                for (i, m) in messages.iter().enumerate() {
+                    if m.role == Role::User {
+                        turn_start = i;
+                    }
+                    let run = transcript.run_of[i].as_ref();
+                    // A group is drawn once, with its first call.
+                    let draw = run.is_none_or(|(a, _)| *a == i);
+                    if draw {
+                        let shapes_before = crate::workspace::find::next_shape(ui);
+                        // Shapes of pictures and cards, which a search does not mark.
+                        let mut unsearched = Vec::new();
+                        let spec = RowSpec {
+                            key: scroll_list::key((m.id, "message")),
+                            estimate: estimate(m, run.is_some(), width),
+                            force: current == Some(i),
+                        };
+                        let drawn = rows.row(ui, spec, |ui| {
+                            row(ui, |ui| match m.role {
+                                _ if run.is_some() => {
+                                    let (a, b) = *run.unwrap_or(&(i, i));
+                                    let calls: Vec<tool_card::GroupCall> = messages[a..=b]
+                                        .iter()
+                                        .filter(|c| c.role == Role::ToolCall)
+                                        .map(|call| {
+                                            let (result, status) = outcome(call);
+                                            tool_card::GroupCall {
+                                                call,
+                                                result,
+                                                status,
+                                            }
+                                        })
+                                        .collect();
+                                    tool_card::group(ui, md_cache, &calls);
+                                }
+                                Role::User => {
+                                    let clicked = with_time(ui, m.created_at, |ui| {
+                                        user_bubble(ui, md_cache, path_links, cwd, m)
+                                    });
+                                    open = open.take().or(clicked);
+                                }
+                                Role::Assistant => {
+                                    let id = m.id;
+                                    let text = &m.content_text;
+                                    let is_multi = vm_multi;
+                                    let clicked = with_time(ui, m.created_at, |ui| {
+                                        assistant(ui, avatar_provider(m, provider), |ui| {
+                                            let mut view = RichView {
+                                                md_cache,
+                                                links: path_links,
+                                                blocks: rich_blocks,
+                                                media,
+                                                cwd,
+                                                unsearched: find_mark
+                                                    .is_some()
+                                                    .then_some(&mut unsearched),
+                                            };
+                                            let chat = Chat {
+                                                place: &place,
+                                                session_id: Some(session_id),
+                                                multi_id,
+                                            };
+                                            if is_multi {
+                                                render_multi_assistant(
+                                                    ui, &mut view, &chat, id, text,
+                                                )
+                                            } else {
+                                                card::message(ui, &mut view, &chat, id, text)
+                                            }
+                                        })
+                                    });
+                                    open = open.take().or(clicked);
+                                }
+                                Role::ToolCall => {
+                                    let (result, card_status) = outcome(m);
+                                    let awaiting = pending_permission.as_ref().is_some_and(|p| {
+                                        m.tool_use_id.as_deref() == Some(&*p.tool_use_id)
+                                    });
+                                    if tool_card::show(
+                                        ui,
+                                        md_cache,
+                                        m,
+                                        result,
+                                        card_status,
+                                        awaiting,
+                                    ) {
+                                        review = m.tool_use_id.clone();
+                                    }
+                                }
+                                Role::System => {
+                                    ui.label(
+                                        RichText::new(&m.content_text).color(theme::text_muted()),
+                                    );
+                                }
+                                Role::ToolResult => {}
+                            })
+                        });
+                        if let (Some(mark), Some(rect)) = (&find_mark, drawn) {
+                            // Only the current message is tinted, not every one that matches.
+                            if current == Some(i) {
+                                ui.painter().rect_filled(
+                                    rect.expand(3.0),
+                                    0.0,
+                                    theme::find_block(),
+                                );
+                                let nth = mark.current - mark.matches.partition_point(|&x| x < i);
+                                crate::workspace::find::paint_message_words(
+                                    ui,
+                                    shapes_before,
+                                    &unsearched,
+                                    &mark.query,
+                                    nth,
+                                );
+                                if jump {
+                                    ui.scroll_to_rect(rect, Some(egui::Align::Center));
+                                }
+                            }
+                        }
+                    }
+                    // Results draw nothing; cards of one run sit close together.
+                    let next_call = transcript.next_is_call[i];
+                    let end = run.map_or(i, |(_, b)| *b);
+                    if i == end && (run.is_some() || m.role != Role::ToolResult) {
+                        ui.add_space(if m.role == Role::ToolCall && next_call {
+                            2.0
+                        } else {
+                            6.0
+                        });
+                    }
+                    // A finished turn ends before the next user message, or at the last one once idle.
+                    let ends = messages.get(i + 1).map_or(!busy, |n| n.role == Role::User);
+                    if ends {
+                        // What the working tree shows (Bash edits included) beats what the
+                        // edit tools reported; the latter is all a reopened session has.
+                        let tree = turn_files.get(&m.id).filter(|c| !c.files.is_empty());
+                        let spec = RowSpec {
+                            key: scroll_list::key((m.id, "changes")),
+                            estimate: 34.0,
+                            force: false,
+                        };
+                        if let Some(c) = tree {
+                            rows.row(ui, spec, |ui| {
+                                row(ui, |ui| {
+                                    let list: Vec<changes_summary::FileChange> = c
+                                        .files
+                                        .iter()
+                                        .map(changes_summary::FileChange::from)
+                                        .collect();
+                                    let source = changes_summary::Source::Tree;
+                                    if let Some(n) =
+                                        changes_summary::show(ui, m.id, cwd, &list, source)
+                                    {
+                                        turn_review = Some((m.id, n));
+                                    }
+                                })
+                            });
+                            ui.add_space(6.0);
+                        } else {
+                            let files = changes.get(&messages[turn_start..=i], cwd);
+                            if !files.is_empty() {
+                                rows.row(ui, spec, |ui| {
+                                    row(ui, |ui| {
+                                        if let Some(n) = changes_summary::show(
+                                            ui,
+                                            m.id,
+                                            cwd,
+                                            files,
+                                            changes_summary::Source::Edits,
+                                        ) {
+                                            changes_review = Some(files[n].calls.clone());
+                                        }
+                                    })
+                                });
+                                ui.add_space(6.0);
+                            }
+                        }
+                    }
+                }
+                if !live_text.is_empty() {
+                    assistant(ui, provider, |ui| {
+                        let mut view = RichView {
+                            md_cache,
+                            links: path_links,
+                            blocks: rich_blocks,
+                            media,
+                            cwd,
+                            unsearched: None,
+                        };
+                        view.live(ui, session_id.0, live_text);
+                        None
+                    });
+                }
+                // What the provider says it is doing wins over the thinking estimate.
+                let progress = status_text
+                    .clone()
+                    .or_else(|| thinking_tokens.map(t.conversation_thinking));
+                if let (Some(text), true) = (progress, live_text.is_empty()) {
+                    ui.horizontal(|ui| {
+                        crate::ui::spinner(ui, 12.0);
+                        ui.label(RichText::new(text).color(theme::text_muted()));
+                    });
+                }
+                // When the model last answered; from the stored timestamp, so it survives a
+                // restart. Hidden while a turn runs.
+                let last_reply = transcript.last_reply.map(|r| &messages[r]);
+                if let (Some(m), false) = (last_reply, busy) {
+                    ui.label(
+                        RichText::new((t.conversation_last_reply)(
+                            &crate::windows::home::relative_time(m.created_at),
+                        ))
+                        .small()
+                        .color(theme::text_muted()),
+                    )
+                    .on_hover_text(m.created_at.to_string());
+                    ui.ctx()
+                        .request_repaint_after(std::time::Duration::from_secs(30));
+                }
+                if let Some(e) = error {
+                    error_block(ui, session_id, e);
+                }
+                let session = (provider, &*status, live_text.as_str());
+                working::show(ui, &working::clis([session]));
+                rows.end(ui, jump || nav.top || nav.bottom || *scroll_to_end);
+            });
+        // After a send: land on the end, which also re-arms `stick_to_bottom`.
+        nav.jump_top(ui, content_top);
+        if std::mem::take(scroll_to_end) || nav.bottom {
+            ui.scroll_to_cursor(Some(egui::Align::BOTTOM));
+        }
+    });
+    vm.row_heights.after(&out);
+    scroll_nav::show(ui, &out, nav_id);
+    if let Some(id) = review {
+        vm.open_diff(&id);
+    }
+    if let Some((anchor, n)) = turn_review {
+        vm.open_turn_file(anchor, n);
+    }
+    if let Some(calls) = changes_review {
+        vm.open_changes(&calls);
+    }
+    open
+}
+
+#[cfg(test)]
+mod probe {
+    use egui::{Id, Rect, Ui};
+
+    /// What a row allocated and what it actually painted (visible part, in screen space).
+    #[derive(Clone, Copy, Debug)]
+    pub struct Row {
+        pub allocated: Rect,
+        pub painted: Rect,
+    }
+
+    fn id() -> Id {
+        Id::unique("conversation_probe")
+    }
+
+    pub fn start(ui: &Ui) -> usize {
+        ui.ctx()
+            .graphics(|g| g.get(ui.layer_id()).map_or(0, |l| l.all_entries().len()))
+    }
+
+    pub fn finish(ui: &Ui, from: usize, allocated: Rect) {
+        let painted = ui.ctx().graphics(|g| {
+            let mut r = Rect::NOTHING;
+            if let Some(l) = g.get(ui.layer_id()) {
+                for cs in l.all_entries().skip(from) {
+                    r = r.union(cs.shape.visual_bounding_rect());
+                }
+            }
+            r
+        });
+        ui.data_mut(|d| {
+            d.get_temp_mut_or_default::<Vec<Row>>(id())
+                .push(Row { allocated, painted })
+        });
+    }
+
+    pub fn take(ctx: &egui::Context) -> Vec<Row> {
+        ctx.data_mut(|d| std::mem::take(d.get_temp_mut_or_default::<Vec<Row>>(id())))
+    }
+}

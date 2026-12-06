@@ -1,0 +1,81 @@
+//! The fork and rich-output prompt files.
+
+use super::*;
+
+/// Creates the default prompt files from the bundled text unless they already exist (an
+/// edited or deleted-and-recreated file is never overwritten). Blocking.
+pub fn ensure_default_prompts(data_dir: &Path) {
+    for (file, text) in [
+        (DEFAULT_FORK_PROMPT_FILE, BUNDLED_FORK_PROMPT),
+        (DEFAULT_FORK_RESUME_PROMPT_FILE, BUNDLED_FORK_RESUME_PROMPT),
+        (DEFAULT_RICH_OUTPUT_PROMPT_FILE, BUNDLED_RICH_OUTPUT_PROMPT),
+    ] {
+        let path = data_dir.join(file);
+        let made = path
+            .parent()
+            .map_or(Ok(()), std::fs::create_dir_all)
+            .and_then(|()| {
+                std::fs::OpenOptions::new()
+                    .write(true)
+                    .create_new(true)
+                    .open(&path)
+            })
+            .and_then(|mut f| std::io::Write::write_all(&mut f, text.as_bytes()));
+        match made {
+            Ok(()) => tracing::info!(file, "prompt file created"),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(e) => tracing::warn!(error = %e, file, "could not create a prompt file"),
+        }
+    }
+}
+
+/// The fork prompt in `path`, or the bundled one plus a warning when it is missing, empty or
+/// unreadable. Blocking.
+pub fn read_fork_prompt(path: Option<&Path>) -> (String, Option<String>) {
+    read_prompt(path, BUNDLED_FORK_PROMPT, "Fork prompt")
+}
+
+/// The fork resume preamble in `path`, with the same fallback as `read_fork_prompt`. Blocking.
+pub fn read_fork_resume_prompt(path: Option<&Path>) -> (String, Option<String>) {
+    read_prompt(path, BUNDLED_FORK_RESUME_PROMPT, "Fork resume prompt")
+}
+
+/// The rich output note in `path`, `None` when the file is blank. A missing or unreadable one
+/// falls back like `read_fork_prompt`. Blocking.
+pub fn read_rich_output_prompt(path: &Path) -> (Option<String>, Option<String>) {
+    match std::fs::read_to_string(path) {
+        Ok(text) => {
+            let text = text.trim();
+            ((!text.is_empty()).then(|| text.to_string()), None)
+        }
+        Err(e) => (
+            Some(BUNDLED_RICH_OUTPUT_PROMPT.trim().to_string()),
+            Some(format!(
+                "Rich output prompt {} cannot be read ({e}); using the bundled one",
+                path.display()
+            )),
+        ),
+    }
+}
+
+pub(super) fn read_prompt(
+    path: Option<&Path>,
+    bundled: &str,
+    what: &str,
+) -> (String, Option<String>) {
+    let Some(path) = path else {
+        return (bundled.to_string(), None);
+    };
+    let why = match std::fs::read_to_string(path) {
+        Ok(text) if !text.trim().is_empty() => return (text, None),
+        Ok(_) => "is empty".to_string(),
+        Err(e) => format!("cannot be read ({e})"),
+    };
+    (
+        bundled.to_string(),
+        Some(format!(
+            "{what} {} {why}; using the bundled one",
+            path.display()
+        )),
+    )
+}

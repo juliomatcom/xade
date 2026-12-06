@@ -105,7 +105,7 @@ pub fn open_dir(dir: &Path) {
     };
     let mut cmd = std::process::Command::new(program);
     cmd.arg(dir);
-    crate::widgets::diff_modal::spawn_detached(cmd);
+    crate::workspace::diff::modal::spawn_detached(cmd);
 }
 
 /// The last panic and the thread it happened on, so the frame guard can attach its backtrace.

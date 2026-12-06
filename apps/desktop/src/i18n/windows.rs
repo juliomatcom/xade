@@ -1,0 +1,770 @@
+//! The words of home, session, multi-session and guide windows (`windows/`), with their English.
+
+/// One field per text: `&'static str` when fixed, `fn` when built from values.
+pub struct Strings {
+    /// Window header: expand a collapsed window.
+    pub win_expand: &'static str,
+    /// Window header: collapse a window to its header.
+    pub win_collapse: &'static str,
+    /// Window header: restore a maximized window.
+    pub win_restore: &'static str,
+    /// Window header: maximize a window.
+    pub win_maximize: &'static str,
+    /// Name used for a provider that is not installed.
+    pub session_agent_fallback: &'static str,
+    /// Header title of a session with no title yet.
+    pub session_untitled: &'static str,
+    /// Close tooltip of a session window.
+    pub session_close: &'static str,
+    /// Tooltip of the session title, which a click renames.
+    pub session_rename_tip: &'static str,
+    /// Shown while a fork is being prepared.
+    pub session_fork_preparing: &'static str,
+    /// Why a session cannot fork: no messages yet.
+    pub session_fork_empty: &'static str,
+    /// Why a session cannot fork: it is busy.
+    pub session_fork_busy: &'static str,
+    /// Why a session cannot fork: no target provider.
+    pub session_fork_no_provider: &'static str,
+    /// Fork menu entry for a provider.
+    pub session_fork_to: fn(&str) -> String,
+    /// Tooltip of the fork button.
+    pub session_fork_tip: &'static str,
+    /// Why a session cannot become a multi-session: it is busy.
+    pub session_multi_busy: &'static str,
+    /// Why a session cannot become a multi-session: no provider.
+    pub session_multi_no_provider: &'static str,
+    /// Tooltip of the add-models button.
+    pub session_multi_tip: &'static str,
+    /// Warning strip: the session is open in another process (without the warning icon).
+    pub session_open_elsewhere: fn(&str) -> String,
+    /// Strip text: the transcript changed in another process.
+    pub session_updated_elsewhere: &'static str,
+    /// Button reloading the transcript.
+    pub session_reload: &'static str,
+    /// Status dot tooltip: idle.
+    pub session_status_idle: &'static str,
+    /// Status dot tooltip: streaming.
+    pub session_status_streaming: &'static str,
+    /// Status dot tooltip: needs approval.
+    pub session_status_needs_approval: &'static str,
+    /// Status dot tooltip: error with its summary.
+    pub session_status_error: fn(&str) -> String,
+    /// Status dot tooltip: starting.
+    pub session_status_starting: &'static str,
+    /// Status dot tooltip: closed.
+    pub session_status_closed: &'static str,
+    /// Permission banner heading for a tool.
+    pub session_allow_tool: fn(&str) -> String,
+    /// Permission banner: open the diff review.
+    pub session_review_changes: &'static str,
+    /// Permission banner: approve.
+    pub session_approve: &'static str,
+    /// Permission banner: approve and enable auto mode.
+    pub session_approve_auto: &'static str,
+    /// Permission banner: deny.
+    pub session_deny: &'static str,
+    /// Title of the subagent window.
+    pub session_subagent_title: &'static str,
+    /// Note at the top of the subagent window.
+    pub session_subagent_note: &'static str,
+    /// Tooltip of the frames-per-second counter.
+    pub bar_fps_tip: &'static str,
+    /// Update pill text, without the link icon.
+    pub bar_update_available: fn(&str) -> String,
+    /// Update pill tooltip with the install URL.
+    pub bar_update_tip: fn(&str, &str) -> String,
+    /// Tooltip of the providers section.
+    pub bar_provider_status: &'static str,
+    /// Status bar: no active directory.
+    pub bar_no_directory: &'static str,
+    /// Status bar: the directory is not a git repository.
+    pub bar_not_a_repo: &'static str,
+    /// Status bar: git is not installed.
+    pub bar_git_missing: &'static str,
+    /// Tooltip when git is missing, with the download URL.
+    pub bar_git_missing_tip: fn(&str) -> String,
+    /// Detached HEAD description.
+    pub bar_git_detached: fn(&str) -> String,
+    /// Branch name when unknown.
+    pub bar_git_unknown: &'static str,
+    /// Git head label in the status bar.
+    pub bar_git_head: fn(&str) -> String,
+    /// Count suffix: staged files.
+    pub bar_git_staged: &'static str,
+    /// Count suffix: modified files.
+    pub bar_git_modified: &'static str,
+    /// Count suffix: untracked files.
+    pub bar_git_untracked: &'static str,
+    /// Status bar: no local changes.
+    pub bar_git_clean: &'static str,
+    /// Tooltip of the git section.
+    pub bar_review_changes: &'static str,
+    /// Close tooltip of the Get started window.
+    pub guide_close: &'static str,
+    /// Header badge of the Get started window.
+    pub guide_badge: &'static str,
+    /// Header title of the Get started window.
+    pub guide_title: &'static str,
+    /// Button of the Local AI card.
+    pub guide_setup_local: &'static str,
+    /// Heading of the Get started body.
+    pub guide_welcome: &'static str,
+    /// Intro sentence of the Get started body.
+    pub guide_intro: &'static str,
+    /// Line listing the ready providers, without the check icon.
+    pub guide_ready: fn(&str) -> String,
+    /// Button opening a project folder.
+    pub guide_open_folder: &'static str,
+    /// Button rechecking the providers.
+    pub guide_check_again: &'static str,
+    /// Hint when an installed CLI is not found.
+    pub guide_path_hint: &'static str,
+    /// Provider state: still checking.
+    pub guide_checking: &'static str,
+    /// Provider state: ready.
+    pub guide_ready_state: &'static str,
+    /// Provider state: not set up.
+    pub guide_not_set_up: &'static str,
+    /// Provider state: not installed.
+    pub guide_not_installed: &'static str,
+    /// Provider state: not signed in.
+    pub guide_not_signed_in: &'static str,
+    /// Provider state: failing.
+    pub guide_not_working: &'static str,
+    /// Link to a provider's docs.
+    pub guide_docs: &'static str,
+    /// Step name: install command.
+    pub guide_step_install: &'static str,
+    /// Step name: sign-in command.
+    pub guide_step_sign_in: &'static str,
+    /// Tooltip of a command's copy button.
+    pub guide_copy: &'static str,
+    /// Quota glyph label for providers with a web dashboard.
+    pub quota_web: &'static str,
+    /// Quota tooltip: the CLI does not report usage.
+    pub quota_not_reported: &'static str,
+    /// Quota tooltip: open the dashboard host (without the link icon).
+    pub quota_open_url: fn(&str) -> String,
+    /// Quota tooltip: nothing reported yet.
+    pub quota_no_data_yet: &'static str,
+    /// Quota window name: the 5 hour session.
+    pub quota_five_hour: &'static str,
+    /// Quota window name: the weekly window.
+    pub quota_weekly: &'static str,
+    /// Quota tooltip line: a window's percentage used.
+    pub quota_used: fn(&str, f32) -> String,
+    /// Quota tooltip line: a window with no data.
+    pub quota_no_data: fn(&str) -> String,
+    /// Time until a quota window resets.
+    pub quota_resets_in: fn(&str) -> String,
+    /// Top bar toggle: Home.
+    pub top_home: &'static str,
+    /// Top bar toggle: Workspace.
+    pub top_workspace: &'static str,
+    /// Tooltip of the Home / Workspace toggle with its shortcut.
+    pub top_toggle_tip: fn(&str) -> String,
+    /// Hint of the session search field.
+    pub top_search_hint: &'static str,
+    /// Tooltip of the session search field with its shortcut.
+    pub top_search_tip: fn(&str) -> String,
+    /// Tooltip of the keyboard shortcuts button.
+    pub top_shortcuts_tip: fn(&str) -> String,
+    /// Button re-tiling the windows.
+    pub top_tile: &'static str,
+    /// Tooltip of the tile button with its shortcut.
+    pub top_tile_tip: fn(&str) -> String,
+    /// Tooltip of the settings gear with its shortcut.
+    pub top_settings_tip: fn(&str) -> String,
+    /// Menu item restoring the default settings.
+    pub top_restore_settings: &'static str,
+    /// Tooltip of the restore item.
+    pub top_restore_settings_tip: &'static str,
+    /// Scope dropdown: every workspace.
+    pub top_all_workspaces: &'static str,
+    /// Tooltip of the open-session button with its shortcut.
+    pub top_open_session_tip: fn(&str) -> String,
+    /// Primary button starting a session.
+    pub top_new_session: &'static str,
+    /// Why New Session is disabled: no workspace selected.
+    pub top_select_workspace: &'static str,
+    /// Tooltip of the new-session button with its shortcut.
+    pub top_new_session_tip: fn(&str) -> String,
+    /// Why New Session is disabled: no provider.
+    pub top_no_provider: &'static str,
+    /// Button starting a multi-session.
+    pub top_multi: &'static str,
+    /// Tooltip of the multi button with its shortcut.
+    pub top_new_multi_tip: fn(&str) -> String,
+    /// Heading of the workspace list.
+    pub sidebar_workspaces: &'static str,
+    /// Tooltip of the arrow hiding the sidebar.
+    pub sidebar_hide: &'static str,
+    /// Tooltip of the arrow showing the sidebar.
+    pub sidebar_show: &'static str,
+    /// Workspace context menu: reveal in the file manager.
+    pub sidebar_view_in_explorer: &'static str,
+    /// Workspace context menu: open git changes.
+    pub sidebar_git_changes: &'static str,
+    /// Workspace context menu and Memory submenu title.
+    pub sidebar_memory: &'static str,
+    /// Workspace context menu: close the workspace.
+    pub sidebar_close_workspace: &'static str,
+    /// Tooltip of the collapse-tree button with its shortcut.
+    pub sidebar_collapse_tree_tip: fn(&str) -> String,
+    /// Accessible label of the collapse-tree button.
+    pub sidebar_collapse_tree: &'static str,
+    /// Refresh button label while it runs.
+    pub sidebar_refreshing: &'static str,
+    /// Refresh button label.
+    pub sidebar_refresh: &'static str,
+    /// Tooltip of the refresh button.
+    pub sidebar_refresh_tip: &'static str,
+    /// App menu: add a directory.
+    pub menu_add_directory: &'static str,
+    /// App menu: Sessions submenu.
+    pub menu_sessions: &'static str,
+    /// Sessions submenu: new session.
+    pub menu_new_session: &'static str,
+    /// Sessions submenu: new multi-session.
+    pub menu_new_multi_session: &'static str,
+    /// Sessions submenu: open a session.
+    pub menu_open_session: &'static str,
+    /// Sessions submenu: search sessions.
+    pub menu_search_sessions: &'static str,
+    /// Sessions submenu: refresh sessions.
+    pub menu_refresh_sessions: &'static str,
+    /// Sessions submenu: stop the turn.
+    pub menu_stop_turn: &'static str,
+    /// Sessions submenu: toggle auto mode.
+    pub menu_toggle_auto: &'static str,
+    /// App menu: Files submenu.
+    pub menu_files: &'static str,
+    /// Files submenu: new file.
+    pub menu_new_file: &'static str,
+    /// Files submenu: open a file.
+    pub menu_open_file: &'static str,
+    /// Files submenu: quick open by name.
+    pub menu_open_file_by_name: &'static str,
+    /// Files submenu: reveal in the sidebar.
+    pub menu_reveal_in_sidebar: &'static str,
+    /// Files submenu: collapse the file tree.
+    pub menu_collapse_file_tree: &'static str,
+    /// Files submenu: save.
+    pub menu_save: &'static str,
+    /// Files submenu: save as.
+    pub menu_save_as: &'static str,
+    /// App menu: View submenu.
+    pub menu_view: &'static str,
+    /// View submenu: toggle Home / Workspace.
+    pub menu_home_workspace: &'static str,
+    /// View submenu: toggle the sidebar.
+    pub menu_toggle_sidebar: &'static str,
+    /// View submenu: find in window.
+    pub menu_find_in_window: &'static str,
+    /// View submenu: git changes.
+    pub menu_git_changes: &'static str,
+    /// View submenu: re-tile windows.
+    pub menu_retile: &'static str,
+    /// View submenu: maximize or restore.
+    pub menu_maximize_restore: &'static str,
+    /// View submenu: next window.
+    pub menu_next_window: &'static str,
+    /// View submenu: previous window.
+    pub menu_prev_window: &'static str,
+    /// View submenu: close window.
+    pub menu_close_window: &'static str,
+    /// Memory submenu: global memory.
+    pub menu_global_memory: &'static str,
+    /// Memory submenu: workspace memory.
+    pub menu_workspace_memory: &'static str,
+    /// Why workspace memory is disabled.
+    pub menu_workspace_memory_tip: &'static str,
+    /// Memory submenu: team memory.
+    pub menu_team_memory: &'static str,
+    /// Why team memory is disabled.
+    pub menu_team_memory_tip: &'static str,
+    /// App menu: open the teams window.
+    pub menu_teams: &'static str,
+    /// App menu: open Local models.
+    pub menu_local_models: &'static str,
+    /// Tooltip of the Local models item.
+    pub menu_local_models_tip: &'static str,
+    /// App menu: Theme submenu.
+    pub menu_theme: &'static str,
+    /// App menu: open settings.
+    pub menu_settings: &'static str,
+    /// App menu: restore the default settings.
+    pub menu_restore_settings: &'static str,
+    /// App menu: export a backup.
+    pub menu_export_backup: &'static str,
+    /// Tooltip of the export item.
+    pub menu_export_backup_tip: &'static str,
+    /// App menu: import a backup.
+    pub menu_import_backup: &'static str,
+    /// Tooltip of the import item.
+    pub menu_import_backup_tip: &'static str,
+    /// App menu: keyboard shortcuts.
+    pub menu_shortcuts: &'static str,
+    /// App menu: status window.
+    pub menu_status: &'static str,
+    /// App menu: setup guide.
+    pub menu_setup_guide: &'static str,
+    /// App menu: help.
+    pub menu_help: &'static str,
+    /// App menu: what's new.
+    pub menu_whats_new: &'static str,
+    /// App menu: about.
+    pub menu_about: &'static str,
+    /// App menu: exit.
+    pub menu_exit: &'static str,
+    /// Tooltip of the menu button.
+    pub menu_tip: &'static str,
+    /// Origin filter: every origin.
+    pub sidebar_origin_all: &'static str,
+    /// Banner when no coding agent CLI is installed.
+    pub home_no_cli: &'static str,
+    /// Button rechecking the providers.
+    pub home_retry: &'static str,
+    /// Button opening the setup guide.
+    pub home_setup_guide: &'static str,
+    /// Pager: previous page.
+    pub home_prev: &'static str,
+    /// Pager: next page.
+    pub home_next: &'static str,
+    /// Pager label with the current page and the page count.
+    pub home_page_of: fn(u64, u64) -> String,
+    /// Empty state: the search matched nothing.
+    pub home_empty_search: &'static str,
+    /// Empty state: no directory added.
+    pub home_empty_no_directory: &'static str,
+    /// Empty state: a workspace without sessions.
+    pub home_empty_no_sessions: &'static str,
+    /// Card title of an untitled multi-session.
+    pub home_new_multi_session: &'static str,
+    /// Card trash tooltip while the session runs elsewhere.
+    pub home_running_in: fn(&str) -> String,
+    /// Tooltip of a card's delete button.
+    pub home_delete_forever: &'static str,
+    /// Card status: closed.
+    pub home_status_closed: &'static str,
+    /// Card status: starting.
+    pub home_status_starting: &'static str,
+    /// Card status: idle.
+    pub home_status_idle: &'static str,
+    /// Card status: streaming.
+    pub home_status_streaming: &'static str,
+    /// Card status: needs approval.
+    pub home_status_needs_approval: &'static str,
+    /// Card status: error.
+    pub home_status_error: &'static str,
+    /// Relative time: under a minute ago.
+    pub home_just_now: &'static str,
+    /// Relative time in minutes.
+    pub home_minutes_ago: fn(i64) -> String,
+    /// Relative time in hours.
+    pub home_hours_ago: fn(i64) -> String,
+    /// Relative time in days.
+    pub home_days_ago: fn(i64) -> String,
+    /// Thinking effort: default.
+    pub effort_default: &'static str,
+    /// Thinking effort: low.
+    pub effort_low: &'static str,
+    /// Thinking effort: medium.
+    pub effort_medium: &'static str,
+    /// Thinking effort: high.
+    pub effort_high: &'static str,
+    /// Thinking effort: extra high.
+    pub effort_xhigh: &'static str,
+    /// Thinking effort: max.
+    pub effort_max: &'static str,
+    /// Auto mode toggle, on.
+    pub auto_on: &'static str,
+    /// Auto mode toggle, off.
+    pub auto_off: &'static str,
+    /// Button cancelling a dialog.
+    pub win_cancel: &'static str,
+    /// Remove-model button label and tooltip.
+    pub mm_remove_model: &'static str,
+    /// Tooltip of the auto-approve toggle of a member.
+    pub mm_auto_tip: &'static str,
+    /// Team picker entry for a team that is not saved.
+    pub mm_one_off: &'static str,
+    /// Dialog title when continuing a session as a multi-session.
+    pub mm_title_continue: &'static str,
+    /// Dialog title for a new multi-session.
+    pub mm_title_new: &'static str,
+    /// Dialog subtitle when continuing a session.
+    pub mm_subtitle_promote: fn(&str) -> String,
+    /// Dialog subtitle for a new multi-session.
+    pub mm_subtitle_new: fn(&str) -> String,
+    /// Label of the team picker.
+    pub mm_team_label: &'static str,
+    /// Button opening the teams window.
+    pub mm_manage: &'static str,
+    /// Tooltip of the manage button.
+    pub mm_manage_tip: &'static str,
+    /// Label of the title field.
+    pub mm_title_label: &'static str,
+    /// Hint of the title field.
+    pub mm_title_hint: &'static str,
+    /// Heading of the member list.
+    pub mm_members: &'static str,
+    /// Column header: handle.
+    pub mm_col_handle: &'static str,
+    /// Column header: provider.
+    pub mm_col_provider: &'static str,
+    /// Column header: model.
+    pub mm_col_model: &'static str,
+    /// Column header: thinking effort.
+    pub mm_col_thinking: &'static str,
+    /// Column header: auto mode.
+    pub mm_col_auto: &'static str,
+    /// Warning under a member that cannot run here.
+    pub mm_unavailable: &'static str,
+    /// Button adding a member.
+    pub mm_add_model: &'static str,
+    /// Label of the save-as-team field.
+    pub mm_save_as_team: &'static str,
+    /// Hint of the save-as-team field.
+    pub mm_save_as_hint: &'static str,
+    /// Button updating the saved team.
+    pub mm_update_team: &'static str,
+    /// Tooltip of the update-team button.
+    pub mm_update_team_tip: &'static str,
+    /// Button starting the multi-session.
+    pub mm_start: &'static str,
+    /// Banner: broadcasts paused after some hops (without the warning icon).
+    pub multi_paused: fn(u32) -> String,
+    /// Button resuming paused broadcasts.
+    pub multi_resume: &'static str,
+    /// Strip text before the members awaiting approval (without the warning icon).
+    pub multi_awaiting: &'static str,
+    /// Button jumping to a member awaiting approval.
+    pub multi_review: fn(&str) -> String,
+    /// Close tooltip of a multi-session window.
+    pub multi_close: &'static str,
+    /// Team menu: edit the team.
+    pub multi_edit_team: &'static str,
+    /// Tooltip of the edit-team item.
+    pub multi_edit_team_tip: &'static str,
+    /// Team menu: update the team.
+    pub multi_update_team: &'static str,
+    /// Tooltip of the update-team item.
+    pub multi_update_team_tip: &'static str,
+    /// Team menu: copy as a new team.
+    pub multi_copy_team: &'static str,
+    /// Tooltip of the copy-team item.
+    pub multi_copy_team_tip: &'static str,
+    /// Tooltip and accessible label of the save-team button.
+    pub multi_save_team: &'static str,
+    /// Hint of the team name field.
+    pub multi_team_name_hint: &'static str,
+    /// Tab of the team feed.
+    pub multi_tab_team: &'static str,
+    /// Note next to a member's model.
+    pub multi_locked: &'static str,
+    /// Tooltip of a member's effort picker.
+    pub multi_thinking_tip: &'static str,
+    /// Button stopping one member.
+    pub multi_stop: &'static str,
+    /// Empty feed text with the member handles.
+    pub multi_team_ready: fn(&str) -> String,
+    /// Label of a member that is answering.
+    pub multi_responding: &'static str,
+    /// Live status of a member that is thinking.
+    pub multi_thinking_tokens: fn(u64) -> String,
+    /// Feed label of a message sent to everyone.
+    pub multi_to_all: &'static str,
+    /// Feed label of a message sent to one member.
+    pub multi_to_handle: fn(&str) -> String,
+    /// Feed label of a member's broadcast.
+    pub multi_to_team: fn(&str) -> String,
+    /// Badge of a broadcast between models.
+    pub multi_model_to_model: &'static str,
+    /// Composer hint while the target is busy.
+    pub multi_hint_busy: fn(&str) -> String,
+    /// Composer hint with the send key.
+    pub multi_hint_send: fn(&str) -> String,
+    /// Button stopping every member.
+    pub multi_stop_all: &'static str,
+    /// Tooltip of the stop-all button.
+    pub multi_stop_all_tip: &'static str,
+    /// Why Send is disabled: the target is not running.
+    pub multi_target_not_running: &'static str,
+    /// Why Send is disabled: nothing typed.
+    pub multi_type_message: &'static str,
+    /// Send tooltip in queue mode.
+    pub multi_queue_tip: fn(&str) -> String,
+    /// Send tooltip in steer mode.
+    pub multi_steer_tip: fn(&str) -> String,
+    /// Label of the target pills.
+    pub multi_to: &'static str,
+    /// Target pill: every model.
+    pub multi_all: &'static str,
+    /// Button sending into the running turn.
+    pub multi_steer: &'static str,
+    /// Button queueing until the turn ends.
+    pub multi_queue: &'static str,
+    /// Tooltip of the steer button.
+    pub multi_steer_now_tip: fn(&str) -> String,
+    /// Tooltip of the queue button.
+    pub multi_queue_later_tip: fn(&str) -> String,
+}
+
+pub const EN: Strings = Strings {
+    win_expand: "Expand",
+    win_collapse: "Collapse",
+    win_restore: "Restore",
+    win_maximize: "Maximize",
+    session_agent_fallback: "agent",
+    session_untitled: "New session",
+    session_close: "Close session",
+    session_rename_tip: "Click to rename",
+    session_fork_preparing: "Preparing fork\u{2026}",
+    session_fork_empty: "Nothing to fork yet",
+    session_fork_busy: "Fork when the session is idle",
+    session_fork_no_provider: "No provider available to fork to",
+    session_fork_to: |name| format!("Fork to {name}"),
+    session_fork_tip: "Fork this session to a provider",
+    session_multi_busy: "Add models when the session is idle",
+    session_multi_no_provider: "No provider available",
+    session_multi_tip: "Add models to continue as a Multi-Session",
+    session_open_elsewhere: |location| format!("Also open in {location} \u{2014} replies here and there will fork. Close one of them."),
+    session_updated_elsewhere: "Updated elsewhere \u{2014}",
+    session_reload: "Reload",
+    session_status_idle: "Idle",
+    session_status_streaming: "Streaming",
+    session_status_needs_approval: "Needs approval",
+    session_status_error: |summary| format!("Error: {summary}"),
+    session_status_starting: "Starting",
+    session_status_closed: "Closed",
+    session_allow_tool: |tool| format!("Allow {tool}?"),
+    session_review_changes: "Review changes",
+    session_approve: "Approve",
+    session_approve_auto: "Approve & Enable Auto",
+    session_deny: "Deny",
+    session_subagent_title: "Subagent",
+    session_subagent_note: "This is a subagent working for the main chat. Read-only.",
+    bar_fps_tip: "Frames per second. Idle: the rate Xade could sustain, from the last frame's CPU time.",
+    bar_update_available: |version| format!("Update available: v{version}"),
+    bar_update_tip: |version, url| format!("Download Xade v{version} ({url})"),
+    bar_provider_status: "Provider status",
+    bar_no_directory: "No directory",
+    bar_not_a_repo: "Not a git repository",
+    bar_git_missing: "Git is not installed \u{2014} install it to see changes",
+    bar_git_missing_tip: |url| format!("Xade uses git for branch and change info. Install it, then restart Xade ({url})."),
+    bar_git_detached: |sha| format!("detached @ {sha}"),
+    bar_git_unknown: "unknown",
+    bar_git_head: |head| format!("git: {head}"),
+    bar_git_staged: "staged",
+    bar_git_modified: "modified",
+    bar_git_untracked: "untracked",
+    bar_git_clean: "clean",
+    bar_review_changes: "Review local changes",
+    guide_close: "Close guide",
+    guide_badge: "Guide",
+    guide_title: "Get started",
+    guide_setup_local: "Set up Local AI",
+    guide_welcome: "Welcome to Xade",
+    guide_intro: "Xade runs the coding agent CLIs installed on this computer, with your own login. Set up any one of these in a terminal.",
+    guide_ready: |names| format!("Ready: {names}. Open a project folder to start a session."),
+    guide_open_folder: "Open a folder",
+    guide_check_again: "Check again",
+    guide_path_hint: "Installed, but not found? Start Xade from your terminal with `xade .` so it sees your PATH.",
+    guide_checking: "Checking\u{2026}",
+    guide_ready_state: "Ready",
+    guide_not_set_up: "Not set up",
+    guide_not_installed: "Not installed",
+    guide_not_signed_in: "Not signed in",
+    guide_not_working: "Not working",
+    guide_docs: "Docs",
+    guide_step_install: "Install",
+    guide_step_sign_in: "Sign in",
+    guide_copy: "Copy",
+    quota_web: "web",
+    quota_not_reported: "Usage quota is not reported by the CLI.",
+    quota_open_url: |host| format!("Click to open {host}"),
+    quota_no_data_yet: "No usage data yet.",
+    quota_five_hour: "5h session",
+    quota_weekly: "Weekly",
+    quota_used: |label, pct| format!("{label}: {pct:.0}% used"),
+    quota_no_data: |label| format!("{label}: no data"),
+    quota_resets_in: |time| format!("Resets in {time}"),
+    top_home: "Home",
+    top_workspace: "Workspace",
+    top_toggle_tip: |key| format!("Home / Workspace ({key})"),
+    top_search_hint: "Search sessions",
+    top_search_tip: |key| format!("Search sessions ({key})"),
+    top_shortcuts_tip: |key| format!("Keyboard shortcuts ({key})"),
+    top_tile: "Tile",
+    top_tile_tip: |key| format!("Re-tile windows into a grid ({key})"),
+    top_settings_tip: |key| format!("Settings ({key}). Right-click to restore the defaults."),
+    top_restore_settings: "Restore default settings",
+    top_restore_settings_tip: "The current file is kept as settings.json.bak",
+    top_all_workspaces: "All Workspaces",
+    top_open_session_tip: |key| format!("Open session ({key})"),
+    top_new_session: "New Session",
+    top_select_workspace: "Select a workspace in the sidebar first",
+    top_new_session_tip: |key| format!("New session ({key})"),
+    top_no_provider: "No provider is available",
+    top_multi: "Multi",
+    top_new_multi_tip: |key| format!("New multi-session ({key})"),
+    sidebar_workspaces: "Workspaces",
+    sidebar_hide: "Hide sidebar",
+    sidebar_show: "Show sidebar",
+    sidebar_view_in_explorer: "View in explorer",
+    sidebar_git_changes: "Git changes",
+    sidebar_memory: "Memory",
+    sidebar_close_workspace: "Close workspace",
+    sidebar_collapse_tree_tip: |key| format!("Collapse file tree ({key})"),
+    sidebar_collapse_tree: "Collapse file tree",
+    sidebar_refreshing: "Refreshing\u{2026}",
+    sidebar_refresh: "Refresh sessions",
+    sidebar_refresh_tip: "Re-read the sessions of every provider now",
+    menu_add_directory: "Add Directory",
+    menu_sessions: "Sessions",
+    menu_new_session: "New Session",
+    menu_new_multi_session: "New Multi-Session",
+    menu_open_session: "Open Session",
+    menu_search_sessions: "Search Sessions",
+    menu_refresh_sessions: "Refresh Sessions",
+    menu_stop_turn: "Stop Turn",
+    menu_toggle_auto: "Toggle Auto Mode",
+    menu_files: "Files",
+    menu_new_file: "New File",
+    menu_open_file: "Open File",
+    menu_open_file_by_name: "Open File by Name",
+    menu_reveal_in_sidebar: "Reveal in Sidebar",
+    menu_collapse_file_tree: "Collapse File Tree",
+    menu_save: "Save",
+    menu_save_as: "Save As",
+    menu_view: "View",
+    menu_home_workspace: "Home / Workspace",
+    menu_toggle_sidebar: "Toggle Sidebar",
+    menu_find_in_window: "Find in Window",
+    menu_git_changes: "Git Changes",
+    menu_retile: "Re-tile Windows",
+    menu_maximize_restore: "Maximize / Restore",
+    menu_next_window: "Next Window",
+    menu_prev_window: "Previous Window",
+    menu_close_window: "Close Window",
+    menu_global_memory: "Global memory",
+    menu_workspace_memory: "Workspace memory",
+    menu_workspace_memory_tip: "Select a workspace in the sidebar first.",
+    menu_team_memory: "Team memory",
+    menu_team_memory_tip: "Focus a saved team's Multi-Session first.",
+    menu_teams: "Teams\u{2026}",
+    menu_local_models: "Local models\u{2026}",
+    menu_local_models_tip: "Run models and coding agents locally on this machine",
+    menu_theme: "Theme",
+    menu_settings: "Settings",
+    menu_restore_settings: "Restore Default Settings",
+    menu_export_backup: "Export Backup\u{2026}",
+    menu_export_backup_tip: "Save your sessions, settings, teams and memory to one file",
+    menu_import_backup: "Import Backup\u{2026}",
+    menu_import_backup_tip: "Restore settings and add sessions from a backup file; existing sessions are kept",
+    menu_shortcuts: "Shortcuts",
+    menu_status: "Status",
+    menu_setup_guide: "Setup guide",
+    menu_help: "Help",
+    menu_whats_new: "What's new",
+    menu_about: "About Xade",
+    menu_exit: "Exit",
+    menu_tip: "Menu",
+    sidebar_origin_all: "All",
+    home_no_cli: "No coding agent CLI is installed. Set up any supported CLI to get started.",
+    home_retry: "Retry",
+    home_setup_guide: "Setup guide",
+    home_prev: "Prev",
+    home_next: "Next",
+    home_page_of: |page, pages| format!("Page {page} of {pages}"),
+    home_empty_search: "No sessions match your search.",
+    home_empty_no_directory: "Add a directory to get started.",
+    home_empty_no_sessions: "No sessions yet. Select a workspace and start a new session.",
+    home_new_multi_session: "New Multi-Session",
+    home_running_in: |location| format!("Running in {location} \u{2014} close it there first"),
+    home_delete_forever: "Delete forever",
+    home_status_closed: "Closed",
+    home_status_starting: "Starting",
+    home_status_idle: "Idle",
+    home_status_streaming: "Streaming",
+    home_status_needs_approval: "Needs approval",
+    home_status_error: "Error",
+    home_just_now: "just now",
+    home_minutes_ago: |n| format!("{n}m ago"),
+    home_hours_ago: |n| format!("{n}h ago"),
+    home_days_ago: |n| format!("{n}d ago"),
+    effort_default: "Default",
+    effort_low: "Low",
+    effort_medium: "Medium",
+    effort_high: "High",
+    effort_xhigh: "X-High",
+    effort_max: "Max",
+    auto_on: "Auto: ON",
+    auto_off: "Auto: OFF",
+    win_cancel: "Cancel",
+    mm_remove_model: "Remove model",
+    mm_auto_tip: "Auto-approve tool calls for this model",
+    mm_one_off: "New (one-off)",
+    mm_title_continue: "Continue as Multi-Session",
+    mm_title_new: "New Multi-Session",
+    mm_subtitle_promote: |ws| format!("Workspace: {ws} \u{2022} Copies this conversation's messages (without tool calls); the original session stays intact."),
+    mm_subtitle_new: |ws| format!("Workspace: {ws} \u{2022} Models cannot be added or removed after start."),
+    mm_team_label: "Team:",
+    mm_manage: "Manage\u{2026}",
+    mm_manage_tip: "Edit saved teams, their instructions and memory",
+    mm_title_label: "Title:",
+    mm_title_hint: "Optional (derived from first message if empty)",
+    mm_members: "Team members",
+    mm_col_handle: "Handle",
+    mm_col_provider: "Provider",
+    mm_col_model: "Model",
+    mm_col_thinking: "Thinking",
+    mm_col_auto: "Auto",
+    mm_unavailable: "Not available here: pick another provider or model.",
+    mm_add_model: "Add model",
+    mm_save_as_team: "Save as team:",
+    mm_save_as_hint: "Name (blank keeps it a one-off)",
+    mm_update_team: "Update team",
+    mm_update_team_tip: "Save these members to the team; Start alone does not",
+    mm_start: "Start Multi-Session",
+    multi_paused: |hops| format!("Broadcast auto-delivery paused after {hops} consecutive hops."),
+    multi_resume: "Resume broadcasts",
+    multi_awaiting: "Awaiting approval:",
+    multi_review: |handle| format!("Review #{handle}"),
+    multi_close: "Close multi-session",
+    multi_edit_team: "Edit team",
+    multi_edit_team_tip: "Members, instructions and memory",
+    multi_update_team: "Update team",
+    multi_update_team_tip: "Save these models and efforts to the team",
+    multi_copy_team: "Copy as new team",
+    multi_copy_team_tip: "These models, with this team's instructions and memory",
+    multi_save_team: "Save team",
+    multi_team_name_hint: "Team name",
+    multi_tab_team: "Team",
+    multi_locked: "(locked)",
+    multi_thinking_tip: "Thinking",
+    multi_stop: "Stop",
+    multi_team_ready: |roster| format!("Team ready ({roster}). Send a prompt to everyone, or address one model with #handle: message."),
+    multi_responding: "responding\u{2026}",
+    multi_thinking_tokens: |n| format!("Thinking\u{2026} ~{n} tokens"),
+    multi_to_all: "To: All",
+    multi_to_handle: |handle| format!("To: #{handle}"),
+    multi_to_team: |handle| format!("#{handle} \u{2192} Team"),
+    multi_model_to_model: "Model-to-model",
+    multi_hint_busy: |keys| format!("Message all models or #handle: ({keys})"),
+    multi_hint_send: |key| format!("Message all models or #handle: ({key} to send)"),
+    multi_stop_all: "Stop All",
+    multi_stop_all_tip: "Stop all running models and clear queued broadcasts",
+    multi_target_not_running: "Target model is not running",
+    multi_type_message: "Type a message to send",
+    multi_queue_tip: |other| format!("Queue: sent when the turn ends ({other} to steer)"),
+    multi_steer_tip: |other| format!("Steer: sent into the running turn ({other} to queue)"),
+    multi_to: "To:",
+    multi_all: "All",
+    multi_steer: "Steer",
+    multi_queue: "Queue",
+    multi_steer_now_tip: |other| format!("Send immediately into running turn ({other})"),
+    multi_queue_later_tip: |other| format!("Queue until running turn finishes ({other})"),
+};

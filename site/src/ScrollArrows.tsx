@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
 
 // Where a section's top lands: just below the sticky header.
 const OFFSET = 80;
@@ -28,6 +29,7 @@ function Arrow({ label, path, show, onClick }: { label: string; path: string; sh
 
 /** Floating buttons: back to the top, and on to the next section. */
 export default function ScrollArrows() {
+  const { t } = useTranslation();
   const [show, setShow] = useState({ up: false, down: true });
   useEffect(() => {
     const update = () => {
@@ -46,8 +48,8 @@ export default function ScrollArrows() {
 
   return (
     <div className="fixed bottom-4 right-4 z-40 flex flex-col gap-2">
-      <Arrow label="Scroll to top" path="M12 19V5m-7 7 7-7 7 7" show={show.up} onClick={() => window.scrollTo({ top: 0 })} />
-      <Arrow label="Scroll down" path="M12 5v14m7-7-7 7-7-7" show={show.down} onClick={scrollDown} />
+      <Arrow label={t("home.scroll.top")} path="M12 19V5m-7 7 7-7 7 7" show={show.up} onClick={() => window.scrollTo({ top: 0 })} />
+      <Arrow label={t("home.scroll.down")} path="M12 5v14m7-7-7 7-7-7" show={show.down} onClick={scrollDown} />
     </div>
   );
 }

@@ -1,0 +1,445 @@
+//! Unit tests of `multi`.
+
+#![allow(clippy::unwrap_used)]
+
+use super::*;
+
+#[test]
+fn handle_completion_and_target_prefix_helpers() {
+    let handles = vec!["opus-1".into(), "sonnet-1".into(), "neon-1".into()];
+    assert_eq!(handle_completions("#", &handles), handles);
+    assert_eq!(handle_completions("#so", &handles), ["sonnet-1"]);
+    assert!(handle_completions("#opus-1: hi", &handles).is_empty());
+    assert!(handle_completions("hello", &handles).is_empty());
+
+    let mut input = "plan feature x".to_string();
+    set_target_prefix(&mut input, &handles, "opus-1");
+    assert_eq!(input, "#opus-1: plan feature x");
+    set_target_prefix(&mut input, &handles, "neon-1");
+    assert_eq!(input, "#neon-1: plan feature x");
+    strip_target_prefix(&mut input, &handles);
+    assert_eq!(input, "plan feature x");
+}
+
+/// Every text painted by the window on `tab`, with where it landed.
+fn painted(tab: MultiTab, member: SessionVm) -> Vec<(String, egui::Rect)> {
+    let ctx = egui::Context::default();
+    crate::settings::theme::apply(&ctx);
+    let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+    let env = Env {
+        cmd_tx: &tx,
+        providers: &[],
+        fork_targets: &[],
+        vscode: None,
+        maximized: None,
+        send_mode: SendMode::Queue,
+        send_on_enter: false,
+        break_all: true,
+        ide_context: None,
+        focused: false,
+        media: &Default::default(),
+    };
+    let sid = member.session.id;
+    let now = member.session.created_at;
+    let multi = MultiSession {
+        id: xade_core::MultiSessionId::new(),
+        workspace_id: member.session.workspace_id,
+        title: "t".into(),
+        preview_snippet: String::new(),
+        created_at: now,
+        updated_at: now,
+        team_id: None,
+    };
+    let mut vm = MultiSessionVm::new(multi, "/tmp".into(), vec![sid], Vec::new());
+    if tab != MultiTab::Team {
+        vm.active_tab = MultiTab::Member(sid);
+    }
+    let mut members = HashMap::from([(sid, member)]);
+    let mut cache = CommonMarkCache::default();
+    let input = || egui::RawInput {
+        screen_rect: Some(egui::Rect::from_min_size(
+            egui::Pos2::ZERO,
+            egui::vec2(700.0, 600.0),
+        )),
+        ..Default::default()
+    };
+    for _ in 0..2 {
+        ctx.run_ui(input(), |ui| {
+            show(ui, &mut vm, &mut members, &mut cache, &env, false);
+        })
+        .drop_without_applying_deltas();
+    }
+    let mut out = ctx.run_ui(input(), |ui| {
+        show(ui, &mut vm, &mut members, &mut cache, &env, false);
+    });
+    out.textures_delta.clear();
+    fn walk(s: &egui::Shape, t: &mut Vec<(String, egui::Rect)>) {
+        match s {
+            egui::Shape::Text(x) => t.push((x.galley.text().to_string(), s.visual_bounding_rect())),
+            egui::Shape::Vec(v) => v.iter().for_each(|s| walk(s, t)),
+            _ => {}
+        }
+    }
+    let mut texts = Vec::new();
+    out.shapes.iter().for_each(|c| walk(&c.shape, &mut texts));
+    texts
+}
+
+#[test]
+fn only_a_member_tab_shows_usage_and_the_expired_cache_note() {
+    let member = || {
+        let mut m = crate::chat::composer::test_support::vm(String::new());
+        m.session.agent_handle = Some("opus-1".into());
+        m.session.updated_at -= time::Duration::hours(2);
+        m.session.usage.context_tokens_used = 42_000;
+        m.session.usage.input_tokens = 1_200;
+        m
+    };
+    let find = |texts: &[(String, egui::Rect)], s: &str| {
+        texts.iter().find(|(t, _)| t.contains(s)).map(|(_, r)| *r)
+    };
+
+    let texts = painted(MultiTab::Member(SessionId::new()), member());
+    assert!(find(&texts, "Cache expired").is_some(), "{texts:?}");
+    let stats = find(&texts, "in 1.2k").unwrap();
+    let to = find(&texts, "To:").unwrap();
+    assert!(
+        stats.y_range().intersects(to.y_range()) && stats.left() > to.right(),
+        "stats sit right of the target pills: {stats:?} {to:?}"
+    );
+
+    let texts = painted(MultiTab::Team, member());
+    assert!(find(&texts, "Cache expired").is_none(), "{texts:?}");
+    assert!(find(&texts, "in 1.2k").is_none(), "{texts:?}");
+}
+
+#[test]
+fn team_feed_autoscrolls_after_send_for_all_and_individual_targets() {
+    let ctx = egui::Context::default();
+    crate::settings::theme::apply(&ctx);
+    let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+    let env = Env {
+        cmd_tx: &tx,
+        providers: &[],
+        fork_targets: &[],
+        vscode: None,
+        maximized: None,
+        send_mode: SendMode::Queue,
+        send_on_enter: true,
+        break_all: true,
+        ide_context: None,
+        focused: true,
+        media: &Default::default(),
+    };
+    let mut opus = crate::chat::composer::test_support::vm(String::new());
+    opus.session.agent_handle = Some("opus-1".into());
+    let mut sonnet = crate::chat::composer::test_support::vm(String::new());
+    sonnet.session.agent_handle = Some("sonnet-1".into());
+    let opus_id = opus.session.id;
+    let sonnet_id = sonnet.session.id;
+    let now = opus.session.created_at;
+    let multi_id = xade_core::MultiSessionId::new();
+    let multi = MultiSession {
+        id: multi_id,
+        workspace_id: opus.session.workspace_id,
+        title: "t".into(),
+        preview_snippet: String::new(),
+        created_at: now,
+        updated_at: now,
+        team_id: None,
+    };
+    let team_msg = |seq: i64, kind: TeamMessageKind, text: &str| TeamMessage {
+        id: uuid::Uuid::new_v4(),
+        multi_session_id: multi_id,
+        seq,
+        kind,
+        content_text: text.into(),
+        created_at: now + time::Duration::seconds(seq),
+    };
+    let initial: Vec<_> = (0..30)
+        .map(|i| {
+            team_msg(
+                i,
+                TeamMessageKind::User { target: None },
+                &format!("filler team prompt {i}"),
+            )
+        })
+        .collect();
+    let mut vm = MultiSessionVm::new(multi, "/tmp".into(), vec![opus_id, sonnet_id], initial);
+    let mut members = HashMap::from([(opus_id, opus), (sonnet_id, sonnet)]);
+    let mut cache = CommonMarkCache::default();
+
+    let mut frame = 0u64;
+    let mut step = |vm: &mut MultiSessionVm,
+                    members: &mut HashMap<SessionId, SessionVm>,
+                    events: Vec<egui::Event>,
+                    needle: &str|
+     -> Option<f32> {
+        fn find(s: &egui::Shape, needle: &str) -> Option<f32> {
+            match s {
+                egui::Shape::Text(t) if t.galley.text().contains(needle) => Some(t.pos.y),
+                egui::Shape::Vec(v) => v.iter().find_map(|c| find(c, needle)),
+                _ => None,
+            }
+        }
+        frame += 1;
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(700.0, 400.0),
+            )),
+            events,
+            time: Some(frame as f64 * 0.016),
+            ..Default::default()
+        };
+        let out = ctx.run_ui(input, |ui| {
+            show(ui, vm, members, &mut cache, &env, false);
+        });
+        let found = out.shapes.iter().find_map(|c| find(&c.shape, needle));
+        out.drop_without_applying_deltas();
+        found
+    };
+    let visible = |y: Option<f32>| y.is_some_and(|y| (0.0..400.0).contains(&y));
+
+    // Settle at the bottom.
+    for _ in 0..3 {
+        step(&mut vm, &mut members, vec![], "filler team prompt 29");
+    }
+    assert!(visible(step(
+        &mut vm,
+        &mut members,
+        vec![],
+        "filler team prompt 29"
+    )));
+
+    // 1. Send to All while already at the bottom: MultiTeamMessage arrives on the next frame,
+    //    followed 16ms later by live streaming text.
+    vm.team_messages.push(team_msg(
+        30,
+        TeamMessageKind::User { target: None },
+        "zzall_prompt",
+    ));
+    vm.scroll_to_end = true;
+    step(&mut vm, &mut members, vec![], "zzall_prompt");
+    assert!(
+        visible(step(&mut vm, &mut members, vec![], "zzall_prompt")),
+        "To: All prompt is visible at bottom"
+    );
+    members.get_mut(&opus_id).unwrap().live_text = (0..12)
+        .map(|i| format!("opus live line {i}"))
+        .chain(std::iter::once("zzall_stream_end".to_string()))
+        .collect::<Vec<_>>()
+        .join("\n\n");
+    step(&mut vm, &mut members, vec![], "zzall_stream_end");
+    assert!(
+        visible(step(&mut vm, &mut members, vec![], "zzall_stream_end")),
+        "streaming output after To: All send stays stuck to bottom"
+    );
+    members.get_mut(&opus_id).unwrap().live_text.clear();
+
+    // 2. Scroll up: a model-to-model broadcast must NOT pull the reader down.
+    let wheel = vec![
+        egui::Event::PointerMoved(egui::pos2(300.0, 150.0)),
+        egui::Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Point,
+            source: egui::MouseWheelSource::Wheel,
+            delta: egui::vec2(0.0, 5000.0),
+            phase: egui::TouchPhase::Move,
+            modifiers: egui::Modifiers::NONE,
+        },
+    ];
+    step(&mut vm, &mut members, wheel, "zzall_prompt");
+    // Let egui's wheel smoother finish before the broadcast and next send.
+    for _ in 0..30 {
+        step(&mut vm, &mut members, vec![], "zzall_prompt");
+    }
+    assert!(!visible(step(
+        &mut vm,
+        &mut members,
+        vec![],
+        "zzall_prompt"
+    )));
+    vm.team_messages.push(team_msg(
+        31,
+        TeamMessageKind::Broadcast {
+            sender_handle: "opus-1".into(),
+            sender_provider: ProviderId::Claude,
+        },
+        "zzbroadcast_ignore",
+    ));
+    step(&mut vm, &mut members, vec![], "zzbroadcast_ignore");
+    assert!(
+        !visible(step(&mut vm, &mut members, vec![], "zzbroadcast_ignore")),
+        "broadcast must not pull a scrolled-up reader down"
+    );
+
+    // 3. Individual `#opus-1:` prompt while scrolled up jumps to the bottom and re-arms
+    //    `stick_to_bottom` for the reply arriving 16ms later.
+    vm.team_messages.push(team_msg(
+        32,
+        TeamMessageKind::User {
+            target: Some("opus-1".into()),
+        },
+        "zzindiv_prompt",
+    ));
+    vm.scroll_to_end = true;
+    step(&mut vm, &mut members, vec![], "zzindiv_prompt");
+    assert!(
+        visible(step(&mut vm, &mut members, vec![], "zzindiv_prompt")),
+        "individual #handle prompt jumps to bottom"
+    );
+    members
+        .get_mut(&opus_id)
+        .unwrap()
+        .messages
+        .push(xade_core::Message {
+            id: uuid::Uuid::new_v4(),
+            session_id: opus_id,
+            seq: 1,
+            role: Role::Assistant,
+            content_text: "zzindiv_reply".into(),
+            thinking_text: None,
+            tool_name: None,
+            tool_use_id: None,
+            tool_payload_json: None,
+            is_error: false,
+            provider_id: Some(ProviderId::Claude),
+            sender_handle: None,
+            created_at: now + time::Duration::seconds(33),
+        });
+    step(&mut vm, &mut members, vec![], "zzindiv_reply");
+    assert!(
+        visible(step(&mut vm, &mut members, vec![], "zzindiv_reply")),
+        "reply to individual prompt stays stuck to bottom"
+    );
+}
+
+#[test]
+fn the_team_feed_is_rebuilt_only_when_a_message_arrives() {
+    let mut member = crate::chat::composer::test_support::vm(String::new());
+    member.session.agent_handle = Some("opus-1".into());
+    let sid = member.session.id;
+    let now = member.session.created_at;
+    let multi = MultiSession {
+        id: xade_core::MultiSessionId::new(),
+        workspace_id: member.session.workspace_id,
+        title: "t".into(),
+        preview_snippet: String::new(),
+        created_at: now,
+        updated_at: now,
+        team_id: None,
+    };
+    let team_msg = |text: &str| TeamMessage {
+        id: uuid::Uuid::new_v4(),
+        multi_session_id: multi.id,
+        seq: 0,
+        kind: TeamMessageKind::User { target: None },
+        content_text: text.into(),
+        created_at: now,
+    };
+    let first = team_msg("hello team");
+    let mut vm = MultiSessionVm::new(multi.clone(), "/tmp".into(), vec![sid], vec![first]);
+    let mut members = HashMap::from([(sid, member)]);
+
+    let a = combined_feed(&mut vm, &members);
+    let b = combined_feed(&mut vm, &members);
+    assert!(Arc::ptr_eq(&a, &b), "unchanged: reused");
+    assert_eq!(a.len(), 1);
+
+    vm.team_messages.push(team_msg("again"));
+    let c = combined_feed(&mut vm, &members);
+    assert!(
+        !Arc::ptr_eq(&b, &c) && c.len() == 2,
+        "a team message rebuilds it"
+    );
+
+    let m = members.get_mut(&sid).unwrap();
+    let reply = crate::app::new_message(m, Role::Assistant, "a reply".into(), None);
+    m.messages.push(reply);
+    let d = combined_feed(&mut vm, &members);
+    assert!(
+        !Arc::ptr_eq(&c, &d) && d.len() == 3,
+        "a member's reply rebuilds it"
+    );
+}
+
+/// Frame cost of a Team feed of 3 members × 150 messages with broadcasts; see `crate::bench`.
+#[test]
+#[ignore = "measurement, run on --release"]
+fn bench_team_feed_3_members_150_messages() {
+    let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+    let media = Default::default();
+    let env = Env {
+        cmd_tx: &tx,
+        providers: &[],
+        fork_targets: &[],
+        vscode: None,
+        maximized: None,
+        send_mode: SendMode::Queue,
+        send_on_enter: false,
+        break_all: true,
+        ide_context: None,
+        focused: false,
+        media: &media,
+    };
+    let mut members = HashMap::new();
+    let mut ids = Vec::new();
+    for handle in ["opus-1", "sonnet-1", "neon-1"] {
+        let mut m = crate::chat::composer::test_support::vm(String::new());
+        m.session.agent_handle = Some(handle.into());
+        let (sid, now) = (m.session.id, m.session.created_at);
+        for i in 0..150_usize {
+            let text = if i % 3 == 0 {
+                format!(
+                    "{}\n\n<broadcast>\nupdate {i} from #{handle}\n</broadcast>",
+                    crate::bench::reply(i)
+                )
+            } else {
+                crate::bench::reply(i)
+            };
+            m.messages.push(xade_core::Message {
+                id: uuid::Uuid::new_v4(),
+                session_id: sid,
+                seq: i as i64,
+                role: Role::Assistant,
+                content_text: text,
+                thinking_text: None,
+                tool_name: None,
+                tool_use_id: None,
+                tool_payload_json: None,
+                is_error: false,
+                provider_id: Some(ProviderId::Claude),
+                sender_handle: None,
+                created_at: now + time::Duration::seconds(i as i64),
+            });
+        }
+        ids.push(sid);
+        members.insert(sid, m);
+    }
+    let now = time::OffsetDateTime::now_utc();
+    let multi_id = xade_core::MultiSessionId::new();
+    let multi = MultiSession {
+        id: multi_id,
+        workspace_id: members[&ids[0]].session.workspace_id,
+        title: "t".into(),
+        preview_snippet: String::new(),
+        created_at: now,
+        updated_at: now,
+        team_id: None,
+    };
+    let team: Vec<_> = (0..50)
+        .map(|i| TeamMessage {
+            id: uuid::Uuid::new_v4(),
+            multi_session_id: multi_id,
+            seq: i,
+            kind: TeamMessageKind::User { target: None },
+            content_text: format!("team prompt {i}"),
+            created_at: now + time::Duration::seconds(i * 3),
+        })
+        .collect();
+    let mut vm = MultiSessionVm::new(multi, "/tmp".into(), ids, team);
+    let mut cache = CommonMarkCache::default();
+    crate::bench::frames("team feed 3x150", egui::vec2(700.0, 900.0), |ui| {
+        show(ui, &mut vm, &mut members, &mut cache, &env, false);
+    });
+}

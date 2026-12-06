@@ -1,0 +1,527 @@
+//! Unit tests of `config`.
+
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+use super::*;
+
+#[test]
+fn theme_block_overrides_colors_and_a_bad_one_is_an_error() {
+    let cfg = Config::parse(r##"{"theme":{"bg_window":"#342c2c"}}"##).unwrap();
+    assert_eq!(
+        cfg.theme.bg_window,
+        egui::Color32::from_rgb(0x34, 0x2c, 0x2c)
+    );
+    assert!(Config::parse(r##"{"theme":{"bg_window":"nope"}}"##)
+        .unwrap_err()
+        .contains("theme.bg_window"));
+    assert!(Config::parse(r#"{"theme":5}"#).is_err());
+    assert_eq!(
+        Config::parse(&defaults_json()).unwrap(),
+        Config::default(),
+        "the file as first written means the defaults"
+    );
+}
+
+#[test]
+fn first_written_file_keeps_related_keys_together_and_blocks_last() {
+    let text = defaults_json();
+    let at = |key: &str| text.find(&format!("\n  \"{key}\":")).unwrap();
+    assert!(at("font_family") < at("code_font_family"));
+    assert!(at("code_font_family") < at("font_size"));
+    assert!(at("send_on_enter") < at("send_while_running"));
+    assert!(at("fork_resume_prompt") < at("shortcuts"));
+    assert!(at("shortcuts") < at("theme"));
+    let nested = |key: &str| text.find(&format!("\n    \"{key}\":")).unwrap();
+    assert!(nested("new_session") < nested("new_file"));
+    assert!(nested("bg_app") < nested("accent"));
+}
+
+#[test]
+fn defaults_partial_and_unknown_keys() {
+    assert_eq!(Config::parse("{}").unwrap(), Config::default());
+    let full = Config::parse(r#"{"font_family":"Menlo","font_size":16}"#).unwrap();
+    assert_eq!(full.font_family.as_deref(), Some("Menlo"));
+    assert_eq!(full.font_size, 16.0);
+    let partial = Config::parse(r#"{"font_size":15,"theme":"light","extra":[1]}"#).unwrap();
+    assert_eq!(partial.font_family.as_deref(), Some(BUNDLED_FONT));
+    assert_eq!(partial.font_size, 15.0);
+    let null = Config::parse(r#"{"font_family":null}"#).unwrap();
+    assert_eq!(null, Config::default());
+}
+
+#[test]
+fn send_while_running_defaults_to_queue_and_rejects_unknown_values() {
+    assert_eq!(Config::default().send_while_running, SendMode::Queue);
+    let steer = Config::parse(r#"{"send_while_running":"steer"}"#).unwrap();
+    assert_eq!(steer.send_while_running, SendMode::Steer);
+    assert_eq!(steer.send_while_running.other(), SendMode::Queue);
+    assert!(Config::parse(r#"{"send_while_running":"now"}"#).is_err());
+    assert!(Config::parse(r#"{"send_while_running":null}"#).is_err());
+}
+
+#[test]
+fn send_on_enter_defaults_to_true_and_must_be_a_bool() {
+    assert!(Config::default().send_on_enter);
+    assert!(
+        !Config::parse(r#"{"send_on_enter":false}"#)
+            .unwrap()
+            .send_on_enter
+    );
+    assert!(Config::parse(r#"{"send_on_enter":"yes"}"#).is_err());
+    assert!(Config::parse(r#"{"send_on_enter":null}"#).is_err());
+}
+
+#[test]
+fn show_fps_defaults_to_false_and_must_be_a_bool() {
+    assert!(!Config::default().show_fps);
+    assert!(Config::parse(r#"{"show_fps":true}"#).unwrap().show_fps);
+    assert!(Config::parse(r#"{"show_fps":"no"}"#).is_err());
+    assert!(Config::parse(r#"{"show_fps":null}"#).is_err());
+}
+
+#[test]
+fn input_break_all_defaults_to_true_and_must_be_a_bool() {
+    assert!(Config::default().input_break_all);
+    assert!(
+        !Config::parse(r#"{"input_break_all":false}"#)
+            .unwrap()
+            .input_break_all
+    );
+    assert!(Config::parse(r#"{"input_break_all":"yes"}"#).is_err());
+}
+
+#[test]
+fn show_whitespace_defaults_to_true_and_must_be_a_bool() {
+    assert!(Config::default().show_whitespace);
+    assert!(
+        !Config::parse(r#"{"show_whitespace":false}"#)
+            .unwrap()
+            .show_whitespace
+    );
+    assert!(Config::parse(r#"{"show_whitespace":1}"#).is_err());
+    assert!(Config::parse(r#"{"show_whitespace":null}"#).is_err());
+}
+
+#[test]
+fn word_wrap_defaults_to_true_and_must_be_a_bool() {
+    assert!(Config::default().word_wrap);
+    assert!(!Config::parse(r#"{"word_wrap":false}"#).unwrap().word_wrap);
+    assert!(Config::parse(r#"{"word_wrap":1}"#).is_err());
+    assert!(Config::parse(r#"{"word_wrap":null}"#).is_err());
+}
+
+#[test]
+fn shared_memory_defaults_to_true_and_must_be_a_bool() {
+    assert!(Config::default().shared_memory);
+    assert!(
+        !Config::parse(r#"{"shared_memory":false}"#)
+            .unwrap()
+            .shared_memory
+    );
+    assert!(Config::parse(r#"{"shared_memory":"no"}"#).is_err());
+    assert!(Config::parse(r#"{"shared_memory":null}"#).is_err());
+}
+
+#[test]
+fn local_ai_disabled_tools_default_when_absent_or_null_and_can_be_emptied() {
+    let default = Config::default().local_ai_disabled_tools;
+    assert_eq!(default, DEFAULT_DISABLED_TOOLS);
+    for text in [
+        "{}",
+        r#"{"local_ai":null}"#,
+        r#"{"local_ai":{}}"#,
+        r#"{"local_ai":{"disabled_tools":null}}"#,
+        // Only the block counts: a top-level key of that name is an unknown key.
+        r#"{"disabled_tools":["x"],"local_disabled_tools":["x"]}"#,
+    ] {
+        assert_eq!(
+            Config::parse(text).unwrap().local_ai_disabled_tools,
+            default
+        );
+    }
+    let own = Config::parse(r#"{"local_ai":{"disabled_tools":[" webfetch ","mcp*"]}}"#);
+    assert_eq!(own.unwrap().local_ai_disabled_tools, ["webfetch", "mcp*"]);
+    let none = Config::parse(r#"{"local_ai":{"disabled_tools":[]}}"#).unwrap();
+    assert!(none.local_ai_disabled_tools.is_empty());
+    for bad in [
+        r#"{"local_ai":"x"}"#,
+        r#"{"local_ai":[]}"#,
+        r#"{"local_ai":{"disabled_tools":"webfetch"}}"#,
+        r#"{"local_ai":{"disabled_tools":[1]}}"#,
+        r#"{"local_ai":{"disabled_tools":[""]}}"#,
+        r#"{"local_ai":{"disabled_tools":{}}}"#,
+    ] {
+        assert!(Config::parse(bad).is_err(), "{bad}");
+    }
+}
+
+#[test]
+fn restore_windows_defaults_to_true_and_must_be_a_bool() {
+    assert!(Config::default().restore_windows);
+    assert!(
+        !Config::parse(r#"{"restore_windows":false}"#)
+            .unwrap()
+            .restore_windows
+    );
+    assert!(Config::parse(r#"{"restore_windows":"no"}"#).is_err());
+    assert!(Config::parse(r#"{"restore_windows":null}"#).is_err());
+}
+
+#[test]
+fn fork_handoff_prompt_defaults_to_the_data_dir_file_and_must_be_a_path() {
+    assert_eq!(
+        Config::default().fork_handoff_prompt,
+        PathBuf::from("prompts/fork-handoff.md")
+    );
+    let cfg = Config::parse(r#"{"fork_handoff_prompt":"/tmp/mine.md"}"#).unwrap();
+    assert_eq!(cfg.fork_handoff_prompt, PathBuf::from("/tmp/mine.md"));
+    for bad in [
+        r#"{"fork_handoff_prompt":""}"#,
+        r#"{"fork_handoff_prompt":3}"#,
+    ] {
+        assert!(Config::parse(bad).is_err(), "{bad}");
+    }
+}
+
+#[test]
+fn the_default_fork_prompt_is_created_once_and_never_overwritten() {
+    let dir = temp_dir();
+    ensure_default_prompts(&dir);
+    let file = dir.join(DEFAULT_FORK_PROMPT_FILE);
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), BUNDLED_FORK_PROMPT);
+    std::fs::write(&file, "mine").unwrap();
+    ensure_default_prompts(&dir);
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), "mine");
+    assert_eq!(read_fork_prompt(Some(&file)), ("mine".to_string(), None));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_missing_empty_or_unreadable_fork_prompt_falls_back_with_a_warning() {
+    let dir = temp_dir();
+    let missing = dir.join("none.md");
+    let (text, warning) = read_fork_prompt(Some(&missing));
+    assert_eq!(text, BUNDLED_FORK_PROMPT);
+    assert!(warning.unwrap().contains("cannot be read"));
+    let empty = dir.join("empty.md");
+    std::fs::write(&empty, " \n").unwrap();
+    let (text, warning) = read_fork_prompt(Some(&empty));
+    assert_eq!(text, BUNDLED_FORK_PROMPT);
+    assert!(warning.unwrap().contains("is empty"));
+    // A folder cannot be read as text.
+    assert!(read_fork_prompt(Some(&dir)).1.is_some());
+    assert_eq!(
+        read_fork_prompt(None),
+        (BUNDLED_FORK_PROMPT.to_string(), None)
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn the_fork_resume_prompt_has_its_own_key_file_and_fallback() {
+    assert_eq!(
+        Config::default().fork_resume_prompt,
+        PathBuf::from("prompts/fork-resume.md")
+    );
+    let cfg = Config::parse(r#"{"fork_resume_prompt":"/tmp/r.md"}"#).unwrap();
+    assert_eq!(cfg.fork_resume_prompt, PathBuf::from("/tmp/r.md"));
+    for bad in [
+        r#"{"fork_resume_prompt":""}"#,
+        r#"{"fork_resume_prompt":3}"#,
+    ] {
+        assert!(Config::parse(bad).is_err(), "{bad}");
+    }
+    let dir = temp_dir();
+    ensure_default_prompts(&dir);
+    let file = dir.join(DEFAULT_FORK_RESUME_PROMPT_FILE);
+    assert_eq!(
+        std::fs::read_to_string(&file).unwrap(),
+        BUNDLED_FORK_RESUME_PROMPT
+    );
+    std::fs::write(&file, "mine").unwrap();
+    ensure_default_prompts(&dir);
+    assert_eq!(
+        read_fork_resume_prompt(Some(&file)),
+        ("mine".to_string(), None)
+    );
+    let (text, warning) = read_fork_resume_prompt(Some(&dir.join("none.md")));
+    assert_eq!(text, BUNDLED_FORK_RESUME_PROMPT);
+    assert!(warning.unwrap().starts_with("Fork resume prompt"));
+    assert!(BUNDLED_FORK_RESUME_PROMPT.starts_with("The attached file is the state"));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn the_bundled_fork_prompt_is_the_shipped_asset() {
+    assert!(BUNDLED_FORK_PROMPT.starts_with("Generate a dense, machine-efficient"));
+    assert!(BUNDLED_FORK_PROMPT.contains("## NEXT ACTION"));
+}
+
+#[test]
+fn rich_output_prompt_defaults_on_takes_a_path_and_can_be_turned_off() {
+    let file = |text| Config::parse(text).unwrap().rich_output_prompt;
+    assert_eq!(file("{}"), Some(PathBuf::from("prompts/rich-output.md")));
+    assert_eq!(
+        file(r#"{"rich_output_prompt":" /tmp/r.md "}"#),
+        Some(PathBuf::from("/tmp/r.md"))
+    );
+    assert_eq!(file(r#"{"rich_output_prompt":null}"#), None);
+    assert_eq!(file(r#"{"rich_output_prompt":""}"#), None);
+    assert!(Config::parse(r#"{"rich_output_prompt":3}"#).is_err());
+
+    let dir = temp_dir();
+    ensure_default_prompts(&dir);
+    let seeded = dir.join(DEFAULT_RICH_OUTPUT_PROMPT_FILE);
+    let bundled = Some(BUNDLED_RICH_OUTPUT_PROMPT.trim().to_string());
+    assert_eq!(read_rich_output_prompt(&seeded), (bundled.clone(), None));
+    std::fs::write(&seeded, " \n").unwrap();
+    assert_eq!(read_rich_output_prompt(&seeded), (None, None));
+    let (text, warning) = read_rich_output_prompt(&dir.join("none.md"));
+    assert_eq!(text, bundled);
+    assert!(warning.unwrap().starts_with("Rich output prompt"));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn shortcuts_default_and_override() {
+    let km = |text| Config::parse(text).unwrap().shortcuts;
+    assert_eq!(km("{}"), Arc::new(Keymap::default()));
+    let custom = km(r#"{"shortcuts":{"new_session":"cmd+shift+j"}}"#);
+    let binding = custom.find(keymap::Action::NewSession).unwrap();
+    assert_eq!(binding.keys.len(), 1);
+    assert_eq!(
+        binding.keys[0].mods,
+        egui::Modifiers::COMMAND.plus(egui::Modifiers::SHIFT)
+    );
+    assert_eq!(binding.keys[0].key, egui::Key::J);
+}
+
+#[test]
+fn font_size_is_clamped() {
+    assert_eq!(Config::parse(r#"{"font_size":2}"#).unwrap().font_size, 9.0);
+    assert_eq!(
+        Config::parse(r#"{"font_size":99}"#).unwrap().font_size,
+        28.0
+    );
+}
+
+#[test]
+fn invalid_content_is_an_error() {
+    for bad in [
+        "",
+        "{",
+        "[]",
+        r#"{"font_size":"big"}"#,
+        r#"{"font_family":3}"#,
+        r#"{"font_family":" "}"#,
+        r#"{"shortcuts":[]}"#,
+        r#"{"shortcuts":{"new_session":"cmd+"}}"#,
+        r#"{"shortcuts":{"no_such_action":"cmd+j"}}"#,
+        r#"{"shortcuts":{"new_session":"cmd+n"}}"#,
+    ] {
+        assert!(Config::parse(bad).is_err(), "{bad:?}");
+    }
+}
+
+fn temp_dir() -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("xade-config-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+#[test]
+fn load_creates_defaults_and_reports_bad_files() {
+    let dir = temp_dir();
+    let file = path(&dir);
+    let (cfg, err) = load(&file);
+    assert_eq!((cfg, err), (Config::default(), None));
+    let written = std::fs::read_to_string(&file).unwrap();
+    assert_eq!(Config::parse(&written).unwrap(), Config::default());
+    assert!(written.contains('\n') && written.contains("\"font_family\": \"Inter\""));
+    assert!(written.contains("\"new_session\": \"cmd+t\""));
+
+    std::fs::write(&file, "{ nope").unwrap();
+    let (cfg, err) = load(&file);
+    assert_eq!(cfg, Config::default());
+    assert!(err.unwrap().starts_with("settings.json: invalid JSON"));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn config_json_migrates_unless_settings_json_exists() {
+    let dir = temp_dir();
+    std::fs::write(dir.join("config.json"), "{\"font_size\":15}").unwrap();
+    let file = path(&dir);
+    assert!(file.ends_with("settings.json") && !dir.join("config.json").exists());
+    assert_eq!(load(&file).0.font_size, 15.0);
+    std::fs::write(dir.join("config.json"), "{\"font_size\":20}").unwrap();
+    path(&dir);
+    assert!(dir.join("config.json").exists());
+    assert_eq!(load(&file).0.font_size, 15.0);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn watch_starts_one_check_per_interval_and_records_what_landed() {
+    let dir = temp_dir();
+    let file = path(&dir);
+    std::fs::write(&file, "{}").unwrap();
+    let mut w = Watch::new(file.clone());
+    let t0 = w.checked;
+    let tick = |n: u64| t0 + POLL * n as u32;
+    assert!(!w.due(t0 + Duration::from_millis(500)), "too soon");
+    assert!(w.due(tick(1)));
+    assert!(!w.due(tick(2)), "one in flight");
+    assert_eq!(w.known(), mtime(&file));
+    w.landed(None);
+    assert_eq!(w.known(), None);
+    assert!(!w.due(tick(2) - Duration::from_millis(1)), "too soon");
+    assert!(w.due(tick(3)));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn the_default_fonts_ship_with_the_app() {
+    use egui::FontFamily::{Monospace, Proportional};
+    let (defs, error) = font_definitions(Some("inter"), "jetbrains mono");
+    assert_eq!(error, None);
+    assert_eq!(defs.families[&Proportional][0], BUNDLED_FONT);
+    assert_eq!(defs.families[&Monospace][0], MONO_FONT);
+    assert_eq!(defs.families[&semibold_family()][0], SEMIBOLD_FONT);
+    assert_eq!(defs.families[&chat_family()][0], CHAT_FONT);
+    // Either bundled family serves either use; the mono one has no other weight.
+    let (defs, error) = font_definitions(Some("jetbrains mono"), "Inter");
+    assert_eq!(error, None);
+    for family in [Proportional, semibold_family(), chat_family()] {
+        assert_eq!(defs.families[&family][0], MONO_FONT);
+    }
+    assert_eq!(defs.families[&Monospace][0], BUNDLED_FONT);
+}
+
+#[test]
+fn unknown_fonts_are_reported_and_leave_the_icons_and_families() {
+    let missing = "No Such Family \u{1F680}";
+    let (defs, error) = font_definitions(Some(missing), missing);
+    let error = error.unwrap();
+    assert!(error.contains("font_family: ") && error.contains("code_font_family: "));
+    assert!(error.contains("not installed"));
+    assert_eq!(
+        defs.families,
+        font_definitions(None, MONO_FONT).0.families,
+        "egui's UI font, and the bundled code font"
+    );
+    assert!(defs.families[&egui::FontFamily::Proportional].contains(&ICON_FONT.to_string()));
+}
+
+#[test]
+fn the_code_font_has_its_own_key() {
+    let cfg = Config::parse(r#"{"code_font_family":"Menlo"}"#).unwrap();
+    assert_eq!(cfg.code_font_family, "Menlo");
+    assert_eq!(cfg.font_family, Config::default().font_family);
+    let null = Config::parse(r#"{"code_font_family":null}"#).unwrap();
+    assert_eq!(null, Config::default());
+    for bad in [r#"{"code_font_family":3}"#, r#"{"code_font_family":" "}"#] {
+        assert!(Config::parse(bad).unwrap_err().contains("code_font_family"));
+    }
+}
+
+#[test]
+fn only_chat_text_gets_the_taller_row() {
+    let ctx = egui::Context::default();
+    ctx.set_fonts(font_definitions(Some(BUNDLED_FONT), MONO_FONT).0);
+    ctx.run_pass(egui::RawInput::default(), |_| {})
+        .drop_without_applying_deltas();
+    let row = |family| ctx.fonts_mut(|f| f.row_height(&egui::FontId::new(20.0, family)));
+    let plain = row(egui::FontFamily::Proportional);
+    let chat = row(chat_family());
+    assert!(
+        (chat - 20.0 * CHAT_ROW_EM).abs() <= 1.0 && chat > plain + 2.0,
+        "chat {chat}, plain {plain}"
+    );
+    assert_eq!(with_row_height(b"not a font", CHAT_ROW_EM), None);
+}
+
+#[test]
+fn theme_mode_picks_the_preset_and_each_has_its_own_block() {
+    let cfg = Config::parse("{}").unwrap();
+    assert_eq!(cfg.theme_mode, Mode::Dark);
+    assert_eq!(cfg.palette(), &Palette::preset(Mode::Dark));
+    // A dark override from before the light preset existed does not leak into light.
+    let cfg = Config::parse(
+        r##"{"theme_mode": "light", "theme": {"text": "#000001"},
+            "theme_light": {"bg_app": "#000002"}}"##,
+    )
+    .unwrap();
+    assert_eq!(cfg.palette().text, Palette::preset(Mode::Light).text);
+    assert_eq!(cfg.palette().bg_app, egui::Color32::from_rgb(0, 0, 2));
+    assert!(Config::parse(r#"{"theme_mode": "blue"}"#)
+        .unwrap_err()
+        .contains("theme_mode"));
+}
+
+#[test]
+fn language_is_auto_or_a_translated_locale() {
+    use crate::i18n::Locale;
+    assert_eq!(Config::parse("{}").unwrap().language, None);
+    assert_eq!(
+        Config::parse(r#"{"language": "auto"}"#).unwrap().language,
+        None
+    );
+    for locale in Locale::ALL {
+        let text = format!(r#"{{"language": "{}"}}"#, language_key(Some(locale)));
+        assert_eq!(Config::parse(&text).unwrap().language, Some(locale));
+    }
+    for bad in [
+        r#"{"language": "fr"}"#,
+        r#"{"language": 1}"#,
+        r#"{"language": null}"#,
+    ] {
+        assert!(
+            Config::parse(bad).unwrap_err().contains("language"),
+            "{bad}"
+        );
+    }
+    // Unit tests resolve `auto` to English.
+    assert_eq!(Config::default().locale(), Locale::En);
+}
+
+#[test]
+fn saving_the_theme_mode_changes_only_that_value() {
+    let set = |text: &str| with_string_key(text, "theme_mode", "light").unwrap();
+    // Replaced in place; a nested key or a string value of the same name is left alone.
+    assert_eq!(
+        set("{\n  \"a\": {\"theme_mode\": 1},\n  \"theme_mode\" :  \"dark\",\n  \"b\": \"theme_mode\"\n}\n"),
+        "{\n  \"a\": {\"theme_mode\": 1},\n  \"theme_mode\" :  \"light\",\n  \"b\": \"theme_mode\"\n}\n"
+    );
+    // Added to a file from before the key existed.
+    assert_eq!(
+        set("{\n  \"font_size\": 14\n}"),
+        "{\n  \"theme_mode\": \"light\",\n  \"font_size\": 14\n}"
+    );
+    assert_eq!(set("{}"), "{\n  \"theme_mode\": \"light\"\n}");
+    // Every repeat is replaced, whichever the parser would keep.
+    assert_eq!(
+        set(r#"{"theme_mode":"dark","theme_mode":"dark"}"#),
+        r#"{"theme_mode":"light","theme_mode":"light"}"#
+    );
+    for bad in ["{", "[]", ""] {
+        assert!(
+            with_string_key(bad, "theme_mode", "light").is_err(),
+            "{bad}"
+        );
+    }
+}
+
+#[test]
+fn restore_defaults_backs_up_the_old_file_and_parses_back_to_defaults() {
+    let dir = std::env::temp_dir().join(format!("xade-cfg-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("settings.json");
+    std::fs::write(&file, r#"{"font_size": 20}"#).unwrap();
+    restore_defaults(&file).unwrap();
+    let bak = std::fs::read_to_string(dir.join("settings.json.bak")).unwrap();
+    assert!(bak.contains("20"));
+    let cfg = Config::parse(&std::fs::read_to_string(&file).unwrap()).unwrap();
+    assert_eq!(cfg, Config::default());
+    let _ = std::fs::remove_dir_all(&dir);
+}

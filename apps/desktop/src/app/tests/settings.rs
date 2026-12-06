@@ -1,0 +1,236 @@
+use super::*;
+
+/// Settings opens in Xade's editor (once), and saving there reaches the mtime watch.
+#[test]
+fn settings_open_in_the_editor_and_saving_triggers_reload() {
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .unwrap();
+    let dir = std::env::temp_dir().join(format!("xade-app-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let ctx = egui::Context::default();
+    let mut app = App::for_test(&ctx, rt.handle().clone(), &dir.join("workspace.db"));
+    let file = config::path(&dir);
+    config::load(&file);
+    app.config_watch = Some(config::Watch::new(file.clone()));
+    app.open_settings();
+    pump(&mut app);
+    let id = app.editors.find_path(&file).expect("editor opened");
+    assert_eq!(app.focused, Some(WindowKind::Editor(id)));
+    app.view = View::Home;
+    app.open_settings();
+    assert_eq!(app.editors.map.len(), 1);
+    assert!(app.view == View::Workspace);
+    assert_eq!(app.focused, Some(WindowKind::Editor(id)));
+    // The editor saves with `write_atomic`; the poll sees the new mtime and reloads.
+    std::thread::sleep(Duration::from_millis(20));
+    editor::write_atomic(&file, "{\"font_size\": 20}\n").unwrap();
+    app.poll_config(Instant::now() + config::POLL);
+    let msg = app.events_rx.recv_timeout(Duration::from_secs(5)).unwrap();
+    app.on_msg(msg);
+    assert_eq!(app.config.font_size, 20.0);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn backup_results_are_reported_and_a_checked_file_waits_for_confirmation() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let (mut app, dir) = test_app(&rt);
+    let title = |app: &App| app.errors.current().map(|(r, _)| r.title.clone());
+
+    app.on_msg(UiMsg::BackupValidated(Err("not a backup".into())));
+    assert!(app.errors.current().is_none());
+    assert!(matches!(
+        app.pending_import.as_ref(),
+        Some(backup_modal::PendingImport::Refused(r)) if r == "not a backup"
+    ));
+    let ctx = egui::Context::default();
+    let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+        backup_modal::show(&mut app, ui.ctx())
+    });
+    out.textures_delta.clear();
+    app.pending_import = None;
+    app.on_msg(UiMsg::BackupExported(Err("disk full".into())));
+    assert_eq!(title(&app).as_deref(), Some("Export failed"));
+    app.errors.dismiss();
+    app.on_msg(UiMsg::BackupImported(Err("rolled back".into())));
+    assert_eq!(title(&app).as_deref(), Some("Import failed"));
+    app.errors.dismiss();
+
+    // A real export, read back: it waits in `pending_import`, and Cancel drops it.
+    let file = dir.join("backup.json");
+    let paths = app.backup_paths();
+    rt.block_on(backup::export_to_path(
+        &app.writer,
+        &app.reader,
+        &paths,
+        &file,
+    ))
+    .unwrap();
+    let validated = backup::read_and_validate(&file).unwrap();
+    app.on_msg(UiMsg::BackupValidated(Ok(validated)));
+    assert!(
+        matches!(
+            app.pending_import,
+            Some(backup_modal::PendingImport::Confirm(_))
+        ) && app.errors.current().is_none()
+    );
+    let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+        backup_modal::show(&mut app, ui.ctx())
+    });
+    out.textures_delta.clear();
+    assert!(app.pending_import.is_some(), "drawing never decides");
+
+    app.on_msg(UiMsg::BackupImported(Ok(backup::ImportOutcome::default())));
+    assert!(app
+        .warning_text()
+        .is_some_and(|w| w.starts_with("Backup imported")));
+    assert!(app.errors.current().is_none());
+    app.on_msg(UiMsg::BackupImported(Ok(backup::ImportOutcome {
+        warnings: vec!["Could not write x".into()],
+        ..backup::ImportOutcome::default()
+    })));
+    assert_eq!(
+        title(&app).as_deref(),
+        Some("Backup imported, but some files were not written")
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_panic_in_a_step_is_reported_and_does_not_propagate() {
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .unwrap();
+    let (mut app, dir) = test_app(&rt);
+    assert!(app.guarded("test step", |_| {}));
+    assert!(app.errors.current().is_none());
+    let finished = app.guarded("test step", |_| panic!("boom in a handler"));
+    assert!(!finished);
+    let (report, count) = app.errors.current().unwrap();
+    assert_eq!(count, 1);
+    assert!(report.message.contains("boom in a handler") && report.message.contains("test step"));
+    // The same panic again collapses into one entry.
+    app.guarded("test step", |_| panic!("boom in a handler"));
+    assert_eq!(app.errors.current().unwrap().1, 2);
+    assert_eq!(app.errors.pending(), 1);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A panic while drawing still ends the frame: the empty panel and the error modal are
+/// drawn, and the next frame draws normally.
+#[test]
+fn a_panic_while_drawing_finishes_the_frame_with_the_modal() {
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .unwrap();
+    let (mut app, dir) = test_app(&rt);
+    let ctx = egui::Context::default();
+    theme::apply(&ctx);
+    let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280.0, 800.0));
+    let frame = |app: &mut App, panics: bool| {
+        let input = egui::RawInput {
+            screen_rect: Some(screen),
+            ..Default::default()
+        };
+        let mut out = ctx.run_ui(input, |ui| {
+            app.guarded_ui(ui, |app, ui| {
+                if panics {
+                    panic!("draw failed");
+                }
+                app.draw(ui);
+            });
+        });
+        out.textures_delta.clear();
+        out.shapes
+    };
+    let has_text = |shapes: &[egui::epaint::ClippedShape], needle: &str| {
+        fn walk(s: &egui::Shape, needle: &str) -> bool {
+            match s {
+                egui::Shape::Text(t) => t.galley.text().contains(needle),
+                egui::Shape::Vec(l) => l.iter().any(|s| walk(s, needle)),
+                _ => false,
+            }
+        }
+        shapes.iter().any(|c| walk(&c.shape, needle))
+    };
+    frame(&mut app, true);
+    let shapes = frame(&mut app, false);
+    assert!(
+        has_text(&shapes, "Xade hit an internal error"),
+        "modal shown"
+    );
+    assert!(has_text(&shapes, "Dismiss"));
+    assert_eq!(app.errors.current().map(|(_, n)| n), Some(1));
+    app.errors.dismiss();
+    let shapes = frame(&mut app, false);
+    assert!(!has_text(&shapes, "Dismiss"), "modal gone once dismissed");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn every_entry_point_opens_the_local_models_screen() {
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .unwrap();
+    let (mut app, dir) = test_app(&rt);
+    let ctx = egui::Context::default();
+    app.update(&ctx);
+    assert!(!app.local_models_open);
+    // The menu, the Status button and the guide button set the flag.
+    app.status_open = true;
+    app.open_local_models = true;
+    app.update(&ctx);
+    assert!(app.local_models_open && !app.status_open && !app.open_local_models);
+    // The session model picker has no handle on the app: it asks through the context.
+    app.local_models_open = false;
+    crate::agents::local_models::request_open(&ctx);
+    app.update(&ctx);
+    assert!(app.local_models_open);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_dead_writer_shows_saving_is_disabled_once() {
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .unwrap();
+    let (mut app, dir) = test_app(&rt);
+    let ctx = egui::Context::default();
+    app.update(&ctx);
+    assert!(app.errors.current().is_none());
+    app.writer.send(WriteOp::Poison).unwrap();
+    for _ in 0..200 {
+        app.update(&ctx);
+        if app.errors.current().is_some() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(25));
+    }
+    let (report, _) = app.errors.current().expect("writer death reported");
+    assert_eq!(report.title, "Saving is disabled");
+    app.update(&ctx);
+    assert_eq!(app.errors.current().unwrap().1, 1, "reported only once");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn warnings_expire_and_repeats_are_not_stacked() {
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .unwrap();
+    let (mut app, dir) = test_app(&rt);
+    assert!(app.warning_text().is_none());
+    app.warn("settings.json: bad");
+    assert_eq!(app.warning_text(), Some("settings.json: bad"));
+    assert!(app.errors.current().is_none(), "warnings get no modal");
+    app.warning = app
+        .warning
+        .take()
+        .map(|(m, at)| (m, at - WARNING_TTL - Duration::from_secs(1)));
+    assert!(app.warning_text().is_none());
+    // An expired warning is dropped, so it no longer asks for an immediate frame forever.
+    app.update(&egui::Context::default());
+    assert!(app.warning.is_none());
+    let _ = std::fs::remove_dir_all(&dir);
+}

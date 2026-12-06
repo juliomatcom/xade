@@ -22,6 +22,7 @@ Xade reads `settings.json` from its data folder (`<data dir>/xade/`, or `XADE_DA
 | `fork_resume_prompt` | `"prompts/fork-resume.md"` | File with the short instruction placed after the hand-off file in a fork's first prompt, so the new provider continues the conversation instead of talking about the file. Same path rules, first-run file and fallback as `fork_handoff_prompt`. |
 | `local_ai` | see below | Local AI settings. `disabled_tools` is the tools Local AI sessions do not get, to keep the prompt small. See [Local AI prompt size](#local-ai-prompt-size). |
 | `shortcuts` | see below | Keyboard shortcuts by action name. |
+| `language` | `"auto"` | Interface language: `"en"`, `"es"`, `"pl"`, `"zh-TW"`, or `"auto"` for the system's (English when it is not one of these). Applies at once; the menu's Language item writes it. Traditional Chinese uses an installed CJK font (PingFang TC, Microsoft JhengHei, Noto Sans CJK TC…), loaded in the background. |
 | `theme_mode` | `"dark"` | `"dark"` or `"light"`. The menu's Theme item writes it. |
 | `theme` | see below | Dark theme colors by key. |
 | `theme_light` | see below | Light theme colors by key. |

@@ -1,18 +1,8 @@
-import { StrictMode } from "react";
-import { createRoot, hydrateRoot } from "react-dom/client";
 import App from "./App";
+import { mount } from "./i18n/mount";
 import "./index.css";
 
-const root = document.getElementById("root")!;
-const app = (
-  <StrictMode>
-    <App />
-  </StrictMode>
-);
-
-// The build prerenders the page into #root; hydrate it. In `vite dev` it is empty.
-if (root.hasChildNodes()) hydrateRoot(root, app);
-else createRoot(root).render(app);
+void mount(<App />).then(scrollToHash);
 
 // Arriving from another page with a hash (`/#why`): the browser's own anchor scroll runs before
 // the client-rendered section exists (always in `vite dev`), and late layout shifts move it
@@ -34,4 +24,3 @@ function scrollToHash() {
     }, delay);
   }
 }
-scrollToHash();

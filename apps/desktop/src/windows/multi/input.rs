@@ -1,0 +1,384 @@
+//! The unified composer and its handle completion.
+
+use super::*;
+
+pub(super) fn unified_composer(
+    ui: &mut egui::Ui,
+    vm: &mut MultiSessionVm,
+    handles: &[String],
+    members: &mut HashMap<SessionId, SessionVm>,
+    any_busy: bool,
+    env: &Env,
+    out: &mut ViewOut,
+) {
+    let (parsed_target, _) = parse_user_target(&vm.input, handles);
+    let edit_id = egui::Id::unique(("multi_input", vm.multi.id));
+    let input_focused = ui.memory(|m| m.has_focus(edit_id));
+
+    // Only suppress the Copy/Quote popup when this text box actually has focus.
+    if input_focused {
+        crate::ui::selection_menu::mark_text_box(ui.ctx());
+        if let Some(files) =
+            ui.input_mut(|i| composer::take_pasted_files(&mut i.events, composer::clipboard_files))
+        {
+            if let Some(msg) = composer::append_mentions(&mut vm.input, &vm.cwd, &files) {
+                vm.attach_note = Some((msg, std::time::Instant::now()));
+            }
+        }
+        out.pasted_image = ui.input_mut(|i| composer::take_pasted_image(&mut i.events));
+    }
+
+    // Check status of the *targeted* member(s) specifically.
+    let mut target_busy = false;
+    let mut target_alive = false;
+    for &sid in &vm.member_ids {
+        let Some(m) = members.get(&sid) else {
+            continue;
+        };
+        let matches = parsed_target
+            .as_deref()
+            .is_none_or(|t| m.session.agent_handle.as_deref() == Some(t));
+        if !matches {
+            continue;
+        }
+        match &m.status {
+            SessionStatus::Idle => target_alive = true,
+            SessionStatus::Starting | SessionStatus::Streaming | SessionStatus::NeedsApproval => {
+                target_alive = true;
+                target_busy = true;
+            }
+            SessionStatus::Error(_) | SessionStatus::Closed => {}
+        }
+    }
+
+    // `#` handle autocomplete popup: keep visible while pointer is over the popup so clicks land
+    // before focus leaves `edit_id`; keyboard navigation stays strictly gated on `input_focused`.
+    let completion_matches = if vm.handle_popup_dismissed {
+        Vec::new()
+    } else {
+        handle_completions(&vm.input, handles)
+    };
+    let on_popup = vm
+        .handle_popup_rect
+        .is_some_and(|r| ui.input(|i| i.pointer.latest_pos().is_some_and(|p| r.contains(p))));
+    if !completion_matches.is_empty() && (input_focused || on_popup) {
+        vm.handle_popup_sel = vm
+            .handle_popup_sel
+            .min(completion_matches.len().saturating_sub(1));
+        let (up, down, pick, esc) = if input_focused {
+            ui.input_mut(|i| {
+                (
+                    i.consume_key(Modifiers::NONE, Key::ArrowUp),
+                    i.consume_key(Modifiers::NONE, Key::ArrowDown),
+                    i.consume_key(Modifiers::NONE, Key::Tab)
+                        || i.consume_key(Modifiers::NONE, Key::Enter),
+                    i.consume_key(Modifiers::NONE, Key::Escape),
+                )
+            })
+        } else {
+            (false, false, false, false)
+        };
+        if esc {
+            vm.handle_popup_dismissed = true;
+            vm.handle_popup_rect = None;
+        } else if pick {
+            let chosen = completion_matches[vm.handle_popup_sel].clone();
+            vm.input = format!("#{chosen}: ");
+            vm.focus_input = true;
+            vm.handle_popup_rect = None;
+        } else {
+            if up {
+                vm.handle_popup_sel = vm.handle_popup_sel.saturating_sub(1);
+            }
+            if down {
+                vm.handle_popup_sel = (vm.handle_popup_sel + 1).min(completion_matches.len() - 1);
+            }
+            let mut picked_click = false;
+            let frame_resp = egui::Frame::new()
+                .fill(theme::bg_raised())
+                .stroke(egui::Stroke::new(1.0, theme::border_strong()))
+                .inner_margin(egui::Margin::symmetric(6, 4))
+                .show(ui, |ui| {
+                    ui.horizontal_wrapped(|ui| {
+                        for (idx, h) in completion_matches.iter().enumerate() {
+                            if ui
+                                .selectable_label(idx == vm.handle_popup_sel, format!("#{h}"))
+                                .clicked()
+                            {
+                                vm.input = format!("#{h}: ");
+                                vm.focus_input = true;
+                                picked_click = true;
+                            }
+                        }
+                    });
+                });
+            vm.handle_popup_rect = (!picked_click).then_some(frame_resp.response.rect);
+            ui.add_space(4.0);
+        }
+    } else {
+        vm.handle_popup_rect = None;
+    }
+
+    let mention_popup = composer::mention_popup_start_for(
+        ui,
+        &mut vm.input,
+        &mut vm.mention,
+        edit_id,
+        input_focused,
+        &mut out.index_files,
+    );
+    let pressed = if input_focused {
+        ui.input_mut(|i| keymap::take_send(i, env.send_on_enter))
+    } else {
+        None
+    };
+    let hotkey_other = pressed == Some(Action::SendOther);
+    let mut do_send = pressed.is_some();
+    let mut steer = match env.send_mode {
+        SendMode::Steer => !hotkey_other,
+        SendMode::Queue => hotkey_other,
+    };
+
+    if std::mem::take(&mut vm.focus_input) {
+        let ctx = ui.ctx();
+        let mut state = egui::TextEdit::load_state(ctx, edit_id).unwrap_or_default();
+        let end = egui::text::CCursor::new(vm.input.chars().count());
+        state
+            .cursor
+            .set_char_range(Some(egui::text::CCursorRange::one(end)));
+        state.store(ctx, edit_id);
+        ctx.memory_mut(|m| m.request_focus(edit_id));
+    }
+
+    let break_all = env.break_all;
+    let mut layouter = |ui: &egui::Ui, buf: &dyn egui::TextBuffer, wrap: f32| {
+        let mut job = egui::text::LayoutJob::simple(
+            buf.as_str().to_owned(),
+            egui::TextStyle::Body.resolve(ui.style()),
+            ui.visuals().text_color(),
+            wrap,
+        );
+        job.wrap.break_anywhere = break_all;
+        ui.fonts_mut(|f| f.layout_job(job))
+    };
+
+    let tw = &crate::i18n::t().windows;
+    let hint = if target_busy {
+        (tw.multi_hint_busy)(&keymap::running_send_hint(env.send_on_enter, env.send_mode))
+    } else {
+        (tw.multi_hint_send)(&keymap::send_hint_key(env.send_on_enter))
+    };
+    let has_body = !parse_user_target(&vm.input, handles).1.is_empty();
+    let can_send = has_body && target_alive;
+
+    // Input box matching standalone `composer.rs`: same min/max rows, frame, and right-aligned
+    // 48x48 Send button + Stop All button.
+    let stop_label = any_busy.then(|| icons::with(icons::STOP, tw.multi_stop_all));
+    composer::show_attach_note(ui, &mut vm.attach_note);
+    card::notice(ui, WindowKind::MultiSession(vm.multi.id));
+    let input_box = controls::message_box().show(ui, |ui| {
+        ui.horizontal_top(|ui| {
+            let w = composer::input_width(ui, stop_label.as_deref());
+            let max_h = INPUT_MAX_ROWS as f32 * ui.text_style_height(&egui::TextStyle::Body);
+            let input_h = ui
+                .allocate_ui(egui::vec2(w, max_h), |ui| {
+                    egui::ScrollArea::vertical()
+                        .id_salt(("multi_input_scroll", vm.multi.id))
+                        .max_height(max_h)
+                        .auto_shrink([false, true])
+                        .show(ui, |ui| {
+                            if ui
+                                .add(
+                                    egui::TextEdit::multiline(&mut vm.input)
+                                        .id(edit_id)
+                                        .frame(egui::Frame::NONE)
+                                        .desired_width(f32::INFINITY)
+                                        .desired_rows(INPUT_MIN_ROWS)
+                                        .layouter(&mut layouter)
+                                        .hint_text(hint),
+                                )
+                                .changed()
+                            {
+                                vm.handle_popup_dismissed = false;
+                            }
+                        });
+                })
+                .response
+                .rect
+                .height();
+            composer::side_buttons(ui, input_h, |ui| {
+                if let Some(label) = stop_label.clone() {
+                    let stop = controls::stop_button(label)
+                        .min_size(egui::vec2(0.0, composer::BUTTON_SIZE));
+                    if ui.add(stop).on_hover_text(tw.multi_stop_all_tip).clicked() {
+                        let _ = env.cmd_tx.send(ManagerCmd::InterruptMultiAll {
+                            multi_id: vm.multi.id,
+                        });
+                    }
+                }
+                let btn = controls::primary_button(RichText::new(icons::SEND).size(26.0))
+                    .min_size(egui::vec2(composer::BUTTON_SIZE, composer::BUTTON_SIZE));
+                let mut resp =
+                    ui.add_enabled(can_send, btn)
+                        .on_disabled_hover_text(if !target_alive {
+                            tw.multi_target_not_running
+                        } else {
+                            tw.multi_type_message
+                        });
+                if target_busy {
+                    let other = keymap::send_other_hint_key(env.send_on_enter);
+                    resp = resp.on_hover_text(match env.send_mode {
+                        SendMode::Queue => (tw.multi_queue_tip)(&other),
+                        SendMode::Steer => (tw.multi_steer_tip)(&other),
+                    });
+                }
+                if resp.clicked() {
+                    do_send = true;
+                    steer = env.send_mode == SendMode::Steer;
+                }
+            });
+        });
+    });
+    composer::mention_popup_show_for(
+        ui,
+        egui::Id::unique(("multi_mention_popup", vm.multi.id)),
+        &mut vm.input,
+        &mut vm.mention,
+        edit_id,
+        input_box.response.rect,
+        mention_popup,
+    );
+
+    // Quick target pills sit directly under the input box (same row position as standalone
+    // composer controls). A member tab adds that session's stats; the Team tab has none.
+    let tab_usage = match vm.active_tab {
+        MultiTab::Team => None,
+        MultiTab::Member(sid) => members.get(&sid).map(|m| {
+            (
+                &m.session.usage,
+                matches!(m.status, SessionStatus::Starting | SessionStatus::Streaming),
+            )
+        }),
+    };
+    let box_width = input_box.response.rect.width();
+    ui.add_space(4.0);
+    composer::controls_row(ui, box_width, |ui| {
+        ui.horizontal_wrapped(|ui| {
+            if composer::attach_button(ui) {
+                out.attach = true;
+            }
+            ui.label(
+                RichText::new(tw.multi_to)
+                    .small()
+                    .color(theme::text_muted()),
+            );
+            let is_all = parsed_target.is_none();
+            if ui
+                .selectable_label(is_all, RichText::new(tw.multi_all).small())
+                .clicked()
+            {
+                strip_target_prefix(&mut vm.input, handles);
+                vm.handle_popup_dismissed = false;
+                vm.focus_input = true;
+            }
+            for h in handles {
+                let sel = parsed_target.as_deref() == Some(h.as_str());
+                if ui
+                    .selectable_label(sel, RichText::new(format!("#{h}")).small())
+                    .clicked()
+                {
+                    set_target_prefix(&mut vm.input, handles, h);
+                    vm.handle_popup_dismissed = false;
+                    vm.focus_input = true;
+                }
+            }
+            if target_busy {
+                let other = keymap::send_other_hint_key(env.send_on_enter);
+                let (alt_label, alt_steer, alt_tip) = match env.send_mode {
+                    SendMode::Queue => (tw.multi_steer, true, (tw.multi_steer_now_tip)(&other)),
+                    SendMode::Steer => (tw.multi_queue, false, (tw.multi_queue_later_tip)(&other)),
+                };
+                if ui
+                    .add_enabled(
+                        can_send,
+                        egui::Button::new(RichText::new(alt_label).small()),
+                    )
+                    .on_hover_text(alt_tip)
+                    .clicked()
+                {
+                    do_send = true;
+                    steer = alt_steer;
+                }
+            }
+            if let Some((usage, working)) = tab_usage {
+                composer::session_stats(ui, usage, working);
+            }
+        });
+    });
+
+    if do_send && target_alive {
+        let (target, body) = parse_user_target(&vm.input, handles);
+        if !body.is_empty() {
+            // `/remember` and `/forget` are Xade's own: nothing is sent to the team.
+            let command = memory::is_command(ui.ctx(), body);
+            if let (false, Some(memory)) = (command, SharedMemory::active(ui.ctx())) {
+                let window = WindowKind::MultiSession(vm.multi.id);
+                memory.lock().clear_notice(window);
+            }
+            let text = std::mem::take(&mut vm.input);
+            vm.attach_note = None;
+            vm.handle_popup_dismissed = false;
+            // Team feed scrolls when `MultiTeamMessage` arrives; if the user is on a targeted
+            // member tab whose turn is queued, scroll it now too instead of waiting for drain.
+            if let MultiTab::Member(sid) = vm.active_tab {
+                if let Some(member) = members.get_mut(&sid).filter(|_| !command) {
+                    let targeted = target
+                        .as_deref()
+                        .is_none_or(|t| member.session.agent_handle.as_deref() == Some(t));
+                    if targeted {
+                        member.scroll_to_end = true;
+                    }
+                }
+            }
+            let _ = env.cmd_tx.send(ManagerCmd::SendMulti {
+                multi_id: vm.multi.id,
+                text,
+                steer,
+                context: env.ide_context.map(str::to_string),
+            });
+        }
+    }
+}
+
+pub(super) fn handle_completions(input: &str, handles: &[String]) -> Vec<String> {
+    let trimmed = input.trim_start();
+    let Some(rest) = trimmed.strip_prefix('#') else {
+        return Vec::new();
+    };
+    if rest.contains(':') || rest.contains(char::is_whitespace) {
+        return Vec::new();
+    }
+    let q = rest.to_ascii_lowercase();
+    handles
+        .iter()
+        .filter(|h| h.to_ascii_lowercase().starts_with(&q))
+        .cloned()
+        .collect()
+}
+
+pub(super) fn strip_target_prefix(input: &mut String, handles: &[String]) {
+    let (target, body) = parse_user_target(input, handles);
+    if target.is_some() {
+        *input = body.to_string();
+    }
+}
+
+pub(super) fn set_target_prefix(input: &mut String, handles: &[String], handle: &str) {
+    let (_, body) = parse_user_target(input, handles);
+    let body = body.to_string();
+    if body.is_empty() {
+        *input = format!("#{handle}: ");
+    } else {
+        *input = format!("#{handle}: {body}");
+    }
+}

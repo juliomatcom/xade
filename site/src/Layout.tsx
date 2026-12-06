@@ -1,4 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { Trans, useTranslation } from "react-i18next";
+import { activeLocale, href, LOCALE_LABEL, LOCALE_NAME, LOCALE_TAGS, LOCALES, pageIn, saveLocale } from "./i18n";
 
 // Legal name shown in the footer.
 const OWNER = "Julio César Martín Cabrera";
@@ -102,11 +104,12 @@ export function GitHubIcon({ className = "size-5" }: { className?: string }) {
 
 // `href` defaults to rust-lang.org; the header points it at the home page's Powered by Rust section.
 function RustBadge({ className, logo, href }: { className: string; logo?: string; href?: string }) {
+  const { t } = useTranslation();
   return (
-    <a href={href ?? "https://www.rust-lang.org"} {...(href ? {} : { rel: "noopener" })} title="Powered by Rust" className={`items-center gap-2 text-xs font-medium text-slate-400 transition hover:text-white ${className}`}>
+    <a href={href ?? "https://www.rust-lang.org"} {...(href ? {} : { rel: "noopener" })} title={t("layout.rust")} className={`items-center gap-2 text-xs font-medium text-slate-400 transition hover:text-white ${className}`}>
       {/* The official logo is black, so it is inverted for the dark background. */}
       {logo && <img src="/rust-logo.svg" alt="" width={144} height={144} className={`invert ${logo}`} />}
-      <span className="whitespace-nowrap">Powered by Rust</span>
+      <span className="whitespace-nowrap">{t("layout.rust")}</span>
     </a>
   );
 }
@@ -123,7 +126,117 @@ function MenuIcon({ open }: { open: boolean }) {
   );
 }
 
+function GlobeIcon({ className = "size-3.5" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 16 16" className={className} fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <circle cx="8" cy="8" r="6" />
+      <path d="M2.2 8h11.6M8 2a9.5 9.5 0 0 1 0 12M8 2a9.5 9.5 0 0 0 0 12" />
+    </svg>
+  );
+}
+
+// Navbar language dropdown button; each language is a menu item linking to this page in that locale.
+function LanguageMenu({ className }: { className: string }) {
+  const { t } = useTranslation();
+  const current = activeLocale();
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    const onDown = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    document.addEventListener("mousedown", onDown);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.removeEventListener("mousedown", onDown);
+    };
+  }, [open]);
+
+  return (
+    <div ref={ref} className={`relative ${className}`}>
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-label={t("layout.language")}
+        className="flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-edge px-2.5 py-1.5 text-xs font-medium text-slate-300 transition hover:border-slate-500 hover:text-white"
+      >
+        <GlobeIcon className="size-3.5 text-slate-400" />
+        <span>{LOCALE_LABEL[current]}</span>
+        <svg viewBox="0 0 12 12" className={`size-3 text-slate-400 transition-transform ${open ? "rotate-180" : ""}`} fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M3 4.5 6 7.5 9 4.5" />
+        </svg>
+      </button>
+      {open && (
+        <div
+          role="menu"
+          aria-label={t("layout.language")}
+          className="absolute right-0 mt-2 min-w-36 rounded-lg border border-edge bg-ink/95 py-1 shadow-xl backdrop-blur-md"
+        >
+          {LOCALES.map((l) =>
+            l === current ? (
+              <span
+                key={l}
+                role="menuitem"
+                aria-current="true"
+                className="flex items-center justify-between px-3 py-1.5 text-xs font-medium text-jade"
+              >
+                <span>{LOCALE_NAME[l]}</span>
+                <span aria-hidden="true">✓</span>
+              </span>
+            ) : (
+              <a
+                key={l}
+                role="menuitem"
+                href={pageIn(l)}
+                hrefLang={LOCALE_TAGS[l].lang}
+                lang={LOCALE_TAGS[l].lang}
+                onClick={() => {
+                  saveLocale(l);
+                  setOpen(false);
+                }}
+                className="block px-3 py-1.5 text-xs font-medium text-slate-300 transition hover:bg-slab hover:text-white"
+              >
+                {LOCALE_NAME[l]}
+              </a>
+            ),
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// Inline language list used inside the mobile drawer.
+function LanguageSwitcher({ className }: { className: string }) {
+  const { t } = useTranslation();
+  const current = activeLocale();
+  return (
+    <nav aria-label={t("layout.language")} className={`items-center gap-1 text-xs font-medium ${className}`}>
+      {LOCALES.map((l) =>
+        l === current ? (
+          <span key={l} aria-current="true" className="rounded px-1.5 py-1 text-jade">
+            {LOCALE_NAME[l]}
+          </span>
+        ) : (
+          <a key={l} href={pageIn(l)} hrefLang={LOCALE_TAGS[l].lang} lang={LOCALE_TAGS[l].lang} onClick={() => saveLocale(l)} className="rounded px-1.5 py-1 text-slate-400 transition hover:text-white">
+            {LOCALE_NAME[l]}
+          </a>
+        ),
+      )}
+    </nav>
+  );
+}
+
 export function Header() {
+  const { t } = useTranslation();
   const downloads = useReleaseDownloads();
   const [menuOpen, setMenuOpen] = useState(false);
 
@@ -136,42 +249,43 @@ export function Header() {
     return () => window.removeEventListener("keydown", onKey);
   }, [menuOpen]);
 
-  const downloadTitle = downloads !== null ? "All-time release downloads (measured by GitHub)" : "Download Xade";
+  const downloadTitle = downloads !== null ? t("layout.header.downloadTitleCount") : t("layout.header.downloadTitle");
 
   return (
     <header className="sticky top-0 z-50 border-b border-edge/60 bg-ink/70 backdrop-blur-md">
       <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-3 py-4 sm:px-6">
         <div className="flex shrink-0 items-center gap-4">
-          <a href="/" className="flex items-center gap-2.5 text-lg font-semibold text-white">
-            <img src="/favicon.svg" alt="Xade logo" width={28} height={28} className="size-7" /> Xade
+          <a href={href("/")} className="flex items-center gap-2.5 text-lg font-semibold text-white">
+            <img src="/favicon.svg" alt={t("layout.logoAlt")} width={28} height={28} className="size-7" /> Xade
           </a>
-          <RustBadge href="/#powered-by-rust" className="hidden border-l border-edge pl-4 sm:flex" />
+          <RustBadge href={href("/#powered-by-rust")} className="hidden border-l border-edge pl-4 sm:flex" />
         </div>
 
-        <nav aria-label="Main" className="flex items-center gap-3 text-sm font-medium text-white md:gap-5">
-          <a href="/teams/" className="whitespace-nowrap transition hover:text-jade">Teams</a>
-          <a href="/local-ai/" className="whitespace-nowrap transition hover:text-jade">Local AI</a>
-          <a href="/#why" className="hidden whitespace-nowrap transition hover:text-jade md:inline">Why Xade</a>
-          <a href="/#install" className="hidden whitespace-nowrap transition hover:text-jade md:inline">Install</a>
+        <nav aria-label={t("layout.nav.main")} className="flex items-center gap-3 text-sm font-medium text-white md:gap-5">
+          <a href={href("/teams/")} className="whitespace-nowrap transition hover:text-jade">{t("layout.header.teams")}</a>
+          <a href={href("/local-ai/")} className="whitespace-nowrap transition hover:text-jade">{t("layout.header.localAi")}</a>
+          <a href={href("/#why")} className="hidden whitespace-nowrap transition hover:text-jade md:inline">{t("layout.header.why")}</a>
+          <a href={href("/#install")} className="hidden whitespace-nowrap transition hover:text-jade md:inline">{t("layout.header.install")}</a>
           <a
-            href="/#download"
+            href={href("/#download")}
             title={downloadTitle}
             className="hidden items-center gap-2 whitespace-nowrap rounded-lg border border-edge px-3 py-1.5 text-white transition hover:border-slate-500 md:flex"
           >
             <DownloadIcon className="size-4 text-jade" />
-            <span>Download</span>
+            <span>{t("layout.header.download")}</span>
             {downloads !== null && (
               <span className="border-l border-edge pl-2 font-mono text-xs tabular-nums text-slate-300">
                 {formatDownloads(downloads)}
               </span>
             )}
           </a>
+          <LanguageMenu className="hidden md:block" />
           <button
             type="button"
             onClick={() => setMenuOpen((o) => !o)}
             aria-expanded={menuOpen}
             aria-controls="mobile-nav"
-            aria-label={menuOpen ? "Close menu" : "Open menu"}
+            aria-label={menuOpen ? t("layout.header.closeMenu") : t("layout.header.openMenu")}
             className="flex size-9 items-center justify-center rounded-lg border border-edge text-white transition hover:border-slate-500 md:hidden"
           >
             <MenuIcon open={menuOpen} />
@@ -182,22 +296,22 @@ export function Header() {
       {menuOpen && (
         <nav
           id="mobile-nav"
-          aria-label="Mobile"
+          aria-label={t("layout.nav.mobile")}
           className="border-t border-edge/60 bg-ink/95 px-3 py-4 backdrop-blur-md sm:px-6 md:hidden"
         >
           <div className="flex flex-col gap-1 text-sm font-medium text-white">
-            <a href="/teams/" onClick={() => setMenuOpen(false)} className="rounded-lg px-3 py-2 transition hover:bg-slab hover:text-jade">Teams</a>
-            <a href="/local-ai/" onClick={() => setMenuOpen(false)} className="rounded-lg px-3 py-2 transition hover:bg-slab hover:text-jade">Local AI</a>
-            <a href="/#why" onClick={() => setMenuOpen(false)} className="rounded-lg px-3 py-2 transition hover:bg-slab hover:text-jade">Why Xade</a>
-            <a href="/#install" onClick={() => setMenuOpen(false)} className="rounded-lg px-3 py-2 transition hover:bg-slab hover:text-jade">Install</a>
+            <a href={href("/teams/")} onClick={() => setMenuOpen(false)} className="rounded-lg px-3 py-2 transition hover:bg-slab hover:text-jade">{t("layout.header.teams")}</a>
+            <a href={href("/local-ai/")} onClick={() => setMenuOpen(false)} className="rounded-lg px-3 py-2 transition hover:bg-slab hover:text-jade">{t("layout.header.localAi")}</a>
+            <a href={href("/#why")} onClick={() => setMenuOpen(false)} className="rounded-lg px-3 py-2 transition hover:bg-slab hover:text-jade">{t("layout.header.why")}</a>
+            <a href={href("/#install")} onClick={() => setMenuOpen(false)} className="rounded-lg px-3 py-2 transition hover:bg-slab hover:text-jade">{t("layout.header.install")}</a>
             <a
-              href="/#download"
+              href={href("/#download")}
               title={downloadTitle}
               onClick={() => setMenuOpen(false)}
               className="mt-2 flex items-center justify-center gap-2 rounded-lg border border-edge px-3 py-2 text-white transition hover:border-slate-500"
             >
               <DownloadIcon className="size-4 text-jade" />
-              <span>Download</span>
+              <span>{t("layout.header.download")}</span>
               {downloads !== null && (
                 <span className="border-l border-edge pl-2 font-mono text-xs tabular-nums text-slate-300">
                   {formatDownloads(downloads)}
@@ -205,6 +319,7 @@ export function Header() {
               )}
             </a>
           </div>
+          <LanguageSwitcher className="mt-3 flex justify-center" />
         </nav>
       )}
     </header>
@@ -212,50 +327,55 @@ export function Header() {
 }
 
 export function Footer() {
+  const { t } = useTranslation();
   return (
     <footer className="relative border-t border-edge bg-ink/80">
       <div className="mx-auto max-w-6xl px-3 py-14 sm:px-6">
         <div className="grid gap-10 sm:grid-cols-2 lg:grid-cols-5">
           <div className="lg:col-span-2">
-            <a href="/" className="flex items-center gap-2.5 text-lg font-semibold text-white">
+            <a href={href("/")} className="flex items-center gap-2.5 text-lg font-semibold text-white">
               <img src="/favicon.svg" alt="" width={28} height={28} className="size-7" /> Xade
             </a>
             <p className="mt-4 max-w-sm text-sm leading-relaxed text-slate-400">
-              Agentic Development Environment. A team of coding agents in one window. Native Rust, open, free and independent.
+              {t("layout.footer.tagline")}
             </p>
             <a href={REPO} rel="noopener" className="mt-5 inline-flex items-center gap-2 rounded-lg border border-edge px-4 py-2 text-sm font-medium text-white transition hover:border-slate-500">
-              <GitHubIcon className="size-4" /> View on GitHub
+              <GitHubIcon className="size-4" /> {t("layout.footer.viewOnGithub")}
             </a>
           </div>
           <RustBadge className="flex flex-col self-start justify-self-start lg:justify-self-center" logo="-mt-2 size-20" />
-          <nav aria-label="Product">
-            <h2 className="text-sm font-semibold text-white">Product</h2>
+          <nav aria-label={t("layout.nav.product")}>
+            <h2 className="text-sm font-semibold text-white">{t("layout.nav.product")}</h2>
             <ul className="mt-4 space-y-3 text-sm text-slate-400">
-              <li><a href="/teams/" className="hover:text-white">Teams</a></li>
-              <li><a href="/local-ai/" className="hover:text-white">Local AI</a></li>
-              <li><a href="/shared-memory/" className="hover:text-white">Shared Memory</a></li>
-              <li><a href="/#why" className="hover:text-white">Why Xade</a></li>
-              <li><a href="/#install" className="hover:text-white">Install</a></li>
-              <li><a href="/#faq" className="hover:text-white">FAQ</a></li>
-              <li><a href="/t3-code-alternative/" className="hover:text-white">T3 Code alternative</a></li>
+              <li><a href={href("/teams/")} className="hover:text-white">{t("layout.footer.teams")}</a></li>
+              <li><a href={href("/local-ai/")} className="hover:text-white">{t("layout.footer.localAi")}</a></li>
+              <li><a href={href("/shared-memory/")} className="hover:text-white">{t("layout.footer.sharedMemory")}</a></li>
+              <li><a href={href("/#why")} className="hover:text-white">{t("layout.footer.why")}</a></li>
+              <li><a href={href("/#install")} className="hover:text-white">{t("layout.footer.install")}</a></li>
+              <li><a href={href("/#faq")} className="hover:text-white">{t("layout.footer.faq")}</a></li>
+              <li><a href={href("/t3-code-alternative/")} className="hover:text-white">{t("layout.footer.t3")}</a></li>
             </ul>
           </nav>
-          <nav aria-label="Project">
-            <h2 className="text-sm font-semibold text-white">Project</h2>
+          <nav aria-label={t("layout.nav.project")}>
+            <h2 className="text-sm font-semibold text-white">{t("layout.nav.project")}</h2>
             <ul className="mt-4 space-y-3 text-sm text-slate-400">
-              <li><a href={REPO} rel="noopener" className="hover:text-white">GitHub</a></li>
-              <li><a href={RELEASES} rel="noopener" className="hover:text-white">Releases</a></li>
-              <li><a href={`${REPO}/issues`} rel="noopener" className="hover:text-white">Report an issue</a></li>
-              <li><a href="/privacy/" className="hover:text-white">Privacy</a></li>
-              <li><a href="/terms/" className="hover:text-white">Terms</a></li>
-              <li><a href={`${REPO}/blob/main/LICENSE`} rel="noopener" className="hover:text-white">MIT License</a></li>
+              <li><a href={REPO} rel="noopener" className="hover:text-white">{t("layout.footer.github")}</a></li>
+              <li><a href={RELEASES} rel="noopener" className="hover:text-white">{t("layout.footer.releases")}</a></li>
+              <li><a href={`${REPO}/issues`} rel="noopener" className="hover:text-white">{t("layout.footer.reportIssue")}</a></li>
+              <li><a href={href("/privacy/")} className="hover:text-white">{t("layout.footer.privacy")}</a></li>
+              <li><a href={href("/terms/")} className="hover:text-white">{t("layout.footer.terms")}</a></li>
+              <li><a href={`${REPO}/blob/main/LICENSE`} rel="noopener" className="hover:text-white">{t("layout.footer.license")}</a></li>
             </ul>
           </nav>
         </div>
         <div className="mt-12 space-y-2 border-t border-edge pt-8 text-xs leading-relaxed text-slate-400">
-          <p>© {new Date().getFullYear()} {OWNER}. All rights reserved.</p>
+          <p>{t("layout.footer.rights", { year: new Date().getFullYear(), owner: OWNER })}</p>
           <p>
-            The Xade source code is released under the <a href={`${REPO}/blob/main/LICENSE`} rel="noopener" className="underline hover:text-white">MIT License</a>. Xade and the Xade logo are trademarks of {OWNER}; the license does not grant rights to the name or logo.
+            <Trans
+              i18nKey="layout.footer.licenseNote"
+              values={{ owner: OWNER }}
+              components={{ license: <a href={`${REPO}/blob/main/LICENSE`} rel="noopener" className="underline hover:text-white" /> }}
+            />
           </p>
         </div>
       </div>

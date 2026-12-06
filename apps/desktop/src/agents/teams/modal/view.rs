@@ -1,0 +1,515 @@
+//! Drawing the teams dialog.
+
+use super::*;
+
+/// A team's memory belongs to no workspace.
+pub(super) fn team_place(team: &SavedTeam) -> Place {
+    Place {
+        workspace_id: WorkspaceId(uuid::Uuid::nil()),
+        cwd: PathBuf::new(),
+        team: Some(TeamRef {
+            id: team.id,
+            name: team.name.clone(),
+        }),
+    }
+}
+
+/// Gives a text field a name of its own: its hint is not one.
+pub(super) fn named(field: egui::Response, name: &'static str) -> egui::Response {
+    field.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, name));
+    field
+}
+
+pub(super) fn muted(text: impl Into<String>) -> RichText {
+    RichText::new(text).small().color(theme::text_muted())
+}
+
+/// Draws the dialog while it is open.
+pub fn show(app: &mut App, ctx: &egui::Context) {
+    let Some(mut modal) = app.teams_modal.take() else {
+        return;
+    };
+    let mut actions = Vec::new();
+    let t = &crate::i18n::t().agents;
+    let response = crate::ui::modal(ctx, egui::Id::unique("teams_modal")).show(ctx, |ui| {
+        ui.set_width(LIST_WIDTH + DETAIL_WIDTH);
+        ui.label(theme::title(t.teams_title, 18.0));
+        ui.add_space(8.0);
+        ui.horizontal_top(|ui| {
+            // Without a limit the separator makes the dialog as tall as it may be.
+            ui.set_max_height(BODY_HEIGHT);
+            ui.allocate_ui(egui::vec2(LIST_WIDTH, BODY_HEIGHT), |ui| {
+                ui.vertical(|ui| list(app, ui, &mut modal, &mut actions));
+            });
+            ui.separator();
+            let width = ui.available_width();
+            ui.allocate_ui(egui::vec2(width, BODY_HEIGHT), |ui| {
+                ui.vertical(|ui| {
+                    ui.set_min_size(egui::vec2(width, BODY_HEIGHT));
+                    detail(app, ui, &mut modal, &mut actions);
+                });
+            });
+        });
+        ui.add_space(8.0);
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            ui.spacing_mut().button_padding += egui::vec2(3.0, 2.0);
+            if modal.leaving.is_some() {
+                if ui.button(t.teams_keep_editing).clicked() {
+                    actions.push(Action::KeepEditing);
+                }
+                if ui.button(t.teams_discard).clicked() {
+                    actions.push(Action::Discard);
+                }
+                ui.label(RichText::new(t.teams_unsaved).color(theme::warn()));
+            } else if ui.button(t.teams_close).clicked() {
+                actions.push(Action::Go(Leave::Close));
+            }
+        });
+    });
+    if response.should_close() {
+        actions.push(Action::Go(Leave::Close));
+    }
+    // Applied after drawing, so the result needs a frame of its own.
+    if !actions.is_empty() {
+        ctx.request_repaint();
+    }
+    // A rename leaving its field applies to the team it names, before a click selects another.
+    actions.sort_by_key(|a| !matches!(a, Action::Rename));
+    let mut open = true;
+    for action in actions {
+        open &= app.apply_team_action(&mut modal, action);
+    }
+    if open {
+        app.teams_modal = Some(modal);
+    }
+}
+
+/// One selectable row in the left teams list; highlights the active team with an accent bar.
+pub(super) fn team_row(
+    ui: &mut egui::Ui,
+    name: &str,
+    handles: &str,
+    picked: bool,
+) -> egui::Response {
+    let width = ui.available_width();
+    let frame = egui::Frame::new()
+        .fill(if picked {
+            theme::bg_hover()
+        } else {
+            egui::Color32::TRANSPARENT
+        })
+        .inner_margin(egui::Margin {
+            left: 10,
+            right: 8,
+            top: 6,
+            bottom: 6,
+        });
+    let resp = frame
+        .show(ui, |ui| {
+            ui.set_min_width((width - 18.0).max(0.0));
+            ui.style_mut().interaction.selectable_labels = false;
+            let title = if picked {
+                RichText::new(name).strong().color(theme::accent())
+            } else {
+                RichText::new(name).color(theme::text())
+            };
+            ui.add(egui::Label::new(title).truncate());
+            if !handles.is_empty() {
+                ui.add(egui::Label::new(muted(handles)).truncate());
+            }
+        })
+        .response;
+    let click = ui
+        .interact(resp.rect, ui.scope_id().with(name), egui::Sense::click())
+        .on_hover_cursor(egui::CursorIcon::PointingHand);
+    if !picked && click.hovered() {
+        ui.painter().rect_stroke(
+            resp.rect,
+            0.0,
+            egui::Stroke::new(1.0, theme::border()),
+            egui::StrokeKind::Inside,
+        );
+    }
+    if picked {
+        let bar = egui::Rect::from_min_max(
+            resp.rect.min,
+            egui::pos2(resp.rect.left() + 2.5, resp.rect.bottom()),
+        );
+        ui.painter().rect_filled(bar, 0.0, theme::accent());
+    }
+    click
+}
+
+/// The saved teams, and what can be done with the whole of one.
+pub(super) fn list(
+    app: &App,
+    ui: &mut egui::Ui,
+    modal: &mut TeamsModal,
+    actions: &mut Vec<Action>,
+) {
+    let t = &crate::i18n::t().agents;
+    egui::ScrollArea::vertical()
+        .id_salt("teams_list")
+        .max_height(BODY_HEIGHT - 40.0)
+        .auto_shrink([false, false])
+        .show(ui, |ui| {
+            if app.saved_teams.is_empty() && modal.form.is_none() {
+                ui.label(muted(t.teams_list_empty));
+            }
+            for team in &app.saved_teams {
+                let picked = modal.selected == Some(team.id);
+                let label = if picked { &modal.name } else { &team.name };
+                ui.push_id(team.id, |ui| {
+                    if team_row(ui, label, &teams::handle_list(&team.members), picked).clicked()
+                        && !picked
+                    {
+                        actions.push(Action::Go(Leave::Select(team.id)));
+                    }
+                });
+                ui.add_space(4.0);
+            }
+            if modal.selected.is_none() && modal.form.is_some() {
+                let _ = team_row(ui, t.teams_new_unsaved, "", true);
+            }
+        });
+    ui.horizontal(|ui| {
+        if ui
+            .button(icons::with(icons::NEW_SESSION, t.teams_new))
+            .clicked()
+        {
+            actions.push(Action::Go(Leave::New));
+        }
+        let saved = modal.saved(&app.saved_teams).is_some();
+        // A copy is made of what is saved.
+        let copy = ui
+            .add_enabled(
+                saved,
+                egui::Button::new(icons::with(icons::COPY, t.teams_copy)),
+            )
+            .on_hover_text(t.teams_copy_hint);
+        if copy.clicked() {
+            actions.push(Action::Copy);
+        }
+        let delete = egui::Button::new(icons::with(icons::TRASH, t.teams_delete));
+        if ui.add_enabled(saved, delete).clicked() {
+            actions.push(Action::Delete);
+        }
+    });
+}
+
+pub(super) fn detail(
+    app: &App,
+    ui: &mut egui::Ui,
+    modal: &mut TeamsModal,
+    actions: &mut Vec<Action>,
+) {
+    let t = &crate::i18n::t().agents;
+    if modal.form.is_none() {
+        ui.label(muted(t.teams_intro));
+        return;
+    }
+    let saved = modal.selected.is_some();
+    ui.horizontal(|ui| {
+        ui.label(RichText::new(icons::MULTI).color(theme::accent()));
+        if saved {
+            let edit = named(
+                ui.add(
+                    egui::TextEdit::singleline(&mut modal.name)
+                        .id_salt("team_name")
+                        .desired_width(260.0),
+                ),
+                t.teams_rename_field,
+            );
+            if edit.lost_focus() {
+                actions.push(Action::Rename);
+            }
+        } else {
+            ui.label(
+                RichText::new(t.teams_new_heading)
+                    .strong()
+                    .color(theme::accent()),
+            );
+        }
+    });
+    ui.add_space(6.0);
+    ui.horizontal(|ui| {
+        for (tab, label) in [
+            (Tab::Members, t.teams_tab_members),
+            (Tab::Instructions, t.teams_tab_instructions),
+            (Tab::Memory, t.teams_tab_memory),
+        ] {
+            // A new team has no files until it is saved.
+            let enabled = saved || tab == Tab::Members;
+            let button = egui::Button::selectable(modal.tab() == tab, label);
+            if ui.add_enabled(enabled, button).clicked() {
+                modal.tab = Some(tab);
+            }
+        }
+    });
+    ui.separator();
+    match modal.tab() {
+        Tab::Members => members(app, ui, modal, actions),
+        Tab::Instructions => instructions(ui, modal, actions),
+        Tab::Memory => memory(ui, modal, actions),
+    }
+}
+
+pub(super) fn members(
+    app: &App,
+    ui: &mut egui::Ui,
+    modal: &mut TeamsModal,
+    actions: &mut Vec<Action>,
+) {
+    let t = &crate::i18n::t().agents;
+    let dirty = modal.members_dirty(&app.saved_teams);
+    let new = modal.selected.is_none();
+    let Some(form) = modal.form.as_mut() else {
+        return;
+    };
+    if new {
+        ui.horizontal(|ui| {
+            ui.label(t.teams_name_label);
+            named(
+                ui.add(
+                    egui::TextEdit::singleline(&mut form.name)
+                        .hint_text(t.teams_name_hint)
+                        .desired_width(f32::INFINITY),
+                ),
+                t.teams_name_field,
+            );
+        });
+        ui.add_space(6.0);
+    }
+    let providers = app.selectable_providers();
+    let show_provider = providers.len() > 1
+        || form
+            .members
+            .iter()
+            .any(|m| !providers.contains(&m.provider_id));
+    let columns = Columns::new(show_provider, MODEL_WIDTH);
+    let models: Vec<&str> = form.members.iter().map(|m| m.model_id.as_str()).collect();
+    let handles = assign_handles(&models);
+    let can_remove = form.members.len() > 1;
+    let mut remove = None;
+    egui::ScrollArea::vertical()
+        .id_salt("team_members")
+        .max_height(BODY_HEIGHT - 180.0)
+        .auto_shrink([false, true])
+        .show(ui, |ui| {
+            for (i, member) in form.members.iter_mut().enumerate() {
+                let usable = modal::usable(app, &providers, member.provider_id, &member.model_id);
+                ui.horizontal(|ui| {
+                    modal::cell(ui, modal::COL_HANDLE, |ui| {
+                        let handle = handles.get(i).map_or("agent", String::as_str);
+                        let handle = RichText::new(format!("#{handle}"))
+                            .strong()
+                            .color(theme::accent());
+                        ui.add(egui::Label::new(handle).truncate());
+                    });
+                    let fields = MemberFields {
+                        provider_id: &mut member.provider_id,
+                        model_id: &mut member.model_id,
+                        effort: &mut member.effort,
+                    };
+                    modal::member_fields(app, ui, i, &providers, columns, fields);
+                    if modal::remove_button(ui, can_remove).clicked() {
+                        remove = Some(i);
+                    }
+                });
+                if !usable {
+                    ui.label(
+                        RichText::new(t.teams_member_unavailable)
+                            .small()
+                            .color(theme::warn()),
+                    );
+                }
+                ui.add_space(4.0);
+            }
+        });
+    if let Some(i) = remove {
+        form.members.remove(i);
+    }
+    ui.horizontal(|ui| {
+        if ui
+            .button(icons::with(icons::NEW_SESSION, t.teams_add_model))
+            .clicked()
+        {
+            if let Some(provider) = form
+                .members
+                .last()
+                .map(|m| m.provider_id)
+                .or_else(|| providers.first().copied())
+            {
+                form.members.push(SavedTeamMember {
+                    provider_id: provider,
+                    model_id: modal::default_spec(app, provider).model_id,
+                    effort: Effort::Default,
+                });
+            }
+        }
+        let valid = xade_core::validate_team(form).is_ok();
+        if ui
+            .add_enabled(dirty && valid, controls::primary_button(t.teams_save))
+            .clicked()
+        {
+            actions.push(Action::SaveMembers);
+        }
+    });
+    ui.add_space(4.0);
+    ui.label(muted(t.teams_handles_note));
+}
+
+pub(super) fn show_detail_error(ui: &mut egui::Ui, message: &str, actions: &mut Vec<Action>) {
+    let t = &crate::i18n::t().agents;
+    ui.add_space(16.0);
+    ui.label(RichText::new(message).color(theme::danger()));
+    ui.add_space(8.0);
+    if ui.button(t.teams_retry).clicked() {
+        actions.push(Action::Reload);
+    }
+}
+
+pub(super) fn instructions(ui: &mut egui::Ui, modal: &mut TeamsModal, actions: &mut Vec<Action>) {
+    let t = &crate::i18n::t().agents;
+    let Some(i) = modal.instructions.as_mut() else {
+        if let Some(err) = &modal.detail_error {
+            show_detail_error(ui, err, actions);
+        } else {
+            loading::show_over(ui, ui.available_rect_before_wrap(), t.teams_loading);
+        }
+        return;
+    };
+    if i.conflict {
+        ui.horizontal(|ui| {
+            ui.label(RichText::new(t.teams_instructions_conflict).color(theme::warn()));
+            if ui
+                .button(t.teams_reload)
+                .on_hover_text(t.teams_reload_hint)
+                .clicked()
+            {
+                actions.push(Action::Reload);
+            }
+            if ui
+                .button(t.teams_overwrite)
+                .on_hover_text(t.teams_overwrite_hint)
+                .clicked()
+            {
+                actions.push(Action::SaveInstructions { overwrite: true });
+            }
+        });
+    }
+    egui::ScrollArea::vertical()
+        .id_salt("team_instructions")
+        .max_height(BODY_HEIGHT - 150.0)
+        .auto_shrink([false, false])
+        .show(ui, |ui| {
+            named(
+                ui.add(
+                    egui::TextEdit::multiline(&mut i.text)
+                        .font(egui::TextStyle::Monospace)
+                        .desired_width(f32::INFINITY)
+                        .desired_rows(18)
+                        .hint_text(t.teams_instructions_hint),
+                ),
+                t.teams_instructions_field,
+            );
+        });
+    let dirty = i.text != i.saved;
+    ui.horizontal(|ui| {
+        let can_save = dirty && i.saving.is_none() && !i.conflict;
+        if ui
+            .add_enabled(can_save, controls::primary_button(t.teams_save))
+            .clicked()
+        {
+            actions.push(Action::SaveInstructions { overwrite: false });
+        }
+        let open = egui::Button::new(icons::with(icons::EXTERNAL_LINK, t.teams_open_editor));
+        if ui
+            .add_enabled(!dirty, open)
+            .on_disabled_hover_text(t.teams_save_first)
+            .clicked()
+        {
+            actions.push(Action::OpenInstructions);
+        }
+        ui.label(muted(t.teams_instructions_note));
+    });
+}
+
+pub(super) fn memory(ui: &mut egui::Ui, modal: &mut TeamsModal, actions: &mut Vec<Action>) {
+    let t = &crate::i18n::t().agents;
+    let Some(doc) = modal.memory.as_mut() else {
+        if let Some(err) = &modal.detail_error {
+            show_detail_error(ui, err, actions);
+        } else {
+            loading::show_over(ui, ui.available_rect_before_wrap(), t.teams_loading);
+        }
+        return;
+    };
+    if doc.conflict {
+        ui.horizontal(|ui| {
+            ui.label(RichText::new(t.teams_memory_conflict).color(theme::warn()));
+            if ui
+                .button(t.teams_reload)
+                .on_hover_text(t.teams_reload_hint)
+                .clicked()
+            {
+                actions.push(Action::Reload);
+            }
+            if ui
+                .button(t.teams_overwrite)
+                .on_hover_text(t.teams_overwrite_hint)
+                .clicked()
+            {
+                actions.push(Action::SaveMemory { overwrite: true });
+            }
+        });
+    }
+    let bytes = doc.text.trim().len();
+    let over = bytes > MAX_SCOPE_BYTES;
+    let kib = |b: usize| b as f32 / 1024.0;
+    let status = if over {
+        (t.teams_memory_over)(kib(bytes), kib(MAX_SCOPE_BYTES))
+    } else {
+        (t.teams_memory_status)(kib(bytes), kib(MAX_SCOPE_BYTES))
+    };
+    ui.label(RichText::new(status).small().color(if over {
+        theme::warn()
+    } else {
+        theme::text_muted()
+    }));
+    egui::ScrollArea::vertical()
+        .id_salt("team_memory")
+        .max_height(BODY_HEIGHT - 170.0)
+        .auto_shrink([false, false])
+        .show(ui, |ui| {
+            named(
+                ui.add(
+                    egui::TextEdit::multiline(&mut doc.text)
+                        .font(egui::TextStyle::Monospace)
+                        .desired_width(f32::INFINITY)
+                        .desired_rows(16)
+                        .hint_text(t.teams_memory_hint),
+                ),
+                t.teams_memory_field,
+            );
+        });
+    let dirty = doc.dirty();
+    ui.horizontal(|ui| {
+        let can_save = dirty && doc.saving.is_none() && !doc.conflict;
+        if ui
+            .add_enabled(can_save, controls::primary_button(t.teams_save))
+            .clicked()
+        {
+            actions.push(Action::SaveMemory { overwrite: false });
+        }
+        let open = egui::Button::new(icons::with(icons::EXTERNAL_LINK, t.teams_open_editor));
+        if ui
+            .add_enabled(!dirty, open)
+            .on_disabled_hover_text(t.teams_save_first)
+            .clicked()
+        {
+            actions.push(Action::OpenMemory);
+        }
+        ui.label(muted(t.teams_memory_note));
+    });
+}

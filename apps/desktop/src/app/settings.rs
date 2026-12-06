@@ -1,0 +1,338 @@
+//! Settings, backups, theme and update checks.
+
+use super::*;
+
+impl App {
+    /// Re-reads `settings.json` when its mtime changed (checked every `config::POLL`).
+    pub(super) fn reload_config(&mut self, ctx: &egui::Context) {
+        if self.config_watch.is_none() {
+            return;
+        }
+        ctx.request_repaint_after(config::POLL);
+        self.poll_config(Instant::now());
+    }
+
+    /// Starts a check of `settings.json` off the UI thread when one is due at `now`. The result
+    /// comes back as `UiMsg::ConfigChecked`, waking the UI only when the file changed.
+    pub(super) fn poll_config(&mut self, now: Instant) {
+        let Some(watch) = self.config_watch.as_mut() else {
+            return;
+        };
+        if !watch.due(now) {
+            return;
+        }
+        let (path, known) = (watch.path().to_path_buf(), watch.known());
+        let bridge = self.bridge.clone();
+        self.rt.spawn_blocking(move || {
+            let mtime = config::mtime(&path);
+            if mtime == known {
+                bridge.send_silent(UiMsg::ConfigChecked {
+                    mtime,
+                    loaded: None,
+                });
+            } else {
+                let loaded = Some(Box::new(config::load(&path)));
+                bridge.send(UiMsg::ConfigChecked { mtime, loaded });
+            }
+        });
+    }
+
+    /// Records a finished `settings.json` check and applies the file when it changed.
+    pub(super) fn on_config_checked(
+        &mut self,
+        mtime: Option<SystemTime>,
+        loaded: Option<Box<(Config, Option<String>)>>,
+    ) {
+        if let Some(watch) = self.config_watch.as_mut() {
+            watch.landed(mtime);
+        }
+        let Some((next, error)) = loaded.map(|b| *b) else {
+            return;
+        };
+        tracing::info!("settings.json reloaded");
+        if let Some(e) = error {
+            self.warn(e);
+        }
+        self.change_config(next);
+        self.load_preamble(false);
+    }
+
+    /// Reads the rich output note off the UI thread and sends it to the manager, `None` when
+    /// `rich_output_prompt` is off. `seed` first creates the missing default prompt files.
+    pub(super) fn load_preamble(&self, seed: bool) {
+        let Some(dir) = self
+            .config_watch
+            .as_ref()
+            .and_then(|w| w.path().parent().map(Path::to_path_buf))
+        else {
+            return;
+        };
+        let path = self.config.rich_output_prompt.as_ref().map(|p| dir.join(p));
+        if seed {
+            // Sent at once, so a session created while the file is still being read has a note.
+            let bundled = path
+                .is_some()
+                .then(|| config::BUNDLED_RICH_OUTPUT_PROMPT.trim().to_string());
+            let _ = self.cmd_tx.send(ManagerCmd::SetPreamble(bundled));
+        } else if path.is_none() {
+            let _ = self.cmd_tx.send(ManagerCmd::SetPreamble(None));
+            return;
+        }
+        let (cmd_tx, bridge) = (self.cmd_tx.clone(), self.bridge.clone());
+        self.rt.spawn_blocking(move || {
+            if seed {
+                config::ensure_default_prompts(&dir);
+            }
+            let preamble = path.and_then(|path| {
+                let (text, warning) = config::read_rich_output_prompt(&path);
+                if let Some(w) = warning {
+                    bridge.send(UiMsg::Warn(w));
+                }
+                text
+            });
+            let _ = cmd_tx.send(ManagerCmd::SetPreamble(preamble));
+        });
+    }
+
+    /// Rewrites `settings.json` with the defaults; the watcher applies them within `POLL`.
+    pub fn restore_default_settings(&mut self) {
+        let Some(path) = self.config_watch.as_ref().map(|w| w.path().to_path_buf()) else {
+            return;
+        };
+        match config::restore_defaults(&path) {
+            Ok(()) => self.warn(crate::i18n::t().app.settings_restored),
+            Err(e) => self.warn(e),
+        }
+    }
+
+    /// Where the files a backup covers are.
+    pub(super) fn backup_paths(&self) -> backup::BackupPaths {
+        let settings = self.config_watch.as_ref().map_or_else(
+            || self.memory_dir.with_file_name("settings.json"),
+            |w| w.path().to_path_buf(),
+        );
+        backup::BackupPaths {
+            settings,
+            teams_dir: self.memory_dir.with_file_name("teams"),
+            memory_dir: self.memory_dir.clone(),
+        }
+    }
+
+    /// Asks where to save, then writes the backup off the UI thread.
+    pub fn export_backup(&self) {
+        let (writer, reader, bridge) = (
+            self.writer.clone(),
+            self.reader.clone(),
+            self.bridge.clone(),
+        );
+        let paths = self.backup_paths();
+        let name = format!(
+            "xade-backup-{}.json",
+            chrono::Local::now().format("%Y-%m-%d")
+        );
+        self.rt.spawn(async move {
+            let Some(file) = rfd::AsyncFileDialog::new()
+                .set_title(crate::i18n::t().app.backup_export_title)
+                .set_file_name(name)
+                .add_filter("Xade backup", &["json"])
+                .save_file()
+                .await
+            else {
+                return;
+            };
+            let target = file.path().to_path_buf();
+            let result = backup::export_to_path(&writer, &reader, &paths, &target)
+                .await
+                .map(|summary| (target, summary));
+            bridge.send(UiMsg::BackupExported(result));
+        });
+    }
+
+    /// Asks for a backup file and checks it off the UI thread; a good one waits for the user's
+    /// confirmation in `pending_import`.
+    pub fn import_backup(&self) {
+        let (rt, bridge) = (self.rt.clone(), self.bridge.clone());
+        self.rt.spawn(async move {
+            let Some(file) = rfd::AsyncFileDialog::new()
+                .set_title(crate::i18n::t().app.backup_import_title)
+                .add_filter("Xade backup", &["json"])
+                .pick_file()
+                .await
+            else {
+                return;
+            };
+            let path = file.path().to_path_buf();
+            let result = rt
+                .spawn_blocking(move || backup::read_and_validate(&path))
+                .await
+                .unwrap_or_else(|e| {
+                    Err((crate::i18n::t().app.backup_check_stopped)(&e.to_string()))
+                });
+            bridge.send(UiMsg::BackupValidated(result));
+        });
+    }
+
+    /// Applies the confirmed backup off the UI thread.
+    pub fn confirm_import(&mut self) {
+        let Some(backup_modal::PendingImport::Confirm(validated)) = self.pending_import.take()
+        else {
+            return;
+        };
+        let (writer, bridge) = (self.writer.clone(), self.bridge.clone());
+        let paths = self.backup_paths();
+        self.rt.spawn_blocking(move || {
+            bridge.send(UiMsg::BackupImported(backup::apply_import(
+                &writer, *validated, &paths,
+            )));
+        });
+    }
+
+    pub(super) fn on_backup_exported(
+        &mut self,
+        result: Result<(PathBuf, backup::ExportSummary), String>,
+    ) {
+        match result {
+            Ok((path, s)) => self.warn((crate::i18n::t().app.backup_saved)(
+                &path.display().to_string(),
+                s.sessions,
+                s.multi_sessions,
+            )),
+            Err(e) => self.report(ErrorReport::new(
+                crate::i18n::t().app.backup_export_failed,
+                e,
+            )),
+        }
+    }
+
+    pub(super) fn on_backup_validated(&mut self, result: Result<backup::ValidatedBackup, String>) {
+        match result {
+            Ok(validated) => {
+                self.pending_import =
+                    Some(backup_modal::PendingImport::Confirm(Box::new(validated)))
+            }
+            Err(e) => {
+                tracing::warn!(reason = %e, "backup import refused");
+                self.pending_import = Some(backup_modal::PendingImport::Refused(e));
+            }
+        }
+    }
+
+    pub(super) fn on_backup_imported(&mut self, result: Result<backup::ImportOutcome, String>) {
+        let outcome = match result {
+            Ok(outcome) => outcome,
+            Err(e) => {
+                return self.report(ErrorReport::new(
+                    crate::i18n::t().app.backup_import_failed,
+                    e,
+                ))
+            }
+        };
+        let c = outcome.counts;
+        self.warn((crate::i18n::t().app.backup_imported)(
+            c.sessions_added,
+            c.multi_sessions_added,
+            c.sessions_skipped + c.multi_sessions_skipped,
+        ));
+        if !outcome.warnings.is_empty() {
+            self.report(ErrorReport::new(
+                crate::i18n::t().app.backup_imported_partial,
+                outcome.warnings.join("\n"),
+            ));
+        }
+        self.refresh_workspaces();
+        self.refresh_cards();
+        self.list_teams();
+        if outcome.settings_replaced {
+            self.reload_settings_now();
+        }
+    }
+
+    /// Applies `settings.json` now rather than at the next poll, off the UI thread.
+    pub(super) fn reload_settings_now(&self) {
+        let path = self.backup_paths().settings;
+        let bridge = self.bridge.clone();
+        self.rt.spawn_blocking(move || {
+            let mtime = config::mtime(&path);
+            let loaded = Some(Box::new(config::load(&path)));
+            bridge.send(UiMsg::ConfigChecked { mtime, loaded });
+        });
+    }
+
+    /// Applies `next`, behind the loading overlay when it changes the theme.
+    pub(super) fn change_config(&mut self, next: Config) {
+        let ctx = self.bridge.ctx.clone();
+        match &mut self.pending_theme {
+            Some(pending) => pending.config = next,
+            None if next.theme_mode != self.config.theme_mode => {
+                self.pending_theme = Some(PendingTheme {
+                    config: next,
+                    shown: None,
+                });
+            }
+            None => self.apply_config(&ctx, next),
+        }
+        ctx.request_repaint();
+    }
+
+    /// Switches to the `mode` preset and records it in `settings.json` off the UI thread.
+    pub fn set_theme_mode(&mut self, mode: theme::Mode) {
+        let latest = self
+            .pending_theme
+            .as_ref()
+            .map_or(&self.config, |p| &p.config);
+        if latest.theme_mode == mode {
+            return;
+        }
+        let next = Config {
+            theme_mode: mode,
+            ..latest.clone()
+        };
+        self.change_config(next);
+        let Some(path) = self.config_watch.as_ref().map(|w| w.path().to_path_buf()) else {
+            return;
+        };
+        let bridge = self.bridge.clone();
+        self.rt.spawn_blocking(move || {
+            if let Err(e) = config::save_theme_mode(&path, mode) {
+                bridge.send(UiMsg::Warn((crate::i18n::t().app.theme_not_saved)(
+                    &e.to_string(),
+                )));
+            }
+        });
+    }
+
+    /// Switches the interface to `language` (`None` follows the system) and records it in
+    /// `settings.json` off the UI thread.
+    pub fn set_language(&mut self, language: Option<crate::i18n::Locale>) {
+        let latest = self
+            .pending_theme
+            .as_ref()
+            .map_or(&self.config, |p| &p.config);
+        if latest.language == language {
+            return;
+        }
+        let next = Config {
+            language,
+            ..latest.clone()
+        };
+        self.change_config(next);
+        let Some(path) = self.config_watch.as_ref().map(|w| w.path().to_path_buf()) else {
+            return;
+        };
+        let bridge = self.bridge.clone();
+        self.rt.spawn_blocking(move || {
+            if let Err(e) = config::save_language(&path, language) {
+                bridge.send(UiMsg::Warn((crate::i18n::t().settings.language_not_saved)(
+                    &e,
+                )));
+            }
+        });
+    }
+
+    /// Opens `settings.json` in Xade's own editor, focusing the window when it is already open.
+    pub fn open_settings(&mut self) {
+        if let Some(path) = self.config_watch.as_ref().map(|w| w.path().to_path_buf()) {
+            self.open_path(path);
+        }
+    }
+}

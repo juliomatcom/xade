@@ -1,0 +1,351 @@
+//! The words of local models, teams, memory and running sessions (`agents/`), with their English.
+
+/// One field per text: `&'static str` when fixed, `fn` when built from values.
+pub struct Strings {
+    /// Teams dialog title.
+    pub teams_title: &'static str,
+    /// Button that stays on the unsaved team.
+    pub teams_keep_editing: &'static str,
+    /// Button that drops unsaved team edits.
+    pub teams_discard: &'static str,
+    /// Warning beside the leave buttons.
+    pub teams_unsaved: &'static str,
+    /// Teams dialog close button.
+    pub teams_close: &'static str,
+    /// Empty teams list.
+    pub teams_list_empty: &'static str,
+    /// List row of a team not yet saved.
+    pub teams_new_unsaved: &'static str,
+    /// Button that starts a new team.
+    pub teams_new: &'static str,
+    /// Button that copies the picked team.
+    pub teams_copy: &'static str,
+    /// Tooltip of the copy button.
+    pub teams_copy_hint: &'static str,
+    /// Button that deletes the picked team.
+    pub teams_delete: &'static str,
+    /// Detail pane text when no team is picked.
+    pub teams_intro: &'static str,
+    /// Accessible name of the team name field.
+    pub teams_rename_field: &'static str,
+    /// Heading of a team not yet saved.
+    pub teams_new_heading: &'static str,
+    /// Members tab.
+    pub teams_tab_members: &'static str,
+    /// Instructions tab.
+    pub teams_tab_instructions: &'static str,
+    /// Memory tab.
+    pub teams_tab_memory: &'static str,
+    /// Label of the new team name field.
+    pub teams_name_label: &'static str,
+    /// Hint of the new team name field.
+    pub teams_name_hint: &'static str,
+    /// Accessible name of the new team name field.
+    pub teams_name_field: &'static str,
+    /// Note under a member whose model is not available.
+    pub teams_member_unavailable: &'static str,
+    /// Button that adds a member.
+    pub teams_add_model: &'static str,
+    /// Save button of the teams tabs.
+    pub teams_save: &'static str,
+    /// Note under the members list.
+    pub teams_handles_note: &'static str,
+    /// Button that retries loading the team.
+    pub teams_retry: &'static str,
+    /// Shown while the team files load.
+    pub teams_loading: &'static str,
+    /// Warning when instructions.md changed on disk.
+    pub teams_instructions_conflict: &'static str,
+    /// Button that reloads the file after a conflict.
+    pub teams_reload: &'static str,
+    /// Tooltip of the reload button.
+    pub teams_reload_hint: &'static str,
+    /// Button that overwrites the file after a conflict.
+    pub teams_overwrite: &'static str,
+    /// Tooltip of the overwrite button.
+    pub teams_overwrite_hint: &'static str,
+    /// Hint of the empty team instructions editor.
+    pub teams_instructions_hint: &'static str,
+    /// Accessible name of the team instructions editor.
+    pub teams_instructions_field: &'static str,
+    /// Button that opens the file in the editor.
+    pub teams_open_editor: &'static str,
+    /// Tooltip of the disabled open button.
+    pub teams_save_first: &'static str,
+    /// Note beside the instructions buttons.
+    pub teams_instructions_note: &'static str,
+    /// Warning when the team memory changed on disk.
+    pub teams_memory_conflict: &'static str,
+    /// Memory size line when over the cap (used and cap in KB).
+    pub teams_memory_over: fn(f32, f32) -> String,
+    /// Memory size line within the cap (used and cap in KB).
+    pub teams_memory_status: fn(f32, f32) -> String,
+    /// Hint of the empty team memory editor.
+    pub teams_memory_hint: &'static str,
+    /// Accessible name of the team memory editor.
+    pub teams_memory_field: &'static str,
+    /// Note beside the memory buttons.
+    pub teams_memory_note: &'static str,
+    /// Warning when a team cannot start for lack of a provider.
+    pub teams_no_provider: &'static str,
+    /// Line for a memory change that was undone.
+    pub memory_undone: &'static str,
+    /// Line for a dismissed memory proposal.
+    pub memory_dismissed: &'static str,
+    /// A memory line: a state, then the memory key.
+    pub memory_with_key: fn(&str, &str) -> String,
+    /// Title of a proposal to forget a note (the scope).
+    pub memory_forget_question: fn(&str) -> String,
+    /// Title of a proposal to save a note (the scope).
+    pub memory_save_question: fn(&str) -> String,
+    /// Badge of a memory proposal.
+    pub memory_badge_proposal: &'static str,
+    /// Badge of a memory card or notice.
+    pub memory_badge: &'static str,
+    /// Title when memory was proposed for a team that is not saved.
+    pub memory_not_saved_team: &'static str,
+    /// State of a note that was forgotten.
+    pub memory_forgotten: &'static str,
+    /// State of a note that was saved.
+    pub memory_remembered: &'static str,
+    /// State of a note that changed after the proposal.
+    pub memory_changed_since: &'static str,
+    /// Scope name on a memory card (the scope).
+    pub memory_scope_label: fn(&str) -> String,
+    /// Line with the note a proposal replaces.
+    pub memory_replaces: fn(&str) -> String,
+    /// Line with the note as it is now.
+    pub memory_now: fn(&str) -> String,
+    /// Button that accepts forgetting a note.
+    pub memory_forget: &'static str,
+    /// Button that accepts saving a note.
+    pub memory_save: &'static str,
+    /// Button that dismisses a memory proposal.
+    pub memory_dismiss: &'static str,
+    /// Button that undoes a memory change.
+    pub memory_undo: &'static str,
+    /// Button that opens the memory file.
+    pub memory_open: &'static str,
+    /// Button that saves the multi-session team.
+    pub memory_save_team: &'static str,
+    /// Notice when a note to forget does not exist (scope, key).
+    pub memory_missing: fn(&str, &str) -> String,
+    /// Cache label once the prompt cache is gone.
+    pub cache_expired: &'static str,
+    /// Cache label with minutes left.
+    pub cache_fresh: fn(i64) -> String,
+    /// Running-elsewhere state: working.
+    pub running_busy: &'static str,
+    /// Running-elsewhere state: waiting.
+    pub running_idle: &'static str,
+    /// Tooltip of the running-elsewhere dot (location, state).
+    pub running_tooltip: fn(&str, &str) -> String,
+    /// Title of the confirm dialog for a session that runs elsewhere.
+    pub running_confirm_title: &'static str,
+    /// Body of that dialog (where it runs).
+    pub running_confirm_body: fn(&str) -> String,
+    /// Button that opens the session anyway.
+    pub running_open_anyway: &'static str,
+    /// Button that cancels opening it.
+    pub running_cancel: &'static str,
+    /// Error when a repo has no build of the quantization (repo, quant).
+    pub local_variant_not_found: fn(&str, &str) -> String,
+    /// Install stage: OpenCode.
+    pub local_installing_opencode: &'static str,
+    /// Install stage: llama-server.
+    pub local_installing_runtime: &'static str,
+    /// Install stage: resolving a repo (short name).
+    pub local_resolving: fn(&str) -> String,
+    /// Install stage: downloading a model (short name, variant).
+    pub local_downloading: fn(&str, &str) -> String,
+    /// Install stage before any work.
+    pub local_starting: &'static str,
+    /// Fetch failure when a repo has no GGUF models (owner, repo).
+    pub local_no_gguf: fn(&str, &str) -> String,
+    /// Local Models dialog title.
+    pub local_title: &'static str,
+    /// Local Models close button.
+    pub local_close: &'static str,
+    /// Shown when Local AI cannot run.
+    pub local_unavailable: &'static str,
+    /// Shown while hardware is detected.
+    pub local_detecting_hardware: &'static str,
+    /// Installed tab with nothing installed.
+    pub local_tab_installed: &'static str,
+    /// Installed tab with a count.
+    pub local_tab_installed_count: fn(usize) -> String,
+    /// Browse tab.
+    pub local_tab_browse: &'static str,
+    /// Attribution under the dialog (the runtimes' names).
+    pub local_powered_by: fn(&str) -> String,
+    /// Button that dismisses an error.
+    pub local_dismiss: &'static str,
+    /// Cancel button (download, delete confirm).
+    pub local_cancel: &'static str,
+    /// Download detail for a multi-file model (file, files, bytes line).
+    pub local_file_progress: fn(usize, usize, &str) -> String,
+    /// Shown while the previous download stops.
+    pub local_stopping: &'static str,
+    /// Fit pill: runs well.
+    pub local_fit_compatible: &'static str,
+    /// Fit pill: runs slower.
+    pub local_fit_slower: &'static str,
+    /// Fit pill: does not fit.
+    pub local_fit_too_large: &'static str,
+    /// Link to the model page.
+    pub local_docs: &'static str,
+    /// Pill of an installed model.
+    pub local_ready: &'static str,
+    /// Install button.
+    pub local_install: &'static str,
+    /// Pill of the best variant.
+    pub local_recommended: &'static str,
+    /// Heading of the curated list.
+    pub local_recommended_title: &'static str,
+    /// Shown while the fit is computed.
+    pub local_checking_fit: &'static str,
+    /// Shown when no curated model fits.
+    pub local_none_fit: &'static str,
+    /// Checkbox that shows models too large.
+    pub local_show_too_large: &'static str,
+    /// Heading of the HuggingFace box.
+    pub local_hf_title: &'static str,
+    /// Hint of the HuggingFace input.
+    pub local_hf_hint: &'static str,
+    /// Button that fetches a HuggingFace repo.
+    pub local_fetch: &'static str,
+    /// Shown while a repo is fetched.
+    pub local_fetching: &'static str,
+    /// Variant size line for a multi-file build (size, files).
+    pub local_variant_files: fn(&str, usize) -> String,
+    /// Installed tab when empty.
+    pub local_nothing_installed: &'static str,
+    /// Button that confirms a delete.
+    pub local_confirm: &'static str,
+    /// Button that starts a delete.
+    pub local_delete: &'static str,
+    /// Button that starts a chat with the model.
+    pub local_new_chat: &'static str,
+}
+
+pub const EN: Strings = Strings {
+    teams_title: "Teams",
+    teams_keep_editing: "Keep editing",
+    teams_discard: "Discard",
+    teams_unsaved: "Unsaved changes.",
+    teams_close: "Close",
+    teams_list_empty: "No saved teams yet.",
+    teams_new_unsaved: "New team (unsaved)",
+    teams_new: "New",
+    teams_copy: "Copy",
+    teams_copy_hint: "A new team with the same members, instructions and memory",
+    teams_delete: "Delete",
+    teams_intro: "A team keeps its models, your instructions and its own memory, to reuse in any workspace.",
+    teams_rename_field: "Rename team",
+    teams_new_heading: "New team",
+    teams_tab_members: "Members",
+    teams_tab_instructions: "Instructions",
+    teams_tab_memory: "Memory",
+    teams_name_label: "Name:",
+    teams_name_hint: "What to call this team",
+    teams_name_field: "New team name",
+    teams_member_unavailable: "Not available here: it is kept as saved until you replace it.",
+    teams_add_model: "Add model",
+    teams_save: "Save",
+    teams_handles_note: "Handles follow this order. Auto mode is chosen for each session and is not saved.",
+    teams_retry: "Retry",
+    teams_loading: "Loading the team",
+    teams_instructions_conflict: "instructions.md changed since it was opened here.",
+    teams_reload: "Reload",
+    teams_reload_hint: "Drop what is typed here and show the file",
+    teams_overwrite: "Overwrite",
+    teams_overwrite_hint: "Replace the file with what is typed here",
+    teams_instructions_hint: "Who does what, who leads, how to work together.\nFor example: #opus-1 leads and reviews; #sonnet-1 implements.",
+    teams_instructions_field: "Team instructions",
+    teams_open_editor: "Open in editor",
+    teams_save_first: "Save first",
+    teams_instructions_note: "Sent at the top of each member's first prompt: new sessions only.",
+    teams_memory_conflict: "Team memory changed since it was opened here.",
+    teams_memory_over: |used, cap| format!("{used:.1} / {cap:.0} KB \u{b7} over the 4 KB cap — text past 4 KB is truncated on turn 1"),
+    teams_memory_status: |used, cap| {
+        format!("{used:.1} / {cap:.0} KB \u{b7} sent on each new team session's first prompt; keep concise and skip secrets")
+    },
+    teams_memory_hint: "Shared notes this team remembers across sessions (plain markdown).\nFor example: how to run tests, staging access steps, or recurring conventions.",
+    teams_memory_field: "Team memory",
+    teams_memory_note: "Models can also propose additions here.",
+    teams_no_provider: "No provider is available.",
+    memory_undone: "Memory change undone",
+    memory_dismissed: "Memory proposal dismissed",
+    memory_with_key: |what, key| format!("{what} \u{b7} {key}"),
+    memory_forget_question: |scope| format!("Forget from {scope} memory?"),
+    memory_save_question: |scope| format!("Save to {scope} memory?"),
+    memory_badge_proposal: "MEMORY PROPOSAL",
+    memory_badge: "MEMORY",
+    memory_not_saved_team: "Not a saved team",
+    memory_forgotten: "Forgotten",
+    memory_remembered: "Remembered",
+    memory_changed_since: "Changed since",
+    memory_scope_label: |scope| format!("{scope} memory"),
+    memory_replaces: |now| format!("Replaces: {now}"),
+    memory_now: |now| format!("Now: {now}"),
+    memory_forget: "Forget",
+    memory_save: "Save",
+    memory_dismiss: "Dismiss",
+    memory_undo: "Undo",
+    memory_open: "Open",
+    memory_save_team: "Save team",
+    memory_missing: |scope, key| format!("No {scope} memory named \u{201c}{key}\u{201d}"),
+    cache_expired: "Expired",
+    cache_fresh: |left| format!("Cache \u{b7} {left}m left"),
+    running_busy: "busy",
+    running_idle: "idle",
+    running_tooltip: |location, state| format!("Running in {location} \u{b7} {state}"),
+    running_confirm_title: "Session open elsewhere",
+    running_confirm_body: |location| {
+        format!(
+            "This session is running in {location}. If you send messages here and there, the \
+             conversation forks: each side only sees its own replies until it reopens the session."
+        )
+    },
+    running_open_anyway: "Open anyway",
+    running_cancel: "Cancel",
+    local_variant_not_found: |repo, quant| format!("{repo} has no {quant} build that runs here"),
+    local_installing_opencode: "Installing OpenCode…",
+    local_installing_runtime: "Installing llama-server…",
+    local_resolving: |repo| format!("Resolving {repo}\u{2026}"),
+    local_downloading: |repo, variant| format!("Downloading {repo} ({variant})\u{2026}"),
+    local_starting: "Starting…",
+    local_no_gguf: |owner, repo| format!("No GGUF models found in {owner}/{repo}"),
+    local_title: "Local Models",
+    local_close: "Close",
+    local_unavailable: "Local models are unavailable.",
+    local_detecting_hardware: "Detecting hardware…",
+    local_tab_installed: "Installed",
+    local_tab_installed_count: |n| format!("Installed ({n})"),
+    local_tab_browse: "Browse",
+    local_powered_by: |what| format!("Powered by {what}"),
+    local_dismiss: "Dismiss",
+    local_cancel: "Cancel",
+    local_file_progress: |index, count, detail| format!("file {index}/{count} \u{b7} {detail}"),
+    local_stopping: "Stopping previous download…",
+    local_fit_compatible: "Compatible",
+    local_fit_slower: "Slower",
+    local_fit_too_large: "Too large",
+    local_docs: "Docs",
+    local_ready: "Ready",
+    local_install: "Install",
+    local_recommended: "Recommended",
+    local_recommended_title: "Recommended for your hardware",
+    local_checking_fit: "Checking what fits…",
+    local_none_fit: "No curated model fits this machine.",
+    local_show_too_large: "Show models too large for this machine",
+    local_hf_title: "Any HuggingFace GGUF",
+    local_hf_hint: "owner/repo or HuggingFace URL",
+    local_fetch: "Fetch",
+    local_fetching: "Fetching…",
+    local_variant_files: |size, n| format!("{size} \u{b7} {n} files"),
+    local_nothing_installed: "Nothing installed yet.",
+    local_confirm: "Confirm",
+    local_delete: "Delete",
+    local_new_chat: "New chat",
+};

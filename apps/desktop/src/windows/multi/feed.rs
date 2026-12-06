@@ -1,0 +1,441 @@
+//! The combined team feed.
+
+use super::*;
+
+pub(crate) enum CombinedKind {
+    User {
+        target: Option<String>,
+    },
+    MemberReply {
+        handle: String,
+        provider: ProviderId,
+    },
+    Broadcast {
+        sender_handle: String,
+        sender_provider: ProviderId,
+    },
+}
+
+pub(crate) struct CombinedEntry {
+    pub(crate) id: uuid::Uuid,
+    pub(super) created_at: time::OffsetDateTime,
+    pub(super) kind_rank: u8,
+    pub(super) order_key: (usize, i64, usize),
+    pub(crate) kind: CombinedKind,
+    pub(crate) text: String,
+}
+
+/// The Team feed as last built, and what it was built from: the message count and last id of the
+/// team and of each member, with the member's handle. Messages are only ever appended.
+#[derive(Default)]
+pub struct FeedCache {
+    pub(super) key: Vec<(usize, Option<uuid::Uuid>, Option<String>)>,
+    pub(super) entries: Arc<Vec<CombinedEntry>>,
+}
+
+impl FeedCache {
+    pub fn invalidate(&mut self) {
+        self.key.clear();
+    }
+}
+
+/// Revision hash of everything that builds the Team feed, for `find::update` to detect changes.
+pub(crate) fn feed_revision(vm: &MultiSessionVm, members: &HashMap<SessionId, SessionVm>) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    vm.team_messages.len().hash(&mut h);
+    vm.team_messages.last().map(|m| m.id).hash(&mut h);
+    for sid in &vm.member_ids {
+        if let Some(m) = members.get(sid) {
+            m.messages.len().hash(&mut h);
+            m.messages.last().map(|msg| msg.id).hash(&mut h);
+        }
+    }
+    h.finish()
+}
+
+/// The Team feed, from the cache unless a message arrived since it was built.
+pub(crate) fn combined_feed(
+    vm: &mut MultiSessionVm,
+    members: &HashMap<SessionId, SessionVm>,
+) -> Arc<Vec<CombinedEntry>> {
+    let team = (
+        vm.team_messages.len(),
+        vm.team_messages.last().map(|m| m.id),
+        None,
+    );
+    let key: Vec<_> = std::iter::once(team)
+        .chain(vm.member_ids.iter().map(|sid| {
+            members.get(sid).map_or((0, None, None), |m| {
+                let handle = m.session.agent_handle.clone();
+                (m.messages.len(), m.messages.last().map(|m| m.id), handle)
+            })
+        }))
+        .collect();
+    if vm.feed.key != key {
+        vm.feed.entries = Arc::new(collect_combined_feed(vm, members));
+        vm.feed.key = key;
+    }
+    vm.feed.entries.clone()
+}
+
+pub(super) fn collect_combined_feed(
+    vm: &MultiSessionVm,
+    members: &HashMap<SessionId, SessionVm>,
+) -> Vec<CombinedEntry> {
+    let mut entries = Vec::new();
+    for tm in &vm.team_messages {
+        let (kind_rank, kind) = match &tm.kind {
+            TeamMessageKind::User { target } => (
+                0,
+                CombinedKind::User {
+                    target: target.clone(),
+                },
+            ),
+            TeamMessageKind::Broadcast {
+                sender_handle,
+                sender_provider,
+            } => (
+                2,
+                CombinedKind::Broadcast {
+                    sender_handle: sender_handle.clone(),
+                    sender_provider: *sender_provider,
+                },
+            ),
+        };
+        entries.push(CombinedEntry {
+            id: tm.id,
+            created_at: tm.created_at,
+            kind_rank,
+            order_key: (0, tm.seq, 0),
+            kind,
+            text: tm.content_text.clone(),
+        });
+    }
+    for (member_idx, sid) in vm.member_ids.iter().enumerate() {
+        let Some(member) = members.get(sid) else {
+            continue;
+        };
+        let handle = member
+            .session
+            .agent_handle
+            .as_deref()
+            .unwrap_or("agent")
+            .to_string();
+        let default_provider = member.session.provider_id;
+        for msg in &member.messages {
+            if msg.role != Role::Assistant {
+                continue;
+            }
+            let provider = msg.provider_id.unwrap_or(default_provider);
+            let segs = split_broadcast_segments(&msg.content_text);
+            for (seg_idx, seg) in segs.into_iter().enumerate() {
+                if let TextSegment::Plain(body) = seg {
+                    if body.trim().is_empty() {
+                        continue;
+                    }
+                    let id = conversation::segment_id(msg.id, seg_idx);
+                    let label = msg
+                        .sender_handle
+                        .clone()
+                        .unwrap_or_else(|| format!("#{handle}"));
+                    entries.push(CombinedEntry {
+                        id,
+                        created_at: msg.created_at,
+                        kind_rank: 1,
+                        order_key: (member_idx, msg.seq, seg_idx),
+                        kind: CombinedKind::MemberReply {
+                            handle: label,
+                            provider,
+                        },
+                        text: body,
+                    });
+                }
+            }
+        }
+    }
+    entries.sort_by(|a, b| {
+        a.created_at
+            .cmp(&b.created_at)
+            .then_with(|| a.kind_rank.cmp(&b.kind_rank))
+            .then_with(|| a.order_key.cmp(&b.order_key))
+    });
+    entries
+}
+
+pub(super) fn team_feed(
+    ui: &mut egui::Ui,
+    vm: &mut MultiSessionVm,
+    members: &HashMap<SessionId, SessionVm>,
+    handles: &[String],
+    md_cache: &mut CommonMarkCache,
+    media: &MediaCache,
+) -> Option<PathBuf> {
+    let tw = &crate::i18n::t().windows;
+    let entries = combined_feed(vm, members);
+    let place = Place {
+        workspace_id: vm.multi.workspace_id,
+        cwd: vm.cwd.clone(),
+        team: vm.saved_team.clone(),
+    };
+    let any_live = vm.member_ids.iter().any(|sid| {
+        members.get(sid).is_some_and(|m| {
+            !m.live_text.is_empty() || m.thinking_tokens.is_some() || m.status_text.is_some()
+        })
+    });
+    let working_clis = working::clis(
+        vm.member_ids
+            .iter()
+            .filter_map(|id| members.get(id))
+            .map(|m| (m.session.provider_id, &m.status, m.live_text.as_str())),
+    );
+    let mut open_file = None;
+    let find_mark = crate::workspace::find::mark(
+        ui.ctx(),
+        crate::workspace::WindowKind::MultiSession(vm.multi.id),
+    );
+    let jump = find_mark
+        .as_ref()
+        .is_some_and(|m| crate::workspace::find::take_jump(ui, m));
+    let current = find_mark
+        .as_ref()
+        .and_then(|m| m.matches.get(m.current).copied());
+    let feed_id = ("team_feed", vm.multi.id);
+    let nav_id = ui.make_persistent_id(feed_id);
+    let nav = scroll_nav::take(ui.ctx(), nav_id);
+    let out = nav.area(feed_id).show_viewport(ui, |ui, viewport| {
+        theme::chat_text(ui);
+        let content_top = ui.cursor().min;
+        egui::Frame::new()
+            .inner_margin(egui::Margin::same(10))
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                let width = ui.available_width();
+                let mut rows = vm.row_heights.begin(ui, content_top.y, viewport);
+                if entries.is_empty() && !any_live {
+                    let roster = handles
+                        .iter()
+                        .map(|h| format!("#{h}"))
+                        .collect::<Vec<_>>()
+                        .join(", ");
+                    ui.label(
+                        RichText::new((tw.multi_team_ready)(&roster)).color(theme::text_muted()),
+                    );
+                }
+                for (i, entry) in entries.iter().enumerate() {
+                    let lines = entry.text.len() as f32 / (width / 8.0).max(20.0);
+                    let spec = RowSpec {
+                        key: scroll_list::key(entry.id),
+                        estimate: (52.0 + lines * 18.0).clamp(60.0, 616.0),
+                        force: current == Some(i),
+                    };
+                    let shapes_before = crate::workspace::find::next_shape(ui);
+                    let mut unsearched = Vec::new();
+                    let drawn = rows.row(ui, spec, |ui| {
+                        let mut view = RichView {
+                            md_cache: &mut *md_cache,
+                            links: &mut vm.path_links,
+                            blocks: &mut vm.rich_blocks,
+                            media,
+                            cwd: &vm.cwd,
+                            unsearched: find_mark.is_some().then_some(&mut unsearched),
+                        };
+                        let drawn = ui.scope(|ui| {
+                            let chat = (&place, vm.multi.id);
+                            combined_entry_row(ui, &mut view, chat, entry, shapes_before)
+                        });
+                        if open_file.is_none() {
+                            open_file = drawn.inner;
+                        }
+                        drawn.response.rect
+                    });
+                    if let (Some(mark), Some(rect)) = (&find_mark, drawn) {
+                        if current == Some(i) {
+                            ui.painter()
+                                .rect_filled(rect.expand(3.0), 0.0, theme::find_block());
+                            let nth = mark.current - mark.matches.partition_point(|&x| x < i);
+                            crate::workspace::find::paint_message_words(
+                                ui,
+                                shapes_before,
+                                &unsearched,
+                                &mark.query,
+                                nth,
+                            );
+                            if jump {
+                                ui.scroll_to_rect(rect, Some(egui::Align::Center));
+                            }
+                        }
+                    }
+                    ui.add_space(8.0);
+                }
+                // Show live streaming output or thinking state for busy members at the bottom.
+                for sid in &vm.member_ids {
+                    let Some(member) = members.get(sid) else {
+                        continue;
+                    };
+                    if member.live_text.is_empty()
+                        && member.thinking_tokens.is_none()
+                        && member.status_text.is_none()
+                    {
+                        continue;
+                    }
+                    let handle = member.session.agent_handle.as_deref().unwrap_or("agent");
+                    let provider = member.session.provider_id;
+                    ui.horizontal_top(|ui| {
+                        let (rect, _) =
+                            ui.allocate_exact_size(egui::vec2(20.0, 20.0), egui::Sense::hover());
+                        if let Some(tex) = conversation::cli_symbol(ui.ctx(), provider) {
+                            egui::Image::new(&tex)
+                                .tint(conversation::symbol_tint(provider))
+                                .paint_at(ui, rect);
+                        }
+                        ui.vertical(|ui| {
+                            ui.horizontal(|ui| {
+                                ui.label(
+                                    RichText::new(format!("#{handle}"))
+                                        .small()
+                                        .strong()
+                                        .color(theme::text()),
+                                );
+                                ui.label(
+                                    RichText::new(tw.multi_responding)
+                                        .small()
+                                        .color(theme::text_muted()),
+                                );
+                            });
+                            if !member.live_text.is_empty() {
+                                let mut view = RichView {
+                                    md_cache: &mut *md_cache,
+                                    links: &mut vm.path_links,
+                                    blocks: &mut vm.rich_blocks,
+                                    media,
+                                    cwd: &vm.cwd,
+                                    unsearched: None,
+                                };
+                                view.live(ui, ("team_live", sid.0), &member.live_text);
+                            } else if let Some(text) = member
+                                .status_text
+                                .clone()
+                                .or_else(|| member.thinking_tokens.map(tw.multi_thinking_tokens))
+                            {
+                                ui.horizontal(|ui| {
+                                    crate::ui::spinner(ui, 12.0);
+                                    ui.label(RichText::new(text).color(theme::text_muted()));
+                                });
+                            }
+                        });
+                    });
+                    ui.add_space(8.0);
+                }
+                working::show(ui, &working_clis);
+                rows.end(ui, jump || nav.top || nav.bottom || vm.scroll_to_end);
+            });
+        nav.jump_top(ui, content_top);
+        if std::mem::take(&mut vm.scroll_to_end) || nav.bottom {
+            ui.scroll_to_cursor(Some(egui::Align::BOTTOM));
+        }
+    });
+    vm.row_heights.after(&out);
+    scroll_nav::show(ui, &out, nav_id);
+    open_file
+}
+
+pub(super) fn combined_entry_row(
+    ui: &mut egui::Ui,
+    view: &mut RichView<'_>,
+    (place, multi_id): (&Place, MultiSessionId),
+    entry: &CombinedEntry,
+    shapes_before: usize,
+) -> Option<PathBuf> {
+    let tw = &crate::i18n::t().windows;
+    let skip_header = |ui: &egui::Ui, view: &mut RichView<'_>| {
+        if let Some(skip) = view.unsearched.as_deref_mut() {
+            skip.push(shapes_before..crate::workspace::find::next_shape(ui));
+        }
+    };
+    conversation::with_time(ui, entry.created_at, |ui| match &entry.kind {
+        CombinedKind::User { target } => conversation::bubble(
+            ui,
+            conversation::Tail::Right,
+            theme::bg_raised(),
+            theme::border_light(),
+            |ui| {
+                let to = target
+                    .as_deref()
+                    .map_or_else(|| tw.multi_to_all.to_string(), |h| (tw.multi_to_handle)(h));
+                ui.label(RichText::new(to).small().strong().color(theme::accent()));
+                skip_header(ui, view);
+                view.links
+                    .markdown(ui, view.md_cache, view.cwd, entry.id, &entry.text)
+            },
+        ),
+        CombinedKind::MemberReply { handle, provider } => {
+            ui.horizontal_top(|ui| {
+                let (rect, _) =
+                    ui.allocate_exact_size(egui::vec2(20.0, 20.0), egui::Sense::hover());
+                if let Some(tex) = conversation::cli_symbol(ui.ctx(), *provider) {
+                    egui::Image::new(&tex)
+                        .tint(conversation::symbol_tint(*provider))
+                        .paint_at(ui, rect);
+                }
+                ui.vertical(|ui| {
+                    ui.label(RichText::new(handle).small().strong().color(theme::text()));
+                    skip_header(ui, view);
+                    let chat = Chat {
+                        place,
+                        session_id: None,
+                        multi_id: Some(multi_id),
+                    };
+                    card::message(ui, view, &chat, entry.id, &entry.text)
+                })
+                .inner
+            })
+            .inner
+        }
+        CombinedKind::Broadcast {
+            sender_handle,
+            sender_provider,
+        } => {
+            // Subtle bluish bubble on the left, so model-to-model messages stand out from the
+            // user's (right) while blending with the window background.
+            conversation::bubble(
+                ui,
+                conversation::Tail::Left,
+                theme::broadcast_bg(),
+                theme::broadcast_border(),
+                |ui| {
+                    ui.horizontal(|ui| {
+                        if let Some(tex) = conversation::cli_symbol(ui.ctx(), *sender_provider) {
+                            ui.add(
+                                egui::Image::new(&tex)
+                                    .tint(conversation::symbol_tint(*sender_provider))
+                                    .fit_to_exact_size(egui::vec2(14.0, 14.0)),
+                            );
+                        }
+                        ui.label(
+                            RichText::new((tw.multi_to_team)(sender_handle))
+                                .small()
+                                .strong()
+                                .color(theme::text()),
+                        );
+                        egui::Frame::new()
+                            .fill(theme::bg_app())
+                            .stroke(egui::Stroke::new(1.0, theme::broadcast_border()))
+                            .corner_radius(crate::ui::controls::BADGE_RADIUS)
+                            .inner_margin(egui::Margin::symmetric(5, 1))
+                            .show(ui, |ui| {
+                                ui.label(
+                                    RichText::new(tw.multi_model_to_model)
+                                        .small()
+                                        .color(theme::text_muted()),
+                                );
+                            });
+                    });
+                    ui.add_space(4.0);
+                    skip_header(ui, view);
+                    view.message(ui, entry.id, &entry.text)
+                },
+            )
+        }
+    })
+}

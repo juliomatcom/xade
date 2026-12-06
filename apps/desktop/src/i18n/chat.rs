@@ -1,0 +1,302 @@
+//! The words of conversations, the composer and rich output (`chat/`), with their English.
+
+/// One field per text: `&'static str` when fixed, `fn` when built from values.
+pub struct Strings {
+    /// A rejected attachment: the file is over the size limit (name, MB).
+    pub attach_too_big: fn(&str, u64) -> String,
+    /// A rejected attachment: the file is binary.
+    pub attach_binary: fn(&str) -> String,
+    /// A rejected attachment: the file cannot be read.
+    pub attach_unreadable: fn(&str) -> String,
+    /// Status text for rejected files (their comma-joined list, MB limit).
+    pub attach_not_attached: fn(&str, u64) -> String,
+    /// A pasted image could not be saved (the error).
+    pub attach_save_failed: fn(&str) -> String,
+    /// A pasted image is over the size limit (MB).
+    pub attach_pasted_too_big: fn(u64) -> String,
+    /// Label over a user message broadcast from another session (sender handle).
+    pub bubble_broadcast_from: fn(&str) -> String,
+    /// Label over a broadcast segment of an assistant message.
+    pub bubble_broadcast_to: &'static str,
+    /// Delivery badge of a message waiting for the turn to end.
+    pub bubble_queued: &'static str,
+    /// Delivery badge of a message sent into the running turn.
+    pub bubble_steering: &'static str,
+    /// Collapses a long user message.
+    pub bubble_show_less: &'static str,
+    /// Expands a long user message (line count).
+    pub bubble_show_all: fn(usize) -> String,
+    /// A canvas path that is not a file (path).
+    pub canvas_not_a_file: fn(&str) -> String,
+    /// The canvas folder is not private to the user.
+    pub canvas_not_private: &'static str,
+    /// The system opener could not start (program, error).
+    pub canvas_start_failed: fn(&str, &str) -> String,
+    /// The canvas page could not be written (error).
+    pub canvas_write_failed: fn(&str) -> String,
+    /// Title of the changed-files card from edit tool calls (file count).
+    pub changes_edits: fn(usize) -> String,
+    /// Title of the changed-files card from the working tree (file count).
+    pub changes_tree: fn(usize) -> String,
+    /// Hover text of the provider mark when the provider is unknown.
+    pub composer_agent: &'static str,
+    /// Hover text of the attach button.
+    pub composer_attach_tip: &'static str,
+    /// Auto mode pill, off.
+    pub composer_auto_off: &'static str,
+    /// Auto mode pill, on.
+    pub composer_auto_on: &'static str,
+    /// Hover text of the cancel button of a queued message.
+    pub composer_cancel_queued: &'static str,
+    /// Model menu entry opening the local models window.
+    pub composer_manage_local: &'static str,
+    /// Warning that a changed setting applies to the next turn.
+    pub composer_next_turn: &'static str,
+    /// Input hint while a turn runs (send key).
+    pub composer_placeholder_queue: fn(&str) -> String,
+    /// Input hint while idle (send key).
+    pub composer_placeholder_send: fn(&str) -> String,
+    /// Input hint while the model streams (the keys hint).
+    pub composer_placeholder_streaming: fn(&str) -> String,
+    /// One queued message (its first line).
+    pub composer_queued_line: fn(&str) -> String,
+    /// Label of the stop button.
+    pub composer_stop: &'static str,
+    /// Hover text of the thinking effort menu.
+    pub composer_thinking_tip: &'static str,
+    /// Hover text of the send button while a turn runs.
+    pub composer_tip_queue: &'static str,
+    /// Send button hover text in queue mode (key for the other mode).
+    pub composer_tip_queue_or_steer: fn(&str) -> String,
+    /// Send button hover text in steer mode (key for the other mode).
+    pub composer_tip_steer_or_queue: fn(&str) -> String,
+    /// When the model last answered (relative time).
+    pub conversation_last_reply: fn(&str) -> String,
+    /// Progress line while the model thinks (token estimate).
+    pub conversation_thinking: fn(u64) -> String,
+    /// Thinking effort level.
+    pub effort_default: &'static str,
+    /// Thinking effort level.
+    pub effort_high: &'static str,
+    /// Thinking effort level.
+    pub effort_low: &'static str,
+    /// Thinking effort level.
+    pub effort_max: &'static str,
+    /// Thinking effort level.
+    pub effort_medium: &'static str,
+    /// Thinking effort level.
+    pub effort_xhigh: &'static str,
+    /// Heading of the collapsible details of an error.
+    pub error_details: &'static str,
+    /// Image failure: the decoder crashed.
+    pub media_decoder_crashed: &'static str,
+    /// Image failure: unsupported address scheme.
+    pub media_http_only: &'static str,
+    /// Image failure: the path is not a file.
+    pub media_not_a_file: &'static str,
+    /// Image failure: the path is outside the workspace.
+    pub media_outside_workspace: &'static str,
+    /// Image failure: larger than the limit (MB).
+    pub media_too_large: fn(usize) -> String,
+    /// Image failure: too many pixels to decode.
+    pub media_too_many_pixels: &'static str,
+    /// Mention popup while the files are listed.
+    pub mention_listing: &'static str,
+    /// Mention popup without a match.
+    pub mention_none: &'static str,
+    /// Context meter with no usage yet.
+    pub meters_ctx_empty: &'static str,
+    /// Context meter when the window size is unknown (tokens used).
+    pub meters_ctx_unknown: fn(&str) -> String,
+    /// Context meter (tokens used, window size, percent used).
+    pub meters_ctx_usage: fn(&str, &str, f64) -> String,
+    /// Appends that metrics update when the turn completes (the text so far).
+    pub meters_updating: fn(&str) -> String,
+    /// Token totals (input, output, cache read).
+    pub meters_usage: fn(&str, &str, &str) -> String,
+    /// Warning that sending resends the context at full price (tokens).
+    pub note_cache_expired: fn(&str) -> String,
+    /// The thinking effort changed (from, to).
+    pub note_effort_changed: fn(&str, &str) -> String,
+    /// The model changed (from, to).
+    pub note_model_changed: fn(&str, &str) -> String,
+    /// Warning that the next message resends the context (changes joined by `; `, tokens).
+    pub note_resend: fn(&str, &str) -> String,
+    /// Badge of a multi-session card.
+    pub picker_multi_badge: &'static str,
+    /// Title of an untitled multi-session card.
+    pub picker_new_multi: &'static str,
+    /// Title of an untitled session card.
+    pub picker_new_session: &'static str,
+    /// Session picker without results.
+    pub picker_none: &'static str,
+    /// Badge of a session card that is open.
+    pub picker_open_badge: &'static str,
+    /// Session picker search hint.
+    pub picker_search_hint: &'static str,
+    /// Session picker title.
+    pub picker_title: &'static str,
+    /// Streaming card of a canvas without title.
+    pub rich_building_canvas: &'static str,
+    /// Streaming card of a canvas (title).
+    pub rich_building_canvas_titled: fn(&str) -> String,
+    /// Badge of a canvas card.
+    pub rich_canvas_badge: &'static str,
+    /// Title of a canvas that has none.
+    pub rich_canvas_title: &'static str,
+    /// Closes the image lightbox.
+    pub rich_close: &'static str,
+    /// Streaming card of an SVG.
+    pub rich_drawing_visual: &'static str,
+    /// Hides the source of a canvas or SVG.
+    pub rich_hide_source: &'static str,
+    /// An image could not be loaded (reason).
+    pub rich_image_failed: fn(&str) -> String,
+    /// Placeholder of an image that loads.
+    pub rich_loading_image: &'static str,
+    /// Opens a canvas in the browser.
+    pub rich_open: &'static str,
+    /// Opens the address of a web image.
+    pub rich_open_url: &'static str,
+    /// A canvas was opened in the browser.
+    pub rich_opened: &'static str,
+    /// A canvas is opening in the browser.
+    pub rich_opening: &'static str,
+    /// Placeholder of an SVG that renders.
+    pub rich_rendering_svg: &'static str,
+    /// Retries a failed image.
+    pub rich_retry: &'static str,
+    /// Shows the source of a canvas or SVG.
+    pub rich_show_source: &'static str,
+    /// Opens an image in the lightbox.
+    pub rich_zoom: &'static str,
+    /// Hover text of the subagent pill when its window is open.
+    pub subagent_close_tip: &'static str,
+    /// Hover text of the subagent pill when its window is closed.
+    pub subagent_open_tip: &'static str,
+    /// Subagent pill (running count).
+    pub subagent_running: fn(usize) -> String,
+    /// Summary of a group of tool calls (count).
+    pub tool_group_count: fn(usize) -> String,
+    /// Failure count of a group of tool calls.
+    pub tool_group_failed: fn(usize) -> String,
+    /// Button reviewing a code change awaiting approval.
+    pub tool_review: &'static str,
+    /// Shows the whole output of a tool call.
+    pub tool_show_all: &'static str,
+}
+
+pub const EN: Strings = Strings {
+    attach_too_big: |name, limit| format!("{name} (over {limit} MB)"),
+    attach_binary: |name| format!("{name} (binary)"),
+    attach_unreadable: |name| format!("{name} (unreadable)"),
+    attach_not_attached: |parts, limit| {
+        format!("Not attached: {parts}. Text, code, images and PDFs up to {limit} MB only.")
+    },
+    attach_save_failed: |e| format!("Could not save the image: {e}"),
+    attach_pasted_too_big: |limit| format!("The pasted image is over {limit} MB."),
+    bubble_broadcast_from: |sender| format!("Broadcast from #{sender}"),
+    bubble_broadcast_to: "Broadcast to team",
+    bubble_queued: "Queued",
+    bubble_steering: "Steering",
+    bubble_show_less: "Show less",
+    bubble_show_all: |total| format!("Show all ({total} lines)"),
+    canvas_not_a_file: |path| format!("{path} is not a file"),
+    canvas_not_private: "the canvas folder is not private to you",
+    canvas_start_failed: |program, e| format!("could not start {program} ({e})"),
+    canvas_write_failed: |e| format!("could not write the canvas ({e})"),
+    changes_edits: |n| format!("{n} {} changed", if n == 1 { "file" } else { "files" }),
+    changes_tree: |n| {
+        format!(
+            "{n} {} changed in the working tree",
+            if n == 1 { "file" } else { "files" }
+        )
+    },
+    composer_agent: "agent",
+    composer_attach_tip: "Attach files (or type @ or drop files here): adds @path mentions",
+    composer_auto_off: "Auto: OFF",
+    composer_auto_on: "Auto: ON",
+    composer_cancel_queued: "Cancel this queued message",
+    composer_manage_local: "Manage local models\u{2026}",
+    composer_next_turn: "applies to next turn",
+    composer_placeholder_queue: |key| format!("Message ({key} to queue)"),
+    composer_placeholder_send: |key| format!("Message ({key} to send)"),
+    composer_placeholder_streaming: |keys| format!("Message ({keys})"),
+    composer_queued_line: |line| format!("Queued: {line}"),
+    composer_stop: "Stop",
+    composer_thinking_tip: "Thinking",
+    composer_tip_queue: "Queue: sent when the turn ends",
+    composer_tip_queue_or_steer: |other| {
+        format!("Queue: sent when the turn ends ({other} to steer)")
+    },
+    composer_tip_steer_or_queue: |other| {
+        format!("Steer: sent into the running turn ({other} to queue)")
+    },
+    conversation_last_reply: |ago| format!("Last reply {ago}"),
+    conversation_thinking: |n| format!("Thinking\u{2026} ~{n} tokens"),
+    effort_default: "Default",
+    effort_high: "High",
+    effort_low: "Low",
+    effort_max: "Max",
+    effort_medium: "Medium",
+    effort_xhigh: "X-High",
+    error_details: "Details",
+    media_decoder_crashed: "the decoder crashed",
+    media_http_only: "only http and https addresses are supported",
+    media_not_a_file: "not a file",
+    media_outside_workspace: "it is outside the workspace",
+    media_too_large: |mb| format!("larger than {mb} MB"),
+    media_too_many_pixels: "too many pixels to decode",
+    mention_listing: "Listing files\u{2026}",
+    mention_none: "No matching files",
+    meters_ctx_empty: "ctx \u{2014}",
+    meters_ctx_unknown: |used| format!("ctx {used} / ?"),
+    meters_ctx_usage: |used, max, pct| format!("ctx {used} / {max} ({pct:.0}%)"),
+    meters_updating: |text| format!("{text} \u{b7} updating when turn completes"),
+    meters_usage: |input, output, cache| format!("in {input} · out {output} · cache {cache}"),
+    note_cache_expired: |tokens| {
+        format!("Cache expired: sending will resend ~{tokens} tokens of context at full price")
+    },
+    note_effort_changed: |from, to| format!("Thinking effort changed from {from} to {to}"),
+    note_model_changed: |from, to| format!("Model changed from {from} to {to}"),
+    note_resend: |changes, tokens| {
+        format!("{changes}. The next message resends ~{tokens} tokens of context at full price.")
+    },
+    picker_multi_badge: "Multi",
+    picker_new_multi: "New Multi-Session",
+    picker_new_session: "New session",
+    picker_none: "No sessions found.",
+    picker_open_badge: "open",
+    picker_search_hint: "Search all sessions",
+    picker_title: "Open session",
+    rich_building_canvas: "Building canvas\u{2026}",
+    rich_building_canvas_titled: |title| format!("Building canvas: {title}\u{2026}"),
+    rich_canvas_badge: "CANVAS",
+    rich_canvas_title: "Interactive Canvas",
+    rich_close: "Close",
+    rich_drawing_visual: "Drawing visual\u{2026}",
+    rich_hide_source: "Hide source",
+    rich_image_failed: |reason| format!("Could not load image: {reason}"),
+    rich_loading_image: "Loading image\u{2026}",
+    rich_open: "Open",
+    rich_open_url: "Open URL",
+    rich_opened: "Opened in browser",
+    rich_opening: "Opening\u{2026}",
+    rich_rendering_svg: "Rendering SVG\u{2026}",
+    rich_retry: "Retry",
+    rich_show_source: "Show source",
+    rich_zoom: "Zoom",
+    subagent_close_tip: "Close the subagent window",
+    subagent_open_tip: "Open the subagent chat in its own window",
+    subagent_running: |n| {
+        if n == 1 {
+            "Subagent running".to_string()
+        } else {
+            format!("{n} subagents running")
+        }
+    },
+    tool_group_count: |n| format!("{n} tool calls"),
+    tool_group_failed: |n| format!("{n} failed"),
+    tool_review: "Review changes (awaiting approval)",
+    tool_show_all: "Show all",
+};

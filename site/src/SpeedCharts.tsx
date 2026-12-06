@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { charts, type Metric } from "./benchmarks";
+import { useTranslation } from "react-i18next";
+import { getCharts, type Metric } from "./benchmarks";
 
 function Bars({ metrics }: { metrics: Metric[] }) {
   const max = (unit: string) => Math.max(...metrics.filter((m) => m.unit === unit).flatMap((m) => [m.xade, m.t3]));
@@ -34,9 +35,11 @@ function Bars({ metrics }: { metrics: Metric[] }) {
 
 /** Xade against T3 Code, one chart per slide. Every slide stays in the DOM for crawlers. */
 export default function SpeedCharts() {
+  const { t } = useTranslation();
+  const charts = getCharts(t);
   const [i, setI] = useState(0);
   return (
-    <div role="region" aria-roledescription="carousel" aria-label="Xade and T3 Code compared" className="min-w-0 rounded-xl border border-edge bg-ink/60 p-5 sm:p-6">
+    <div role="region" aria-roledescription="carousel" aria-label={t("home.charts.region")} className="min-w-0 rounded-xl border border-edge bg-ink/60 p-5 sm:p-6">
       {/* Slides share one grid cell, so the box keeps the height of the tallest. */}
       <div className="grid">
         {charts.map((c, n) => (
@@ -45,7 +48,7 @@ export default function SpeedCharts() {
               {c.title}
               <span className="text-jade">*</span>
             </h3>
-            <p className="mt-1 text-xs text-slate-400">Lower is better</p>
+            <p className="mt-1 text-xs text-slate-400">{t("home.charts.lowerIsBetter")}</p>
             <Bars metrics={c.metrics} />
             <figcaption className="mt-5 text-xs leading-relaxed text-slate-400">
               <span className="text-jade">*</span> {c.footnote}{" "}
@@ -57,7 +60,7 @@ export default function SpeedCharts() {
         ))}
       </div>
       {charts.length > 1 && (
-        <div className="mt-5 flex flex-wrap justify-center gap-2" role="tablist" aria-label="Choose chart">
+        <div className="mt-5 flex flex-wrap justify-center gap-2" role="tablist" aria-label={t("home.charts.choose")}>
           {charts.map((c, n) => (
             <button
               key={c.tab}

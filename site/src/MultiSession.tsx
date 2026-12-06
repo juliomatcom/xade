@@ -1,6 +1,8 @@
 import { useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
+import { Trans, useTranslation } from "react-i18next";
 import { clis } from "./Clis";
 import { REPO } from "./Layout";
+import { href } from "./i18n";
 
 // The three team members shown in the cards, in tones of jade.
 const opus = { ...clis.claude, handle: "#opus-1", color: "#6ee7b7" };
@@ -27,11 +29,12 @@ function Handle({ member }: { member: Member }) {
 const panel = "rounded-xl border border-edge bg-ink/85 shadow-lg";
 
 function PickArt() {
+  const { t } = useTranslation();
   return (
     <div className="w-full space-y-2">
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-jade-deep/60 bg-emerald-950/50 px-3 py-1.5 text-[11px]">
-        <span className="font-semibold text-emerald-200">Team: Core Trio</span>
-        <span className="text-slate-400">instructions.md · team memory</span>
+        <span className="font-semibold text-emerald-200">{t("multi.art.teamName")}</span>
+        <span className="text-slate-400">{t("multi.art.teamFiles")}</span>
       </div>
       {(
         [
@@ -46,7 +49,7 @@ function PickArt() {
             <Handle member={m} />
             <p className="mt-0.5 text-slate-400">{model}</p>
           </div>
-          <span className="ml-auto rounded-md border border-jade-deep bg-jade/10 px-2 py-1 text-jade">High</span>
+          <span className="ml-auto rounded-md border border-jade-deep bg-jade/10 px-2 py-1 text-jade">{t("multi.art.level")}</span>
         </div>
       ))}
     </div>
@@ -54,6 +57,7 @@ function PickArt() {
 }
 
 function TalkArt() {
+  const { t } = useTranslation();
   return (
     <div className="w-full">
       <div className="flex justify-center gap-8">
@@ -69,29 +73,30 @@ function TalkArt() {
       <div className="mx-auto h-8 w-px" style={{ background: `linear-gradient(transparent, ${opus.color})` }} />
       <div className={`${panel} flex items-center gap-3 p-3`}>
         <span className="min-w-0 flex-1 text-slate-200">
-          <span style={{ color: opus.color }}>{opus.handle}:</span> plan the checkout flow
+          <span style={{ color: opus.color }}>{opus.handle}:</span> {t("multi.art.prompt")}
           <span className="ml-0.5 inline-block h-4 w-px translate-y-0.5 animate-pulse bg-white motion-reduce:animate-none" />
         </span>
-        <span className="rounded-lg bg-jade-deep px-3 py-1.5 text-white">Send</span>
+        <span className="rounded-lg bg-jade-deep px-3 py-1.5 text-white">{t("multi.art.send")}</span>
       </div>
     </div>
   );
 }
 
 function ShareArt() {
+  const { t } = useTranslation();
   return (
     <div className="w-full space-y-3">
       {(
         [
-          [opus, "API contract is ready: POST /checkout", ""],
-          [neon, "Got it. Building the form on it.", "sm:pl-8"],
-          [sol, "12 tests passed against the contract.", "sm:pl-16"],
+          [opus, t("multi.art.msgApi"), ""],
+          [neon, t("multi.art.msgForm"), "sm:pl-8"],
+          [sol, t("multi.art.msgTests"), "sm:pl-16"],
         ] as const
       ).map(([m, text, indent]) => (
         <div key={m.handle} className={`flex items-start gap-2.5 ${indent}`}>
           <Avatar member={m} />
           <div className={`${panel} min-w-0 px-3 py-2`}>
-            <Handle member={m} /> <span className="text-slate-500">broadcast</span>
+            <Handle member={m} /> <span className="text-slate-500">{t("multi.art.broadcast")}</span>
             <p className="mt-0.5 text-slate-200">{text}</p>
           </div>
         </div>
@@ -101,19 +106,20 @@ function ShareArt() {
 }
 
 function ChargeArt() {
+  const { t } = useTranslation();
   return (
     <div className={`${panel} w-full p-3`}>
       <div className="flex items-center justify-between border-b border-edge pb-3">
-        <span className="text-white">Team feed</span>
+        <span className="text-white">{t("multi.art.feed")}</span>
         <span className="flex items-center gap-2 rounded-lg border border-rose-500/60 bg-rose-500/15 px-3 py-1.5 text-rose-300">
-          <span className="size-2 rounded-[2px] bg-rose-400" /> Stop All
+          <span className="size-2 rounded-[2px] bg-rose-400" /> {t("multi.art.stopAll")}
         </span>
       </div>
       {(
         [
-          [opus, "reviewing the diff", true],
-          [neon, "editing 3 files", true],
-          [sol, "done", false],
+          [opus, t("multi.art.statusReview"), true],
+          [neon, t("multi.art.statusEdit"), true],
+          [sol, t("multi.art.statusDone"), false],
         ] as const
       ).map(([m, status, busy]) => (
         <div key={m.handle} className="flex items-center gap-3 pt-3">
@@ -127,14 +133,15 @@ function ChargeArt() {
   );
 }
 
-const steps: [title: string, text: string, accent: string, art: () => ReactNode][] = [
-  ["Pick or save a team", "Mix models and providers, or pick a saved team you already built. Each member keeps its handle and thinking level, plus your instructions.md and team memory.", "#34d399", PickArt],
-  ["Talk to all, or one", "A message goes to everyone. Start it with #handle: to brief just one, such as a lead who plans and hands off.", "#10b981", TalkArt],
-  ["They talk to each other", "A reply is for your eyes only. What a model marks as a broadcast reaches its teammates, so plans, API contracts and test results move without you copy-pasting.", "#059669", ShareArt],
-  ["You stay in charge", "The Team feed shows every reply and broadcast, and each model's tab shows its tool calls and edits. Stop All halts everyone, and long model-to-model chains pause for you.", "#047857", ChargeArt],
-];
+const steps = [
+  { id: "pick", accent: "#34d399", Art: PickArt },
+  { id: "talk", accent: "#10b981", Art: TalkArt },
+  { id: "share", accent: "#059669", Art: ShareArt },
+  { id: "charge", accent: "#047857", Art: ChargeArt },
+] as const;
 
 export default function MultiSession() {
+  const { t } = useTranslation();
   const trackRef = useRef<HTMLOListElement>(null);
   const cardRefs = useRef<(HTMLLIElement | null)[]>([]);
   const [active, setActive] = useState(0);
@@ -187,19 +194,19 @@ export default function MultiSession() {
   return (
     <section id="multi-session" aria-labelledby="multi-session-title" className="scroll-mt-24 pb-24">
       <div className="text-center">
-        <p className="font-mono text-sm uppercase tracking-widest text-jade">New: Teams & Shared Memory</p>
+        <p className="font-mono text-sm uppercase tracking-widest text-jade">{t("multi.eyebrow")}</p>
         <h2 id="multi-session-title" className="mx-auto mt-3 max-w-3xl text-balance text-4xl font-bold tracking-tight text-white sm:text-5xl">
-          A <span className="bg-gradient-to-r from-emerald-300 to-jade-deep bg-clip-text text-transparent">team of models</span>, ready in any repo
+          <Trans i18nKey="multi.title" components={{ accent: <span className="bg-gradient-to-r from-emerald-300 to-jade-deep bg-clip-text text-transparent" /> }} />
         </h2>
         <p className="mx-auto mt-4 max-w-2xl text-lg text-slate-400">
-          Put several models on the same task in the same folder—and save the roster, your instructions.md and shared memory so the next session starts ready.
+          {t("multi.intro")}
         </p>
       </div>
 
       <div
         role="region"
         aria-roledescription="carousel"
-        aria-label="How agent teams work"
+        aria-label={t("multi.carouselLabel")}
         tabIndex={0}
         onKeyDown={handleKeyDown}
         className="relative mt-12 outline-none focus-visible:ring-1 focus-visible:ring-jade/60 focus-visible:rounded-3xl"
@@ -209,9 +216,9 @@ export default function MultiSession() {
           onScroll={handleScroll}
           className="flex snap-x snap-mandatory gap-5 overflow-x-auto scroll-smooth py-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         >
-          {steps.map(([title, text, accent, Art], n) => (
+          {steps.map(({ id, accent, Art }, n) => (
             <li
-              key={title}
+              key={id}
               ref={(el) => {
                 cardRefs.current[n] = el;
               }}
@@ -224,8 +231,8 @@ export default function MultiSession() {
               <div className="flex flex-1 gap-3.5 border-t border-edge bg-ink/60 p-4 sm:gap-4 sm:p-6">
                 <span aria-hidden="true" className="flex size-8 shrink-0 items-center justify-center rounded-full bg-(--accent) font-mono text-sm font-bold text-ink">{n + 1}</span>
                 <div>
-                  <h3 className="text-xl font-semibold text-white">{title}</h3>
-                  <p className="mt-2 text-sm leading-relaxed text-slate-400">{text}</p>
+                  <h3 className="text-xl font-semibold text-white">{t(`multi.steps.${id}.title`)}</h3>
+                  <p className="mt-2 text-sm leading-relaxed text-slate-400">{t(`multi.steps.${id}.text`)}</p>
                 </div>
               </div>
             </li>
@@ -237,19 +244,19 @@ export default function MultiSession() {
             type="button"
             onClick={() => scrollTo(active - 1)}
             disabled={active === 0}
-            aria-label="Previous card"
+            aria-label={t("multi.previous")}
             className="flex size-9 items-center justify-center rounded-full border border-edge bg-ink/80 text-white transition hover:border-jade disabled:cursor-not-allowed disabled:opacity-35"
           >
             ‹
           </button>
-          <div className="flex items-center gap-2" role="tablist" aria-label="Choose step">
-            {steps.map(([title], n) => (
+          <div className="flex items-center gap-2" role="tablist" aria-label={t("multi.chooseStep")}>
+            {steps.map(({ id }, n) => (
               <button
-                key={title}
+                key={id}
                 type="button"
                 role="tab"
                 aria-selected={n === active}
-                aria-label={`Step ${n + 1}: ${title}`}
+                aria-label={t("multi.stepLabel", { n: n + 1, title: t(`multi.steps.${id}.title`) })}
                 onClick={() => scrollTo(n)}
                 className={`h-2 rounded-full transition-all ${n === active ? "w-7 bg-jade" : "w-2 bg-slate-600 hover:bg-slate-400"}`}
               />
@@ -259,7 +266,7 @@ export default function MultiSession() {
             type="button"
             onClick={() => scrollTo(active + 1)}
             disabled={active === steps.length - 1}
-            aria-label="Next card"
+            aria-label={t("multi.next")}
             className="flex size-9 items-center justify-center rounded-full border border-edge bg-ink/80 text-white transition hover:border-jade disabled:cursor-not-allowed disabled:opacity-35"
           >
             ›
@@ -268,10 +275,10 @@ export default function MultiSession() {
       </div>
 
       <div className="mx-auto mt-8 flex max-w-2xl flex-wrap items-center justify-center gap-x-6 gap-y-2 text-center text-sm text-slate-400">
-        <span>Open with Multi or Cmd+Shift+T.</span>
-        <a href="/teams/" className="font-medium text-jade underline decoration-jade/40 underline-offset-4 hover:text-emerald-300">Teams →</a>
-        <a href="/shared-memory/" className="font-medium text-jade underline decoration-jade/40 underline-offset-4 hover:text-emerald-300">Shared Memory →</a>
-        <a href={`${REPO}/blob/main/docs/teams.md`} rel="noopener" className="underline underline-offset-4 hover:text-white">Teams guide</a>
+        <span>{t("multi.openWith")}</span>
+        <a href={href("/teams/")} className="font-medium text-jade underline decoration-jade/40 underline-offset-4 hover:text-emerald-300">{t("multi.teamsLink")}</a>
+        <a href={href("/shared-memory/")} className="font-medium text-jade underline decoration-jade/40 underline-offset-4 hover:text-emerald-300">{t("multi.memoryLink")}</a>
+        <a href={`${REPO}/blob/main/docs/teams.md`} rel="noopener" className="underline underline-offset-4 hover:text-white">{t("multi.guideLink")}</a>
       </div>
     </section>
   );

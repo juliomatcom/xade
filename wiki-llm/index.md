@@ -11,7 +11,7 @@ Start here. Open only the page your task needs; the code is the detail.
 | OpenCode (`opencode acp`) frames, handshake, turn, permissions, subagents | opencode-protocol.md | crates/opencode/src, crates/opencode/fixtures |
 | Grok (`grok agent stdio`) frames, handshake, turn, permissions | grok-protocol.md | crates/grok/src, crates/grok/fixtures |
 | Copilot (`copilot --acp`) frames, handshake, turn, permissions, env bypass | copilot-protocol.md | crates/copilot/src, crates/copilot/fixtures |
-| Local AI (`xade-local`): GGUF models, llama-server pool, Local models screen | local.md | crates/local/src, apps/desktop/src/local_models.rs |
+| Local AI (`xade-local`): GGUF models, llama-server pool, Local models screen | local.md | crates/local/src, apps/desktop/src/agents/local_models.rs |
 | Persistence, schema, search | store.md | crates/store/src |
 | Home, session windows, diff modal, status bar, fonts, updates | ui.md | apps/desktop/src, design/workspace-mock.png |
 | Tests, e2e, fixtures, manual checks | testing.md | apps/desktop/tests/e2e, crates/*/tests, crates/claude/scripts |

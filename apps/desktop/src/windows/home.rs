@@ -1,0 +1,77 @@
+//! Home view and the shell panels it shares with the workspace view (top bar, sidebar).
+
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::time::{Duration, Instant};
+
+use egui::class::HasClasses as _;
+use egui::{Align, Layout, RichText};
+use egui_commonmark::CommonMarkCache;
+use time::OffsetDateTime;
+use xade_core::{
+    MemoryScope, ProviderError, ProviderId, QuotaGroup, QuotaKind, QuotaWindow, SessionOrigin,
+    SessionStatus, Workspace, WorkspaceId,
+};
+use xade_runtime::git::GitState;
+use xade_store::SessionCard;
+
+use crate::agents::running;
+use crate::agents::teams::modal::Tab;
+use crate::app::{App, View};
+use crate::chat::rich::markdown::markdown;
+use crate::settings::keymap::{self, Action};
+use crate::settings::theme;
+use crate::ui::controls;
+use crate::ui::icons;
+use crate::workspace::file_tree::{self, TreeAction};
+use crate::workspace::WindowKind;
+
+mod cards;
+mod quota;
+mod sidebar;
+#[cfg(test)]
+mod tests;
+mod top_bar;
+
+pub use cards::*;
+use quota::*;
+pub use sidebar::*;
+pub use top_bar::*;
+
+/// The home grid is `GRID` x `GRID` tiles per page.
+const GRID: usize = 3;
+pub const PAGE_SIZE: u32 = (GRID * GRID) as u32;
+pub const SEARCH_DEBOUNCE: Duration = Duration::from_millis(150);
+const CARD_GAP: f32 = 12.0;
+const CARD_PAD: f32 = 12.0;
+const ROW_GAP: f32 = 4.0;
+const SIDEBAR_DEFAULT: f32 = 220.0;
+const SIDEBAR_MIN: f32 = 160.0;
+
+#[derive(Default)]
+pub struct HomeState {
+    pub workspaces: Vec<Workspace>,
+    /// `None` is "All Workspaces".
+    pub scope: Option<WorkspaceId>,
+    pub search: String,
+    pub search_changed_at: Option<Instant>,
+    /// Focus the top-bar search input on the next frame (set by `Action::SearchSessions`).
+    pub focus_search: bool,
+    /// Zero-based.
+    pub page: u32,
+    pub cards: Vec<SessionCard>,
+    pub total: u64,
+    /// Bumped per query; stale results are dropped.
+    pub generation: u64,
+    /// Each provider's preflight; a provider with no entry (and not pending) counts as available.
+    pub preflight: HashMap<ProviderId, Result<(), ProviderError>>,
+    /// Providers whose startup preflight still runs in the background.
+    pub pending: std::collections::HashSet<ProviderId>,
+    /// The provider chosen in the top bar for new sessions; memory only.
+    pub provider_pick: Option<ProviderId>,
+    /// Provider of the latest Xade session, the default for new ones.
+    pub last_provider: Option<ProviderId>,
+    /// `None` lists every origin.
+    pub origin: Option<SessionOrigin>,
+    pub importing: bool,
+}

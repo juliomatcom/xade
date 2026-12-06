@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Rebuilds assets/fonts/XadeIcons.ttf: the Phosphor glyphs that apps/desktop/src/icons.rs names,
+"""Rebuilds assets/fonts/XadeIcons.ttf: the Phosphor glyphs that apps/desktop/src/ui/icons.rs names,
 moved to U+10xxxx. Text fonts (Inter, JetBrains Mono, Nerd Fonts) fill the lower private use areas,
 and Phosphor also draws a-z, so its own file cannot sit in a font fallback chain.
 
@@ -21,7 +21,7 @@ OFFSET = 0x100000
 if len(sys.argv) != 2:
     sys.exit(__doc__)
 root = pathlib.Path(__file__).resolve().parent.parent
-icons = (root / "apps/desktop/src/icons.rs").read_text(encoding="utf-8")
+icons = (root / "apps/desktop/src/ui/icons.rs").read_text(encoding="utf-8")
 wanted = sorted({int(h, 16) for h in re.findall(r"\\u\{(10[0-9A-Fa-f]{4})\}", icons)})
 
 font = TTFont(sys.argv[1], recalcTimestamp=False)
