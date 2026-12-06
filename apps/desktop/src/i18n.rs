@@ -6,6 +6,14 @@
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::OnceLock;
 
+pub mod agents;
+pub mod app;
+pub mod chat;
+pub mod settings;
+pub mod ui;
+pub mod windows;
+pub mod workspace;
+
 mod en;
 mod es;
 mod pl;
@@ -16,15 +24,16 @@ pub use es::ES;
 pub use pl::PL;
 pub use zh_tw::ZH_TW;
 
-/// The words of one language. `&'static str` for fixed text; `fn` for text built from values,
-/// so each language writes its own plural rules.
+/// The words of one language, a table per domain so each is extracted on its own. A locale
+/// translates a domain as `chat: chat::Strings { stop: "…", ..chat::EN }`.
 pub struct Strings {
-    /// The menu item that holds the language list.
-    pub language: &'static str,
-    /// The language list's first entry: follow the system.
-    pub language_auto: &'static str,
-    /// Warning when the choice could not be written to settings.json (the reason follows).
-    pub language_not_saved: fn(&str) -> String,
+    pub agents: agents::Strings,
+    pub app: app::Strings,
+    pub chat: chat::Strings,
+    pub settings: settings::Strings,
+    pub ui: ui::Strings,
+    pub windows: windows::Strings,
+    pub workspace: workspace::Strings,
 }
 
 /// A language the interface is translated to.
@@ -175,10 +184,10 @@ mod tests {
     fn untranslated_fields_fall_back_to_english() {
         // Every table is built with `..EN`, so a field no translator set reads as English.
         for locale in Locale::ALL {
-            assert!(!locale.strings().language.is_empty(), "{locale:?}");
+            assert!(!locale.strings().settings.language.is_empty(), "{locale:?}");
         }
         assert_eq!(
-            (EN.language_not_saved)("disk full"),
+            (EN.settings.language_not_saved)("disk full"),
             "Language not saved: disk full"
         );
     }

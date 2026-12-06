@@ -1,9 +1,14 @@
-//! English: the source text and every other locale's fallback.
+//! English: the source text and every other locale's fallback. Each domain's English is in its
+//! own file beside this one.
 
-use super::Strings;
+use super::*;
 
 pub const EN: Strings = Strings {
-    language: "Language",
-    language_auto: "Auto (system)",
-    language_not_saved: |reason| format!("Language not saved: {reason}"),
+    agents: agents::EN,
+    app: app::EN,
+    chat: chat::EN,
+    settings: settings::EN,
+    ui: ui::EN,
+    windows: windows::EN,
+    workspace: workspace::EN,
 };

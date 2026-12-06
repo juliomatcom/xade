@@ -314,7 +314,9 @@ impl App {
         let bridge = self.bridge.clone();
         self.rt.spawn_blocking(move || {
             if let Err(e) = config::save_language(&path, language) {
-                bridge.send(UiMsg::Warn((crate::i18n::t().language_not_saved)(&e)));
+                bridge.send(UiMsg::Warn((crate::i18n::t().settings.language_not_saved)(
+                    &e,
+                )));
             }
         });
     }
