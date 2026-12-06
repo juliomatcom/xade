@@ -3,6 +3,7 @@ mod app;
 #[cfg(test)]
 mod bench;
 mod chat;
+pub mod i18n;
 mod logging;
 mod settings;
 mod ui;

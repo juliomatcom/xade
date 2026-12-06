@@ -293,6 +293,32 @@ impl App {
         });
     }
 
+    /// Switches the interface to `language` (`None` follows the system) and records it in
+    /// `settings.json` off the UI thread.
+    pub fn set_language(&mut self, language: Option<crate::i18n::Locale>) {
+        let latest = self
+            .pending_theme
+            .as_ref()
+            .map_or(&self.config, |p| &p.config);
+        if latest.language == language {
+            return;
+        }
+        let next = Config {
+            language,
+            ..latest.clone()
+        };
+        self.change_config(next);
+        let Some(path) = self.config_watch.as_ref().map(|w| w.path().to_path_buf()) else {
+            return;
+        };
+        let bridge = self.bridge.clone();
+        self.rt.spawn_blocking(move || {
+            if let Err(e) = config::save_language(&path, language) {
+                bridge.send(UiMsg::Warn((crate::i18n::t().language_not_saved)(&e)));
+            }
+        });
+    }
+
     /// Opens `settings.json` in Xade's own editor, focusing the window when it is already open.
     pub fn open_settings(&mut self) {
         if let Some(path) = self.config_watch.as_ref().map(|w| w.path().to_path_buf()) {

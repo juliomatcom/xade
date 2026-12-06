@@ -460,6 +460,32 @@ fn theme_mode_picks_the_preset_and_each_has_its_own_block() {
 }
 
 #[test]
+fn language_is_auto_or_a_translated_locale() {
+    use crate::i18n::Locale;
+    assert_eq!(Config::parse("{}").unwrap().language, None);
+    assert_eq!(
+        Config::parse(r#"{"language": "auto"}"#).unwrap().language,
+        None
+    );
+    for locale in Locale::ALL {
+        let text = format!(r#"{{"language": "{}"}}"#, language_key(Some(locale)));
+        assert_eq!(Config::parse(&text).unwrap().language, Some(locale));
+    }
+    for bad in [
+        r#"{"language": "fr"}"#,
+        r#"{"language": 1}"#,
+        r#"{"language": null}"#,
+    ] {
+        assert!(
+            Config::parse(bad).unwrap_err().contains("language"),
+            "{bad}"
+        );
+    }
+    // Unit tests resolve `auto` to English.
+    assert_eq!(Config::default().locale(), Locale::En);
+}
+
+#[test]
 fn saving_the_theme_mode_changes_only_that_value() {
     let set = |text: &str| with_string_key(text, "theme_mode", "light").unwrap();
     // Replaced in place; a nested key or a string value of the same name is left alone.

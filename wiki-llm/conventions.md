@@ -28,6 +28,7 @@
 - `tracing` for logs; never log prompt or message text above `debug`.
 - Never swallow an error: log it, or report it to the user (`App::report`); the UI never panics out of a frame.
 - UI colors only from `settings/theme.rs` tokens.
+- UI text only from `i18n::t()`: add a `Strings` field with its English in `i18n/en.rs` (a `fn` field for counts or values); other locales fall back via `..EN`. Never translate provider output, model names, logs, CLI flags or settings keys; tests match English (`i18n::EN`).
 - UI is square: windows, panels, menus, text inputs, frames and painted rects have no corner radius (`CornerRadius::ZERO`, painter rounding `0.0`); never add rounding, except buttons and dropdown triggers (`theme::BUTTON_RADIUS`, applied by the button style; a hand-painted button uses the constant), the chat message box (`ui::controls::message_box`), badges (outlined tags and pills, radius `ui::controls::BADGE_RADIUS`; prefer `ui::controls::badge`) and the chat bubble (`conversation::bubble`, shared by single and multi-session chats), rounded with a tail whose side is a parameter (`Tail::Right` for the user, `Tail::Left` for model-to-model).
 
 ## Docs

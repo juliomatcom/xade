@@ -99,6 +99,8 @@ impl Xade {
         if let Some(local) = &local {
             providers.push(local.clone());
         }
+        // Labels are matched in English whatever the machine's language (`language: "auto"`).
+        xade::i18n::assume_system_locale(xade::i18n::Locale::En);
         let (rt, mut launch) =
             xade::backend_with(&dir.join("data"), providers).expect("backend starts");
         launch.local = local.clone();

@@ -37,6 +37,7 @@ pub(super) fn defaults_json() -> String {
         ("rich_output_prompt", value(DEFAULT_RICH_OUTPUT_PROMPT_FILE)),
         ("fork_handoff_prompt", value(DEFAULT_FORK_PROMPT_FILE)),
         ("fork_resume_prompt", value(DEFAULT_FORK_RESUME_PROMPT_FILE)),
+        ("language", value(language_key(None))),
         ("theme_mode", value(Mode::default().key())),
         (
             "local_ai",
@@ -136,10 +137,24 @@ pub fn restore_defaults(path: &Path) -> Result<(), String> {
 /// Sets `theme_mode` in the settings file, leaving the rest of its text as written. A file that
 /// is not a JSON object is left alone. Blocking.
 pub fn save_theme_mode(path: &Path, mode: Mode) -> Result<(), String> {
+    save_string_key(path, "theme_mode", mode.key())
+}
+
+/// Sets `language` (`None` is `"auto"`) the way `save_theme_mode` sets its key. Blocking.
+pub fn save_language(path: &Path, language: Option<Locale>) -> Result<(), String> {
+    save_string_key(path, "language", language_key(language))
+}
+
+/// The `language` value in settings.json.
+pub fn language_key(language: Option<Locale>) -> &'static str {
+    language.map_or("auto", Locale::code)
+}
+
+fn save_string_key(path: &Path, key: &str, value: &str) -> Result<(), String> {
     // The write replaces the file, so a symlinked settings.json is followed first.
     let path = std::fs::canonicalize(path).map_err(|e| format!("cannot read settings ({e})"))?;
     let text = std::fs::read_to_string(&path).map_err(|e| format!("cannot read settings ({e})"))?;
-    let next = with_string_key(&text, "theme_mode", mode.key())?;
+    let next = with_string_key(&text, key, value)?;
     crate::workspace::editor::write_atomic(&path, &next)
         .map_err(|e| format!("could not write settings ({e})"))
 }

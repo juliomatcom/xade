@@ -319,6 +319,17 @@ pub(super) fn app_menu(app: &mut App, ui: &mut egui::Ui) {
                 }
             }
         });
+        let t = crate::i18n::t();
+        ui.menu_button(t.language, |ui| {
+            let choices = std::iter::once((None, t.language_auto))
+                .chain(crate::i18n::Locale::ALL.map(|l| (Some(l), l.label())));
+            for (language, label) in choices {
+                if ui.radio(app.config.language == language, label).clicked() {
+                    app.set_language(language);
+                    ui.close();
+                }
+            }
+        });
         ui.separator();
         action_item(
             app,

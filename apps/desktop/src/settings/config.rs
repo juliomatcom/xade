@@ -10,6 +10,7 @@ use serde_json::Value;
 
 use xade_local::DEFAULT_DISABLED_TOOLS;
 
+use crate::i18n::Locale;
 use crate::settings::keymap::{self, Keymap};
 use crate::settings::theme::{Mode, Palette};
 
@@ -115,6 +116,8 @@ pub struct Config {
     /// File with the rich output note; same path rules, `None` sends none.
     pub rich_output_prompt: Option<PathBuf>,
     pub shortcuts: Arc<Keymap>,
+    /// The interface language; `None` is `"auto"`, the system's (`i18n::system_locale`).
+    pub language: Option<Locale>,
     /// Which preset is shown.
     pub theme_mode: Mode,
     /// The `theme` block: the dark preset's hex colors by name; missing ones keep their defaults.
@@ -124,6 +127,11 @@ pub struct Config {
 }
 
 impl Config {
+    /// The locale the interface shows: the chosen one, else the system's.
+    pub fn locale(&self) -> Locale {
+        self.language.unwrap_or_else(crate::i18n::system_locale)
+    }
+
     /// The colors of the preset in use.
     pub fn palette(&self) -> &Palette {
         match self.theme_mode {
@@ -155,6 +163,7 @@ impl Default for Config {
             fork_resume_prompt: PathBuf::from(DEFAULT_FORK_RESUME_PROMPT_FILE),
             rich_output_prompt: Some(PathBuf::from(DEFAULT_RICH_OUTPUT_PROMPT_FILE)),
             shortcuts: Arc::default(),
+            language: None,
             theme_mode: Mode::default(),
             theme: Palette::default(),
             theme_light: Palette::preset(Mode::Light),
@@ -276,6 +285,15 @@ impl Config {
             None => {}
             Some(Value::Object(map)) => cfg.shortcuts = Arc::new(Keymap::parse(map)?),
             Some(_) => return Err("shortcuts must be an object".into()),
+        }
+        match obj.get("language").map(Value::as_str) {
+            None | Some(Some("auto")) => {}
+            Some(code) => {
+                cfg.language = Some(
+                    code.and_then(Locale::from_code)
+                        .ok_or("language must be \"auto\", \"en\", \"es\", \"pl\" or \"zh-TW\"")?,
+                );
+            }
         }
         match obj.get("theme_mode") {
             None => {}

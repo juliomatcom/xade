@@ -39,6 +39,8 @@ pub enum UiMsg {
     Report(ErrorReport),
     /// A non-fatal problem from a background task, for the status bar.
     Warn(String),
+    /// The system CJK font a locale asked for; `None` when none is installed.
+    CjkFont(Option<Arc<egui::FontData>>),
     /// A picture a chat asked for, read and decoded.
     MediaLoaded(media::Loaded),
     /// A canvas or web page handed to the browser, or why not.

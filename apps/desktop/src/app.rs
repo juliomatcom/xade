@@ -232,6 +232,10 @@ pub struct App {
     quit: Option<Quit>,
     /// A theme change waiting for the loading overlay to be on screen.
     pending_theme: Option<PendingTheme>,
+    /// The system CJK font, once a locale needed it (`UiMsg::CjkFont`); kept for later rebuilds.
+    cjk_font: Option<Arc<egui::FontData>>,
+    /// Whether the CJK font was asked for, so it is looked up at most once.
+    cjk_requested: bool,
     /// A checked backup file waiting for the user to confirm its import, or a refusal warning.
     pub pending_import: Option<backup_modal::PendingImport>,
     /// Text selected in a chat and where the pointer left it: the Copy / Quote popup.
@@ -394,6 +398,8 @@ impl App {
             pending_quit: false,
             quit: None,
             pending_theme: None,
+            cjk_font: None,
+            cjk_requested: false,
             pending_import: None,
             selection_menu: None,
             running_checked: None,
@@ -526,6 +532,8 @@ impl App {
             pending_quit: false,
             quit: None,
             pending_theme: None,
+            cjk_font: None,
+            cjk_requested: false,
             pending_import: None,
             selection_menu: None,
             running_checked: None,
@@ -658,17 +666,37 @@ impl App {
         if let Some(local) = &self.local {
             local.set_disabled_tools(next.local_ai_disabled_tools.clone());
         }
+        let locale = next.locale();
+        crate::i18n::set_locale(locale);
+        if locale.needs_cjk_font() {
+            self.request_cjk_font();
+        }
         if next.font_family != self.config.font_family
             || next.code_font_family != self.config.code_font_family
         {
-            let (defs, error) =
-                config::font_definitions(next.font_family.as_deref(), &next.code_font_family);
-            if let Some(e) = error {
-                self.warn(format!("settings.json: {e}"));
-            }
-            ctx.set_fonts(defs);
+            self.set_fonts(ctx, &next);
         }
         self.config = next;
+    }
+
+    /// Installs `config`'s fonts, plus the CJK font once it was found.
+    fn set_fonts(&mut self, ctx: &egui::Context, config: &Config) {
+        let (defs, error) =
+            config::font_definitions(config.font_family.as_deref(), &config.code_font_family);
+        if let Some(e) = error {
+            self.warn(format!("settings.json: {e}"));
+        }
+        ctx.set_fonts(config::with_cjk(defs, self.cjk_font.as_ref()));
+    }
+
+    /// Looks for a system CJK font off the UI thread; it arrives as `UiMsg::CjkFont`.
+    fn request_cjk_font(&mut self) {
+        if std::mem::replace(&mut self.cjk_requested, true) {
+            return;
+        }
+        let bridge = self.bridge.clone();
+        self.rt
+            .spawn_blocking(move || bridge.send(UiMsg::CjkFont(config::cjk_font())));
     }
 
     // ----- background work -----
@@ -937,6 +965,14 @@ impl App {
             }
             UiMsg::Report(report) => self.report(report),
             UiMsg::Warn(message) => self.warn(message),
+            UiMsg::CjkFont(Some(font)) => {
+                self.cjk_font = Some(font);
+                let (ctx, config) = (self.bridge.ctx.clone(), self.config.clone());
+                self.set_fonts(&ctx, &config);
+            }
+            UiMsg::CjkFont(None) => {
+                tracing::warn!("no Traditional Chinese font is installed; CJK text may not show")
+            }
             UiMsg::BackupExported(result) => self.on_backup_exported(result),
             UiMsg::BackupValidated(result) => self.on_backup_validated(result),
             UiMsg::BackupImported(result) => self.on_backup_imported(result),
