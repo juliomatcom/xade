@@ -44,6 +44,232 @@
     }
   },
   "layout": {
-    "language": "Language"
+    "language": "Language",
+    "logoAlt": "Xade logo",
+    "rust": "Powered by Rust",
+    "nav": {
+      "main": "Main",
+      "mobile": "Mobile",
+      "product": "Product",
+      "project": "Project"
+    },
+    "header": {
+      "teams": "Teams",
+      "localAi": "Local AI",
+      "why": "Why Xade",
+      "install": "Install",
+      "download": "Download",
+      "downloadTitleCount": "All-time release downloads (measured by GitHub)",
+      "downloadTitle": "Download Xade",
+      "closeMenu": "Close menu",
+      "openMenu": "Open menu"
+    },
+    "footer": {
+      "tagline": "Agentic Development Environment. A team of coding agents in one window. Native Rust, open, free and independent.",
+      "viewOnGithub": "View on GitHub",
+      "teams": "Teams",
+      "localAi": "Local AI",
+      "sharedMemory": "Shared Memory",
+      "why": "Why Xade",
+      "install": "Install",
+      "faq": "FAQ",
+      "t3": "T3 Code alternative",
+      "github": "GitHub",
+      "releases": "Releases",
+      "reportIssue": "Report an issue",
+      "privacy": "Privacy",
+      "terms": "Terms",
+      "license": "MIT License",
+      "rights": "© {{year}} {{owner}}. All rights reserved.",
+      "licenseNote": "The Xade source code is released under the <license>MIT License</license>. Xade and the Xade logo are trademarks of {{owner}}; the license does not grant rights to the name or logo."
+    }
+  },
+  "home": {
+    "hero": {
+      "eyebrow": "Open, Free and Independent",
+      "title": "Agentic <gradient>Development Environment</gradient>",
+      "subtitle": "Bring your own subscription. Orchestrate your Coding Agents in one place. Build your own AI Software Factory, vendor-free.",
+      "installIn": "Install in {{os}}",
+      "installXade": "Install Xade",
+      "installTip": "One command to install in seconds.",
+      "viewOnGithub": "View on GitHub",
+      "privacy": "Zero telemetry, zero tracking. Xade saves your session history on your machine."
+    },
+    "clis": {
+      "label": "Supported agent CLIs"
+    },
+    "carousel": {
+      "region": "Xade demo and screenshots",
+      "previous": "Previous slide",
+      "next": "Next slide",
+      "choose": "Choose slide",
+      "play": "Play",
+      "pause": "Pause",
+      "multi": {
+        "label": "Multi-Session",
+        "alt": "Xade demo: a Multi-Session of #neon-1 on Antigravity, #opus-1 on Claude Code and #v4-flash-1 on OpenCode plans, codes and tests a feature in one window while a solo session fixes a slow query beside it"
+      },
+      "home": {
+        "label": "Home",
+        "alt": "Xade Home view: a grid of searchable sessions, including a Multi-Session card with its member handles, with status and prompt-cache timers"
+      }
+    },
+    "scroll": {
+      "top": "Scroll to top",
+      "down": "Scroll down"
+    },
+    "speed": {
+      "eyebrow": "Powered by Rust",
+      "title": "Super fast, because it is native",
+      "text": "No browser engine and no web runtime. Xade is a single native Rust binary that renders on the GPU, built to stay responsive while several agents stream at once.",
+      "rendered": "rendered"
+    },
+    "charts": {
+      "region": "Xade and T3 Code compared",
+      "choose": "Choose chart",
+      "lowerIsBetter": "Lower is better",
+      "sourceXade": "Xade releases",
+      "sourceT3": "T3 Code releases",
+      "memory": {
+        "tab": "Memory and CPU",
+        "title": "2.6x less memory at idle",
+        "idleMemory": "Idle memory",
+        "idleMemoryDetail": "Range: Xade 136–311, T3 Code 622–809",
+        "idleCpu": "Idle CPU, share of one core",
+        "idleCpuDetail": "Range: Xade 0.48–0.77, T3 Code 0.71–2.47",
+        "footnote": "Measured by Xade's author on {{measured}}: Xade 0.10.0 and T3 Code (Beta) 0.1.13 on an Apple M5 Pro (18-core CPU), 48 GB RAM, macOS 27.2. Median of 3 runs. Memory is the physical footprint of all app processes 60 s after launch; CPU covers the next 60 s. Other apps stayed open. Xade held more history (10,408 messages against 2,319), and window sizes differed slightly. Start time was not measured."
+      },
+      "size": {
+        "tab": "Download size",
+        "title": "Over 10x smaller to download",
+        "footnote": "Desktop app downloads: Xade 0.10.0 and the smallest T3 Code 0.1.13 desktop package per platform (.zip on macOS, .deb on Linux). 1 MB is 1,000,000 bytes. Checked {{measured}}."
+      }
+    },
+    "why": {
+      "title": "One place for every agent and model",
+      "text": "Today Xade drives Claude Code, Codex, Antigravity, OpenCode, Grok, GitHub Copilot and Local models on your own computer—solo or as saved teams with shared memory—and sessions can be forked between them.",
+      "pillars": {
+        "teams": {
+          "title": "Saved teams & shared memory",
+          "desc": "Save a roster of models with their thinking levels, an instructions.md, and Markdown memory shared across every CLI. Memory is read once per session, so provider prompt caches stay intact."
+        },
+        "setup": {
+          "title": "Your setup, as is",
+          "desc": "Xade drives the official agent CLIs you already have installed and signed in, with your settings, MCP servers, skills and permission rules. No API keys to paste and nothing new to configure."
+        },
+        "fork": {
+          "title": "Hit a limit? Switch providers",
+          "desc": "Fork a session to another provider when you hit a rate limit or want a second opinion. The new agent starts from a summary of the work, without leaving the workspace."
+        },
+        "free": {
+          "title": "100% free, local & open source",
+          "desc": "MIT licensed, with zero telemetry, no Xade account, and no paywall. Session history, saved teams and memory stay on your machine in SQLite and plain Markdown files."
+        }
+      }
+    },
+    "features": {
+      "title": "Everything you need, nothing you don't",
+      "text": "Simple, opinionated and really fast. History is saved locally; it runs the official CLIs you already have.",
+      "sideBySide": {
+        "title": "Side by side",
+        "desc": "Run multiple agent sessions in side-by-side windows."
+      },
+      "setup": {
+        "title": "Your setup, as is",
+        "desc": "Your login, CLAUDE.md files, MCP servers, skills and permission rules all apply."
+      },
+      "review": {
+        "title": "Review before it lands",
+        "desc": "Every change shows up in a side-by-side diff. Turn auto-approve on or off per session."
+      },
+      "search": {
+        "title": "Searchable sessions",
+        "desc": "Saved locally in SQLite and searchable. Typos are fine. Import and resume existing sessions."
+      },
+      "model": {
+        "title": "Model, effort, context",
+        "desc": "Pick the model and effort level, and watch the context and token meters."
+      },
+      "git": {
+        "title": "Git in view",
+        "desc": "The branch and changed-file count stay visible in the bottom bar."
+      }
+    },
+    "install": {
+      "title": "Install",
+      "text": "One command for macOS (Apple Silicon), Linux (x86_64, aarch64) and Windows (x86_64). Run it again to update.",
+      "requires": "Requires git and at least one of these, installed and signed in: Claude Code, Codex (<code>codex</code>), Antigravity (<code>agy</code>), OpenCode (<code>opencode</code>) Grok (<code>grok</code>) or GitHub Copilot (<code>copilot</code>). VS Code with the <code>code</code> command is optional. Linux needs a Vulkan-capable GPU driver.",
+      "copy": "copy",
+      "copied": "copied",
+      "orDownload": "Or download a build",
+      "builds": "Builds are published on every push to main.",
+      "allReleases": "All releases",
+      "unsigned": "Unsigned builds: right-click Xade.app → Open on macOS; SmartScreen → More info → Run anyway on Windows."
+    },
+    "faq": {
+      "title": "Frequently asked questions",
+      "t3": "Coming from T3 Code? <link>See how Xade compares as a T3 Code alternative</link>.",
+      "items": {
+        "what": {
+          "q": "What is Xade?",
+          "a": "Xade is a fast native desktop app, written in Rust, where a team of AI coding agents shares one window: they talk to each other and plan, build and review together while you lead. You can also run sessions side by side. The name is short for X-provider Agentic Development Environment and is pronounced \"zade\"."
+        },
+        "free": {
+          "q": "Is Xade free? Do I need a subscription?",
+          "a": "Yes. Xade is 100% free and open source under the MIT License. There is no Xade subscription, account, or paywall; it simply runs the official agent CLIs you already have installed."
+        },
+        "t3": {
+          "q": "How does Xade compare to T3 Code (t3.codes)?",
+          "a": "Xade puts a team of models from Claude Code, Codex, Antigravity, OpenCode, Grok and GitHub Copilot in one chat and one folder. It is a native Rust app with no Electron and no Node runtime, and its macOS download is {{xade}} MB, more than 10x smaller than T3 Code's {{t3}} MB. Xade sends no telemetry, while T3 Code's usage telemetry is on by default (as of November 2026)."
+        },
+        "multiVsT3": {
+          "q": "How is a Multi-Session different from T3 Code?",
+          "a": "In T3 Code each agent works in its own thread. A Xade Multi-Session is a shared room where you talk to several peer models in one chat, all at once, with no gatekeeper agent in between."
+        },
+        "agents": {
+          "q": "Which AI coding agents does Xade support?",
+          "a": "Today Xade drives Claude Code, Codex, Antigravity, OpenCode, Grok and GitHub Copilot, plus Local models that run on your own computer, and a session can be forked from one to another."
+        },
+        "privacy": {
+          "q": "Does my code stay on my machine?",
+          "a": "Xade has no telemetry and saves your session history on your machine. The agents you run still send prompts and code to their model providers, under your own account with each one."
+        },
+        "handoff": {
+          "q": "Do I need a handoff.md file to pass work between agents?",
+          "a": "No. In a Multi-Session your agents share one window and one folder, and pass plans and results to each other with broadcasts, so you do not write a markdown file and carry it to the next agent."
+        },
+        "multi": {
+          "q": "What is a Multi-Session?",
+          "a": "A Multi-Session is a team of models in one window, working in the same folder. You message all of them or one by its #handle, and they pass plans and results to each other with broadcasts. The members are chosen when you start it, and Auto is on for each unless you turn it off."
+        },
+        "broadcasts": {
+          "q": "Do the models in a Multi-Session see everything each other writes?",
+          "a": "No. A model's normal reply is shown only to you. Teammates receive only what it marks as a broadcast, and those are highlighted in the Team feed. After 12 broadcast rounds in a row, delivery pauses until you resume it or send a message."
+        },
+        "keys": {
+          "q": "Do I need API keys?",
+          "a": "No. Xade runs the agent CLIs you already have installed and logged in, so your existing CLI login, settings, CLAUDE.md files, MCP servers and skills all apply."
+        },
+        "platforms": {
+          "q": "What platforms does Xade run on?",
+          "a": "macOS (Apple Silicon), Linux (x86_64 and aarch64) and Windows (x86_64). Linux needs a Vulkan-capable GPU driver."
+        },
+        "fast": {
+          "q": "Why is Xade fast?",
+          "a": "It is a single native Rust binary rendered on the GPU, with no Electron or web runtime."
+        },
+        "review": {
+          "q": "Can I review the changes an agent makes?",
+          "a": "Yes. Every change appears in a side-by-side diff before it is applied. You can turn auto-approve on or off per session, and changes still show up for review afterwards."
+        }
+      }
+    },
+    "openSource": {
+      "label": "Built from jade",
+      "title": "Open source, built in the open",
+      "text": "Xade is MIT licensed and written in Rust. Read the code, file an issue, or send a pull request.",
+      "viewOnGithub": "View on GitHub",
+      "reportIssue": "Report an issue"
+    }
   }
 }
