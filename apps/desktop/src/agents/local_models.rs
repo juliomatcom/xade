@@ -560,10 +560,15 @@ mod tests {
         // Strongest fitting model is recommended at the top on a 48 GB Mac.
         assert!(rows[0].recommended);
         assert_eq!(rows[0].fit, FitStatus::Fits);
-        // Too big for 70% of 48 GB: still listed at the end, with its smallest build.
         let qwen4 = row(&rows, "Qwen4");
-        assert_eq!(qwen4.fit, FitStatus::TooLarge);
-        assert_eq!(qwen4.quant, "AD-IQ4_XS");
+        assert_eq!(qwen4.fit, FitStatus::Fits);
+        assert_eq!(qwen4.quant, "AD-IQ3_S");
+        // Too big for 70% of 32 GB: still listed at the end, with its smallest build.
+        let mac32 = HardwareInfo::apple_silicon("Apple M5 Pro", 32 * GIB);
+        let rows32 = catalog_rows(&catalog(), &mac32, &[]);
+        let qwen4_32 = row(&rows32, "Qwen4");
+        assert_eq!(qwen4_32.fit, FitStatus::TooLarge);
+        assert_eq!(qwen4_32.quant, "AD-IQ3_S");
     }
 
     #[test]

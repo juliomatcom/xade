@@ -86,7 +86,7 @@ fn local(data: &Path, installed: bool, pool_binary: Option<&Path>) -> Arc<LocalP
         },
     );
     let provider = LocalProvider::with_pool(store, pool)
-        .with_hardware(HardwareInfo::apple_silicon("Apple M5 Pro", 48 * GIB))
+        .with_hardware(HardwareInfo::apple_silicon("Apple M5 Pro", 32 * GIB))
         .with_fetcher(Arc::new(|_, _, _| Ok(variants())));
     // A stand-in for the managed OpenCode: it is never run here.
     Arc::new(if installed {
@@ -129,7 +129,7 @@ fn the_local_models_screen_judges_models_by_the_hardware_and_fetches_any_repo() 
             .is_some()
     });
     x.wait_for("the hardware and the curated list", |ui| {
-        has(ui, "Apple M5 Pro \u{2022} 34 GB VRAM / 48 GB RAM (Metal)")
+        has(ui, "Apple M5 Pro \u{2022} 22 GB VRAM / 32 GB RAM (Metal)")
             && has(ui, "Devstral Small 2507")
     });
     assert!(!has(&x.ui, "Qwen4 35B A3B Uncensored"), "too large: hidden");

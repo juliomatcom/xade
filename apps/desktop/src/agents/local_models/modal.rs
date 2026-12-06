@@ -635,7 +635,7 @@ mod tests {
         let mut app = App::for_test(&ctx, rt.handle().clone(), &dir.join("workspace.db"));
         if with_local {
             let store = Arc::new(LocalModelStore::new(dir.join("local")));
-            let hw = HardwareInfo::apple_silicon("Apple M5 Pro", 48 * GIB);
+            let hw = HardwareInfo::apple_silicon("Apple M5 Pro", 32 * GIB);
             app.local = Some(Arc::new(LocalProvider::new(store).with_hardware(hw)));
         }
         app.local_models_open = true;
@@ -712,7 +712,7 @@ mod tests {
         for want in [
             "Local Models",
             "Close",
-            "Apple M5 Pro \u{2022} 34 GB VRAM / 48 GB RAM (Metal)",
+            "Apple M5 Pro \u{2022} 22 GB VRAM / 32 GB RAM (Metal)",
             "Recommended for your hardware",
             "Devstral Small 2507",
             "Compatible",

@@ -77,8 +77,7 @@
     "family": "Qwen",
     "repo": "AtomicChat/Qwen4-35B-A3B-Uncensored-GGUF",
     "quants": [
-      { "id": "AD-IQ4_XS", "bytes": 35430220064 },
-      { "id": "AD-Q4_K_M", "bytes": 38576714016 }
+      { "id": "AD-IQ3_S", "bytes": 31088349472 }
     ]
   }
 ]

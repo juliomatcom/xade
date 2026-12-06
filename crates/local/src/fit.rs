@@ -160,19 +160,24 @@ mod tests {
     }
 
     #[test]
-    fn a_48_gb_mac_fits_devstral_and_the_30b_but_not_the_qwen4() {
-        let hw = HardwareInfo::apple_silicon("Apple M5 Pro", 48 * GIB);
+    fn a_48_gb_mac_fits_qwen4_and_a_32_gb_mac_does_not() {
+        let hw48 = HardwareInfo::apple_silicon("Apple M5 Pro", 48 * GIB);
         assert_eq!(
-            status(&hw, "devstral-small-2507", "Q4_K_M"),
+            status(&hw48, "devstral-small-2507", "Q4_K_M"),
             FitStatus::Fits
         );
         assert_eq!(
-            status(&hw, "qwen3-coder-30b-a3b", "Q4_K_M"),
+            status(&hw48, "qwen3-coder-30b-a3b", "Q4_K_M"),
             FitStatus::Fits
         );
-        assert_eq!(status(&hw, "glm-4-32b", "Q4_K_M"), FitStatus::Fits);
+        assert_eq!(status(&hw48, "glm-4-32b", "Q4_K_M"), FitStatus::Fits);
         assert_eq!(
-            status(&hw, "qwen4-35b-a3b-uncensored", "AD-IQ4_XS"),
+            status(&hw48, "qwen4-35b-a3b-uncensored", "AD-IQ3_S"),
+            FitStatus::Fits
+        );
+        let hw32 = HardwareInfo::apple_silicon("Apple M5 Pro", 32 * GIB);
+        assert_eq!(
+            status(&hw32, "qwen4-35b-a3b-uncensored", "AD-IQ3_S"),
             FitStatus::TooLarge
         );
     }
@@ -183,7 +188,7 @@ mod tests {
         assert_eq!(status(&hw, "qwen3-14b", "Q8_0"), FitStatus::Fits);
         assert_eq!(status(&hw, "glm-4-32b", "Q4_K_M"), FitStatus::Fits);
         assert_eq!(
-            status(&hw, "qwen4-35b-a3b-uncensored", "AD-Q4_K_M"),
+            status(&hw, "qwen4-35b-a3b-uncensored", "AD-IQ3_S"),
             tight("Partial offload — slower")
         );
         let small = HardwareInfo::discrete_gpu("GTX", 8 * GIB, 8 * GIB, AccelBackend::Cuda);
