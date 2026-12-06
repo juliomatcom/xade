@@ -252,8 +252,8 @@ impl App {
         session_picker::show(self, &ctx);
         file_picker::show(self, &ctx);
         running::confirm_modal(self, &ctx);
-        multi_modal::show(self, &ctx);
         modal::show(self, &ctx);
+        multi_modal::show(self, &ctx);
         // Last, so its question is on top of the dialog that asked it.
         delete::show(self, &ctx);
         backup_modal::show(self, &ctx);

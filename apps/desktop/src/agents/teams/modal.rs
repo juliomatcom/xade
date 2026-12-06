@@ -19,7 +19,7 @@ use crate::settings::theme;
 use crate::ui::controls;
 use crate::ui::icons;
 use crate::ui::loading;
-use crate::windows::multi_modal::{self, Columns, MemberFields};
+use crate::windows::multi::modal::{self, Columns, MemberFields};
 
 mod state;
 #[cfg(test)]

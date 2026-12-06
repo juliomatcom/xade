@@ -297,10 +297,9 @@ pub(super) fn members(
         .auto_shrink([false, true])
         .show(ui, |ui| {
             for (i, member) in form.members.iter_mut().enumerate() {
-                let usable =
-                    multi_modal::usable(app, &providers, member.provider_id, &member.model_id);
+                let usable = modal::usable(app, &providers, member.provider_id, &member.model_id);
                 ui.horizontal(|ui| {
-                    multi_modal::cell(ui, multi_modal::COL_HANDLE, |ui| {
+                    modal::cell(ui, modal::COL_HANDLE, |ui| {
                         let handle = handles.get(i).map_or("agent", String::as_str);
                         let handle = RichText::new(format!("#{handle}"))
                             .strong()
@@ -312,8 +311,8 @@ pub(super) fn members(
                         model_id: &mut member.model_id,
                         effort: &mut member.effort,
                     };
-                    multi_modal::member_fields(app, ui, i, &providers, columns, fields);
-                    if multi_modal::remove_button(ui, can_remove).clicked() {
+                    modal::member_fields(app, ui, i, &providers, columns, fields);
+                    if modal::remove_button(ui, can_remove).clicked() {
                         remove = Some(i);
                     }
                 });
@@ -343,7 +342,7 @@ pub(super) fn members(
             {
                 form.members.push(SavedTeamMember {
                     provider_id: provider,
-                    model_id: multi_modal::default_spec(app, provider).model_id,
+                    model_id: modal::default_spec(app, provider).model_id,
                     effort: Effort::Default,
                 });
             }

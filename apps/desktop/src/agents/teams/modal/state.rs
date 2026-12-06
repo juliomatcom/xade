@@ -463,7 +463,7 @@ impl App {
                 let members = [first, second]
                     .map(|p| SavedTeamMember {
                         provider_id: p,
-                        model_id: multi_modal::default_spec(self, p).model_id,
+                        model_id: modal::default_spec(self, p).model_id,
                         effort: Effort::Default,
                     })
                     .to_vec();
