@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
-import { activeLocale, href, LOCALE_LABEL, LOCALE_NAME, LOCALE_TAGS, LOCALES, pageIn } from "./i18n";
+import { activeLocale, href, LOCALE_LABEL, LOCALE_NAME, LOCALE_TAGS, LOCALES, pageIn, saveLocale } from "./i18n";
 
 // Legal name shown in the footer.
 const OWNER = "Julio César Martín Cabrera";
@@ -198,7 +198,10 @@ function LanguageMenu({ className }: { className: string }) {
                 href={pageIn(l)}
                 hrefLang={LOCALE_TAGS[l].lang}
                 lang={LOCALE_TAGS[l].lang}
-                onClick={() => setOpen(false)}
+                onClick={() => {
+                  saveLocale(l);
+                  setOpen(false);
+                }}
                 className="block px-3 py-1.5 text-xs font-medium text-slate-300 transition hover:bg-slab hover:text-white"
               >
                 {LOCALE_NAME[l]}
@@ -223,7 +226,7 @@ function LanguageSwitcher({ className }: { className: string }) {
             {LOCALE_NAME[l]}
           </span>
         ) : (
-          <a key={l} href={pageIn(l)} hrefLang={LOCALE_TAGS[l].lang} lang={LOCALE_TAGS[l].lang} className="rounded px-1.5 py-1 text-slate-400 transition hover:text-white">
+          <a key={l} href={pageIn(l)} hrefLang={LOCALE_TAGS[l].lang} lang={LOCALE_TAGS[l].lang} onClick={() => saveLocale(l)} className="rounded px-1.5 py-1 text-slate-400 transition hover:text-white">
             {LOCALE_NAME[l]}
           </a>
         ),

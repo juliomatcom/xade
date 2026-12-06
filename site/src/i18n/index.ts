@@ -59,6 +59,26 @@ let active: Locale = "en";
 // The page being rendered, without its locale prefix (`/teams/`).
 let activePage = "/";
 
+const LANG_STORAGE_KEY = "xade:lang";
+
+// Persist the user's explicit language choice so unprefixed visits redirect to it.
+export function saveLocale(lang: Locale): void {
+  try {
+    localStorage.setItem(LANG_STORAGE_KEY, lang);
+  } catch {
+    // Ignore storage quota / privacy mode errors.
+  }
+}
+
+export function savedLocale(): Locale | null {
+  try {
+    const v = localStorage.getItem(LANG_STORAGE_KEY);
+    return LOCALES.find((l) => l === v) ?? null;
+  } catch {
+    return null;
+  }
+}
+
 // The locale being rendered.
 export function activeLocale(): Locale {
   return active;
