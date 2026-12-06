@@ -38,6 +38,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
     if !app.whats_new.open {
         return;
     }
+    let t = &crate::i18n::t().app;
     let mut close = false;
     let mut open_backup = None;
     let App {
@@ -47,7 +48,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
     } = app;
     let resp = crate::ui::modal(ctx, egui::Id::unique("whats_new")).show(ctx, |ui| {
         ui.set_width(WIDTH);
-        ui.label(theme::title("What's new in Xade", 20.0));
+        ui.label(theme::title(t.whats_new_title, 20.0));
         ui.add_space(8.0);
         egui::ScrollArea::vertical()
             .max_height(NOTES_HEIGHT)
@@ -55,23 +56,26 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
             .show(ui, |ui| markdown(ui, md_cache, "notes", &whats_new.notes));
         if let Some(path) = &whats_new.backup {
             ui.add_space(10.0);
-            ui.label(
-                "Your font and colors were reset to the new defaults. Your previous settings are \
-                 saved here:",
-            );
+            ui.label(t.whats_new_reset);
             let text = path.display().to_string();
             ui.add(egui::Label::new(RichText::new(&text).monospace()).wrap());
             ui.horizontal(|ui| {
-                if ui.button(icons::with(icons::COPY, "Copy path")).clicked() {
+                if ui
+                    .button(icons::with(icons::COPY, t.whats_new_copy_path))
+                    .clicked()
+                {
                     ui.ctx().copy_text(text.clone());
                 }
-                if ui.button(icons::with(icons::FILE, "Open backup")).clicked() {
+                if ui
+                    .button(icons::with(icons::FILE, t.whats_new_open_backup))
+                    .clicked()
+                {
                     open_backup = Some(path.clone());
                 }
             });
         }
         ui.add_space(12.0);
-        close = ui.add(controls::primary_button("Close")).clicked();
+        close = ui.add(controls::primary_button(t.dialog_close)).clicked();
     });
     if close || resp.should_close() || open_backup.is_some() {
         app.whats_new.open = false;

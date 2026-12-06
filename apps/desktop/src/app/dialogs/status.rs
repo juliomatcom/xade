@@ -16,6 +16,7 @@ enum State {
 }
 
 fn state_of(app: &App, id: ProviderId) -> State {
+    let t = &crate::i18n::t().app;
     if app.home.pending.contains(&id) {
         return State::Checking;
     }
@@ -26,27 +27,29 @@ fn state_of(app: &App, id: ProviderId) -> State {
                 .find(|p| p.id() == id)
                 .and_then(|p| p.account_label()),
         ),
-        Some(Err(ProviderError::NotInstalled)) => State::Failed("Not installed".into()),
-        Some(Err(ProviderError::NotLoggedIn)) => State::Failed("Not signed in".into()),
+        Some(Err(ProviderError::NotInstalled)) => State::Failed(t.status_not_installed.into()),
+        Some(Err(ProviderError::NotLoggedIn)) => State::Failed(t.status_not_signed_in.into()),
         Some(Err(e)) => State::Failed(e.to_string()),
     }
 }
 
 /// Text, dot color and whether Retry applies, for one state.
 fn describe(state: &State) -> (String, egui::Color32, bool) {
+    let t = &crate::i18n::t().app;
     match state {
-        State::Ok(None) => ("OK".into(), theme::ok(), false),
-        State::Ok(Some(label)) => (format!("OK ({label})"), theme::ok(), false),
-        State::Checking => ("Checking\u{2026}".into(), theme::text_muted(), false),
+        State::Ok(None) => (t.status_ok.into(), theme::ok(), false),
+        State::Ok(Some(label)) => ((t.status_ok_account)(label), theme::ok(), false),
+        State::Checking => (t.status_checking.into(), theme::text_muted(), false),
         State::Failed(text) => (text.clone(), theme::danger(), true),
     }
 }
 
 /// The Local row: nothing set up yet is a starting point, not a failure.
 fn describe_local(state: &State) -> (String, egui::Color32, bool) {
+    let t = &crate::i18n::t().app;
     match state {
-        State::Failed(text) if text == "Not installed" => {
-            ("Not set up".into(), theme::text_muted(), false)
+        State::Failed(text) if text == t.status_not_installed => {
+            (t.status_not_set_up.into(), theme::text_muted(), false)
         }
         other => describe(other),
     }
@@ -54,24 +57,27 @@ fn describe_local(state: &State) -> (String, egui::Color32, bool) {
 
 /// What is in place for Local AI, in two lines: the hardware, then the pieces.
 fn local_lines(local: &xade_local::LocalProvider) -> [String; 2] {
+    let t = &crate::i18n::t().app;
     let hardware = local.hardware_if_known().map_or_else(
-        || "Detecting hardware\u{2026}".to_string(),
+        || t.status_detecting_hardware.to_string(),
         |hw| hw.summary.clone(),
     );
     let status = local.status();
-    let have = |ok: bool| if ok { "installed" } else { "not installed" };
+    let have = |ok: bool| {
+        if ok {
+            t.status_installed
+        } else {
+            t.status_not_installed_piece
+        }
+    };
     let models = match status.models {
-        0 => "no models".to_string(),
-        1 => "1 model".to_string(),
-        n => format!("{n} models"),
+        0 => t.status_no_models.to_string(),
+        1 => t.status_one_model.to_string(),
+        n => (t.status_n_models)(n),
     };
     [
         hardware,
-        format!(
-            "OpenCode {}, llama-server {}, {models}",
-            have(status.opencode),
-            have(status.runtime)
-        ),
+        (t.status_local_pieces)(have(status.opencode), have(status.runtime), &models),
     ]
 }
 
@@ -80,6 +86,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
     if !app.status_open {
         return;
     }
+    let t = &crate::i18n::t().app;
     let rows: Vec<_> = app
         .providers
         .iter()
@@ -102,7 +109,10 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
     let mut manage_local = false;
     let resp = crate::ui::modal(ctx, egui::Id::unique("status")).show(ctx, |ui| {
         ui.set_min_width(400.0);
-        ui.label(theme::title(icons::with(icons::PROVIDERS, "Status"), 20.0));
+        ui.label(theme::title(
+            icons::with(icons::PROVIDERS, t.status_title),
+            20.0,
+        ));
         ui.add_space(8.0);
         egui::Grid::new("status_grid")
             .num_columns(4)
@@ -130,8 +140,11 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                     ui.label(RichText::new(text).color(theme::text_muted()));
                     if *id == ProviderId::Local {
                         // Always there, even with nothing installed: it is how Local gets set up.
-                        manage_local |= ui.button("Manage models\u{2026}").clicked();
-                    } else if *can_retry && ui.button(icons::with(icons::RETRY, "Retry")).clicked()
+                        manage_local |= ui.button(t.status_manage_models).clicked();
+                    } else if *can_retry
+                        && ui
+                            .button(icons::with(icons::RETRY, t.status_retry))
+                            .clicked()
                     {
                         retry = Some(*id);
                     }
@@ -142,14 +155,14 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
             ui.add_space(8.0);
             for line in lines {
                 ui.label(
-                    RichText::new(format!("Local: {line}"))
+                    RichText::new((t.status_local_line)(line))
                         .small()
                         .color(theme::text_muted()),
                 );
             }
         }
         ui.add_space(12.0);
-        close = ui.button("Close").clicked();
+        close = ui.button(t.dialog_close).clicked();
     });
     if let Some(id) = retry {
         app.retry_preflight(id);

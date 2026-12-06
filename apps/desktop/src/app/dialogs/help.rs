@@ -29,13 +29,14 @@ enum HelpAction {
 
 impl HelpAction {
     fn label(self) -> String {
+        let t = &crate::i18n::t().app;
         match self {
-            Self::ReportBug => icons::with(icons::BUG, "Report a bug"),
-            Self::OpenLogs => icons::with(icons::FOLDER_OPEN, "Open logs folder"),
-            Self::OpenDataFolder => icons::with(icons::FOLDER_OPEN, "Open data folder"),
-            Self::OpenSettings => icons::with(icons::SETTINGS, "Open settings"),
-            Self::RestoreSettings => icons::with(icons::RETRY, "Restore defaults"),
-            Self::Shortcuts => icons::with(icons::SHORTCUTS, "Show shortcuts"),
+            Self::ReportBug => icons::with(icons::BUG, t.help_report_bug),
+            Self::OpenLogs => icons::with(icons::FOLDER_OPEN, t.help_open_logs),
+            Self::OpenDataFolder => icons::with(icons::FOLDER_OPEN, t.help_open_data),
+            Self::OpenSettings => icons::with(icons::SETTINGS, t.help_open_settings),
+            Self::RestoreSettings => icons::with(icons::RETRY, t.help_restore_defaults),
+            Self::Shortcuts => icons::with(icons::SHORTCUTS, t.help_show_shortcuts),
         }
     }
 }
@@ -58,107 +59,71 @@ fn with_key(text: &str, action: Action) -> String {
 
 /// The entries, left column first; `data` is the data folder, shown where it helps.
 fn entries(data: &str, send_on_enter: bool) -> (Vec<Entry>, Vec<Entry>) {
+    let t = &crate::i18n::t().app;
     let left = vec![
         Entry {
-            question: "How do I report a bug?",
-            answer: "Open an issue on GitHub with what you did, what you expected and the last \
-                     lines of the log. When Xade shows an error, its Open GitHub issue button \
-                     fills the issue in for you, with your home folder and emails masked."
-                .into(),
+            question: t.help_q_report,
+            answer: t.help_a_report.into(),
             actions: &[HelpAction::ReportBug, HelpAction::OpenLogs],
         },
         Entry {
-            question: "Where are the logs?",
-            answer: format!(
-                "In {data}/logs, one file per day, the last 7 kept. A crash also writes a crash-*.txt file there."
-            ),
+            question: t.help_q_logs,
+            answer: (t.help_a_logs)(data),
             actions: &[HelpAction::OpenLogs],
         },
         Entry {
-            question: "Where does Xade keep my data?",
-            answer: format!(
-                "Everything lives in {data}: workspace.db (sessions and messages), \
-                 settings.json, windows.txt (windows to reopen) and the fork prompts. Set \
-                 XADE_DATA_DIR to use another folder."
-            ),
+            question: t.help_q_data,
+            answer: (t.help_a_data)(data),
             actions: &[HelpAction::OpenDataFolder],
         },
         Entry {
-            question: "How do I delete a session?",
-            answer: "Use the trash button at the bottom right of its card on Home. It deletes \
-                     the session and the CLI's own copy of it, and can't be undone. Only \
-                     sessions started in Xade have one; sessions imported from Claude Code or \
-                     Codex stay as they are in their CLI."
-                .into(),
+            question: t.help_q_delete,
+            answer: t.help_a_delete.into(),
             actions: &[],
         },
         Entry {
-            question: "How do I remove a folder from the sidebar?",
-            answer: "Right-click it and choose Close workspace. Its sessions are kept and it \
-                     comes back when you open one of them."
-                .into(),
+            question: t.help_q_remove_folder,
+            answer: t.help_a_remove_folder.into(),
             actions: &[],
         },
         Entry {
-            question: "How do I reset my settings?",
-            answer: format!(
-                "Restore defaults rewrites settings.json and keeps the old file as \
-                 settings.json.bak; right-clicking the gear at the top right does the same. \
-                 {}: changes apply as soon as you save.",
-                with_key("Open settings", Action::OpenSettings)
-            ),
+            question: t.help_q_reset,
+            answer: (t.help_a_reset)(&with_key(t.help_open_settings, Action::OpenSettings)),
             actions: &[HelpAction::OpenSettings, HelpAction::RestoreSettings],
         },
     ];
     let right = vec![
         Entry {
-            question: "What does \u{201c}Cache expired\u{201d} mean?",
-            answer: "A session idle for over an hour has lost its prompt cache, so the next \
-                     message resends the whole conversation at full price. Changing the model \
-                     or thinking effort does the same."
-                .into(),
+            question: t.help_q_cache,
+            answer: t.help_a_cache.into(),
             actions: &[],
         },
         Entry {
-            question: "Why does a session have a yellow dot?",
-            answer: "It is open in another process, such as the CLI in a terminal; the dot \
-                     pulses while that one is working. Xade asks before opening it, because \
-                     sending from both places mixes up the conversation."
-                .into(),
+            question: t.help_q_yellow_dot,
+            answer: t.help_a_yellow_dot.into(),
             actions: &[],
         },
         Entry {
-            question: "My terminal sessions don't show up.",
-            answer: "Xade imports Claude Code and Codex sessions at startup (Antigravity, \
-                     OpenCode, Grok and Copilot sessions made outside Xade are not imported). Click Refresh \
-                     sessions at the bottom of the sidebar to import new ones now."
-                .into(),
+            question: t.help_q_terminal,
+            answer: t.help_a_terminal.into(),
             actions: &[],
         },
         Entry {
-            question: "Can I send while the agent is working?",
-            answer: format!(
-                "Yes. {} sends the default way (queued until the turn ends, or steering when \
-                 send_while_running is \"steer\" in settings); {} does the other one.",
-                keymap::send_hint_key(send_on_enter),
-                keymap::send_other_hint_key(send_on_enter),
+            question: t.help_q_send_while,
+            answer: (t.help_a_send_while)(
+                &keymap::send_hint_key(send_on_enter),
+                &keymap::send_other_hint_key(send_on_enter),
             ),
             actions: &[],
         },
         Entry {
-            question: "What does Auto do?",
-            answer: format!(
-                "It approves the session's tool requests, code changes included, without \
-                 asking. {} turns it off again.",
-                with_key("The Auto button", Action::ToggleAuto)
-            ),
+            question: t.help_q_auto,
+            answer: (t.help_a_auto)(&with_key(t.help_auto_button, Action::ToggleAuto)),
             actions: &[],
         },
         Entry {
-            question: "Where are the keyboard shortcuts?",
-            answer: "Press ? anywhere outside a text box. Every shortcut can be changed in the \
-                     shortcuts block of settings.json."
-                .into(),
+            question: t.help_q_shortcuts,
+            answer: t.help_a_shortcuts.into(),
             actions: &[HelpAction::Shortcuts],
         },
     ];
@@ -195,8 +160,9 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
     if !app.help_open {
         return;
     }
+    let t = &crate::i18n::t().app;
     let data = data_dir(app).map_or_else(
-        || "the data folder".to_string(),
+        || t.help_data_folder.to_string(),
         |d| crate::app::errors::redact(&d.display().to_string(), dirs::home_dir().as_deref()),
     );
     let (left, right) = entries(&data, app.config.send_on_enter);
@@ -205,7 +171,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
     let resp = crate::ui::modal(ctx, egui::Id::unique("help")).show(ctx, |ui| {
         let width = COLUMN_WIDTH * 2.0 + COLUMN_GAP;
         ui.set_width(width);
-        ui.label(theme::title(icons::with(icons::HELP, "Help"), 20.0));
+        ui.label(theme::title(icons::with(icons::HELP, t.help_title), 20.0));
         ui.add_space(10.0);
         let max_height = (ctx.content_rect().height() - 160.0).max(200.0);
         egui::ScrollArea::vertical()
@@ -228,7 +194,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                 });
             });
         ui.add_space(4.0);
-        close = ui.button("Close").clicked();
+        close = ui.button(t.dialog_close).clicked();
     });
     if let Some(a) = action {
         apply(app, ctx, a);

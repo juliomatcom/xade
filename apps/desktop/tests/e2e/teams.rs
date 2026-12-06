@@ -14,8 +14,11 @@ fn a_team_is_composed_started_and_copied() {
     let mut x = Xade::start(&[("README.md", "hi")], [1280.0, 800.0]);
     x.ui.get_by_label(icons::MENU).click();
     x.settle();
-    x.ui.get_by_label(&icons::with(icons::MULTI, "Teams\u{2026}"))
-        .click();
+    x.ui.get_by_label(&icons::with(
+        icons::MULTI,
+        xade::i18n::EN.windows.menu_teams,
+    ))
+    .click();
     x.settle();
     x.ui.get_by_label(&icons::with(icons::NEW_SESSION, "New"))
         .click();
@@ -48,7 +51,7 @@ fn a_team_is_composed_started_and_copied() {
     x.ui.get_by_label("Close").click();
     x.settle();
 
-    x.ui.get_by_label(&icons::with(icons::MULTI, "Multi"))
+    x.ui.get_by_label(&icons::with(icons::MULTI, xade::i18n::EN.windows.top_multi))
         .click();
     x.settle();
     x.ui.get_all_by_role(egui::accesskit::Role::ComboBox)
@@ -58,12 +61,12 @@ fn a_team_is_composed_started_and_copied() {
     x.settle();
     x.ui.get_by_label_contains("Crew   #").click();
     x.settle();
-    x.ui.get_by_label("Start Multi-Session").click();
+    x.ui.get_by_label(xade::i18n::EN.windows.mm_start).click();
     let crew_menu = icons::with(icons::MULTI, "Crew");
     x.wait_for("the team's window", |ui| {
         ui.query_by_label(&crew_menu).is_some()
     });
-    x.write_where("Team", "#fake-model-1: go");
+    x.write_where(xade::i18n::EN.windows.multi_tab_team, "#fake-model-1: go");
     x.press(Modifiers::COMMAND, Key::Enter);
     x.wait_until("the first prompt", |x| !x.prompts().is_empty());
     let prompt = x.prompts()[0].clone();
@@ -78,7 +81,8 @@ fn a_team_is_composed_started_and_copied() {
 
     x.ui.get_by_label(&crew_menu).click();
     x.settle();
-    x.ui.get_by_label("Edit team").click();
+    x.ui.get_by_label(xade::i18n::EN.windows.multi_edit_team)
+        .click();
     x.settle();
     x.ui.get_by_label(&icons::with(icons::COPY, "Copy")).click();
     x.wait_for("the copy in the list", |ui| {
@@ -99,12 +103,16 @@ fn a_team_is_composed_started_and_copied() {
 #[test]
 fn a_running_team_is_saved_and_then_deleted() {
     let mut x = Xade::start(&[("README.md", "hi")], [1280.0, 800.0]);
-    x.ui.get_by_label(&icons::with(icons::MULTI, "Multi"))
+    x.ui.get_by_label(&icons::with(icons::MULTI, xade::i18n::EN.windows.top_multi))
         .click();
     x.settle();
-    x.ui.get_by_label("Start Multi-Session").click();
-    x.wait_for("the window", |ui| ui.query_by_label("Save team").is_some());
-    x.ui.get_by_label("Save team").click();
+    x.ui.get_by_label(xade::i18n::EN.windows.mm_start).click();
+    x.wait_for("the window", |ui| {
+        ui.query_by_label(xade::i18n::EN.windows.multi_save_team)
+            .is_some()
+    });
+    x.ui.get_by_label(xade::i18n::EN.windows.multi_save_team)
+        .click();
     // The name field appears, then takes the keyboard.
     x.ui.run_ok();
     x.ui.run_ok();
@@ -112,25 +120,29 @@ fn a_running_team_is_saved_and_then_deleted() {
     x.press(Modifiers::NONE, Key::Enter);
     let keepers_menu = icons::with(icons::MULTI, "Keepers");
     x.wait_for("the badge", |ui| ui.query_by_label(&keepers_menu).is_some());
-    x.write_where("Team", "/remember -t lead: first");
+    x.write_where(
+        xade::i18n::EN.windows.multi_tab_team,
+        "/remember -t lead: first",
+    );
     x.press(Modifiers::COMMAND, Key::Enter);
     x.wait_for("the answer", |ui| {
         ui.query_by_label("Remembered · lead").is_some()
     });
     assert_eq!(x.team_memories(), ["- lead: first\n"]);
-    x.write_where("Team", "hello team");
+    x.write_where(xade::i18n::EN.windows.multi_tab_team, "hello team");
     x.press(Modifiers::COMMAND, Key::Enter);
     // The echoing model repeats the team note's tags, so broadcasts may follow.
     x.wait_until("both members' prompts", |x| x.prompts().len() >= 2);
 
     x.ui.get_by_label(&keepers_menu).click();
     x.settle();
-    x.ui.get_by_label("Edit team").click();
+    x.ui.get_by_label(xade::i18n::EN.windows.multi_edit_team)
+        .click();
     x.settle();
     x.ui.get_by_label(&icons::with(icons::TRASH, "Delete"))
         .click();
     x.settle();
-    x.ui.get_by_label("Delete").click();
+    x.ui.get_by_label(xade::i18n::EN.app.delete_button).click();
     x.wait_until("the files to go", |x| {
         x.team_files("team.json").is_empty() && x.team_memories().is_empty()
     });
@@ -142,9 +154,11 @@ fn a_running_team_is_saved_and_then_deleted() {
 
     x.press(Modifiers::COMMAND, Key::W);
     x.wait_for("the window to close", |ui| {
-        ui.query_by_label("Team").is_none()
+        ui.query_by_label(xade::i18n::EN.windows.multi_tab_team)
+            .is_none()
     });
-    x.ui.get_by_label(&icons::with(icons::HOME, "Home")).click();
+    x.ui.get_by_label(&icons::with(icons::HOME, xade::i18n::EN.windows.top_home))
+        .click();
     x.wait_for("the card on Home", |ui| {
         ui.query_by_label_contains("#fake-model-1 \u{00B7} #fake-model-2")
             .is_some()
@@ -152,7 +166,8 @@ fn a_running_team_is_saved_and_then_deleted() {
     x.ui.get_by_label_contains("#fake-model-1 \u{00B7} #fake-model-2")
         .click();
     x.wait_for("the chat, a one-off again", |ui| {
-        ui.query_by_label("Save team").is_some()
+        ui.query_by_label(xade::i18n::EN.windows.multi_save_team)
+            .is_some()
             && ui
                 .query_all_by_label_contains("hello team")
                 .next()

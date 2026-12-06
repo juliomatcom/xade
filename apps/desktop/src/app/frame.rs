@@ -56,11 +56,8 @@ impl App {
     pub(super) fn update(&mut self, ctx: &egui::Context) {
         if let Some(reason) = self.writer.take_failure() {
             self.report(ErrorReport::new(
-                "Saving is disabled",
-                format!(
-                    "{reason}. New messages and sessions are no longer saved; restart Xade to \
-                     recover."
-                ),
+                crate::i18n::t().app.err_saving_disabled,
+                (crate::i18n::t().app.err_saving_disabled_body)(&reason),
             ));
         }
         // The Status and guide buttons set the flag; the model picker leaves a request.
@@ -200,7 +197,7 @@ impl App {
             }
             _ => {}
         }
-        self.warn("Drop files on a session window to mention them.");
+        self.warn(crate::i18n::t().app.warn_drop_files);
     }
 
     /// True while startup is still waiting to know whether a saved window or initial-workspace
@@ -246,7 +243,7 @@ impl App {
             .frame(frame)
             .show(ui, |ui| match self.view {
                 View::Home if startup_loading => {
-                    loading::show_over(ui, ui.max_rect(), "Loading\u{2026}");
+                    loading::show_over(ui, ui.max_rect(), crate::i18n::t().app.loading);
                 }
                 View::Home => home::grid(self, ui),
                 View::Workspace => workspace::show(self, ui),

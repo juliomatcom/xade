@@ -99,7 +99,8 @@ fn local(data: &Path, installed: bool, pool_binary: Option<&Path>) -> Arc<LocalP
 fn open_local_models(x: &mut Xade) {
     x.ui.get_by_label(icons::MENU).click();
     x.settle();
-    x.ui.get_by_label("Local models\u{2026}").click();
+    x.ui.get_by_label(xade::i18n::EN.windows.menu_local_models)
+        .click();
     x.wait_for("the Local Models screen", |ui| {
         ui.query_by_label("Local Models").is_some()
     });

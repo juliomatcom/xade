@@ -4,7 +4,7 @@ use super::*;
 
 /// A store read that failed in a background task: the user sees it, with the cause.
 pub(super) fn read_failed(bridge: &Bridge, what: &str, e: &xade_store::StoreError) {
-    let report = ErrorReport::new(format!("Could not read {what}"), e.to_string());
+    let report = ErrorReport::new((crate::i18n::t().app.err_read)(what), e.to_string());
     bridge.send(UiMsg::Report(report));
 }
 
@@ -28,7 +28,7 @@ pub(super) async fn add_workspace(
         is_open: true,
     }));
     if let Err(e) = added {
-        let report = ErrorReport::new("Could not add the folder", e.to_string());
+        let report = ErrorReport::new(crate::i18n::t().app.err_add_folder, e.to_string());
         bridge.send(UiMsg::Report(report));
         return None;
     }
@@ -42,7 +42,7 @@ pub(super) async fn add_workspace(
             id.map(|id| (generation, id, ws))
         }
         Err(e) => {
-            read_failed(bridge, "workspaces", &e);
+            read_failed(bridge, crate::i18n::t().app.err_read_workspaces, &e);
             None
         }
     }
@@ -60,7 +60,7 @@ impl App {
             let generation = gen_counter.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
             match reader.list_workspaces().await {
                 Ok(ws) => bridge.send(UiMsg::Workspaces(generation, ws)),
-                Err(e) => read_failed(&bridge, "workspaces", &e),
+                Err(e) => read_failed(&bridge, crate::i18n::t().app.err_read_workspaces, &e),
             }
         });
     }
@@ -93,7 +93,7 @@ impl App {
             };
             match res {
                 Ok(page) => bridge.send(UiMsg::Cards { generation, page }),
-                Err(e) => read_failed(&bridge, "sessions", &e),
+                Err(e) => read_failed(&bridge, crate::i18n::t().app.err_read_sessions, &e),
             }
         });
     }
@@ -114,7 +114,7 @@ impl App {
             };
             match res {
                 Ok(page) => bridge.send(UiMsg::PickerCards { generation, page }),
-                Err(e) => read_failed(&bridge, "sessions", &e),
+                Err(e) => read_failed(&bridge, crate::i18n::t().app.err_read_sessions, &e),
             }
         });
     }
@@ -413,7 +413,7 @@ impl App {
     /// when there is no folder or Local is not ready, after saying why.
     pub(crate) fn new_local_chat(&mut self, model_id: String) -> bool {
         if !self.available(ProviderId::Local) {
-            self.warn("Local is still checking; try again in a moment.");
+            self.warn(crate::i18n::t().app.warn_local_checking);
             return false;
         }
         let ws = self.home.scope.or_else(|| {
@@ -424,7 +424,7 @@ impl App {
                 .map(|w| w.id)
         });
         let Some(ws_id) = ws else {
-            self.warn("Open a folder first to start a Local chat.");
+            self.warn(crate::i18n::t().app.warn_local_needs_folder);
             return false;
         };
         self.new_session_with(ws_id, ProviderId::Local, Some(model_id));

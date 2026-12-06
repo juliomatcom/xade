@@ -57,10 +57,14 @@ fn memory_is_saved_undone_proposed_and_typed() {
 
     x.ui.get_by_label(icons::MENU).click();
     x.settle();
-    x.ui.get_by_label_contains(&icons::with(icons::MEMORY, "Memory"))
-        .click();
+    x.ui.get_by_label_contains(&icons::with(
+        icons::MEMORY,
+        xade::i18n::EN.windows.sidebar_memory,
+    ))
+    .click();
     x.settle();
-    x.ui.get_by_label("Global memory").click();
+    x.ui.get_by_label(xade::i18n::EN.windows.menu_global_memory)
+        .click();
     x.wait_up_to(Duration::from_secs(30), "global.md in an editor", |ui| {
         editor_text(ui).is_some()
     });
