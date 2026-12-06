@@ -56,7 +56,7 @@ Orientation for the Local provider (`ProviderId::Local`, serializes as `"local"`
 ## Catalog (`assets/catalog.json`)
 - Six curated open-weight models; each has an HF repo slug and baseline sizes. Users may paste any `owner/repo` or `huggingface.co` URL.
 
-## UI entry (`agents/local_models.rs`, `local_models_modal.rs`)
+## UI entry (`agents/local_models.rs`, `agents/local_models/modal.rs`)
 - Entry points: app menu, Status and setup guide buttons, and the Local session model dropdown.
 - Slow work runs on workers and returns as `UiMsg::Local`.
 - One install at a time: OpenCode if missing, then llama-server if missing, then the model.
