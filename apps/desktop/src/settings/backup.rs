@@ -141,7 +141,7 @@ pub async fn export_to_path(
     let store = reader
         .export_backup()
         .await
-        .map_err(|e| format!("Could not read the conversations: {e}"))?;
+        .map_err(|e| (crate::i18n::t().settings.backup_err_read_conversations)(&e.to_string()))?;
     let (paths, target) = (paths.clone(), target.to_path_buf());
     tokio::task::spawn_blocking(move || {
         let backup = Backup {
@@ -158,9 +158,13 @@ pub async fn export_to_path(
             memory: read_memory(&paths.memory_dir)?,
         };
         let json = serde_json::to_string_pretty(&backup)
-            .map_err(|e| format!("Could not encode the backup: {e}"))?;
-        write_atomic(&target, &json)
-            .map_err(|e| format!("Could not write {}: {e}", target.display()))?;
+            .map_err(|e| (crate::i18n::t().settings.backup_err_encode)(&e.to_string()))?;
+        write_atomic(&target, &json).map_err(|e| {
+            (crate::i18n::t().settings.backup_err_write)(
+                &target.display().to_string(),
+                &e.to_string(),
+            )
+        })?;
         Ok(ExportSummary {
             sessions: backup
                 .store
@@ -173,14 +177,17 @@ pub async fn export_to_path(
         })
     })
     .await
-    .map_err(|e| format!("The export stopped unexpectedly: {e}"))?
+    .map_err(|e| (crate::i18n::t().settings.backup_err_export_stopped)(&e.to_string()))?
 }
 
 fn read_optional(path: &Path) -> Result<Option<String>, String> {
     match std::fs::read_to_string(path) {
         Ok(text) => Ok(Some(text)),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(e) => Err(format!("Could not read {}: {e}", path.display())),
+        Err(e) => Err((crate::i18n::t().settings.backup_err_read)(
+            &path.display().to_string(),
+            &e.to_string(),
+        )),
     }
 }
 
@@ -189,7 +196,12 @@ fn visible_entries(dir: &Path) -> Result<Vec<std::fs::DirEntry>, String> {
     let entries = match std::fs::read_dir(dir) {
         Ok(entries) => entries,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
-        Err(e) => return Err(format!("Could not read {}: {e}", dir.display())),
+        Err(e) => {
+            return Err((crate::i18n::t().settings.backup_err_read)(
+                &dir.display().to_string(),
+                &e.to_string(),
+            ))
+        }
     };
     let mut found: Vec<_> = entries
         .filter_map(Result::ok)
@@ -232,7 +244,12 @@ fn read_memory(dir: &Path) -> Result<BTreeMap<String, String>, String> {
             Err(e) if e.kind() == std::io::ErrorKind::InvalidData => {
                 tracing::warn!(path = %path.display(), "memory file skipped: not UTF-8");
             }
-            Err(e) => return Err(format!("Could not read {}: {e}", path.display())),
+            Err(e) => {
+                return Err((crate::i18n::t().settings.backup_err_read)(
+                    &path.display().to_string(),
+                    &e.to_string(),
+                ))
+            }
         }
     }
     Ok(out)
@@ -240,62 +257,55 @@ fn read_memory(dir: &Path) -> Result<BTreeMap<String, String>, String> {
 
 // ---- validation ------------------------------------------------------------------------------
 
-const NOT_A_BACKUP: &str = "This file is not a Xade backup.";
-const CORRUPT: &str = "The selected file is corrupt or not a valid JSON backup.";
-
 /// Reads and checks `path` in full. Every error is worded for the user and nothing was changed.
 pub fn read_and_validate(path: &Path) -> Result<ValidatedBackup, String> {
+    let t = &crate::i18n::t().settings;
     let text = std::fs::read_to_string(path).map_err(|e| match e.kind() {
-        std::io::ErrorKind::InvalidData => CORRUPT.to_string(),
-        _ => format!("Could not read {}: {e}", path.display()),
+        std::io::ErrorKind::InvalidData => t.backup_corrupt.to_string(),
+        _ => (t.backup_err_read)(&path.display().to_string(), &e.to_string()),
     })?;
     validate_text(&text)
 }
 
 fn validate_text(text: &str) -> Result<ValidatedBackup, String> {
-    let value: Value = serde_json::from_str(text).map_err(|_| CORRUPT.to_string())?;
-    let obj = value.as_object().ok_or_else(|| CORRUPT.to_string())?;
+    let t = &crate::i18n::t().settings;
+    let value: Value = serde_json::from_str(text).map_err(|_| t.backup_corrupt.to_string())?;
+    let obj = value
+        .as_object()
+        .ok_or_else(|| t.backup_corrupt.to_string())?;
 
     if obj.get("format").and_then(Value::as_str) != Some(BACKUP_FORMAT) {
-        return Err(NOT_A_BACKUP.into());
+        return Err(t.backup_not_a_backup.into());
     }
     let version = obj
         .get("format_version")
         .and_then(Value::as_u64)
         .filter(|v| *v > 0)
-        .ok_or_else(|| {
-            "This backup has no valid format version, so Xade cannot tell how to read it."
-                .to_string()
-        })?;
+        .ok_or_else(|| t.backup_no_format_version.to_string())?;
     if version > u64::from(BACKUP_FORMAT_VERSION) {
-        return Err(format!(
-            "This backup uses format version {version}, newer than this Xade understands \
-             ({BACKUP_FORMAT_VERSION}). Update Xade to import it."
+        return Err((t.backup_newer_format)(
+            version,
+            u64::from(BACKUP_FORMAT_VERSION),
         ));
     }
     let schema = obj
         .get("schema_version")
         .and_then(Value::as_u64)
         .filter(|v| *v > 0)
-        .ok_or_else(|| {
-            "This backup has no valid database version, so Xade cannot tell how to read it."
-                .to_string()
-        })?;
+        .ok_or_else(|| t.backup_no_schema_version.to_string())?;
     if schema > u64::from(xade_store::SCHEMA_VERSION) {
-        return Err(format!(
-            "This backup was made with a newer database version ({schema}) than this Xade \
-             supports ({}). Update Xade to import it.",
-            xade_store::SCHEMA_VERSION
+        return Err((t.backup_newer_schema)(
+            schema,
+            u64::from(xade_store::SCHEMA_VERSION),
         ));
     }
 
-    let backup: Backup = serde_json::from_value(value).map_err(|e| {
-        format!("This backup is damaged or incompatible, so nothing was imported ({e}).")
-    })?;
+    let backup: Backup =
+        serde_json::from_value(value).map_err(|e| (t.backup_incompatible)(&e.to_string()))?;
 
     if let Some(settings) = &backup.settings {
         crate::settings::config::Config::parse(settings)
-            .map_err(|e| format!("The settings in this backup are invalid ({e})."))?;
+            .map_err(|e| (t.backup_settings_invalid)(&e.to_string()))?;
     }
     check_references(&backup.store)?;
     check_files(&backup)?;
@@ -303,65 +313,62 @@ fn validate_text(text: &str) -> Result<ValidatedBackup, String> {
 }
 
 fn damaged(what: &str) -> String {
-    format!("This backup is damaged ({what}), so nothing was imported.")
+    (crate::i18n::t().settings.backup_damaged)(what)
 }
 
 /// Every id a row points at is in the file, and nothing repeats that the database keeps unique.
 fn check_references(store: &StoreBackup) -> Result<(), String> {
+    let t = &crate::i18n::t().settings;
     let mut workspaces = HashSet::new();
     for w in &store.workspaces {
         if !workspaces.insert(w.id) {
-            return Err(damaged("a workspace appears twice"));
+            return Err(damaged(t.backup_damaged_workspace_twice));
         }
     }
     let mut multis = HashSet::new();
     for m in &store.multi_sessions {
         if !multis.insert(m.id) {
-            return Err(damaged("a multi-session appears twice"));
+            return Err(damaged(t.backup_damaged_multi_twice));
         }
         if !workspaces.contains(&m.workspace_id) {
-            return Err(damaged("a multi-session points at a missing workspace"));
+            return Err(damaged(t.backup_damaged_multi_no_workspace));
         }
     }
     let mut sessions = HashSet::new();
     let mut handles = HashSet::new();
     for s in &store.sessions {
         if !sessions.insert(s.id) {
-            return Err(damaged("a session appears twice"));
+            return Err(damaged(t.backup_damaged_session_twice));
         }
         if !workspaces.contains(&s.workspace_id) {
-            return Err(damaged("a session points at a missing workspace"));
+            return Err(damaged(t.backup_damaged_session_no_workspace));
         }
         if let Some(multi) = s.multi_session_id {
             if !multis.contains(&multi) {
-                return Err(damaged(
-                    "a member session points at a missing multi-session",
-                ));
+                return Err(damaged(t.backup_damaged_member_no_multi));
             }
             let handle = s.agent_handle.as_deref().unwrap_or_default();
             if handle.is_empty() || !handles.insert((multi, handle)) {
-                return Err(damaged(
-                    "a multi-session has a member without a unique name",
-                ));
+                return Err(damaged(t.backup_damaged_member_name));
             }
         }
     }
     let mut msg_positions = HashSet::new();
     for m in &store.messages {
         if !sessions.contains(&m.session_id) {
-            return Err(damaged("a message points at a missing session"));
+            return Err(damaged(t.backup_damaged_message_no_session));
         }
         if !msg_positions.insert((m.session_id, m.seq)) {
-            return Err(damaged("a session repeats a message position"));
+            return Err(damaged(t.backup_damaged_message_position));
         }
     }
     let mut feed = HashSet::new();
     for tm in &store.team_messages {
         if !multis.contains(&tm.multi_session_id) {
-            return Err(damaged("a team message points at a missing multi-session"));
+            return Err(damaged(t.backup_damaged_team_message_no_multi));
         }
         if !feed.insert((tm.multi_session_id, tm.seq)) {
-            return Err(damaged("a team feed repeats a position"));
+            return Err(damaged(t.backup_damaged_feed_position));
         }
     }
     Ok(())
@@ -377,11 +384,8 @@ fn safe_name(name: &str) -> bool {
 }
 
 fn check_files(backup: &Backup) -> Result<(), String> {
-    let unsafe_path = |key: &str| {
-        format!(
-            "This backup holds a file with an unsafe name (\"{key}\"), so nothing was imported."
-        )
-    };
+    let t = &crate::i18n::t().settings;
+    let unsafe_path = |key: &str| (t.backup_unsafe_name)(key);
     for (key, text) in &backup.teams {
         let ok = key
             .split_once('/')
@@ -391,7 +395,7 @@ fn check_files(backup: &Backup) -> Result<(), String> {
         }
         if key.ends_with("/team.json") {
             serde_json::from_str::<SavedTeam>(text)
-                .map_err(|e| format!("A team in this backup is invalid ({e})."))?;
+                .map_err(|e| (t.backup_team_invalid)(&e.to_string()))?;
         }
     }
     for key in backup.memory.keys() {
@@ -414,6 +418,7 @@ pub fn apply_import(
     validated: ValidatedBackup,
     paths: &BackupPaths,
 ) -> Result<ImportOutcome, String> {
+    let t = &crate::i18n::t().settings;
     let Backup {
         settings,
         store,
@@ -428,11 +433,11 @@ pub fn apply_import(
             backup: store,
             reply,
         })
-        .map_err(|e| format!("The database is not available: {e}"))?;
+        .map_err(|e| (t.backup_db_unavailable)(&e.to_string()))?;
     let counts = done
         .recv()
-        .map_err(|_| "The database stopped before the import finished.".to_string())?
-        .map_err(|e| format!("The import failed and nothing was changed ({e})."))?;
+        .map_err(|_| t.backup_db_stopped.to_string())?
+        .map_err(|e| (t.backup_import_failed)(&e.to_string()))?;
 
     let mut outcome = ImportOutcome {
         counts,
@@ -453,14 +458,15 @@ fn replace_settings(path: &Path, text: &str) -> Result<(), String> {
     if path.exists() {
         let backup = path.with_file_name(SETTINGS_BACKUP);
         std::fs::copy(path, &backup).map_err(|e| {
-            format!("Settings were not imported: cannot keep {SETTINGS_BACKUP} ({e})")
+            (crate::i18n::t().settings.backup_settings_not_kept)(SETTINGS_BACKUP, &e.to_string())
         })?;
     }
     let mut text = text.to_string();
     if !text.ends_with('\n') {
         text.push('\n');
     }
-    write_atomic(path, &text).map_err(|e| format!("Settings were not imported ({e})"))
+    write_atomic(path, &text)
+        .map_err(|e| (crate::i18n::t().settings.backup_settings_not_imported)(&e.to_string()))
 }
 
 /// Writes each `files` entry (`key` relative to `dir`) that does not exist yet; the count written.
@@ -473,7 +479,10 @@ fn add_missing(dir: &Path, files: &BTreeMap<String, String>, warnings: &mut Vec<
         }
         match write_atomic(&path, text) {
             Ok(()) => added += 1,
-            Err(e) => warnings.push(format!("Could not write {}: {e}", path.display())),
+            Err(e) => warnings.push((crate::i18n::t().settings.backup_err_write)(
+                &path.display().to_string(),
+                &e.to_string(),
+            )),
         }
     }
     added
@@ -503,6 +512,9 @@ fn write_atomic(path: &Path, text: &str) -> std::io::Result<()> {
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
+
+    const NOT_A_BACKUP: &str = "This file is not a Xade backup.";
+    const CORRUPT: &str = "The selected file is corrupt or not a valid JSON backup.";
     use std::future::Future;
     use xade_core::{
         Effort, Message, MultiSession, MultiSessionId, ProviderId, Role, Session, SessionId,

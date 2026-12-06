@@ -9,11 +9,13 @@ use crate::settings::theme;
 pub fn show(ctx: &egui::Context, send_on_enter: bool) -> bool {
     let mac = cfg!(target_os = "macos");
     let km = keymap::current();
+    let t = &crate::i18n::t().settings;
     let resp = crate::ui::modal(ctx, egui::Id::unique("keymaps")).show(ctx, |ui| {
         ui.set_width(460.0);
-        ui.label(theme::title("Keyboard shortcuts", 16.0));
+        ui.label(theme::title(t.keymaps_title, 16.0));
         ui.add_space(6.0);
-        for (group, name) in GROUPS {
+        for group in GROUPS {
+            let name = group.name();
             ui.label(RichText::new(name).small().color(theme::text_muted()));
             egui::Grid::new(("keymaps_group", name))
                 .num_columns(2)
@@ -24,7 +26,7 @@ pub fn show(ctx: &egui::Context, send_on_enter: bool) -> bool {
                         .iter()
                         .filter(|b| b.group == group && b.show != Show::Hidden)
                     {
-                        ui.label(b.title);
+                        ui.label(b.title.get());
                         let key_label = match b.action {
                             Action::Send if send_on_enter => "Enter".to_string(),
                             Action::SendOther if send_on_enter => {
@@ -44,7 +46,7 @@ pub fn show(ctx: &egui::Context, send_on_enter: bool) -> bool {
             ui.add_space(6.0);
         }
         ui.label(
-            RichText::new("Press ? outside a text field to open this list.")
+            RichText::new(t.keymaps_hint)
                 .small()
                 .color(theme::text_muted()),
         );

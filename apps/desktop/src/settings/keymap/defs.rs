@@ -7,7 +7,7 @@ pub(super) struct Def {
     pub(super) name: Option<&'static str>,
     pub(super) action: Action,
     pub(super) group: Group,
-    pub(super) title: &'static str,
+    pub(super) title: Title,
     pub(super) keys: &'static str,
     pub(super) show: Show,
 }
@@ -16,7 +16,7 @@ pub(super) const fn row(
     name: &'static str,
     action: Action,
     group: Group,
-    title: &'static str,
+    title: Title,
     keys: &'static str,
 ) -> Def {
     Def {
@@ -34,7 +34,7 @@ pub(super) const fn focus(name: &'static str, n: u8, keys: &'static str) -> Def 
         name: Some(name),
         action: Action::FocusWindow(n),
         group: Group::Layout,
-        title: "Focus window 1-9",
+        title: Title::new(|t| t.keymap_focus_window),
         keys,
         show: if n == 1 {
             Show::Through(Action::FocusWindow(9))
@@ -45,12 +45,7 @@ pub(super) const fn focus(name: &'static str, n: u8, keys: &'static str) -> Def 
 }
 
 /// A binding `settings.json` cannot change.
-pub(super) const fn fixed(
-    action: Action,
-    group: Group,
-    title: &'static str,
-    keys: &'static str,
-) -> Def {
+pub(super) const fn fixed(action: Action, group: Group, title: Title, keys: &'static str) -> Def {
     Def {
         name: None,
         action,
@@ -66,7 +61,7 @@ pub(super) const fn fixed(
 pub(super) const fn hidden(action: Action, keys: &'static str) -> Def {
     Def {
         show: Show::Hidden,
-        ..fixed(action, Group::General, "Debug", keys)
+        ..fixed(action, Group::General, Title::new(|_| "Debug"), keys)
     }
 }
 
@@ -75,112 +70,112 @@ pub(super) static DEFS: &[Def] = &[
         "new_session",
         Action::NewSession,
         Group::Sessions,
-        "New session in the selected workspace",
+        Title::new(|t| t.keymap_new_session),
         "cmd+t",
     ),
     row(
         "new_multi_session",
         Action::NewMultiSession,
         Group::Sessions,
-        "New multi-session in the selected workspace",
+        Title::new(|t| t.keymap_new_multi_session),
         "cmd+shift+t",
     ),
     row(
         "new_file",
         Action::NewFile,
         Group::Files,
-        "New file",
+        Title::new(|t| t.keymap_new_file),
         "cmd+n",
     ),
     row(
         "open_file",
         Action::OpenFile,
         Group::Files,
-        "Open file",
+        Title::new(|t| t.keymap_open_file),
         "cmd+o",
     ),
     row(
         "save",
         Action::Save,
         Group::Files,
-        "Save the focused file",
+        Title::new(|t| t.keymap_save),
         "cmd+s",
     ),
     row(
         "save_as",
         Action::SaveAs,
         Group::Files,
-        "Save the focused file as",
+        Title::new(|t| t.keymap_save_as),
         "cmd+shift+s",
     ),
     row(
         "open_picker",
         Action::OpenPicker,
         Group::Sessions,
-        "Open session picker",
+        Title::new(|t| t.keymap_open_picker),
         "cmd+shift+p",
     ),
     row(
         "search_sessions",
         Action::SearchSessions,
         Group::Sessions,
-        "Fuzzy search sessions",
+        Title::new(|t| t.keymap_search_sessions),
         "cmd+shift+f",
     ),
     row(
         "quick_open",
         Action::QuickOpen,
         Group::Files,
-        "Open file by name or path",
+        Title::new(|t| t.keymap_quick_open),
         "cmd+p",
     ),
     row(
         "reveal_in_sidebar",
         Action::RevealInSidebar,
         Group::Files,
-        "Reveal file in sidebar",
+        Title::new(|t| t.keymap_reveal_in_sidebar),
         "cmd+shift+r",
     ),
     row(
         "collapse_tree",
         Action::CollapseTree,
         Group::Files,
-        "Collapse file tree",
+        Title::new(|t| t.keymap_collapse_tree),
         "cmd+shift+c",
     ),
     row(
         "close_window",
         Action::CloseWindow,
         Group::Sessions,
-        "Close the focused window",
+        Title::new(|t| t.keymap_close_window),
         "cmd+w",
     ),
     row(
         "send",
         Action::Send,
         Group::Chat,
-        "Send prompt",
+        Title::new(|t| t.keymap_send),
         "cmd+enter",
     ),
     row(
         "send_other",
         Action::SendOther,
         Group::Chat,
-        "Send the other way while running (queue / steer)",
+        Title::new(|t| t.keymap_send_other),
         "cmd+shift+enter",
     ),
     row(
         "stop",
         Action::Stop,
         Group::Chat,
-        "Stop the current turn",
+        Title::new(|t| t.keymap_stop),
         "cmd+period",
     ),
     row(
         "toggle_auto",
         Action::ToggleAuto,
         Group::Chat,
-        "Toggle Auto mode (focused session)",
+        Title::new(|t| t.keymap_toggle_auto),
         "cmd+shift+a",
     ),
     focus("focus_window_1", 1, "cmd+1"),
@@ -196,69 +191,69 @@ pub(super) static DEFS: &[Def] = &[
         "next_window",
         Action::NextWindow,
         Group::Layout,
-        "Next window",
+        Title::new(|t| t.keymap_next_window),
         "ctrl+tab",
     ),
     row(
         "prev_window",
         Action::PrevWindow,
         Group::Layout,
-        "Previous window",
+        Title::new(|t| t.keymap_prev_window),
         "ctrl+shift+tab",
     ),
     row(
         "maximize",
         Action::Maximize,
         Group::Layout,
-        "Maximize / restore the focused window",
+        Title::new(|t| t.keymap_maximize),
         "cmd+k cmd+m",
     ),
     row(
         "retile",
         Action::Retile,
         Group::Layout,
-        "Re-tile windows",
+        Title::new(|t| t.keymap_retile),
         "cmd+r",
     ),
     row(
         "toggle_sidebar",
         Action::ToggleSidebar,
         Group::Layout,
-        "Toggle the sidebar",
+        Title::new(|t| t.keymap_toggle_sidebar),
         "cmd+b",
     ),
     row(
         "find",
         Action::Find,
         Group::General,
-        "Find in the focused window",
+        Title::new(|t| t.keymap_find),
         "cmd+f",
     ),
     row(
         "toggle_view",
         Action::ToggleView,
         Group::General,
-        "Home / Workspace",
+        Title::new(|t| t.keymap_toggle_view),
         "cmd+shift+h",
     ),
     row(
         "shortcuts",
         Action::Shortcuts,
         Group::General,
-        "Keyboard shortcuts",
+        Title::new(|t| t.keymap_shortcuts),
         "cmd+k cmd+s",
     ),
     row(
         "open_settings",
         Action::OpenSettings,
         Group::General,
-        "Open settings (settings.json)",
+        Title::new(|t| t.keymap_open_settings),
         "cmd+comma",
     ),
     fixed(
         Action::CloseModal,
         Group::General,
-        "Close a modal",
+        Title::new(|t| t.keymap_close_modal),
         "escape",
     ),
     #[cfg(debug_assertions)]
@@ -272,7 +267,7 @@ pub(super) static DEFS: &[Def] = &[
 pub fn default_shortcuts() -> Vec<(&'static str, &'static str)> {
     GROUPS
         .iter()
-        .flat_map(|(group, _)| DEFS.iter().filter(move |d| d.group == *group))
+        .flat_map(|group| DEFS.iter().filter(move |d| d.group == *group))
         .filter_map(|d| Some((d.name?, d.keys)))
         .collect()
 }

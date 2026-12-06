@@ -105,9 +105,10 @@ pub fn send_other_hint_key(send_on_enter: bool) -> String {
 pub fn running_send_hint(send_on_enter: bool, mode: crate::settings::config::SendMode) -> String {
     let primary = send_hint_key(send_on_enter);
     let other = send_other_hint_key(send_on_enter);
+    let t = &crate::i18n::t().settings;
     let (first, second) = match mode {
-        crate::settings::config::SendMode::Queue => ("queue", "steer"),
-        crate::settings::config::SendMode::Steer => ("steer", "queue"),
+        crate::settings::config::SendMode::Queue => (t.send_queue, t.send_steer),
+        crate::settings::config::SendMode::Steer => (t.send_steer, t.send_queue),
     };
-    format!("{primary} to {first}, {other} to {second}")
+    (t.send_running_hint)(&primary, first, &other, second)
 }

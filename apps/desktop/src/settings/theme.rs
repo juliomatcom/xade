@@ -60,8 +60,8 @@ impl Mode {
     /// The name the menu shows.
     pub fn label(self) -> &'static str {
         match self {
-            Mode::Dark => "Dark",
-            Mode::Light => "Light",
+            Mode::Dark => crate::i18n::t().settings.theme_dark,
+            Mode::Light => crate::i18n::t().settings.theme_light,
         }
     }
 

@@ -76,13 +76,55 @@ pub enum Group {
     General,
 }
 
-pub const GROUPS: [(Group, &str); 5] = [
-    (Group::Sessions, "Sessions"),
-    (Group::Files, "Files"),
-    (Group::Chat, "Chat"),
-    (Group::Layout, "Layout"),
-    (Group::General, "General"),
+impl Group {
+    /// The heading the keymaps modal shows.
+    pub fn name(self) -> &'static str {
+        let t = &crate::i18n::t().settings;
+        match self {
+            Group::Sessions => t.keymap_group_sessions,
+            Group::Files => t.keymap_group_files,
+            Group::Chat => t.keymap_group_chat,
+            Group::Layout => t.keymap_group_layout,
+            Group::General => t.keymap_group_general,
+        }
+    }
+}
+
+pub const GROUPS: [Group; 5] = [
+    Group::Sessions,
+    Group::Files,
+    Group::Chat,
+    Group::Layout,
+    Group::General,
 ];
+
+/// A shortcut's description: read from the settings table when shown, so it follows the language.
+#[derive(Clone, Copy)]
+pub struct Title(fn(&crate::i18n::settings::Strings) -> &'static str);
+
+impl Title {
+    pub const fn new(of: fn(&crate::i18n::settings::Strings) -> &'static str) -> Self {
+        Title(of)
+    }
+
+    /// The description in the current language.
+    pub fn get(self) -> &'static str {
+        (self.0)(&crate::i18n::t().settings)
+    }
+}
+
+/// Compared and printed by its English, so a language cannot change what two titles are.
+impl PartialEq for Title {
+    fn eq(&self, other: &Self) -> bool {
+        (self.0)(&crate::i18n::settings::EN) == (other.0)(&crate::i18n::settings::EN)
+    }
+}
+
+impl std::fmt::Debug for Title {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{:?}", (self.0)(&crate::i18n::settings::EN))
+    }
+}
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Stroke {
@@ -103,7 +145,7 @@ pub enum Show {
 pub struct Binding {
     pub action: Action,
     pub group: Group,
-    pub title: &'static str,
+    pub title: Title,
     /// The `settings.json` name; `None` for the fixed bindings.
     pub name: Option<&'static str>,
     /// One stroke, or two for a chord.
@@ -174,7 +216,7 @@ impl Keymap {
         }
         let mut bindings = Vec::with_capacity(DEFS.len());
         for d in DEFS {
-            let who = d.name.unwrap_or(d.title);
+            let who = d.name.unwrap_or(d.title.get());
             let text = match d.name.and_then(|n| overrides.get(n)) {
                 None => d.keys,
                 Some(serde_json::Value::String(s)) => s,
@@ -201,8 +243,8 @@ impl Keymap {
                 if clash {
                     return Err(format!(
                         "shortcuts: {} and {} clash (same keys, or one is the start of the other's chord)",
-                        a.name.unwrap_or(a.title),
-                        b.name.unwrap_or(b.title)
+                        a.name.unwrap_or(a.title.get()),
+                        b.name.unwrap_or(b.title.get())
                     ));
                 }
             }
