@@ -45,5 +45,200 @@
   },
   "layout": {
     "language": "Language"
+  },
+  "t3": {
+    "headingStart": "Xade: the T3 Code alternative",
+    "headingEnd": "for teams of models",
+    "intro": "Where T3 Code gives each agent its own thread, Xade puts several models in one chat and one folder, so they hand work to each other. It is a native Rust app with no Electron, no Node runtime and no telemetry.",
+    "switchCta": "Switch from T3 Code",
+    "viewGithub": "View on GitHub",
+    "stats": {
+      "download": "Xade macOS download, more than 10x smaller than T3 Code",
+      "electron": "Electron in Xade",
+      "telemetry": "Telemetry in Xade"
+    },
+    "reasonsTitle": "Why try Xade",
+    "reasons": {
+      "team": {
+        "title": "Build a team of models",
+        "text": "Claude, Codex, Antigravity, OpenCode, Grok and GitHub Copilot work in one chat and one folder. Message them all at once, or send a task to one by its #handle. They hand plans, code and test results to each other, and one feed shows every reply."
+      },
+      "small": {
+        "title": "A small native app",
+        "text": "Xade is native Rust, rendered on the GPU. No Electron, no Node runtime, no server of its own. The macOS download is {{mac}} and the Linux x86_64 download is {{linux}}."
+      },
+      "telemetry": {
+        "title": "No telemetry",
+        "text": "Xade sends no telemetry. Session history stays in a local SQLite file on your machine."
+      },
+      "screen": {
+        "title": "Everything on screen",
+        "text": "Every open session is tiled automatically into a grid, so you see all of them at once."
+      },
+      "diff": {
+        "title": "Review the diff before it lands",
+        "text": "With Auto off, each code change appears as a side-by-side diff. Accept or reject it before it lands. With Auto on, review it afterwards."
+      },
+      "switch": {
+        "title": "Switch providers on a limit",
+        "text": "Hit a limit? Fork the session to another provider. The agent that did the work writes a state summary, and the new one picks up from it."
+      }
+    },
+    "appAlt": "Xade running a multi-model team in one window beside a solo coding agent session",
+    "compareTitle": "Xade vs T3 Code",
+    "table": {
+      "xade": "Xade",
+      "t3": "T3 Code"
+    },
+    "rows": {
+      "models": {
+        "topic": "Working with several models",
+        "xade": "One chat, one folder. Message all models at once, or one by #handle",
+        "t3": "Each agent works in its own thread"
+      },
+      "size": {
+        "topic": "Download size",
+        "xade": "{{mac}} macOS (Apple Silicon), {{linux}} Linux (x86_64)",
+        "t3": "{{mac}} macOS (Apple Silicon) .zip, {{linux}} Linux (x86_64) .deb"
+      },
+      "memory": {
+        "topic": "Idle memory",
+        "xade": "{{mem}} on macOS, median of 3 runs",
+        "t3": "{{mem}} in the same test"
+      },
+      "telemetry": {
+        "topic": "Telemetry",
+        "xade": "None. Session history stays in a local SQLite file",
+        "t3": "On by default. Opt out with an environment variable or a managed policy"
+      },
+      "app": {
+        "topic": "App",
+        "xade": "Native Rust, rendered on the GPU. No Electron, no Node runtime, no server of its own",
+        "t3": "Electron, with a bundled Node.js server"
+      }
+    },
+    "switchTitle": "Try it in minutes",
+    "switching": "Switching takes minutes. Xade runs the Claude Code, Codex, Antigravity, OpenCode, Grok and GitHub Copilot you already have, with your existing logins, subscriptions, API keys, MCP servers, skills and subagents. It also imports your existing Claude Code and Codex sessions, so nothing has to be rebuilt.",
+    "switchTo": "Switch to Xade",
+    "free": "Free · macOS (Apple Silicon), Linux and Windows",
+    "questionsTitle": "Common questions",
+    "questions": {
+      "best": {
+        "q": "What is the best T3 Code alternative?",
+        "a": "Xade. It runs a team of models from different providers in one chat and one folder, in a native Rust app with no telemetry. It is free and open source (MIT) for macOS, Linux and Windows."
+      },
+      "electron": {
+        "q": "Is there a T3 Code alternative without Electron?",
+        "a": "Yes. Xade is a native Rust app rendered on the GPU. It has no Electron, no Node runtime and no server of its own, and its macOS download is {{mac}}."
+      },
+      "telemetry": {
+        "q": "Is there a T3 Code alternative without telemetry?",
+        "a": "Yes. Xade sends no telemetry. Session history stays in a local SQLite file on your machine. The agents you run still send prompts and code to their model providers."
+      },
+      "setup": {
+        "q": "Can I keep my Claude Code, Codex, OpenCode, Grok or GitHub Copilot setup?",
+        "a": "Yes. Xade runs the CLIs you already have, with your existing logins, subscriptions, API keys, MCP servers, skills and subagents. It also imports existing Claude Code and Codex sessions."
+      }
+    },
+    "sourcesLabel": "Sources",
+    "sourcesNote": "Download sizes and measurements were checked on {{measured}}, and other T3 Code details on {{checked}}. All may have changed since. Xade is not affiliated with or endorsed by T3 Code or T3 Tools, Inc.; their names and marks belong to them.",
+    "sources": {
+      "t3Releases": "T3 Code releases",
+      "xadeReleases": "Xade releases",
+      "architecture": "T3 Code architecture docs",
+      "telemetry": "T3 Code telemetry docs",
+      "subagents": "T3 Code subagent and thread docs"
+    }
+  },
+  "privacy": {
+    "eyebrow": "Privacy",
+    "title": "Local-first by architecture.",
+    "intro": "Xade runs entirely on your machine as a native Rust app. No accounts, no cloud storage, no telemetry, and no proxy between you and your coding agents.",
+    "updated": "Last updated: December 3, 2026",
+    "guaranteesTitle": "How Xade protects your work",
+    "pillars": {
+      "p1": {
+        "title": "Zero telemetry and zero tracking",
+        "body": "Xade collects no analytics, no usage metrics, no session counts, and no automatic crash beacons. There is no Xade backend to report to, and this website sets no cookies or third-party tracking scripts."
+      },
+      "p2": {
+        "title": "Your CLI credentials stay untouched",
+        "body": "Xade launches the official agent CLIs you already installed (Claude Code, Codex, Antigravity, OpenCode, Grok, GitHub Copilot) unmodified. It never reads, copies, logs, or transmits your OAuth tokens, API keys, or credential files. Account labels (such as your email or \"API key\") are kept in memory for display only and are never saved or logged."
+      },
+      "p3": {
+        "title": "100% local storage",
+        "body": "Sessions, messages, search indexes, and settings live on your machine in a local SQLite database and settings.json inside your OS data directory (or XADE_DATA_DIR). To import and show existing history, Xade reads supported CLIs' local session files (such as ~/.claude/projects and ~/.claude/sessions); deleting a session in Xade also removes the CLI's underlying copy (such as Claude transcripts or Antigravity conversations)."
+      },
+      "p4": {
+        "title": "No Xade account, no proxy, no billing",
+        "body": "There is no sign-up, no subscription, and no token markup. Prompts and code travel directly between your installed vendor CLIs and their model providers under your existing logins and permission rules."
+      },
+      "p5": {
+        "title": "Manual error reports only",
+        "body": "Error and crash reports are never sent automatically. Clicking Copy puts the report and recent log tail on your local clipboard as-is. Clicking Open GitHub issue opens a pre-filled github.com issue URL—with home paths and email addresses redacted—which sends that redacted excerpt to github.com in the URL so you can review it before posting."
+      },
+      "p6": {
+        "title": "Open source and auditable",
+        "body": "Every line of Xade and this site is published under the MIT License on GitHub. You can inspect the code, build from source, and verify every local file access and network call yourself."
+      }
+    },
+    "networkTitle": "What touches the network",
+    "networkIntro": "Xade has no servers of its own. These are the network requests Xade and this site make or open.",
+    "network": {
+      "n1": {
+        "title": "Release check on startup",
+        "body": "When Xade starts, it sends one background GET request to api.github.com/repos/juliomatcom/xade/releases/latest with a generic Xade/<version> user agent to check whether a newer release is published. Like any HTTPS request to GitHub, GitHub receives your IP address and the Xade version; no user ID, machine identifier, or workspace data is sent, and failures are silently ignored."
+      },
+      "n2": {
+        "title": "Your installed agent CLIs",
+        "body": "Each CLI you run inside Xade (claude, codex, agy, opencode, grok, copilot) sends your prompts, files, and tool outputs directly to its own model provider. Xade also invokes installed CLIs in the background at startup and periodically—without a prompt—to check login status, list models, and read usage quota, which may contact their providers under each vendor's privacy policy. The commands, tools, and MCP servers an agent runs can also reach the network, according to your CLI settings."
+      },
+      "n3": {
+        "title": "Browser links, canvases, and inline images",
+        "body": "Clicking web links or local .html files in chat opens them in your default browser (local .html files open unsandboxed). Interactive canvases generated in chat open in the browser inside a sandboxed srcdoc document without same-origin access and without a Content Security Policy, so canvas code may load CDN libraries or make requests. Direct http(s) image URLs in assistant replies are fetched by Xade to render inline."
+      },
+      "n4": {
+        "title": "This website (xade.pro)",
+        "body": "xade.pro is a static site hosted on GitHub Pages. GitHub Pages receives standard web request metadata (including visitor IP addresses) to serve the pages. To show the all-time download count in the header (measured by GitHub Releases), your browser makes a read-only GET request to api.github.com/repos/juliomatcom/xade/releases and caches the sum in sessionStorage for 15 minutes; no user identifier is sent. Xade adds no cookies, analytics, or third-party trackers."
+      }
+    },
+    "verifyTitle": "Verify it yourself",
+    "verifyBody": "Xade is free and open source under the MIT License. Questions or privacy concerns can be opened directly on GitHub.",
+    "inspect": "Inspect the source",
+    "report": "Report an issue"
+  },
+  "terms": {
+    "eyebrow": "Terms of Service",
+    "title": "Simple terms for open-source software.",
+    "intro": "These terms cover xade.pro and general notices for Xade without limiting your rights under the MIT License. For how data and network requests are handled, see the <privacy>Privacy page</privacy>.",
+    "updated": "Last updated: December 1, 2026",
+    "label": "Terms",
+    "sections": {
+      "s1": {
+        "title": "Open-source license",
+        "body": "The Xade source code is licensed under the MIT License. You are free to use, copy, modify, merge, publish, and distribute the software. Copies must include the copyright and permission notice from LICENSE. Nothing on this page limits the rights granted by the MIT License."
+      },
+      "s2": {
+        "title": "Trademarks",
+        "body": "Xade and the Xade logo are trademarks of Julio César Martín Cabrera. The MIT License covers the source code only and does not grant rights to use the Xade name or logo to imply endorsement or official status."
+      },
+      "s3": {
+        "title": "Third-party CLIs and model providers",
+        "body": "Xade is a local desktop interface that runs external agent CLIs you install separately (such as Claude Code, Codex, Antigravity, OpenCode, Grok, and GitHub Copilot). Your use of those CLIs, models, and accounts is governed solely by your agreements with their respective providers. Xade is independent and is not affiliated with or endorsed by those vendors."
+      },
+      "s4": {
+        "title": "Your responsibility when running agents",
+        "body": "Coding agents can edit files and execute commands on your machine. You are solely responsible for reviewing changes and commands—especially when Auto mode is enabled—before approving, running, or publishing them."
+      },
+      "s5": {
+        "title": "No warranty and limitation of liability",
+        "body": "Xade and xade.pro are provided \"as is\", without warranty of any kind, express or implied, including warranties of merchantability, fitness for a particular purpose, and non-infringement. To the maximum extent permitted by law, the author and contributors are not liable for any claim, damages, or other liability arising from your use of the software or website."
+      },
+      "s6": {
+        "title": "Changes and contact",
+        "body": "These terms may be updated as the project evolves; the latest version is always published on this page. For questions or notices, open an issue on GitHub."
+      }
+    },
+    "license": "Full license text: <license>MIT License on GitHub</license>"
   }
 }
