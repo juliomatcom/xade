@@ -8,9 +8,11 @@ use egui::{Color32, RichText};
 use uuid::Uuid;
 use xade_core::{MemoryRejectReason, MemoryScope, MemoryTag, MultiSessionId, SessionId};
 
-use super::rich_message::RichView;
-use crate::memory::{parts, CardId, CardState, Outcome, Part, Place, SharedMemory, NOTICE_TTL};
+use crate::agents::memory::{
+    parts, CardId, CardState, Outcome, Part, Place, SharedMemory, NOTICE_TTL,
+};
 use crate::settings::theme;
+use crate::widgets::rich_message::RichView;
 use crate::workspace::WindowKind;
 use crate::{chrome, find};
 

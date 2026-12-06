@@ -1,6 +1,8 @@
 //! The Local models screen's state and its background work. Every disk, network and download
 //! call runs on a worker and comes back as a [`LocalMsg`]; the screen itself is in
-//! `widgets/local_models_modal.rs`.
+//! `local_models/modal.rs`.
+
+pub mod modal;
 
 use std::sync::Arc;
 

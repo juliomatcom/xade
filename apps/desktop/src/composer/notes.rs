@@ -5,9 +5,9 @@ use xade_core::SessionStatus;
 
 use super::controls::effort_label;
 use super::meters::fmt_tokens;
+use crate::agents::running::{self, CacheKind};
 use crate::app::SessionVm;
 use crate::icons;
-use crate::running::{self, CacheKind};
 use crate::settings::theme;
 use crate::workspace::Env;
 

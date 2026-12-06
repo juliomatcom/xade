@@ -11,6 +11,7 @@ use tokio::sync::mpsc::UnboundedSender;
 use xade_core::{AgentProvider, MultiSessionId, ProviderId, SessionId};
 use xade_runtime::ManagerCmd;
 
+use crate::agents::teams::modal::Tab;
 use crate::app::{App, SessionVm};
 use crate::editor::{self, EditorId, EditorVm};
 use crate::guide::{self, GuideVm};
@@ -20,7 +21,6 @@ use crate::session_view;
 use crate::settings::config::SendMode;
 use crate::settings::theme;
 use crate::widgets::diff_modal::{self, ModalAction};
-use crate::widgets::teams_modal::Tab;
 
 const GAP: f32 = 6.0;
 const DEFAULT_SIZE: [f32; 2] = [520.0, 640.0];

@@ -21,6 +21,9 @@ use xade_runtime::git::{git_status, GitState};
 use xade_runtime::{AppEvent, AppEventKind, ManagerCmd, MemoryStore, TeamStore};
 use xade_store::{Page, SessionCard, StoreReader, WriteOp, WriterHandle};
 
+use crate::agents::memory::{self, SharedMemory};
+use crate::agents::running::{self, PendingOpen};
+use crate::agents::teams::modal::{self, TeamsModal};
 use crate::canvas;
 use crate::diff::{is_code_change, DiffData};
 use crate::editor::{self, CloseChoice, EditorId, Editors, SaveOutcome};
@@ -29,9 +32,7 @@ use crate::file_tree::{self, FileTree, Listing, TreeAction};
 use crate::guide::GuideVm;
 use crate::home::HomeState;
 use crate::media::{self, MediaCache};
-use crate::memory::{self, SharedMemory};
 use crate::multi_view::{MultiSessionVm, MultiTab};
-use crate::running::{self, PendingOpen};
 use crate::settings::backup;
 use crate::settings::backup_modal;
 use crate::settings::config::{self, Config};
@@ -48,7 +49,6 @@ use crate::widgets::quit_modal;
 use crate::widgets::rich_blocks::RichBlocksCache;
 use crate::widgets::rich_message;
 use crate::widgets::session_picker::{self, PickerState};
-use crate::widgets::teams_modal::{self, TeamsModal};
 use crate::widgets::whats_new::{self, WhatsNew};
 use crate::windows_state::Saved;
 use crate::workspace::{Tiling, WindowKind};
@@ -88,7 +88,7 @@ pub enum UiMsg {
     /// One provider's preflight (startup, or its Retry).
     Preflight(ProviderId, Result<(), ProviderError>),
     /// A result for the Local models screen.
-    Local(crate::local_models::LocalMsg),
+    Local(crate::agents::local_models::LocalMsg),
     /// The store holds no session at all, after the first import.
     NoSessions,
     /// Provider of the latest Xade session, the default for a new one.
@@ -462,7 +462,7 @@ pub struct App {
     /// Set by the Status and guide buttons to open the Local models screen.
     pub open_local_models: bool,
     /// The Local models screen's state, and whether it is showing.
-    pub local_models: crate::local_models::LocalModelsVm,
+    pub local_models: crate::agents::local_models::LocalModelsVm,
     pub local_models_open: bool,
     /// The git changes modal, when open.
     pub git_modal: Option<crate::widgets::git_modal::GitModal>,
@@ -636,7 +636,7 @@ impl App {
             status_open: false,
             local: None,
             open_local_models: false,
-            local_models: crate::local_models::LocalModelsVm::new(),
+            local_models: crate::agents::local_models::LocalModelsVm::new(),
             local_models_open: false,
             git_modal: None,
             git_list_gen: 0,
@@ -764,7 +764,7 @@ impl App {
             status_open: false,
             local: None,
             open_local_models: false,
-            local_models: crate::local_models::LocalModelsVm::new(),
+            local_models: crate::agents::local_models::LocalModelsVm::new(),
             local_models_open: false,
             git_modal: None,
             git_list_gen: 0,
@@ -4486,7 +4486,9 @@ impl App {
             ));
         }
         // The Status and guide buttons set the flag; the model picker leaves a request.
-        if std::mem::take(&mut self.open_local_models) | crate::local_models::take_request(ctx) {
+        if std::mem::take(&mut self.open_local_models)
+            | crate::agents::local_models::take_request(ctx)
+        {
             self.open_local_models_modal();
         }
         if let Some((_, at)) = &self.warning {
@@ -4676,7 +4678,7 @@ impl App {
         file_picker::show(self, &ctx);
         running::confirm_modal(self, &ctx);
         multi_modal::show(self, &ctx);
-        teams_modal::show(self, &ctx);
+        modal::show(self, &ctx);
         // Last, so its question is on top of the dialog that asked it.
         delete_modal::show(self, &ctx);
         backup_modal::show(self, &ctx);
@@ -4685,7 +4687,7 @@ impl App {
         about_modal::show(self, &ctx);
         whats_new::show(self, &ctx);
         crate::widgets::status_modal::show(self, &ctx);
-        crate::widgets::local_models_modal::show(self, &ctx);
+        crate::agents::local_models::modal::show(self, &ctx);
         crate::widgets::git_modal::show(self, &ctx);
         crate::widgets::help_modal::show(self, &ctx);
         crate::find::show(self, &ctx);
@@ -5758,7 +5760,7 @@ mod tests {
         assert!(app.local_models_open && !app.status_open && !app.open_local_models);
         // The session model picker has no handle on the app: it asks through the context.
         app.local_models_open = false;
-        crate::local_models::request_open(&ctx);
+        crate::agents::local_models::request_open(&ctx);
         app.update(&ctx);
         assert!(app.local_models_open);
         let _ = std::fs::remove_dir_all(&dir);

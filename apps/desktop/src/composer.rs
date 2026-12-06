@@ -22,12 +22,12 @@ use egui::RichText;
 use xade_core::{Delivery, SessionStatus};
 use xade_runtime::ManagerCmd;
 
+use crate::agents::memory::card;
+use crate::agents::memory::{self, SharedMemory};
 use crate::app::{push_user_message, SessionVm};
-use crate::memory::{self, SharedMemory};
 use crate::settings::config::SendMode;
 use crate::settings::keymap::{self, Action};
 use crate::settings::theme;
-use crate::widgets::memory_card;
 use crate::workspace::{Env, WindowKind};
 use crate::{chrome, icons, send_anim};
 use controls::controls;
@@ -85,7 +85,7 @@ pub fn show(ui: &mut egui::Ui, vm: &mut SessionVm, env: &Env) -> ComposerOut {
     let hotkey_other = pressed == Some(Action::SendOther);
     let hotkey = pressed == Some(Action::Send);
     show_attach_note(ui, &mut vm.attach_note);
-    memory_card::notice(ui, WindowKind::Session(id));
+    card::notice(ui, WindowKind::Session(id));
     let agents = running_subagents(vm);
     if agents == 0 {
         vm.view_subagents = false;

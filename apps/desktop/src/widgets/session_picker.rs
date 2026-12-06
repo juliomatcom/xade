@@ -3,10 +3,10 @@
 use egui::{Key, Modifiers, RichText};
 use xade_store::SessionCard;
 
+use crate::agents::running;
 use crate::app::App;
 use crate::editor::EditorId;
 use crate::home;
-use crate::running;
 use crate::settings::theme;
 use crate::workspace::WindowKind;
 

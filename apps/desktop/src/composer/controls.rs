@@ -106,7 +106,7 @@ pub(super) fn controls(ui: &mut egui::Ui, vm: &mut SessionVm, env: &Env) -> bool
                         .selectable_label(false, "Manage local models\u{2026}")
                         .clicked()
                     {
-                        crate::local_models::request_open(ui.ctx());
+                        crate::agents::local_models::request_open(ui.ctx());
                         ui.close();
                     }
                 }

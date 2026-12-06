@@ -7,16 +7,16 @@ use xade_local::fit::FitStatus;
 use xade_local::hf::GgufVariant;
 use xade_local::LocalProvider;
 
-use crate::app::App;
-use crate::chrome;
-use crate::local_models::{
+use crate::agents::local_models::{
     catalog_rows, gb, variant_rows, FetchState, InstallSource, LocalModelsTab, LocalModelsVm,
 };
+use crate::app::App;
+use crate::chrome;
 use crate::settings::theme;
 
 /// Width of the dialog's content.
 const WIDTH: f32 = 640.0;
-const HF_SYMBOL: &[u8] = include_bytes!("../../../../assets/huggingface-symbol.svg");
+const HF_SYMBOL: &[u8] = include_bytes!("../../../../../assets/huggingface-symbol.svg");
 
 fn hf_icon(ctx: &egui::Context) -> Option<egui::Image<'static>> {
     let id = egui::Id::unique(("symbol_texture", "huggingface_symbol"));
@@ -600,7 +600,7 @@ fn installed(ui: &mut egui::Ui, vm: &mut LocalModelsVm, actions: &mut Vec<Action
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
-    use crate::local_models::{Job, LocalModelsVm};
+    use crate::agents::local_models::{Job, LocalModelsVm};
     use std::sync::Arc;
     use xade_local::download::{DownloadCancel, DownloadProgress};
     use xade_local::hardware::HardwareInfo;

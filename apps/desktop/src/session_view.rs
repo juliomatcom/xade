@@ -5,12 +5,13 @@ use egui_commonmark::CommonMarkCache;
 use xade_core::{ProviderId, SessionOrigin, SessionStatus};
 use xade_runtime::ManagerCmd;
 
+use crate::agents::running;
 use crate::app::SessionVm;
 use crate::diff::is_code_change;
 use crate::media::MediaCache;
 use crate::settings::theme;
 use crate::workspace::Env;
-use crate::{chrome, composer, conversation, home, icons, running, send_anim};
+use crate::{chrome, composer, conversation, home, icons, send_anim};
 
 pub const HEADER_HEIGHT: f32 = 36.0;
 

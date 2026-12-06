@@ -1,6 +1,8 @@
 //! Saved teams as the window holds them: the list the runtime last reported (never read from
 //! disk here) and which open multi-sessions belong to one.
 
+pub mod modal;
+
 use std::collections::HashMap;
 
 use xade_core::{MultiSessionId, SavedTeam, SavedTeamMember, SessionId, TeamId};

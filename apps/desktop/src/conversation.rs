@@ -8,12 +8,12 @@ use egui::{Color32, RichText};
 use egui_commonmark::CommonMarkCache;
 use xade_core::{Delivery, Message, ProviderId, Role, SessionId, SessionStatus};
 
+use crate::agents::memory::card::{self, Chat};
+use crate::agents::memory::{Place, SharedMemory};
 use crate::app::SessionVm;
 use crate::media::MediaCache;
-use crate::memory::{Place, SharedMemory};
 use crate::settings::theme;
 use crate::widgets::changes_summary;
-use crate::widgets::memory_card::{self, Chat};
 use crate::widgets::path_links::PathLinks;
 use crate::widgets::rich_message::RichView;
 use crate::widgets::scroll_list::{self, RowSpec};
@@ -172,7 +172,7 @@ pub fn show(
                                                     ui, &mut view, &chat, id, text,
                                                 )
                                             } else {
-                                                memory_card::message(ui, &mut view, &chat, id, text)
+                                                card::message(ui, &mut view, &chat, id, text)
                                             }
                                         })
                                     });
@@ -776,15 +776,13 @@ fn render_multi_assistant(
             .clone()
     });
     if segs.is_empty() {
-        return memory_card::message(ui, view, chat, id, text);
+        return card::message(ui, view, chat, id, text);
     }
     let mut clicked = None;
     for (idx, seg) in segs.iter().enumerate() {
         let seg_id = segment_id(id, idx);
         let seg_clicked = match seg {
-            xade_core::TextSegment::Plain(body) => {
-                memory_card::message(ui, view, chat, seg_id, body)
-            }
+            xade_core::TextSegment::Plain(body) => card::message(ui, view, chat, seg_id, body),
             xade_core::TextSegment::Broadcast(body) => {
                 egui::Frame::new()
                     .fill(theme::broadcast_bg())

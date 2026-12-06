@@ -10,19 +10,20 @@ use xade_core::{
 };
 use xade_runtime::ManagerCmd;
 
+use crate::agents::teams;
+use crate::agents::teams::modal::Tab;
 use crate::app::{App, SessionVm};
 use crate::settings::theme;
-use crate::widgets::teams_modal::Tab;
-use crate::{chrome, icons, teams};
+use crate::{chrome, icons};
 
 const MIN_WIDTH: f32 = 760.0;
-pub(super) const COL_HANDLE: f32 = 116.0;
+pub(crate) const COL_HANDLE: f32 = 116.0;
 const COL_PROVIDER: f32 = 132.0;
 const COL_MODEL: f32 = 228.0;
 const COL_EFFORT: f32 = 96.0;
 const COL_AUTO: f32 = 96.0;
-pub(super) const COL_REMOVE: f32 = 28.0;
-pub(super) const ROW_HEIGHT: f32 = 24.0;
+pub(crate) const COL_REMOVE: f32 = 28.0;
+pub(crate) const ROW_HEIGHT: f32 = 24.0;
 
 pub struct MultiCreateState {
     pub workspace_id: WorkspaceId,
@@ -136,7 +137,7 @@ impl MultiCreateState {
     }
 }
 
-pub(super) fn default_spec(app: &App, provider_id: ProviderId) -> MultiMemberSpec {
+pub(crate) fn default_spec(app: &App, provider_id: ProviderId) -> MultiMemberSpec {
     let models = app.provider_models(provider_id);
     let default_id = app.provider_default_model(provider_id);
     let model_id = if !default_id.is_empty()
@@ -166,7 +167,7 @@ fn effort_label(e: Effort) -> &'static str {
 }
 
 /// A `×` remove button painted dead-center inside `COL_REMOVE × ROW_HEIGHT`.
-pub(super) fn remove_button(ui: &mut egui::Ui, enabled: bool) -> egui::Response {
+pub(crate) fn remove_button(ui: &mut egui::Ui, enabled: bool) -> egui::Response {
     let sense = if enabled {
         egui::Sense::click()
     } else {
@@ -211,7 +212,7 @@ pub(super) fn remove_button(ui: &mut egui::Ui, enabled: bool) -> egui::Response 
     resp.on_hover_text("Remove model")
 }
 
-pub(super) fn cell(ui: &mut egui::Ui, width: f32, add: impl FnOnce(&mut egui::Ui)) {
+pub(crate) fn cell(ui: &mut egui::Ui, width: f32, add: impl FnOnce(&mut egui::Ui)) {
     ui.allocate_ui_with_layout(
         egui::vec2(width, ROW_HEIGHT),
         Layout::left_to_right(Align::Center),
@@ -254,7 +255,7 @@ fn auto_toggle_button(ui: &mut egui::Ui, on: &mut bool) {
 
 /// Which pickers a roster shows and how wide the model's is.
 #[derive(Clone, Copy)]
-pub(super) struct Columns {
+pub(crate) struct Columns {
     pub provider: bool,
     pub model: f32,
 }
@@ -272,7 +273,7 @@ impl Columns {
 }
 
 /// What one roster row picks.
-pub(super) struct MemberFields<'a> {
+pub(crate) struct MemberFields<'a> {
     pub provider_id: &'a mut ProviderId,
     pub model_id: &'a mut String,
     pub effort: &'a mut Effort,
@@ -280,7 +281,7 @@ pub(super) struct MemberFields<'a> {
 
 /// Whether a member can run here: its provider is usable and still lists its model (one that
 /// lists none yet is trusted).
-pub(super) fn usable(
+pub(crate) fn usable(
     app: &App,
     providers: &[ProviderId],
     provider_id: ProviderId,
@@ -308,7 +309,7 @@ fn with_provider_icon<'a>(
 }
 
 /// The provider, model and thinking pickers of roster row `i`.
-pub(super) fn member_fields(
+pub(crate) fn member_fields(
     app: &App,
     ui: &mut egui::Ui,
     i: usize,

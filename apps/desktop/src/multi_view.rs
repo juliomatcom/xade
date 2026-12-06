@@ -12,14 +12,15 @@ use xade_core::{
 };
 use xade_runtime::{ManagerCmd, TeamRef};
 
+use crate::agents::memory::card::{self, Chat};
+use crate::agents::memory::{self, Place, SharedMemory};
+use crate::agents::teams;
 use crate::app::SessionVm;
 use crate::media::MediaCache;
-use crate::memory::{self, Place, SharedMemory};
 use crate::session_view::{self, ViewOut};
 use crate::settings::config::SendMode;
 use crate::settings::keymap::{self, Action};
 use crate::settings::theme;
-use crate::widgets::memory_card::{self, Chat};
 use crate::widgets::path_links::PathLinks;
 use crate::widgets::rich_blocks::RichBlocksCache;
 use crate::widgets::rich_message::RichView;
@@ -27,7 +28,7 @@ use crate::widgets::scroll_list::{self, RowSpec};
 use crate::widgets::scroll_nav;
 use crate::widgets::working;
 use crate::workspace::{Env, WindowKind};
-use crate::{chrome, composer, conversation, icons, teams};
+use crate::{chrome, composer, conversation, icons};
 
 /// Matches standalone `composer.rs` input sizing and button geometry.
 const INPUT_MIN_ROWS: usize = 2;
@@ -1091,7 +1092,7 @@ fn combined_entry_row(
                         session_id: None,
                         multi_id: Some(multi_id),
                     };
-                    memory_card::message(ui, view, &chat, entry.id, &entry.text)
+                    card::message(ui, view, &chat, entry.id, &entry.text)
                 })
                 .inner
             })
@@ -1323,7 +1324,7 @@ fn unified_composer(
     // 48x48 Send button + Stop All button.
     let stop_label = any_busy.then(|| icons::with(icons::STOP, "Stop All"));
     composer::show_attach_note(ui, &mut vm.attach_note);
-    memory_card::notice(ui, WindowKind::MultiSession(vm.multi.id));
+    card::notice(ui, WindowKind::MultiSession(vm.multi.id));
     let input_box = chrome::message_box().show(ui, |ui| {
         ui.horizontal_top(|ui| {
             let w = composer::input_width(ui, stop_label.as_deref());

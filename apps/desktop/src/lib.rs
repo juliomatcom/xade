@@ -1,3 +1,4 @@
+mod agents;
 mod app;
 mod attach;
 #[cfg(test)]
@@ -15,19 +16,15 @@ mod git_changes;
 mod guide;
 mod home;
 pub mod icons;
-mod local_models;
 mod logging;
 mod media;
-mod memory;
 mod mention;
 mod multi_view;
-mod running;
 mod scope;
 mod send_anim;
 mod session_view;
 mod settings;
 mod status_bar;
-mod teams;
 mod turn_files;
 mod widgets;
 mod windows_state;

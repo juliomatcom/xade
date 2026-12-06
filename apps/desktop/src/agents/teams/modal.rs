@@ -11,13 +11,14 @@ use xade_core::{
 };
 use xade_runtime::{ManagerCmd, TeamRef};
 
-use super::loading;
-use super::multi_modal::{self, Columns, MemberFields};
+use crate::agents::memory::Place;
+use crate::agents::teams;
 use crate::app::App;
-use crate::memory::Place;
 use crate::settings::theme;
 use crate::widgets::delete_modal::{PendingDelete, PendingDeleteTarget};
-use crate::{chrome, icons, teams};
+use crate::widgets::loading;
+use crate::widgets::multi_modal::{self, Columns, MemberFields};
+use crate::{chrome, icons};
 
 const LIST_WIDTH: f32 = 240.0;
 const DETAIL_WIDTH: f32 = 640.0;

@@ -2,6 +2,8 @@
 //! read here), and what the user did with the cards. One `SharedMemory` lives in the egui context,
 //! so every chat draws its cards from it.
 
+pub mod card;
+
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};

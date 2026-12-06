@@ -15,14 +15,15 @@ use xade_core::{
 use xade_runtime::git::GitState;
 use xade_store::SessionCard;
 
+use crate::agents::running;
+use crate::agents::teams::modal::Tab;
 use crate::app::{App, View};
 use crate::file_tree::{self, TreeAction};
 use crate::settings::keymap::{self, Action};
 use crate::settings::theme;
 use crate::widgets::markdown::markdown;
-use crate::widgets::teams_modal::Tab;
 use crate::workspace::WindowKind;
-use crate::{chrome, icons, running};
+use crate::{chrome, icons};
 
 /// The home grid is `GRID` x `GRID` tiles per page.
 const GRID: usize = 3;
@@ -700,7 +701,7 @@ pub fn sidebar(app: &mut App, ui: &mut egui::Ui) {
                                         ui.close();
                                     }
                                     if ui.button("Memory").clicked() {
-                                        let place = crate::memory::Place {
+                                        let place = crate::agents::memory::Place {
                                             workspace_id: *id,
                                             cwd: root.clone(),
                                             team: None,

@@ -5,7 +5,7 @@
 use std::ops::Range;
 use std::sync::Arc;
 
-use crate::memory::Part;
+use crate::agents::memory::Part;
 use egui::epaint::text::cursor::CCursor;
 use egui::epaint::text::ByteRangeExt;
 use egui::{Align, Align2, Key, RichText};
@@ -329,7 +329,10 @@ fn reply_matches(
     query: &str,
     memory: bool,
 ) -> usize {
-    match memory.then(|| crate::memory::parts(id, text)).flatten() {
+    match memory
+        .then(|| crate::agents::memory::parts(id, text))
+        .flatten()
+    {
         Some(parts) => parts
             .iter()
             .map(|part| match part {
