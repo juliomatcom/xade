@@ -176,8 +176,8 @@ pub struct Strings {
     pub local_tab_installed_count: fn(usize) -> String,
     /// Browse tab.
     pub local_tab_browse: &'static str,
-    /// Attribution before the runtime logos.
-    pub local_powered_by: &'static str,
+    /// Attribution under the dialog (the runtimes' names).
+    pub local_powered_by: fn(&str) -> String,
     /// Button that dismisses an error.
     pub local_dismiss: &'static str,
     /// Cancel button (download, delete confirm).
@@ -323,7 +323,7 @@ pub const EN: Strings = Strings {
     local_tab_installed: "Installed",
     local_tab_installed_count: |n| format!("Installed ({n})"),
     local_tab_browse: "Browse",
-    local_powered_by: "Powered by",
+    local_powered_by: |what| format!("Powered by {what}"),
     local_dismiss: "Dismiss",
     local_cancel: "Cancel",
     local_file_progress: |index, count, detail| format!("file {index}/{count} \u{b7} {detail}"),

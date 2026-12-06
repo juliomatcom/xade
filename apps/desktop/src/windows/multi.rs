@@ -695,7 +695,9 @@ fn member_subbar(ui: &mut egui::Ui, member: &mut SessionVm, env: &Env) {
                     member.status,
                     SessionStatus::Streaming | SessionStatus::NeedsApproval
                 ) && ui
-                    .add(controls::stop_button(icons::with(icons::STOP, tw.multi_stop)).small())
+                    .add(controls::stop_button(
+                        RichText::new(icons::with(icons::STOP, tw.multi_stop)).small(),
+                    ))
                     .clicked()
                 {
                     let _ = env.cmd_tx.send(ManagerCmd::Interrupt {

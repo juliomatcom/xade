@@ -99,7 +99,7 @@ pub const ES: Strings = Strings {
         local_tab_installed: "Instalados",
         local_tab_installed_count: |n| format!("Instalados ({n})"),
         local_tab_browse: "Explorar",
-        local_powered_by: "Con tecnología de",
+        local_powered_by: |what| format!("Con tecnología de {what}"),
         local_dismiss: "Descartar",
         local_cancel: "Cancelar",
         local_file_progress: |index, count, detail| format!("archivo {index}/{count} \u{b7} {detail}"),

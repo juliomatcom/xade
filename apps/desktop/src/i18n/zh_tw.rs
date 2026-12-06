@@ -96,7 +96,7 @@ pub const ZH_TW: Strings = Strings {
         local_tab_installed: "已安裝",
         local_tab_installed_count: |n| format!("已安裝（{n}）"),
         local_tab_browse: "瀏覽",
-        local_powered_by: "技術提供：",
+        local_powered_by: |what| format!("由 {what} 提供支援"),
         local_dismiss: "關閉",
         local_cancel: "取消",
         local_file_progress: |index, count, detail| format!("檔案 {index}/{count} · {detail}"),

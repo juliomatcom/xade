@@ -23,9 +23,9 @@ pub fn primary_button<'a>(text: impl Into<RichText>) -> egui::Button<'a> {
     egui::Button::new(text.into().color(theme::on_accent())).fill(theme::accent_fill())
 }
 
-/// A composer's Stop button (`label` includes its glyph).
-pub fn stop_button<'a>(label: String) -> egui::Button<'a> {
-    egui::Button::new(RichText::new(label).color(theme::danger())).with_class(theme::STOP_CLASS)
+/// A composer's Stop button (`text` includes its glyph).
+pub fn stop_button<'a>(text: impl Into<RichText>) -> egui::Button<'a> {
+    egui::Button::new(text.into().color(theme::danger())).with_class(theme::STOP_CLASS)
 }
 
 /// An on/off button on a header. On, it takes the primary fill, so the state stands out.

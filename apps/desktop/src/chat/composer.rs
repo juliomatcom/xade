@@ -437,7 +437,7 @@ mod tests {
                         let tall = egui::vec2(0.0, BUTTON_SIZE);
                         let from = crate::workspace::find::next_shape(ui);
                         let button =
-                            ui.add(crate::ui::controls::stop_button("Stop".into()).min_size(tall));
+                            ui.add(crate::ui::controls::stop_button("Stop").min_size(tall));
                         let label = ui.ctx().graphics(|g| {
                             let list = g.get(ui.layer_id()).into_iter();
                             list.flat_map(|l| l.all_entries().skip(from)).find_map(|c| {

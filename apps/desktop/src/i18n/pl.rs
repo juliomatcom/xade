@@ -110,7 +110,7 @@ pub const PL: Strings = Strings {
         local_tab_installed: "Zainstalowane",
         local_tab_installed_count: |n| format!("Zainstalowane ({n})"),
         local_tab_browse: "Przeglądaj",
-        local_powered_by: "Oparte na",
+        local_powered_by: |what| format!("Oparte na {what}"),
         local_dismiss: "Pomiń",
         local_cancel: "Anuluj",
         local_file_progress: |index, count, detail| format!("plik {index}/{count} \u{b7} {detail}"),

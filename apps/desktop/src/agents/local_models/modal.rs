@@ -183,24 +183,11 @@ fn tabs(ui: &mut egui::Ui, vm: &mut LocalModelsVm) {
 /// Subtle runtime attribution at the bottom of the dialog.
 fn footer(ui: &mut egui::Ui) {
     let t = &crate::i18n::t().agents;
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 5.0;
-        ui.label(
-            RichText::new(t.local_powered_by)
-                .small()
-                .color(theme::text_muted()),
-        );
-        if let Some(icon) =
-            crate::windows::home::provider_icon(ui.ctx(), xade_core::ProviderId::OpenCode)
-        {
-            ui.add(icon);
-        }
-        ui.label(
-            RichText::new("OpenCode \u{b7} llama.cpp")
-                .small()
-                .color(theme::text_muted()),
-        );
-    });
+    ui.label(
+        RichText::new((t.local_powered_by)("OpenCode \u{b7} llama.cpp"))
+            .small()
+            .color(theme::text_muted()),
+    );
 }
 
 fn errors(ui: &mut egui::Ui, vm: &mut LocalModelsVm) {
@@ -793,7 +780,10 @@ mod tests {
             assert!(has(&t, "network error: down"), "{tab:?}: {t:?}");
             assert!(has(&t, "Installing OpenCode\u{2026}"), "{tab:?}: {t:?}");
             assert!(has(&t, "Cancel"), "{tab:?}: {t:?}");
-            assert!(has(&t, "Powered by"), "the footer stays: {tab:?}: {t:?}");
+            assert!(
+                has(&t, "Powered by OpenCode \u{b7} llama.cpp"),
+                "the footer stays: {tab:?}: {t:?}"
+            );
         }
     }
 
