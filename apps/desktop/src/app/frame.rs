@@ -1,0 +1,297 @@
+//! The eframe loop: the frame's update, input drops and drawing.
+
+use super::*;
+
+/// The window under `pointer`, else `fallback`.
+pub(super) fn drop_target<T: Copy>(
+    pointer: Option<egui::Pos2>,
+    rects: &[(T, egui::Rect)],
+    fallback: Option<T>,
+) -> Option<T> {
+    pointer
+        .and_then(|p| rects.iter().find(|(_, r)| r.contains(p)).map(|(id, _)| *id))
+        .or(fallback)
+}
+
+impl eframe::App for App {
+    /// Drains the bridge and runs timers; no painting here.
+    fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        self.fps.frame_start(Instant::now());
+        self.guarded("frame update", |app| app.update(ctx));
+    }
+
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        self.guarded_ui(ui, Self::draw);
+        self.fps.frame_end(Instant::now());
+    }
+
+    /// eframe calls this on the window close button and on Cmd+Q (via `exiting`),
+    /// possibly twice; a repeat `ShutdownAll` returns at once. A window close has already
+    /// waited behind the loading overlay; only a quit that skips it waits here, blocking.
+    fn on_exit(&mut self) {
+        let dirty = self.editors.map.values().filter(|vm| vm.dirty).count();
+        if dirty > 0 {
+            tracing::warn!(dirty, "exiting with unsaved editors");
+        }
+        if self.quit.as_ref().is_some_and(|q| q.done) {
+            self.stop_local_servers();
+            return;
+        }
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        if self.cmd_tx.send(ManagerCmd::ShutdownAll(tx)).is_ok() {
+            // The timer must be built inside the runtime; on this thread there is none.
+            let waited = self
+                .rt
+                .block_on(async { tokio::time::timeout(SHUTDOWN_LIMIT, rx).await });
+            if waited.is_err() {
+                tracing::warn!("sessions did not shut down in time");
+            }
+        }
+        self.stop_local_servers();
+    }
+}
+
+impl App {
+    /// Drains the bridge and runs timers; no painting here.
+    pub(super) fn update(&mut self, ctx: &egui::Context) {
+        if let Some(reason) = self.writer.take_failure() {
+            self.report(ErrorReport::new(
+                "Saving is disabled",
+                format!(
+                    "{reason}. New messages and sessions are no longer saved; restart Xade to \
+                     recover."
+                ),
+            ));
+        }
+        // The Status and guide buttons set the flag; the model picker leaves a request.
+        if std::mem::take(&mut self.open_local_models)
+            | crate::agents::local_models::take_request(ctx)
+        {
+            self.open_local_models_modal();
+        }
+        if let Some((_, at)) = &self.warning {
+            let left = WARNING_TTL.saturating_sub(at.elapsed());
+            if left.is_zero() {
+                self.warning = None;
+            } else {
+                ctx.request_repaint_after(left);
+            }
+        }
+        if self.quit.is_some() {
+            // Only the end of the shutdown matters now: folding session events or polling
+            // could rewrite what the next launch restores.
+            while let Ok(msg) = self.events_rx.try_recv() {
+                if matches!(msg, UiMsg::ShutdownDone) {
+                    self.on_msg(msg);
+                }
+            }
+            self.close_after_quit(ctx);
+            self.guard_close(ctx);
+            return;
+        }
+        while let Ok(msg) = self.events_rx.try_recv() {
+            self.on_msg(msg);
+        }
+        let opens = self.memory.lock().take_opens();
+        for (scope, place) in opens {
+            self.open_memory(scope, Some(place));
+        }
+        let team_saves = self.memory.lock().take_team_saves();
+        for multi_id in team_saves {
+            self.start_saving_team(multi_id);
+        }
+        self.guard_close(ctx);
+        self.handle_shortcuts(ctx);
+        self.handle_drops(ctx);
+        self.reload_config(ctx);
+        self.check_editors(ctx, false);
+        self.poll_running();
+        self.poll_provider_quota();
+        self.refresh_tree();
+        self.run_due_import();
+        ctx.request_repaint_after(running::POLL);
+        if let Some(changed) = self.home.search_changed_at {
+            let wait = home::SEARCH_DEBOUNCE.saturating_sub(changed.elapsed());
+            if wait.is_zero() {
+                self.home.search_changed_at = None;
+                self.home.page = 0;
+                self.refresh_cards();
+            } else {
+                ctx.request_repaint_after(wait);
+            }
+        }
+        if let Some(d) = self.active_dir() {
+            let focused = ctx.input(|i| i.focused);
+            let changed = self.git_dir.as_ref() != Some(&d);
+            if changed || (focused && self.git_checked.elapsed() >= GIT_REFRESH) {
+                self.git_dir = Some(d.clone());
+                self.git_checked = Instant::now();
+                self.refresh_git(d);
+            }
+            ctx.request_repaint_after(GIT_REFRESH);
+        }
+    }
+
+    /// Files dropped on the window become mentions in a session's input. macOS reports no
+    /// pointer position while a file is dragged in, so the target falls back to the focused
+    /// (or only) session.
+    pub(super) fn handle_drops(&mut self, ctx: &egui::Context) {
+        let (dropped, pointer): (Vec<PathBuf>, _) = ctx.input(|i| {
+            let files = i.raw.dropped_files.iter();
+            (
+                files.map(|f| f.path().to_path_buf()).collect(),
+                i.pointer.latest_pos(),
+            )
+        });
+        if dropped.is_empty() {
+            return;
+        }
+        let target = if self.view == View::Workspace {
+            // Build z-ordered rects across all open Session and MultiSession windows so a drop over
+            // a MultiSession is never hijacked by a focused standalone session.
+            let rects: Vec<(WindowKind, egui::Rect)> = self
+                .open_windows
+                .iter()
+                .rev()
+                .filter_map(|&k| match k {
+                    WindowKind::Session(id) => Some((k, self.sessions.get(&id)?.window_rect?)),
+                    WindowKind::MultiSession(mid) => {
+                        Some((k, self.multi_sessions.get(&mid)?.window_rect?))
+                    }
+                    WindowKind::Editor(_) | WindowKind::Guide => None,
+                })
+                .collect();
+            let chat_windows: Vec<WindowKind> = self
+                .open_windows
+                .iter()
+                .copied()
+                .filter(|k| matches!(k, WindowKind::Session(_) | WindowKind::MultiSession(_)))
+                .collect();
+            let only = (chat_windows.len() == 1).then(|| chat_windows[0]);
+            let fallback = self
+                .focused_session()
+                .map(WindowKind::Session)
+                .or_else(|| self.focused_multi_session().map(WindowKind::MultiSession))
+                .or(only);
+            drop_target(pointer, &rects, fallback)
+        } else {
+            None
+        };
+        match target {
+            Some(WindowKind::Session(id)) => {
+                if let Some(vm) = self.sessions.get_mut(&id) {
+                    composer::insert_mentions(vm, &dropped);
+                    return;
+                }
+            }
+            Some(WindowKind::MultiSession(mid)) => {
+                if let Some(mvm) = self.multi_sessions.get_mut(&mid) {
+                    let before = mvm.input.len();
+                    let rejected =
+                        crate::chat::composer::append_mentions(&mut mvm.input, &mvm.cwd, &dropped);
+                    if mvm.input.len() > before {
+                        mvm.focus_input = true;
+                    }
+                    if let Some(msg) = rejected {
+                        mvm.attach_note = Some((msg, std::time::Instant::now()));
+                    }
+                    return;
+                }
+            }
+            _ => {}
+        }
+        self.warn("Drop files on a session window to mention them.");
+    }
+
+    /// True while startup is still waiting to know whether a saved window or initial-workspace
+    /// session will open, so Home does not flash before the session appears.
+    pub(super) fn startup_loading(&self) -> bool {
+        if self.view != View::Home || self.started_at.elapsed() >= Duration::from_secs(30) {
+            return false;
+        }
+        (self.deferred_restore.is_some()
+            && self.deferred_restore_has_saved
+            && !self.home.pending.is_empty())
+            || self.opening_initial_workspace
+            || self.deferred_new_session.is_some()
+    }
+
+    /// Draws the whole window except the error modal.
+    pub(super) fn draw(&mut self, ui: &mut egui::Ui) {
+        // Keeps the editors' galleys valid across views that draw none (Home, a Preview).
+        editor::atlas_stamp(ui);
+        crate::workspace::find::update(self, ui.ctx());
+        home::top_bar(self, ui);
+        match status_bar::show(self, ui) {
+            status_bar::Click::None => {}
+            status_bar::Click::Status => self.status_open = true,
+            status_bar::Click::Git => self.open_git_changes(),
+        }
+        if self.sidebar_visible {
+            home::sidebar(self, ui);
+        } else {
+            home::sidebar_collapsed(self, ui);
+        }
+        // Session windows sit close to the edge, but the Home grid keeps its breathing room.
+        let startup_loading = self.startup_loading();
+        let margin = match self.view {
+            View::Home if startup_loading => 0,
+            View::Home => 16,
+            View::Workspace => 6,
+        };
+        let frame = egui::Frame::new()
+            .fill(theme::bg_panel())
+            .inner_margin(egui::Margin::same(margin));
+        egui::CentralPanel::default()
+            .frame(frame)
+            .show(ui, |ui| match self.view {
+                View::Home if startup_loading => {
+                    loading::show_over(ui, ui.max_rect(), "Loading\u{2026}");
+                }
+                View::Home => home::grid(self, ui),
+                View::Workspace => workspace::show(self, ui),
+            });
+        let ctx = ui.ctx().clone();
+        session_picker::show(self, &ctx);
+        file_picker::show(self, &ctx);
+        running::confirm_modal(self, &ctx);
+        multi_modal::show(self, &ctx);
+        modal::show(self, &ctx);
+        // Last, so its question is on top of the dialog that asked it.
+        delete::show(self, &ctx);
+        backup_modal::show(self, &ctx);
+        quit::show(self, &ctx);
+        crate::ui::selection_menu::show(self, &ctx);
+        about::show(self, &ctx);
+        whats_new::show(self, &ctx);
+        crate::app::dialogs::status::show(self, &ctx);
+        crate::agents::local_models::modal::show(self, &ctx);
+        crate::workspace::git::modal::show(self, &ctx);
+        crate::app::dialogs::help::show(self, &ctx);
+        crate::workspace::find::show(self, &ctx);
+        self.editor_modal(&ctx);
+        if self.keymaps_open && keymaps_modal::show(&ctx, self.config.send_on_enter) {
+            self.keymaps_open = false;
+        }
+        message::lightbox(&ctx, &self.media);
+        self.run_chat_jobs();
+    }
+
+    /// Runs the loads and browser opens the chats asked for this frame, off the UI thread.
+    pub(super) fn run_chat_jobs(&self) {
+        for job in self.media.canvases.take_jobs() {
+            let bridge = self.bridge.clone();
+            self.rt.spawn_blocking(move || {
+                bridge.send(UiMsg::CanvasOpened(job.run()));
+            });
+        }
+        for job in self.media.take_jobs() {
+            let bridge = self.bridge.clone();
+            self.rt.spawn_blocking(move || {
+                if let Some(loaded) = job.run() {
+                    bridge.send(UiMsg::MediaLoaded(loaded));
+                }
+            });
+        }
+    }
+}

@@ -1,0 +1,729 @@
+//! Shortcuts and actions, and the handlers of UI messages and runtime events.
+
+use super::*;
+
+impl App {
+    /// Whether `action` would do something now; the menu greys out the ones that would not.
+    pub fn action_enabled(&self, action: Action) -> bool {
+        let in_workspace = self.view == View::Workspace;
+        let focused = self.focused.filter(|k| self.window_exists(*k));
+        match action {
+            Action::NewSession | Action::NewMultiSession => {
+                self.home.scope.is_some() && self.new_provider().is_some()
+            }
+            Action::Save | Action::SaveAs => matches!(focused, Some(WindowKind::Editor(_))),
+            Action::RevealInSidebar => {
+                in_workspace
+                    && matches!(
+                        focused,
+                        Some(WindowKind::Editor(id))
+                            if self.editors.map.get(&id).is_some_and(|vm| vm.path.is_some())
+                    )
+            }
+            Action::CollapseTree => self.tree.has_expanded(),
+            Action::Find | Action::CloseWindow | Action::Maximize => {
+                in_workspace && focused.is_some()
+            }
+            Action::NextWindow | Action::PrevWindow => {
+                focused.is_some() && self.open_windows.len() > 1
+            }
+            Action::Retile => in_workspace && !self.open_windows.is_empty(),
+            Action::ToggleView => in_workspace || !self.open_windows.is_empty(),
+            Action::Stop => {
+                let streaming = |vm: &SessionVm| vm.status == SessionStatus::Streaming;
+                match (self.focused_session(), self.focused_multi_session()) {
+                    (Some(id), _) => self.sessions.get(&id).is_some_and(streaming),
+                    (None, Some(mid)) => self
+                        .sessions
+                        .values()
+                        .any(|vm| vm.session.multi_session_id == Some(mid) && streaming(vm)),
+                    (None, None) => false,
+                }
+            }
+            Action::ToggleAuto => self
+                .auto_target()
+                .is_some_and(|id| self.sessions.contains_key(&id)),
+            _ => true,
+        }
+    }
+
+    /// The session Auto mode toggles: the focused one, or the member tab a multi-session shows.
+    pub(super) fn auto_target(&self) -> Option<SessionId> {
+        self.focused_session().or_else(|| {
+            let mid = self.focused_multi_session()?;
+            match self.multi_sessions.get(&mid)?.active_tab {
+                MultiTab::Member(sid) => Some(sid),
+                MultiTab::Team => None,
+            }
+        })
+    }
+
+    /// Runs one shortcut. Actions that need a focused session do nothing without one.
+    pub fn run_action(&mut self, action: Action) {
+        let focused = self.focused_session();
+        let focused_editor = match self.focused {
+            Some(WindowKind::Editor(id)) if self.editors.map.contains_key(&id) => Some(id),
+            _ => None,
+        };
+        let in_workspace = self.view == View::Workspace;
+        match action {
+            Action::NewSession => {
+                if self.home.scope.is_none() {
+                    self.warn("Select a workspace in the sidebar first.");
+                } else {
+                    self.new_session();
+                }
+            }
+            Action::NewMultiSession => {
+                if self.home.scope.is_none() {
+                    self.warn("Select a workspace in the sidebar first.");
+                } else if self.selectable_providers().is_empty() {
+                    self.warn("No provider is available.");
+                } else {
+                    self.open_multi_create();
+                }
+            }
+            Action::NewFile => self.new_editor(),
+            Action::OpenFile => self.open_file_dialog(),
+            Action::Save | Action::SaveAs => {
+                if let Some(id) = focused_editor {
+                    self.save_editor(id, action == Action::SaveAs, false);
+                }
+            }
+            Action::OpenPicker => {
+                if self.picker.take().is_none() {
+                    self.picker = Some(PickerState::default());
+                    self.refresh_picker();
+                }
+            }
+            Action::SearchSessions => {
+                self.view = View::Home;
+                self.home.focus_search = true;
+            }
+            Action::Find => match (&mut self.find, self.focused) {
+                (_, None) => self.warn("Focus a window to search in it."),
+                (Some(f), _) => f.refocus(),
+                (None, _) => self.find = Some(crate::workspace::find::FindState::new()),
+            },
+            Action::QuickOpen => {
+                if self.file_picker.take().is_none() {
+                    self.open_file_picker();
+                }
+            }
+            Action::RevealInSidebar => {
+                if let (true, Some(id)) = (in_workspace, focused_editor) {
+                    match self.editors.map.get(&id).and_then(|vm| vm.path.clone()) {
+                        Some(path) => self.reveal_file_in_sidebar(&path),
+                        None => self.warn("Save this file before revealing it in the sidebar."),
+                    }
+                }
+            }
+            Action::CollapseTree => self.collapse_file_tree(),
+            Action::Stop => {
+                if let Some(vm) = focused.and_then(|id| self.sessions.get(&id)) {
+                    if vm.status == SessionStatus::Streaming {
+                        let _ = self.cmd_tx.send(ManagerCmd::Interrupt {
+                            session_id: vm.session.id,
+                        });
+                    }
+                } else if let Some(mid) = self.focused_multi_session() {
+                    let _ = self
+                        .cmd_tx
+                        .send(ManagerCmd::InterruptMultiAll { multi_id: mid });
+                }
+            }
+            Action::CloseWindow => {
+                if let (true, Some(id)) = (in_workspace, focused) {
+                    self.close_session(id);
+                } else if let (true, Some(mid)) = (in_workspace, self.focused_multi_session()) {
+                    self.close_multi_session(mid);
+                } else if let (true, Some(id)) = (in_workspace, focused_editor) {
+                    self.request_close_editor(id);
+                } else if in_workspace && self.focused == Some(WindowKind::Guide) {
+                    self.close_guide();
+                }
+            }
+            Action::FocusWindow(n) => {
+                let kind = self
+                    .open_windows
+                    .get(usize::from(n).saturating_sub(1))
+                    .copied();
+                if let Some(kind) = kind.filter(|k| self.window_exists(*k)) {
+                    self.focus(kind);
+                }
+            }
+            Action::NextWindow | Action::PrevWindow => {
+                let n = self.open_windows.len();
+                let at = self
+                    .focused
+                    .and_then(|f| self.open_windows.iter().position(|id| *id == f));
+                if let (true, Some(at)) = (n > 1, at) {
+                    let next = if action == Action::NextWindow {
+                        (at + 1) % n
+                    } else {
+                        (at + n - 1) % n
+                    };
+                    self.focus(self.open_windows[next]);
+                }
+            }
+            Action::Maximize => {
+                if let (true, Some(kind)) = (
+                    in_workspace,
+                    self.focused.filter(|k| self.window_exists(*k)),
+                ) {
+                    self.maximized = (self.maximized != Some(kind)).then_some(kind);
+                    self.tiling.retile();
+                    self.raise = Some(kind);
+                }
+            }
+            Action::ToggleSidebar => self.sidebar_visible = !self.sidebar_visible,
+            Action::Retile => self.tiling.retile(),
+            Action::ToggleView => {
+                if in_workspace {
+                    self.view = View::Home;
+                    self.refresh_cards();
+                } else if !self.open_windows.is_empty() {
+                    self.view = View::Workspace;
+                }
+            }
+            Action::ToggleAuto => {
+                let target = self.auto_target();
+                if let Some(vm) = target.and_then(|id| self.sessions.get_mut(&id)) {
+                    vm.session.auto_mode = !vm.session.auto_mode;
+                    let _ = self.cmd_tx.send(ManagerCmd::SetAutoMode {
+                        session_id: vm.session.id,
+                        on: vm.session.auto_mode,
+                    });
+                }
+            }
+            Action::Shortcuts => self.keymaps_open = !self.keymaps_open,
+            #[cfg(debug_assertions)]
+            Action::DebugPanic => panic!("forced panic (debug key)"),
+            #[cfg(debug_assertions)]
+            Action::DebugKillWriter => {
+                let _ = self.writer.send(WriteOp::Poison);
+            }
+            Action::OpenSettings => self.open_settings(),
+            // Handled by the composer and the modals themselves.
+            Action::Send | Action::SendOther | Action::CloseModal => {}
+        }
+    }
+
+    /// Reads this frame's shortcuts, before any widget can take the keys.
+    pub(super) fn handle_shortcuts(&mut self, ctx: &egui::Context) {
+        let now = Instant::now();
+        self.chord.expire(now);
+        let actions = ctx.input_mut(|i| keymap::poll(i, &mut self.chord, now));
+        for action in actions {
+            if self.teams_modal.is_none() {
+                self.run_action(action);
+            } else if action == Action::Save {
+                // The dialog is on top: the shortcut saves there, and the rest wait.
+                self.save_in_teams_modal();
+            }
+        }
+        if let Some(left) = self.chord.remaining(now) {
+            ctx.request_repaint_after(left);
+        }
+        let typed_help = ctx.input(|i| {
+            i.events
+                .iter()
+                .any(|e| matches!(e, egui::Event::Text(t) if t == "?"))
+        });
+        if typed_help && self.teams_modal.is_none() && !ctx.egui_wants_keyboard_input() {
+            self.keymaps_open = true;
+        }
+    }
+
+    pub(super) fn on_app_event(&mut self, ev: AppEvent) {
+        let AppEvent { session_id, kind } = ev;
+        // A fork ends with one of these two for its source; unrelated errors leave it alone.
+        match &kind {
+            AppEventKind::ForkPreparing { from } => self.set_fork_preparing(*from, true),
+            AppEventKind::SessionForked { from, .. } | AppEventKind::ForkFailed { from, .. } => {
+                self.set_fork_preparing(*from, false)
+            }
+            _ => {}
+        }
+        match (session_id, kind) {
+            (
+                _,
+                AppEventKind::Throwaway {
+                    provider_session_id,
+                    active,
+                },
+            ) => {
+                if active {
+                    self.throwaways.insert(provider_session_id);
+                } else {
+                    self.throwaways.remove(&provider_session_id);
+                }
+            }
+            (_, AppEventKind::ForkFailed { message, .. }) => {
+                self.report(ErrorReport::new("Something went wrong", message))
+            }
+            (_, AppEventKind::Quota(q)) => {
+                self.quota.retain(|(_, x)| x.kind != q.kind);
+                self.quota.push((QUOTA_PROVIDER, q));
+                self.quota
+                    .sort_by_key(|(p, q)| (*p as u8, q.kind == QuotaKind::SevenDay));
+            }
+            (
+                _,
+                AppEventKind::ImportDone {
+                    imported,
+                    updated,
+                    pending,
+                },
+            ) => {
+                // One per provider; the run is over once none is still being read.
+                self.home.importing = pending > 0;
+                tracing::info!(imported, updated, pending, "import done");
+                if imported > 0 || updated > 0 || pending == 0 {
+                    self.refresh_workspaces();
+                    self.refresh_cards();
+                }
+                if pending == 0 {
+                    self.first_import_done = true;
+                    self.offer_guide();
+                    for id in std::mem::take(&mut self.reloading) {
+                        self.open_session(id);
+                    }
+                }
+            }
+            (_, AppEventKind::Git { dir, state }) => {
+                self.git.insert(dir.clone(), state);
+                self.git_inflight.remove(&dir);
+                if self.git_stale.remove(&dir) {
+                    self.refresh_git(dir);
+                }
+            }
+            (Some(id), AppEventKind::Error(msg)) if self.restoring.remove(&Saved::Session(id)) => {
+                tracing::warn!(error = %msg, "skipping a window that did not reopen");
+                self.drop_session(id);
+            }
+            (_, AppEventKind::Error(msg)) => {
+                if let Some(modal) = self.teams_modal.as_mut() {
+                    modal.on_error();
+                }
+                self.report(ErrorReport::new("Something went wrong", msg));
+            }
+            (Some(id), AppEventKind::SessionDeleted { .. }) => {
+                self.drop_session(id);
+                self.background.remove(&id);
+                self.reloading.remove(&id);
+                if self.pending_open.as_ref().is_some_and(|p| p.id == id) {
+                    self.pending_open = None;
+                }
+                self.refresh_workspaces();
+                self.refresh_cards();
+            }
+            (Some(id), AppEventKind::SessionForked { .. }) => {
+                self.refresh_workspaces();
+                self.refresh_cards();
+                self.open_session(id);
+            }
+            (Some(_), AppEventKind::SessionCreated(s)) => {
+                self.insert_vm(s, Vec::new());
+                self.refresh_workspaces();
+                self.refresh_cards();
+            }
+            (Some(_), AppEventKind::SessionStored) => self.refresh_cards(),
+            (Some(_), AppEventKind::SessionOpened { session, messages }) => {
+                self.restoring.remove(&Saved::Session(session.id));
+                self.insert_vm(session, messages);
+                self.media.refresh_files();
+                self.refresh_workspaces();
+            }
+            (Some(id), AppEventKind::Status(status)) => {
+                if status == SessionStatus::Closed {
+                    if self
+                        .sessions
+                        .get(&id)
+                        .is_some_and(|vm| vm.session.multi_session_id.is_some())
+                    {
+                        if let Some(vm) = self.sessions.get_mut(&id) {
+                            vm.status = SessionStatus::Closed;
+                        }
+                        return;
+                    }
+                    return self.drop_session(id);
+                }
+                if let Some(vm) = self.sessions.get_mut(&id) {
+                    if status != SessionStatus::NeedsApproval {
+                        vm.pending_permission = None;
+                    }
+                    vm.status = status;
+                    if matches!(vm.status, SessionStatus::Error(_)) {
+                        vm.turn_snapshotting = false;
+                        vm.turn_base = None;
+                    }
+                    if vm.status == SessionStatus::Streaming && !vm.turn_snapshotting {
+                        vm.turn_snapshotting = true;
+                        let (dir, bridge) = (vm.cwd.clone(), self.bridge.clone());
+                        self.rt.spawn(async move {
+                            let base = crate::chat::turn_files::snapshot(&dir).await;
+                            bridge.send(UiMsg::TurnBase { session: id, base });
+                        });
+                    }
+                    if vm.status == SessionStatus::Idle {
+                        if let Some(text) = vm.queued.pop_front() {
+                            let delivery = Some(Delivery::Queued);
+                            push_user_message(vm, text.clone(), delivery);
+                            vm.error = None;
+                            let _ = self.cmd_tx.send(ManagerCmd::Send {
+                                session_id: id,
+                                text,
+                                delivery,
+                                context: self.editors.ide_context(),
+                            });
+                        }
+                    }
+                }
+            }
+            (Some(id), AppEventKind::Provider(p)) => self.on_provider_event(id, p),
+            (Some(id), AppEventKind::MemberMessage(msg)) => {
+                if let Some(vm) = self.sessions.get_mut(&id) {
+                    // Only a new user prompt jumps to the end; broadcasts and replies follow `stick_to_bottom`.
+                    vm.scroll_to_end |= msg.role == Role::User && msg.sender_handle.is_none();
+                    if msg.role == Role::User {
+                        flush_live_before_steer(vm);
+                        mark_sent(vm);
+                    }
+                    vm.messages.push(msg);
+                    vm.error = None;
+                }
+            }
+            (_, AppEventKind::MultiCreated { multi, members }) => {
+                let pairs = members.into_iter().map(|s| (s, Vec::new())).collect();
+                self.insert_multi_vm(multi, pairs, Vec::new());
+                self.refresh_workspaces();
+                self.refresh_cards();
+            }
+            (
+                _,
+                AppEventKind::MultiPromoted {
+                    source_session_id,
+                    multi,
+                    members,
+                    team_messages,
+                },
+            ) => {
+                self.insert_multi_vm(multi, members, team_messages);
+                self.close_session(source_session_id);
+                self.refresh_workspaces();
+                self.refresh_cards();
+            }
+            (
+                _,
+                AppEventKind::MultiOpened {
+                    multi,
+                    members,
+                    team_messages,
+                },
+            ) => {
+                self.restoring.remove(&Saved::MultiSession(multi.id));
+                self.insert_multi_vm(multi, members, team_messages);
+                self.media.refresh_files();
+                self.refresh_workspaces();
+            }
+            (_, AppEventKind::MultiOpenFailed { multi_id, message }) => {
+                let was_restoring = self.restoring.remove(&Saved::MultiSession(multi_id));
+                self.drop_multi_session(multi_id);
+                if !was_restoring {
+                    self.report(ErrorReport::new(
+                        "Could not open the multi-session",
+                        message,
+                    ));
+                }
+            }
+            (_, AppEventKind::MultiTeamMessage { multi_id, message }) => {
+                if let Some(mvm) = self.multi_sessions.get_mut(&multi_id) {
+                    // Only a new user prompt jumps to the end; broadcasts follow `stick_to_bottom`.
+                    mvm.scroll_to_end |= matches!(message.kind, TeamMessageKind::User { .. });
+                    mvm.team_messages.push(message);
+                }
+                self.refresh_cards();
+            }
+            (_, AppEventKind::MultiRenamed { multi_id, title }) => {
+                if let Some(mvm) = self.multi_sessions.get_mut(&multi_id) {
+                    mvm.multi.title.clone_from(&title);
+                }
+                for card in self
+                    .home
+                    .cards
+                    .iter_mut()
+                    .filter(|c| c.multi_id() == Some(multi_id))
+                {
+                    card.title.clone_from(&title);
+                }
+            }
+            (
+                _,
+                AppEventKind::MultiBroadcastPaused {
+                    multi_id,
+                    paused,
+                    hops,
+                },
+            ) => {
+                if let Some(mvm) = self.multi_sessions.get_mut(&multi_id) {
+                    mvm.broadcasts_paused = paused;
+                    mvm.paused_hops = hops;
+                }
+            }
+            (_, AppEventKind::TeamsListed(teams)) => self.on_teams_listed(teams),
+            (_, AppEventKind::TeamSaved(team)) => self.on_team_saved(team),
+            (_, AppEventKind::TeamCopied(team)) => self.on_team_copied(team),
+            (
+                _,
+                AppEventKind::TeamDetailLoaded {
+                    team_id,
+                    instructions,
+                    instructions_hash,
+                    memory,
+                    memory_hash,
+                },
+            ) => {
+                if let Some(modal) = &mut self.teams_modal {
+                    modal.on_detail(
+                        team_id,
+                        instructions,
+                        instructions_hash,
+                        memory,
+                        memory_hash,
+                    );
+                }
+            }
+            (_, AppEventKind::TeamDetailFailed { team_id, message }) => {
+                if let Some(modal) = &mut self.teams_modal {
+                    modal.on_detail_failed(team_id, message);
+                }
+            }
+            (_, AppEventKind::TeamInstructionsSaved { team_id, hash }) => {
+                if let Some(modal) = &mut self.teams_modal {
+                    modal.on_instructions_saved(team_id, hash);
+                }
+            }
+            (_, AppEventKind::TeamInstructionsConflict { team_id }) => {
+                if let Some(modal) = &mut self.teams_modal {
+                    modal.on_instructions_conflict(team_id);
+                }
+            }
+            (_, AppEventKind::TeamMemorySaved { team_id, hash }) => {
+                if let Some(modal) = &mut self.teams_modal {
+                    modal.on_memory_saved(team_id, hash);
+                }
+            }
+            (_, AppEventKind::TeamMemoryConflict { team_id }) => {
+                if let Some(modal) = &mut self.teams_modal {
+                    modal.on_memory_conflict(team_id);
+                }
+            }
+            (_, AppEventKind::TeamDeleted(id)) => self.on_team_deleted(id),
+            (_, AppEventKind::MultiTeamLinked { multi_id, team_id }) => {
+                self.on_multi_team_linked(multi_id, team_id);
+            }
+            (_, AppEventKind::MemorySnapshot(snapshot)) => {
+                self.memory.lock().on_snapshot(snapshot);
+            }
+            (id, AppEventKind::MemoryUpdated(update)) => {
+                if let (Some(modal), Some(team_id)) = (&self.teams_modal, update.team_id) {
+                    if modal.is_selected(team_id) {
+                        let _ = self.cmd_tx.send(ManagerCmd::ReadTeamDetail(team_id));
+                    }
+                }
+                let window = self.memory_window(id, update.multi_id);
+                self.memory.lock().on_updated(update, window);
+            }
+            (id, AppEventKind::MemoryRejected(refusal)) => {
+                let window = self.memory_window(id, refusal.multi_id);
+                self.memory.lock().on_rejected(refusal, window);
+            }
+            (_, AppEventKind::MultiClosed { multi_id }) => self.drop_multi_session(multi_id),
+            (_, AppEventKind::MultiDeleted { multi_id }) => {
+                self.drop_multi_session(multi_id);
+                self.refresh_cards();
+                self.refresh_workspaces();
+            }
+            _ => {}
+        }
+    }
+
+    pub(super) fn on_provider_event(&mut self, id: SessionId, ev: ProviderEvent) {
+        let Some(vm) = self.sessions.get_mut(&id) else {
+            return;
+        };
+        let dir = vm.cwd.clone();
+        let mut refresh_git = false;
+        let mut refresh_cards = false;
+        let provider = vm.session.provider_id;
+        let mut quota_stale = false;
+        let mut invalidate_multi = None;
+        match ev {
+            ProviderEvent::TextDelta(t) => {
+                vm.thinking_tokens = None;
+                vm.status_text = None;
+                vm.live_text.push_str(&t);
+            }
+            ProviderEvent::ThinkingProgress { estimated_tokens } => {
+                vm.status_text = None;
+                vm.thinking_tokens = Some(estimated_tokens);
+            }
+            ProviderEvent::Status(text) => vm.status_text = Some(text).filter(|t| !t.is_empty()),
+            ProviderEvent::AssistantText { text } => {
+                vm.live_text.clear();
+                vm.thinking_tokens = None;
+                vm.status_text = None;
+                let updated = vm.pre_steer_assistant.pop_front().is_some_and(|target| {
+                    let Some(m) = vm.messages.iter_mut().find(|m| m.id == target) else {
+                        return false;
+                    };
+                    if m.content_text != text {
+                        m.id = uuid::Uuid::new_v4();
+                        m.content_text = text.clone();
+                        invalidate_multi = vm.session.multi_session_id;
+                    }
+                    true
+                });
+                if !updated {
+                    let m = new_message(vm, Role::Assistant, text, None);
+                    vm.messages.push(m);
+                }
+            }
+            ProviderEvent::ToolUse {
+                tool_use_id,
+                name,
+                input_json,
+            } => {
+                vm.thinking_tokens = None;
+                vm.status_text = None;
+                let mut m = new_message(vm, Role::ToolCall, String::new(), Some(tool_use_id));
+                m.tool_name = Some(name);
+                m.tool_payload_json = Some(input_json);
+                vm.messages.push(m);
+            }
+            ProviderEvent::ToolResult {
+                tool_use_id,
+                output,
+                is_error,
+                structured_json,
+            } => {
+                let mut m = new_message(vm, Role::ToolResult, output, Some(tool_use_id));
+                m.tool_payload_json = structured_json;
+                m.is_error = is_error;
+                vm.messages.push(m);
+                refresh_git = true;
+                // An agent edit may have changed an open file.
+                self.editors.checked = None;
+            }
+            ProviderEvent::Subagent { event, .. } => match *event {
+                ProviderEvent::AssistantText { text } => {
+                    let m = new_message(vm, Role::Assistant, text, None);
+                    vm.subagent_msgs.push(m);
+                }
+                ProviderEvent::ToolUse {
+                    tool_use_id,
+                    name,
+                    input_json,
+                } => {
+                    let mut m = new_message(vm, Role::ToolCall, String::new(), Some(tool_use_id));
+                    m.tool_name = Some(name);
+                    m.tool_payload_json = Some(input_json);
+                    vm.subagent_msgs.push(m);
+                }
+                ProviderEvent::ToolResult {
+                    tool_use_id,
+                    output,
+                    is_error,
+                    structured_json,
+                } => {
+                    let mut m = new_message(vm, Role::ToolResult, output, Some(tool_use_id));
+                    m.tool_payload_json = structured_json;
+                    m.is_error = is_error;
+                    vm.subagent_msgs.push(m);
+                }
+                _ => {}
+            },
+            ProviderEvent::PermissionRequest {
+                request_id,
+                tool_use_id,
+                tool_name,
+                input_json,
+            } => {
+                vm.status_text = None;
+                let diff = is_code_change(&tool_name)
+                    .then(|| DiffData::build(&tool_name, &input_json, None, &vm.cwd))
+                    .flatten();
+                vm.pending_permission = Some(PendingPermission {
+                    request_id,
+                    tool_use_id: tool_use_id.clone(),
+                    tool_name,
+                    input_json,
+                    reviewable: diff.is_some(),
+                });
+                let is_active_tab = vm.session.multi_session_id.is_none_or(|mid| {
+                    self.focused == Some(WindowKind::MultiSession(mid))
+                        && self
+                            .multi_sessions
+                            .get(&mid)
+                            .is_some_and(|m| m.active_tab == MultiTab::Member(id))
+                });
+                if is_active_tab {
+                    if let Some(data) = diff {
+                        vm.diff = Some(DiffState { tool_use_id, data });
+                    }
+                }
+            }
+            ProviderEvent::TurnComplete { usage, .. } => {
+                // The turn may have redrawn a picture the chat shows.
+                self.media.refresh_files();
+                vm.turn_snapshotting = false;
+                quota_stale = true;
+                if let (Some(base), Some(anchor)) =
+                    (vm.turn_base.take(), vm.messages.last().map(|m| m.id))
+                {
+                    let (dir, bridge) = (vm.cwd.clone(), self.bridge.clone());
+                    self.rt.spawn(async move {
+                        let files = crate::chat::turn_files::since(&base, &dir).await;
+                        bridge.send(UiMsg::TurnFiles {
+                            session: id,
+                            anchor,
+                            changes: crate::chat::turn_files::TurnChanges { files },
+                        });
+                    });
+                }
+                vm.subagent_msgs.clear();
+                vm.view_subagents = false;
+                vm.sync.transcript.own_write = std::time::SystemTime::now();
+                vm.live_text.clear();
+                vm.pre_steer_assistant.clear();
+                vm.thinking_tokens = None;
+                vm.status_text = None;
+                vm.session.usage.accumulate(&usage);
+                refresh_git = true;
+                refresh_cards = true;
+            }
+            ProviderEvent::Error(e) => {
+                vm.status_text = None;
+                vm.error = Some(e);
+            }
+            ProviderEvent::Exited { .. } => vm.status_text = None,
+            ProviderEvent::Started { .. } | ProviderEvent::Quota(_) => {}
+        }
+        if let Some(mid) = invalidate_multi {
+            if let Some(multi) = self.multi_sessions.get_mut(&mid) {
+                multi.feed.invalidate();
+            }
+        }
+        if refresh_git {
+            self.refresh_git(dir);
+        }
+        if refresh_cards {
+            self.refresh_cards();
+        }
+        if quota_stale {
+            // The turn used some: ask again at the next frame, unless an ask is out.
+            self.quota_checked.remove(&provider);
+        }
+    }
+}

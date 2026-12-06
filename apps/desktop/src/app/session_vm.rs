@@ -1,0 +1,200 @@
+//! A session's view-model and the local transcript helpers.
+
+use super::*;
+
+/// Per-session UI state; lives in `App` so background sessions keep updating.
+pub struct SessionVm {
+    pub session: Session,
+    pub cwd: PathBuf,
+    pub status: SessionStatus,
+    /// Messages held while a turn runs; the oldest goes out when the session turns idle.
+    pub queued: std::collections::VecDeque<String>,
+    pub messages: Vec<Message>,
+    /// Streaming text of the block in flight; replaced by the finalized block.
+    pub live_text: String,
+    /// Assistant messages moved out of `live_text` above a steered user prompt while waiting for
+    /// their finalizing `AssistantText`, updated in place so they neither reorder nor duplicate.
+    pub pre_steer_assistant: std::collections::VecDeque<uuid::Uuid>,
+    pub thinking_tokens: Option<u64>,
+    /// Transient progress text from the provider (`ProviderEvent::Status`), shown until output
+    /// starts.
+    pub status_text: Option<String>,
+    pub pending_permission: Option<PendingPermission>,
+    pub input: String,
+    pub error: Option<String>,
+    pub path_links: PathLinks,
+    /// How finished messages split into rich blocks.
+    pub rich_blocks: RichBlocksCache,
+    /// The diff modal, when open.
+    pub diff: Option<DiffState>,
+    /// Per-turn "files changed" summaries, computed once per finished turn.
+    pub changes: crate::chat::changes_summary::ChangesCache,
+    /// Working tree at the start of the running turn, to find what the turn changed.
+    pub turn_base: Option<crate::chat::turn_files::Snapshot>,
+    /// A snapshot was requested for the running turn.
+    pub turn_snapshotting: bool,
+    /// Files each finished turn changed, keyed by the turn's last message; memory only.
+    pub turn_files: std::collections::HashMap<uuid::Uuid, crate::chat::turn_files::TurnChanges>,
+    /// Model and thinking effort the last message went out with; a different choice now costs
+    /// the next message its prompt cache.
+    pub sent_model: String,
+    pub sent_effort: xade_core::Effort,
+    pub collapsed: bool,
+    /// Last rect of the expanded window.
+    pub window_rect: Option<egui::Rect>,
+    /// One-frame layout override (tiling, collapse, expand).
+    pub apply_rect: Option<egui::Rect>,
+    /// Whether another process shares or has changed this live session's transcript.
+    pub sync: running::SessionSync,
+    /// `@` file autocomplete of the composer.
+    pub mention: crate::chat::mention::MentionState,
+    /// Why an attachment was refused, shown above the input until it expires or a send.
+    pub attach_note: Option<(String, std::time::Instant)>,
+    /// The next composer frame focuses the text box with the cursor at the end (after a quote).
+    pub focus_input: bool,
+    /// What running subagents did this turn, in memory only (never stored); cleared when the turn ends.
+    pub subagent_msgs: Vec<Message>,
+    /// The chat area shows `subagent_msgs` instead of the main transcript.
+    pub view_subagents: bool,
+    /// A fork of this session is being prepared; its fork button stays off until it ends.
+    pub fork_preparing: bool,
+    /// The header title is being edited; holds the text so far.
+    pub renaming: Option<String>,
+    /// The user just sent a message: the conversation jumps to the bottom and sticks there.
+    pub scroll_to_end: bool,
+    /// What the transcript draws from `messages`, kept between frames.
+    pub transcript: crate::chat::conversation::TranscriptCache,
+    /// Heights of the transcript's rows, so only those on screen are drawn.
+    pub row_heights: crate::ui::scroll_list::VirtualHeights,
+}
+
+pub struct DiffState {
+    /// Empty for a merged review of several calls, which is never decided.
+    pub tool_use_id: String,
+    pub data: DiffData,
+}
+
+pub struct PendingPermission {
+    pub request_id: String,
+    pub tool_use_id: String,
+    pub tool_name: String,
+    pub input_json: String,
+    /// A code-change tool whose diff opened in the modal.
+    pub reviewable: bool,
+}
+
+impl SessionVm {
+    /// Opens the diff modal for a tool call, from its stored result when it has finished.
+    pub fn open_diff(&mut self, tool_use_id: &str) {
+        self.diff = self.diff_of(tool_use_id).map(|data| DiffState {
+            tool_use_id: tool_use_id.to_string(),
+            data,
+        });
+    }
+
+    /// Opens one read-only modal over several finished calls to the same file.
+    pub fn open_changes(&mut self, tool_use_ids: &[String]) {
+        let parts = tool_use_ids.iter().filter_map(|id| self.diff_of(id));
+        self.diff = DiffData::merge(parts.collect()).map(|data| DiffState {
+            tool_use_id: String::new(),
+            data,
+        });
+    }
+
+    /// Opens one read-only modal for file `index` of the turn that ended with message `anchor`.
+    pub fn open_turn_file(&mut self, anchor: uuid::Uuid, index: usize) {
+        let Some(f) = self
+            .turn_files
+            .get(&anchor)
+            .and_then(|c| c.files.get(index))
+        else {
+            return;
+        };
+        self.diff = Some(DiffState {
+            tool_use_id: String::new(),
+            data: DiffData::from_texts(&f.path, &f.old, &f.new),
+        });
+    }
+
+    fn diff_of(&self, tool_use_id: &str) -> Option<DiffData> {
+        let find = |role: Role| {
+            self.messages
+                .iter()
+                .find(|m| m.role == role && m.tool_use_id.as_deref() == Some(tool_use_id))
+        };
+        let (Some(call), result) = (find(Role::ToolCall), find(Role::ToolResult)) else {
+            return None;
+        };
+        DiffData::build(
+            call.tool_name.as_deref().unwrap_or_default(),
+            call.tool_payload_json.as_deref().unwrap_or_default(),
+            result.and_then(|r| r.tool_payload_json.as_deref()),
+            &self.cwd,
+        )
+    }
+}
+
+/// A session whose child is alive (or starting); an errored one has none.
+pub(super) fn live_status(status: &SessionStatus) -> bool {
+    !matches!(status, SessionStatus::Error(_))
+}
+
+/// Builds a message for local display (not persisted here; the session actor owns writes).
+pub(crate) fn new_message(
+    vm: &SessionVm,
+    role: Role,
+    text: String,
+    tool_use_id: Option<String>,
+) -> Message {
+    Message {
+        id: uuid::Uuid::new_v4(),
+        session_id: vm.session.id,
+        seq: vm.messages.last().map_or(1, |m| m.seq + 1),
+        role,
+        content_text: text,
+        thinking_text: None,
+        tool_name: None,
+        tool_use_id,
+        tool_payload_json: None,
+        is_error: false,
+        created_at: OffsetDateTime::now_utc(),
+        provider_id: None,
+        sender_handle: None,
+    }
+}
+
+/// A prompt went out with the current model and effort, so changing them is no longer pending.
+pub(super) fn mark_sent(vm: &mut SessionVm) {
+    vm.sent_model.clone_from(&vm.session.model_id);
+    vm.sent_effort = vm.session.effort;
+}
+
+/// Moves in-flight streaming text into `vm.messages` before a steered user prompt so the older
+/// assistant text stays above the new Steering bubble instead of rendering below it.
+pub(super) fn flush_live_before_steer(vm: &mut SessionVm) {
+    if vm.live_text.is_empty() {
+        return;
+    }
+    let text = std::mem::take(&mut vm.live_text);
+    vm.thinking_tokens = None;
+    vm.status_text = None;
+    let m = new_message(vm, Role::Assistant, text, None);
+    vm.pre_steer_assistant.push_back(m.id);
+    vm.messages.push(m);
+}
+
+/// Appends the user's prompt to the local transcript.
+pub fn push_user_message(vm: &mut SessionVm, text: String, delivery: Option<Delivery>) {
+    // The runtime titles the stored row the same way; this keeps the window in step.
+    if vm.session.title.is_empty() {
+        vm.session.title = xade_core::Session::derive_title(&text);
+    }
+    flush_live_before_steer(vm);
+    // A steered prompt joins the running turn, which keeps the model and effort it started with.
+    if delivery != Some(Delivery::Steered) {
+        mark_sent(vm);
+    }
+    let mut m = new_message(vm, Role::User, text, None);
+    m.tool_name = delivery.map(|d| d.tag().to_string());
+    vm.messages.push(m);
+}

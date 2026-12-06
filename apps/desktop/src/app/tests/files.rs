@@ -1,0 +1,458 @@
+use super::*;
+
+#[test]
+fn a_chat_link_to_a_web_page_goes_to_the_browser_and_others_to_the_editor() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let (mut app, dir) = test_app(&rt);
+    app.open_chat_link(dir.join("page.HTML"));
+    assert_eq!(app.media.canvases.take_jobs().len(), 1);
+    assert!(
+        app.events_rx.try_recv().is_err(),
+        "not read into the editor"
+    );
+    app.open_chat_link(dir.join("notes.md"));
+    assert!(app.media.canvases.take_jobs().is_empty());
+    let msg = app.events_rx.recv_timeout(Duration::from_secs(5)).unwrap();
+    assert!(matches!(msg, UiMsg::FileOpened { .. }));
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn a_fork_reads_the_prompt_file_off_thread_and_stays_off_until_it_ends() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let (mut app, dir) = test_app(&rt);
+    let (tx, mut cmds) = tokio::sync::mpsc::unbounded_channel();
+    app.cmd_tx = tx;
+    app.config_watch = Some(config::Watch::new(dir.join("settings.json")));
+    std::fs::create_dir_all(dir.join("prompts")).unwrap();
+    std::fs::write(dir.join("prompts/mine.md"), "my prompt").unwrap();
+    app.config.fork_handoff_prompt = PathBuf::from("prompts/mine.md");
+    std::fs::write(dir.join("prompts/resume.md"), "my resume").unwrap();
+    app.config.fork_resume_prompt = PathBuf::from("prompts/resume.md");
+    let session = new_session_row();
+    let id = session.id;
+    app.insert_vm(session, Vec::new());
+
+    app.fork_session(id, ProviderId::Claude);
+    assert!(
+        app.sessions[&id].fork_preparing,
+        "off at once, before the read"
+    );
+    assert!(
+        cmds.try_recv().is_err(),
+        "nothing is sent before the file is read"
+    );
+    pump(&mut app);
+    match cmds.try_recv() {
+        Ok(ManagerCmd::Fork {
+            session_id,
+            provider,
+            handoff_prompt,
+            resume_prompt,
+        }) => assert_eq!(
+            (session_id, provider, handoff_prompt.as_str(), resume_prompt),
+            (id, ProviderId::Claude, "my prompt", "my resume".to_string())
+        ),
+        _ => panic!("no Fork sent"),
+    }
+    assert!(app.warning_text().is_none());
+
+    // The manager's events keep it off, then clear it, for the source session.
+    let event = |kind| AppEvent {
+        session_id: Some(id),
+        kind,
+    };
+    app.on_app_event(event(AppEventKind::ForkPreparing { from: id }));
+    assert!(app.sessions[&id].fork_preparing);
+    // An unrelated error for the source does not end the fork.
+    app.on_app_event(event(AppEventKind::Error("nope".into())));
+    assert!(app.sessions[&id].fork_preparing);
+    // A failed fork ends it, and shows its message like any error.
+    assert_eq!(app.errors.pending(), 1, "the unrelated error");
+    app.on_app_event(event(AppEventKind::ForkFailed {
+        from: id,
+        message: "Could not fork the session: x".into(),
+    }));
+    assert!(!app.sessions[&id].fork_preparing);
+    assert_eq!(app.errors.pending(), 2);
+    app.errors.dismiss();
+    let (report, _) = app.errors.current().unwrap();
+    assert!(report.message.contains("Could not fork"));
+    app.on_app_event(event(AppEventKind::ForkPreparing { from: id }));
+    app.on_app_event(AppEvent {
+        session_id: Some(SessionId::new()),
+        kind: AppEventKind::SessionForked {
+            from: id,
+            session_id: SessionId::new(),
+        },
+    });
+    assert!(!app.sessions[&id].fork_preparing);
+
+    // A missing file sends the bundled prompt and warns.
+    while cmds.try_recv().is_ok() {}
+    app.config.fork_handoff_prompt = PathBuf::from("prompts/gone.md");
+    app.config.fork_resume_prompt = PathBuf::from("prompts/gone-resume.md");
+    app.fork_session(id, ProviderId::Claude);
+    pump_until_fork(&mut app, &mut cmds);
+    match cmds.try_recv() {
+        Ok(ManagerCmd::Fork {
+            handoff_prompt,
+            resume_prompt,
+            ..
+        }) => {
+            assert_eq!(handoff_prompt, config::BUNDLED_FORK_PROMPT);
+            assert_eq!(resume_prompt, config::BUNDLED_FORK_RESUME_PROMPT);
+        }
+        _ => panic!("no Fork sent"),
+    }
+    assert!(app
+        .warning_text()
+        .is_some_and(|w| w.contains("gone.md") && w.contains("gone-resume.md")));
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn dropped_files_become_mentions_without_a_pointer_position() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let (mut app, dir) = test_app(&rt);
+    let session = new_session_row();
+    let id = session.id;
+    app.insert_vm(session, Vec::new());
+    app.sessions.get_mut(&id).unwrap().cwd = dir.clone();
+    app.add_window(WindowKind::Session(id));
+    app.focus(WindowKind::Session(id));
+    app.view = View::Workspace;
+    std::fs::write(dir.join("a.rs"), "x").unwrap();
+    std::fs::write(dir.join("b.rs"), "x").unwrap();
+
+    // A drag from Finder on macOS carries no pointer position.
+    let ctx = egui::Context::default();
+    let raw = egui::RawInput {
+        dropped_files: vec![std::sync::Arc::new(Dropped(dir.join("a.rs")))],
+        ..Default::default()
+    };
+    ctx.run_pass(raw, |ctx| app.handle_drops(ctx))
+        .drop_without_applying_deltas();
+    assert_eq!(app.sessions[&id].input, "@a.rs ");
+    assert!(app.warning_text().is_none());
+
+    // On Home there is no session window to receive it.
+    app.view = View::Home;
+    let raw = egui::RawInput {
+        dropped_files: vec![std::sync::Arc::new(Dropped(dir.join("b.rs")))],
+        ..Default::default()
+    };
+    ctx.run_pass(raw, |ctx| app.handle_drops(ctx))
+        .drop_without_applying_deltas();
+    assert_eq!(app.sessions[&id].input, "@a.rs ");
+    assert!(app.warning_text().is_some());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn an_unchanged_editor_poll_is_silent_and_a_changed_file_reloads() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let (mut app, dir) = test_app(&rt);
+    let path = dir.join("note.md");
+    std::fs::write(&path, "one").unwrap();
+    let id = app.editors.create(Some(path.clone()), "one".into());
+    let ctx = egui::Context::default();
+    app.editors.checked = None;
+    app.check_editors(&ctx, false);
+    assert!(app.editors.checking);
+    pump(&mut app);
+    assert!(!app.editors.checking);
+    assert_eq!(app.editors.map[&id].text, "one");
+    std::thread::sleep(Duration::from_millis(20));
+    std::fs::write(&path, "two").unwrap();
+    app.editors.checked = None;
+    app.check_editors(&ctx, false);
+    pump(&mut app);
+    assert!(!app.editors.checking);
+    assert_eq!(app.editors.map[&id].text, "two");
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn save_writes_atomically_and_clears_dirty() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let (mut app, dir) = test_app(&rt);
+    let path = dir.join("note.md");
+    let id = app.editors.create(Some(path.clone()), String::new());
+    {
+        let vm = app.editors.map.get_mut(&id).unwrap();
+        vm.text = "hello".into();
+        vm.dirty = true;
+        vm.revision = 1;
+    }
+    app.save_editor(id, false, false);
+    pump(&mut app);
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "hello");
+    assert!(!app.editors.map[&id].dirty && !app.editors.map[&id].busy);
+    assert!(app.errors.current().is_none());
+    let names: Vec<_> = std::fs::read_dir(&dir)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    assert!(names.iter().all(|n| !n.ends_with(".tmp")), "{names:?}");
+    // An edit made while a save is in flight keeps the editor dirty.
+    {
+        let vm = app.editors.map.get_mut(&id).unwrap();
+        vm.text = "hello!".into();
+        vm.dirty = true;
+        vm.revision = 2;
+    }
+    app.save_editor(id, false, false);
+    app.editors.map.get_mut(&id).unwrap().revision = 3;
+    pump(&mut app);
+    assert!(app.editors.map[&id].dirty);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn the_tree_refresh_skips_a_hidden_sidebar_and_unchanged_listings() {
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .unwrap();
+    let (mut app, dir) = test_app(&rt);
+    let folder = dir.join("tree");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("a.txt"), "").unwrap();
+    assert!(app.tree.toggle(&folder));
+    let listing = file_tree::read_listing(&folder);
+    app.tree.loaded(&folder, listing);
+    // Waits up to `ms` for the refresh to report the folder.
+    let listed = |app: &App, ms: u64| {
+        let until = Instant::now() + Duration::from_millis(ms);
+        while Instant::now() < until {
+            if let Ok(UiMsg::DirListed { .. }) = app.events_rx.try_recv() {
+                return true;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        false
+    };
+
+    app.sidebar_visible = false;
+    app.refresh_tree();
+    assert!(app.tree_checked.is_none(), "hidden: not even scheduled");
+
+    app.sidebar_visible = true;
+    app.refresh_tree();
+    assert!(app.tree_checked.is_some());
+    assert!(!listed(&app, 300), "unchanged listing not sent");
+
+    std::fs::write(folder.join("b.txt"), "").unwrap();
+    app.tree_checked = None;
+    app.refresh_tree();
+    assert!(listed(&app, 5000), "a changed listing is sent");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn target_folder_prefers_workspace_then_session_then_home() {
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .unwrap();
+    let (mut app, dir) = test_app(&rt);
+    assert_eq!(app.target_dir(), dirs::home_dir().unwrap());
+    let ws = Workspace {
+        id: WorkspaceId::new(),
+        root_path: dir.clone(),
+        display_name: "w".into(),
+        last_opened_at: OffsetDateTime::now_utc(),
+        is_open: true,
+    };
+    app.home.scope = Some(ws.id);
+    app.home.workspaces = vec![ws];
+    assert_eq!(app.target_dir(), dir);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn reveal_file_expands_ancestors_shows_sidebar_and_collapse_clears() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let (mut app, dir) = test_app(&rt);
+    let ws_root = dir.join("proj");
+    let deep_dir = ws_root.join("src").join("nested");
+    std::fs::create_dir_all(&deep_dir).unwrap();
+    let deep_file = deep_dir.join("main.rs");
+    std::fs::write(&deep_file, "fn main() {}").unwrap();
+
+    app.home.workspaces.push(Workspace {
+        id: WorkspaceId::new(),
+        root_path: ws_root.clone(),
+        display_name: "proj".into(),
+        last_opened_at: OffsetDateTime::now_utc(),
+        is_open: true,
+    });
+    let eid = app
+        .editors
+        .create(Some(deep_file.clone()), "fn main() {}".into());
+    app.open_windows.push(WindowKind::Editor(eid));
+    app.focused = Some(WindowKind::Editor(eid));
+    app.view = View::Workspace;
+    app.sidebar_visible = false;
+
+    assert!(app.action_enabled(Action::RevealInSidebar));
+    assert!(!app.action_enabled(Action::CollapseTree));
+
+    app.run_action(Action::RevealInSidebar);
+    assert!(app.sidebar_visible, "reveal opens a hidden sidebar");
+    assert!(app.tree.is_expanded(&ws_root));
+    assert!(app.tree.is_expanded(&ws_root.join("src")));
+    assert!(app.tree.is_expanded(&deep_dir));
+    assert_eq!(app.tree.scroll_target(), Some(deep_file.as_path()));
+    assert!(app.action_enabled(Action::CollapseTree));
+
+    app.run_action(Action::CollapseTree);
+    assert!(!app.tree.has_expanded());
+    assert_eq!(app.tree.scroll_target(), None);
+    assert!(!app.action_enabled(Action::CollapseTree));
+
+    // Paths containing `..` are normalized before workspace containment checks.
+    let sibling_dir = dir.join("other");
+    std::fs::create_dir_all(&sibling_dir).unwrap();
+    let escaped = ws_root.join("../other/out.rs");
+    std::fs::write(&escaped, "").unwrap();
+    app.reveal_file_in_sidebar(&escaped);
+    assert!(
+        !app.tree.has_expanded(),
+        "escaped path must not expand proj"
+    );
+    assert!(app
+        .warning_text()
+        .is_some_and(|w| w.contains("not inside an open workspace")));
+
+    let normalized_inside = ws_root.join("src/nested/../nested/main.rs");
+    app.reveal_file_in_sidebar(&normalized_inside);
+    assert!(app.tree.is_expanded(&ws_root));
+    assert!(app.tree.is_expanded(&deep_dir));
+    assert_eq!(app.tree.scroll_target(), Some(deep_file.as_path()));
+
+    // `open_path` normalizes `..` so opening via a relative-style path focuses the existing
+    // editor instead of opening a second window.
+    let count_before = app.editors.map.len();
+    app.open_path(ws_root.join("src/nested/../nested/main.rs"));
+    assert_eq!(app.editors.map.len(), count_before);
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[cfg(unix)]
+#[test]
+fn reveal_and_open_path_reanchor_dotdot_under_symlinked_workspace_root() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let (mut app, dir) = test_app(&rt);
+    let real_root = dir.join("real_proj");
+    let deep_dir = real_root.join("src/nested");
+    std::fs::create_dir_all(&deep_dir).unwrap();
+    std::fs::write(deep_dir.join("main.rs"), "fn main() {}").unwrap();
+    let link_root = dir.join("link_proj");
+    std::os::unix::fs::symlink(&real_root, &link_root).unwrap();
+
+    app.home.workspaces.push(Workspace {
+        id: WorkspaceId::new(),
+        root_path: link_root.clone(),
+        display_name: "link_proj".into(),
+        last_opened_at: OffsetDateTime::now_utc(),
+        is_open: true,
+    });
+    let linked_file = link_root.join("src/nested/main.rs");
+    let _eid = app
+        .editors
+        .create(Some(linked_file.clone()), "fn main() {}".into());
+
+    // Matches macOS `/var` -> `/private/var`: `..` canonicalizes to `real_proj`, and
+    // re-anchoring brings the path back under `link_root`.
+    let with_dotdot = link_root.join("src/nested/../nested/main.rs");
+    app.reveal_file_in_sidebar(&with_dotdot);
+    assert!(app.tree.is_expanded(&link_root));
+    assert!(app.tree.is_expanded(&link_root.join("src/nested")));
+    assert_eq!(app.tree.scroll_target(), Some(linked_file.as_path()));
+
+    let count_before = app.editors.map.len();
+    app.open_path(with_dotdot);
+    assert_eq!(app.editors.map.len(), count_before);
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn stale_git_modal_messages_from_older_generations_are_dropped() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let (mut app, dir) = test_app(&rt);
+    app.open_git_changes_in(dir.clone());
+    let first_list = app.git_list_gen;
+    app.refresh_git_changes();
+    let second_list = app.git_list_gen;
+    assert_ne!(first_list, second_list);
+
+    // An older GitChanges result for the same dir is dropped.
+    app.on_msg(UiMsg::GitChanges {
+        generation: first_list,
+        dir: dir.clone(),
+        result: Ok(crate::workspace::git::changes::Changes {
+            top: dir.clone(),
+            prefix: String::new(),
+            base: "HEAD".into(),
+            base_label: None,
+            files: vec![crate::workspace::git::changes::ChangedFile {
+                rel: "stale.rs".into(),
+                status: crate::workspace::git::changes::Status::Modified,
+                from: None,
+                scope: crate::workspace::git::changes::Scope::Uncommitted,
+                base_override: None,
+            }],
+        }),
+    });
+    assert!(matches!(
+        app.git_modal.as_ref().unwrap().state,
+        crate::workspace::git::modal::LoadState::Loading
+    ));
+
+    // The current generation lands and selects fresh.rs.
+    app.on_msg(UiMsg::GitChanges {
+        generation: second_list,
+        dir: dir.clone(),
+        result: Ok(crate::workspace::git::changes::Changes {
+            top: dir.clone(),
+            prefix: String::new(),
+            base: "HEAD".into(),
+            base_label: None,
+            files: vec![crate::workspace::git::changes::ChangedFile {
+                rel: "fresh.rs".into(),
+                status: crate::workspace::git::changes::Status::Modified,
+                from: None,
+                scope: crate::workspace::git::changes::Scope::Uncommitted,
+                base_override: None,
+            }],
+        }),
+    });
+    let first_diff = app.git_diff_gen;
+    app.select_git_file("fresh.rs".into());
+    let second_diff = app.git_diff_gen;
+    assert_ne!(first_diff, second_diff);
+
+    // An older GitDiff for the same (dir, rel) is dropped; the current one applies.
+    app.on_msg(UiMsg::GitDiff {
+        generation: first_diff,
+        dir: dir.clone(),
+        rel: "fresh.rs".into(),
+        result: Ok(DiffData::from_texts(
+            &dir.join("fresh.rs"),
+            "a\n",
+            "stale\n",
+        )),
+    });
+    assert!(app.git_modal.as_ref().unwrap().diff.is_none());
+
+    app.on_msg(UiMsg::GitDiff {
+        generation: second_diff,
+        dir: dir.clone(),
+        rel: "fresh.rs".into(),
+        result: Ok(DiffData::from_texts(&dir.join("fresh.rs"), "a\n", "new\n")),
+    });
+    assert!(app.git_modal.as_ref().unwrap().diff.is_some());
+    let _ = std::fs::remove_dir_all(&dir);
+}

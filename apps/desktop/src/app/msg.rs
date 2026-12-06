@@ -1,0 +1,165 @@
+//! Messages from background tasks to the UI thread, and the bridge that sends them.
+
+use super::*;
+
+/// Everything background tasks send to `App::logic` through the std channel.
+pub enum UiMsg {
+    App(Box<AppEvent>),
+    Cards {
+        generation: u64,
+        page: Page<SessionCard>,
+    },
+    Workspaces(u64, Vec<Workspace>),
+    /// A folder to select and start a session in, with the list that holds it: a list read
+    /// before it was added can still arrive after `OpenWorkspace` does.
+    OpenWorkspace(u64, WorkspaceId, Vec<Workspace>),
+    /// `open_folder` at startup failed before `OpenWorkspace` could be sent.
+    OpenWorkspaceFailed,
+    /// One provider's preflight (startup, or its Retry).
+    Preflight(ProviderId, Result<(), ProviderError>),
+    /// A result for the Local models screen.
+    Local(crate::agents::local_models::LocalMsg),
+    /// The store holds no session at all, after the first import.
+    NoSessions,
+    /// Provider of the latest Xade session, the default for a new one.
+    LastProvider(Option<ProviderId>),
+    /// The fork prompts, read off the UI thread; `warning` says why a bundled one is used.
+    ForkPrompt {
+        session: SessionId,
+        provider: ProviderId,
+        prompt: String,
+        resume: String,
+        warning: Option<String>,
+    },
+    /// Quota rows saved by earlier runs.
+    SavedQuota(Vec<QuotaWindow>),
+    /// A provider's answer to `AgentProvider::quota`.
+    ProviderQuota(ProviderId, Result<Vec<QuotaGroup>, ProviderError>),
+    /// An error from a background task.
+    Report(ErrorReport),
+    /// A non-fatal problem from a background task, for the status bar.
+    Warn(String),
+    /// A picture a chat asked for, read and decoded.
+    MediaLoaded(media::Loaded),
+    /// A canvas or web page handed to the browser, or why not.
+    CanvasOpened(canvas::Done),
+    PickerCards {
+        generation: u64,
+        page: Page<SessionCard>,
+    },
+    /// One `running_sessions` poll, minus Xade's own children, with the live sessions'
+    /// transcript mtimes.
+    Running {
+        list: Vec<RunningSession>,
+        transcripts: Vec<running::TranscriptStat>,
+    },
+    /// The working tree when a turn started (`None` outside a git repo).
+    TurnBase {
+        session: SessionId,
+        base: Option<crate::chat::turn_files::Snapshot>,
+    },
+    /// What a finished turn changed, for the card after message `anchor`.
+    TurnFiles {
+        session: SessionId,
+        anchor: uuid::Uuid,
+        changes: crate::chat::turn_files::TurnChanges,
+    },
+    /// The git modal's changed files for `dir`.
+    GitChanges {
+        generation: u64,
+        dir: PathBuf,
+        result: Result<
+            crate::workspace::git::changes::Changes,
+            crate::workspace::git::changes::ListError,
+        >,
+    },
+    /// The diff of one file for the git modal.
+    GitDiff {
+        generation: u64,
+        dir: PathBuf,
+        rel: String,
+        result: Result<DiffData, String>,
+    },
+    /// The files the quick-open listed, one list per root.
+    PickerFiles {
+        roots: Vec<PathBuf>,
+        files: Vec<Vec<String>>,
+    },
+    /// A session or multi-session folder's file list for `@` autocomplete.
+    Files {
+        target: WindowKind,
+        files: Vec<String>,
+    },
+    /// A pasted image could not be saved; shown above the input.
+    AttachFailed {
+        target: WindowKind,
+        message: String,
+    },
+    /// Files picked with the attach button, or a saved pasted image.
+    Attached {
+        target: WindowKind,
+        paths: Vec<PathBuf>,
+    },
+    /// A file picked in the Open File dialog.
+    FilePicked(PathBuf),
+    /// A file an editor window waits for, read and highlighted off the UI thread.
+    FileOpened {
+        path: PathBuf,
+        content: Result<Box<editor::Loaded>, String>,
+    },
+    /// An `editor::HighlightJob` finished.
+    Highlighted {
+        id: EditorId,
+        done: Box<editor::Highlighted>,
+    },
+    /// A poll of the open files finished; holds only the ones whose mtime changed.
+    EditorsChecked(Vec<(EditorId, SystemTime, editor::DiskChange)>),
+    /// A poll of `settings.json` finished; `loaded` is the parsed file (and its error) when the
+    /// mtime changed.
+    ConfigChecked {
+        mtime: Option<SystemTime>,
+        // Boxed: two palettes make it far larger than any other message.
+        loaded: Option<Box<(Config, Option<String>)>>,
+    },
+    /// The sessions ended after a quit, or `SHUTDOWN_LIMIT` passed.
+    ShutdownDone,
+    /// A folder read for the file tree finished.
+    DirListed {
+        path: PathBuf,
+        result: Result<Listing, String>,
+    },
+    /// Verified outcome of the startup release check.
+    UpdateChecked(crate::settings::update::UpdateStatus),
+    /// Export Backup finished: the file written, or why not.
+    BackupExported(Result<(PathBuf, backup::ExportSummary), String>),
+    /// A file picked in Import Backup, read and checked in full, or why it was refused.
+    BackupValidated(Result<backup::ValidatedBackup, String>),
+    /// Import Backup was applied, or refused with nothing changed.
+    BackupImported(Result<backup::ImportOutcome, String>),
+    /// A save finished; `revision` is the text version that was written.
+    Saved {
+        id: EditorId,
+        revision: u64,
+        outcome: SaveOutcome,
+    },
+}
+
+/// Sends to the UI thread and wakes it.
+#[derive(Clone)]
+pub struct Bridge {
+    pub(super) tx: Sender<UiMsg>,
+    pub(super) ctx: egui::Context,
+}
+
+impl Bridge {
+    pub fn send(&self, msg: UiMsg) {
+        let _ = self.tx.send(msg);
+        self.ctx.request_repaint();
+    }
+
+    /// Sends without waking the UI: for a result that changes nothing on screen, handled on the
+    /// next frame that comes anyway.
+    pub fn send_silent(&self, msg: UiMsg) {
+        let _ = self.tx.send(msg);
+    }
+}
