@@ -1,5 +1,5 @@
 # Local AI (`xade-local`)
-Orientation for the Local provider (`ProviderId::Local`, serializes as `"local"`). Code: `crates/local/src`, `apps/desktop/src/local_models.rs`, `apps/desktop/src/widgets/local_models_modal.rs`.
+Orientation for the Local provider (`ProviderId::Local`, serializes as `"local"`). Code: `crates/local/src`, `apps/desktop/src/agents/local_models.rs`, `apps/desktop/src/agents/local_models/modal.rs`.
 
 ## Model
 - A Local session is an `opencode acp` child (Xade-managed, pinned) talking to a `llama-server` child Xade runs; tools, permissions and diff review work as with OpenCode.
@@ -56,7 +56,7 @@ Orientation for the Local provider (`ProviderId::Local`, serializes as `"local"`
 ## Catalog (`assets/catalog.json`)
 - Six curated open-weight models; each has an HF repo slug and baseline sizes. Users may paste any `owner/repo` or `huggingface.co` URL.
 
-## UI entry (`local_models.rs`, `local_models_modal.rs`)
+## UI entry (`agents/local_models.rs`, `local_models_modal.rs`)
 - Entry points: app menu, Status and setup guide buttons, and the Local session model dropdown.
 - Slow work runs on workers and returns as `UiMsg::Local`.
 - One install at a time: OpenCode if missing, then llama-server if missing, then the model.
