@@ -592,6 +592,7 @@ pub const ES: Strings = Strings {
         top_all_workspaces: "Todos los espacios de trabajo",
         top_open_session_tip: |key| format!("Abrir sesión ({key})"),
         top_new_session: "Nueva sesión",
+        top_session: "Sesión",
         top_select_workspace: "Seleccionar antes un espacio de trabajo en la barra lateral",
         top_new_session_tip: |key| format!("Nueva sesión ({key})"),
         top_new_terminal: "Nuevo terminal",

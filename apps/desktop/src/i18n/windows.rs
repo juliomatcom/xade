@@ -186,6 +186,7 @@ pub struct Strings {
     pub top_open_session_tip: fn(&str) -> String,
     /// Primary button starting a session.
     pub top_new_session: &'static str,
+    pub top_session: &'static str,
     /// Why New Session is disabled: no workspace selected.
     pub top_select_workspace: &'static str,
     /// Tooltip of the new-session button with its shortcut.
@@ -614,6 +615,7 @@ pub const EN: Strings = Strings {
     top_all_workspaces: "All Workspaces",
     top_open_session_tip: |key| format!("Open session ({key})"),
     top_new_session: "New Session",
+    top_session: "Session",
     top_select_workspace: "Select a workspace in the sidebar first",
     top_new_session_tip: |key| format!("New session ({key})"),
     top_new_terminal: "New Terminal",

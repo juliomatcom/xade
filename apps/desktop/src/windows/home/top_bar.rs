@@ -248,7 +248,10 @@ pub(super) fn session_controls(app: &mut App, ui: &mut egui::Ui) {
                 }
                 let enabled = app.home.scope.is_some() && app.new_provider().is_some();
                 let new = ui
-                    .add_enabled(enabled, controls::primary_button(icons::NEW_SESSION))
+                    .add_enabled(
+                        enabled,
+                        controls::primary_button(icons::with(icons::NEW_SESSION, t.top_session)),
+                    )
                     .on_disabled_hover_text(t.top_select_workspace)
                     .on_hover_text((t.top_new_session_tip)(&keymap::shortcut_text(
                         Action::NewSession,
