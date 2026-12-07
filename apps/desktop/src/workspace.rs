@@ -6,6 +6,7 @@ pub mod file_tree;
 pub mod find;
 pub mod git;
 pub mod scope;
+pub mod terminal;
 
 use std::collections::HashMap;
 use std::panic::{catch_unwind, resume_unwind, AssertUnwindSafe};
@@ -28,6 +29,7 @@ use crate::windows::multi::{self, MultiSessionVm};
 use crate::windows::session;
 use crate::workspace::diff::modal::{self, ModalAction};
 use crate::workspace::editor::{EditorId, EditorVm};
+use crate::workspace::terminal::{TerminalId, TerminalVm};
 
 #[cfg(test)]
 mod tests;
@@ -49,12 +51,14 @@ pub const SIDEBAR_RETILE_DEBOUNCE: Duration = Duration::from_millis(120);
 /// Minimum sidebar edge shift that counts as a move (ignores subpixel noise).
 const SIDEBAR_MOVE_EPS: f32 = 0.5;
 
-/// An open window: a session, multi-session, editor or the guide, tiled alike in open order.
+/// An open window: a session, multi-session, editor, terminal or the guide, tiled alike in open
+/// order.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum WindowKind {
     Session(SessionId),
     MultiSession(MultiSessionId),
     Editor(EditorId),
+    Terminal(TerminalId),
     Guide,
 }
 
@@ -62,7 +66,10 @@ impl WindowKind {
     pub fn session(self) -> Option<SessionId> {
         match self {
             WindowKind::Session(id) => Some(id),
-            WindowKind::MultiSession(_) | WindowKind::Editor(_) | WindowKind::Guide => None,
+            WindowKind::MultiSession(_)
+            | WindowKind::Editor(_)
+            | WindowKind::Terminal(_)
+            | WindowKind::Guide => None,
         }
     }
 }
@@ -79,6 +86,7 @@ enum Taken {
         members: HashMap<SessionId, SessionVm>,
     },
     Editor(Box<EditorVm>),
+    Terminal(TerminalId, Box<TerminalVm>),
     Guide(GuideVm),
 }
 
@@ -91,6 +99,7 @@ impl Taken {
             Taken::Session(vm) => (&mut vm.collapsed, &mut vm.window_rect, &mut vm.apply_rect),
             Taken::Multi { vm, .. } => (&mut vm.collapsed, &mut vm.window_rect, &mut vm.apply_rect),
             Taken::Editor(vm) => (&mut vm.collapsed, &mut vm.window_rect, &mut vm.apply_rect),
+            Taken::Terminal(_, vm) => (&mut vm.collapsed, &mut vm.window_rect, &mut vm.apply_rect),
             Taken::Guide(vm) => (&mut vm.collapsed, &mut vm.window_rect, &mut vm.apply_rect),
         }
     }
@@ -110,6 +119,10 @@ pub(crate) fn geom_of(app: &mut App, kind: WindowKind) -> Option<Geom<'_>> {
             .editors
             .map
             .get_mut(&id)
+            .map(|vm| (&mut vm.collapsed, &mut vm.window_rect, &mut vm.apply_rect)),
+        WindowKind::Terminal(id) => app
+            .terminals
+            .get_mut(id)
             .map(|vm| (&mut vm.collapsed, &mut vm.window_rect, &mut vm.apply_rect)),
         WindowKind::Guide => app
             .guide
@@ -263,6 +276,10 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                 .map
                 .remove(&id)
                 .map(|vm| Taken::Editor(Box::new(vm))),
+            WindowKind::Terminal(id) => app
+                .terminals
+                .remove(id)
+                .map(|vm| Taken::Terminal(id, Box::new(vm))),
             WindowKind::Guide => app.guide.take().map(Taken::Guide),
         };
         let Some(mut taken) = taken else {
@@ -321,7 +338,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             WindowKind::Session(_) | WindowKind::MultiSession(_) | WindowKind::Guide => {
                 theme::bg_window()
             }
-            WindowKind::Editor(_) => theme::bg_file(),
+            WindowKind::Editor(_) | WindowKind::Terminal(_) => theme::bg_file(),
         };
         let win = window(
             win_id(*kind),
@@ -352,6 +369,9 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                     errors.extend(o.error);
                     highlights.extend(o.highlight);
                 }
+                Taken::Terminal(id, vm) => {
+                    out = terminal::view::show(ui, *id, vm, is_maximized, focused);
+                }
                 Taken::Guide(vm) => {
                     out = guide::show(ui, vm, &guide_rows, is_maximized, focused);
                 }
@@ -373,6 +393,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                     (Taken::Editor(vm), WindowKind::Editor(id)) => {
                         app.editors.map.insert(id, *vm);
                     }
+                    (Taken::Terminal(id, vm), _) => app.terminals.put(id, *vm),
                     (Taken::Guide(vm), WindowKind::Guide) => app.guide = Some(vm),
                     _ => {}
                 }
@@ -510,6 +531,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                     app.editors.map.insert(id, *vm);
                 }
             }
+            Taken::Terminal(id, vm) => app.terminals.put(id, *vm),
             Taken::Guide(vm) => app.guide = Some(vm),
         }
     }
@@ -536,7 +558,12 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         app.tiling.auto = false;
     }
     if let Some(kind) = pressed {
+        let changed = app.focused != Some(kind);
         app.focused = Some(kind);
+        if changed {
+            app.request_composer_focus(kind);
+            ctx.request_repaint();
+        }
     }
     if let Some(kind) = app.raise.take() {
         ctx.move_to_top(egui::LayerId::new(Order::Middle, win_id(kind)));
@@ -546,6 +573,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             WindowKind::Session(id) => app.close_session(id),
             WindowKind::MultiSession(id) => app.close_multi_session(id),
             WindowKind::Editor(id) => app.request_close_editor(id),
+            WindowKind::Terminal(id) => app.close_terminal(id),
             WindowKind::Guide => app.close_guide(),
         }
     }

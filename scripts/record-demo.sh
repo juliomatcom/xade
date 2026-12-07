@@ -6,7 +6,8 @@ cd "$(dirname "$0")/.."
 
 out="$(pwd)/target/demo-media"
 rm -rf "$out"
-XADE_DEMO_OUT="$out" cargo test -p xade --release --test demo -- --ignored
+# One at a time: each test sets `HOME` and `PATH` for the whole process.
+XADE_DEMO_OUT="$out" XADE_DEMO_FFMPEG="$(command -v ffmpeg)" cargo test -p xade --release --test demo -- --ignored --test-threads=1
 
 web=site/public
 docs=docs/images
@@ -29,6 +30,7 @@ still team "$web/app.webp" 2960x
 # The hero video's still: small, because it loads with the page.
 magick "$out/team.png" -resize 1480x -quality 80 "$web/app-poster.webp"
 still home "$web/app-home.webp" 2960x
+still terminals "$web/app-terminals.webp" 2960x
 # The New Multi-Session dialog alone, cut from the middle of its frame.
 magick "$out/modal.png" -gravity center -crop 2420x1342+0+0 +repage -resize 1620x \
   -quality 86 "$web/multi-session-new.webp"

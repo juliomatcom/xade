@@ -64,10 +64,10 @@ pub fn show(
     out.reload = fork_strips(ui, vm);
     egui::Panel::bottom("composer")
         .resizable(false)
+        .show_separator_line(false)
         .frame(
             egui::Frame::new()
                 .fill(theme::bg_window())
-                .stroke(egui::Stroke::new(1.0, theme::border()))
                 .inner_margin(egui::Margin::same(8)),
         )
         .show(ui, |ui| {

@@ -525,3 +525,20 @@ fn restore_defaults_backs_up_the_old_file_and_parses_back_to_defaults() {
     assert_eq!(cfg, Config::default());
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn terminal_shell_is_the_systems_unless_a_program_is_named() {
+    let shell = |json: &str| Config::parse(json).map(|c| c.terminal_shell);
+    assert_eq!(shell("{}"), Ok(None));
+    assert_eq!(shell(r#"{"terminal_shell":null}"#), Ok(None));
+    assert_eq!(shell(r#"{"terminal_shell":"  "}"#), Ok(None));
+    assert_eq!(
+        shell(r#"{"terminal_shell":"/bin/zsh"}"#),
+        Ok(Some(PathBuf::from("/bin/zsh")))
+    );
+    assert_eq!(
+        shell(r#"{"terminal_shell":"~/bin/nu"}"#),
+        Ok(dirs::home_dir().map(|h| h.join("bin/nu")))
+    );
+    assert!(shell(r#"{"terminal_shell":1}"#).is_err());
+}

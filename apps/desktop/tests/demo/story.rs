@@ -13,8 +13,8 @@ use egui_kittest::Harness;
 use time::OffsetDateTime;
 use xade::icons;
 use xade_core::{
-    AgentProvider, Effort, ImportedMessage, ImportedSession, MultiMemberSpec, ProviderId, Role,
-    SavedTeam, SavedTeamMember, TeamId, UsageTotals,
+    AgentProvider, Effort, ImportedMessage, ImportedSession, ProviderId, Role, SavedTeam,
+    SavedTeamMember, TeamId, UsageTotals,
 };
 use xade_runtime::TeamStore;
 
@@ -208,7 +208,7 @@ pub fn record(out: &Path) {
             history: Vec::new(),
         }),
     ];
-    let team = saved_team(&root.join("data"));
+    saved_team(&root.join("data"));
     let (_rt, launch) = xade::backend_with(&root.join("data"), providers).expect("backend");
     let workspace = shop.clone();
     let ui = Harness::builder()
@@ -221,12 +221,12 @@ pub fn record(out: &Path) {
         .build_eframe(|cc| launch.into_app(cc, Some(workspace)));
     let mut cam = Camera::new(ui, stage, shop);
 
-    team_and_solo(&mut cam, out, &team);
+    team_and_solo(&mut cam, out);
     home(&mut cam, out);
     let _ = std::fs::remove_dir_all(&root);
 }
 
-fn team_and_solo(cam: &mut Camera, out: &Path, team: &SavedTeam) {
+fn team_and_solo(cam: &mut Camera, out: &Path) {
     cam.run_until_ui("the workspace's session window", |c| {
         c.ui.query_by_label(&icons::with(icons::AUTO, "Auto: OFF"))
             .is_some()
@@ -263,35 +263,18 @@ fn team_and_solo(cam: &mut Camera, out: &Path, team: &SavedTeam) {
     cam.roll(&out.join("master.mp4"));
     solo_turn(cam, cam.now());
 
-    // Pick the team right away.
+    // Pick the team.
     cam.run(10);
-    cam.press(Modifiers::COMMAND | Modifiers::SHIFT, Key::T);
+    cam.click("Multi");
     cam.run_until_ui("the New Multi-Session modal", |c| {
         c.ui.query_by_label("New Multi-Session").is_some()
     });
-    // The saved team is picked: its roster fills the rows, as choosing it in the dropdown does.
-    {
-        let state = cam
-            .ui
-            .state_mut()
-            .multi_create
-            .as_mut()
-            .expect("the modal's state");
-        state.team = Some(team.id);
-        state.rows = team
-            .members
-            .iter()
-            .map(|m| MultiMemberSpec {
-                provider_id: m.provider_id,
-                model_id: m.model_id.clone(),
-                effort: m.effort,
-                auto_mode: true,
-            })
-            .collect();
-    }
+    cam.run(10);
+    cam.open_dropdown("New (one-off)");
+    cam.click_containing(TEAM_NAME);
     cam.run(30);
     cam.still(&out.join("modal.png"));
-    cam.run(FPS / 2);
+    cam.mime_click("Start Multi-Session");
     // The team takes the left tile; off camera, so no frame shows it arriving on the right.
     cam.off_camera(|cam| {
         cam.click("Start Multi-Session");
@@ -305,7 +288,7 @@ fn team_and_solo(cam: &mut Camera, out: &Path, team: &SavedTeam) {
 
     // Brief the lead.
     cam.focus_chat("Team");
-    cam.type_text(TEAM_PROMPT, 4);
+    cam.type_text(TEAM_PROMPT, 1);
     cam.run(6);
     cam.press(Modifiers::COMMAND, Key::Enter);
     cam.await_prompt(NEON, 1);
@@ -355,7 +338,7 @@ fn team_and_solo(cam: &mut Camera, out: &Path, team: &SavedTeam) {
     let end = cam.done(t + 2, NEON, 44_000);
     cam.run_until(end.max(button_end).max(lead_end) + 15);
     cam.still(&out.join("team-done.png"));
-    cam.run(4 * FPS);
+    cam.run(2 * FPS);
     cam.cut();
 }
 
@@ -521,18 +504,226 @@ fn open_tree(cam: &mut Camera) {
 /// The Home grid, with the team listed as one card among older sessions.
 fn home(cam: &mut Camera, out: &Path) {
     cam.click(&icons::with(icons::HOME, "Home"));
+    // A lone workspace is selected at launch, which would hide the other projects' cards.
+    cam.open_dropdown("acme-store");
+    cam.click("All Workspaces");
     cam.run(FPS);
     cam.ui.remove_cursor();
     cam.run(2 * FPS);
     cam.still(&out.join("home.png"));
 }
 
+/// `SIZE`'s shape, a little larger: a half-height tile then holds the whole turn without
+/// scrolling.
+const TERMINALS_SIZE: [f32; 2] = [1720.0, 942.0];
+
+const TERMINALS_PROMPT: &str = "Answer 429 when a customer checks out too often.";
+
+/// The demo shell's profile: a bare prompt (the system's names the machine and its user) and
+/// made-up `cargo` output, since the demo has no toolchain.
+const PROFILE: &str = r#"PS1='$ '
+export GIT_PAGER=cat
+cargo() {
+  G='\033[1;32m'; g='\033[32m'; y='\033[33m'; c='\033[36m'; d='\033[2m'; r='\033[0m'
+  if [ "$1" = test ]; then
+    printf '%b\n' \
+      "${G}   Compiling${r} acme-store v0.4.0" \
+      "${G}    Finished${r} \`test\` profile in 1.84s" \
+      "${G}     Running${r} tests/rate_limit.rs" \
+      "" \
+      "running 6 tests" \
+      "test allows_five_requests_a_minute ... ${g}ok${r}" \
+      "test sixth_request_is_limited ...... ${g}ok${r}" \
+      "test the_window_slides ............. ${g}ok${r}" \
+      "test customers_are_independent ..... ${g}ok${r}" \
+      "test answers_429_with_retry_after .. ${g}ok${r}" \
+      "test charge_is_skipped_when_limited  ${g}ok${r}" \
+      "" \
+      "test result: ${g}ok${r}. 6 passed; 0 failed; finished in 0.02s"
+  else
+    printf '%b\n' \
+      "${G}    Finished${r} \`dev\` profile in 0.62s" \
+      "${G}     Running${r} \`target/debug/acme-store\`" \
+      "" \
+      " ${g}INFO${r} listening on ${c}http://127.0.0.1:3000${r}" \
+      "" \
+      " ${c}GET ${r} /products?q=lamp  ${g}200${r}  ${d}11ms${r}" \
+      " ${c}GET ${r} /cart             ${g}200${r}  ${d} 3ms${r}" \
+      " ${y}POST${r} /checkout         ${g}201${r}  ${d}42ms${r}" \
+      " ${c}GET ${r} /orders/1042      ${g}200${r}  ${d} 5ms${r}" \
+      " ${y}POST${r} /checkout         \033[31m429\033[0m  ${d} 1ms${r}" \
+      " ${y}WARN${r} rate limited customer=4821 retry_after=60" \
+      " ${c}GET ${r} /health           ${g}200${r}  ${d} 0ms${r}"
+    # A server stays in the foreground.
+    sleep 600
+  fi
+}
+"#;
+
+/// One session and three terminals, tiled two by two: the carousel's terminal screenshot.
+pub fn record_terminals(out: &Path) {
+    std::fs::create_dir_all(out).unwrap();
+    let home = isolate();
+    std::fs::write(home.join(".profile"), PROFILE).unwrap();
+    let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("demo-terminals");
+    let _ = std::fs::remove_dir_all(&root);
+    let data = root.join("data");
+    std::fs::create_dir_all(&data).unwrap();
+    let root = std::fs::canonicalize(root).unwrap();
+    let shop = shop(&root);
+    history_graph(&shop);
+    std::fs::write(
+        data.join("settings.json"),
+        r#"{"terminal_shell": "/bin/sh"}"#,
+    )
+    .unwrap();
+    // Otherwise the settings pass for an older version's and the release notes open.
+    std::fs::write(
+        data.join("ui_state.json"),
+        r#"{"appearance": 1, "seen_version": "999.0.0"}"#,
+    )
+    .unwrap();
+
+    let stage = Arc::new(Stage::default());
+    let providers: Vec<Arc<dyn AgentProvider>> = vec![Arc::new(DemoProvider {
+        id: ProviderId::Claude,
+        stage: stage.clone(),
+        history: Vec::new(),
+    })];
+    let (_rt, launch) = xade::backend_with(&root.join("data"), providers).expect("backend");
+    let workspace = shop.clone();
+    let ui = Harness::builder()
+        .with_size(TERMINALS_SIZE)
+        .with_pixels_per_point(SCALE)
+        .with_step_dt(1.0 / FPS as f32)
+        .with_max_steps(16)
+        .with_accessibility_check(false)
+        .wgpu()
+        .build_eframe(|cc| launch.into_app(cc, Some(workspace)));
+    let mut cam = Camera::new(ui, stage, shop);
+
+    cam.run_until_ui("the workspace's session window", |c| {
+        c.ui.query_by_label(&icons::with(icons::AUTO, "Auto: OFF"))
+            .is_some()
+    });
+    cam.run(30);
+    open_tree(&mut cam);
+    cam.click(&icons::with(icons::AUTO, "Auto: OFF"));
+    cam.ui
+        .get_by_role(egui::accesskit::Role::MultilineTextInput)
+        .click();
+    cam.run(3);
+
+    // The terminals open before anything is printed, so no output is cut by the re-tiling.
+    for count in 1..=3 {
+        if count == 1 {
+            cam.type_text(TERMINALS_PROMPT, 200);
+            cam.press(Modifiers::COMMAND, Key::Enter);
+            cam.await_prompt(FABLE, 1);
+            cam.ui.remove_cursor();
+        }
+        cam.press(Modifiers::COMMAND | Modifiers::SHIFT, Key::T);
+        cam.run_until_ui("the shell's prompt", |c| {
+            let screens = c.ui.state().terminal_screens();
+            screens.len() == count && screens.iter().all(|(_, text)| text.contains('$'))
+        });
+    }
+
+    let t = cam.now();
+    let t = cam.patch(
+        t + 2,
+        FABLE,
+        "src/routes/checkout.rs",
+        CHECKOUT_RS,
+        WIRED_RS,
+        6,
+    );
+    let done = "Done. Request six in a minute now gets `429` with `Retry-After`.";
+    let t = cam.say(t, FABLE, done, None);
+    let end = cam.done(t + 2, FABLE, 24_000);
+    cam.run_until(end + 10);
+
+    for (window, command, shown) in [
+        (Key::Num2, "cargo test", "test result"),
+        (Key::Num3, "cargo run", "/health"),
+        (
+            Key::Num4,
+            "git status -s && git log --oneline --graph -7",
+            "Initial commit",
+        ),
+    ] {
+        cam.press(Modifiers::COMMAND, window);
+        cam.type_text("clear", 200);
+        cam.press(Modifiers::NONE, Key::Enter);
+        cam.run(10);
+        cam.type_text(command, 200);
+        cam.press(Modifiers::NONE, Key::Enter);
+        cam.run_until_ui(command, |c| {
+            let screens = c.ui.state().terminal_screens();
+            screens.iter().any(|(_, text)| text.contains(shown))
+        });
+    }
+    cam.press(Modifiers::COMMAND, Key::Num2);
+    cam.ui.remove_cursor();
+    cam.run(2 * FPS);
+    cam.still(&out.join("terminals.png"));
+    drop(cam);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// A branch and a merge, so `git log --graph` has a graph to draw.
+fn history_graph(shop: &Path) {
+    let commit = |file: &str, text: &str, message: &str| {
+        let path = shop.join(file);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+        git(shop, &["add", "."]);
+        git(shop, &["commit", "-qm", message]);
+    };
+    git(shop, &["checkout", "-qb", "rate-limit"]);
+    commit(
+        "src/middleware/rate_limit.rs",
+        RATE_LIMIT_RS,
+        "Add a sliding-window rate limiter",
+    );
+    commit(
+        "docs/rate-limit.md",
+        RUNBOOK_MD,
+        "Document the checkout limit",
+    );
+    git(shop, &["checkout", "-q", "main"]);
+    commit(
+        "src/search.rs",
+        SEARCH_RS,
+        "Rank search results by similarity",
+    );
+    git(
+        shop,
+        &[
+            "merge",
+            "-q",
+            "--no-ff",
+            "-m",
+            "Merge rate-limit",
+            "rate-limit",
+        ],
+    );
+    commit(
+        "migrations/0042_search_index.sql",
+        MIGRATION_SQL,
+        "Index product names",
+    );
+    // Not committed, for `git status`.
+    std::fs::write(shop.join("tests/rate_limit.rs"), TESTS_RS).unwrap();
+}
+
 /// Keeps the app away from this machine: no real CLI, history or home folder.
-fn isolate() {
+fn isolate() -> PathBuf {
     let home = std::env::temp_dir().join(format!("xade-demo-home-{}", std::process::id()));
     std::fs::create_dir_all(&home).unwrap();
     std::env::set_var("HOME", &home);
     std::env::set_var("PATH", "/usr/bin:/bin");
+    home
 }
 
 fn git(dir: &Path, args: &[&str]) {

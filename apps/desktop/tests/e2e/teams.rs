@@ -64,8 +64,7 @@ fn a_team_is_composed_started_and_copied() {
     x.ui.get_by_label(xade::i18n::EN.agents.teams_close).click();
     x.settle();
 
-    x.ui.get_by_label(&icons::with(icons::MULTI, xade::i18n::EN.windows.top_multi))
-        .click();
+    x.ui.get_by_label(xade::i18n::EN.windows.top_multi).click();
     x.settle();
     x.ui.get_all_by_role(egui::accesskit::Role::ComboBox)
         .find(|n| format!("{n:?}").contains("one-off"))
@@ -117,8 +116,7 @@ fn a_team_is_composed_started_and_copied() {
 #[test]
 fn a_running_team_is_saved_and_then_deleted() {
     let mut x = Xade::start(&[("README.md", "hi")], [1280.0, 800.0]);
-    x.ui.get_by_label(&icons::with(icons::MULTI, xade::i18n::EN.windows.top_multi))
-        .click();
+    x.ui.get_by_label(xade::i18n::EN.windows.top_multi).click();
     x.settle();
     x.ui.get_by_label(xade::i18n::EN.windows.mm_start).click();
     x.wait_for("the window", |ui| {

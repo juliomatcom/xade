@@ -30,9 +30,10 @@ pub const ABOUT: &str = "\u{10E2CE}"; // info
 /// A terminal: providers are CLIs.
 pub const PROVIDERS: &str = "\u{10EAE8}"; // terminal-window
 pub const STATUS: &str = PROVIDERS;
+pub const TERMINAL: &str = PROVIDERS;
 pub const GUIDE: &str = "\u{10E0E6}"; // book-open
 pub const HELP: &str = "\u{10E3E8}"; // question
-pub const OPEN_SESSION: &str = "\u{10E256}"; // folder-open
+pub const OPEN_SESSION: &str = "\u{10E1A0}"; // clock-counter-clockwise
 pub const SHORTCUTS: &str = "\u{10E2D8}"; // keyboard
 pub const SETTINGS: &str = "\u{10E270}"; // gear
 pub const THEME: &str = "\u{10E6C8}"; // palette
@@ -46,7 +47,7 @@ pub const FORK: &str = "\u{10E27E}"; // git-fork
 pub const MULTI: &str = "\u{10E4D6}"; // users
 pub const WHATS_NEW: &str = "\u{10E6A2}"; // sparkle
 pub const FOLDER: &str = "\u{10E24A}"; // folder
-pub const FOLDER_OPEN: &str = OPEN_SESSION;
+pub const FOLDER_OPEN: &str = "\u{10E256}"; // folder-open
 pub const FILE: &str = "\u{10E23A}"; // file-text
 pub const MEMORY: &str = GUIDE;
 pub const COLLAPSED: &str = NEXT;
@@ -110,6 +111,7 @@ mod tests {
             EXIT,
             WHATS_NEW,
             FOLDER,
+            FOLDER_OPEN,
             FILE,
             COLLAPSED,
             EXPANDED,

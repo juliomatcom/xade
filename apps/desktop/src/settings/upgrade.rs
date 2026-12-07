@@ -98,13 +98,28 @@ pub fn run(settings: &Path, current: &str) -> Upgrade {
             }
         }
     }
+    // Needs no marker: the file itself says whether it predates terminal windows.
+    let mut rebound = false;
+    if existing {
+        match rewrite(settings, current, config::with_terminal_keys) {
+            // The appearance backup of this launch is older, so it stays the one on record.
+            Ok(Some(backup)) => {
+                rebound = true;
+                if !migrated {
+                    state.backup = Some(backup);
+                }
+            }
+            Ok(None) => {}
+            Err(e) => out.warning = Some(format!("settings were not updated: {e}")),
+        }
+    }
     let seen = state.seen_version.as_deref().and_then(parse_version);
     let now = parse_version(current);
     let newer = match seen {
         Some(seen) => now.is_some_and(|now| now > seen),
         None => !recorded && existing,
     };
-    if newer && !migrated {
+    if newer && !migrated && !rebound {
         // A newer release that did not migrate settings must not claim an older backup is its own.
         state.backup = None;
     }
@@ -128,19 +143,36 @@ pub fn run(settings: &Path, current: &str) -> Upgrade {
 /// Gives the settings file the new appearance after backing it up. Returns the backup, or `None`
 /// when there was nothing to change and none was made earlier.
 fn migrate(settings: &Path, version: &str) -> Result<Option<PathBuf>, String> {
+    match rewrite(settings, version, config::reset_appearance)? {
+        Some(backup) => Ok(Some(backup)),
+        None => Ok(Some(backup_path(settings, version)?).filter(|p| p.is_file())),
+    }
+}
+
+fn backup_path(settings: &Path, version: &str) -> Result<PathBuf, String> {
     let name = settings
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .ok_or("the settings path has no file name")?;
-    let first = settings.with_file_name(format!("{name}.pre-{version}.bak"));
+    Ok(settings.with_file_name(format!("{name}.pre-{version}.bak")))
+}
+
+/// Applies `change` to the settings file after backing it up. Returns the backup, or `None` when
+/// `change` left the text as it was.
+fn rewrite(
+    settings: &Path,
+    version: &str,
+    change: impl FnOnce(&str) -> Result<String, String>,
+) -> Result<Option<PathBuf>, String> {
+    let first = backup_path(settings, version)?;
     // The write replaces the file, so a symlinked settings.json is followed first.
     let target =
         std::fs::canonicalize(settings).map_err(|e| format!("cannot read settings.json ({e})"))?;
     let text =
         std::fs::read_to_string(&target).map_err(|e| format!("cannot read settings.json ({e})"))?;
-    let next = config::reset_appearance(&text)?;
+    let next = change(&text)?;
     if next == text {
-        return Ok(first.is_file().then_some(first));
+        return Ok(None);
     }
     let backup = back_up(&first, &text).map_err(|e| format!("could not back them up ({e})"))?;
     crate::workspace::editor::write_atomic(&target, &next)
@@ -402,6 +434,66 @@ mod tests {
             .unwrap()
             .is_symlink());
         assert_ne!(std::fs::read_to_string(real).unwrap(), OLD);
+    }
+
+    /// A settings file written before terminal windows, whose shortcuts are all spelled out.
+    fn before_terminals(multi: &str, extra: &str) -> String {
+        format!(
+            "{{\n  \"restore_windows\": true,\n  \"shortcuts\": {{\n    \"new_session\": \"cmd+t\",\n    \"new_multi_session\": \"{multi}\"{extra}\n  }}\n}}\n"
+        )
+    }
+
+    /// The shortcuts of `text` after an update, which must still parse.
+    fn updated(text: &str) -> (String, String, String) {
+        let dir = Dir::new(Some(text));
+        dir.state(VERSION);
+        let up = run(&dir.settings(), VERSION);
+        assert_eq!(up.warning, None);
+        assert_eq!(up.announce, None);
+        assert_eq!(std::fs::read_to_string(up.backup.unwrap()).unwrap(), text);
+        let next = dir.read("settings.json");
+        Config::parse(&next).unwrap();
+        // A second launch changes nothing.
+        run(&dir.settings(), VERSION);
+        assert_eq!(dir.read("settings.json"), next);
+        let value: Value = serde_json::from_str(&next).unwrap();
+        let key = |name: &str| value["shortcuts"][name].as_str().unwrap().to_string();
+        assert!(value.as_object().unwrap().contains_key("terminal_shell"));
+        (key("new_multi_session"), key("new_terminal"), next)
+    }
+
+    #[test]
+    fn the_default_multi_session_shortcut_gives_way_to_the_terminal() {
+        let (multi, terminal, text) = updated(&before_terminals("cmd+shift+t", ""));
+        assert_eq!(
+            (multi.as_str(), terminal.as_str()),
+            ("cmd+shift+n", "cmd+shift+t")
+        );
+        assert!(text.contains("\"restore_windows\": true,\n  \"terminal_shell\": null,"));
+    }
+
+    #[test]
+    fn a_users_own_bindings_never_end_up_clashing() {
+        let (multi, terminal, _) = updated(&before_terminals("cmd+shift+m", ""));
+        assert_eq!(
+            (multi.as_str(), terminal.as_str()),
+            ("cmd+shift+m", "cmd+shift+t")
+        );
+        // Cmd+Shift+N taken: the multi-session keeps its keys and the terminal gets others.
+        let taken = ",\n    \"new_file\": \"cmd+shift+n\"";
+        let (multi, terminal, _) = updated(&before_terminals("cmd+shift+t", taken));
+        assert_eq!(
+            (multi.as_str(), terminal.as_str()),
+            ("cmd+shift+t", "cmd+alt+t")
+        );
+    }
+
+    #[test]
+    fn settings_without_shortcuts_or_already_updated_are_left_alone() {
+        let done = before_terminals("cmd+shift+t", ",\n    \"new_terminal\": \"cmd+j\"");
+        for text in ["{}", "{\"font_size\": 15}", done.as_str()] {
+            assert_eq!(config::with_terminal_keys(text).unwrap(), text);
+        }
     }
 
     #[test]

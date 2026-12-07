@@ -80,9 +80,34 @@ pub(super) fn second(km: &Keymap, first: &Stroke, mods: Modifiers, key: Key) -> 
         .unwrap_or(Feed::Cancelled)
 }
 
+/// Whether a focused terminal keeps this key for its shell instead of the app: Ctrl without
+/// Shift, Alt or Cmd, except for the window switching keys.
+pub fn terminal_owns(mods: Modifiers, key: Key) -> bool {
+    let switches_window = matches!(
+        key,
+        Key::Tab
+            | Key::Num0
+            | Key::Num1
+            | Key::Num2
+            | Key::Num3
+            | Key::Num4
+            | Key::Num5
+            | Key::Num6
+            | Key::Num7
+            | Key::Num8
+            | Key::Num9
+    );
+    mods.ctrl && !mods.shift && !mods.alt && !mods.mac_cmd && !switches_window
+}
+
 /// Reads this frame's key presses, consuming the ones that fire or arm a shortcut so text
-/// fields never see them.
-pub fn poll(input: &mut egui::InputState, chord: &mut Chord, now: Instant) -> Vec<Action> {
+/// fields never see them. With `terminal_focused`, the shell's keys are left alone.
+pub fn poll(
+    input: &mut egui::InputState,
+    chord: &mut Chord,
+    now: Instant,
+    terminal_focused: bool,
+) -> Vec<Action> {
     let presses: Vec<(Key, Modifiers)> = input
         .events
         .iter()
@@ -100,6 +125,9 @@ pub fn poll(input: &mut egui::InputState, chord: &mut Chord, now: Instant) -> Ve
     let km = current();
     let mut out = Vec::new();
     for (key, mods) in presses {
+        if terminal_focused && terminal_owns(mods, key) {
+            continue;
+        }
         let was_armed = chord.armed(now);
         match chord.feed(&km, now, mods, key) {
             Feed::Fired(action) => {

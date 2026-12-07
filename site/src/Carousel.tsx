@@ -3,12 +3,44 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 // A video slide shows `src` until it plays: keep that still small, it is the largest paint of the page.
-type Slide = { label: string; src: string; alt: string; video?: boolean };
+type SlideIcon = "multi" | "terminals" | "home";
+type Slide = { label: string; src: string; alt: string; icon: SlideIcon; video?: boolean };
 
 const getSlides = (t: TFunction): Slide[] => [
-  { label: t("home.carousel.multi.label"), src: "/app-poster.webp", video: true, alt: t("home.carousel.multi.alt") },
-  { label: t("home.carousel.home.label"), src: "/app-home.webp", alt: t("home.carousel.home.alt") },
+  { label: t("home.carousel.multi.label"), src: "/app-poster.webp", icon: "multi", video: true, alt: t("home.carousel.multi.alt") },
+  { label: t("home.carousel.terminals.label"), src: "/app-terminals.webp", icon: "terminals", alt: t("home.carousel.terminals.alt") },
+  { label: t("home.carousel.home.label"), src: "/app-home.webp", icon: "home", alt: t("home.carousel.home.alt") },
 ];
+
+function TabIcon({ kind }: { kind: SlideIcon }) {
+  const props = { className: "size-4 shrink-0", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round" as const, strokeLinejoin: "round" as const, "aria-hidden": true as const };
+  if (kind === "multi") {
+    return (
+      <svg {...props}>
+        <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+        <circle cx="9" cy="7" r="3" />
+        <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+        <path d="M16 4.13a3 3 0 0 1 0 5.74" />
+      </svg>
+    );
+  }
+  if (kind === "terminals") {
+    return (
+      <svg {...props}>
+        <polyline points="4 17 10 11 4 5" />
+        <line x1="12" y1="19" x2="20" y2="19" />
+      </svg>
+    );
+  }
+  return (
+    <svg {...props}>
+      <rect x="3" y="3" width="7" height="7" rx="1" />
+      <rect x="14" y="3" width="7" height="7" rx="1" />
+      <rect x="3" y="14" width="7" height="7" rx="1" />
+      <rect x="14" y="14" width="7" height="7" rx="1" />
+    </svg>
+  );
+}
 
 const WIDTH = 2960;
 const HEIGHT = 1620;
@@ -118,23 +150,42 @@ export default function Carousel() {
         ›
       </button>
 
-      <div className="mt-5 flex items-center justify-center gap-2">
-        <div className="flex items-center gap-2" role="tablist" aria-label={t("home.carousel.choose")}>
+      <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
+        <div className="flex flex-wrap items-center justify-center gap-2" role="tablist" aria-label={t("home.carousel.choose")}>
           {slides.map((s, n) => (
             <button
               key={s.label}
               role="tab"
               aria-selected={n === i}
               onClick={() => setI(n)}
-              className={`rounded-full border px-4 py-1.5 text-sm transition ${n === i ? "border-jade bg-jade/15 text-white" : "border-edge text-slate-400 hover:text-white"}`}
+              className={`inline-flex items-center gap-2 rounded-full border px-4 py-1.5 text-sm font-medium transition ${
+                n === i
+                  ? "border-jade bg-jade text-ink shadow-sm shadow-jade/25"
+                  : "border-slate-600/80 bg-slab text-slate-200 hover:border-jade hover:text-white"
+              }`}
             >
-              {s.label}
+              <TabIcon kind={s.icon} />
+              <span>{s.label}</span>
             </button>
           ))}
         </div>
         {slides[i].video && (
-          <button onClick={toggle} className="rounded-full border border-edge px-4 py-1.5 text-sm text-slate-400 transition hover:border-jade hover:text-white">
-            {playing ? t("home.carousel.pause") : t("home.carousel.play")}
+          <button
+            onClick={toggle}
+            aria-label={playing ? t("home.carousel.pause") : t("home.carousel.play")}
+            title={playing ? t("home.carousel.pause") : t("home.carousel.play")}
+            className="inline-flex size-9 items-center justify-center rounded-full border border-slate-600/80 bg-slab text-slate-200 transition hover:border-jade hover:text-white"
+          >
+            {playing ? (
+              <svg className="size-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <rect x="6" y="5" width="4" height="14" rx="1" />
+                <rect x="14" y="5" width="4" height="14" rx="1" />
+              </svg>
+            ) : (
+              <svg className="size-4 translate-x-0.5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <polygon points="6 4 20 12 6 20 6 4" />
+              </svg>
+            )}
           </button>
         )}
       </div>

@@ -57,7 +57,12 @@ impl Xade {
         size: impl Into<Vec2>,
         history: &[(&str, &[(Role, &str)])],
     ) -> Self {
-        Self::build(files, size, history, None)
+        Self::build(files, size, history, None, None)
+    }
+
+    /// Like `start`, over a data folder that already holds `settings` as its `settings.json`.
+    pub fn start_with_settings(size: impl Into<Vec2>, settings: &str) -> Self {
+        Self::build(&[], size, &[], None, Some(settings))
     }
 
     /// Like `start`, with a Local provider built over the data folder by `local`: the way a test
@@ -67,7 +72,7 @@ impl Xade {
         size: impl Into<Vec2>,
         local: impl FnOnce(&Path) -> Arc<xade_local::LocalProvider> + 'static,
     ) -> Self {
-        Self::build(files, size, &[], Some(Box::new(local)))
+        Self::build(files, size, &[], Some(Box::new(local)), None)
     }
 
     fn build(
@@ -75,6 +80,7 @@ impl Xade {
         size: impl Into<Vec2>,
         history: &[(&str, &[(Role, &str)])],
         local: Option<LocalBuilder>,
+        settings: Option<&str>,
     ) -> Self {
         isolate();
         // Under the target dir, not the system temp dir: imports skip temp dirs.
@@ -101,6 +107,14 @@ impl Xade {
         }
         // Labels are matched in English whatever the machine's language (`language: "auto"`).
         xade::i18n::assume_system_locale(xade::i18n::Locale::En);
+        if let Some(settings) = settings {
+            let data = dir.join("data");
+            std::fs::create_dir_all(&data).unwrap();
+            std::fs::write(data.join("settings.json"), settings).unwrap();
+            // Otherwise the first launch takes these for an older version's and shows its notes.
+            let seen = r#"{"appearance": 1, "seen_version": "999.0.0"}"#;
+            std::fs::write(data.join("ui_state.json"), seen).unwrap();
+        }
         let (rt, mut launch) =
             xade::backend_with(&dir.join("data"), providers).expect("backend starts");
         launch.local = local.clone();
@@ -129,7 +143,7 @@ impl Xade {
             ))
             .is_some()
                 && ui
-                    .query_by_label(&icons::with(icons::MULTI, xade::i18n::EN.windows.top_multi))
+                    .query_by_label(xade::i18n::EN.windows.top_multi)
                     .is_some_and(|n| !n.accesskit_node().is_disabled())
         });
         xade

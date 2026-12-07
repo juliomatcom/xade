@@ -116,6 +116,10 @@
         "label": "Multi-Session",
         "alt": "Xade 示範：由 #neon-1（Antigravity）、#opus-1（Claude Code）與 #v4-flash-1（OpenCode）組成的 Multi-Session，在同一視窗中規劃、撰寫並測試功能，旁邊的單一工作階段同時修正一則緩慢的查詢"
       },
+      "terminals": {
+        "label": "終端機",
+        "alt": "Xade 的四個並排視窗：剛修改完結帳功能的 Claude Code 工作階段，旁邊是三個分別執行測試、開發伺服器與 git 的終端機"
+      },
       "home": {
         "label": "首頁",
         "alt": "Xade 首頁檢視：可搜尋的工作階段格狀排列，包含附有成員代號的 Multi-Session 卡片，並顯示狀態與提示快取計時器"
@@ -180,6 +184,10 @@
       "sideBySide": {
         "title": "並排檢視",
         "desc": "在並排視窗中同時執行多個代理工作階段。"
+      },
+      "terminal": {
+        "title": "內建終端機",
+        "desc": "你自己的 Shell，在聊天與檔案旁的視窗中，Shell 由你選擇。"
       },
       "setup": {
         "title": "維持你原本的設定",
@@ -487,7 +495,7 @@
     "next": "下一張卡片",
     "chooseStep": "選擇步驟",
     "stepLabel": "步驟 {{n}}：{{title}}",
-    "openWith": "以 Multi 開啟，或按 Cmd+Shift+T。",
+    "openWith": "按團隊按鈕或 Cmd+Shift+N 開啟。",
     "teamsLink": "團隊 →",
     "memoryLink": "共享記憶 →",
     "guideLink": "團隊指南",

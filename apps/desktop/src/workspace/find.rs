@@ -1,9 +1,10 @@
-//! Cmd+F: search the focused window, a chat or a file, for a word. The bar counts the matches
+//! Cmd+F: search the focused window, a chat, a file or a terminal, for a word. The bar counts the matches
 //! and Enter (Shift+Enter backwards) steps through them; the window scrolls to the current one
 //! and marks them all.
 
 use std::ops::Range;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use crate::agents::memory::Part;
 use egui::epaint::text::cursor::CCursor;
@@ -20,6 +21,10 @@ use crate::chat::rich::markdown::{self, Block};
 use crate::settings::theme;
 use crate::workspace::WindowKind;
 
+/// The shortest time between two searches of a terminal for the same words: output can change it
+/// every frame, and a search reads its whole history.
+const TERMINAL_RESCAN: Duration = Duration::from_millis(200);
+
 /// What the matches were computed for: the query, the window, its active tab (for multi-session),
 /// and a revision of its content.
 type MatchKey = (
@@ -35,6 +40,8 @@ pub struct FindState {
     current: usize,
     matches: Arc<Vec<usize>>,
     key: Option<MatchKey>,
+    /// When the matches were last computed.
+    scanned_at: Option<Instant>,
     /// Bumped whenever the view should scroll to the current match.
     seq: u64,
     focus: bool,
@@ -44,7 +51,8 @@ pub struct FindState {
 #[derive(Clone)]
 pub struct FindMark {
     pub target: WindowKind,
-    /// A file: the char index of each match. A chat: the message index of each match.
+    /// A file: the char index of each match. A chat: the message index of each match. A
+    /// terminal: the row of each match, counted from the oldest line kept.
     pub matches: Arc<Vec<usize>>,
     pub query: String,
     /// Chars in the query.
@@ -206,6 +214,7 @@ impl FindState {
             current: 0,
             matches: Arc::new(Vec::new()),
             key: None,
+            scanned_at: None,
             seq: 0,
             focus: true,
         }
@@ -412,14 +421,28 @@ pub fn update(app: &mut App, ctx: &egui::Context) {
                 }
             })
             .unwrap_or(0),
+        Some(WindowKind::Terminal(id)) => {
+            app.terminals.get(id).map_or(0, |vm| vm.shared.revision())
+        }
         Some(WindowKind::Guide) | None => 0,
     };
     let key: MatchKey = (f.query.clone(), target, tab, revision);
-    if f.key.as_ref() != Some(&key) {
-        let moved = f
-            .key
-            .as_ref()
-            .is_none_or(|k| k.0 != key.0 || k.1 != key.1 || k.2 != key.2);
+    // The query, the window or its tab changed, not only the content.
+    let moved = f
+        .key
+        .as_ref()
+        .is_none_or(|k| k.0 != key.0 || k.1 != key.1 || k.2 != key.2);
+    let mut stale = f.key.as_ref() != Some(&key);
+    if stale && !moved && matches!(target, Some(WindowKind::Terminal(_))) {
+        let wait = f.scanned_at.map_or(Duration::ZERO, |at| {
+            TERMINAL_RESCAN.saturating_sub(at.elapsed())
+        });
+        if !wait.is_zero() {
+            ctx.request_repaint_after(wait);
+            stale = false;
+        }
+    }
+    if stale {
         let found = match target {
             Some(WindowKind::Editor(id)) => app.editors.map.get_mut(&id).map(|vm| {
                 if vm.preview {
@@ -443,6 +466,9 @@ pub fn update(app: &mut App, ctx: &egui::Context) {
                     .map(|m| team_matches(m, &app.sessions, &f.query, memory)),
                 None => None,
             },
+            Some(WindowKind::Terminal(id)) => {
+                app.terminals.get(id).map(|vm| vm.find_rows(&f.query))
+            }
             Some(WindowKind::Guide) | None => None,
         };
         f.matches = Arc::new(found.unwrap_or_default());
@@ -453,6 +479,7 @@ pub fn update(app: &mut App, ctx: &egui::Context) {
             f.current = f.current.min(f.matches.len().saturating_sub(1));
         }
         f.key = Some(key);
+        f.scanned_at = Some(Instant::now());
     }
     match target {
         Some(target) if !f.query.is_empty() => {
@@ -703,6 +730,48 @@ mod tests {
         app.find = None;
         pass(&mut app);
         assert!(super::mark(&ctx, WindowKind::Editor(other)).is_none());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_printing_terminal_is_searched_again_only_after_a_pause() {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap();
+        let dir = std::env::temp_dir().join(format!("xade-tfind-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let ctx = egui::Context::default();
+        let mut app = App::for_test(&ctx, rt.handle().clone(), &dir.join("workspace.db"));
+        let vm = crate::workspace::terminal::TerminalVm::new(None, dir.clone());
+        vm.shared.feed(b"needle");
+        let shared = vm.shared.clone();
+        let id = app.terminals.insert(vm);
+        let window = WindowKind::Terminal(id);
+        app.focus(window);
+        assert!(app.action_enabled(crate::settings::keymap::Action::Find));
+        app.run_action(crate::settings::keymap::Action::Find);
+        app.find.as_mut().unwrap().query = "needle".into();
+        let found = |app: &mut App| {
+            ctx.run_pass(egui::RawInput::default(), |ctx| update(app, ctx))
+                .drop_without_applying_deltas();
+            mark(&ctx, window).expect("published").matches.len()
+        };
+        assert_eq!(found(&mut app), 1);
+        // A scan dated ahead of now has no age, however slowly the test runs.
+        let just_scanned = |app: &mut App| {
+            app.find.as_mut().unwrap().scanned_at = Some(Instant::now() + Duration::from_secs(60));
+        };
+        just_scanned(&mut app);
+        shared.feed(b"\r\nneedle");
+        assert_eq!(found(&mut app), 1, "searched again at once");
+        // Other words are searched for right away.
+        app.find.as_mut().unwrap().query = "need".into();
+        assert_eq!(found(&mut app), 2);
+        just_scanned(&mut app);
+        shared.feed(b"\r\nneedle");
+        assert_eq!(found(&mut app), 2);
+        app.find.as_mut().unwrap().scanned_at = Instant::now().checked_sub(TERMINAL_RESCAN);
+        assert_eq!(found(&mut app), 3);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

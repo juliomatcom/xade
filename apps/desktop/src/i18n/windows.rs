@@ -186,10 +186,13 @@ pub struct Strings {
     pub top_open_session_tip: fn(&str) -> String,
     /// Primary button starting a session.
     pub top_new_session: &'static str,
+    pub top_session: &'static str,
     /// Why New Session is disabled: no workspace selected.
     pub top_select_workspace: &'static str,
     /// Tooltip of the new-session button with its shortcut.
     pub top_new_session_tip: fn(&str) -> String,
+    pub top_new_terminal: &'static str,
+    pub top_new_terminal_tip: fn(&str) -> String,
     /// Why New Session is disabled: no provider.
     pub top_no_provider: &'static str,
     /// Button starting a multi-session.
@@ -228,6 +231,7 @@ pub struct Strings {
     pub menu_new_session: &'static str,
     /// Sessions submenu: new multi-session.
     pub menu_new_multi_session: &'static str,
+    pub menu_new_terminal: &'static str,
     /// Sessions submenu: open a session.
     pub menu_open_session: &'static str,
     /// Sessions submenu: search sessions.
@@ -611,8 +615,11 @@ pub const EN: Strings = Strings {
     top_all_workspaces: "All Workspaces",
     top_open_session_tip: |key| format!("Open session ({key})"),
     top_new_session: "New Session",
+    top_session: "Session",
     top_select_workspace: "Select a workspace in the sidebar first",
     top_new_session_tip: |key| format!("New session ({key})"),
+    top_new_terminal: "New Terminal",
+    top_new_terminal_tip: |key| format!("New terminal ({key})"),
     top_no_provider: "No provider is available",
     top_multi: "Multi",
     top_new_multi_tip: |key| format!("New multi-session ({key})"),
@@ -632,6 +639,7 @@ pub const EN: Strings = Strings {
     menu_sessions: "Sessions",
     menu_new_session: "New Session",
     menu_new_multi_session: "New Multi-Session",
+    menu_new_terminal: "New Terminal",
     menu_open_session: "Open Session",
     menu_search_sessions: "Search Sessions",
     menu_refresh_sessions: "Refresh Sessions",

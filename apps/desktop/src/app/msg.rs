@@ -19,6 +19,11 @@ pub enum UiMsg {
     Preflight(ProviderId, Result<(), ProviderError>),
     /// A result for the Local models screen.
     Local(crate::agents::local_models::LocalMsg),
+    /// The shell of a terminal window started, or could not.
+    TerminalReady {
+        id: TerminalId,
+        result: Result<pty::Pty, String>,
+    },
     /// The store holds no session at all, after the first import.
     NoSessions,
     /// Provider of the latest Xade session, the default for a new one.

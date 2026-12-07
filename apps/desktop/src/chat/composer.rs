@@ -95,16 +95,6 @@ pub fn show(ui: &mut egui::Ui, vm: &mut SessionVm, env: &Env) -> ComposerOut {
         vm.view_subagents = !vm.view_subagents;
     }
     cost_notes(ui, vm, env);
-    if std::mem::take(&mut vm.focus_input) {
-        let ctx = ui.ctx();
-        let mut state = egui::TextEdit::load_state(ctx, input_id).unwrap_or_default();
-        let end = egui::text::CCursor::new(vm.input.chars().count());
-        state
-            .cursor
-            .set_char_range(Some(egui::text::CCursorRange::one(end)));
-        state.store(ctx, input_id);
-        ctx.memory_mut(|m| m.request_focus(input_id));
-    }
     let break_all = env.break_all;
     let mut layouter = |ui: &egui::Ui, buf: &dyn egui::TextBuffer, wrap: f32| {
         let mut job = egui::text::LayoutJob::simple(
@@ -129,7 +119,7 @@ pub fn show(ui: &mut egui::Ui, vm: &mut SessionVm, env: &Env) -> ComposerOut {
                         .max_height(max_h)
                         .auto_shrink([false, true])
                         .show(ui, |ui| {
-                            ui.add(
+                            let resp = ui.add(
                                 egui::TextEdit::multiline(&mut vm.input)
                                     .id(input_id)
                                     .frame(egui::Frame::NONE)
@@ -153,6 +143,22 @@ pub fn show(ui: &mut egui::Ui, vm: &mut SessionVm, env: &Env) -> ComposerOut {
                                         ))
                                     }),
                             );
+                            if vm.focus_input && !env.focused {
+                                vm.focus_input = false;
+                            } else if vm.focus_input && !ui.input(|i| i.pointer.primary_down()) {
+                                vm.focus_input = false;
+                                if vm.renaming.is_none() {
+                                    let ctx = ui.ctx();
+                                    let mut state = egui::TextEdit::load_state(ctx, input_id)
+                                        .unwrap_or_default();
+                                    let end = egui::text::CCursor::new(vm.input.chars().count());
+                                    state
+                                        .cursor
+                                        .set_char_range(Some(egui::text::CCursorRange::one(end)));
+                                    state.store(ctx, input_id);
+                                    resp.request_focus();
+                                }
+                            }
                         });
                 })
                 .response

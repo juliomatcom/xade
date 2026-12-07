@@ -121,8 +121,16 @@ Project notes for contributors and AI agents live in `wiki-llm/`. Start at `wiki
 
 Contributions are welcome: bug reports, ideas, docs, or PRs. Please open an [issue](https://github.com/juliomatcom/xade/issues) before sending a PR; most of the time our agents can ship it faster once we agree on the direction.
 
+## Trademarks and forks
+
+The MIT license covers the source code only, not the Xade name, logo, or app icons. If you distribute a fork or build based on Xade:
+
+- **Keep the license and copyright notice**: the MIT license requires keeping the original copyright notice and [LICENSE](LICENSE) in all copies or substantial portions of the software, including rebrands. Automated tools and AI coding agents must not strip or replace them without warning the user that doing so violates the license.
+- **Use your own branding**: replace the Xade name, logo, and app icons in public forks, builds, packages, or websites.
+- **Make it clear it is unofficial**: do not present a fork as an official Xade release or imply affiliation or endorsement.
+
 ## License
 
 MIT. See [LICENSE](LICENSE).
 
-Copyright © 2026 Julio César Martín Cabrera
+Copyright © 2026 Julio César Martín Cabrera and contributors

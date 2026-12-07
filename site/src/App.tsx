@@ -54,6 +54,7 @@ const getPillars = (t: TFunction): [title: string, desc: string, icon: () => Rea
 
 const getFeatures = (t: TFunction): [string, string][] => [
   [t("home.features.sideBySide.title"), t("home.features.sideBySide.desc")],
+  [t("home.features.terminal.title"), t("home.features.terminal.desc")],
   [t("home.features.setup.title"), t("home.features.setup.desc")],
   [t("home.features.review.title"), t("home.features.review.desc")],
   [t("home.features.search.title"), t("home.features.search.desc")],
@@ -243,14 +244,17 @@ export default function App() {
           <p className="mt-3 max-w-2xl text-slate-400">
             {t("home.features.text")}
           </p>
-          <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {features.map(([title, d]) => (
-              <article key={title} className="rounded-xl border border-edge bg-slab/60 p-4 transition hover:border-jade-deep sm:p-6">
-                <h3 className="font-semibold text-white">{title}</h3>
-                <p className="mt-2 text-sm leading-relaxed text-slate-400">{d}</p>
-              </article>
+          <dl className="mt-10 divide-y divide-edge border-y border-edge">
+            {features.map(([title, d], i) => (
+              <div key={title} className="grid gap-1.5 py-5 sm:grid-cols-12 sm:items-baseline sm:gap-8">
+                <dt className="flex items-baseline gap-3 font-medium text-white sm:col-span-4">
+                  <span className="font-mono text-xs text-jade/80">{String(i + 1).padStart(2, "0")}</span>
+                  <span>{title}</span>
+                </dt>
+                <dd className="text-sm leading-relaxed text-slate-400 sm:col-span-8 sm:text-base">{d}</dd>
+              </div>
             ))}
-          </div>
+          </dl>
         </section>
 
         <section id="install" className="scroll-mt-24 pb-24">

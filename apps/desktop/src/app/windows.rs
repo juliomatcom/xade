@@ -99,6 +99,7 @@ impl App {
             WindowKind::Session(id) => self.sessions.contains_key(&id),
             WindowKind::MultiSession(id) => self.multi_sessions.contains_key(&id),
             WindowKind::Editor(id) => self.editors.map.contains_key(&id),
+            WindowKind::Terminal(id) => self.terminals.contains(id),
             WindowKind::Guide => self.guide.is_some(),
         }
     }
@@ -161,7 +162,8 @@ impl App {
                 WindowKind::Session(id) => Some(Saved::Session(*id)),
                 WindowKind::MultiSession(id) => Some(Saved::MultiSession(*id)),
                 WindowKind::Editor(id) => self.editors.map.get(id)?.path.clone().map(Saved::File),
-                WindowKind::Guide => None,
+                // A shell cannot be brought back.
+                WindowKind::Terminal(_) | WindowKind::Guide => None,
             })
             .collect();
         if now == self.windows_saved {
@@ -176,6 +178,27 @@ impl App {
         self.focused = Some(kind);
         self.raise = Some(kind);
         self.view = View::Workspace;
+        self.request_composer_focus(kind);
+    }
+
+    pub(crate) fn request_composer_focus(&mut self, kind: WindowKind) {
+        match kind {
+            WindowKind::Session(id) => {
+                if let Some(vm) = self.sessions.get_mut(&id) {
+                    if vm.renaming.is_none() {
+                        vm.focus_input = true;
+                    }
+                }
+            }
+            WindowKind::MultiSession(id) => {
+                if let Some(mvm) = self.multi_sessions.get_mut(&id) {
+                    if mvm.renaming.is_none() {
+                        mvm.focus_input = true;
+                    }
+                }
+            }
+            _ => {}
+        }
     }
 
     /// The focused window when it is a live session.
@@ -191,6 +214,33 @@ impl App {
             Some(WindowKind::MultiSession(id)) if self.multi_sessions.contains_key(&id) => Some(id),
             _ => None,
         }
+    }
+
+    /// Opens a terminal window in `target_dir`; its shell starts off the UI thread.
+    pub fn open_terminal(&mut self) {
+        let shell = self.config.terminal_shell.clone();
+        let cwd = self.target_dir();
+        let vm = TerminalVm::new(shell.as_deref(), cwd.clone());
+        let shared = vm.shared.clone();
+        let id = self.terminals.insert(vm);
+        self.focus(WindowKind::Terminal(id));
+        let bridge = self.bridge.clone();
+        self.rt.spawn_blocking(move || {
+            let result = pty::spawn(shell.as_deref(), &cwd, shared, bridge.ctx.clone());
+            bridge.send(UiMsg::TerminalReady { id, result });
+        });
+    }
+
+    /// Closes a terminal window, ending its shell.
+    pub fn close_terminal(&mut self, id: TerminalId) {
+        self.terminals.remove(id);
+        self.drop_window(WindowKind::Terminal(id));
+    }
+
+    /// The shell's process id and the visible screen of every terminal window, for the e2e
+    /// tests: a terminal is painted, so it has no labels to read.
+    pub fn terminal_screens(&self) -> Vec<(Option<u32>, String)> {
+        self.terminals.screens()
     }
 
     pub fn close_session(&mut self, id: SessionId) {
@@ -242,6 +292,11 @@ impl App {
                     if let Some(vm) = self.editors.map.get(&id) {
                         let parent = vm.path.as_deref().and_then(|p| p.parent());
                         return Some(parent.map_or_else(|| self.target_dir(), PathBuf::from));
+                    }
+                }
+                Some(WindowKind::Terminal(id)) => {
+                    if let Some(vm) = self.terminals.get(id) {
+                        return Some(vm.cwd.clone());
                     }
                 }
                 Some(WindowKind::Guide) | None => {}
@@ -306,6 +361,7 @@ impl App {
     /// Ends the sessions off the UI thread, so the loading overlay keeps moving meanwhile.
     pub(super) fn begin_exit(&mut self, ctx: &egui::Context) {
         self.quit = Some(Quit::default());
+        self.terminals.close_all();
         let (tx, rx) = tokio::sync::oneshot::channel();
         // A manager that is gone drops `tx`, which ends the wait at once.
         let _ = self.cmd_tx.send(ManagerCmd::ShutdownAll(tx));

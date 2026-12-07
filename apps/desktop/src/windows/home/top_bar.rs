@@ -223,6 +223,11 @@ pub(super) fn set_scope(app: &mut App, scope: Option<WorkspaceId>) {
     }
 }
 
+/// The accessible name of an icon-only button, which would otherwise be its glyph.
+fn named(button: &egui::Response, enabled: bool, name: &str) {
+    button.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, name));
+}
+
 /// Open session, New Session and (when 2+ providers are available) the provider picker, grouped
 /// in one container on the left of the top bar.
 pub(super) fn session_controls(app: &mut App, ui: &mut egui::Ui) {
@@ -245,17 +250,24 @@ pub(super) fn session_controls(app: &mut App, ui: &mut egui::Ui) {
                 let new = ui
                     .add_enabled(
                         enabled,
-                        controls::primary_button(icons::with(
-                            icons::NEW_SESSION,
-                            t.top_new_session,
-                        )),
+                        controls::primary_button(icons::with(icons::NEW_SESSION, t.top_session)),
                     )
                     .on_disabled_hover_text(t.top_select_workspace)
                     .on_hover_text((t.top_new_session_tip)(&keymap::shortcut_text(
                         Action::NewSession,
                     )));
+                named(&new, enabled, t.top_new_session);
                 if new.clicked() {
                     app.new_session();
+                }
+                let terminal = ui
+                    .button(icons::TERMINAL)
+                    .on_hover_text((t.top_new_terminal_tip)(&keymap::shortcut_text(
+                        Action::NewTerminal,
+                    )));
+                named(&terminal, true, t.top_new_terminal);
+                if terminal.clicked() {
+                    app.open_terminal();
                 }
                 let disabled_tip = if app.home.scope.is_none() {
                     t.top_select_workspace
@@ -263,14 +275,12 @@ pub(super) fn session_controls(app: &mut App, ui: &mut egui::Ui) {
                     t.top_no_provider
                 };
                 let multi_btn = ui
-                    .add_enabled(
-                        enabled,
-                        egui::Button::new(icons::with(icons::MULTI, t.top_multi)),
-                    )
+                    .add_enabled(enabled, egui::Button::new(icons::MULTI))
                     .on_disabled_hover_text(disabled_tip)
                     .on_hover_text((t.top_new_multi_tip)(&keymap::shortcut_text(
                         Action::NewMultiSession,
                     )));
+                named(&multi_btn, enabled, t.top_multi);
                 if multi_btn.clicked() {
                     app.open_multi_create();
                 }
@@ -305,33 +315,41 @@ pub(super) fn provider_dropdown(app: &mut App, ui: &mut egui::Ui) {
     };
     let mut picked = None;
     let mut open_local = false;
-    if let Some(icon) = provider_icon(ui.ctx(), current) {
-        ui.add(icon);
-    }
-    egui::ComboBox::from_id_salt("provider")
-        .selected_text(app.provider_name(current))
-        .show_ui(ui, |ui| {
-            for id in ids {
-                let name = app.provider_name(id);
-                let row = match provider_icon(ui.ctx(), id) {
-                    Some(icon) => egui::Button::selectable(id == current, (icon, name)),
-                    None => egui::Button::selectable(id == current, name),
-                };
-                if ui.add(row).clicked() {
-                    picked = Some(id);
-                }
+    let current_name = app.provider_name(current);
+    let label = format!("{current_name} {}", icons::EXPANDED);
+    let trigger = match provider_icon(ui.ctx(), current) {
+        Some(icon) => egui::Button::new((icon, label)),
+        None => egui::Button::new(label),
+    };
+    let (btn, _) = egui::containers::menu::MenuButton::from_button(trigger).ui(ui, |ui| {
+        for id in ids {
+            let name = app.provider_name(id);
+            let row = match provider_icon(ui.ctx(), id) {
+                Some(icon) => egui::Button::selectable(id == current, (icon, name)),
+                None => egui::Button::selectable(id == current, name),
+            };
+            if ui.add(row).clicked() {
+                picked = Some(id);
+                ui.close();
             }
-            if local_setup {
-                let name = app.provider_name(ProviderId::Local);
-                let row = match provider_icon(ui.ctx(), ProviderId::Local) {
-                    Some(icon) => egui::Button::selectable(false, (icon, name)),
-                    None => egui::Button::selectable(false, name),
-                };
-                if ui.add(row).clicked() {
-                    open_local = true;
-                }
+        }
+        if local_setup {
+            let name = app.provider_name(ProviderId::Local);
+            let row = match provider_icon(ui.ctx(), ProviderId::Local) {
+                Some(icon) => egui::Button::selectable(false, (icon, name)),
+                None => egui::Button::selectable(false, name),
+            };
+            if ui.add(row).clicked() {
+                open_local = true;
+                ui.close();
             }
-        });
+        }
+    });
+    btn.widget_info(|| {
+        let mut info = egui::WidgetInfo::labeled(egui::Role::ComboBox, true, "");
+        info.current_text_value = Some(current_name.to_owned());
+        info
+    });
     if picked.is_some() {
         app.home.provider_pick = picked;
     }
