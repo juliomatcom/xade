@@ -1,0 +1,264 @@
+//! Terminal windows: a shell on a PTY and the screen it draws. Never persisted.
+
+// T2 wires these into the window; `expect` makes the build fail once this is no longer needed.
+#![cfg_attr(not(test), expect(dead_code))]
+#![cfg_attr(test, allow(dead_code))]
+
+pub mod input;
+pub mod pty;
+#[cfg(test)]
+mod tests;
+
+use std::collections::HashMap;
+use std::num::NonZeroU16;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard};
+use std::time::Duration;
+
+use egui::Rect;
+
+use self::pty::{Pty, Replies};
+
+/// Lines of history each terminal keeps.
+const SCROLLBACK: usize = 10_000;
+/// `(rows, cols)` until the window is first drawn.
+pub const DEFAULT_SIZE: (u16, u16) = (24, 80);
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub struct TerminalId(pub u64);
+
+/// A cell of the visible grid; ordered as text reads.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
+pub struct Cell {
+    pub row: u16,
+    pub col: u16,
+}
+
+/// How the shell ended.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum Exit {
+    Code(u32),
+    /// Ended by a signal, named by the OS.
+    Killed(String),
+    /// It never started, or could not be waited for.
+    Failed(String),
+}
+
+/// What the PTY threads share with the UI.
+pub struct Shared {
+    parser: Mutex<vt100::Parser<Replies>>,
+    exit: Mutex<Option<Exit>>,
+    exited: Condvar,
+}
+
+impl Shared {
+    pub fn new(rows: u16, cols: u16) -> Arc<Shared> {
+        let (rows, cols) = grid(rows, cols);
+        Arc::new(Shared {
+            parser: Mutex::new(vt100::Parser::new_with_callbacks(
+                rows,
+                cols,
+                SCROLLBACK,
+                Replies::default(),
+            )),
+            exit: Mutex::new(None),
+            exited: Condvar::new(),
+        })
+    }
+
+    pub fn parser(&self) -> MutexGuard<'_, vt100::Parser<Replies>> {
+        self.parser.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    pub fn exit(&self) -> Option<Exit> {
+        self.exit.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    fn set_exit(&self, exit: Exit) {
+        *self.exit.lock().unwrap_or_else(|e| e.into_inner()) = Some(exit);
+        self.exited.notify_all();
+    }
+
+    /// Blocks until the shell has been reaped.
+    fn wait_exit(&self) {
+        let guard = self.exit.lock().unwrap_or_else(|e| e.into_inner());
+        drop(
+            self.exited
+                .wait_while(guard, |exit| exit.is_none())
+                .unwrap_or_else(|e| e.into_inner()),
+        );
+    }
+
+    /// Like `wait_exit`, but gives up after `timeout`; whether the shell has been reaped.
+    fn wait_exit_for(&self, timeout: Duration) -> bool {
+        let guard = self.exit.lock().unwrap_or_else(|e| e.into_inner());
+        let (guard, _) = self
+            .exited
+            .wait_timeout_while(guard, timeout, |exit| exit.is_none())
+            .unwrap_or_else(|e| e.into_inner());
+        guard.is_some()
+    }
+}
+
+/// The parser rejects empty grids, and wide characters need two columns.
+fn grid(rows: u16, cols: u16) -> (NonZeroU16, NonZeroU16) {
+    (
+        NonZeroU16::new(rows).unwrap_or(NonZeroU16::MIN),
+        NonZeroU16::new(cols.max(2)).unwrap_or(NonZeroU16::MIN),
+    )
+}
+
+pub struct TerminalVm {
+    pub title: String,
+    pub cwd: PathBuf,
+    pub shared: Arc<Shared>,
+    /// `None` until the shell is spawned, and again once it has ended.
+    pub pty: Option<Pty>,
+    pub pid: Option<u32>,
+    /// `(rows, cols)` last applied to the parser and the PTY.
+    pub size: (u16, u16),
+    /// Anchor and head, in visible-grid coordinates.
+    pub selection: Option<(Cell, Cell)>,
+    pub collapsed: bool,
+    pub window_rect: Option<Rect>,
+    pub apply_rect: Option<Rect>,
+}
+
+impl TerminalVm {
+    pub fn new(shell: Option<&Path>, cwd: PathBuf) -> TerminalVm {
+        let folder = cwd
+            .file_name()
+            .map_or_else(|| cwd.to_string_lossy(), |n| n.to_string_lossy());
+        TerminalVm {
+            title: format!("{} — {folder}", pty::shell_name(shell)),
+            cwd,
+            shared: Shared::new(DEFAULT_SIZE.0, DEFAULT_SIZE.1),
+            pty: None,
+            pid: None,
+            size: DEFAULT_SIZE,
+            selection: None,
+            collapsed: false,
+            window_rect: None,
+            apply_rect: None,
+        }
+    }
+
+    /// Resizes the screen and the PTY; a repeated size does nothing.
+    pub fn resize(&mut self, rows: u16, cols: u16) {
+        let (r, c) = grid(rows, cols);
+        let size = (r.get(), c.get());
+        if size == self.size {
+            return;
+        }
+        self.size = size;
+        self.selection = None;
+        self.shared.parser().set_size(r, c);
+        self.resize_pty();
+    }
+
+    /// Takes the spawned shell, or records why there is none.
+    pub fn attach(&mut self, result: Result<Pty, String>) {
+        match result {
+            Ok(pty) => {
+                self.pid = pty.pid;
+                self.pty = Some(pty);
+                // The window may have been sized while the shell was starting.
+                self.resize_pty();
+            }
+            Err(e) => self.shared.set_exit(Exit::Failed(e)),
+        }
+    }
+
+    fn resize_pty(&self) {
+        if let Some(pty) = &self.pty {
+            if let Err(e) = pty.resize(self.size.0, self.size.1) {
+                tracing::warn!("terminal resize failed: {e}");
+            }
+        }
+    }
+
+    /// Sends input to the shell and returns the view to the bottom.
+    pub fn send(&mut self, bytes: Vec<u8>) {
+        let Some(pty) = &self.pty else {
+            return;
+        };
+        self.selection = None;
+        self.shared.parser().screen_mut().set_scrollback(0);
+        pty.send(bytes);
+    }
+
+    pub fn selected_text(&self) -> Option<String> {
+        let (a, b) = self.selection?;
+        Some(selection_text(self.shared.parser().screen(), a, b))
+    }
+}
+
+/// The text from one cell through another, both included, in either order.
+pub fn selection_text(screen: &vt100::Screen, a: Cell, b: Cell) -> String {
+    let (start, end) = (a.min(b), a.max(b));
+    screen.contents_between(start.row, start.col, end.row, end.col.saturating_add(1))
+}
+
+/// The open terminals.
+#[derive(Default)]
+pub struct Terminals {
+    open: HashMap<TerminalId, TerminalVm>,
+    next: u64,
+}
+
+impl Terminals {
+    pub fn insert(&mut self, vm: TerminalVm) -> TerminalId {
+        self.next += 1;
+        let id = TerminalId(self.next);
+        self.open.insert(id, vm);
+        id
+    }
+
+    pub fn get(&self, id: TerminalId) -> Option<&TerminalVm> {
+        self.open.get(&id)
+    }
+
+    pub fn get_mut(&mut self, id: TerminalId) -> Option<&mut TerminalVm> {
+        self.open.get_mut(&id)
+    }
+
+    pub fn contains(&self, id: TerminalId) -> bool {
+        self.open.contains_key(&id)
+    }
+
+    /// Takes a terminal out; dropping it ends its shell.
+    pub fn remove(&mut self, id: TerminalId) -> Option<TerminalVm> {
+        self.open.remove(&id)
+    }
+
+    /// Puts back a terminal that was taken out for drawing.
+    pub fn put(&mut self, id: TerminalId, vm: TerminalVm) {
+        self.open.insert(id, vm);
+    }
+
+    /// Hands a spawned shell to its window; with the window gone, the shell is dropped.
+    pub fn attach(&mut self, id: TerminalId, result: Result<Pty, String>) {
+        if let Some(vm) = self.open.get_mut(&id) {
+            vm.attach(result);
+        }
+    }
+
+    /// Releases the PTY of every shell that ended and returns the windows to close: those whose
+    /// shell exited cleanly. The others stay, so their output can still be read.
+    pub fn poll_exits(&mut self) -> Vec<TerminalId> {
+        let mut close = Vec::new();
+        for (id, vm) in &mut self.open {
+            match vm.shared.exit() {
+                Some(Exit::Code(0)) => close.push(*id),
+                Some(_) => vm.pty = None,
+                None => {}
+            }
+        }
+        close
+    }
+
+    /// Ends every shell (app exit).
+    pub fn close_all(&mut self) {
+        self.open.clear();
+    }
+}

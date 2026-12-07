@@ -415,6 +415,77 @@ pub fn usage_color(fraction: f32) -> Color32 {
     }
 }
 
+// The terminal items are wired in T2; `expect` flags these attributes once they are not needed.
+
+/// The 16 ANSI colors of a terminal window, for the dark and the light preset.
+pub const ANSI_DARK: [Color32; 16] = [
+    Color32::from_rgb(0x2e, 0x2c, 0x2c),
+    Color32::from_rgb(0xf8, 0x51, 0x49),
+    Color32::from_rgb(0x3f, 0xb9, 0x50),
+    Color32::from_rgb(0xd2, 0x99, 0x22),
+    Color32::from_rgb(0x58, 0xa6, 0xff),
+    Color32::from_rgb(0xbc, 0x8c, 0xff),
+    Color32::from_rgb(0x39, 0xc5, 0xcf),
+    Color32::from_rgb(0xb1, 0xba, 0xc4),
+    Color32::from_rgb(0x6e, 0x76, 0x81),
+    Color32::from_rgb(0xff, 0x7b, 0x72),
+    Color32::from_rgb(0x56, 0xd3, 0x64),
+    Color32::from_rgb(0xe3, 0xb3, 0x41),
+    Color32::from_rgb(0x79, 0xc0, 0xff),
+    Color32::from_rgb(0xd2, 0xa8, 0xff),
+    Color32::from_rgb(0x56, 0xd4, 0xdd),
+    Color32::from_rgb(0xf0, 0xf6, 0xfc),
+];
+
+pub const ANSI_LIGHT: [Color32; 16] = [
+    Color32::from_rgb(0x24, 0x29, 0x2f),
+    Color32::from_rgb(0xb8, 0x1e, 0x28),
+    Color32::from_rgb(0x04, 0x6b, 0x4a),
+    Color32::from_rgb(0x80, 0x50, 0x00),
+    Color32::from_rgb(0x05, 0x50, 0xae),
+    Color32::from_rgb(0x82, 0x50, 0xdf),
+    Color32::from_rgb(0x0b, 0x6e, 0x75),
+    Color32::from_rgb(0x57, 0x60, 0x6a),
+    Color32::from_rgb(0x6e, 0x77, 0x81),
+    Color32::from_rgb(0xcf, 0x22, 0x2e),
+    Color32::from_rgb(0x06, 0x7a, 0x53),
+    Color32::from_rgb(0x9a, 0x67, 0x00),
+    Color32::from_rgb(0x09, 0x69, 0xda),
+    Color32::from_rgb(0x99, 0x4c, 0xd1),
+    Color32::from_rgb(0x0f, 0x7b, 0x83),
+    Color32::from_rgb(0x7d, 0x85, 0x90),
+];
+
+/// A terminal cell's color as the program asked for it; `fg` picks which default applies.
+#[cfg_attr(not(test), expect(dead_code))]
+pub fn terminal_color(color: vt100::Color, fg: bool) -> Color32 {
+    match color {
+        vt100::Color::Default if fg => text(),
+        vt100::Color::Default => terminal_bg(),
+        vt100::Color::Rgb(r, g, b) => Color32::from_rgb(r, g, b),
+        vt100::Color::Idx(i @ 0..=15) => match mode() {
+            Mode::Dark => ANSI_DARK[usize::from(i)],
+            Mode::Light => ANSI_LIGHT[usize::from(i)],
+        },
+        // The 6×6×6 color cube.
+        vt100::Color::Idx(i @ 16..=231) => {
+            let level = |v: u8| if v == 0 { 0 } else { 55 + 40 * v };
+            let i = i - 16;
+            Color32::from_rgb(level(i / 36), level(i / 6 % 6), level(i % 6))
+        }
+        vt100::Color::Idx(i) => Color32::from_gray(8 + 10 * (i - 232)),
+    }
+}
+
+pub fn terminal_bg() -> Color32 {
+    bg_file()
+}
+
+#[cfg_attr(not(test), expect(dead_code))]
+pub fn terminal_cursor() -> Color32 {
+    accent()
+}
+
 #[cfg(test)]
 mod usage_color_tests {
     use super::*;
@@ -526,6 +597,19 @@ mod palette_tests {
         assert!(contrast(p.on_accent, p.accent_fill) >= 4.5);
         assert!(contrast(p.on_accent, p.danger) >= 4.5);
         assert!(contrast(p.ok, p.ok_bg) >= 4.0);
+    }
+
+    #[test]
+    fn the_terminal_colors_are_readable_in_both_presets() {
+        for (mode, ansi) in [(Mode::Dark, ANSI_DARK), (Mode::Light, ANSI_LIGHT)] {
+            let bg = Palette::preset(mode).bg_file;
+            // Black (0 and 8) is meant to sit close to the background.
+            for i in (1..8).chain(9..16) {
+                let (a, b) = (luminance(ansi[i]), luminance(bg));
+                let contrast = (a.max(b) + 0.05) / (a.min(b) + 0.05);
+                assert!(contrast >= 3.0, "{mode:?} ANSI {i}: {contrast}");
+            }
+        }
     }
 
     #[test]

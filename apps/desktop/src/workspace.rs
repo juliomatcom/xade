@@ -6,6 +6,7 @@ pub mod file_tree;
 pub mod find;
 pub mod git;
 pub mod scope;
+pub mod terminal;
 
 use std::collections::HashMap;
 use std::panic::{catch_unwind, resume_unwind, AssertUnwindSafe};
