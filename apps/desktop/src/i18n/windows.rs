@@ -190,6 +190,7 @@ pub struct Strings {
     pub top_select_workspace: &'static str,
     /// Tooltip of the new-session button with its shortcut.
     pub top_new_session_tip: fn(&str) -> String,
+    pub top_new_terminal_tip: fn(&str) -> String,
     /// Why New Session is disabled: no provider.
     pub top_no_provider: &'static str,
     /// Button starting a multi-session.
@@ -614,6 +615,7 @@ pub const EN: Strings = Strings {
     top_new_session: "New Session",
     top_select_workspace: "Select a workspace in the sidebar first",
     top_new_session_tip: |key| format!("New session ({key})"),
+    top_new_terminal_tip: |key| format!("New terminal ({key})"),
     top_no_provider: "No provider is available",
     top_multi: "Multi",
     top_new_multi_tip: |key| format!("New multi-session ({key})"),

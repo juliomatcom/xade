@@ -495,7 +495,7 @@
     "next": "Tarjeta siguiente",
     "chooseStep": "Elegir paso",
     "stepLabel": "Paso {{n}}: {{title}}",
-    "openWith": "Abre con Multi o Cmd+Shift+N.",
+    "openWith": "Abre con el botón de equipo o Cmd+Shift+N.",
     "teamsLink": "Equipos →",
     "memoryLink": "Memoria compartida →",
     "guideLink": "Guía de equipos",

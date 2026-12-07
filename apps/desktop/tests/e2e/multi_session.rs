@@ -6,15 +6,14 @@ use egui::{Key, Modifiers};
 use egui_kittest::kittest::Queryable;
 use xade::icons;
 
-use crate::support::Xade;
+use crate::support::{top_multi, Xade};
 
 #[test]
 fn create_multi_session_send_targeted_broadcast_and_persist_card() {
     let mut x = Xade::start(&[("README.md", "hi")], [1280.0, 800.0]);
 
     // Open the "New Multi-Session" modal from the top bar and launch the default 2-model team.
-    x.ui.get_by_label_contains(xade::i18n::EN.windows.top_multi)
-        .click();
+    top_multi(&x.ui).expect("the top bar's team button").click();
     x.settle();
     x.wait_for("the New Multi-Session modal", |ui| {
         ui.query_by_label(xade::i18n::EN.windows.mm_title_new)

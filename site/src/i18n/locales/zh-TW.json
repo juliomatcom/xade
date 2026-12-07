@@ -495,7 +495,7 @@
     "next": "下一張卡片",
     "chooseStep": "選擇步驟",
     "stepLabel": "步驟 {{n}}：{{title}}",
-    "openWith": "以 Multi 開啟，或按 Cmd+Shift+N。",
+    "openWith": "按團隊按鈕或 Cmd+Shift+N 開啟。",
     "teamsLink": "團隊 →",
     "memoryLink": "共享記憶 →",
     "guideLink": "團隊指南",

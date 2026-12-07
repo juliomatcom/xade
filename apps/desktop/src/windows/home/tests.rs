@@ -271,22 +271,26 @@ fn session_controls_group_open_new_and_provider_on_the_left() {
             .unwrap_or_else(|| panic!("missing {needle:?} in {texts:?}"))
     };
     let open = find(icons::OPEN_SESSION);
-    let new = find("New Session");
+    let new = find(icons::NEW_SESSION);
+    let terminal = find(icons::TERMINAL);
+    let multi = find(icons::MULTI);
     let provider = find("Claude");
     let search = find("Search sessions");
     let home = find("Home");
     assert!(open.right() < new.left(), "{open:?} vs {new:?}");
-    assert!(new.right() < provider.left(), "{new:?} vs {provider:?}");
+    assert!(new.right() < terminal.left(), "{new:?} vs {terminal:?}");
+    assert!(terminal.right() < multi.left(), "{terminal:?} vs {multi:?}");
+    assert!(multi.right() < provider.left(), "{multi:?} vs {provider:?}");
     assert!(
         provider.right() < search.left(),
         "{provider:?} vs {search:?}"
     );
     assert!(search.right() < home.left(), "{search:?} vs {home:?}");
     assert!(
-        frames
+        frames.iter().any(|f| [open, new, terminal, multi, provider]
             .iter()
-            .any(|f| f.contains_rect(open) && f.contains_rect(new) && f.contains_rect(provider)),
-        "no single container encloses Open, New Session and Provider: {frames:?}"
+            .all(|r| f.contains_rect(*r))),
+        "no single container encloses the session buttons and Provider: {frames:?}"
     );
     let _ = std::fs::remove_dir_all(&dir);
 }

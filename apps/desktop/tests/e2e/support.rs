@@ -142,9 +142,7 @@ impl Xade {
                 xade::i18n::EN.chat.composer_auto_off,
             ))
             .is_some()
-                && ui
-                    .query_by_label(&icons::with(icons::MULTI, xade::i18n::EN.windows.top_multi))
-                    .is_some_and(|n| !n.accesskit_node().is_disabled())
+                && top_multi(ui).is_some_and(|n| !n.accesskit_node().is_disabled())
         });
         xade
     }
@@ -311,6 +309,12 @@ impl Drop for Xade {
     fn drop(&mut self) {
         let _ = std::fs::remove_dir_all(&self.dir);
     }
+}
+
+/// The top bar's New Team button. Session headers carry the same icon, further down.
+pub fn top_multi<'a>(ui: &'a Harness<'static, App>) -> Option<egui_kittest::Node<'a>> {
+    ui.query_all_by_label(icons::MULTI)
+        .min_by(|a, b| a.rect().top().total_cmp(&b.rect().top()))
 }
 
 /// A table whose cells are long sentences, as a model writes them.

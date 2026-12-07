@@ -495,7 +495,7 @@
     "next": "Next card",
     "chooseStep": "Choose step",
     "stepLabel": "Step {{n}}: {{title}}",
-    "openWith": "Open with Multi or Cmd+Shift+N.",
+    "openWith": "Open with the team button or Cmd+Shift+N.",
     "teamsLink": "Teams →",
     "memoryLink": "Shared Memory →",
     "guideLink": "Teams guide",

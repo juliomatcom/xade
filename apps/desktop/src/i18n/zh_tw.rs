@@ -560,6 +560,7 @@ pub const ZH_TW: Strings = Strings {
         top_new_session: "新工作階段",
         top_select_workspace: "請先在側邊欄選取工作區",
         top_new_session_tip: |key| format!("新工作階段（{key}）"),
+        top_new_terminal_tip: |key| format!("新增終端機（{key}）"),
         top_no_provider: "沒有可用的供應商",
         top_multi: "多",
         top_new_multi_tip: |key| format!("新多工作階段（{key}）"),

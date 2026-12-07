@@ -243,13 +243,7 @@ pub(super) fn session_controls(app: &mut App, ui: &mut egui::Ui) {
                 }
                 let enabled = app.home.scope.is_some() && app.new_provider().is_some();
                 let new = ui
-                    .add_enabled(
-                        enabled,
-                        controls::primary_button(icons::with(
-                            icons::NEW_SESSION,
-                            t.top_new_session,
-                        )),
-                    )
+                    .add_enabled(enabled, controls::primary_button(icons::NEW_SESSION))
                     .on_disabled_hover_text(t.top_select_workspace)
                     .on_hover_text((t.top_new_session_tip)(&keymap::shortcut_text(
                         Action::NewSession,
@@ -257,16 +251,22 @@ pub(super) fn session_controls(app: &mut App, ui: &mut egui::Ui) {
                 if new.clicked() {
                     app.new_session();
                 }
+                if ui
+                    .button(icons::TERMINAL)
+                    .on_hover_text((t.top_new_terminal_tip)(&keymap::shortcut_text(
+                        Action::NewTerminal,
+                    )))
+                    .clicked()
+                {
+                    app.open_terminal();
+                }
                 let disabled_tip = if app.home.scope.is_none() {
                     t.top_select_workspace
                 } else {
                     t.top_no_provider
                 };
                 let multi_btn = ui
-                    .add_enabled(
-                        enabled,
-                        egui::Button::new(icons::with(icons::MULTI, t.top_multi)),
-                    )
+                    .add_enabled(enabled, egui::Button::new(icons::MULTI))
                     .on_disabled_hover_text(disabled_tip)
                     .on_hover_text((t.top_new_multi_tip)(&keymap::shortcut_text(
                         Action::NewMultiSession,
