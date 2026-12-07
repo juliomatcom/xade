@@ -29,7 +29,11 @@ While the terminal has the keyboard:
 - Drag to select. Copy with Cmd+C; paste with Cmd+V.
 - Off macOS, Ctrl+C copies when something is selected and interrupts otherwise; Ctrl+V pastes.
 - Right-click for Copy, Paste and Clear.
-- Scroll the wheel to go back through up to 10,000 lines; typing returns to the end. In full-screen programs such as `less` or `vim`, the wheel moves with the arrow keys.
+- Scroll the wheel, or drag the bar at the right, to go back through up to 10,000 lines; typing returns to the end. In full-screen programs such as `less` or `vim`, the wheel moves with the arrow keys.
+
+## Search
+
+Press Cmd+F to search the terminal's history and screen, ignoring case; Enter and Shift+Enter step through the matches and Esc closes. Off macOS, Ctrl+F belongs to the shell, so use the top-left menu: View, then Find in Window. A match split over two lines is not found.
 
 ## Closing
 
@@ -39,4 +43,4 @@ Closing a window or quitting Xade ends its shell without asking. Terminals are n
 
 ## Not yet
 
-Programs get no mouse events, Alt is not Meta, there is no search in a terminal, and bold text is drawn in the regular weight.
+Programs get no mouse events, Alt is not Meta, and bold text is drawn in the regular weight.

@@ -298,11 +298,7 @@ fn start_reader(
                     // Linux reports the end of a PTY as an I/O error.
                     Err(_) => break,
                 };
-                let pending = {
-                    let mut parser = shared.parser();
-                    parser.process(&buf[..n]);
-                    std::mem::take(&mut parser.callbacks_mut().pending)
-                };
+                let pending = shared.feed(&buf[..n]);
                 if !pending.is_empty() {
                     let _ = replies.send(pending);
                 }

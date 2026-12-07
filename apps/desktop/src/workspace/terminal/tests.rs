@@ -338,6 +338,96 @@ fn a_shell_that_cannot_start_is_reported_as_failed() {
     assert!(matches!(vm.shared.exit(), Some(Exit::Failed(_))));
 }
 
+/// A three-row terminal that has printed `lines` lines, each "line N".
+fn history(lines: usize) -> TerminalVm {
+    let mut vm = TerminalVm::new(None, PathBuf::from("/"));
+    vm.resize(3, 20);
+    for n in 1..=lines {
+        vm.shared.feed(format!("\r\nline {n}").as_bytes());
+    }
+    vm
+}
+
+#[test]
+fn search_reads_history_and_screen_in_order_and_leaves_the_view_alone() {
+    let mut vm = history(10);
+    vm.shared
+        .feed("\r\nNEEDLE and needle\r\n中 needle".as_bytes());
+    // The first line is empty: "line 1" is row 1.
+    assert_eq!(vm.find_rows("line 1"), [1, 10]);
+    assert_eq!(vm.find_rows("Needle"), [11, 11, 12]);
+    assert_eq!(vm.find_rows("line"), (1..=10).collect::<Vec<_>>());
+    assert!(vm.find_rows("").is_empty() && vm.find_rows("absent").is_empty());
+    vm.scroll_to(4);
+    vm.find_rows("line");
+    assert_eq!(vm.shared.parser().screen().scrollback(), 4);
+}
+
+#[test]
+fn the_current_match_is_brought_to_the_middle_of_the_view() {
+    let mut vm = history(20);
+    let rows = vm.find_rows("line 1");
+    assert_eq!(rows.first(), Some(&1));
+    let shown = |vm: &TerminalVm| vm.shared.parser().screen().contents();
+    vm.reveal_row(rows[1]);
+    assert_eq!(shown(&vm), "line 9\nline 10\nline 11");
+    // Near either end the view stops at it.
+    vm.reveal_row(0);
+    assert!(shown(&vm).ends_with("line 1\nline 2"), "{}", shown(&vm));
+    vm.reveal_row(20);
+    assert_eq!(vm.shared.parser().screen().scrollback(), 0);
+}
+
+#[test]
+fn new_output_a_resize_and_clear_count_as_changes() {
+    let mut vm = history(1);
+    let mut last = vm.shared.revision();
+    let mut changed = |vm: &TerminalVm| {
+        let now = vm.shared.revision();
+        std::mem::replace(&mut last, now) != now
+    };
+    vm.scroll_to(1);
+    assert!(!changed(&vm));
+    vm.shared.feed(b"more");
+    assert!(changed(&vm));
+    vm.resize(5, 20);
+    assert!(changed(&vm));
+    vm.clear();
+    assert!(changed(&vm));
+}
+
+#[test]
+fn the_find_bar_searches_the_focused_terminal() {
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .unwrap();
+    let dir = std::env::temp_dir().join(format!("xade-tfind-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let ctx = egui::Context::default();
+    let mut app = crate::app::App::for_test(&ctx, rt.handle().clone(), &dir.join("workspace.db"));
+    let id = app.terminals.insert(history(10));
+    let window = crate::workspace::WindowKind::Terminal(id);
+    app.focus(window);
+    assert!(app.action_enabled(crate::settings::keymap::Action::Find));
+    app.run_action(crate::settings::keymap::Action::Find);
+    app.find.as_mut().unwrap().query = "line 1".into();
+    let mark = |app: &mut crate::app::App| {
+        ctx.run_pass(egui::RawInput::default(), |ctx| {
+            crate::workspace::find::update(app, ctx)
+        })
+        .drop_without_applying_deltas();
+        crate::workspace::find::mark(&ctx, window).expect("published")
+    };
+    assert_eq!(*mark(&mut app).matches, [1, 10]);
+    app.terminals
+        .get_mut(id)
+        .unwrap()
+        .shared
+        .feed(b"\r\nline 100");
+    assert_eq!(*mark(&mut app).matches, [1, 10, 11]);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[cfg(unix)]
 mod live {
     use std::time::{Duration, Instant};

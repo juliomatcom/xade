@@ -9,12 +9,14 @@ pub mod view;
 use std::collections::HashMap;
 use std::num::NonZeroU16;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::Duration;
 
 use egui::Rect;
 
 use self::pty::{Pty, Replies};
+use crate::workspace::find::find_chars;
 
 /// Lines of history each terminal keeps.
 const SCROLLBACK: usize = 10_000;
@@ -46,6 +48,8 @@ pub struct Shared {
     parser: Mutex<vt100::Parser<Replies>>,
     exit: Mutex<Option<Exit>>,
     exited: Condvar,
+    /// Counts changes to the screen, so a search knows when to run again.
+    revision: AtomicU64,
 }
 
 impl Shared {
@@ -60,11 +64,28 @@ impl Shared {
             )),
             exit: Mutex::new(None),
             exited: Condvar::new(),
+            revision: AtomicU64::new(0),
         })
     }
 
     pub fn parser(&self) -> MutexGuard<'_, vt100::Parser<Replies>> {
         self.parser.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    pub fn revision(&self) -> u64 {
+        self.revision.load(Ordering::Relaxed)
+    }
+
+    fn changed(&self) {
+        self.revision.fetch_add(1, Ordering::Relaxed);
+    }
+
+    /// Draws output on the screen and returns the replies it asks for.
+    pub fn feed(&self, bytes: &[u8]) -> Vec<u8> {
+        let mut parser = self.parser();
+        parser.process(bytes);
+        self.changed();
+        std::mem::take(&mut parser.callbacks_mut().pending)
     }
 
     pub fn exit(&self) -> Option<Exit> {
@@ -120,6 +141,8 @@ pub struct TerminalVm {
     wheel: f32,
     /// Whether this was the focused window when last drawn.
     was_focused: bool,
+    /// Where the scroll bar's thumb is held, from its top, while it is dragged.
+    grab: Option<f32>,
     pub collapsed: bool,
     pub window_rect: Option<Rect>,
     pub apply_rect: Option<Rect>,
@@ -145,6 +168,7 @@ impl TerminalVm {
             selection: None,
             wheel: 0.0,
             was_focused: false,
+            grab: None,
             collapsed: false,
             window_rect: None,
             apply_rect: None,
@@ -161,6 +185,7 @@ impl TerminalVm {
         self.size = size;
         self.selection = None;
         self.shared.parser().set_size(r, c);
+        self.shared.changed();
         self.resize_pty();
     }
 
@@ -227,9 +252,58 @@ impl TerminalVm {
     /// Clears the screen here, without telling the shell.
     pub fn clear(&mut self) {
         self.selection = None;
+        self.shared.feed(b"\x1b[H\x1b[2J");
+        self.shared.parser().screen_mut().set_scrollback(0);
+    }
+
+    /// Shows the history `rows` above the end; the selection, which is in screen cells, is gone.
+    pub fn scroll_to(&mut self, rows: usize) {
         let mut parser = self.shared.parser();
-        parser.process(b"\x1b[H\x1b[2J");
-        parser.screen_mut().set_scrollback(0);
+        if parser.screen().scrollback() != rows {
+            self.selection = None;
+            parser.screen_mut().set_scrollback(rows);
+        }
+    }
+
+    /// The row of every match of `query` in the history and the screen, in order, counting from
+    /// the oldest line. The view stays where it was.
+    pub fn find_rows(&self, query: &str) -> Vec<usize> {
+        let mut found = Vec::new();
+        if query.is_empty() {
+            return found;
+        }
+        let mut parser = self.shared.parser();
+        let screen = parser.screen_mut();
+        let view = screen.scrollback();
+        let history = screen.scrollback_len();
+        let (rows, cols) = screen.size();
+        let height = usize::from(rows.get());
+        // The screen only shows one page, so the history is read a page at a time.
+        for page in (0..history + height).step_by(height) {
+            screen.set_scrollback(history.saturating_sub(page));
+            let lines = screen.rows(0, cols.get());
+            for (i, line) in lines.enumerate().skip(page.saturating_sub(history)) {
+                let row = page.min(history) + i;
+                let n = find_chars(line.trim_end(), query).len();
+                found.extend(std::iter::repeat_n(row, n));
+            }
+        }
+        screen.set_scrollback(view);
+        found
+    }
+
+    /// Scrolls so that `row`, as `find_rows` counts them, is in the middle of the view.
+    pub fn reveal_row(&mut self, row: usize) {
+        let offset = {
+            let parser = self.shared.parser();
+            let screen = parser.screen();
+            if screen.alternate_screen() {
+                return;
+            }
+            let half = usize::from(screen.size().0.get()) / 2;
+            (screen.scrollback_len() + half).saturating_sub(row)
+        };
+        self.scroll_to(offset);
     }
 
     pub fn selected_text(&self) -> Option<String> {

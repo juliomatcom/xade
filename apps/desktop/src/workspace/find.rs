@@ -1,4 +1,4 @@
-//! Cmd+F: search the focused window, a chat or a file, for a word. The bar counts the matches
+//! Cmd+F: search the focused window, a chat, a file or a terminal, for a word. The bar counts the matches
 //! and Enter (Shift+Enter backwards) steps through them; the window scrolls to the current one
 //! and marks them all.
 
@@ -44,7 +44,8 @@ pub struct FindState {
 #[derive(Clone)]
 pub struct FindMark {
     pub target: WindowKind,
-    /// A file: the char index of each match. A chat: the message index of each match.
+    /// A file: the char index of each match. A chat: the message index of each match. A
+    /// terminal: the row of each match, counted from the oldest line kept.
     pub matches: Arc<Vec<usize>>,
     pub query: String,
     /// Chars in the query.
@@ -412,7 +413,10 @@ pub fn update(app: &mut App, ctx: &egui::Context) {
                 }
             })
             .unwrap_or(0),
-        Some(WindowKind::Terminal(_) | WindowKind::Guide) | None => 0,
+        Some(WindowKind::Terminal(id)) => {
+            app.terminals.get(id).map_or(0, |vm| vm.shared.revision())
+        }
+        Some(WindowKind::Guide) | None => 0,
     };
     let key: MatchKey = (f.query.clone(), target, tab, revision);
     if f.key.as_ref() != Some(&key) {
@@ -443,7 +447,10 @@ pub fn update(app: &mut App, ctx: &egui::Context) {
                     .map(|m| team_matches(m, &app.sessions, &f.query, memory)),
                 None => None,
             },
-            Some(WindowKind::Terminal(_) | WindowKind::Guide) | None => None,
+            Some(WindowKind::Terminal(id)) => {
+                app.terminals.get(id).map(|vm| vm.find_rows(&f.query))
+            }
+            Some(WindowKind::Guide) | None => None,
         };
         f.matches = Arc::new(found.unwrap_or_default());
         if moved {
