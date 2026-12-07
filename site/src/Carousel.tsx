@@ -119,22 +119,29 @@ export default function Carousel() {
         ›
       </button>
 
-      <div className="mt-5 flex items-center justify-center gap-2">
-        <div className="flex items-center gap-2" role="tablist" aria-label={t("home.carousel.choose")}>
+      <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
+        <div className="flex flex-wrap items-center justify-center gap-2" role="tablist" aria-label={t("home.carousel.choose")}>
           {slides.map((s, n) => (
             <button
               key={s.label}
               role="tab"
               aria-selected={n === i}
               onClick={() => setI(n)}
-              className={`rounded-full border px-4 py-1.5 text-sm transition ${n === i ? "border-jade bg-jade/15 text-white" : "border-edge text-slate-400 hover:text-white"}`}
+              className={`rounded-full border px-4 py-1.5 text-sm font-medium transition ${
+                n === i
+                  ? "border-jade bg-jade text-ink shadow-sm shadow-jade/25"
+                  : "border-slate-600/80 bg-slab text-slate-200 hover:border-jade hover:text-white"
+              }`}
             >
               {s.label}
             </button>
           ))}
         </div>
         {slides[i].video && (
-          <button onClick={toggle} className="rounded-full border border-edge px-4 py-1.5 text-sm text-slate-400 transition hover:border-jade hover:text-white">
+          <button
+            onClick={toggle}
+            className="rounded-full border border-slate-600/80 bg-slab px-4 py-1.5 text-sm font-medium text-slate-200 transition hover:border-jade hover:text-white"
+          >
             {playing ? t("home.carousel.pause") : t("home.carousel.play")}
           </button>
         )}
