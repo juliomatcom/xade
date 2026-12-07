@@ -527,6 +527,10 @@ fn home(cam: &mut Camera, out: &Path) {
     cam.still(&out.join("home.png"));
 }
 
+/// `SIZE`'s shape, a little larger: a half-height tile then holds the whole turn without
+/// scrolling.
+const TERMINALS_SIZE: [f32; 2] = [1720.0, 942.0];
+
 const TERMINALS_PROMPT: &str = "Answer 429 when a customer checks out too often.";
 
 /// The demo shell's profile: a bare prompt (the system's names the machine and its user) and
@@ -603,7 +607,7 @@ pub fn record_terminals(out: &Path) {
     let (_rt, launch) = xade::backend_with(&root.join("data"), providers).expect("backend");
     let workspace = shop.clone();
     let ui = Harness::builder()
-        .with_size(SIZE)
+        .with_size(TERMINALS_SIZE)
         .with_pixels_per_point(SCALE)
         .with_step_dt(1.0 / FPS as f32)
         .with_max_steps(16)
