@@ -297,12 +297,14 @@ impl Terminals {
     }
 
     /// Releases the PTY of every shell that ended and returns the windows to close: those whose
-    /// shell exited cleanly. The others stay, so their output can still be read.
+    /// shell exited, whatever its status. A shell that was killed or never started keeps its
+    /// window, so its output can still be read.
     pub fn poll_exits(&mut self) -> Vec<TerminalId> {
         let mut close = Vec::new();
         for (id, vm) in &mut self.open {
             match vm.shared.exit() {
-                Some(Exit::Code(0)) => close.push(*id),
+                // The status is that of the last command, so it says nothing about the exit.
+                Some(Exit::Code(_)) => close.push(*id),
                 Some(_) if vm.pty.is_some() => vm.pty = None,
                 Some(_) | None => {}
             }

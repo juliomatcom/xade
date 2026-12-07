@@ -33,7 +33,7 @@ While the terminal has the keyboard:
 
 ## Closing
 
-A shell that exits with status 0 closes its window. Otherwise the window stays with the status, so errors can be read. A shell exits with the status of its last command, so Ctrl+D right after a failed command leaves the window open.
+When the shell exits (`exit` or Ctrl+D), its window closes. If the shell is killed from outside or never starts, the window stays and says why.
 
 Closing a window or quitting Xade ends its shell without asking. Terminals are not reopened at the next start.
 

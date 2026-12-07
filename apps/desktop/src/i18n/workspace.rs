@@ -130,7 +130,6 @@ pub struct Strings {
     pub term_title: &'static str,
     pub term_close: &'static str,
     pub term_starting: &'static str,
-    pub term_exited: fn(u32) -> String,
     pub term_killed: &'static str,
     /// Followed by the reason.
     pub term_err_spawn: &'static str,
@@ -213,7 +212,6 @@ pub const EN: Strings = Strings {
     term_title: "Terminal",
     term_close: "Close terminal",
     term_starting: "Starting shell\u{2026}",
-    term_exited: |code| format!("The shell exited with code {code}"),
     term_killed: "The shell was killed",
     term_err_spawn: "The shell did not start",
     term_copy: "Copy",

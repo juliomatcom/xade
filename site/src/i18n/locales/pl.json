@@ -183,7 +183,7 @@
       },
       "terminal": {
         "title": "Wbudowane terminale",
-        "desc": "Twoja własna powłoka w oknie obok czatów i plików: prawdziwy terminal na macOS, Linuksie i Windows, z wybraną przez Ciebie powłoką."
+        "desc": "Twoja własna powłoka w oknie obok czatów i plików, z wybraną przez Ciebie powłoką."
       },
       "setup": {
         "title": "Twoja konfiguracja, bez zmian",

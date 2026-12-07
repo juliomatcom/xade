@@ -242,8 +242,9 @@ fn handle_selection(
         });
     }
     if resp.dragged_by(PointerButton::Primary) {
-        if let (Some((anchor, _)), Some(pos)) = (vm.selection, resp.interact_pointer_pos()) {
-            vm.selection = Some((anchor, cell.cell_at(rect, pos, vm.size)));
+        let pointer = ui.input(|i| i.pointer.latest_pos());
+        if let (Some((anchor, _)), Some(pos)) = (vm.selection, pointer) {
+            vm.selection = Some((anchor, cell.cell_at(rect, local(pos), vm.size)));
         }
     } else if resp.clicked_by(PointerButton::Primary) {
         vm.selection = None;
@@ -446,7 +447,8 @@ fn paint(
         return;
     };
     let message = match exit {
-        Exit::Code(code) => (t.term_exited)(code),
+        // The window is closing.
+        Exit::Code(_) => return,
         Exit::Killed(_) => t.term_killed.to_string(),
         Exit::Failed(e) => format!("{}: {e}", t.term_err_spawn),
     };

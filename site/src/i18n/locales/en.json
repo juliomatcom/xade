@@ -183,7 +183,7 @@
       },
       "terminal": {
         "title": "Terminals built in",
-        "desc": "Your own shell in a window beside chats and files: a real terminal on macOS, Linux and Windows, with the shell you choose."
+        "desc": "Your own shell in a window beside chats and files, with the shell you choose."
       },
       "setup": {
         "title": "Your setup, as is",

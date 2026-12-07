@@ -791,7 +791,6 @@ pub const ZH_TW: Strings = Strings {
         term_title: "終端機",
         term_close: "關閉終端機",
         term_starting: "正在啟動 Shell\u{2026}",
-        term_exited: |code| format!("Shell 已結束，代碼 {code}"),
         term_killed: "Shell 已被強制終止",
         term_err_spawn: "Shell 無法啟動",
         term_copy: "複製",

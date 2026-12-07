@@ -825,7 +825,6 @@ pub const ES: Strings = Strings {
         term_title: "Terminal",
         term_close: "Cerrar terminal",
         term_starting: "Iniciando el shell\u{2026}",
-        term_exited: |code| format!("El shell terminó con el código {code}"),
         term_killed: "El shell se forzó a cerrar",
         term_err_spawn: "El shell no arrancó",
         term_copy: "Copiar",

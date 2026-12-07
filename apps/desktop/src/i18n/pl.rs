@@ -831,7 +831,6 @@ pub const PL: Strings = Strings {
         term_title: "Terminal",
         term_close: "Zamknij terminal",
         term_starting: "Uruchamianie powłoki\u{2026}",
-        term_exited: |code| format!("Powłoka zakończyła się kodem {code}"),
         term_killed: "Powłoka została zabita",
         term_err_spawn: "Powłoka nie uruchomiła się",
         term_copy: "Kopiuj",

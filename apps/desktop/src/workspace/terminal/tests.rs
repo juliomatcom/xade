@@ -297,7 +297,7 @@ fn cursor_and_device_queries_are_answered() {
 }
 
 #[test]
-fn only_a_clean_exit_closes_the_window() {
+fn an_exit_closes_the_window_but_a_kill_or_failure_keeps_it() {
     let mut terminals = Terminals::default();
     let mut add = |exit| {
         let vm = TerminalVm::new(None, PathBuf::from("/"));
@@ -307,10 +307,13 @@ fn only_a_clean_exit_closes_the_window() {
         terminals.insert(vm)
     };
     let clean = add(Some(Exit::Code(0)));
-    add(Some(Exit::Code(3)));
+    let failed_command = add(Some(Exit::Code(3)));
     add(Some(Exit::Killed("Killed".into())));
+    add(Some(Exit::Failed("no such shell".into())));
     add(None);
-    assert_eq!(terminals.poll_exits(), [clean]);
+    let mut close = terminals.poll_exits();
+    close.sort_by_key(|id| id.0);
+    assert_eq!(close, [clean, failed_command]);
 
     let vm = terminals.remove(clean).unwrap();
     assert!(!terminals.contains(clean));

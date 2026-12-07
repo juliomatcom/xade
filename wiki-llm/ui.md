@@ -13,7 +13,7 @@
 - Maximize (`App.maximized`) fills the central area with that window and collapses the others into header strips above it; restore or Tile re-tiles.
 - Terminal windows (`WindowKind::Terminal`, `workspace/terminal/`) are portable-pty shells whose vt100 screen a reader thread feeds; they are never persisted.
 - While a terminal body has focus, `keymap::terminal_owns` leaves Ctrl keys (not Ctrl+Tab or Ctrl+digits) to the shell.
-- A shell exiting with status 0 closes its window; any other end keeps it with a banner.
+- A shell that exits closes its window; one killed by a signal or that never started keeps it with a banner.
 - Two or more consecutive tool calls (`chat/conversation/transcript.rs::tool_runs`; code changes and text break a run) draw as one collapsed line (`tool_card::group`): count, tools, the running call, and any failures named on that same line; a click expands the cards. Gaps between adjacent cards stay tight.
 - `messages` holds finalized blocks only; `live_text` is the block in flight and is cleared when `AssistantText` finalizes it; thinking is an ephemeral token count, never persisted.
 - Sending while a turn runs follows `send_while_running` in settings (`queue` default: `SessionVm.queued`, the oldest sent when the status turns Idle; `steer`: sent at once, see claude-protocol.md); when `send_on_enter` is true, plain Enter uses the default and the `send` shortcut (Cmd+Enter) does the opposite (when false, `send` uses the default and `send_other` does the opposite), and Stop clears the queue. While waiting for approval a send always queues.

@@ -183,7 +183,7 @@
       },
       "terminal": {
         "title": "Terminales integradas",
-        "desc": "Tu propio shell en una ventana junto a los chats y los archivos: una terminal real en macOS, Linux y Windows, con el shell que elijas."
+        "desc": "Tu propio shell en una ventana junto a los chats y los archivos, con el shell que elijas."
       },
       "setup": {
         "title": "Tu configuración, tal cual",

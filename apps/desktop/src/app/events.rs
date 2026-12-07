@@ -21,6 +21,8 @@ impl App {
                     )
             }
             Action::CollapseTree => self.tree.has_expanded(),
+            // A terminal has nothing to search.
+            Action::Find if matches!(focused, Some(WindowKind::Terminal(_))) => false,
             Action::Find | Action::CloseWindow | Action::Maximize => {
                 in_workspace && focused.is_some()
             }
@@ -103,6 +105,7 @@ impl App {
             }
             Action::Find => match (&mut self.find, self.focused) {
                 (_, None) => self.warn(crate::i18n::t().app.warn_focus_window),
+                (_, Some(WindowKind::Terminal(_))) => {}
                 (Some(f), _) => f.refocus(),
                 (None, _) => self.find = Some(crate::workspace::find::FindState::new()),
             },

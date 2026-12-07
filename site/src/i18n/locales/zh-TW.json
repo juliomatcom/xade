@@ -183,7 +183,7 @@
       },
       "terminal": {
         "title": "內建終端機",
-        "desc": "你自己的 Shell，在聊天與檔案旁的視窗中：macOS、Linux 與 Windows 上的真正終端機，Shell 由你選擇。"
+        "desc": "你自己的 Shell，在聊天與檔案旁的視窗中，Shell 由你選擇。"
       },
       "setup": {
         "title": "維持你原本的設定",
