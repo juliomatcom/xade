@@ -558,7 +558,12 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         app.tiling.auto = false;
     }
     if let Some(kind) = pressed {
+        let changed = app.focused != Some(kind);
         app.focused = Some(kind);
+        if changed {
+            app.request_composer_focus(kind);
+            ctx.request_repaint();
+        }
     }
     if let Some(kind) = app.raise.take() {
         ctx.move_to_top(egui::LayerId::new(Order::Middle, win_id(kind)));

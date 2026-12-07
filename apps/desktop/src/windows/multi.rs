@@ -200,10 +200,10 @@ pub fn show(
         .collect();
     egui::Panel::bottom(("multi_composer", vm.multi.id))
         .resizable(false)
+        .show_separator_line(false)
         .frame(
             egui::Frame::new()
                 .fill(theme::bg_window())
-                .stroke(egui::Stroke::new(1.0, theme::border()))
                 .inner_margin(egui::Margin::same(8)),
         )
         .show(ui, |ui| {

@@ -896,6 +896,7 @@ impl App {
                 if generation < self.applied_workspaces_gen {
                     return;
                 }
+                let first_load = self.applied_workspaces_gen == 0;
                 self.applied_workspaces_gen = generation;
                 if self
                     .home
@@ -904,7 +905,18 @@ impl App {
                 {
                     self.home.scope = None;
                 }
+                let mut auto_selected = false;
+                if first_load && self.home.scope.is_none() {
+                    let mut open = ws.iter().filter(|w| w.is_open);
+                    if let (Some(only), None) = (open.next(), open.next()) {
+                        self.home.scope = Some(only.id);
+                        auto_selected = true;
+                    }
+                }
                 self.home.workspaces = ws;
+                if auto_selected {
+                    self.refresh_cards();
+                }
             }
             UiMsg::OpenWorkspace(generation, id, ws) => {
                 self.opening_initial_workspace = false;

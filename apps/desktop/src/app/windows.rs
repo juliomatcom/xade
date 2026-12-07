@@ -178,6 +178,27 @@ impl App {
         self.focused = Some(kind);
         self.raise = Some(kind);
         self.view = View::Workspace;
+        self.request_composer_focus(kind);
+    }
+
+    pub(crate) fn request_composer_focus(&mut self, kind: WindowKind) {
+        match kind {
+            WindowKind::Session(id) => {
+                if let Some(vm) = self.sessions.get_mut(&id) {
+                    if vm.renaming.is_none() {
+                        vm.focus_input = true;
+                    }
+                }
+            }
+            WindowKind::MultiSession(id) => {
+                if let Some(mvm) = self.multi_sessions.get_mut(&id) {
+                    if mvm.renaming.is_none() {
+                        mvm.focus_input = true;
+                    }
+                }
+            }
+            _ => {}
+        }
     }
 
     /// The focused window when it is a live session.

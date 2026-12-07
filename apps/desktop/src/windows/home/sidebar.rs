@@ -352,7 +352,7 @@ pub(super) fn app_menu(app: &mut App, ui: &mut egui::Ui) {
             ui.close();
         }
         if ui
-            .button(icons::with(icons::OPEN_SESSION, w.menu_import_backup))
+            .button(icons::with(icons::FOLDER_OPEN, w.menu_import_backup))
             .on_hover_text(w.menu_import_backup_tip)
             .clicked()
         {

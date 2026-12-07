@@ -139,17 +139,6 @@ pub(super) fn unified_composer(
         SendMode::Queue => hotkey_other,
     };
 
-    if std::mem::take(&mut vm.focus_input) {
-        let ctx = ui.ctx();
-        let mut state = egui::TextEdit::load_state(ctx, edit_id).unwrap_or_default();
-        let end = egui::text::CCursor::new(vm.input.chars().count());
-        state
-            .cursor
-            .set_char_range(Some(egui::text::CCursorRange::one(end)));
-        state.store(ctx, edit_id);
-        ctx.memory_mut(|m| m.request_focus(edit_id));
-    }
-
     let break_all = env.break_all;
     let mut layouter = |ui: &egui::Ui, buf: &dyn egui::TextBuffer, wrap: f32| {
         let mut job = egui::text::LayoutJob::simple(
@@ -187,19 +176,33 @@ pub(super) fn unified_composer(
                         .max_height(max_h)
                         .auto_shrink([false, true])
                         .show(ui, |ui| {
-                            if ui
-                                .add(
-                                    egui::TextEdit::multiline(&mut vm.input)
-                                        .id(edit_id)
-                                        .frame(egui::Frame::NONE)
-                                        .desired_width(f32::INFINITY)
-                                        .desired_rows(INPUT_MIN_ROWS)
-                                        .layouter(&mut layouter)
-                                        .hint_text(hint),
-                                )
-                                .changed()
-                            {
+                            let resp = ui.add(
+                                egui::TextEdit::multiline(&mut vm.input)
+                                    .id(edit_id)
+                                    .frame(egui::Frame::NONE)
+                                    .desired_width(f32::INFINITY)
+                                    .desired_rows(INPUT_MIN_ROWS)
+                                    .layouter(&mut layouter)
+                                    .hint_text(hint),
+                            );
+                            if resp.changed() {
                                 vm.handle_popup_dismissed = false;
+                            }
+                            if vm.focus_input && !env.focused {
+                                vm.focus_input = false;
+                            } else if vm.focus_input && !ui.input(|i| i.pointer.primary_down()) {
+                                vm.focus_input = false;
+                                if vm.renaming.is_none() {
+                                    let ctx = ui.ctx();
+                                    let mut state = egui::TextEdit::load_state(ctx, edit_id)
+                                        .unwrap_or_default();
+                                    let end = egui::text::CCursor::new(vm.input.chars().count());
+                                    state
+                                        .cursor
+                                        .set_char_range(Some(egui::text::CCursorRange::one(end)));
+                                    state.store(ctx, edit_id);
+                                    resp.request_focus();
+                                }
                             }
                         });
                 })

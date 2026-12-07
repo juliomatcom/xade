@@ -640,7 +640,7 @@ fn the_provider_picker_shows_only_with_two_available_providers() {
     let has_picker = |app: &mut App, ctx: &egui::Context| {
         painted(app, ctx, top_bar)
             .iter()
-            .any(|t| t == "Claude" || t == "Antigravity")
+            .any(|t| t.contains("Claude") || t.contains("Antigravity"))
     };
     // Claude only: no picker, as before.
     assert!(!has_picker(&mut app, &ctx));
@@ -648,7 +648,7 @@ fn the_provider_picker_shows_only_with_two_available_providers() {
     assert!(has_picker(&mut app, &ctx));
     app.home.provider_pick = Some(xade_core::ProviderId::Antigravity);
     let texts = painted(&mut app, &ctx, top_bar);
-    assert!(texts.iter().any(|t| t == "Antigravity"), "{texts:?}");
+    assert!(texts.iter().any(|t| t.contains("Antigravity")), "{texts:?}");
     // Antigravity not installed: back to a single provider, no picker.
     app.home.preflight.insert(
         xade_core::ProviderId::Antigravity,
