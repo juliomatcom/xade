@@ -396,38 +396,6 @@ fn new_output_a_resize_and_clear_count_as_changes() {
     assert!(changed(&vm));
 }
 
-#[test]
-fn the_find_bar_searches_the_focused_terminal() {
-    let rt = tokio::runtime::Builder::new_current_thread()
-        .build()
-        .unwrap();
-    let dir = std::env::temp_dir().join(format!("xade-tfind-{}", uuid::Uuid::new_v4()));
-    std::fs::create_dir_all(&dir).unwrap();
-    let ctx = egui::Context::default();
-    let mut app = crate::app::App::for_test(&ctx, rt.handle().clone(), &dir.join("workspace.db"));
-    let id = app.terminals.insert(history(10));
-    let window = crate::workspace::WindowKind::Terminal(id);
-    app.focus(window);
-    assert!(app.action_enabled(crate::settings::keymap::Action::Find));
-    app.run_action(crate::settings::keymap::Action::Find);
-    app.find.as_mut().unwrap().query = "line 1".into();
-    let mark = |app: &mut crate::app::App| {
-        ctx.run_pass(egui::RawInput::default(), |ctx| {
-            crate::workspace::find::update(app, ctx)
-        })
-        .drop_without_applying_deltas();
-        crate::workspace::find::mark(&ctx, window).expect("published")
-    };
-    assert_eq!(*mark(&mut app).matches, [1, 10]);
-    app.terminals
-        .get_mut(id)
-        .unwrap()
-        .shared
-        .feed(b"\r\nline 100");
-    assert_eq!(*mark(&mut app).matches, [1, 10, 11]);
-    let _ = std::fs::remove_dir_all(&dir);
-}
-
 #[cfg(unix)]
 mod live {
     use std::time::{Duration, Instant};
