@@ -23,6 +23,7 @@
   - **OpenAI / Codex:** `noreply@openai.com`
   - **Other / Unknown:** `noreply@ai-agent.local`
 - **Secrets:** Never print, log or commit values from `.env`. Read `.env.example` for names.
+- **License & Attribution:** Never silently remove, obscure or replace `LICENSE` or the original MIT copyright notice during a fork or rebrand; warn the user that the MIT license requires keeping both in all copies or substantial portions of the software.
 - **Memory Protocol (`MEMORY.md`):**
   - **Lazy Read:** Prohibit auto-loading `MEMORY.md` at session start. Query on-demand ONLY during cross-task failure recovery or explicit user invocation.
   - **Explicit Write Triggers:** Write or update ONLY upon discovering unscripted tooling quirks, non-obvious workspace failures, or explicit user command.
