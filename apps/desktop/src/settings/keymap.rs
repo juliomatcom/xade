@@ -26,6 +26,7 @@ pub const CHORD_TIMEOUT: Duration = Duration::from_millis(1500);
 pub enum Action {
     NewSession,
     NewMultiSession,
+    NewTerminal,
     NewFile,
     OpenFile,
     Save,

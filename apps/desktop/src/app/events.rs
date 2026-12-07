@@ -83,6 +83,7 @@ impl App {
                     self.open_multi_create();
                 }
             }
+            Action::NewTerminal => self.open_terminal(),
             Action::NewFile => self.new_editor(),
             Action::OpenFile => self.open_file_dialog(),
             Action::Save | Action::SaveAs => {
@@ -141,6 +142,9 @@ impl App {
                     self.request_close_editor(id);
                 } else if in_workspace && self.focused == Some(WindowKind::Guide) {
                     self.close_guide();
+                } else if let (true, Some(WindowKind::Terminal(id))) = (in_workspace, self.focused)
+                {
+                    self.close_terminal(id);
                 }
             }
             Action::FocusWindow(n) => {
@@ -213,7 +217,12 @@ impl App {
     pub(super) fn handle_shortcuts(&mut self, ctx: &egui::Context) {
         let now = Instant::now();
         self.chord.expire(now);
-        let actions = ctx.input_mut(|i| keymap::poll(i, &mut self.chord, now));
+        let terminal_focused = matches!(
+            self.focused,
+            Some(WindowKind::Terminal(id))
+                if ctx.memory(|m| m.has_focus(crate::workspace::terminal::view::body_id(id)))
+        );
+        let actions = ctx.input_mut(|i| keymap::poll(i, &mut self.chord, now, terminal_focused));
         for action in actions {
             if self.teams_modal.is_none() {
                 self.run_action(action);

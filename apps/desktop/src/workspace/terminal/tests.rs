@@ -8,6 +8,7 @@ use crate::settings::theme;
 
 const OFF_MAC: Mode = Mode {
     mac: false,
+    ctrl: false,
     app_cursor: false,
     bracketed_paste: false,
     has_selection: false,
@@ -41,6 +42,18 @@ fn text_and_ime_commits_are_sent_as_utf8() {
         sent(Event::Ime(ImeEvent::Commit("中".into())), OFF_MAC),
         "中"
     );
+}
+
+#[test]
+fn ctrl_space_sends_only_the_nul() {
+    for mode in [MAC, OFF_MAC] {
+        let held = Mode { ctrl: true, ..mode };
+        assert_eq!(
+            encode(&press(Key::Space, Modifiers::CTRL), held),
+            Input::Bytes(vec![0])
+        );
+        assert_eq!(encode(&Event::Text(" ".into()), held), Input::None);
+    }
 }
 
 #[test]
@@ -197,6 +210,38 @@ fn login_arg_is_for_posix_shells() {
 fn a_configured_shell_names_the_window() {
     let vm = TerminalVm::new(Some(Path::new("/bin/sh")), PathBuf::from("/tmp/project"));
     assert_eq!(vm.title, "sh — project");
+    // The default shell is named once it has started.
+    let vm = TerminalVm::new(None, PathBuf::from("/tmp/project"));
+    assert_eq!(vm.title, "Terminal — project");
+}
+
+#[test]
+fn the_wheel_scrolls_history_and_drives_full_screen_programs_with_arrows() {
+    let mut vm = TerminalVm::new(None, PathBuf::from("/"));
+    vm.resize(3, 20);
+    for line in 1..=40 {
+        vm.shared
+            .parser()
+            .process(format!("line {line}\r\n").as_bytes());
+    }
+    let scrollback = |vm: &TerminalVm| vm.shared.parser().screen().scrollback();
+    let top = |vm: &TerminalVm| vm.shared.parser().screen().contents();
+    // Further back than the screen is tall.
+    vm.scroll(10);
+    assert_eq!(scrollback(&vm), 10);
+    assert!(top(&vm).starts_with("line 29"), "{}", top(&vm));
+    vm.scroll(-4);
+    assert_eq!(scrollback(&vm), 6);
+    vm.scroll(-100);
+    assert_eq!(scrollback(&vm), 0);
+    vm.scroll(1000);
+    assert!(top(&vm).starts_with("line 1\n"), "{}", top(&vm));
+    vm.clear();
+    assert_eq!(scrollback(&vm), 0);
+    assert_eq!(top(&vm).trim(), "");
+    vm.shared.parser().process(b"\x1b[?1049h");
+    vm.scroll(3);
+    assert_eq!(scrollback(&vm), 0);
 }
 
 #[test]
@@ -271,6 +316,7 @@ fn only_a_clean_exit_closes_the_window() {
     assert!(!terminals.contains(clean));
     terminals.put(clean, vm);
     assert!(terminals.get(clean).is_some() && terminals.get_mut(clean).is_some());
+    assert!(terminals.screens().iter().all(|(_, text)| text.is_empty()));
     terminals.attach(clean, Err("late".into()));
     terminals.close_all();
     assert!(!terminals.contains(clean));

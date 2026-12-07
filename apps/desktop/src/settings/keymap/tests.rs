@@ -120,6 +120,10 @@ fn shift_variants_do_not_cross_fire() {
     );
     assert_eq!(
         press(&mut c, now, CMD_SHIFT, Key::T),
+        Feed::Fired(Action::NewTerminal)
+    );
+    assert_eq!(
+        press(&mut c, now, CMD_SHIFT, Key::N),
         Feed::Fired(Action::NewMultiSession)
     );
     assert_eq!(press(&mut c, now, CMD, Key::H), Feed::Ignored);
@@ -299,4 +303,25 @@ fn take_send_on_enter_sends_plain_enter_and_leaves_shift_enter_for_newline() {
     let other_label = send_other_label(&km_plain, true, true);
     assert_ne!(other_label, "Enter");
     assert_eq!(other_label, "Shift+\u{2318}Enter");
+}
+
+#[test]
+fn a_focused_terminal_keeps_ctrl_keys_and_leaves_the_app_its_own() {
+    // macOS: Ctrl and Cmd are different keys.
+    let mac_ctrl = Modifiers::CTRL;
+    let mac_cmd = Modifiers::MAC_CMD.plus(Modifiers::COMMAND);
+    assert!(terminal_owns(mac_ctrl, Key::C));
+    assert!(terminal_owns(mac_ctrl, Key::W));
+    assert!(!terminal_owns(mac_cmd, Key::W));
+    assert!(!terminal_owns(mac_cmd.plus(Modifiers::SHIFT), Key::T));
+    assert!(!terminal_owns(mac_ctrl, Key::Tab));
+    // Elsewhere Cmd is Ctrl.
+    let ctrl = Modifiers::CTRL.plus(Modifiers::COMMAND);
+    assert!(terminal_owns(ctrl, Key::C));
+    assert!(terminal_owns(ctrl, Key::K));
+    assert!(!terminal_owns(ctrl.plus(Modifiers::SHIFT), Key::T));
+    assert!(!terminal_owns(ctrl.plus(Modifiers::ALT), Key::T));
+    assert!(!terminal_owns(ctrl, Key::Tab));
+    assert!(!terminal_owns(ctrl, Key::Num1));
+    assert!(!terminal_owns(Modifiers::NONE, Key::A));
 }

@@ -101,6 +101,8 @@ pub struct Config {
     pub input_break_all: bool,
     /// Whether a plain launch reopens the windows left open (they are saved only while true).
     pub restore_windows: bool,
+    /// The shell of terminal windows: a path or program name, `None` for the system's.
+    pub terminal_shell: Option<PathBuf>,
     /// Memory that sessions share, kept in `memory/` beside this file.
     pub shared_memory: bool,
     /// `local_ai.disabled_tools`: tools new Local AI sessions deny so the agent's prompt stays
@@ -154,6 +156,7 @@ impl Default for Config {
             word_wrap: true,
             input_break_all: true,
             restore_windows: true,
+            terminal_shell: None,
             shared_memory: true,
             local_ai_disabled_tools: DEFAULT_DISABLED_TOOLS
                 .iter()
@@ -168,6 +171,14 @@ impl Default for Config {
             theme: Palette::default(),
             theme_light: Palette::preset(Mode::Light),
         }
+    }
+}
+
+/// `~/…` as the user wrote it, under their home folder.
+fn expand_home(path: &str) -> PathBuf {
+    match (path.strip_prefix("~/"), dirs::home_dir()) {
+        (Some(rest), Some(home)) => home.join(rest),
+        _ => PathBuf::from(path),
     }
 }
 
@@ -234,6 +245,14 @@ impl Config {
             None => {}
             Some(Value::Bool(b)) => cfg.restore_windows = *b,
             Some(_) => return Err("restore_windows must be true or false".into()),
+        }
+        match obj.get("terminal_shell") {
+            None | Some(Value::Null) => {}
+            Some(Value::String(s)) => {
+                let shell = s.trim();
+                cfg.terminal_shell = (!shell.is_empty()).then(|| expand_home(shell));
+            }
+            Some(_) => return Err("terminal_shell must be null or a program path".into()),
         }
         match obj.get("shared_memory") {
             None => {}

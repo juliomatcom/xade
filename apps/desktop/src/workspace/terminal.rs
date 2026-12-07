@@ -1,13 +1,10 @@
 //! Terminal windows: a shell on a PTY and the screen it draws. Never persisted.
 
-// T2 wires these into the window; `expect` makes the build fail once this is no longer needed.
-#![cfg_attr(not(test), expect(dead_code))]
-#![cfg_attr(test, allow(dead_code))]
-
 pub mod input;
 pub mod pty;
 #[cfg(test)]
 mod tests;
+pub mod view;
 
 use std::collections::HashMap;
 use std::num::NonZeroU16;
@@ -119,6 +116,10 @@ pub struct TerminalVm {
     pub size: (u16, u16),
     /// Anchor and head, in visible-grid coordinates.
     pub selection: Option<(Cell, Cell)>,
+    /// Wheel movement short of a whole row.
+    wheel: f32,
+    /// Whether this was the focused window when last drawn.
+    was_focused: bool,
     pub collapsed: bool,
     pub window_rect: Option<Rect>,
     pub apply_rect: Option<Rect>,
@@ -129,14 +130,21 @@ impl TerminalVm {
         let folder = cwd
             .file_name()
             .map_or_else(|| cwd.to_string_lossy(), |n| n.to_string_lossy());
+        // Which shell the default is takes a disk search: the spawn thread names it.
+        let name = shell.and_then(Path::file_stem).map_or_else(
+            || crate::i18n::t().workspace.term_title.into(),
+            |s| s.to_string_lossy(),
+        );
         TerminalVm {
-            title: format!("{} — {folder}", pty::shell_name(shell)),
+            title: format!("{name} — {folder}"),
             cwd,
             shared: Shared::new(DEFAULT_SIZE.0, DEFAULT_SIZE.1),
             pty: None,
             pid: None,
             size: DEFAULT_SIZE,
             selection: None,
+            wheel: 0.0,
+            was_focused: false,
             collapsed: false,
             window_rect: None,
             apply_rect: None,
@@ -160,6 +168,9 @@ impl TerminalVm {
     pub fn attach(&mut self, result: Result<Pty, String>) {
         match result {
             Ok(pty) => {
+                if let Some((_, folder)) = self.title.split_once(" — ") {
+                    self.title = format!("{} — {folder}", pty.shell);
+                }
                 self.pid = pty.pid;
                 self.pty = Some(pty);
                 // The window may have been sized while the shell was starting.
@@ -185,6 +196,40 @@ impl TerminalVm {
         self.selection = None;
         self.shared.parser().screen_mut().set_scrollback(0);
         pty.send(bytes);
+    }
+
+    /// Moves the view `rows` back into history (negative: towards the bottom). Full-screen
+    /// programs keep no history, so they get arrow keys instead.
+    pub fn scroll(&mut self, rows: i32) {
+        let arrows = {
+            let mut parser = self.shared.parser();
+            let screen = parser.screen_mut();
+            if screen.alternate_screen() {
+                let arrow = match (rows > 0, screen.application_cursor()) {
+                    (true, false) => "\x1b[A",
+                    (false, false) => "\x1b[B",
+                    (true, true) => "\x1bOA",
+                    (false, true) => "\x1bOB",
+                };
+                Some(arrow.repeat(rows.unsigned_abs() as usize))
+            } else {
+                let offset = screen.scrollback().saturating_add_signed(rows as isize);
+                screen.set_scrollback(offset);
+                None
+            }
+        };
+        match arrows {
+            Some(arrows) => self.send(arrows.into_bytes()),
+            None => self.selection = None,
+        }
+    }
+
+    /// Clears the screen here, without telling the shell.
+    pub fn clear(&mut self) {
+        self.selection = None;
+        let mut parser = self.shared.parser();
+        parser.process(b"\x1b[H\x1b[2J");
+        parser.screen_mut().set_scrollback(0);
     }
 
     pub fn selected_text(&self) -> Option<String> {
@@ -222,6 +267,14 @@ impl Terminals {
         self.open.get_mut(&id)
     }
 
+    /// The shell's process id and the visible screen of every terminal.
+    pub fn screens(&self) -> Vec<(Option<u32>, String)> {
+        self.open
+            .values()
+            .map(|vm| (vm.pid, vm.shared.parser().screen().contents()))
+            .collect()
+    }
+
     pub fn contains(&self, id: TerminalId) -> bool {
         self.open.contains_key(&id)
     }
@@ -250,8 +303,8 @@ impl Terminals {
         for (id, vm) in &mut self.open {
             match vm.shared.exit() {
                 Some(Exit::Code(0)) => close.push(*id),
-                Some(_) => vm.pty = None,
-                None => {}
+                Some(_) if vm.pty.is_some() => vm.pty = None,
+                Some(_) | None => {}
             }
         }
         close

@@ -29,6 +29,7 @@ impl eframe::App for App {
     /// possibly twice; a repeat `ShutdownAll` returns at once. A window close has already
     /// waited behind the loading overlay; only a quit that skips it waits here, blocking.
     fn on_exit(&mut self) {
+        self.terminals.close_all();
         let dirty = self.editors.map.values().filter(|vm| vm.dirty).count();
         if dirty > 0 {
             tracing::warn!(dirty, "exiting with unsaved editors");
@@ -88,6 +89,9 @@ impl App {
         }
         while let Ok(msg) = self.events_rx.try_recv() {
             self.on_msg(msg);
+        }
+        for id in self.terminals.poll_exits() {
+            self.close_terminal(id);
         }
         let opens = self.memory.lock().take_opens();
         for (scope, place) in opens {
@@ -155,7 +159,7 @@ impl App {
                     WindowKind::MultiSession(mid) => {
                         Some((k, self.multi_sessions.get(&mid)?.window_rect?))
                     }
-                    WindowKind::Editor(_) | WindowKind::Guide => None,
+                    WindowKind::Editor(_) | WindowKind::Terminal(_) | WindowKind::Guide => None,
                 })
                 .collect();
             let chat_windows: Vec<WindowKind> = self

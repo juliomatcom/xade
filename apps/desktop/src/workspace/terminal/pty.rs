@@ -99,9 +99,8 @@ fn default_command() -> CommandBuilder {
     }
 }
 
-/// The shell's name, for the window title.
-pub fn shell_name(shell: Option<&Path>) -> String {
-    let cmd = command(shell);
+/// The name of the shell `cmd` starts, for the window title.
+fn shell_name(cmd: &CommandBuilder) -> String {
     let program = match cmd.get_argv().first() {
         Some(program) => PathBuf::from(program),
         None => PathBuf::from(cmd.get_shell()),
@@ -133,6 +132,8 @@ fn pty_size(rows: u16, cols: u16) -> PtySize {
 /// A running shell. Dropping it ends the shell, off the calling thread.
 pub struct Pty {
     pub pid: Option<u32>,
+    /// The shell's name.
+    pub shell: String,
     master: Option<Box<dyn MasterPty + Send>>,
     writer: Option<Sender<Vec<u8>>>,
     killer: Option<Box<dyn ChildKiller + Send + Sync>>,
@@ -208,6 +209,7 @@ pub fn spawn(
     let mut cmd = command(shell);
     set_env(&mut cmd);
     cmd.cwd(cwd);
+    let name = shell_name(&cmd);
     let child = pair.slave.spawn_command(cmd).map_err(|e| e.to_string())?;
     // Kept open, the reader would never see the end of the output on Unix.
     drop(pair.slave);
@@ -215,6 +217,7 @@ pub fn spawn(
     let (tx, rx) = channel::<Vec<u8>>();
     let pty = Pty {
         pid: child.process_id(),
+        shell: name,
         master: Some(pair.master),
         writer: Some(tx.clone()),
         killer: Some(child.clone_killer()),

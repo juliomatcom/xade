@@ -126,6 +126,17 @@ pub struct Strings {
     pub tree_more: fn(usize) -> String,
     /// Shown while the session of a window opens.
     pub workspace_opening_session: &'static str,
+    /// Terminal window: its title until the shell is known, close tooltip, states and menu.
+    pub term_title: &'static str,
+    pub term_close: &'static str,
+    pub term_starting: &'static str,
+    pub term_exited: fn(u32) -> String,
+    pub term_killed: &'static str,
+    /// Followed by the reason.
+    pub term_err_spawn: &'static str,
+    pub term_copy: &'static str,
+    pub term_paste: &'static str,
+    pub term_clear: &'static str,
     /// Title of the error when a file cannot be reloaded.
     pub workspace_reload_failed: &'static str,
 }
@@ -199,6 +210,15 @@ pub const EN: Strings = Strings {
     path_view_in_explorer: "View in explorer",
     tree_git_changes: "Git changes",
     tree_more: |n| format!("\u{2026} {n} more"),
+    term_title: "Terminal",
+    term_close: "Close terminal",
+    term_starting: "Starting shell\u{2026}",
+    term_exited: |code| format!("The shell exited with code {code}"),
+    term_killed: "The shell was killed",
+    term_err_spawn: "The shell did not start",
+    term_copy: "Copy",
+    term_paste: "Paste",
+    term_clear: "Clear",
     workspace_opening_session: "Opening session\u{2026}",
     workspace_reload_failed: "Could not reload the file",
 };

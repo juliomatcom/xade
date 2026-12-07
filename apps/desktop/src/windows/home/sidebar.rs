@@ -230,6 +230,7 @@ pub(super) fn app_menu(app: &mut App, ui: &mut egui::Ui) {
         ui.menu_button(icons::with(icons::NEW_SESSION, w.menu_sessions), |ui| {
             action_item(app, ui, w.menu_new_session, Action::NewSession);
             action_item(app, ui, w.menu_new_multi_session, Action::NewMultiSession);
+            action_item(app, ui, w.menu_new_terminal, Action::NewTerminal);
             action_item(app, ui, w.menu_open_session, Action::OpenPicker);
             action_item(app, ui, w.menu_search_sessions, Action::SearchSessions);
             if ui.button(w.menu_refresh_sessions).clicked() {

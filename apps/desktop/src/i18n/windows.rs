@@ -228,6 +228,7 @@ pub struct Strings {
     pub menu_new_session: &'static str,
     /// Sessions submenu: new multi-session.
     pub menu_new_multi_session: &'static str,
+    pub menu_new_terminal: &'static str,
     /// Sessions submenu: open a session.
     pub menu_open_session: &'static str,
     /// Sessions submenu: search sessions.
@@ -632,6 +633,7 @@ pub const EN: Strings = Strings {
     menu_sessions: "Sessions",
     menu_new_session: "New Session",
     menu_new_multi_session: "New Multi-Session",
+    menu_new_terminal: "New Terminal",
     menu_open_session: "Open Session",
     menu_search_sessions: "Search Sessions",
     menu_refresh_sessions: "Refresh Sessions",

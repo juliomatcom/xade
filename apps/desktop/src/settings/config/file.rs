@@ -30,6 +30,7 @@ pub(super) fn defaults_json() -> String {
         ("word_wrap", value(true)),
         ("show_fps", value(false)),
         ("restore_windows", value(true)),
+        ("terminal_shell", value(Value::Null)),
         ("shared_memory", value(true)),
         ("input_break_all", value(true)),
         ("send_on_enter", value(true)),
@@ -92,6 +93,71 @@ pub fn reset_appearance(text: &str) -> Result<String, String> {
         if top_level_values(&out, key).is_empty() {
             if let Some(span) = top_level_values(&out, beside).pop() {
                 out.insert_str(span.end, &format!(",\n  \"{key}\": {value}"));
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// `text`, a settings file, with `new_terminal` added to a `shortcuts` block written before there
+/// was one, and `new_multi_session` moved off the shortcut it takes. A file that needs nothing
+/// comes back unchanged.
+pub fn with_terminal_keys(text: &str) -> Result<String, String> {
+    const MULTI: &str = "new_multi_session";
+    const TERMINAL: &str = "new_terminal";
+    let object: serde_json::Map<String, Value> =
+        serde_json::from_str(text).map_err(|e| format!("settings.json is invalid ({e})"))?;
+    let Some(Value::Object(shortcuts)) = object.get("shortcuts") else {
+        return Ok(text.to_string());
+    };
+    if shortcuts.contains_key(TERMINAL) {
+        return Ok(text.to_string());
+    }
+    let multi = shortcuts.get(MULTI).and_then(Value::as_str);
+    let moving = multi.is_some_and(|keys| keys.eq_ignore_ascii_case("cmd+shift+t"));
+    // The new defaults, unless the user's own bindings are in the way: a clash would void the
+    // whole block.
+    let multi_choices: &[Option<&str>] = if moving {
+        &[Some("cmd+shift+n"), None]
+    } else {
+        &[None]
+    };
+    let choice = ["cmd+shift+t", "cmd+alt+t"].iter().find_map(|terminal| {
+        multi_choices.iter().find_map(|multi| {
+            let mut next = shortcuts.clone();
+            next.insert(TERMINAL.into(), Value::from(*terminal));
+            if let Some(multi) = multi {
+                next.insert(MULTI.into(), Value::from(*multi));
+            }
+            keymap::Keymap::parse(&next)
+                .is_ok()
+                .then_some((*terminal, *multi))
+        })
+    });
+    let (Some((terminal, multi)), Some(span)) = (choice, top_level_values(text, "shortcuts").pop())
+    else {
+        return Ok(text.to_string());
+    };
+    let mut block = text[span.clone()].to_string();
+    if let Some(multi) = multi {
+        block = replace_values(&block, MULTI, &Value::from(multi).to_string());
+    }
+    match top_level_values(&block, MULTI).pop() {
+        Some(at) => block.insert_str(
+            at.end,
+            &format!(",\n    \"{TERMINAL}\": {}", Value::from(terminal)),
+        ),
+        None => block = with_string_key(&block, TERMINAL, terminal)?,
+    }
+    let mut out = text.to_string();
+    out.replace_range(span, &block);
+    if !object.contains_key("terminal_shell") {
+        let line = "\"terminal_shell\": null";
+        match top_level_values(&out, "restore_windows").pop() {
+            Some(at) => out.insert_str(at.end, &format!(",\n  {line}")),
+            None => {
+                let open = out.find('{').ok_or("settings.json is not an object")? + 1;
+                out.insert_str(open, &format!("\n  {line},"));
             }
         }
     }

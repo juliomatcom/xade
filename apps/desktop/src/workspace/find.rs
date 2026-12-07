@@ -412,7 +412,7 @@ pub fn update(app: &mut App, ctx: &egui::Context) {
                 }
             })
             .unwrap_or(0),
-        Some(WindowKind::Guide) | None => 0,
+        Some(WindowKind::Terminal(_) | WindowKind::Guide) | None => 0,
     };
     let key: MatchKey = (f.query.clone(), target, tab, revision);
     if f.key.as_ref() != Some(&key) {
@@ -443,7 +443,7 @@ pub fn update(app: &mut App, ctx: &egui::Context) {
                     .map(|m| team_matches(m, &app.sessions, &f.query, memory)),
                 None => None,
             },
-            Some(WindowKind::Guide) | None => None,
+            Some(WindowKind::Terminal(_) | WindowKind::Guide) | None => None,
         };
         f.matches = Arc::new(found.unwrap_or_default());
         if moved {

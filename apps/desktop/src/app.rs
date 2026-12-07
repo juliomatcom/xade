@@ -71,6 +71,7 @@ use crate::windows::{home, status_bar};
 use crate::workspace::diff::model::{is_code_change, DiffData};
 use crate::workspace::editor::{self, CloseChoice, EditorId, Editors, SaveOutcome};
 use crate::workspace::file_tree::{self, FileTree, Listing, TreeAction};
+use crate::workspace::terminal::{pty, TerminalId, TerminalVm, Terminals};
 use crate::workspace::{Tiling, WindowKind};
 use crate::{logging, workspace};
 
@@ -155,6 +156,7 @@ pub struct App {
     last_provider_loaded: bool,
     pub focused: Option<WindowKind>,
     pub editors: Editors,
+    pub terminals: Terminals,
     pub tree: FileTree,
     /// The "Get started" window while it is open.
     pub guide: Option<GuideVm>,
@@ -348,6 +350,7 @@ impl App {
             last_provider_loaded: false,
             focused: None,
             editors: Editors::default(),
+            terminals: Terminals::default(),
             tree: FileTree::default(),
             guide: None,
             guide_offered: false,
@@ -480,6 +483,7 @@ impl App {
             last_provider_loaded: true,
             focused: None,
             editors: Editors::default(),
+            terminals: Terminals::default(),
             tree: FileTree::default(),
             guide: None,
             guide_offered: false,
@@ -979,6 +983,12 @@ impl App {
             UiMsg::BackupExported(result) => self.on_backup_exported(result),
             UiMsg::BackupValidated(result) => self.on_backup_validated(result),
             UiMsg::BackupImported(result) => self.on_backup_imported(result),
+            UiMsg::TerminalReady { id, result } => {
+                if let Err(e) = &result {
+                    tracing::warn!(error = %e, "terminal shell did not start");
+                }
+                self.terminals.attach(id, result);
+            }
             UiMsg::ShutdownDone => {
                 if let Some(quit) = &mut self.quit {
                     quit.done = true;

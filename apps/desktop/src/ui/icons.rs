@@ -30,6 +30,7 @@ pub const ABOUT: &str = "\u{10E2CE}"; // info
 /// A terminal: providers are CLIs.
 pub const PROVIDERS: &str = "\u{10EAE8}"; // terminal-window
 pub const STATUS: &str = PROVIDERS;
+pub const TERMINAL: &str = PROVIDERS;
 pub const GUIDE: &str = "\u{10E0E6}"; // book-open
 pub const HELP: &str = "\u{10E3E8}"; // question
 pub const OPEN_SESSION: &str = "\u{10E256}"; // folder-open

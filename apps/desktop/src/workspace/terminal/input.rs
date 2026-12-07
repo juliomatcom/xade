@@ -6,6 +6,8 @@ use egui::{Event, ImeEvent, Key, Modifiers};
 #[derive(Clone, Copy, Default, Debug)]
 pub struct Mode {
     pub mac: bool,
+    /// Ctrl is held without Alt: any text is a side effect of a control key.
+    pub ctrl: bool,
     pub app_cursor: bool,
     pub bracketed_paste: bool,
     pub has_selection: bool,
@@ -28,6 +30,7 @@ fn bytes(b: &[u8]) -> Input {
 
 pub fn encode(event: &Event, mode: Mode) -> Input {
     match event {
+        Event::Text(_) if mode.ctrl => Input::None,
         Event::Text(s) | Event::Ime(ImeEvent::Commit(s)) if !s.is_empty() => bytes(s.as_bytes()),
         Event::Key {
             key,

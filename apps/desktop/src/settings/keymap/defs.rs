@@ -78,6 +78,13 @@ pub(super) static DEFS: &[Def] = &[
         Action::NewMultiSession,
         Group::Sessions,
         Title::new(|t| t.keymap_new_multi_session),
+        "cmd+shift+n",
+    ),
+    row(
+        "new_terminal",
+        Action::NewTerminal,
+        Group::Sessions,
+        Title::new(|t| t.keymap_new_terminal),
         "cmd+shift+t",
     ),
     row(

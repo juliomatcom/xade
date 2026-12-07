@@ -12,6 +12,7 @@ pub struct Strings {
     pub keymap_new_session: &'static str,
     /// Shortcut description: New multi-session in the selected workspace.
     pub keymap_new_multi_session: &'static str,
+    pub keymap_new_terminal: &'static str,
     /// Shortcut description: New file.
     pub keymap_new_file: &'static str,
     /// Shortcut description: Open file.
@@ -180,6 +181,7 @@ pub const EN: Strings = Strings {
     language_not_saved: |reason| format!("Language not saved: {reason}"),
     keymap_new_session: "New session in the selected workspace",
     keymap_new_multi_session: "New multi-session in the selected workspace",
+    keymap_new_terminal: "New terminal",
     keymap_new_file: "New file",
     keymap_open_file: "Open file",
     keymap_save: "Save the focused file",

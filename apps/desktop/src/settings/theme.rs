@@ -415,8 +415,6 @@ pub fn usage_color(fraction: f32) -> Color32 {
     }
 }
 
-// The terminal items are wired in T2; `expect` flags these attributes once they are not needed.
-
 /// The 16 ANSI colors of a terminal window, for the dark and the light preset.
 pub const ANSI_DARK: [Color32; 16] = [
     Color32::from_rgb(0x2e, 0x2c, 0x2c),
@@ -457,7 +455,6 @@ pub const ANSI_LIGHT: [Color32; 16] = [
 ];
 
 /// A terminal cell's color as the program asked for it; `fg` picks which default applies.
-#[cfg_attr(not(test), expect(dead_code))]
 pub fn terminal_color(color: vt100::Color, fg: bool) -> Color32 {
     match color {
         vt100::Color::Default if fg => text(),
@@ -481,7 +478,6 @@ pub fn terminal_bg() -> Color32 {
     bg_file()
 }
 
-#[cfg_attr(not(test), expect(dead_code))]
 pub fn terminal_cursor() -> Color32 {
     accent()
 }
