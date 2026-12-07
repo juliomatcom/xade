@@ -41,6 +41,12 @@
       "description": "Warunki korzystania z usługi Xade: oprogramowanie open source na licencji MIT, informacja o znakach towarowych, zewnętrzni dostawcy CLI i zastrzeżenie „w stanie, w jakim jest”.",
       "ogTitle": "Warunki korzystania z usługi — Xade",
       "ogDescription": "Podstawowe warunki korzystania z Xade i xade.pro: licencja MIT, znaki towarowe, zewnętrzne CLI i zastrzeżenie „w stanie, w jakim jest”."
+    },
+    "newsletter": {
+      "title": "Newsletter — Xade",
+      "description": "Zapisz się do newslettera Xade, aby otrzymywać ważne wydania i wiadomości, i dołącz do listy oczekujących na zdalny i mobilny przekaźnik. Tylko po angielsku.",
+      "ogTitle": "Newsletter — Xade",
+      "ogDescription": "Ważne wydania i wiadomości o Xade oraz lista oczekujących na zdalny przekaźnik."
     }
   },
   "layout": {
@@ -81,7 +87,8 @@
       "terms": "Warunki",
       "license": "Licencja MIT",
       "rights": "© {{year}} {{owner}}. Wszelkie prawa zastrzeżone.",
-      "licenseNote": "Kod źródłowy Xade udostępniono na <license>licencji MIT</license>. Xade oraz logo Xade są znakami towarowymi: {{owner}}; licencja nie przyznaje praw do nazwy ani logo."
+      "licenseNote": "Kod źródłowy Xade udostępniono na <license>licencji MIT</license>. Xade oraz logo Xade są znakami towarowymi: {{owner}}; licencja nie przyznaje praw do nazwy ani logo.",
+      "newsletter": "Newsletter"
     }
   },
   "home": {
@@ -380,12 +387,12 @@
     "eyebrow": "Prywatność",
     "title": "Lokalnie z założenia.",
     "intro": "Xade działa w całości na Twoim komputerze jako natywna aplikacja w Rust. Bez kont, bez przechowywania w chmurze, bez telemetrii i bez pośrednika między Tobą a agentami kodującymi.",
-    "updated": "Ostatnia aktualizacja: 3 grudnia 2026",
+    "updated": "Ostatnia aktualizacja: 7 grudnia 2026",
     "guaranteesTitle": "Jak Xade chroni Twoją pracę",
     "pillars": {
       "p1": {
         "title": "Zero telemetrii i zero śledzenia",
-        "body": "Xade nie zbiera analityki, metryk użycia, liczby sesji ani automatycznych sygnałów o awariach. Nie ma backendu Xade, do którego cokolwiek wysyłamy, a ta strona nie ustawia plików cookie ani skryptów śledzących stron trzecich."
+        "body": "Xade nie zbiera analityki, metryk użycia, liczby sesji ani automatycznych sygnałów o awariach. Nie ma backendu Xade, do którego cokolwiek wysyłamy. Jedyne skrypty stron trzecich w tej witrynie są na stronie newslettera."
       },
       "p2": {
         "title": "Twoje dane logowania CLI pozostają nienaruszone",
@@ -397,7 +404,7 @@
       },
       "p4": {
         "title": "Bez konta Xade, bez pośrednika, bez rozliczeń",
-        "body": "Nie ma rejestracji, subskrypcji ani narzutu na tokeny. Prompty i kod przechodzą bezpośrednio między zainstalowanymi CLI dostawców a ich dostawcami modeli, na Twoich istniejących logowaniach i zgodnie z Twoimi regułami uprawnień."
+        "body": "Korzystanie z Xade nie wymaga rejestracji ani płatnej subskrypcji i nie ma narzutu na tokeny. Prompty i kod przechodzą bezpośrednio między zainstalowanymi CLI dostawców a ich dostawcami modeli, na Twoich istniejących logowaniach i zgodnie z Twoimi regułami uprawnień."
       },
       "p5": {
         "title": "Wyłącznie ręczne zgłoszenia błędów",
@@ -425,7 +432,11 @@
       },
       "n4": {
         "title": "Ta strona (xade.pro)",
-        "body": "xade.pro to statyczna strona hostowana na GitHub Pages. GitHub Pages otrzymuje standardowe metadane żądań webowych (w tym adresy IP odwiedzających), aby podać strony. Aby pokazać w nagłówku łączną liczbę pobrań (mierzoną przez GitHub Releases), Twoja przeglądarka wysyła jedno żądanie GET tylko do odczytu do api.github.com/repos/juliomatcom/xade/releases i zapisuje sumę w sessionStorage na 15 minut; nie jest wysyłany żaden identyfikator użytkownika. Xade nie dodaje plików cookie, analityki ani zewnętrznych trackerów."
+        "body": "xade.pro to statyczna strona hostowana na GitHub Pages. GitHub Pages otrzymuje standardowe metadane żądań webowych (w tym adresy IP odwiedzających), aby podać strony. Aby pokazać w nagłówku łączną liczbę pobrań (mierzoną przez GitHub Releases), Twoja przeglądarka wysyła jedno żądanie GET tylko do odczytu do api.github.com/repos/juliomatcom/xade/releases i zapisuje sumę w sessionStorage na 15 minut; nie jest wysyłany żaden identyfikator użytkownika. Poza stroną newslettera Xade nie dodaje plików cookie, analityki ani zewnętrznych trackerów."
+      },
+      "n5": {
+        "title": "Strona newslettera (opcjonalnie)",
+        "body": "Strona newslettera ładuje formularz zapisu od Brevo (sibforms.com) chroniony przez Google reCAPTCHA. Obie usługi otrzymują Twój adres IP i dane przeglądarki i mogą ustawiać pliki cookie. Jeśli się zapiszesz, Brevo przechowuje Twój adres e-mail, aby wysyłać newsletter; każda wiadomość zawiera link do wypisania."
       }
     },
     "verifyTitle": "Sprawdź sam",
@@ -946,6 +957,19 @@
         "supermemoryIntro": "Wprowadzenie do Supermemory MCP",
         "supermemorySetup": "Konfiguracja Supermemory MCP"
       }
+    }
+  },
+  "newsletter": {
+    "eyebrow": "Newsletter",
+    "title": "Wydania i wiadomości. Bez spamu.",
+    "intro": "Zapisz się, aby otrzymywać tylko ważne wydania i wiadomości.",
+    "englishOnly": "Newsletter jest wyłącznie po angielsku.",
+    "formTitle": "Formularz zapisu do newslettera",
+    "relay": {
+      "badge": "Wkrótce",
+      "title": "Zdalna sesja / Przekaźnik mobilny",
+      "body": "Dostęp do sesji Xade z telefonu, podczas gdy pracę wykonuje Twój komputer. Ta funkcja nie jest jeszcze dostępna.",
+      "join": "Aby dołączyć do listy oczekujących, zapisz się poniżej: ogłosimy ją w newsletterze."
     }
   }
 }

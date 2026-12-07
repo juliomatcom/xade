@@ -58,6 +58,28 @@ pub struct Strings {
     pub about_update_to: fn(&str) -> String,
     /// Tooltip of the update button with the install URL.
     pub about_open_url: fn(&str) -> String,
+    /// Support dialog title.
+    pub support_title: &'static str,
+    /// Support dialog: what the project is.
+    pub support_intro: &'static str,
+    /// Support button: star the repository.
+    pub support_star: &'static str,
+    /// Support dialog: about the newsletter.
+    pub support_newsletter_note: &'static str,
+    /// Support button: subscribe to the newsletter.
+    pub support_subscribe: &'static str,
+    /// Support dialog: ask to share.
+    pub support_share_note: &'static str,
+    /// Support button: copy the website link.
+    pub support_copy_link: &'static str,
+    /// Support button after the link was copied.
+    pub support_copied: &'static str,
+    /// Support button: post about Xade on X.
+    pub support_share_x: &'static str,
+    /// Support dialog: other ways to help.
+    pub support_feedback_note: &'static str,
+    /// Support button: open the issue tracker.
+    pub support_feedback: &'static str,
     /// Help dialog title.
     pub help_title: &'static str,
     /// Help button: report a bug.
@@ -289,6 +311,17 @@ pub const EN: Strings = Strings {
     about_commit: "Commit",
     about_update_to: |latest| format!("Update to v{latest}"),
     about_open_url: |url| format!("Open {url}"),
+    support_title: "Support Xade",
+    support_intro: "Xade is free, open source (MIT) and independent. If it helps you, here is how to help back.",
+    support_star: "Star us on GitHub",
+    support_newsletter_note: "Important releases and news only, no spam. The newsletter is in English only.",
+    support_subscribe: "Subscribe to the newsletter",
+    support_share_note: "Share Xade with a friend or your team.",
+    support_copy_link: "Copy link",
+    support_copied: "Link copied",
+    support_share_x: "Share on X",
+    support_feedback_note: "Bug reports, ideas and pull requests help too.",
+    support_feedback: "Report a bug or suggest a feature",
     help_title: "Help",
     help_report_bug: "Report a bug",
     help_open_logs: "Open logs folder",

@@ -17,6 +17,7 @@ use xade_store::SessionCard;
 
 use crate::agents::running;
 use crate::agents::teams::modal::Tab;
+use crate::app::dialogs::support;
 use crate::app::{App, View};
 use crate::chat::rich::markdown::markdown;
 use crate::settings::keymap::{self, Action};

@@ -111,6 +111,13 @@ pub fn top_bar(app: &mut App, ui: &mut egui::Ui) {
                 {
                     app.keymaps_open = true;
                 }
+                if ui
+                    .button(icons::REMOTE_RELAY)
+                    .on_hover_text(t.top_remote_relay_tip)
+                    .clicked()
+                {
+                    support::open_remote_relay(ui.ctx());
+                }
                 let can_tile = app.view == View::Workspace && !app.open_windows.is_empty();
                 if ui
                     .add_enabled(

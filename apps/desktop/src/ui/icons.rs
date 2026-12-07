@@ -52,6 +52,10 @@ pub const MEMORY: &str = GUIDE;
 pub const COLLAPSED: &str = NEXT;
 pub const EXPANDED: &str = "\u{10E136}"; // caret-down
 pub const COLLAPSE_TREE: &str = "\u{10ED4C}"; // minus-square
+pub const SUPPORT: &str = "\u{10E2A8}"; // heart
+pub const REMOTE_RELAY: &str = "\u{10E1E0}"; // device-mobile
+pub const STAR: &str = "\u{10E46A}"; // star
+pub const NEWSLETTER: &str = "\u{10E218}"; // envelope-simple
 
 /// `"{icon} {label}"`.
 pub fn with(icon: &str, label: &str) -> String {
@@ -110,6 +114,10 @@ mod tests {
             COLLAPSED,
             EXPANDED,
             COLLAPSE_TREE,
+            SUPPORT,
+            REMOTE_RELAY,
+            STAR,
+            NEWSLETTER,
         ];
         // Every font the app can set, including the one it falls back to when a family fails.
         for family in [None, Some(config::BUNDLED_FONT), Some("No Such Family")] {

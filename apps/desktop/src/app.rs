@@ -195,6 +195,7 @@ pub struct App {
     pub sidebar_visible: bool,
     pub keymaps_open: bool,
     pub about_open: bool,
+    pub support_open: bool,
     pub status_open: bool,
     /// The Local provider, when the app has one: what the Local screens manage.
     pub local: Option<Arc<xade_local::LocalProvider>>,
@@ -376,6 +377,7 @@ impl App {
             sidebar_visible: true,
             keymaps_open: false,
             about_open: false,
+            support_open: false,
             status_open: false,
             local: None,
             open_local_models: false,
@@ -506,6 +508,7 @@ impl App {
             sidebar_visible: true,
             keymaps_open: false,
             about_open: false,
+            support_open: false,
             status_open: false,
             local: None,
             open_local_models: false,

@@ -8,6 +8,7 @@
 - [Shared Memory](https://xade.pro/shared-memory/)
 - [Teams](https://xade.pro/teams/)
 - [Local AI](https://xade.pro/local-ai/)
+- [Newsletter and Remote Relay waitlist (English only)](https://xade.pro/newsletter/)
 - [Privacy](https://xade.pro/privacy/)
 - [Terms of Service](https://xade.pro/terms/)
 - [Source code](https://github.com/juliomatcom/xade)

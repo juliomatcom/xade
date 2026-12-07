@@ -328,4 +328,48 @@
     <changefreq>weekly</changefreq>
     <priority>0.5</priority>
   </url>
+  <url>
+    <loc>https://xade.pro/newsletter/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://xade.pro/newsletter/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://xade.pro/es/newsletter/"/>
+    <xhtml:link rel="alternate" hreflang="pl" href="https://xade.pro/pl/newsletter/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://xade.pro/zh-tw/newsletter/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://xade.pro/newsletter/"/>
+    <lastmod>2026-12-07</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.6</priority>
+  </url>
+  <url>
+    <loc>https://xade.pro/es/newsletter/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://xade.pro/newsletter/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://xade.pro/es/newsletter/"/>
+    <xhtml:link rel="alternate" hreflang="pl" href="https://xade.pro/pl/newsletter/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://xade.pro/zh-tw/newsletter/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://xade.pro/newsletter/"/>
+    <lastmod>2026-12-07</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.6</priority>
+  </url>
+  <url>
+    <loc>https://xade.pro/pl/newsletter/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://xade.pro/newsletter/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://xade.pro/es/newsletter/"/>
+    <xhtml:link rel="alternate" hreflang="pl" href="https://xade.pro/pl/newsletter/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://xade.pro/zh-tw/newsletter/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://xade.pro/newsletter/"/>
+    <lastmod>2026-12-07</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.6</priority>
+  </url>
+  <url>
+    <loc>https://xade.pro/zh-tw/newsletter/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://xade.pro/newsletter/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://xade.pro/es/newsletter/"/>
+    <xhtml:link rel="alternate" hreflang="pl" href="https://xade.pro/pl/newsletter/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://xade.pro/zh-tw/newsletter/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://xade.pro/newsletter/"/>
+    <lastmod>2026-12-07</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.6</priority>
+  </url>
 </urlset>

@@ -386,6 +386,19 @@ pub(super) fn app_menu(app: &mut App, ui: &mut egui::Ui) {
         {
             app.whats_new.open = true;
         }
+        if ui
+            .button(icons::with(icons::REMOTE_RELAY, w.menu_remote_relay))
+            .on_hover_text(w.top_remote_relay_tip)
+            .clicked()
+        {
+            support::open_remote_relay(ui.ctx());
+        }
+        if ui
+            .button(icons::with(icons::SUPPORT, w.menu_support))
+            .clicked()
+        {
+            app.support_open = true;
+        }
         if ui.button(icons::with(icons::ABOUT, w.menu_about)).clicked() {
             app.about_open = true;
         }
