@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.21.0
+
+- **Embedded terminal windows**: open real interactive shells inside Xade right next to your chats and files with `Cmd+Shift+T` (`Ctrl+Shift+T` on Linux/Windows) or from the Sessions menu. Configure any shell path via `"terminal_shell"` in `settings.json` (defaults to your login shell on Unix or PowerShell/`cmd` on Windows), with full ANSI 16/256/truecolor support, dark/light theme matching, 10k-line scrollback, drag selection/copy, bracketed paste, and clean child reaping on close or quit. See [docs/terminal.md](docs/terminal.md).
+- **Shortcut update**: **New multi-session** moved from `Cmd/Ctrl+Shift+T` to `Cmd/Ctrl+Shift+N` (existing `settings.json` files are migrated automatically on launch).
+
 ## 0.20.1
 
 - **Top bar fix**: at the minimum window size the top bar no longer overlaps in Spanish, Polish and Traditional Chinese; the search field now shrinks to make room for the view toggle and buttons.
