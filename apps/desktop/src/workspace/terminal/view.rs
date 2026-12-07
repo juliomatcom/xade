@@ -147,7 +147,7 @@ pub fn show(
         resp.has_focus(),
         mark.as_ref(),
     );
-    paint_bar(ui, vm, track);
+    paint_bar(ui, vm, &bar, track);
     if resp.has_focus() {
         // Without this no input method (dead keys, CJK) composes into the terminal.
         let to_screen = ui
@@ -305,12 +305,26 @@ fn handle_bar(ui: &egui::Ui, vm: &mut TerminalVm, bar: &egui::Response, track: R
     }
 }
 
-fn paint_bar(ui: &egui::Ui, vm: &TerminalVm, track: Rect) {
-    if let Some((rows, max, offset)) = history(vm) {
-        let painter = ui.painter();
-        painter.rect_filled(track, 0.0, theme::border());
-        painter.rect_filled(thumb(track, rows, max, offset), 0.0, theme::text_muted());
+fn paint_bar(ui: &egui::Ui, vm: &TerminalVm, bar: &egui::Response, track: Rect) {
+    let Some((rows, max, offset)) = history(vm) else {
+        return;
+    };
+    let scroll = &ui.style().spacing.scroll;
+    let active = bar.hovered() || bar.dragged() || vm.grab.is_some();
+    let t = ui.ctx().animate_bool_responsive(bar.id, active);
+    let width = egui::lerp(scroll.floating_width..=track.width(), t);
+    let painter = ui.painter();
+    if t > 0.0 {
+        painter.rect_filled(track, 0.0, theme::bg_raised().gamma_multiply(t * 0.5));
     }
+    let mut handle = thumb(track, rows, max, offset);
+    handle.min.x = handle.max.x - width;
+    let color = if active {
+        theme::accent_hover()
+    } else {
+        theme::accent().gamma_multiply(scroll.dormant_handle_opacity)
+    };
+    painter.rect_filled(handle, 0.0, color);
 }
 
 fn handle_selection(
