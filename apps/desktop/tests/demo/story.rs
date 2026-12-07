@@ -217,6 +217,8 @@ pub fn record(out: &Path) {
         .with_step_dt(1.0 / FPS as f32)
         .with_max_steps(16)
         .with_accessibility_check(false)
+        // The camera paints its own pointer.
+        .with_render_cursor(false)
         .wgpu()
         .build_eframe(|cc| launch.into_app(cc, Some(workspace)));
     let mut cam = Camera::new(ui, stage, shop);

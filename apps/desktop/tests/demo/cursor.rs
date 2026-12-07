@@ -12,7 +12,8 @@ const ARROW: [Vec2; 7] = [
     vec2(7.1, 12.1),
     vec2(12.3, 12.1),
 ];
-const OUTLINE: f32 = 1.2;
+/// The white border around the arrow, in points.
+const OUTLINE: f32 = 1.3;
 const RING: [f32; 3] = [52.0, 211.0, 153.0];
 /// Samples per pixel along each axis.
 const SAMPLES: usize = 4;
@@ -79,7 +80,7 @@ pub fn ring(frame: &mut [u8], width: usize, at: Pos2, scale: f32, age: f32) {
 
 /// The arrow with its tip at `at` (pixels), `scale` pixels to the point.
 pub fn arrow(frame: &mut [u8], width: usize, at: Pos2, scale: f32) {
-    for (x, y) in around(frame, width, at, 21.0 * scale) {
+    for (x, y) in around(frame, width, at, 23.0 * scale) {
         let (mut fill, mut edge) = (0, 0);
         for sy in 0..SAMPLES {
             for sx in 0..SAMPLES {
@@ -87,11 +88,9 @@ pub fn arrow(frame: &mut [u8], width: usize, at: Pos2, scale: f32) {
                 let sample = pos2(x as f32 + step(sx), y as f32 + step(sy));
                 let p = ((sample - at) / scale).to_pos2();
                 if inside(p) {
-                    if edge_distance(p) < OUTLINE {
-                        edge += 1;
-                    } else {
-                        fill += 1;
-                    }
+                    fill += 1;
+                } else if edge_distance(p) < OUTLINE {
+                    edge += 1;
                 }
             }
         }
