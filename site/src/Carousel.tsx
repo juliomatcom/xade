@@ -7,6 +7,7 @@ type Slide = { label: string; src: string; alt: string; video?: boolean };
 
 const getSlides = (t: TFunction): Slide[] => [
   { label: t("home.carousel.multi.label"), src: "/app-poster.webp", video: true, alt: t("home.carousel.multi.alt") },
+  { label: t("home.carousel.terminals.label"), src: "/app-terminals.webp", alt: t("home.carousel.terminals.alt") },
   { label: t("home.carousel.home.label"), src: "/app-home.webp", alt: t("home.carousel.home.alt") },
 ];
 

@@ -116,6 +116,10 @@
         "label": "Multi-Session",
         "alt": "Xade 示範：由 #neon-1（Antigravity）、#opus-1（Claude Code）與 #v4-flash-1（OpenCode）組成的 Multi-Session，在同一視窗中規劃、撰寫並測試功能，旁邊的單一工作階段同時修正一則緩慢的查詢"
       },
+      "terminals": {
+        "label": "終端機",
+        "alt": "Xade 的四個並排視窗：剛修改完結帳功能的 Claude Code 工作階段，旁邊是三個分別執行測試、開發伺服器與 git 的終端機"
+      },
       "home": {
         "label": "首頁",
         "alt": "Xade 首頁檢視：可搜尋的工作階段格狀排列，包含附有成員代號的 Multi-Session 卡片，並顯示狀態與提示快取計時器"

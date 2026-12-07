@@ -15,3 +15,10 @@ fn record() {
     let out = std::env::var_os("XADE_DEMO_OUT").expect("set XADE_DEMO_OUT to an output folder");
     story::record(std::path::Path::new(&out));
 }
+
+#[test]
+#[ignore = "renders media on a GPU or Mesa; run scripts/record-demo.sh"]
+fn record_terminals() {
+    let out = std::env::var_os("XADE_DEMO_OUT").expect("set XADE_DEMO_OUT to an output folder");
+    story::record_terminals(std::path::Path::new(&out));
+}

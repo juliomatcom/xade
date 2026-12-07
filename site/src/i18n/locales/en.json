@@ -116,6 +116,10 @@
         "label": "Multi-Session",
         "alt": "Xade demo: a Multi-Session of #neon-1 on Antigravity, #opus-1 on Claude Code and #v4-flash-1 on OpenCode plans, codes and tests a feature in one window while a solo session fixes a slow query beside it"
       },
+      "terminals": {
+        "label": "Terminals",
+        "alt": "Xade with four tiled windows: a Claude Code session that just edited checkout, beside three terminals running tests, a dev server and git"
+      },
       "home": {
         "label": "Home",
         "alt": "Xade Home view: a grid of searchable sessions, including a Multi-Session card with its member handles, with status and prompt-cache timers"

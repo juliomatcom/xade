@@ -116,6 +116,10 @@
         "label": "Multi-Session",
         "alt": "Demo Xade: Multi-Session z #neon-1 na Antigravity, #opus-1 na Claude Code i #v4-flash-1 na OpenCode planuje, koduje i testuje funkcję w jednym oknie, a obok samodzielna sesja naprawia wolne zapytanie"
       },
+      "terminals": {
+        "label": "Terminale",
+        "alt": "Xade z czterema oknami obok siebie: sesja Claude Code po edycji checkoutu oraz trzy terminale z testami, serwerem deweloperskim i gitem"
+      },
       "home": {
         "label": "Start",
         "alt": "Widok główny Xade: siatka przeszukiwalnych sesji, w tym karta Multi-Session z uchwytami członków, ze statusem i licznikami pamięci podręcznej promptów"
