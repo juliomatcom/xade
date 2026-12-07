@@ -8,14 +8,14 @@ use std::process::{Child, Command, Stdio};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use egui::{pos2, vec2, Event, Key, Modifiers, Rect};
+use egui::{pos2, vec2, Event, Key, Modifiers, Pos2, Rect, Vec2};
 use egui_kittest::kittest::Queryable;
 use egui_kittest::Harness;
 use xade::App;
 use xade_core::{ProviderEvent, UsageTotals};
 
-use crate::lens;
 use crate::provider::Stage;
+use crate::{cursor, lens};
 
 pub const FPS: u32 = 30;
 /// Logical window size, wide enough for the top bar to show all three quotas. Frames are
@@ -24,6 +24,11 @@ pub const SIZE: [f32; 2] = [1560.0, 854.0];
 pub const SCALE: f32 = 3.0;
 /// The video's size in pixels.
 pub const VIDEO: [usize; 2] = [1920, 1050];
+/// Video frames per story frame: stretches the story to a pace a viewer can follow. The app's own
+/// animations keep their speed.
+const PACE: f32 = 1.6;
+/// How long a click's ring spreads, in video frames.
+const RING_FRAMES: u32 = 12;
 
 enum Cue {
     Model(&'static str, ProviderEvent),
@@ -37,6 +42,18 @@ struct Zoom {
     to: Rect,
     start: u32,
     frames: u32,
+}
+
+/// The pointer on its way to a target.
+struct Glide {
+    from: Pos2,
+    to: Pos2,
+    start: u32,
+    frames: u32,
+}
+
+fn ease(t: f32) -> f32 {
+    t * t * t * (t * (t * 6.0 - 15.0) + 10.0)
 }
 
 /// The whole window, in logical points.
@@ -54,6 +71,13 @@ pub struct Camera {
     tools: u32,
     view: Rect,
     zoom: Option<Zoom>,
+    /// Video frames played; `frame` counts story frames.
+    shot: u32,
+    owed: f32,
+    pub pointer: Pos2,
+    glide: Option<Glide>,
+    /// Where and on which video frame the last click landed.
+    clicked: Option<(Pos2, u32)>,
 }
 
 impl Camera {
@@ -68,6 +92,11 @@ impl Camera {
             tools: 0,
             view: full_view(),
             zoom: None,
+            shot: 0,
+            owed: 0.0,
+            pointer: pos2(SIZE[0] * 0.55, SIZE[1] * 0.6),
+            glide: None,
+            clicked: None,
         }
     }
 
@@ -76,7 +105,7 @@ impl Camera {
         self.zoom = Some(Zoom {
             from: self.view,
             to,
-            start: self.frame,
+            start: self.shot,
             frames,
         });
     }
@@ -97,8 +126,8 @@ impl Camera {
         let Some(z) = &self.zoom else {
             return;
         };
-        let t = ((self.frame - z.start + 1) as f32 / z.frames as f32).min(1.0);
-        let eased = t * t * t * (t * (t * 6.0 - 15.0) + 10.0);
+        let t = ((self.shot - z.start + 1) as f32 / z.frames as f32).min(1.0);
+        let eased = ease(t);
         self.view = Rect::from_min_max(
             z.from.min + (z.to.min - z.from.min) * eased,
             z.from.max + (z.to.max - z.from.max) * eased,
@@ -111,7 +140,9 @@ impl Camera {
     /// Starts piping every later frame into a near-lossless master video.
     pub fn roll(&mut self, master: &Path) {
         let [w, h] = VIDEO;
-        let child = Command::new("ffmpeg")
+        // The demo narrows `PATH`, so the script passes where ffmpeg is.
+        let ffmpeg = std::env::var_os("XADE_DEMO_FFMPEG").unwrap_or_else(|| "ffmpeg".into());
+        let child = Command::new(ffmpeg)
             .args(["-y", "-loglevel", "error", "-f", "rawvideo"])
             .args(["-pix_fmt", "rgba", "-s", &format!("{w}x{h}")])
             .args(["-r", &FPS.to_string(), "-i", "-"])
@@ -155,21 +186,49 @@ impl Camera {
                     }
                 }
             }
-            // Gives the session actors time to carry the events to the UI's channel.
-            std::thread::sleep(Duration::from_millis(12));
-            self.ui.step();
-            self.aim();
-            if let Some(child) = &mut self.encoder {
-                let image = self.ui.render().expect("render a frame");
-                let window = Rect::from_min_max(
-                    (self.view.min.to_vec2() * SCALE).to_pos2(),
-                    (self.view.max.to_vec2() * SCALE).to_pos2(),
-                );
-                let frame = lens::resample(&image, image.width() as usize, window, VIDEO);
-                child.stdin.as_mut().unwrap().write_all(&frame).unwrap();
+            self.owed += if self.encoder.is_some() { PACE } else { 1.0 };
+            while self.owed >= 1.0 {
+                self.shoot();
+                self.owed -= 1.0;
             }
             self.frame += 1;
         }
+    }
+
+    /// Steps the app one video frame and, while rolling, records it.
+    fn shoot(&mut self) {
+        if let Some(g) = &self.glide {
+            let t = ((self.shot - g.start + 1) as f32 / g.frames as f32).min(1.0);
+            self.pointer = g.from + (g.to - g.from) * ease(t);
+            self.ui.event(Event::PointerMoved(self.pointer));
+            if t >= 1.0 {
+                self.glide = None;
+            }
+        }
+        // Gives the session actors time to carry the events to the UI's channel.
+        std::thread::sleep(Duration::from_millis(12));
+        self.ui.step();
+        self.aim();
+        if let Some(child) = &mut self.encoder {
+            let image = self.ui.render().expect("render a frame");
+            let window = Rect::from_min_max(
+                (self.view.min.to_vec2() * SCALE).to_pos2(),
+                (self.view.max.to_vec2() * SCALE).to_pos2(),
+            );
+            let mut frame = lens::resample(&image, image.width() as usize, window, VIDEO);
+            let zoom = VIDEO[0] as f32 / self.view.width();
+            let project = |p: Pos2| ((p - self.view.min) * zoom).to_pos2();
+            let scale = 1.3 * zoom.min(2.0);
+            if let Some((at, shot)) = self.clicked {
+                let age = (self.shot - shot) as f32 / RING_FRAMES as f32;
+                if age < 1.0 {
+                    cursor::ring(&mut frame, VIDEO[0], project(at), scale, age);
+                }
+            }
+            cursor::arrow(&mut frame, VIDEO[0], project(self.pointer), scale);
+            child.stdin.as_mut().unwrap().write_all(&frame).unwrap();
+        }
+        self.shot += 1;
     }
 
     pub fn run_until(&mut self, frame: u32) {
@@ -193,8 +252,16 @@ impl Camera {
     }
 
     pub fn still(&mut self, path: &Path) {
+        // No hover highlight or tooltip in a still.
+        self.ui.remove_cursor();
+        for _ in 0..3 {
+            self.ui.step();
+        }
         let image = self.ui.render().expect("render a still");
         image.save(path).expect("save the still");
+        if self.encoder.is_some() {
+            self.ui.event(Event::PointerMoved(self.pointer));
+        }
     }
 
     fn cue(&mut self, at: u32, cue: Cue) {
@@ -343,34 +410,103 @@ impl Camera {
         self.run(3);
     }
 
-    pub fn click(&mut self, label: &str) {
-        self.ui.get_by_label(label).click();
+    /// Glides the pointer to `to`; off camera it just jumps there.
+    pub fn point_at(&mut self, to: Pos2) {
+        if self.encoder.is_none() {
+            return;
+        }
+        let distance = (to - self.pointer).length();
+        self.glide = Some(Glide {
+            from: self.pointer,
+            to,
+            start: self.shot,
+            frames: (16.0 + distance / 45.0).min(36.0) as u32,
+        });
+        while self.glide.is_some() {
+            self.run(1);
+        }
+        self.run(4);
+    }
+
+    /// Moves the pointer onto `label` and shows a click there, without sending one.
+    pub fn mime_click(&mut self, label: &str) {
+        let to = self.ui.get_by_label(label).rect().center();
+        self.point_at(to);
+        self.clicked = Some((to, self.shot));
+        self.run(5);
+    }
+
+    /// Clicks at `at` as a person would: on camera the pointer travels there and stays.
+    pub fn click_at(&mut self, at: Pos2) {
+        self.point_at(at);
+        if self.encoder.is_some() {
+            self.clicked = Some((at, self.shot));
+        }
+        self.ui.event(Event::PointerMoved(at));
+        for pressed in [true, false] {
+            self.ui.event(Event::PointerButton {
+                pos: at,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: Modifiers::NONE,
+            });
+            self.run(1);
+        }
         self.run(3);
-        self.ui.remove_cursor();
+        if self.encoder.is_none() {
+            self.ui.remove_cursor();
+        }
+    }
+
+    pub fn click(&mut self, label: &str) {
+        let at = self.ui.get_by_label(label).rect().center();
+        self.click_at(at);
+    }
+
+    /// Clicks the widget whose label has `part` in it.
+    pub fn click_containing(&mut self, part: &str) {
+        let at = self.ui.get_by_label_contains(part).rect().center();
+        self.click_at(at);
+    }
+
+    /// Clicks the dropdown that shows `value`.
+    pub fn open_dropdown(&mut self, value: &str) {
+        let at = self
+            .ui
+            .get_all_by_role(egui::accesskit::Role::ComboBox)
+            .find(|n| n.value().as_deref() == Some(value))
+            .expect("the dropdown")
+            .rect()
+            .center();
+        self.click_at(at);
     }
 
     /// Clicks the multi-session tab `label`, found on the same row as the "Team" tab.
     pub fn tab(&mut self, label: &str) {
         let y = self.ui.get_by_label("Team").rect().center().y;
-        self.ui
+        let at = self
+            .ui
             .get_all_by_label(label)
             .find(|n| n.rect().y_range().contains(y))
             .expect("the tab")
-            .click();
-        self.run(3);
-        self.ui.remove_cursor();
+            .rect()
+            .center();
+        self.click_at(at);
     }
 
     /// Clicks the chat box in the same column as `label`.
     pub fn focus_chat(&mut self, label: &str) {
         let x = self.ui.get_by_label(label).rect().center().x;
-        self.ui
+        let at = self
+            .ui
             .get_all_by_role(egui::accesskit::Role::MultilineTextInput)
             .find(|b| b.rect().x_range().contains(x))
             .expect("a chat box in that window")
-            .click();
-        self.run(3);
-        self.ui.remove_cursor();
+            .rect()
+            .center();
+        self.click_at(at);
+        // Out of the way of the words about to be typed.
+        self.point_at(at + Vec2::new(140.0, 46.0));
     }
 
     pub fn type_text(&mut self, text: &str, per_frame: usize) {

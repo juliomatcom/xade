@@ -13,8 +13,8 @@ use egui_kittest::Harness;
 use time::OffsetDateTime;
 use xade::icons;
 use xade_core::{
-    AgentProvider, Effort, ImportedMessage, ImportedSession, MultiMemberSpec, ProviderId, Role,
-    SavedTeam, SavedTeamMember, TeamId, UsageTotals,
+    AgentProvider, Effort, ImportedMessage, ImportedSession, ProviderId, Role, SavedTeam,
+    SavedTeamMember, TeamId, UsageTotals,
 };
 use xade_runtime::TeamStore;
 
@@ -208,7 +208,7 @@ pub fn record(out: &Path) {
             history: Vec::new(),
         }),
     ];
-    let team = saved_team(&root.join("data"));
+    saved_team(&root.join("data"));
     let (_rt, launch) = xade::backend_with(&root.join("data"), providers).expect("backend");
     let workspace = shop.clone();
     let ui = Harness::builder()
@@ -221,12 +221,12 @@ pub fn record(out: &Path) {
         .build_eframe(|cc| launch.into_app(cc, Some(workspace)));
     let mut cam = Camera::new(ui, stage, shop);
 
-    team_and_solo(&mut cam, out, &team);
+    team_and_solo(&mut cam, out);
     home(&mut cam, out);
     let _ = std::fs::remove_dir_all(&root);
 }
 
-fn team_and_solo(cam: &mut Camera, out: &Path, team: &SavedTeam) {
+fn team_and_solo(cam: &mut Camera, out: &Path) {
     cam.run_until_ui("the workspace's session window", |c| {
         c.ui.query_by_label(&icons::with(icons::AUTO, "Auto: OFF"))
             .is_some()
@@ -263,35 +263,18 @@ fn team_and_solo(cam: &mut Camera, out: &Path, team: &SavedTeam) {
     cam.roll(&out.join("master.mp4"));
     solo_turn(cam, cam.now());
 
-    // Pick the team right away.
+    // Pick the team.
     cam.run(10);
-    cam.press(Modifiers::COMMAND | Modifiers::SHIFT, Key::N);
+    cam.click("Multi");
     cam.run_until_ui("the New Multi-Session modal", |c| {
         c.ui.query_by_label("New Multi-Session").is_some()
     });
-    // The saved team is picked: its roster fills the rows, as choosing it in the dropdown does.
-    {
-        let state = cam
-            .ui
-            .state_mut()
-            .multi_create
-            .as_mut()
-            .expect("the modal's state");
-        state.team = Some(team.id);
-        state.rows = team
-            .members
-            .iter()
-            .map(|m| MultiMemberSpec {
-                provider_id: m.provider_id,
-                model_id: m.model_id.clone(),
-                effort: m.effort,
-                auto_mode: true,
-            })
-            .collect();
-    }
+    cam.run(10);
+    cam.open_dropdown("New (one-off)");
+    cam.click_containing(TEAM_NAME);
     cam.run(30);
     cam.still(&out.join("modal.png"));
-    cam.run(FPS / 2);
+    cam.mime_click("Start Multi-Session");
     // The team takes the left tile; off camera, so no frame shows it arriving on the right.
     cam.off_camera(|cam| {
         cam.click("Start Multi-Session");
@@ -305,7 +288,7 @@ fn team_and_solo(cam: &mut Camera, out: &Path, team: &SavedTeam) {
 
     // Brief the lead.
     cam.focus_chat("Team");
-    cam.type_text(TEAM_PROMPT, 4);
+    cam.type_text(TEAM_PROMPT, 1);
     cam.run(6);
     cam.press(Modifiers::COMMAND, Key::Enter);
     cam.await_prompt(NEON, 1);
@@ -355,7 +338,7 @@ fn team_and_solo(cam: &mut Camera, out: &Path, team: &SavedTeam) {
     let end = cam.done(t + 2, NEON, 44_000);
     cam.run_until(end.max(button_end).max(lead_end) + 15);
     cam.still(&out.join("team-done.png"));
-    cam.run(4 * FPS);
+    cam.run(2 * FPS);
     cam.cut();
 }
 
@@ -521,6 +504,9 @@ fn open_tree(cam: &mut Camera) {
 /// The Home grid, with the team listed as one card among older sessions.
 fn home(cam: &mut Camera, out: &Path) {
     cam.click(&icons::with(icons::HOME, "Home"));
+    // A lone workspace is selected at launch, which would hide the other projects' cards.
+    cam.open_dropdown("acme-store");
+    cam.click("All Workspaces");
     cam.run(FPS);
     cam.ui.remove_cursor();
     cam.run(2 * FPS);

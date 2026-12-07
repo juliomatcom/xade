@@ -7,7 +7,7 @@ cd "$(dirname "$0")/.."
 out="$(pwd)/target/demo-media"
 rm -rf "$out"
 # One at a time: each test sets `HOME` and `PATH` for the whole process.
-XADE_DEMO_OUT="$out" cargo test -p xade --release --test demo -- --ignored --test-threads=1
+XADE_DEMO_OUT="$out" XADE_DEMO_FFMPEG="$(command -v ffmpeg)" cargo test -p xade --release --test demo -- --ignored --test-threads=1
 
 web=site/public
 docs=docs/images
