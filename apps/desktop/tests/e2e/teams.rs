@@ -5,7 +5,7 @@ use egui::{Key, Modifiers};
 use egui_kittest::kittest::Queryable;
 use xade::icons;
 
-use crate::support::{top_multi, Xade};
+use crate::support::Xade;
 
 /// A team made in the Teams dialog, with instructions and a memory, starts from the Multi
 /// dialog with its instructions at the top of the first prompt; a copy takes everything along.
@@ -64,7 +64,7 @@ fn a_team_is_composed_started_and_copied() {
     x.ui.get_by_label(xade::i18n::EN.agents.teams_close).click();
     x.settle();
 
-    top_multi(&x.ui).expect("the top bar's team button").click();
+    x.ui.get_by_label(xade::i18n::EN.windows.top_multi).click();
     x.settle();
     x.ui.get_all_by_role(egui::accesskit::Role::ComboBox)
         .find(|n| format!("{n:?}").contains("one-off"))
@@ -116,7 +116,7 @@ fn a_team_is_composed_started_and_copied() {
 #[test]
 fn a_running_team_is_saved_and_then_deleted() {
     let mut x = Xade::start(&[("README.md", "hi")], [1280.0, 800.0]);
-    top_multi(&x.ui).expect("the top bar's team button").click();
+    x.ui.get_by_label(xade::i18n::EN.windows.top_multi).click();
     x.settle();
     x.ui.get_by_label(xade::i18n::EN.windows.mm_start).click();
     x.wait_for("the window", |ui| {

@@ -600,6 +600,7 @@ pub const PL: Strings = Strings {
         top_new_session: "Nowa sesja",
         top_select_workspace: "Najpierw wybierz obszar roboczy na pasku bocznym",
         top_new_session_tip: |key| format!("Nowa sesja ({key})"),
+        top_new_terminal: "Nowy terminal",
         top_new_terminal_tip: |key| format!("Nowy terminal ({key})"),
         top_no_provider: "Brak dostępnego dostawcy",
         top_multi: "Wiele",

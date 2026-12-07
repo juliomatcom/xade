@@ -223,6 +223,11 @@ pub(super) fn set_scope(app: &mut App, scope: Option<WorkspaceId>) {
     }
 }
 
+/// The accessible name of an icon-only button, which would otherwise be its glyph.
+fn named(button: &egui::Response, enabled: bool, name: &str) {
+    button.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, name));
+}
+
 /// Open session, New Session and (when 2+ providers are available) the provider picker, grouped
 /// in one container on the left of the top bar.
 pub(super) fn session_controls(app: &mut App, ui: &mut egui::Ui) {
@@ -248,16 +253,17 @@ pub(super) fn session_controls(app: &mut App, ui: &mut egui::Ui) {
                     .on_hover_text((t.top_new_session_tip)(&keymap::shortcut_text(
                         Action::NewSession,
                     )));
+                named(&new, enabled, t.top_new_session);
                 if new.clicked() {
                     app.new_session();
                 }
-                if ui
+                let terminal = ui
                     .button(icons::TERMINAL)
                     .on_hover_text((t.top_new_terminal_tip)(&keymap::shortcut_text(
                         Action::NewTerminal,
-                    )))
-                    .clicked()
-                {
+                    )));
+                named(&terminal, true, t.top_new_terminal);
+                if terminal.clicked() {
                     app.open_terminal();
                 }
                 let disabled_tip = if app.home.scope.is_none() {
@@ -271,6 +277,7 @@ pub(super) fn session_controls(app: &mut App, ui: &mut egui::Ui) {
                     .on_hover_text((t.top_new_multi_tip)(&keymap::shortcut_text(
                         Action::NewMultiSession,
                     )));
+                named(&multi_btn, enabled, t.top_multi);
                 if multi_btn.clicked() {
                     app.open_multi_create();
                 }
