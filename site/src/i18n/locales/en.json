@@ -181,6 +181,10 @@
         "title": "Side by side",
         "desc": "Run multiple agent sessions in side-by-side windows."
       },
+      "terminal": {
+        "title": "Terminals built in",
+        "desc": "Your own shell in a window beside chats and files: a real terminal on macOS, Linux and Windows, with the shell you choose."
+      },
       "setup": {
         "title": "Your setup, as is",
         "desc": "Your login, CLAUDE.md files, MCP servers, skills and permission rules all apply."
@@ -487,7 +491,7 @@
     "next": "Next card",
     "chooseStep": "Choose step",
     "stepLabel": "Step {{n}}: {{title}}",
-    "openWith": "Open with Multi or Cmd+Shift+T.",
+    "openWith": "Open with Multi or Cmd+Shift+N.",
     "teamsLink": "Teams →",
     "memoryLink": "Shared Memory →",
     "guideLink": "Teams guide",

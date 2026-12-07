@@ -54,6 +54,7 @@ const getPillars = (t: TFunction): [title: string, desc: string, icon: () => Rea
 
 const getFeatures = (t: TFunction): [string, string][] => [
   [t("home.features.sideBySide.title"), t("home.features.sideBySide.desc")],
+  [t("home.features.terminal.title"), t("home.features.terminal.desc")],
   [t("home.features.setup.title"), t("home.features.setup.desc")],
   [t("home.features.review.title"), t("home.features.review.desc")],
   [t("home.features.search.title"), t("home.features.search.desc")],
@@ -245,7 +246,7 @@ export default function App() {
           </p>
           <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {features.map(([title, d]) => (
-              <article key={title} className="rounded-xl border border-edge bg-slab/60 p-4 transition hover:border-jade-deep sm:p-6">
+              <article key={title} className="rounded-xl border border-edge bg-slab/60 p-4 transition hover:border-jade-deep sm:last:col-span-2 sm:p-6 lg:last:col-span-3">
                 <h3 className="font-semibold text-white">{title}</h3>
                 <p className="mt-2 text-sm leading-relaxed text-slate-400">{d}</p>
               </article>

@@ -181,6 +181,10 @@
         "title": "並排檢視",
         "desc": "在並排視窗中同時執行多個代理工作階段。"
       },
+      "terminal": {
+        "title": "內建終端機",
+        "desc": "你自己的 Shell，在聊天與檔案旁的視窗中：macOS、Linux 與 Windows 上的真正終端機，Shell 由你選擇。"
+      },
       "setup": {
         "title": "維持你原本的設定",
         "desc": "你的登入、CLAUDE.md 檔案、MCP 伺服器、技能與權限規則全部適用。"
@@ -487,7 +491,7 @@
     "next": "下一張卡片",
     "chooseStep": "選擇步驟",
     "stepLabel": "步驟 {{n}}：{{title}}",
-    "openWith": "以 Multi 開啟，或按 Cmd+Shift+T。",
+    "openWith": "以 Multi 開啟，或按 Cmd+Shift+N。",
     "teamsLink": "團隊 →",
     "memoryLink": "共享記憶 →",
     "guideLink": "團隊指南",

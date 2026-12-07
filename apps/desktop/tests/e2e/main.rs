@@ -17,4 +17,6 @@ mod multi_session;
 mod rich_output;
 mod support;
 mod teams;
+#[cfg(unix)]
+mod terminal;
 mod workspace;

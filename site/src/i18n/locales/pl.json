@@ -181,6 +181,10 @@
         "title": "Obok siebie",
         "desc": "Uruchamiaj wiele sesji agentów w oknach obok siebie."
       },
+      "terminal": {
+        "title": "Wbudowane terminale",
+        "desc": "Twoja własna powłoka w oknie obok czatów i plików: prawdziwy terminal na macOS, Linuksie i Windows, z wybraną przez Ciebie powłoką."
+      },
       "setup": {
         "title": "Twoja konfiguracja, bez zmian",
         "desc": "Twoje logowanie, pliki CLAUDE.md, serwery MCP, skille i reguły uprawnień — wszystko działa."
@@ -487,7 +491,7 @@
     "next": "Następna karta",
     "chooseStep": "Wybierz krok",
     "stepLabel": "Krok {{n}}: {{title}}",
-    "openWith": "Otwórz przez Multi lub Cmd+Shift+T.",
+    "openWith": "Otwórz przez Multi lub Cmd+Shift+N.",
     "teamsLink": "Zespoły →",
     "memoryLink": "Wspólna pamięć →",
     "guideLink": "Przewodnik po zespołach",

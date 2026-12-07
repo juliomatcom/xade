@@ -13,6 +13,7 @@ Xade reads `settings.json` from its data folder (`<data dir>/xade/`, or `XADE_DA
 | `word_wrap` | `true` | Wrap long lines in file windows at word boundaries; `false` scrolls them sideways. |
 | `show_fps` | `false` | Show the frame rate at the right of the status bar. |
 | `restore_windows` | `true` | Reopen the session and file windows left open when Xade starts without a path. |
+| `terminal_shell` | `null` | The shell of [terminal windows](terminal.md): a program name or path (`~/` works). `null` is your `$SHELL` on macOS and Linux, and PowerShell or `cmd` on Windows. Applies to terminals opened afterwards. |
 | `shared_memory` | `true` | Shared memory: the memory note and reply tags, and `/remember` and `/forget`. `false` turns them off; the files stay on disk. |
 | `input_break_all` | `true` | The session text box breaks long words anywhere (like CSS `word-break: break-all`), saving space; `false` wraps only at word boundaries. |
 | `send_on_enter` | `true` | When `true`, pressing Enter sends the prompt, Shift+Enter inserts a newline, and the `send` shortcut (Cmd+Enter) sends the other way while a turn runs; set to `false` to require `send` (Cmd+Enter) and `send_other` (Cmd+Shift+Enter). |
@@ -61,12 +62,17 @@ An update that changes the default look resets `font_family`, `code_font_family`
 
 The `shortcuts` object maps an action name to its keys: `"cmd+t"`, or two keys for a chord, `"cmd+k cmd+m"`. `cmd` is Ctrl off macOS; modifiers are `cmd`, `ctrl`, `alt` and `shift`. Two actions cannot share keys, and a single key cannot also start a chord. Esc closing a modal is fixed.
 
+While a [terminal](terminal.md) has the keyboard, a Ctrl key without Shift or Alt goes to its shell instead of running a shortcut, except Ctrl+Tab and Ctrl+1…9. On macOS that leaves every Cmd shortcut working; off macOS, where `cmd` is Ctrl, only shortcuts with Shift, Ctrl+Tab and Ctrl+1…9 work there.
+
+A `settings.json` from before terminal windows is updated once, after a backup: `new_multi_session` moves from `cmd+shift+t` to `cmd+shift+n` and `new_terminal` is added (`cmd+alt+t` if your own shortcuts use `cmd+shift+t`).
+
 **Sessions**
 
 | Key | Default | Action |
 |---|---|---|
 | `new_session` | `cmd+t` | New session in the selected workspace |
-| `new_multi_session` | `cmd+shift+t` | New multi-session in the selected workspace |
+| `new_multi_session` | `cmd+shift+n` | New multi-session in the selected workspace |
+| `new_terminal` | `cmd+shift+t` | New terminal |
 | `open_picker` | `cmd+shift+p` | Open session picker |
 | `search_sessions` | `cmd+shift+f` | Fuzzy search sessions |
 | `close_window` | `cmd+w` | Close the focused window |

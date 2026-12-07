@@ -4,6 +4,7 @@
 
 - [Multi-Session](multi-session.md): several models in one window and one folder.
 - [Saved Teams](teams.md): reusable rosters with their own instructions and memory.
+- [Terminal](terminal.md): your shell in a window beside the chats.
 - [Settings](settings.md): where Xade stores its settings and what they do.
 
 ## Providers

@@ -6,7 +6,7 @@ A Multi-Session is a team of models in one window, all working in the same folde
 
 ## Start a team
 
-Select a workspace in the sidebar, then click **Multi** in the top bar or press Cmd+Shift+T (Ctrl+Shift+T off macOS).
+Select a workspace in the sidebar, then click **Multi** in the top bar or press Cmd+Shift+N (Ctrl+Shift+N off macOS).
 
 ![The New Multi-Session dialog with three members](images/multi-session-new.webp)
 

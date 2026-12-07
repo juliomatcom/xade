@@ -181,6 +181,10 @@
         "title": "Lado a lado",
         "desc": "Ejecuta varias sesiones de agentes en ventanas lado a lado."
       },
+      "terminal": {
+        "title": "Terminales integradas",
+        "desc": "Tu propio shell en una ventana junto a los chats y los archivos: una terminal real en macOS, Linux y Windows, con el shell que elijas."
+      },
       "setup": {
         "title": "Tu configuración, tal cual",
         "desc": "Tu inicio de sesión, los archivos CLAUDE.md, los servidores MCP, las skills y las reglas de permisos se aplican todos."
@@ -487,7 +491,7 @@
     "next": "Tarjeta siguiente",
     "chooseStep": "Elegir paso",
     "stepLabel": "Paso {{n}}: {{title}}",
-    "openWith": "Abre con Multi o Cmd+Shift+T.",
+    "openWith": "Abre con Multi o Cmd+Shift+N.",
     "teamsLink": "Equipos →",
     "memoryLink": "Memoria compartida →",
     "guideLink": "Guía de equipos",
