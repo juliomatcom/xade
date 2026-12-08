@@ -155,7 +155,7 @@ function InteractiveInspector() {
   const current = MARKS.find((m) => m.id === active) ?? MARKS[1];
 
   return (
-    <section className="py-20" aria-labelledby="inspector">
+    <section data-toc={t("toc.computerUse.inspector")} className="py-20" aria-labelledby="inspector">
       <div className="flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
         <div className="max-w-2xl">
           <p className="font-mono text-sm uppercase tracking-[0.2em] text-jade">{t("computerUse.inspector.eyebrow")}</p>
@@ -338,7 +338,7 @@ export default function ComputerUse() {
       <Header />
       <main className="relative mx-auto max-w-6xl px-3 sm:px-6">
         {/* Hero */}
-        <section className="relative pb-10 pt-8 text-center md:pt-12">
+        <section data-toc={t("toc.computerUse.hero")} className="relative pb-10 pt-8 text-center md:pt-12">
           <div className="inline-flex items-center gap-2.5 border border-jade/40 bg-jade/10 px-3.5 py-1.5 font-mono text-sm font-medium uppercase tracking-[0.2em] text-jade">
             <CursorIcon className="size-4" />
             <span>{t("computerUse.hero.eyebrow")}</span>
@@ -376,7 +376,7 @@ export default function ComputerUse() {
         <InteractiveInspector />
 
         {/* Honest Editorial Split: Where it shines vs. When NOT to use it (zero cards) */}
-        <section className="border-t border-edge py-20" aria-labelledby="when">
+        <section data-toc={t("toc.computerUse.when")} className="border-t border-edge py-20" aria-labelledby="when">
           <div className="grid gap-12 md:grid-cols-12 md:gap-0">
             <div className="md:col-span-7 md:border-r md:border-edge md:pr-12">
               <p className="font-mono text-sm uppercase tracking-[0.2em] text-jade">{t("computerUse.when.goodEyebrow")}</p>
@@ -404,7 +404,7 @@ export default function ComputerUse() {
         </section>
 
         {/* Safety Rail anchored by physical keycaps (zero cards) */}
-        <section className="border-t border-edge py-20" aria-labelledby="control">
+        <section data-toc={t("toc.computerUse.control")} className="border-t border-edge py-20" aria-labelledby="control">
           <div className="grid gap-12 lg:grid-cols-12">
             <div className="lg:col-span-4">
               <p className="font-mono text-sm uppercase tracking-[0.2em] text-amber-400">{t("computerUse.control.eyebrow")}</p>
@@ -441,7 +441,7 @@ export default function ComputerUse() {
         </section>
 
         {/* Typographic Accordion FAQ (no card box) */}
-        <section className="border-t border-edge py-20" aria-labelledby="questions">
+        <section data-toc={t("toc.computerUse.questions")} className="border-t border-edge py-20" aria-labelledby="questions">
           <div className="grid gap-10 lg:grid-cols-12">
             <div className="lg:col-span-4">
               <h2 id="questions" className="text-3xl font-semibold tracking-tight text-white">
@@ -479,7 +479,7 @@ export default function ComputerUse() {
         </section>
 
         {/* Minimal typographic CTA (no card box) */}
-        <section className="border-t border-edge py-20 text-center" aria-labelledby="cta">
+        <section data-toc={t("toc.computerUse.cta")} className="border-t border-edge py-20 text-center" aria-labelledby="cta">
           <div className="mx-auto inline-flex size-12 items-center justify-center border border-jade/40 bg-jade/10 text-jade">
             <CursorIcon className="size-6" />
           </div>

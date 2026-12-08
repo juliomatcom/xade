@@ -12,7 +12,7 @@ use crate::ui::icons;
 use crate::workspace::Env;
 
 /// Side of the CLI mark before the model picker.
-const CLI_MARK: f32 = 16.0;
+const CLI_MARK: f32 = 18.0;
 
 /// The `+` attach button shared by single-session and multi-session composers.
 pub(crate) fn attach_button(ui: &mut egui::Ui) -> bool {
@@ -133,22 +133,17 @@ pub(super) fn controls(ui: &mut egui::Ui, vm: &mut SessionVm, env: &Env) -> bool
             .response
             .on_hover_text(t.composer_thinking_tip);
         let on = vm.session.auto_mode;
-        let (text, fill, fg, stroke) = if on {
-            (
-                icons::with(icons::AUTO, t.composer_auto_on),
-                theme::ok_bg(),
-                theme::ok(),
-                theme::ok(),
-            )
+        let (label, fill, fg, stroke) = if on {
+            (t.composer_auto_on, theme::ok_bg(), theme::ok(), theme::ok())
         } else {
             (
-                icons::with(icons::AUTO, t.composer_auto_off),
+                t.composer_auto_off,
                 theme::bg_hover(),
                 theme::text(),
                 egui::Color32::TRANSPARENT,
             )
         };
-        let pill = egui::Button::new(RichText::new(text).small().color(fg))
+        let pill = egui::Button::new(pill_label(ui, icons::AUTO, Some(label), fg))
             .fill(fill)
             .stroke(egui::Stroke::new(1.0, stroke));
         if ui.add(pill).clicked() {
@@ -200,22 +195,57 @@ fn computer_pill(ui: &mut egui::Ui, vm: &SessionVm) {
             egui::Color32::TRANSPARENT,
         )
     };
-    let text = if compact {
-        icons::COMPUTER.to_string()
-    } else {
-        icons::with(icons::COMPUTER, label)
-    };
+    let job = pill_label(ui, icons::COMPUTER, (!compact).then_some(label), fg);
     let tip = if compact {
         format!("{label} — {}", t.computer_pill_tip)
     } else {
         t.computer_pill_tip.to_string()
     };
-    let pill = egui::Button::new(RichText::new(text).small().color(fg))
+    let pill = egui::Button::new(job)
         .fill(fill)
         .stroke(egui::Stroke::new(1.0, stroke));
     if ui.add(pill).on_hover_text(tip).clicked() {
         crate::agents::computer::request_open(ui.ctx(), vm.session.id);
     }
+}
+
+/// Pill text a little smaller than a button's, with a slightly larger icon, keeping the row's
+/// button height.
+fn pill_label(
+    ui: &egui::Ui,
+    icon: &str,
+    label: Option<&str>,
+    color: egui::Color32,
+) -> egui::text::LayoutJob {
+    let mut base = egui::TextStyle::Button.resolve(ui.style());
+    base.size -= 1.5;
+    let line_height = Some(ui.text_style_height(&egui::TextStyle::Button));
+    let mut job = egui::text::LayoutJob::default();
+    job.append(
+        icon,
+        0.0,
+        egui::TextFormat {
+            font_id: egui::FontId::new(base.size + 2.5, base.family.clone()),
+            color,
+            valign: egui::Align::Center,
+            line_height,
+            ..Default::default()
+        },
+    );
+    if let Some(label) = label {
+        job.append(
+            &format!(" {label}"),
+            0.0,
+            egui::TextFormat {
+                font_id: base,
+                color,
+                valign: egui::Align::Center,
+                line_height,
+                ..Default::default()
+            },
+        );
+    }
+    job
 }
 
 /// Whether a turn is running without a model, effort or Computer Use picked since it started.

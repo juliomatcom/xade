@@ -157,7 +157,7 @@ export default function MultiSession() {
   };
 
   return (
-    <section id="multi-session" aria-labelledby="multi-session-title" className="scroll-mt-24 pb-24">
+    <section data-toc={t("toc.home.teams")} id="multi-session" aria-labelledby="multi-session-title" className="scroll-mt-24 pb-24">
       <div className="max-w-3xl">
         <p className="font-mono text-sm uppercase tracking-[0.2em] text-jade">{t("multi.eyebrow")}</p>
         <h2 id="multi-session-title" className="mt-3 text-balance text-4xl font-bold tracking-tight text-white sm:text-5xl">

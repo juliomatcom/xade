@@ -14,7 +14,7 @@ export default function SharedMemory() {
       <Backdrop />
       <Header />
       <main className="relative mx-auto max-w-6xl px-3 sm:px-6">
-        <section className="relative pb-16 pt-8 text-center md:pb-20 md:pt-12">
+        <section data-toc={t("toc.memory.hero")} className="relative pb-16 pt-8 text-center md:pb-20 md:pt-12">
           <p className="mb-5 font-mono text-base font-medium uppercase tracking-[0.2em] text-jade sm:text-xl">{t("memory.hero.eyebrow")}</p>
           <h1 className="mx-auto max-w-4xl text-balance text-4xl font-semibold leading-[1.08] tracking-tight text-white sm:text-6xl">
             {t("memory.hero.heading")}
@@ -37,7 +37,7 @@ export default function SharedMemory() {
           </ul>
         </section>
 
-        <section className="pb-20" aria-labelledby="how">
+        <section data-toc={t("toc.memory.how")} className="pb-20" aria-labelledby="how">
           <h2 id="how" className="text-3xl font-semibold tracking-tight text-white">{t("memory.how.title")}</h2>
           <dl className="mt-10 grid gap-x-10 divide-y divide-edge border-y border-edge md:grid-cols-2">
             {steps.map((id) => (
@@ -60,7 +60,7 @@ export default function SharedMemory() {
           </div>
         </section>
 
-        <section className="pb-20" aria-labelledby="compare">
+        <section data-toc={t("toc.memory.compare")} className="pb-20" aria-labelledby="compare">
           <h2 id="compare" className="text-3xl font-semibold tracking-tight text-white">{t("memory.compare.title")}</h2>
           <div className="mt-8 overflow-x-auto rounded-2xl border border-edge bg-ink/85 xl:mx-[calc(50%-min(47vw,45rem))]">
             <table className="w-full min-w-[60rem] text-left text-sm leading-snug">
@@ -86,7 +86,7 @@ export default function SharedMemory() {
           </div>
         </section>
 
-        <section className="border-t border-edge py-12" aria-labelledby="teams-link">
+        <section data-toc={t("toc.memory.teams")} className="border-t border-edge py-12" aria-labelledby="teams-link">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <h2 id="teams-link" className="text-xl font-semibold text-white">{t("memory.teamsLink.title")}</h2>
@@ -96,7 +96,7 @@ export default function SharedMemory() {
           </div>
         </section>
 
-        <section className="pb-20" aria-labelledby="questions">
+        <section data-toc={t("toc.memory.questions")} className="pb-20" aria-labelledby="questions">
           <h2 id="questions" className="text-3xl font-semibold tracking-tight text-white">{t("memory.faq.title")}</h2>
           <div className="mt-8 divide-y divide-edge rounded-2xl border border-edge bg-ink/85">
             {questions.map((id) => (

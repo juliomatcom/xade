@@ -198,13 +198,14 @@ fn mention(cwd: &Path, path: &Path) -> String {
     mention::token(&path.strip_prefix(cwd).unwrap_or(path).to_string_lossy())
 }
 
-/// Appends a mention per attachable path to `input`, separated by spaces. Returns a rejection
-/// notice when any path is refused (binary, over the size limit, unreadable).
+/// Appends a mention per path to `input`, separated by spaces. Returns a notice naming the paths
+/// that could not be found.
 pub fn append_mentions(input: &mut String, cwd: &Path, paths: &[PathBuf]) -> Option<String> {
     let mut rejected = Vec::new();
     for path in paths {
-        if let Err(why) = attach::check(path) {
-            rejected.push((path.clone(), why));
+        // Only a look at its metadata: the CLI does any reading.
+        if std::fs::metadata(path).is_err() {
+            rejected.push(path.clone());
             continue;
         }
         if !input.is_empty() && !input.ends_with(char::is_whitespace) {
@@ -216,8 +217,7 @@ pub fn append_mentions(input: &mut String, cwd: &Path, paths: &[PathBuf]) -> Opt
     (!rejected.is_empty()).then(|| attach::rejected_message(&rejected))
 }
 
-/// Appends a mention per attachable path to the input, separated by spaces. Files refused
-/// (binary, over the size limit, unreadable) are explained in a note above the input.
+/// `append_mentions` on a session's input, with the notice shown above it.
 pub fn insert_mentions(vm: &mut SessionVm, paths: &[PathBuf]) {
     if let Some(msg) = append_mentions(&mut vm.input, &vm.cwd, paths) {
         set_attach_note(vm, msg);
@@ -262,25 +262,19 @@ mod tests {
     }
 
     #[test]
-    fn binary_and_missing_files_are_refused_with_a_message_and_the_rest_attached() {
+    fn any_size_and_type_attaches_and_only_missing_files_are_refused() {
         let dir = std::env::temp_dir().join(format!("xade-ins-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(dir.join("ok.rs"), "x").unwrap();
-        std::fs::write(dir.join("blob.bin"), [0u8, 1, 2]).unwrap();
+        // Sparse: 200 MB of zeros that takes no disk space.
+        std::fs::File::create(dir.join("clip.mov"))
+            .and_then(|f| f.set_len(200 * 1024 * 1024))
+            .unwrap();
         let mut v = vm(String::new());
         v.cwd = dir.clone();
-        insert_mentions(
-            &mut v,
-            &[
-                dir.join("blob.bin"),
-                dir.join("ok.rs"),
-                dir.join("gone.txt"),
-            ],
-        );
-        assert_eq!(v.input, "@ok.rs ");
+        insert_mentions(&mut v, &[dir.join("clip.mov"), dir.join("gone.txt")]);
+        assert_eq!(v.input, "@clip.mov ");
         let (note, _) = v.attach_note.clone().unwrap();
-        assert!(note.contains("blob.bin (binary)"), "{note}");
-        assert!(note.contains("gone.txt (unreadable)"), "{note}");
+        assert!(note.ends_with("gone.txt"), "{note}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

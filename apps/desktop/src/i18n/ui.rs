@@ -26,10 +26,12 @@ pub struct Strings {
     pub scroll_to_top: &'static str,
     /// Tooltip of the scroll-to-bottom arrow.
     pub scroll_to_bottom: &'static str,
-    /// Copy button of the selection popup.
+    /// Copy, in a chat's right-click menu.
     pub selection_copy: &'static str,
-    /// Quote button of the selection popup.
+    /// Quote, in a chat's right-click menu.
     pub selection_quote: &'static str,
+    /// Searches the web for the selected text, in a chat's right-click menu.
+    pub selection_search: &'static str,
 }
 
 pub const EN: Strings = Strings {
@@ -59,6 +61,7 @@ pub const EN: Strings = Strings {
     scroll_to_bottom: "Scroll to bottom",
     selection_copy: "Copy",
     selection_quote: "Quote",
+    selection_search: "Search with Google",
 };
 
 /// `1 file`, `2 files`: the English plural rule.

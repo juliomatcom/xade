@@ -8,6 +8,7 @@ Needs fonttools==4.68.0. Phosphor.ttf is src/regular/Phosphor.ttf of @phosphor-i
 license in assets/fonts/Phosphor-MIT.txt).
 """
 
+import math
 import pathlib
 import re
 import sys
@@ -17,6 +18,28 @@ from fontTools.ttLib import TTFont
 from fontTools.ttLib.tables._c_m_a_p import CmapSubtable
 
 OFFSET = 0x100000
+# Phosphor's cursor (E1DC) leans 45° left; rotating 18° clockwise makes its left edge vertical
+# like a desktop pointer while keeping the glyph centered and sized with the other icons.
+CURSOR_CP = OFFSET + 0xE1DC
+
+
+def straighten_cursor(font: TTFont) -> None:
+    gname = font.getBestCmap().get(CURSOR_CP)
+    if not gname:
+        return
+    glyf = font["glyf"]
+    g = glyf[gname]
+    coords, _, _ = g.getCoordinates(glyf)
+    rad = math.radians(-18.0)
+    cos_a, sin_a = math.cos(rad), math.sin(rad)
+    rot = [(x * cos_a - y * sin_a, x * sin_a + y * cos_a) for x, y in coords]
+    xs = [p[0] for p in rot]
+    ys = [p[1] for p in rot]
+    scale = 800.0 / (max(ys) - min(ys))
+    cx, cy = (min(xs) + max(xs)) / 2.0, (min(ys) + max(ys)) / 2.0
+    for i, (x, y) in enumerate(rot):
+        g.coordinates[i] = (round((x - cx) * scale + 512.0), round((y - cy) * scale + 448.0))
+    g.recalcBounds(glyf)
 
 if len(sys.argv) != 2:
     sys.exit(__doc__)
@@ -44,6 +67,7 @@ table = CmapSubtable.newSubtable(12)
 table.platformID, table.platEncID, table.language = 3, 10, 0
 table.cmap = {c: glyphs[c - OFFSET] for c in wanted}
 font["cmap"].tables = [table]
+straighten_cursor(font)
 out = root / "assets/fonts/XadeIcons.ttf"
 font.save(out)
 print(f"{out.relative_to(root)}: {len(wanted)} icons, {out.stat().st_size} bytes")

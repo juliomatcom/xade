@@ -111,6 +111,8 @@ pub enum UiMsg {
     },
     /// A file picked in the Open File dialog.
     FilePicked(PathBuf),
+    /// The file tree's menu changed something on disk.
+    FileChanged(crate::app::FileChange),
     /// A file an editor window waits for, read and highlighted off the UI thread.
     FileOpened {
         path: PathBuf,

@@ -19,6 +19,7 @@ use crate::chat::rich::tool_card::{self, CardStatus};
 use crate::settings::theme;
 use crate::ui::scroll_list::{self, RowSpec};
 use crate::ui::scroll_nav;
+use crate::ui::selection_menu;
 use crate::ui::working;
 
 mod bubble;
@@ -297,17 +298,19 @@ pub fn show(
                     }
                 }
                 if !live_text.is_empty() {
-                    assistant(ui, provider, |ui| {
-                        let mut view = RichView {
-                            md_cache,
-                            links: path_links,
-                            blocks: rich_blocks,
-                            media,
-                            cwd,
-                            unsearched: None,
-                        };
-                        view.live(ui, session_id.0, live_text);
-                        None
+                    ui.scope(|ui| {
+                        assistant(ui, provider, |ui| {
+                            let mut view = RichView {
+                                md_cache,
+                                links: path_links,
+                                blocks: rich_blocks,
+                                media,
+                                cwd,
+                                unsearched: None,
+                            };
+                            view.live(ui, session_id.0, live_text);
+                            None
+                        });
                     });
                 }
                 // What the provider says it is doing wins over the thinking estimate.
@@ -349,6 +352,7 @@ pub fn show(
         }
     });
     vm.row_heights.after(&out);
+    selection_menu::transcript(ui, out.inner_rect);
     scroll_nav::show(ui, &out, nav_id);
     if let Some(id) = review {
         vm.open_diff(&id);

@@ -67,9 +67,6 @@ pub fn show(ui: &mut egui::Ui, vm: &mut SessionVm, env: &Env) -> ComposerOut {
     let mut send: Option<bool> = None;
     let input_id = ui.scope_id().with("composer_input");
     let focused = ui.memory(|m| m.has_focus(input_id));
-    if focused {
-        crate::ui::selection_menu::mark_text_box(ui.ctx());
-    }
     // Pasting copied files or an image attaches them, like the attach button.
     if focused {
         if let Some(files) = ui.input_mut(|i| take_pasted_files(&mut i.events, clipboard_files)) {
@@ -147,7 +144,9 @@ pub fn show(ui: &mut egui::Ui, vm: &mut SessionVm, env: &Env) -> ComposerOut {
                                 vm.focus_input = false;
                             } else if vm.focus_input && !ui.input(|i| i.pointer.primary_down()) {
                                 vm.focus_input = false;
-                                if vm.renaming.is_none() {
+                                if vm.renaming.is_none()
+                                    && !crate::ui::selection_menu::ends_text_selection(ui.ctx())
+                                {
                                     let ctx = ui.ctx();
                                     let mut state = egui::TextEdit::load_state(ctx, input_id)
                                         .unwrap_or_default();

@@ -2,6 +2,7 @@
 
 pub mod about;
 pub mod delete;
+pub mod file_action;
 pub mod help;
 pub mod quit;
 pub mod status;

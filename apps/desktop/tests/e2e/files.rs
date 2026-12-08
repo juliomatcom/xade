@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 use egui::{Key, Modifiers};
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{NodeT, Queryable};
 
 use crate::support::{wide_table, Xade};
 
@@ -77,4 +77,104 @@ fn an_image_file_opens_in_a_file_window() {
         .ui
         .query_by_label(xade::i18n::EN.app.err_open_file)
         .is_none());
+}
+
+/// Right-click a file in the sidebar tree: Attach mentions it in the session; Rename renames it on disk and in its open window;
+/// Delete asks first, and Cancel keeps the file.
+#[test]
+fn the_tree_menu_renames_a_file_and_asks_before_deleting() {
+    let mut x = Xade::start(&[("old.txt", "text")], [1280.0, 800.0]);
+    let t = &xade::i18n::EN.workspace;
+
+    x.ui.get_by_label_contains("workspace  (").click();
+    x.wait_for("the file's row", |ui| {
+        ui.query_by_label("old.txt").is_some()
+    });
+    x.ui.get_by_label("old.txt").click();
+    x.wait_for("the file window", |ui| {
+        ui.query_all_by_role(egui::accesskit::Role::MultilineTextInput)
+            .count()
+            == 2
+    });
+
+    // With the file window focused, attaching still goes to the session.
+    let row =
+        x.ui.get_by_role_and_label(egui::accesskit::Role::TreeItem, "old.txt");
+    let at = row.rect().center();
+    x.right_click(at);
+    x.ui.get_by_label(t.tree_attach).click();
+    x.wait_for("the mention", |ui| {
+        ui.query_all_by_role(egui::accesskit::Role::MultilineTextInput)
+            .any(|n| {
+                n.accesskit_node()
+                    .value()
+                    .is_some_and(|v| v.contains("@old.txt"))
+            })
+    });
+
+    let row =
+        x.ui.get_by_role_and_label(egui::accesskit::Role::TreeItem, "old.txt");
+    let at = row.rect().center();
+    x.right_click(at);
+    x.ui.get_by_label(t.tree_rename).click();
+    x.settle();
+    x.press(Modifiers::COMMAND, Key::A);
+    x.type_text("new.txt");
+    x.press(Modifiers::NONE, Key::Enter);
+    x.wait_for("the renamed row and window", |ui| {
+        ui.query_by_role_and_label(egui::accesskit::Role::TreeItem, "new.txt")
+            .is_some()
+            && ui.query_by_label_contains("old.txt").is_none()
+    });
+    assert_eq!(x.read_file("new.txt").as_deref(), Some("text"));
+    assert_eq!(x.read_file("old.txt"), None);
+
+    let row =
+        x.ui.get_by_role_and_label(egui::accesskit::Role::TreeItem, "new.txt");
+    let at = row.rect().center();
+    x.right_click(at);
+    x.ui.get_by_label(t.tree_delete).click();
+    x.settle();
+    x.ui.get_by_label(xade::i18n::EN.app.dialog_cancel).click();
+    x.settle();
+    assert_eq!(x.read_file("new.txt").as_deref(), Some("text"));
+}
+
+/// New file and New folder from the tree: a file row creates beside itself and the new file opens;
+/// a workspace row creates in the root.
+#[test]
+fn the_tree_menu_creates_a_file_and_a_folder() {
+    let mut x = Xade::start(&[("old.txt", "text")], [1280.0, 800.0]);
+    let t = &xade::i18n::EN.workspace;
+
+    x.ui.get_by_label_contains("workspace  (").click();
+    x.wait_for("the file's row", |ui| {
+        ui.query_by_label("old.txt").is_some()
+    });
+    let at = x.ui.get_by_label("old.txt").rect().center();
+    x.right_click(at);
+    x.ui.get_by_label(t.tree_new_file).click();
+    x.settle();
+    x.type_text("made.txt");
+    x.press(Modifiers::NONE, Key::Enter);
+    x.wait_for("the new file's row and window", |ui| {
+        ui.query_by_role_and_label(egui::accesskit::Role::TreeItem, "made.txt")
+            .is_some()
+            && ui
+                .query_all_by_role(egui::accesskit::Role::MultilineTextInput)
+                .count()
+                == 2
+    });
+    assert_eq!(x.read_file("made.txt").as_deref(), Some(""));
+
+    let at = x.ui.get_by_label_contains("workspace  (").rect().center();
+    x.right_click(at);
+    x.ui.get_by_label(t.tree_new_folder).click();
+    x.settle();
+    x.type_text("made-dir");
+    x.press(Modifiers::NONE, Key::Enter);
+    x.wait_for("the new folder's row", |ui| {
+        ui.query_by_role_and_label(egui::accesskit::Role::TreeItem, "made-dir")
+            .is_some()
+    });
 }

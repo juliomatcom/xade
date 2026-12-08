@@ -23,7 +23,7 @@ export default function Privacy() {
           <p className="mt-3 text-xs text-slate-400">{t("privacy.updated")}</p>
         </header>
 
-        <section className="mt-14" aria-labelledby="guarantees">
+        <section data-toc={t("toc.privacy.guarantees")} className="mt-14" aria-labelledby="guarantees">
           <h2 id="guarantees" className="text-2xl font-semibold tracking-tight text-white">
             {t("privacy.guaranteesTitle")}
           </h2>
@@ -37,7 +37,7 @@ export default function Privacy() {
           </div>
         </section>
 
-        <section className="mt-16" aria-labelledby="network">
+        <section data-toc={t("toc.privacy.network")} className="mt-16" aria-labelledby="network">
           <h2 id="network" className="text-2xl font-semibold tracking-tight text-white">
             {t("privacy.networkTitle")}
           </h2>
@@ -54,7 +54,7 @@ export default function Privacy() {
           </div>
         </section>
 
-        <section className="mt-16 rounded-2xl border border-edge bg-slab/60 p-6 sm:p-8" aria-labelledby="verify">
+        <section data-toc={t("toc.privacy.verify")} className="mt-16 rounded-2xl border border-edge bg-slab/60 p-6 sm:p-8" aria-labelledby="verify">
           <h2 id="verify" className="text-xl font-semibold text-white">
             {t("privacy.verifyTitle")}
           </h2>

@@ -75,12 +75,29 @@ pub fn sidebar(app: &mut App, ui: &mut egui::Ui) {
                                     let can_start = app.new_provider().is_some();
                                     let new = ui.add_enabled(
                                         can_start,
-                                        egui::Button::new(t.top_new_session),
+                                        egui::Button::new(t.top_new_session).shortcut_text(
+                                            keymap::shortcut_text(Action::NewSession),
+                                        ),
                                     );
                                     if new.clicked() {
                                         new_session = Some(*id);
                                         ui.close();
                                     }
+                                    ui.separator();
+                                    let tree = &crate::i18n::t().workspace;
+                                    if ui.button(tree.tree_new_file).clicked() {
+                                        actions.push(TreeAction::NewFile(root.clone()));
+                                        ui.close();
+                                    }
+                                    if ui.button(tree.tree_new_folder).clicked() {
+                                        actions.push(TreeAction::NewFolder(root.clone()));
+                                        ui.close();
+                                    }
+                                    if ui.button(tree.tree_paste).clicked() {
+                                        actions.push(TreeAction::Paste(root.clone()));
+                                        ui.close();
+                                    }
+                                    ui.separator();
                                     if ui.button(t.sidebar_view_in_explorer).clicked() {
                                         actions.push(TreeAction::Reveal(root.clone()));
                                         ui.close();
@@ -98,6 +115,7 @@ pub fn sidebar(app: &mut App, ui: &mut egui::Ui) {
                                         app.open_memory(MemoryScope::Workspace, Some(place));
                                         ui.close();
                                     }
+                                    ui.separator();
                                     if ui.button(t.sidebar_close_workspace).clicked() {
                                         close = Some(*id);
                                         ui.close();

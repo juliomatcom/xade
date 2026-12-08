@@ -52,10 +52,26 @@ enum Node {
 pub enum TreeAction {
     Toggle(PathBuf),
     Open(PathBuf),
+    /// Mention this entry in the current session's message box.
+    Attach(PathBuf),
     /// Show this folder in the system file manager.
     Reveal(PathBuf),
     /// Review the uncommitted changes at or below this folder.
     GitChanges(PathBuf),
+    /// Ask for the name of a new file in this folder.
+    NewFile(PathBuf),
+    /// Ask for the name of a new folder in this folder.
+    NewFolder(PathBuf),
+    /// Put this entry on the clipboard, to be moved by the next Paste.
+    Cut(PathBuf),
+    /// Put this entry on the clipboard.
+    Copy(PathBuf),
+    /// Copy (after Cut, move) the clipboard's files into this folder.
+    Paste(PathBuf),
+    /// Ask for a new name.
+    Rename(PathBuf),
+    /// Ask before moving to the Trash.
+    Delete(PathBuf),
 }
 
 /// A folder is expanded exactly when it has a node.
@@ -406,6 +422,14 @@ pub fn reveal_action(e: &Entry) -> TreeAction {
     TreeAction::Reveal(dir.to_path_buf())
 }
 
+/// Where Paste and New on an entry put files: a folder takes them, anything else its parent.
+fn target_dir(e: &Entry) -> PathBuf {
+    match e.kind {
+        Kind::Dir => e.path.clone(),
+        Kind::File | Kind::Symlink => e.path.parent().unwrap_or(&e.path).to_path_buf(),
+    }
+}
+
 /// Draws the children of the expanded folder `dir` at `depth`, walking only expanded folders.
 /// `dir` is the workspace root: the right-click menu copies paths relative to it. The row of
 /// `selected`, the focused window's file, is highlighted with `theme::bg_row_selected()`.
@@ -596,21 +620,58 @@ fn row(
         .on_hover_text(&e.name);
     let mut action = None;
     resp.context_menu(|ui| {
+        if ui.button(t.tree_attach).clicked() {
+            action = Some(TreeAction::Attach(e.path.clone()));
+            ui.close();
+        }
+        ui.separator();
         if ui.button(t.path_view_in_explorer).clicked() {
             action = Some(reveal_action(e));
             ui.close();
         }
-        let (relative, full) = path_texts(root, &e.path);
         if e.kind == Kind::Dir && ui.button(t.tree_git_changes).clicked() {
             action = Some(TreeAction::GitChanges(e.path.clone()));
             ui.close();
         }
+        ui.separator();
+        if ui.button(t.tree_new_file).clicked() {
+            action = Some(TreeAction::NewFile(target_dir(e)));
+            ui.close();
+        }
+        if ui.button(t.tree_new_folder).clicked() {
+            action = Some(TreeAction::NewFolder(target_dir(e)));
+            ui.close();
+        }
+        ui.separator();
+        if ui.button(t.tree_cut).clicked() {
+            action = Some(TreeAction::Cut(e.path.clone()));
+            ui.close();
+        }
+        if ui.button(t.tree_copy).clicked() {
+            action = Some(TreeAction::Copy(e.path.clone()));
+            ui.close();
+        }
+        if ui.button(t.tree_paste).clicked() {
+            action = Some(TreeAction::Paste(target_dir(e)));
+            ui.close();
+        }
+        ui.separator();
+        let (relative, full) = path_texts(root, &e.path);
         if ui.button(t.path_copy_relative).clicked() {
             ui.ctx().copy_text(relative);
             ui.close();
         }
         if ui.button(t.path_copy_full).clicked() {
             ui.ctx().copy_text(full);
+            ui.close();
+        }
+        ui.separator();
+        if ui.button(t.tree_rename).clicked() {
+            action = Some(TreeAction::Rename(e.path.clone()));
+            ui.close();
+        }
+        if ui.button(t.tree_delete).clicked() {
+            action = Some(TreeAction::Delete(e.path.clone()));
             ui.close();
         }
     });

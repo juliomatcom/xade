@@ -76,6 +76,7 @@ use crate::workspace::terminal::{pty, TerminalId, TerminalVm, Terminals};
 use crate::workspace::{Tiling, WindowKind};
 use crate::{logging, workspace};
 
+pub use files::{CutFile, FileChange};
 #[cfg(test)]
 use frame::drop_target;
 pub use msg::{Bridge, UiMsg};
@@ -230,6 +231,12 @@ pub struct App {
     pub pending_open: Option<PendingOpen>,
     /// Awaiting confirmation to delete a session forever.
     pub pending_delete: Option<PendingDelete>,
+    /// The chat focused last, kept while a file or terminal has focus.
+    pub last_chat: Option<WindowKind>,
+    /// The file tree entry waiting to be moved by Paste.
+    cut: Option<CutFile>,
+    /// A file tree entry being renamed or awaiting its delete confirmation.
+    pub pending_file: Option<crate::app::dialogs::file_action::PendingFile>,
     /// Awaiting confirmation to quit while sessions are mid-turn.
     pub pending_quit: bool,
     /// Set once quitting started.
@@ -403,6 +410,9 @@ impl App {
             running: HashMap::new(),
             pending_open: None,
             pending_delete: None,
+            pending_file: None,
+            last_chat: None,
+            cut: None,
             pending_quit: false,
             quit: None,
             pending_theme: None,
@@ -541,6 +551,9 @@ impl App {
             running: HashMap::new(),
             pending_open: None,
             pending_delete: None,
+            pending_file: None,
+            last_chat: None,
+            cut: None,
             pending_quit: false,
             quit: None,
             pending_theme: None,
@@ -864,6 +877,7 @@ impl App {
                 _ => {}
             },
             UiMsg::FilePicked(path) => self.open_path(path),
+            UiMsg::FileChanged(change) => self.on_file_changed(change),
             UiMsg::FileOpened { path, content } => self.on_file_opened(path, content),
             UiMsg::Highlighted { id, done } => {
                 if let Some(vm) = self.editors.map.get_mut(&id) {

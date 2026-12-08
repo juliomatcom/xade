@@ -2,6 +2,7 @@
 
 pub mod diff;
 pub mod editor;
+pub mod file_ops;
 pub mod file_tree;
 pub mod find;
 pub mod git;
@@ -200,6 +201,9 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         }
     }
 
+    if let Some(WindowKind::Session(_) | WindowKind::MultiSession(_)) = app.focused {
+        app.last_chat = app.focused;
+    }
     if let Some(WindowKind::Editor(id)) = app.focused {
         app.editors.last_focused = Some(id);
     }

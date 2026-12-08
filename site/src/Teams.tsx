@@ -59,7 +59,7 @@ export default function Teams() {
       <Backdrop />
       <Header />
       <main className="relative mx-auto max-w-6xl px-3 sm:px-6">
-        <section className="relative pb-4 pt-8 text-center md:pb-4 md:pt-12">
+        <section data-toc={t("toc.teams.hero")} className="relative pb-4 pt-8 text-center md:pb-4 md:pt-12">
           <p className="mb-5 font-mono text-base font-medium uppercase tracking-[0.2em] text-jade sm:text-xl">{t("teams.hero.eyebrow")}</p>
           <h1 className="mx-auto max-w-2xl text-balance text-4xl font-semibold leading-[1.08] tracking-tight text-white sm:text-6xl">
             {t("teams.hero.heading")}{" "}
@@ -100,7 +100,7 @@ export default function Teams() {
           </dl>
         </section>
 
-        <section className="pb-20" aria-labelledby="keeps">
+        <section data-toc={t("toc.teams.keeps")} className="pb-20" aria-labelledby="keeps">
           <h2 id="keeps" className="text-3xl font-semibold tracking-tight text-white">{t("teams.table.title")}</h2>
           <div className="mt-8 overflow-x-auto rounded-2xl border border-edge bg-ink/85">
             <table className="w-full min-w-[36rem] text-left text-sm leading-relaxed">
@@ -124,7 +124,7 @@ export default function Teams() {
           </div>
         </section>
 
-        <section className="mb-20 border-y border-edge py-12" aria-labelledby="memory-link">
+        <section data-toc={t("toc.teams.memory")} className="mb-20 border-y border-edge py-12" aria-labelledby="memory-link">
           <div className="grid items-center gap-10 lg:grid-cols-[1.2fr_1fr]">
             <div>
               <p className="font-mono text-sm uppercase tracking-widest text-jade">{t("teams.memoryLink.eyebrow")}</p>
@@ -153,7 +153,7 @@ export default function Teams() {
           </div>
         </section>
 
-        <section className="pb-20" aria-labelledby="questions">
+        <section data-toc={t("toc.teams.questions")} className="pb-20" aria-labelledby="questions">
           <h2 id="questions" className="text-3xl font-semibold tracking-tight text-white">{t("teams.faq.title")}</h2>
           <div className="mt-8 divide-y divide-edge rounded-2xl border border-edge bg-ink/85">
             {questions.map((id) => (

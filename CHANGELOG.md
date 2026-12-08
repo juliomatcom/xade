@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.22.1
+
+- **File tree right-click menu**: right-click a file or folder for **Attach to current session**, **New file**, **New folder**, **Cut**, **Copy**, **Paste**, **Rename** (open file windows follow the new name), and **Delete** (asks first, then moves to the Trash). Paste never overwrites and works with Finder or your system file manager. Items are grouped, and workspace rows can also create and paste.
+- **No attachment size or type limit**: attaching files is no longer restricted by size or type. Xade passes the file path to the agent.
+- **Chat Copy / Quote fixes**: the Copy / Quote popup that appeared after selecting chat text is removed. Right-click in a chat to Copy / Quote the selected text, which stays selected; the menu also has **Search with Google** for the selected text (opens in the browser); with nothing selected they are greyed out. This also works while a file or terminal has focus, and Quote goes to the chat you clicked.
+- **Keyboard shortcuts in menus and a Support link**: menus show keyboard shortcuts where one works (New session, chat Copy, terminal Copy / Paste). A GitHub icon in the bottom-right of the status bar opens the **Support Xade** dialog (tooltip "Support Xade").
+- **Multi-session review findings**: new teams are told to broadcast review findings to their teammates.
+- **Top bar and composer polish**: the Remote Relay button moves into the centered Home / Workspace group in the top bar, the Computer Use cursor icon is straightened, and the Auto and Computer Use buttons under the message box have larger icons, with a slightly larger CLI logo.
+
 ## 0.22.0
 
 - **Opt-in Computer Use (host desktop control)**: let a single session inspect windows, click, type, scroll, and press keys in native apps and already-logged-in browser windows with zero VM or Docker dependency, powered by pinned `cua-driver` `v0.52.0` (MIT, downloaded on demand). Click **Computer: OFF** right after **Auto** to configure **Background** (non-focus-stealing) vs. **OS cursor** mode, toggle **Allow screenshots** (off by default for Local AI text models), check model security tier and macOS `CuaDriver.app` permissions, and stop control anytime via `⌃⌥⇧K` / `Ctrl+Alt+Shift+K` or the always-on-top Stop strip. Works with Claude Code, Codex (`≥ 0.171`), OpenCode, GitHub Copilot, and Local AI; macOS is the main target, with Windows and Linux X11 in preview. See [docs/computer-use.md](docs/computer-use.md).

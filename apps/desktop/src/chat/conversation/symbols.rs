@@ -77,6 +77,11 @@ pub(crate) fn company_symbol(
     symbol(ctx, name, png)
 }
 
+/// GitHub's mark, white on transparent, for the link to the repository.
+pub(crate) fn github_mark(ctx: &egui::Context) -> Option<egui::TextureHandle> {
+    symbol(ctx, "github_symbol", GITHUB_SYMBOL)
+}
+
 /// The logo of a provider's CLI, the avatar of its messages.
 pub(crate) fn cli_symbol(ctx: &egui::Context, provider: ProviderId) -> Option<egui::TextureHandle> {
     let (name, png) = match provider {

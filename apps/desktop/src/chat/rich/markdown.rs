@@ -218,6 +218,12 @@ fn code_view(ui: &mut egui::Ui, lang: &str, code: &str, find: Option<BlockFind<'
         .desired_width(ui.available_width())
         .desired_rows(1)
         .show(ui);
+    if output.response.has_focus() && output.cursor_range.is_some_and(|r| !r.is_empty()) {
+        crate::ui::selection_menu::mark_code_selection(ui.ctx());
+    }
+    if output.response.dragged() {
+        crate::ui::selection_menu::mark_code_drag(ui.ctx());
+    }
     let rect = output.response.rect;
     ui.painter().set(
         background,

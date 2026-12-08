@@ -199,7 +199,12 @@ fn take_focus(ui: &egui::Ui, vm: &mut TerminalVm, resp: &egui::Response, focused
 fn handle_input(ui: &egui::Ui, vm: &mut TerminalVm) {
     let (events, ctrl) = ui.input(|i| (i.events.clone(), i.modifiers.ctrl && !i.modifiers.alt));
     let mac = cfg!(target_os = "macos");
+    // A chat's right click asks egui to copy its selection; that is not meant for the shell.
+    let reading = crate::ui::selection_menu::reading(ui.ctx()).is_some();
     for event in events {
+        if reading && event == egui::Event::Copy {
+            continue;
+        }
         let mode = {
             let parser = vm.shared.parser();
             Mode {
@@ -360,16 +365,17 @@ fn handle_selection(
 fn context_menu(vm: &mut TerminalVm, resp: &egui::Response) {
     let t = &crate::i18n::t().workspace;
     resp.context_menu(|ui| {
-        if ui
-            .add_enabled(vm.selection.is_some(), egui::Button::new(t.term_copy))
-            .clicked()
-        {
+        let copy = egui::Button::new(t.term_copy)
+            .shortcut_text(crate::settings::keymap::command_text(egui::Key::C));
+        if ui.add_enabled(vm.selection.is_some(), copy).clicked() {
             if let Some(text) = vm.selected_text() {
                 ui.ctx().copy_text(text);
             }
             ui.close();
         }
-        if ui.button(t.term_paste).clicked() {
+        let paste = egui::Button::new(t.term_paste)
+            .shortcut_text(crate::settings::keymap::command_text(egui::Key::V));
+        if ui.add(paste).clicked() {
             paste_clipboard(vm);
             ui.close();
         }

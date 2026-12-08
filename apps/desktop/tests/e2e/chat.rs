@@ -1,7 +1,9 @@
 //! Talking to the model: a prompt goes out and the reply comes back into the window.
 
-use egui::{Key, Modifiers};
-use egui_kittest::kittest::Queryable;
+use egui::{vec2, Key, Modifiers};
+use egui_kittest::kittest::{NodeT, Queryable};
+
+use xade::icons;
 
 use crate::support::Xade;
 
@@ -21,4 +23,282 @@ fn a_prompt_is_sent_and_the_reply_comes_back() {
         x.ui.query_by_label("hello there").is_some(),
         "the prompt is in the chat"
     );
+}
+
+/// Selecting text opens nothing by itself. A right click offers Copy of exactly the selection,
+/// right after sending too, and leaves the clipboard alone until Copy is chosen.
+#[test]
+fn right_click_copies_the_selection_and_selecting_opens_nothing() {
+    let mut x = Xade::start(&[], [1280.0, 800.0]);
+    x.write("hello there");
+    x.press(Modifiers::COMMAND, Key::Enter);
+    let reply = "Echo with rich output note: hello there";
+    x.wait_for("the model's reply", |ui| ui.query_by_label(reply).is_some());
+    x.settle();
+    let rect = x.ui.get_by_label(reply).rect();
+    let from = rect.left_center() + vec2(2.0, 0.0);
+    x.drag(from, from + vec2(90.0, 0.0));
+    let quote = icons::with(icons::QUOTE, xade::i18n::EN.ui.selection_quote);
+    assert!(
+        x.ui.query_by_label(&quote).is_none(),
+        "a popup after a drag"
+    );
+
+    // Frame by frame, so that a copy slipping out to the clipboard is seen.
+    x.ui.event(egui::Event::PointerMoved(from + vec2(30.0, 0.0)));
+    x.ui.step();
+    for pressed in [true, false] {
+        x.ui.event(egui::Event::PointerButton {
+            pos: from + vec2(30.0, 0.0),
+            button: egui::PointerButton::Secondary,
+            pressed,
+            modifiers: Modifiers::NONE,
+        });
+        x.ui.step();
+        let copied = x.ui.output().platform_output.commands.iter();
+        assert!(!copied
+            .into_iter()
+            .any(|c| matches!(c, egui::OutputCommand::CopyText(_))));
+    }
+    x.settle();
+    assert_selected_part(&mut x, reply);
+}
+
+/// The open menu's Copy gives a part of `text`.
+#[allow(clippy::expect_used)]
+fn assert_selected_part(x: &mut Xade, text: &str) {
+    let copied = x
+        .click_copying(&icons::with(icons::COPY, xade::i18n::EN.ui.selection_copy))
+        .expect("something copied");
+    assert!(
+        copied.len() > 4 && copied.len() < text.len() && text.starts_with(&copied),
+        "{copied:?}"
+    );
+}
+
+/// With nothing selected the menu's actions are greyed out; Quote takes the selected text.
+#[test]
+fn right_click_actions_need_a_selection() {
+    let mut x = Xade::start(&[], [1280.0, 800.0]);
+    x.write("hello there");
+    x.press(Modifiers::COMMAND, Key::Enter);
+    let reply = "Echo with rich output note: hello there";
+    x.wait_for("the model's reply", |ui| ui.query_by_label(reply).is_some());
+    x.settle();
+    let rect = x.ui.get_by_label(reply).rect();
+    let copy = icons::with(icons::COPY, xade::i18n::EN.ui.selection_copy);
+    let quote = icons::with(icons::QUOTE, xade::i18n::EN.ui.selection_quote);
+
+    // Before any press on the text, and after a plain click on it.
+    for click in [false, true] {
+        if click {
+            x.press(Modifiers::NONE, Key::Escape);
+            x.drag(rect.center(), rect.center());
+        }
+        x.right_click(rect.center());
+        let search = icons::with(icons::SEARCH, xade::i18n::EN.ui.selection_search);
+        for label in [&copy, &quote, &search] {
+            let button = x.ui.get_by_label_contains(label);
+            assert!(button.accesskit_node().is_disabled(), "{label} {click}");
+        }
+    }
+
+    x.press(Modifiers::NONE, Key::Escape);
+    let from = rect.left_center() + vec2(2.0, 0.0);
+    x.drag(from, from + vec2(90.0, 0.0));
+    x.right_click(from + vec2(30.0, 0.0));
+    x.ui.get_by_label(&quote).click();
+    x.settle();
+    let quoted = x.draft();
+    let part = quoted.trim_start_matches("> ").trim_end();
+    assert!(
+        part.len() > 4 && part.len() < reply.len() && reply.starts_with(part),
+        "{quoted:?}"
+    );
+}
+
+/// Search with Google opens the results for the selected text in the browser.
+#[test]
+fn right_click_searches_google_for_the_selection() {
+    let mut x = Xade::start(&[], [1280.0, 800.0]);
+    x.write("hello there");
+    x.press(Modifiers::COMMAND, Key::Enter);
+    let reply = "Echo with rich output note: hello there";
+    x.wait_for("the model's reply", |ui| ui.query_by_label(reply).is_some());
+    x.settle();
+    let rect = x.ui.get_by_label(reply).rect();
+    let from = rect.left_center() + vec2(2.0, 0.0);
+    x.drag(from, from + vec2(90.0, 0.0));
+    x.right_click(from + vec2(30.0, 0.0));
+    let search = icons::with(icons::SEARCH, xade::i18n::EN.ui.selection_search);
+    x.ui.get_by_label(&search).click();
+    // The harness never opens a browser: the request is only read here.
+    let mut opened = None;
+    for _ in 0..6 {
+        x.ui.step();
+        for command in &x.ui.output().platform_output.commands {
+            if let egui::OutputCommand::OpenUrl(open) = command {
+                opened = Some(open.url.clone());
+            }
+        }
+    }
+    let opened = opened.unwrap_or_default();
+    assert!(
+        opened.starts_with("https://www.google.com/search?q=Echo%20with"),
+        "{opened:?}"
+    );
+}
+
+/// A double click selects a word, which Copy gives.
+#[test]
+fn right_click_copies_a_double_clicked_word() {
+    let mut x = Xade::start(&[], [1280.0, 800.0]);
+    x.write("hello there");
+    x.press(Modifiers::COMMAND, Key::Enter);
+    let reply = "Echo with rich output note: hello there";
+    x.wait_for("the model's reply", |ui| ui.query_by_label(reply).is_some());
+    x.settle();
+    let at = x.ui.get_by_label(reply).rect().left_center() + vec2(10.0, 0.0);
+    x.ui.event(egui::Event::PointerMoved(at));
+    x.ui.step();
+    // Each click in one frame: the harness's frames are too far apart to make a double click of
+    // two of them otherwise.
+    for _ in 0..2 {
+        for pressed in [true, false] {
+            x.ui.input_mut().events.push(egui::Event::PointerButton {
+                pos: at,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: Modifiers::NONE,
+            });
+        }
+        x.ui.step();
+    }
+    x.settle();
+    x.right_click(at);
+    let copy = icons::with(icons::COPY, xade::i18n::EN.ui.selection_copy);
+    assert_eq!(x.click_copying(&copy).as_deref(), Some("Echo"));
+}
+
+/// With text selected, a right click elsewhere in the chat keeps the selection and offers it.
+#[test]
+fn right_clicking_elsewhere_in_the_chat_keeps_the_selection() {
+    let mut x = Xade::start(&[], [1280.0, 800.0]);
+    x.write("hello there");
+    x.press(Modifiers::COMMAND, Key::Enter);
+    let reply = "Echo with rich output note: hello there";
+    x.wait_for("the model's reply", |ui| ui.query_by_label(reply).is_some());
+    x.settle();
+    let rect = x.ui.get_by_label(reply).rect();
+    let from = rect.left_center() + vec2(2.0, 0.0);
+    x.drag(from, from + vec2(90.0, 0.0));
+    // The empty space well below the last message.
+    x.right_click(rect.center() + vec2(0.0, 200.0));
+    assert_selected_part(&mut x, reply);
+}
+
+/// The same in a code block, which is a text box of its own.
+#[test]
+fn copy_takes_the_code_selected_in_an_unfocused_chat() {
+    let mut x = Xade::start(&[("a.txt", "text")], [1280.0, 800.0]);
+    x.write("see this\n\n```rust\nfn main_function_name() {}\n```");
+    x.press(Modifiers::COMMAND, Key::Enter);
+    x.wait_for("the model's reply", |ui| {
+        ui.query_by_label_contains("Echo with rich output note")
+            .is_some()
+    });
+    x.ui.get_by_label_contains("workspace  (").click();
+    x.wait_for("the file's row", |ui| ui.query_by_label("a.txt").is_some());
+    x.ui.get_by_label("a.txt").click();
+    // The message box, the code block and the file.
+    x.wait_for("the file window", |ui| {
+        ui.query_all_by_role(egui::accesskit::Role::MultilineTextInput)
+            .count()
+            == 3
+    });
+    x.settle();
+
+    let code = "fn main_function_name() {}";
+    let rect =
+        x.ui.query_all_by_role(egui::accesskit::Role::MultilineTextInput)
+            .find(|n| n.accesskit_node().value().as_deref() == Some(code))
+            .expect("the code block")
+            .rect();
+    let from = rect.left_top() + vec2(2.0, 6.0);
+    x.drag(from, from + vec2(90.0, 0.0));
+    x.right_click(from + vec2(30.0, 0.0));
+    let copied = x
+        .click_copying(&icons::with(icons::COPY, xade::i18n::EN.ui.selection_copy))
+        .expect("something copied");
+    assert!(
+        copied.len() > 4 && copied.len() < code.len() && code.starts_with(&copied),
+        "{copied:?}"
+    );
+}
+
+/// Dragging over a chat that is not the focused window keeps the selection too: its message box
+/// takes focus as the button comes up, and the right-click Copy must still give the selected text.
+#[test]
+fn copy_takes_the_selection_made_in_an_unfocused_chat() {
+    let mut x = Xade::start(&[("a.txt", "text")], [1280.0, 800.0]);
+    x.write("hello there");
+    x.press(Modifiers::COMMAND, Key::Enter);
+    let reply = "Echo with rich output note: hello there";
+    x.wait_for("the model's reply", |ui| ui.query_by_label(reply).is_some());
+    x.ui.get_by_label_contains("workspace  (").click();
+    x.wait_for("the file's row", |ui| ui.query_by_label("a.txt").is_some());
+    x.ui.get_by_label("a.txt").click();
+    x.wait_for("the file window", |ui| {
+        ui.query_all_by_role(egui::accesskit::Role::MultilineTextInput)
+            .count()
+            == 2
+    });
+    x.settle();
+
+    let rect = x.ui.get_by_label(reply).rect();
+    let from = rect.left_center() + vec2(2.0, 0.0);
+    x.drag(from, from + vec2(90.0, 0.0));
+    x.right_click(from + vec2(30.0, 0.0));
+    let copied = x
+        .click_copying(&icons::with(icons::COPY, xade::i18n::EN.ui.selection_copy))
+        .expect("something copied");
+    assert!(
+        copied.len() > 4 && copied.len() < reply.len() && reply.starts_with(&copied),
+        "{copied:?}"
+    );
+}
+
+/// With a file window focused, selected chat text is still quoted into its own chat.
+#[test]
+fn text_is_quoted_into_its_chat_while_a_file_has_focus() {
+    let mut x = Xade::start(&[("a.txt", "text")], [1280.0, 800.0]);
+    x.write("hello there");
+    x.press(Modifiers::COMMAND, Key::Enter);
+    let reply = "Echo with rich output note: hello there";
+    x.wait_for("the model's reply", |ui| ui.query_by_label(reply).is_some());
+    x.ui.get_by_label_contains("workspace  (").click();
+    x.wait_for("the file's row", |ui| ui.query_by_label("a.txt").is_some());
+    x.ui.get_by_label("a.txt").click();
+    x.wait_for("the file window", |ui| {
+        ui.query_all_by_role(egui::accesskit::Role::MultilineTextInput)
+            .count()
+            == 2
+    });
+    x.settle();
+
+    let rect = x.ui.get_by_label(reply).rect();
+    let from = rect.left_center() + vec2(2.0, 0.0);
+    x.drag(from, from + vec2(90.0, 0.0));
+    x.right_click(from + vec2(30.0, 0.0));
+    let quote = icons::with(icons::QUOTE, xade::i18n::EN.ui.selection_quote);
+    x.ui.get_by_label(&quote).click();
+    x.settle();
+    let quoted = "> Echo";
+    assert!(x
+        .ui
+        .query_all_by_role(egui::accesskit::Role::MultilineTextInput)
+        .any(|n| n
+            .accesskit_node()
+            .value()
+            .is_some_and(|v| v.contains(quoted))));
 }

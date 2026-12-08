@@ -158,8 +158,6 @@ fn header(ui: &mut egui::Ui, vm: &mut SessionVm, env: &Env, out: &mut ViewOut) {
 fn title_label(ui: &mut egui::Ui, vm: &mut SessionVm, title: &str) -> Option<String> {
     let id = egui::Id::unique(("rename_title", vm.session.id));
     if let Some(buf) = vm.renaming.as_mut() {
-        // Its selections are not chat text: no Copy / Quote popup.
-        crate::ui::selection_menu::mark_text_box(ui.ctx());
         ui.label(RichText::new("•").strong());
         let edit = ui.add(
             egui::TextEdit::singleline(buf)

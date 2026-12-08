@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 
 type Entry = { id: string; label: string };
 
+// Every section with a heading names itself in `data-toc`, in one or two words (`toc.*` strings).
 function collectEntries(): Entry[] {
   const main = document.querySelector("main");
   if (!main) return [];
@@ -73,9 +74,9 @@ export default function PageToc() {
   return (
     <aside
       aria-label="On this page"
-      className="pointer-events-auto fixed left-6 top-24 z-30 hidden w-48 min-[1500px]:block 2xl:w-56"
+      className="pointer-events-auto fixed left-6 top-24 z-30 hidden w-44 min-[1500px]:block"
     >
-      <ol className="space-y-2.5 font-mono text-xs leading-snug">
+      <ol className="space-y-2.5 font-sans text-sm leading-snug">
         {entries.map((item, idx) => {
           const isCurrent = item.id === active;
           return (
@@ -84,13 +85,13 @@ export default function PageToc() {
                 href={`#${item.id}`}
                 title={item.label}
                 onClick={() => setActive(item.id)}
-                className={`group flex items-start gap-2 transition ${
+                className={`group flex items-baseline gap-2 transition ${
                   isCurrent
                     ? "font-semibold text-white"
                     : "text-slate-300/85 hover:text-white"
                 }`}
               >
-                <span className={`shrink-0 tabular-nums ${isCurrent ? "text-jade" : "text-slate-400 group-hover:text-jade"}`}>
+                <span className={`shrink-0 font-mono text-xs tabular-nums ${isCurrent ? "text-jade" : "text-slate-400 group-hover:text-jade"}`}>
                   [{idx + 1}]
                 </span>
                 <span className="line-clamp-2">{item.label}</span>

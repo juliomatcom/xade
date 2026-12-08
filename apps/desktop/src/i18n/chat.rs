@@ -2,18 +2,10 @@
 
 /// One field per text: `&'static str` when fixed, `fn` when built from values.
 pub struct Strings {
-    /// A rejected attachment: the file is over the size limit (name, MB).
-    pub attach_too_big: fn(&str, u64) -> String,
-    /// A rejected attachment: the file is binary.
-    pub attach_binary: fn(&str) -> String,
-    /// A rejected attachment: the file cannot be read.
-    pub attach_unreadable: fn(&str) -> String,
-    /// Status text for rejected files (their comma-joined list, MB limit).
-    pub attach_not_attached: fn(&str, u64) -> String,
+    /// Paths that could not be found, comma-joined.
+    pub attach_not_found: fn(&str) -> String,
     /// A pasted image could not be saved (the error).
     pub attach_save_failed: fn(&str) -> String,
-    /// A pasted image is over the size limit (MB).
-    pub attach_pasted_too_big: fn(u64) -> String,
     /// Label over a user message broadcast from another session (sender handle).
     pub bubble_broadcast_from: fn(&str) -> String,
     /// Label over a broadcast segment of an assistant message.
@@ -187,14 +179,8 @@ pub struct Strings {
 }
 
 pub const EN: Strings = Strings {
-    attach_too_big: |name, limit| format!("{name} (over {limit} MB)"),
-    attach_binary: |name| format!("{name} (binary)"),
-    attach_unreadable: |name| format!("{name} (unreadable)"),
-    attach_not_attached: |parts, limit| {
-        format!("Not attached: {parts}. Text, code, images and PDFs up to {limit} MB only.")
-    },
+    attach_not_found: |names| format!("Not attached, file not found: {names}"),
     attach_save_failed: |e| format!("Could not save the image: {e}"),
-    attach_pasted_too_big: |limit| format!("The pasted image is over {limit} MB."),
     bubble_broadcast_from: |sender| format!("Broadcast from #{sender}"),
     bubble_broadcast_to: "Broadcast to team",
     bubble_queued: "Queued",

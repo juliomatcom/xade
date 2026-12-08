@@ -230,6 +230,7 @@ impl App {
             status_bar::Click::None => {}
             status_bar::Click::Status => self.status_open = true,
             status_bar::Click::Git => self.open_git_changes(),
+            status_bar::Click::Support => self.support_open = true,
         }
         if self.sidebar_visible {
             home::sidebar(self, ui);
@@ -263,6 +264,7 @@ impl App {
         multi_modal::show(self, &ctx);
         // Last, so its question is on top of the dialog that asked it.
         delete::show(self, &ctx);
+        crate::app::dialogs::file_action::show(self, &ctx);
         crate::agents::computer::show(self, &ctx);
         crate::agents::computer::stop_strip(self, &ctx);
         backup_modal::show(self, &ctx);

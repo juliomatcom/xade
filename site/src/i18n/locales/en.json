@@ -503,7 +503,7 @@
     "license": "Full license text: <license>MIT License on GitHub</license>"
   },
   "multi": {
-    "eyebrow": "New: Teams & Shared Memory",
+    "eyebrow": "Teams & Shared Memory",
     "title": "A <accent>team of models</accent>, ready in any repo",
     "intro": "Put several models on the same task in the same folder—and save the roster, your instructions.md and shared memory so the next session starts ready.",
     "carouselLabel": "How agent teams work",
@@ -1111,6 +1111,61 @@
       "ruleEyebrow": "The honest rule",
       "ruleQuote": "If a task has a CLI, API, or Playwright test, Computer Use is the wrong tool.",
       "ruleDetail": "Those are faster, cheaper, and more reliable. Reach for Computer Use when no scriptable interface exists — and keep Auto off for anything that matters."
+    }
+  },
+  "toc": {
+    "home": {
+      "hero": "Overview",
+      "teams": "Teams",
+      "rust": "Rust",
+      "agents": "Every agent",
+      "features": "Features",
+      "install": "Install",
+      "faq": "FAQ",
+      "openSource": "Open source"
+    },
+    "teams": {
+      "hero": "Teams",
+      "keeps": "Saved teams",
+      "memory": "Shared Memory",
+      "questions": "FAQ"
+    },
+    "memory": {
+      "hero": "Shared Memory",
+      "how": "Mechanics",
+      "compare": "Comparison",
+      "teams": "Teams",
+      "questions": "FAQ"
+    },
+    "localAi": {
+      "hero": "Local AI",
+      "how": "Mechanics",
+      "hardware": "Hardware",
+      "gguf": "Any GGUF",
+      "hybrid": "Cloud mix",
+      "limits": "Limits",
+      "questions": "FAQ",
+      "cta": "Try it"
+    },
+    "computerUse": {
+      "hero": "Computer Use",
+      "inspector": "Mechanics",
+      "when": "Use cases",
+      "control": "Guardrails",
+      "questions": "FAQ",
+      "cta": "Try it"
+    },
+    "t3": {
+      "hero": "Overview",
+      "reasons": "Why Xade",
+      "compare": "Comparison",
+      "switch": "Try it",
+      "questions": "FAQ"
+    },
+    "privacy": {
+      "guarantees": "Protections",
+      "network": "Network",
+      "verify": "Verify"
     }
   }
 }

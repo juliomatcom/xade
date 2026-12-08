@@ -503,7 +503,7 @@
     "license": "Pełny tekst licencji: <license>Licencja MIT na GitHub</license>"
   },
   "multi": {
-    "eyebrow": "Nowość: Zespoły i wspólna pamięć",
+    "eyebrow": "Zespoły i wspólna pamięć",
     "title": "<accent>Zespół modeli</accent> gotowy w każdym repozytorium",
     "intro": "Ustaw kilka modeli do tego samego zadania w tym samym folderze — i zapisz skład, plik instructions.md oraz wspólną pamięć, aby kolejna sesja startowała od razu gotowa.",
     "carouselLabel": "Jak działają zespoły agentów",
@@ -1111,6 +1111,61 @@
       "ruleEyebrow": "Uczciwa zasada",
       "ruleQuote": "Jeśli zadanie ma CLI, API lub test Playwright, Computer Use jest złym narzędziem.",
       "ruleDetail": "Te narzędzia są szybsze i pewniejsze. Po Computer Use sięgaj tam, gdzie brak interfejsu skryptowego — i zostaw Auto wyłączone przy ważnych działaniach."
+    }
+  },
+  "toc": {
+    "home": {
+      "hero": "Przegląd",
+      "teams": "Zespoły",
+      "rust": "Rust",
+      "agents": "Każdy agent",
+      "features": "Funkcje",
+      "install": "Instalacja",
+      "faq": "FAQ",
+      "openSource": "Otwarte źródło"
+    },
+    "teams": {
+      "hero": "Zespoły",
+      "keeps": "Zapisane zespoły",
+      "memory": "Shared Memory",
+      "questions": "FAQ"
+    },
+    "memory": {
+      "hero": "Shared Memory",
+      "how": "Mechanika",
+      "compare": "Porównanie",
+      "teams": "Zespoły",
+      "questions": "FAQ"
+    },
+    "localAi": {
+      "hero": "Local AI",
+      "how": "Mechanika",
+      "hardware": "Sprzęt",
+      "gguf": "Dowolny GGUF",
+      "hybrid": "Hybryda",
+      "limits": "Ograniczenia",
+      "questions": "FAQ",
+      "cta": "Wypróbuj"
+    },
+    "computerUse": {
+      "hero": "Computer Use",
+      "inspector": "Mechanika",
+      "when": "Zastosowania",
+      "control": "Zabezpieczenia",
+      "questions": "FAQ",
+      "cta": "Wypróbuj"
+    },
+    "t3": {
+      "hero": "Przegląd",
+      "reasons": "Dlaczego Xade",
+      "compare": "Porównanie",
+      "switch": "Wypróbuj",
+      "questions": "FAQ"
+    },
+    "privacy": {
+      "guarantees": "Ochrona",
+      "network": "Sieć",
+      "verify": "Weryfikacja"
     }
   }
 }

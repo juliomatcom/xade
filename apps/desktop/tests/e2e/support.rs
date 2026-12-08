@@ -5,7 +5,7 @@ use std::sync::Once;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use egui::{Event, Key, Modifiers, Vec2};
+use egui::{Event, Key, Modifiers, PointerButton, Pos2, Vec2};
 use xade_core::{AgentProvider, Role};
 
 use crate::fake_provider::FakeProvider;
@@ -239,6 +239,58 @@ impl Xade {
         self.type_text(text);
     }
 
+    /// Drags the primary button from `from` to `to`, a frame per step as a hand does.
+    pub fn drag(&mut self, from: Pos2, to: Pos2) {
+        self.ui.event(Event::PointerMoved(from));
+        self.ui.step();
+        self.button(from, PointerButton::Primary, true);
+        self.ui.event(Event::PointerMoved(to));
+        self.ui.step();
+        self.button(to, PointerButton::Primary, false);
+        self.settle();
+    }
+
+    pub fn right_click(&mut self, at: Pos2) {
+        self.ui.event(Event::PointerMoved(at));
+        self.ui.step();
+        self.button(at, PointerButton::Secondary, true);
+        self.button(at, PointerButton::Secondary, false);
+        self.settle();
+    }
+
+    fn button(&mut self, pos: Pos2, button: PointerButton, pressed: bool) {
+        self.ui.event(Event::PointerButton {
+            pos,
+            button,
+            pressed,
+            modifiers: Modifiers::NONE,
+        });
+        self.ui.step();
+    }
+
+    /// Clicks the button `label` and returns the text it put on the clipboard.
+    pub fn click_copying(&mut self, label: &str) -> Option<String> {
+        self.ui.get_by_label_contains(label).click();
+        for _ in 0..6 {
+            self.ui.step();
+            for command in &self.ui.output().platform_output.commands {
+                if let egui::OutputCommand::CopyText(text) = command {
+                    return Some(text.clone());
+                }
+            }
+        }
+        None
+    }
+
+    /// What the chat box holds.
+    pub fn draft(&self) -> String {
+        self.ui
+            .get_by_role(egui::accesskit::Role::MultilineTextInput)
+            .accesskit_node()
+            .value()
+            .unwrap_or_default()
+    }
+
     pub fn type_text(&mut self, text: &str) {
         self.ui.event(Event::Text(text.to_string()));
         self.settle();
@@ -314,6 +366,11 @@ impl Xade {
     /// Writes a file into Xade's data folder, such as `settings.json`.
     pub fn write_data(&self, name: &str, text: &str) {
         std::fs::write(self.dir.join("data").join(name), text).unwrap();
+    }
+
+    /// The text of the workspace file called `name`, if it exists.
+    pub fn read_file(&self, name: &str) -> Option<String> {
+        std::fs::read_to_string(self.dir.join("workspace").join(name)).ok()
     }
 
     /// Writes a binary file (such as an image) into the workspace folder.

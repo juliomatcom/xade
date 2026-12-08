@@ -503,7 +503,7 @@
     "license": "完整授權條文：<license>GitHub 上的 MIT License</license>"
   },
   "multi": {
-    "eyebrow": "新功能：團隊與共享記憶",
+    "eyebrow": "團隊與共享記憶",
     "title": "<accent>模型團隊</accent>，可在任何儲存庫中就緒",
     "intro": "讓多個模型在同一個資料夾中處理同一項任務，並儲存名單、你的 instructions.md 與共享記憶，使下一個工作階段能立即就緒。",
     "carouselLabel": "代理團隊的運作方式",
@@ -1111,6 +1111,61 @@
       "ruleEyebrow": "坦白的原則",
       "ruleQuote": "如果任務有 CLI、API 或 Playwright 測試，Computer Use 就是錯誤的工具。",
       "ruleDetail": "那些方式更快也更可靠。只有在沒有可程式化介面時才使用 Computer Use，遇到重要操作請保持關閉 Auto。"
+    }
+  },
+  "toc": {
+    "home": {
+      "hero": "總覽",
+      "teams": "團隊",
+      "rust": "Rust",
+      "agents": "每個代理",
+      "features": "功能",
+      "install": "安裝",
+      "faq": "常見問題",
+      "openSource": "開源"
+    },
+    "teams": {
+      "hero": "團隊",
+      "keeps": "儲存團隊",
+      "memory": "Shared Memory",
+      "questions": "常見問題"
+    },
+    "memory": {
+      "hero": "Shared Memory",
+      "how": "運作方式",
+      "compare": "比較",
+      "teams": "團隊",
+      "questions": "常見問題"
+    },
+    "localAi": {
+      "hero": "Local AI",
+      "how": "運作方式",
+      "hardware": "硬體",
+      "gguf": "任意 GGUF",
+      "hybrid": "雲端混用",
+      "limits": "限制",
+      "questions": "常見問題",
+      "cta": "試用"
+    },
+    "computerUse": {
+      "hero": "Computer Use",
+      "inspector": "運作方式",
+      "when": "適用情境",
+      "control": "安全護欄",
+      "questions": "常見問題",
+      "cta": "試用"
+    },
+    "t3": {
+      "hero": "總覽",
+      "reasons": "選擇理由",
+      "compare": "比較",
+      "switch": "立即試用",
+      "questions": "常見問題"
+    },
+    "privacy": {
+      "guarantees": "保護機制",
+      "network": "網路連線",
+      "verify": "自行驗證"
     }
   }
 }

@@ -12,7 +12,8 @@ pub(super) fn search_width(available: f32, reserved: Option<f32>) -> f32 {
     (available - reserved.unwrap_or(TOP_BAR_RESERVED)).clamp(60.0, 320.0)
 }
 
-/// The Home / Workspace toggle, boxed and centered in the top bar so the two read as one control.
+/// The Home / Workspace toggle and Remote Relay, boxed and centered in the top bar so they read as
+/// one control.
 pub(super) fn view_toggle(app: &mut App, ui: &mut egui::Ui, area: egui::Rect) {
     let t = &crate::i18n::t().windows;
     let id = egui::Id::unique("view_toggle_width");
@@ -58,6 +59,14 @@ pub(super) fn view_toggle(app: &mut App, ui: &mut egui::Ui, area: egui::Rect) {
                 app.refresh_cards();
             } else if to_ws && !app.open_windows.is_empty() {
                 app.view = View::Workspace;
+            }
+            // Styled as the two beside it, though it is no view: it opens a page.
+            if ui
+                .selectable_label(false, icons::REMOTE_RELAY)
+                .on_hover_text(t.top_remote_relay_tip)
+                .clicked()
+            {
+                support::open_remote_relay(ui.ctx());
             }
         })
         .response
@@ -110,13 +119,6 @@ pub fn top_bar(app: &mut App, ui: &mut egui::Ui) {
                     .clicked()
                 {
                     app.keymaps_open = true;
-                }
-                if ui
-                    .button(icons::REMOTE_RELAY)
-                    .on_hover_text(t.top_remote_relay_tip)
-                    .clicked()
-                {
-                    support::open_remote_relay(ui.ctx());
                 }
                 let can_tile = app.view == View::Workspace && !app.open_windows.is_empty();
                 if ui

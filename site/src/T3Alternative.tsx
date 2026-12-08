@@ -20,7 +20,7 @@ export default function T3Alternative() {
       <Backdrop />
       <Header />
       <main className="relative mx-auto max-w-6xl px-3 sm:px-6">
-        <section className="relative pb-16 pt-10 text-center md:pt-16">
+        <section data-toc={t("toc.t3.hero")} className="relative pb-16 pt-10 text-center md:pt-16">
           <h1 className="relative mx-auto max-w-5xl text-balance text-4xl font-semibold leading-[1.08] tracking-tight text-white sm:text-6xl">
             {t("t3.headingStart")}{" "}
             <br />
@@ -49,7 +49,7 @@ export default function T3Alternative() {
           ))}
         </div>
 
-        <section className="pb-24" aria-labelledby="reasons">
+        <section data-toc={t("toc.t3.reasons")} className="pb-24" aria-labelledby="reasons">
           <h2 id="reasons" className="text-center text-3xl font-semibold tracking-tight text-white sm:text-4xl">{t("t3.reasonsTitle")}</h2>
           <div className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
             {reasonItems.map(([title, d], n) => {
@@ -72,7 +72,7 @@ export default function T3Alternative() {
           </figure>
         </section>
 
-        <section className="pb-20" aria-labelledby="compare">
+        <section data-toc={t("toc.t3.compare")} className="pb-20" aria-labelledby="compare">
           <h2 id="compare" className="text-3xl font-semibold tracking-tight text-white">{t("t3.compareTitle")}</h2>
           <div className="mx-auto mt-8 max-w-3xl">
             <SpeedCharts />
@@ -101,7 +101,7 @@ export default function T3Alternative() {
           </div>
         </section>
 
-        <section className="pb-20" aria-labelledby="switch">
+        <section data-toc={t("toc.t3.switch")} className="pb-20" aria-labelledby="switch">
           <div className="rounded-3xl border border-edge bg-gradient-to-br from-emerald-950/90 via-slab/90 to-ink/90 p-8 shadow-[0_30px_100px_-40px_#10b981] md:p-12">
             <h2 id="switch" className="text-3xl font-semibold tracking-tight text-white">{t("t3.switchTitle")}</h2>
             <p className="mt-3 max-w-2xl leading-relaxed text-slate-400">{t("t3.switching")}</p>
@@ -114,7 +114,7 @@ export default function T3Alternative() {
           </div>
         </section>
 
-        <section className="pb-20" aria-labelledby="questions">
+        <section data-toc={t("toc.t3.questions")} className="pb-20" aria-labelledby="questions">
           <h2 id="questions" className="text-3xl font-semibold tracking-tight text-white">{t("t3.questionsTitle")}</h2>
           <div className="mt-8 divide-y divide-edge rounded-2xl border border-edge bg-ink/85">
             {questionItems.map(([q, a]) => (

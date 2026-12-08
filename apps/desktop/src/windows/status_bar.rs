@@ -1,4 +1,5 @@
-//! Bottom status bar: active providers and the git state of the active directory.
+//! Bottom status bar: active providers, the git state of the active directory, and the Support
+//! Xade button.
 
 use std::time::{Duration, Instant};
 
@@ -9,6 +10,9 @@ use crate::app::App;
 use crate::settings::{keymap, theme, update};
 use crate::ui::controls;
 use crate::ui::icons;
+
+/// Side of the GitHub mark at the right edge.
+const GITHUB_SIZE: f32 = 18.0;
 
 /// Width reserved for the FPS text, wide enough for "~999+ fps" in any font.
 const FPS_SLOT_WIDTH: f32 = 64.0;
@@ -129,6 +133,7 @@ pub enum Click {
     None,
     Status,
     Git,
+    Support,
 }
 
 /// Draws the bar and reports which section, if any, was clicked.
@@ -145,11 +150,10 @@ pub fn show(app: &App, ui: &mut egui::Ui) -> Click {
             ui.horizontal(|ui| {
                 clicked = left(app, ui);
                 let left_end = ui.min_rect().right();
-                let right_start = if app.config.show_fps {
-                    area.right() - FPS_SLOT_WIDTH - 8.0
-                } else {
-                    area.right()
-                };
+                let mut right_start = area.right() - GITHUB_SIZE - 8.0;
+                if app.config.show_fps {
+                    right_start -= FPS_SLOT_WIDTH + 8.0;
+                }
                 if let Some(version) = app
                     .update_status
                     .as_ref()
@@ -157,9 +161,12 @@ pub fn show(app: &App, ui: &mut egui::Ui) -> Click {
                 {
                     update_badge(ui, area, left_end, right_start, version);
                 }
-                if app.config.show_fps {
-                    // Rightmost, in a fixed-width slot so the number never shifts anything.
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    if support_button(ui, t.menu_support) {
+                        clicked = Click::Support;
+                    }
+                    if app.config.show_fps {
+                        // A fixed-width slot so the number never shifts anything.
                         ui.allocate_ui_with_layout(
                             egui::vec2(FPS_SLOT_WIDTH, ui.spacing().interact_size.y),
                             Layout::right_to_left(Align::Center),
@@ -173,15 +180,31 @@ pub fn show(app: &App, ui: &mut egui::Ui) -> Click {
                                 .on_hover_text(t.bar_fps_tip);
                             },
                         );
-                    });
-                }
+                    }
+                });
             });
         });
     clicked
 }
 
+/// GitHub's mark, opening the Support Xade modal.
+fn support_button(ui: &mut egui::Ui, label: &str) -> bool {
+    let Some(mark) = crate::chat::conversation::github_mark(ui.ctx()) else {
+        return false;
+    };
+    let image = egui::Image::new(&mark)
+        .fit_to_exact_size(egui::Vec2::splat(GITHUB_SIZE))
+        .tint(theme::text_muted())
+        .alt_text(label)
+        .sense(egui::Sense::click());
+    ui.add(image)
+        .on_hover_cursor(egui::CursorIcon::PointingHand)
+        .on_hover_text(label)
+        .clicked()
+}
+
 /// Clickable update pill centered in the status bar when room permits, clamped into the gap
-/// between the left cluster and the right-side FPS slot so it never overlaps either.
+/// between the left cluster and what sits at the right edge so it never overlaps either.
 fn update_badge(
     ui: &mut egui::Ui,
     area: egui::Rect,

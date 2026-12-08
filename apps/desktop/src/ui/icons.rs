@@ -21,6 +21,7 @@ pub const CANCEL: &str = CLOSE;
 pub const VSCODE: &str = "\u{10E5DE}"; // arrow-square-out
 pub const EXTERNAL_LINK: &str = VSCODE;
 pub const REVIEW: &str = "\u{10E30C}"; // magnifying-glass
+pub const SEARCH: &str = REVIEW;
 pub const RETRY: &str = "\u{10E094}"; // arrows-clockwise
 pub const PREV: &str = "\u{10E138}"; // caret-left
 pub const NEXT: &str = "\u{10E13A}"; // caret-right

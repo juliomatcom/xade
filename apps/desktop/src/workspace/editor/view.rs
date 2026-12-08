@@ -387,7 +387,6 @@ pub(super) fn edit(ui: &mut egui::Ui, vm: &mut EditorVm, options: TextOptions) {
                 // Follows the cursor only while the text has focus: clicking into a session's
                 // composer must not forget what was selected here.
                 if output.response.has_focus() {
-                    crate::ui::selection_menu::mark_text_box(ui.ctx());
                     // Scanning the text for line numbers only when the cursor or text moved.
                     if output.cursor_range != *last_cursor || output.response.changed() {
                         *last_cursor = output.cursor_range;

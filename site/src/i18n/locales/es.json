@@ -503,7 +503,7 @@
     "license": "Texto completo de la licencia: <license>licencia MIT en GitHub</license>"
   },
   "multi": {
-    "eyebrow": "Nuevo: Equipos y Memoria compartida",
+    "eyebrow": "Equipos y Memoria compartida",
     "title": "Un <accent>equipo de modelos</accent>, listo en cualquier repo",
     "intro": "Pon varios modelos a trabajar en la misma tarea y en la misma carpeta, y guarda la lista, tu instructions.md y la memoria compartida para que la siguiente sesión arranque lista.",
     "carouselLabel": "Cómo funcionan los equipos de agentes",
@@ -1111,6 +1111,61 @@
       "ruleEyebrow": "La regla honesta",
       "ruleQuote": "Si una tarea tiene CLI, API o test de Playwright, Computer Use es la herramienta equivocada.",
       "ruleDetail": "Esas opciones son más rápidas y fiables. Usa Computer Use cuando no exista una interfaz programable — y mantén Auto desactivado para lo importante."
+    }
+  },
+  "toc": {
+    "home": {
+      "hero": "Resumen",
+      "teams": "Equipos",
+      "rust": "Rust",
+      "agents": "Cada agente",
+      "features": "Funciones",
+      "install": "Instalar",
+      "faq": "Preguntas",
+      "openSource": "Código abierto"
+    },
+    "teams": {
+      "hero": "Equipos",
+      "keeps": "Equipos guardados",
+      "memory": "Shared Memory",
+      "questions": "Preguntas"
+    },
+    "memory": {
+      "hero": "Shared Memory",
+      "how": "Funcionamiento",
+      "compare": "Comparativa",
+      "teams": "Equipos",
+      "questions": "Preguntas"
+    },
+    "localAi": {
+      "hero": "Local AI",
+      "how": "Funcionamiento",
+      "hardware": "Hardware",
+      "gguf": "Cualquier GGUF",
+      "hybrid": "Nube mixta",
+      "limits": "Límites",
+      "questions": "Preguntas",
+      "cta": "Pruébalo"
+    },
+    "computerUse": {
+      "hero": "Computer Use",
+      "inspector": "Funcionamiento",
+      "when": "Ejemplos",
+      "control": "Salvaguardas",
+      "questions": "Preguntas",
+      "cta": "Pruébalo"
+    },
+    "t3": {
+      "hero": "Resumen",
+      "reasons": "Ventajas",
+      "compare": "Comparativa",
+      "switch": "Pruébalo",
+      "questions": "Preguntas"
+    },
+    "privacy": {
+      "guarantees": "Protecciones",
+      "network": "Red",
+      "verify": "Verificar"
     }
   }
 }

@@ -142,7 +142,8 @@ pub(crate) fn team_preamble(my_handle: &str, roster: &[(String, ProviderId, Stri
          Communication rules:\n\
          1. Normal text is shown ONLY to the user. Teammates never see normal text.\n\
          2. To send a message to all teammates, wrap it in <broadcast>...</broadcast>.\n\
-         3. Only use <broadcast> when teammates need to act on or know something (e.g. a plan hand-off, completed deliverable, API contract, or blocking question).\n\
+         3. Only use <broadcast> when teammates need to act on or know something (e.g. a plan hand-off, completed deliverable, API contract, blocking question, or review findings).\n\
+         This holds even when the user asked you directly: when you review a teammate's work or find something they must fix, broadcast the findings, because they cannot read your reply.\n\
          4. NEVER use <broadcast> for acknowledgments (\"Got it\", \"Starting\"), status chatter, or messages meant only for the user.\n\
          5. All teammates share the same working directory: coordinate file ownership and git operations (branch, commit, push) so teammates do not overwrite each other's work.\n\
          [End Team Session Instructions]"

@@ -1,6 +1,6 @@
 [package]
 name = "xade"
-version = "0.22.0"
+version = "0.22.1"
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
@@ -54,6 +54,8 @@ latex-rust = "=3.0.3"
 # Terminal windows (`workspace/terminal/`): the PTY and the screen it draws.
 portable-pty = "=0.9.0"
 vt100 = "=0.18.1"
+# File tree Delete.
+trash = "=5.4.0"
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "=0.61.2", features = ["Win32_System_Console"] }

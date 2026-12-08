@@ -15,9 +15,7 @@ pub(super) fn unified_composer(
     let edit_id = egui::Id::unique(("multi_input", vm.multi.id));
     let input_focused = ui.memory(|m| m.has_focus(edit_id));
 
-    // Only suppress the Copy/Quote popup when this text box actually has focus.
     if input_focused {
-        crate::ui::selection_menu::mark_text_box(ui.ctx());
         if let Some(files) =
             ui.input_mut(|i| composer::take_pasted_files(&mut i.events, composer::clipboard_files))
         {
@@ -192,7 +190,9 @@ pub(super) fn unified_composer(
                                 vm.focus_input = false;
                             } else if vm.focus_input && !ui.input(|i| i.pointer.primary_down()) {
                                 vm.focus_input = false;
-                                if vm.renaming.is_none() {
+                                if vm.renaming.is_none()
+                                    && !crate::ui::selection_menu::ends_text_selection(ui.ctx())
+                                {
                                     let ctx = ui.ctx();
                                     let mut state = egui::TextEdit::load_state(ctx, edit_id)
                                         .unwrap_or_default();

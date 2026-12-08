@@ -46,3 +46,9 @@ pub fn shortcut_text(action: Action) -> String {
         .map(|b| km.label(b, cfg!(target_os = "macos")))
         .unwrap_or_default()
 }
+
+/// "⌘C" (or "Ctrl+C"), for the system's own keys, which are not bindings.
+pub fn command_text(key: Key) -> String {
+    let mods = Modifiers::COMMAND;
+    stroke_label(&Stroke { mods, key }, cfg!(target_os = "macos"))
+}

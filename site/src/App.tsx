@@ -218,7 +218,7 @@ export default function App() {
       <Header />
 
       <main className="relative mx-auto max-w-6xl px-3 sm:px-6">
-        <section className="pb-20 pt-10 text-center md:pt-16">
+        <section data-toc={t("toc.home.hero")} className="pb-20 pt-10 text-center md:pt-16">
           <p style={{ "--d": "0ms" } as CSSProperties} className="rise mb-5 font-mono text-base font-medium uppercase tracking-[0.2em] text-jade sm:text-xl">{t("home.hero.eyebrow")}</p>
           <h1 style={{ "--d": "70ms" } as CSSProperties} className="rise mx-auto max-w-6xl text-3xl font-bold leading-[1.1] tracking-tight text-white sm:whitespace-nowrap sm:text-4xl md:text-5xl">
             <Trans
@@ -261,7 +261,7 @@ export default function App() {
 
         <MultiSession />
 
-        <section id="powered-by-rust" aria-labelledby="speed" className="scroll-mt-24 pb-24">
+        <section data-toc={t("toc.home.rust")} id="powered-by-rust" aria-labelledby="speed" className="scroll-mt-24 pb-24">
           <div className="grid items-center gap-8 rounded-3xl border border-edge bg-gradient-to-br from-slab to-ink p-4 sm:p-8 md:grid-cols-2 md:p-12">
             <div>
               <p className="font-mono text-sm uppercase tracking-widest text-jade">{t("home.speed.eyebrow")}</p>
@@ -286,7 +286,7 @@ export default function App() {
           </div>
         </section>
 
-        <section id="why" className="scroll-mt-24 pb-24">
+        <section data-toc={t("toc.home.agents")} id="why" className="scroll-mt-24 pb-24">
           <h2 className="mx-auto max-w-3xl text-center text-3xl font-semibold tracking-tight text-white sm:text-4xl">{t("home.why.title")}</h2>
           <p className="mx-auto mt-3 max-w-2xl text-center text-slate-400">
             {t("home.why.text")}
@@ -306,7 +306,7 @@ export default function App() {
           </div>
         </section>
 
-        <section className="pb-24" aria-labelledby="features">
+        <section data-toc={t("toc.home.features")} className="pb-24" aria-labelledby="features">
           <h2 id="features" className="text-3xl font-semibold tracking-tight text-white">{t("home.features.title")}</h2>
           <p className="mt-3 max-w-2xl text-slate-400">
             {t("home.features.text")}
@@ -330,7 +330,7 @@ export default function App() {
           </dl>
         </section>
 
-        <section id="install" className="scroll-mt-24 pb-24">
+        <section data-toc={t("toc.home.install")} id="install" className="scroll-mt-24 pb-24">
           <div className="rounded-3xl border border-edge bg-gradient-to-br from-slab to-ink p-4 sm:p-8 md:p-12">
             <h2 className="flex items-center gap-3 text-3xl font-semibold tracking-tight text-white">
               <TerminalIcon className="size-7 text-jade" /> {t("home.install.title")}
@@ -383,7 +383,7 @@ export default function App() {
           </div>
         </section>
 
-        <section id="faq" className="scroll-mt-24 pb-24" aria-labelledby="faq-title">
+        <section data-toc={t("toc.home.faq")} id="faq" className="scroll-mt-24 pb-24" aria-labelledby="faq-title">
           <h2 id="faq-title" className="text-3xl font-semibold tracking-tight text-white">{t("home.faq.title")}</h2>
           <div className="mt-8 divide-y divide-edge rounded-2xl border border-edge">
             {faq.map(([q, a]) => (
@@ -410,7 +410,7 @@ export default function App() {
           />
         </section>
 
-        <section className="pb-24" aria-label={t("home.openSource.label")}>
+        <section data-toc={t("toc.home.openSource")} className="pb-24" aria-label={t("home.openSource.label")}>
           <div className="grid items-center gap-6 overflow-hidden rounded-3xl border border-edge bg-gradient-to-br from-slab to-ink p-4 sm:p-8 md:grid-cols-2 md:p-12">
             <div>
               <h2 className="text-3xl font-semibold tracking-tight text-white">{t("home.openSource.title")}</h2>

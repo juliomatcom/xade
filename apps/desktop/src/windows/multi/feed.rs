@@ -1,6 +1,7 @@
 //! The combined team feed.
 
 use super::*;
+use crate::ui::selection_menu;
 
 pub(crate) enum CombinedKind {
     User {
@@ -336,6 +337,7 @@ pub(super) fn team_feed(
         }
     });
     vm.row_heights.after(&out);
+    selection_menu::transcript(ui, out.inner_rect);
     scroll_nav::show(ui, &out, nav_id);
     open_file
 }

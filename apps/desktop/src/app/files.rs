@@ -1,6 +1,36 @@
 //! Open files, editors, the file tree, attachments and memory windows.
 
 use super::*;
+use crate::app::dialogs::file_action::{Naming, PendingFile};
+use crate::workspace::file_ops;
+
+/// What the file tree's menu did on disk.
+pub enum FileChange {
+    Created {
+        path: PathBuf,
+        folder: bool,
+    },
+    Pasted(PathBuf),
+    /// A cut entry pasted somewhere else.
+    Moved {
+        cut: CutFile,
+        to: PathBuf,
+    },
+    /// The move did not happen: the cut stands.
+    MoveFailed(CutFile),
+    Renamed {
+        from: PathBuf,
+        to: PathBuf,
+    },
+    Trashed(PathBuf),
+}
+
+/// The entry Cut in the tree, which the next Paste moves.
+pub struct CutFile {
+    path: PathBuf,
+    /// What the clipboard held right after: anything else there since means the cut is off.
+    clipboard: Vec<PathBuf>,
+}
 
 impl App {
     /// The window a memory change came from, and where it works.
@@ -296,9 +326,243 @@ impl App {
         match action {
             TreeAction::Toggle(path) => self.toggle_dir(&path),
             TreeAction::Open(path) => self.open_path(path),
+            TreeAction::Attach(path) => self.attach_to_chat(path),
             TreeAction::Reveal(dir) => logging::open_dir(&dir),
             TreeAction::GitChanges(dir) => self.open_git_changes_in(dir),
+            TreeAction::NewFile(dir) => self.ask_name(Naming::NewFile(dir), String::new()),
+            TreeAction::NewFolder(dir) => self.ask_name(Naming::NewFolder(dir), String::new()),
+            TreeAction::Cut(path) => self.cut_file(path),
+            TreeAction::Copy(path) => {
+                self.copy_file(&path);
+            }
+            TreeAction::Paste(dir) => self.paste_files(dir),
+            TreeAction::Rename(path) => {
+                let name = path
+                    .file_name()
+                    .map(|n| n.to_string_lossy().into_owned())
+                    .unwrap_or_default();
+                self.ask_name(Naming::Rename(path), name);
+            }
+            TreeAction::Delete(path) => self.pending_file = Some(PendingFile::Delete(path)),
         }
+    }
+
+    fn ask_name(&mut self, what: Naming, name: String) {
+        self.pending_file = Some(PendingFile::Name {
+            what,
+            name,
+            focus: true,
+        });
+    }
+
+    /// Mentions `path` in the current session: the focused chat, else the one focused last.
+    fn attach_to_chat(&mut self, path: PathBuf) {
+        let chat = |k: &WindowKind| {
+            matches!(k, WindowKind::Session(_) | WindowKind::MultiSession(_))
+                && self.open_windows.contains(k)
+        };
+        let target = self
+            .focused
+            .filter(chat)
+            .or(self.last_chat.filter(chat))
+            .or_else(|| self.open_windows.iter().rev().copied().find(chat));
+        let Some(target) = target else {
+            self.warn(crate::i18n::t().workspace.file_no_session);
+            return;
+        };
+        self.focus(target);
+        // The mention has to be seen.
+        match target {
+            WindowKind::Session(id) => {
+                if let Some(vm) = self.sessions.get_mut(&id) {
+                    vm.collapsed = false;
+                }
+            }
+            WindowKind::MultiSession(id) => {
+                if let Some(vm) = self.multi_sessions.get_mut(&id) {
+                    vm.collapsed = false;
+                }
+            }
+            _ => {}
+        }
+        self.bridge.send(UiMsg::Attached {
+            target,
+            paths: vec![path],
+        });
+    }
+
+    /// Puts the file itself on the system clipboard, so Paste works here and in other apps.
+    fn copy_file(&mut self, path: &Path) -> bool {
+        self.cut = None;
+        let copied = arboard::Clipboard::new().and_then(|mut c| c.set().file_list(&[path]));
+        if let Err(e) = copied {
+            let title = crate::i18n::t().workspace.file_copy_failed;
+            self.report(ErrorReport::new(title, e.to_string()));
+            return false;
+        }
+        true
+    }
+
+    /// Copy, but the next Paste in the tree moves the entry.
+    fn cut_file(&mut self, path: PathBuf) {
+        if !self.copy_file(&path) {
+            return;
+        }
+        self.cut =
+            crate::chat::composer::clipboard_files().map(|clipboard| CutFile { path, clipboard });
+    }
+
+    /// Moves the cut entry into `dir`, or copies the files on the clipboard (from the tree or
+    /// another app) there.
+    fn paste_files(&mut self, dir: PathBuf) {
+        let Some(files) = crate::chat::composer::clipboard_files() else {
+            self.warn(crate::i18n::t().workspace.file_nothing_to_paste);
+            return;
+        };
+        let bridge = self.bridge.clone();
+        let failed = |file: &Path, e: String| {
+            UiMsg::Report(ErrorReport::new(
+                crate::i18n::t().workspace.file_paste_failed,
+                format!("{}: {e}", file.display()),
+            ))
+        };
+        if let Some(cut) = self.cut.take().filter(|cut| cut.clipboard == files) {
+            // Already there: nothing to move, and the cut stands.
+            if cut.path.parent() == Some(dir.as_path()) {
+                self.cut = Some(cut);
+                return;
+            }
+            self.rt
+                .spawn_blocking(move || match file_ops::move_into(&cut.path, &dir) {
+                    Ok(to) => bridge.send(UiMsg::FileChanged(FileChange::Moved { cut, to })),
+                    Err(e) => {
+                        bridge.send(failed(&cut.path, e));
+                        bridge.send(UiMsg::FileChanged(FileChange::MoveFailed(cut)));
+                    }
+                });
+            return;
+        }
+        self.rt.spawn_blocking(move || {
+            for file in files {
+                bridge.send(match file_ops::copy_into(&file, &dir) {
+                    Ok(new) => UiMsg::FileChanged(FileChange::Pasted(new)),
+                    Err(e) => failed(&file, e),
+                });
+            }
+        });
+    }
+
+    /// Renames or creates with the name typed in the dialog.
+    pub(crate) fn name_file(&self, what: Naming, name: String) {
+        let bridge = self.bridge.clone();
+        self.rt.spawn_blocking(move || {
+            let t = &crate::i18n::t().workspace;
+            let create = |dir: &Path, folder: bool| {
+                file_ops::create(dir, &name, folder)
+                    .map(|path| FileChange::Created { path, folder })
+                    .map_err(|e| ErrorReport::new(t.file_create_failed, e))
+            };
+            let done = match what {
+                Naming::Rename(from) => file_ops::rename(&from, &name)
+                    .map(|to| FileChange::Renamed { from, to })
+                    .map_err(|e| ErrorReport::new(t.file_rename_failed, e)),
+                Naming::NewFile(dir) => create(&dir, false),
+                Naming::NewFolder(dir) => create(&dir, true),
+            };
+            bridge.send(match done {
+                Ok(change) => UiMsg::FileChanged(change),
+                Err(report) => UiMsg::Report(report),
+            });
+        });
+    }
+
+    pub(crate) fn trash_file(&self, path: PathBuf) {
+        let bridge = self.bridge.clone();
+        self.rt.spawn_blocking(move || {
+            bridge.send(match file_ops::trash(&path) {
+                Ok(()) => UiMsg::FileChanged(FileChange::Trashed(path)),
+                Err(e) => UiMsg::Report(ErrorReport::new(
+                    crate::i18n::t().workspace.file_delete_failed,
+                    e,
+                )),
+            });
+        });
+    }
+
+    /// Brings the tree and the editor windows up to date with a change made from the tree.
+    pub(super) fn on_file_changed(&mut self, change: FileChange) {
+        match change {
+            FileChange::Created { path, folder } => {
+                if let Some(dir) = path.parent() {
+                    self.expand_dir(dir);
+                }
+                if !folder {
+                    self.open_path(path);
+                }
+            }
+            FileChange::Moved { cut, to } => {
+                // The cut files are gone from where the clipboard points.
+                if crate::chat::composer::clipboard_files().as_ref() == Some(&cut.clipboard) {
+                    let _ = arboard::Clipboard::new().and_then(|mut c| c.clear());
+                }
+                if let Some(dir) = to.parent() {
+                    self.expand_dir(dir);
+                }
+                self.follow_move(&cut.path, &to);
+            }
+            FileChange::MoveFailed(cut) => {
+                self.cut.get_or_insert(cut);
+            }
+            FileChange::Pasted(new) => {
+                if let Some(dir) = new.parent() {
+                    self.expand_dir(dir);
+                }
+            }
+            FileChange::Renamed { from, to } => self.follow_move(&from, &to),
+            FileChange::Trashed(path) => {
+                // Unsaved text stays open: saving it brings the file back.
+                let gone: Vec<EditorId> = self
+                    .editors
+                    .map
+                    .iter()
+                    .filter(|(_, vm)| !vm.dirty)
+                    .filter(|(_, vm)| vm.path.as_ref().is_some_and(|p| p.starts_with(&path)))
+                    .map(|(&id, _)| id)
+                    .collect();
+                for id in gone {
+                    self.close_editor(id);
+                }
+                if self.tree.is_expanded(&path) {
+                    self.tree.toggle(&path);
+                }
+            }
+        }
+        // Re-read the expanded folders now rather than at the next poll.
+        self.tree_checked = None;
+    }
+
+    /// Points editor windows and expanded folders at where an entry now is.
+    fn follow_move(&mut self, from: &Path, to: &Path) {
+        // Renamed to the name it had.
+        if from == to {
+            return;
+        }
+        for vm in self.editors.map.values_mut() {
+            let Some(rest) = vm.path.as_ref().and_then(|p| p.strip_prefix(from).ok()) else {
+                continue;
+            };
+            // Joining an empty rest would add a trailing separator.
+            vm.path = Some(if rest.as_os_str().is_empty() {
+                to.to_path_buf()
+            } else {
+                to.join(rest)
+            });
+        }
+        if self.tree.is_expanded(from) {
+            self.tree.toggle(from);
+            self.expand_dir(to);
+        }
+        self.save_windows();
     }
 
     /// Lists a session or multi-session folder's files in the background for `@` autocomplete.

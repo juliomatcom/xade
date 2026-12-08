@@ -222,7 +222,6 @@ pub(super) fn team_controls(
         }
         return None;
     };
-    crate::ui::selection_menu::mark_text_box(ui.ctx());
     let edit = ui.add(
         egui::TextEdit::singleline(name)
             .id(id)
@@ -261,7 +260,6 @@ pub(super) fn multi_title_label(
 ) -> Option<String> {
     let id = egui::Id::unique(("rename_multi_title", vm.multi.id));
     if let Some(buf) = vm.renaming.as_mut() {
-        crate::ui::selection_menu::mark_text_box(ui.ctx());
         ui.label(RichText::new("•").strong());
         let edit = ui.add(
             egui::TextEdit::singleline(buf)

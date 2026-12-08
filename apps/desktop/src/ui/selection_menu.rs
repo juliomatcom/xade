@@ -1,36 +1,121 @@
-//! Copy / Quote popup that follows a text selection in a chat message.
+//! Copy / Quote / Search for chat text, from a right click.
+//!
+//! The selected text is asked of egui at the moment of the click: egui would drop the selection
+//! on that click, so it is kept from egui and a copy is requested instead. The menu then offers
+//! exactly what Cmd+C would, with nothing remembered from earlier.
 
-use egui::{Event, Id, Key, PointerButton, Pos2, Rect};
+use egui::text_selection::LabelSelectionState;
+use egui::{Event, Id, Key, LayerId, OutputCommand, PointerButton, Pos2, Rect};
 
 use crate::app::{App, View};
 use crate::ui::icons;
 use crate::workspace::{win_id, WindowKind};
 
-const SETTLED: &str = "xade_selection_settled";
-const TEXT_BOX: &str = "xade_text_box_focused";
+/// Where chat transcripts were drawn in the last frame.
+const CHATS: &str = "xade_chat_areas";
+/// A code block holds selected text.
+const CODE_SELECTION: &str = "xade_code_selection";
+/// The last frame a drag was selecting in a code block.
+const CODE_DRAG: &str = "xade_code_block_drag";
+/// Where the right click being answered with egui's copy landed.
+const READING: &str = "xade_reading_selection";
+/// A right click waiting for its menu.
+const ASKED: &str = "xade_message_menu";
 
-/// A selection waiting in the popup: its text and where the pointer let go.
+/// The right-click menu while it is open.
 pub struct Pending {
-    text: String,
+    /// The selected text; `None` greys the actions out.
+    text: Option<String>,
     pos: Pos2,
-    /// The popup's rect from the last frame it was drawn.
+    /// The menu's rect from the last frame it was drawn.
     rect: Option<Rect>,
+    /// The chat Quote writes into.
+    chat: Option<WindowKind>,
 }
 
-/// Catches egui's "selection settled" output so the app can react to it. egui also sends it for a
-/// plain click on a label (a link too), with the label's whole text, so it is passed on only after
-/// input that selects: a drag, a double or triple click, shift, or select all.
+#[derive(Clone, Default)]
+struct Asked {
+    text: Option<String>,
+    pos: Pos2,
+}
+
+fn has_label_selection(ctx: &egui::Context) -> bool {
+    ctx.plugin::<LabelSelectionState>().lock().has_selection()
+}
+
+/// Where the right click being answered with a copy request landed, while it is.
+pub(crate) fn reading(ctx: &egui::Context) -> Option<Pos2> {
+    ctx.data(|d| d.get_temp::<Pos2>(Id::unique(READING)))
+}
+
+/// A chat's transcript is drawn at `rect`: a right click there opens Copy / Quote.
+pub fn transcript(ui: &egui::Ui, rect: Rect) {
+    let area = (ui.layer_id(), rect);
+    ui.data_mut(|d| {
+        d.get_temp_mut_or_default::<Vec<(LayerId, Rect)>>(Id::unique(CHATS))
+            .push(area);
+    });
+    // One that got here had nothing selected: the others are taken before egui.
+    let clicked = ui.input(|i| i.pointer.secondary_clicked()) && ui.rect_contains_pointer(rect);
+    if let Some(pos) = ui.input(|i| i.pointer.interact_pos()).filter(|_| clicked) {
+        let asked = Asked { text: None, pos };
+        ui.data_mut(|d| d.insert_temp(Id::unique(ASKED), asked));
+    }
+}
+
+/// Answers right clicks on chat text before egui sees them.
 #[derive(Default)]
 pub struct SelectionWatcher {
+    /// The right button's press was taken, so its release is not egui's either.
+    taken: bool,
     /// Where the primary button last went down.
     pressed_at: Option<Pos2>,
-    /// The latest pointer or key input could have selected text.
+    /// The latest pointer or key input could have selected text. After a plain click egui still
+    /// reports a selection, an empty one, and copies the whole label for it.
     selecting: bool,
 }
 
 impl egui::Plugin for SelectionWatcher {
     fn debug_name(&self) -> &'static str {
         "XadeSelectionWatcher"
+    }
+
+    fn input_hook(&mut self, ctx: &egui::Context, input: &mut egui::RawInput) {
+        let (chats, code) = ctx.data_mut(|d| {
+            (
+                d.remove_temp::<Vec<(LayerId, Rect)>>(Id::unique(CHATS))
+                    .unwrap_or_default(),
+                d.remove_temp::<bool>(Id::unique(CODE_SELECTION))
+                    .unwrap_or_default(),
+            )
+        });
+        let mut read = None;
+        input.events.retain(|event| {
+            let Event::PointerButton {
+                pos,
+                button: PointerButton::Secondary,
+                pressed,
+                ..
+            } = *event
+            else {
+                return true;
+            };
+            if !pressed {
+                return !std::mem::take(&mut self.taken);
+            }
+            let over_chat = chats
+                .iter()
+                .any(|(layer, rect)| rect.contains(pos) && ctx.layer_id_at(pos) == Some(*layer));
+            self.taken = over_chat && (code || (self.selecting && has_label_selection(ctx)));
+            if self.taken {
+                read = Some(pos);
+            }
+            !self.taken
+        });
+        if let Some(pos) = read {
+            ctx.data_mut(|d| d.insert_temp(Id::unique(READING), pos));
+            input.events.push(Event::Copy);
+        }
     }
 
     fn on_begin_pass(&mut self, ui: &mut egui::Ui) {
@@ -67,31 +152,60 @@ impl egui::Plugin for SelectionWatcher {
         });
     }
 
+    /// Pressing on chat text takes focus from a text box, as in any app: egui only does that on
+    /// a click, so after a drag the message box would keep it.
+    fn on_end_pass(&mut self, ui: &mut egui::Ui) {
+        if ui.input(|i| i.pointer.primary_pressed()) && has_label_selection(ui.ctx()) {
+            ui.memory_mut(|m| {
+                if let Some(id) = m.focused() {
+                    m.surrender_focus(id);
+                }
+            });
+        }
+    }
+
+    /// Takes what egui copied for a right click, which must not reach the clipboard.
     fn output_hook(&mut self, ctx: &egui::Context, output: &mut egui::FullOutput) {
-        if !self.selecting {
+        let Some(pos) = ctx.data_mut(|d| d.remove_temp::<Pos2>(Id::unique(READING))) else {
             return;
-        }
-        for cmd in &output.platform_output.commands {
-            if let egui::OutputCommand::TextSelectionSettled(text) = cmd {
-                ctx.data_mut(|d| d.insert_temp(Id::unique(SETTLED), text.clone()));
-                // The popup reads it next frame; egui repaints only on input, so without this
-                // it would wait for the next mouse move.
-                ctx.request_repaint();
-            }
-        }
+        };
+        let mut text = None;
+        output.platform_output.commands.retain(|command| {
+            let OutputCommand::CopyText(copied) = command else {
+                return true;
+            };
+            text = Some(copied.clone());
+            false
+        });
+        let asked = Asked { text, pos };
+        ctx.data_mut(|d| d.insert_temp(Id::unique(ASKED), asked));
+        // egui repaints only on input, so without this the menu would wait for a mouse move.
+        ctx.request_repaint();
     }
 }
 
-/// Called while an editable text box (prompt, file) has focus, so its selections are not offered
-/// the popup. Code blocks in messages are focusable text edits too and must still get it.
-pub fn mark_text_box(ctx: &egui::Context) {
-    let frame = ctx.cumulative_frame_nr();
-    ctx.data_mut(|d| d.insert_temp(Id::unique(TEXT_BOX), frame));
+/// Called while a code block, a read-only text box, holds selected text.
+pub fn mark_code_selection(ctx: &egui::Context) {
+    ctx.data_mut(|d| d.insert_temp(Id::unique(CODE_SELECTION), true));
 }
 
-pub(crate) fn in_text_box(ctx: &egui::Context) -> bool {
+/// Called while a drag selects in a code block, which is a read-only text box.
+pub fn mark_code_drag(ctx: &egui::Context) {
     let frame = ctx.cumulative_frame_nr();
-    ctx.data(|d| d.get_temp::<u64>(Id::unique(TEXT_BOX))) == Some(frame)
+    ctx.data_mut(|d| d.insert_temp(Id::unique(CODE_DRAG), frame));
+}
+
+/// True as the button comes up from a drag that selected chat text. A message box waiting to take
+/// focus (pressing an unfocused window asks for it) must not then: the selection would be lost.
+pub fn ends_text_selection(ctx: &egui::Context) -> bool {
+    let (released, clicked) =
+        ctx.input(|i| (i.pointer.primary_released(), i.pointer.primary_clicked()));
+    if !released || clicked {
+        return false;
+    }
+    let dragged = ctx.data(|d| d.get_temp::<u64>(Id::unique(CODE_DRAG)));
+    let in_code = dragged.is_some_and(|frame| ctx.cumulative_frame_nr() <= frame + 1);
+    in_code || has_label_selection(ctx)
 }
 
 /// `> ` before every line, ready to type under.
@@ -120,13 +234,24 @@ pub fn append_quote(input: &mut String, text: &str) {
     input.push_str(&quoted(text));
 }
 
-/// True when `pos` lands directly on an open, uncollapsed workspace window (not the top bar,
-/// sidebar, status bar, or a floating modal).
-fn in_window(app: &App, ctx: &egui::Context, pos: Pos2) -> bool {
-    let Some(layer) = ctx.layer_id_at(pos) else {
-        return false;
-    };
-    app.open_windows.iter().any(|&kind| {
+/// Characters of a selection that go into a search, which keeps the address a sane length.
+const SEARCH_LIMIT: usize = 500;
+
+/// Google's results for `text`, on one line.
+fn search_url(text: &str) -> String {
+    let words = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let query: String = words.chars().take(SEARCH_LIMIT).collect();
+    format!(
+        "https://www.google.com/search?q={}",
+        crate::app::errors::percent_encode(&query)
+    )
+}
+
+/// The open, uncollapsed workspace window directly at `pos` (not the top bar, sidebar, status
+/// bar, or a floating modal).
+fn window_at(app: &App, ctx: &egui::Context, pos: Pos2) -> Option<WindowKind> {
+    let layer = ctx.layer_id_at(pos)?;
+    app.open_windows.iter().copied().find(|&kind| {
         let collapsed = match kind {
             WindowKind::Session(id) => app.sessions.get(&id).is_none_or(|vm| vm.collapsed),
             WindowKind::MultiSession(id) => {
@@ -140,29 +265,29 @@ fn in_window(app: &App, ctx: &egui::Context, pos: Pos2) -> bool {
     })
 }
 
+/// The chat Quote writes into: the one the text is in, else the focused one.
+fn quote_target(app: &App, from: Option<WindowKind>) -> Option<WindowKind> {
+    let chat = |kind: &WindowKind| match kind {
+        WindowKind::Session(id) => app.sessions.contains_key(id),
+        WindowKind::MultiSession(id) => app.multi_sessions.contains_key(id),
+        _ => false,
+    };
+    from.filter(chat).or_else(|| app.focused.filter(chat))
+}
+
 pub fn show(app: &mut App, ctx: &egui::Context) {
+    let asked = ctx.data_mut(|d| d.remove_temp::<Asked>(Id::unique(ASKED)));
     if app.view != View::Workspace {
-        ctx.data_mut(|d| {
-            d.remove_temp::<String>(Id::unique(SETTLED));
-        });
         app.selection_menu = None;
         return;
     }
-    if let Some(text) = ctx.data_mut(|d| d.remove_temp::<String>(Id::unique(SETTLED))) {
-        // Selections inside a text box (prompt, file) or outside an open window are not chat text.
-        let in_text_box = in_text_box(ctx);
-        let pos = ctx.input(|i| i.pointer.latest_pos());
-        let can_quote = app.focused_session().is_some() || app.focused_multi_session().is_some();
-        app.selection_menu = match (in_text_box, pos, can_quote) {
-            (false, Some(pos), true) if !text.trim().is_empty() && in_window(app, ctx, pos) => {
-                Some(Pending {
-                    text,
-                    pos,
-                    rect: None,
-                })
-            }
-            _ => None,
-        };
+    if let Some(asked) = asked {
+        app.selection_menu = Some(Pending {
+            chat: quote_target(app, window_at(app, ctx, asked.pos)),
+            text: asked.text,
+            pos: asked.pos,
+            rect: None,
+        });
     }
     let Some(pending) = app.selection_menu.as_mut() else {
         return;
@@ -178,45 +303,53 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
         app.selection_menu = None;
         return;
     }
-    let (mut copy, mut quote) = (false, false);
-    let screen = ctx.content_rect();
-    let at = (pending.pos + egui::vec2(6.0, 12.0)).min(screen.max - egui::vec2(170.0, 44.0));
+    let (mut copy, mut quote, mut search) = (false, false, false);
+    let at =
+        (pending.pos + egui::vec2(2.0, 2.0)).min(ctx.content_rect().max - egui::vec2(200.0, 100.0));
+    let (chat, selected) = (pending.chat, pending.text.is_some());
     let area = egui::Area::new(Id::unique("selection_menu"))
         .order(egui::Order::Foreground)
         .fixed_pos(at)
         .show(ctx, |ui| {
             egui::Frame::popup(ui.style()).show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    copy = ui
-                        .button(icons::with(icons::COPY, crate::i18n::t().ui.selection_copy))
-                        .clicked();
-                    quote = ui
-                        .button(icons::with(
-                            icons::QUOTE,
-                            crate::i18n::t().ui.selection_quote,
-                        ))
-                        .clicked();
+                let layout = egui::Layout::top_down_justified(egui::Align::Min);
+                ui.allocate_ui_with_layout(egui::vec2(180.0, 0.0), layout, |ui| {
+                    let t = &crate::i18n::t().ui;
+                    let button = egui::Button::new(icons::with(icons::COPY, t.selection_copy))
+                        .shortcut_text(crate::settings::keymap::command_text(egui::Key::C));
+                    copy = ui.add_enabled(selected, button).clicked();
+                    let button = egui::Button::new(icons::with(icons::QUOTE, t.selection_quote));
+                    quote = ui.add_enabled(selected && chat.is_some(), button).clicked();
+                    let button = egui::Button::new(icons::with(icons::SEARCH, t.selection_search));
+                    search = ui.add_enabled(selected, button).clicked();
                 });
             });
         });
     pending.rect = Some(area.response.rect);
-    if copy || quote {
-        let text = std::mem::take(&mut pending.text);
+    if copy || quote || search {
+        let text = pending.text.take().unwrap_or_default();
         app.selection_menu = None;
-        if copy {
+        if search {
+            ctx.open_url(egui::OpenUrl::new_tab(search_url(&text)));
+        } else if copy {
             ctx.copy_text(text);
-        } else if let Some(vm) = app
-            .focused_session()
-            .and_then(|id| app.sessions.get_mut(&id))
-        {
-            append_quote(&mut vm.input, &text);
-            vm.focus_input = true;
-        } else if let Some(vm) = app
-            .focused_multi_session()
-            .and_then(|id| app.multi_sessions.get_mut(&id))
-        {
-            append_quote(&mut vm.input, &text);
-            vm.focus_input = true;
+        } else if let Some(kind) = chat {
+            app.focus(kind);
+            match kind {
+                WindowKind::Session(id) => {
+                    if let Some(vm) = app.sessions.get_mut(&id) {
+                        append_quote(&mut vm.input, &text);
+                        vm.focus_input = true;
+                    }
+                }
+                WindowKind::MultiSession(id) => {
+                    if let Some(vm) = app.multi_sessions.get_mut(&id) {
+                        append_quote(&mut vm.input, &text);
+                        vm.focus_input = true;
+                    }
+                }
+                _ => {}
+            }
         }
     }
 }
@@ -224,6 +357,16 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_search_is_one_encoded_line_of_bounded_length() {
+        assert_eq!(
+            search_url("  a&b\n\n c#d "),
+            "https://www.google.com/search?q=a%26b%20c%23d"
+        );
+        let long = "x".repeat(2 * SEARCH_LIMIT);
+        assert!(search_url(&long).ends_with(&format!("q={}", "x".repeat(SEARCH_LIMIT))));
+    }
 
     #[test]
     fn quotes_every_line_and_leaves_room_to_type() {
@@ -241,209 +384,5 @@ mod tests {
         let mut s = "hi\n".to_string();
         append_quote(&mut s, "x");
         assert_eq!(s, "hi\n\n> x\n\n");
-    }
-
-    /// Presses at `a`, moves to `b` and releases, `clicks` times; returns what was reported.
-    fn report(text: &str, a: Pos2, b: Pos2, clicks: usize) -> Option<String> {
-        use egui::RawInput;
-        let ctx = egui::Context::default();
-        ctx.add_plugin(SelectionWatcher::default());
-        let mut cache = crate::chat::rich::markdown::new_cache();
-        let mut run = |events: Vec<Event>| -> bool {
-            let mut input = RawInput {
-                screen_rect: Some(egui::Rect::from_min_size(
-                    Pos2::ZERO,
-                    egui::vec2(600.0, 400.0),
-                )),
-                ..Default::default()
-            };
-            input.events = events;
-            let out = ctx.run_ui(input, |ui| {
-                crate::chat::rich::markdown::markdown(ui, &mut cache, 1, text);
-            });
-            let repaint = out
-                .viewport_output
-                .values()
-                .any(|v| v.repaint_delay.is_zero());
-            out.drop_without_applying_deltas();
-            repaint
-        };
-        let btn = |pos: Pos2, pressed: bool| Event::PointerButton {
-            pos,
-            button: PointerButton::Primary,
-            pressed,
-            modifiers: Default::default(),
-        };
-        run(vec![]);
-        run(vec![Event::PointerMoved(a)]);
-        for _ in 0..clicks {
-            run(vec![btn(a, true)]);
-            run(vec![Event::PointerMoved(b)]);
-            let repaint = run(vec![btn(b, false)]);
-            assert!(repaint, "the release frame must ask for another frame");
-        }
-        run(vec![]);
-        run(vec![]);
-        ctx.data_mut(|d| d.remove_temp::<String>(Id::unique(SETTLED)))
-    }
-
-    /// Drags from the first paragraph into the second and returns what was reported.
-    fn drag_report(text: &str) -> Option<String> {
-        report(text, Pos2::new(12.0, 8.0), Pos2::new(61.0, 71.0), 1)
-    }
-
-    #[test]
-    fn a_plain_click_on_text_or_a_link_reports_nothing() {
-        let at = Pos2::new(12.0, 8.0);
-        for text in ["alpha beta gamma", "[alpha beta](https://example.com)"] {
-            assert_eq!(report(text, at, at, 1), None, "{text}");
-        }
-    }
-
-    #[test]
-    fn a_double_click_reports_the_word() {
-        let at = Pos2::new(12.0, 8.0);
-        let got = report("alpha beta gamma", at, at, 2);
-        assert_eq!(got.as_deref(), Some("alpha"));
-    }
-
-    #[test]
-    fn a_drag_over_one_paragraph_is_reported() {
-        assert!(drag_report("alpha beta gamma delta epsilon").is_some());
-    }
-
-    #[test]
-    fn a_drag_across_paragraphs_is_reported() {
-        let got = drag_report("alpha beta gamma\n\ndelta epsilon zeta\n\neta theta iota");
-        assert!(got.is_some(), "{got:?}");
-    }
-
-    #[test]
-    fn a_drag_across_a_list_and_code_is_reported() {
-        let got = drag_report("- one\n- two\n- three\n\n```\ncode here\nmore\n```\n\nend");
-        assert!(got.is_some(), "{got:?}");
-    }
-
-    #[test]
-    fn selection_menu_only_opens_inside_an_open_window() {
-        use egui::RawInput;
-        let rt = tokio::runtime::Builder::new_current_thread()
-            .build()
-            .unwrap();
-        let dir = std::env::temp_dir().join(format!("xade-sel-{}", uuid::Uuid::new_v4()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let ctx = egui::Context::default();
-        ctx.add_plugin(SelectionWatcher::default());
-        crate::settings::theme::apply(&ctx);
-        let mut app = App::for_test(&ctx, rt.handle().clone(), &dir.join("workspace.db"));
-        let now = time::OffsetDateTime::now_utc();
-        let sid = xade_core::SessionId::new();
-        let session = xade_core::Session {
-            origin: xade_core::SessionOrigin::default(),
-            id: sid,
-            workspace_id: xade_core::WorkspaceId::new(),
-            provider_id: xade_core::ProviderId::Claude,
-            provider_session_id: None,
-            title: "Test".into(),
-            preview_snippet: String::new(),
-            model_id: "opus".into(),
-            effort: xade_core::Effort::Default,
-            sent_model_id: String::new(),
-            sent_effort: xade_core::Effort::Default,
-            auto_mode: false,
-            usage: xade_core::UsageTotals::default(),
-            created_at: now,
-            updated_at: now,
-            multi_session_id: None,
-            agent_handle: None,
-        };
-        let vm = crate::app::SessionVm {
-            cwd: dir.clone(),
-            session,
-            status: xade_core::SessionStatus::Idle,
-            queued: Default::default(),
-            messages: Vec::new(),
-            live_text: String::new(),
-            pre_steer_assistant: Default::default(),
-            thinking_tokens: None,
-            status_text: None,
-            pending_permission: None,
-            input: String::new(),
-            error: None,
-            path_links: Default::default(),
-            rich_blocks: Default::default(),
-            diff: None,
-            changes: Default::default(),
-            turn_base: None,
-            turn_snapshotting: false,
-            computer_on: false,
-            computer_waits: false,
-            turn_files: Default::default(),
-            sent_model: String::new(),
-            sent_effort: xade_core::Effort::Default,
-            collapsed: false,
-            window_rect: None,
-            apply_rect: None,
-            sync: Default::default(),
-            mention: Default::default(),
-            attach_note: None,
-            focus_input: false,
-            subagent_msgs: Vec::new(),
-            view_subagents: false,
-            fork_preparing: false,
-            renaming: None,
-            scroll_to_end: false,
-            transcript: Default::default(),
-            row_heights: Default::default(),
-        };
-        app.sessions.insert(sid, vm);
-        app.open_windows.push(WindowKind::Session(sid));
-        app.focused = Some(WindowKind::Session(sid));
-        app.view = View::Workspace;
-
-        let step = |app: &mut App, events: Vec<Event>| {
-            let input = RawInput {
-                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, egui::vec2(1400.0, 800.0))),
-                events,
-                ..Default::default()
-            };
-            ctx.run_ui(input, |ui| {
-                crate::windows::home::top_bar(app, ui);
-                egui::CentralPanel::default().show(ui, |ui| {
-                    crate::workspace::show(app, ui);
-                });
-                show(app, ui.ctx());
-            })
-            .drop_without_applying_deltas();
-        };
-        // Settle layout so the top bar and window layers exist.
-        step(&mut app, vec![]);
-        step(&mut app, vec![]);
-        let win_rect = app.sessions[&sid].window_rect.expect("window rect");
-
-        // Selection settling over the top bar (e.g. search input) must NOT open the menu.
-        let top_bar_pos = Pos2::new(300.0, 16.0);
-        ctx.data_mut(|d| d.insert_temp(Id::unique(SETTLED), "query".to_string()));
-        step(&mut app, vec![Event::PointerMoved(top_bar_pos)]);
-        assert!(
-            app.selection_menu.is_none(),
-            "top bar selection must not open menu"
-        );
-
-        // Selection settling inside the open session window DOES open the menu.
-        let inside_pos = win_rect.center();
-        ctx.data_mut(|d| d.insert_temp(Id::unique(SETTLED), "hello".to_string()));
-        step(&mut app, vec![Event::PointerMoved(inside_pos)]);
-        assert!(
-            app.selection_menu.is_some(),
-            "in-window selection must open menu"
-        );
-
-        // Switching to Home clears the menu.
-        app.view = View::Home;
-        step(&mut app, vec![]);
-        assert!(app.selection_menu.is_none());
-
-        let _ = std::fs::remove_dir_all(&dir);
     }
 }
