@@ -266,8 +266,7 @@ export function Header() {
         <nav aria-label={t("layout.nav.main")} className="flex items-center gap-3 text-sm font-medium text-white md:gap-5">
           <a href={href("/teams/")} className="whitespace-nowrap transition hover:text-jade">{t("layout.header.teams")}</a>
           <a href={href("/local-ai/")} className="whitespace-nowrap transition hover:text-jade">{t("layout.header.localAi")}</a>
-          <a href={href("/computer-use/")} className="hidden whitespace-nowrap transition hover:text-jade lg:inline">{t("layout.header.computerUse")}</a>
-          <a href={href("/#why")} className="hidden whitespace-nowrap transition hover:text-jade md:inline">{t("layout.header.why")}</a>
+          <a href={href("/computer-use/")} className="hidden whitespace-nowrap transition hover:text-jade md:inline">{t("layout.header.computerUse")}</a>
           <a href={href("/#install")} className="hidden whitespace-nowrap transition hover:text-jade md:inline">{t("layout.header.install")}</a>
           <a
             href={href("/#download")}
@@ -306,7 +305,6 @@ export function Header() {
             <a href={href("/teams/")} onClick={() => setMenuOpen(false)} className="rounded-lg px-3 py-2 transition hover:bg-slab hover:text-jade">{t("layout.header.teams")}</a>
             <a href={href("/local-ai/")} onClick={() => setMenuOpen(false)} className="rounded-lg px-3 py-2 transition hover:bg-slab hover:text-jade">{t("layout.header.localAi")}</a>
             <a href={href("/computer-use/")} onClick={() => setMenuOpen(false)} className="rounded-lg px-3 py-2 transition hover:bg-slab hover:text-jade">{t("layout.header.computerUse")}</a>
-            <a href={href("/#why")} onClick={() => setMenuOpen(false)} className="rounded-lg px-3 py-2 transition hover:bg-slab hover:text-jade">{t("layout.header.why")}</a>
             <a href={href("/#install")} onClick={() => setMenuOpen(false)} className="rounded-lg px-3 py-2 transition hover:bg-slab hover:text-jade">{t("layout.header.install")}</a>
             <a
               href={href("/#download")}
