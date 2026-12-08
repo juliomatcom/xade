@@ -2,7 +2,7 @@ import type { TFunction } from "i18next";
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import LazyLogo from "./LazyLogo";
-import Carousel from "./Carousel";
+import Carousel, { CursorIcon } from "./Carousel";
 import Backdrop from "./Backdrop";
 import ScrollArrows from "./ScrollArrows";
 import SpeedCharts from "./SpeedCharts";
@@ -52,16 +52,81 @@ const getPillars = (t: TFunction): [title: string, desc: string, icon: () => Rea
   [t("home.why.pillars.free.title"), t("home.why.pillars.free.desc"), () => <ShieldIcon className="size-5" />],
 ];
 
-// The third entry, when there is one, is the feature's own page.
-const getFeatures = (t: TFunction): [string, string, string?][] => [
-  [t("home.features.sideBySide.title"), t("home.features.sideBySide.desc")],
-  [t("home.features.terminal.title"), t("home.features.terminal.desc")],
-  [t("home.features.setup.title"), t("home.features.setup.desc")],
-  [t("home.features.review.title"), t("home.features.review.desc")],
-  [t("home.features.search.title"), t("home.features.search.desc")],
-  [t("home.features.model.title"), t("home.features.model.desc")],
-  [t("home.features.git.title"), t("home.features.git.desc")],
-  [t("home.features.computerUse.title"), t("home.features.computerUse.desc"), "/computer-use/"],
+function GridIcon({ className = "size-4 shrink-0" }: { className?: string } = {}) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <rect x="3" y="3" width="7" height="7" rx="1" />
+      <rect x="14" y="3" width="7" height="7" rx="1" />
+      <rect x="3" y="14" width="7" height="7" rx="1" />
+      <rect x="14" y="14" width="7" height="7" rx="1" />
+    </svg>
+  );
+}
+
+function BoltIcon({ className = "size-4 shrink-0" }: { className?: string } = {}) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
+    </svg>
+  );
+}
+
+function DiffIcon({ className = "size-4 shrink-0" }: { className?: string } = {}) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M12 3v14" />
+      <path d="M5 10h14" />
+      <path d="M5 21h14" />
+    </svg>
+  );
+}
+
+function SearchIcon({ className = "size-4 shrink-0" }: { className?: string } = {}) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <circle cx="11" cy="11" r="7" />
+      <line x1="21" y1="21" x2="16.65" y2="16.65" />
+    </svg>
+  );
+}
+
+function SlidersIcon({ className = "size-4 shrink-0" }: { className?: string } = {}) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <line x1="4" y1="21" x2="4" y2="14" />
+      <line x1="4" y1="10" x2="4" y2="3" />
+      <line x1="12" y1="21" x2="12" y2="12" />
+      <line x1="12" y1="8" x2="12" y2="3" />
+      <line x1="20" y1="21" x2="20" y2="16" />
+      <line x1="20" y1="12" x2="20" y2="3" />
+      <line x1="1" y1="14" x2="7" y2="14" />
+      <line x1="9" y1="8" x2="15" y2="8" />
+      <line x1="17" y1="16" x2="23" y2="16" />
+    </svg>
+  );
+}
+
+function GitBranchIcon({ className = "size-4 shrink-0" }: { className?: string } = {}) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <line x1="6" y1="3" x2="6" y2="15" />
+      <circle cx="18" cy="6" r="3" />
+      <circle cx="6" cy="18" r="3" />
+      <path d="M18 9a9 9 0 0 1-9 9" />
+    </svg>
+  );
+}
+
+// The fourth entry, when there is one, is the feature's own page.
+const getFeatures = (t: TFunction): [string, string, () => ReactNode, string?][] => [
+  [t("home.features.sideBySide.title"), t("home.features.sideBySide.desc"), () => <GridIcon />],
+  [t("home.features.terminal.title"), t("home.features.terminal.desc"), () => <TerminalIcon className="size-4 shrink-0" />],
+  [t("home.features.setup.title"), t("home.features.setup.desc"), () => <BoltIcon />],
+  [t("home.features.review.title"), t("home.features.review.desc"), () => <DiffIcon />],
+  [t("home.features.search.title"), t("home.features.search.desc"), () => <SearchIcon />],
+  [t("home.features.model.title"), t("home.features.model.desc"), () => <SlidersIcon />],
+  [t("home.features.git.title"), t("home.features.git.desc"), () => <GitBranchIcon />],
+  [t("home.features.computerUse.title"), t("home.features.computerUse.desc"), () => <CursorIcon className="size-4 shrink-0" />, "/computer-use/"],
 ];
 
 const downloads = [
@@ -247,10 +312,12 @@ export default function App() {
             {t("home.features.text")}
           </p>
           <dl className="mt-10 divide-y divide-edge border-y border-edge">
-            {features.map(([title, d, page], i) => (
+            {features.map(([title, d, Icon, page]) => (
               <div key={title} className="grid gap-1.5 py-5 sm:grid-cols-12 sm:items-baseline sm:gap-8">
-                <dt className="flex items-baseline gap-3 font-medium text-white sm:col-span-4">
-                  <span className="font-mono text-xs text-jade/80">{String(i + 1).padStart(2, "0")}</span>
+                <dt className="flex items-center gap-3 font-medium text-white sm:col-span-4">
+                  <span className="flex size-7 shrink-0 items-center justify-center border border-jade-deep/50 bg-jade/10 text-jade">
+                    <Icon />
+                  </span>
                   {page ? (
                     <a href={href(page)} className="underline decoration-jade/40 underline-offset-4 hover:text-jade">{title}</a>
                   ) : (
