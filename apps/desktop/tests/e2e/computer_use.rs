@@ -2,6 +2,8 @@
 //! drives, and turned off again. The driver is the fake one, so nothing here touches this
 //! machine's desktop or the network.
 
+use std::time::Duration;
+
 use egui_kittest::kittest::Queryable;
 use serde_json::json;
 use xade::i18n::EN;
@@ -9,13 +11,32 @@ use xade_computer::{ComputerController, ControlMode, Driver, Host, Platform, Set
 
 use crate::support::Xade;
 
+fn python() -> std::path::PathBuf {
+    if cfg!(windows) {
+        return "python".into();
+    }
+    // Avoid Apple's `/usr/bin/python3` xcrun shim when a direct binary exists (the e2e harness
+    // strips PATH to `/usr/bin:/bin`, and the shim can take several seconds under parallel CI load).
+    for candidate in [
+        "/opt/homebrew/bin/python3",
+        "/usr/local/bin/python3",
+        "/usr/bin/python3",
+    ] {
+        let p = std::path::Path::new(candidate);
+        if p.exists() {
+            return p.to_path_buf();
+        }
+    }
+    "python3".into()
+}
+
 fn fake_computer(dir: &std::path::Path) -> ComputerController {
     let script = concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/../../crates/computer/tests/fake_cua_driver.py"
     );
     let driver = Driver {
-        program: if cfg!(windows) { "python" } else { "python3" }.into(),
+        program: python(),
         prefix: vec![
             script.into(),
             "--fake-dir".into(),
@@ -52,7 +73,8 @@ fn computer_use_is_enabled_stopped_and_disabled_for_a_session() {
     x.ui.get_by_label(t.computer_screenshots).click();
     x.settle();
     x.ui.get_by_label(t.computer_enable).click();
-    x.wait_for("the pill to turn on", |ui| {
+    // Starting the fake daemon + MCP client spawns Python three times; allow CI headroom.
+    x.wait_up_to(Duration::from_secs(15), "the pill to turn on", |ui| {
         ui.query_by_label(&pill_on).is_some()
     });
 
