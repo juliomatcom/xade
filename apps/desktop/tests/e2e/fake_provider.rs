@@ -39,6 +39,10 @@ pub struct FakeProvider {
     pub gate: Arc<Notify>,
     /// Every prompt received, in order.
     pub prompts: Arc<Mutex<Vec<String>>>,
+    /// Whether it offers Computer Use.
+    pub computer_use: bool,
+    /// For each process started, whether it was given the `computer` tool.
+    pub spawned_with_computer: Arc<Mutex<Vec<bool>>>,
 }
 
 impl FakeProvider {
@@ -75,6 +79,8 @@ impl FakeProvider {
             next_id: AtomicU64::new(1),
             gate: Arc::default(),
             prompts: Arc::default(),
+            computer_use: false,
+            spawned_with_computer: Arc::default(),
         }
     }
 }
@@ -100,6 +106,9 @@ impl AgentProvider for FakeProvider {
     fn effort_levels(&self) -> Vec<Effort> {
         vec![Effort::Default]
     }
+    fn supports_computer_use(&self) -> bool {
+        self.computer_use
+    }
     fn preflight(&self) -> Result<(), ProviderError> {
         Ok(())
     }
@@ -107,6 +116,10 @@ impl AgentProvider for FakeProvider {
         self.history.clone()
     }
     fn spawn(&self, cfg: SpawnConfig) -> Result<SessionHandle, ProviderError> {
+        self.spawned_with_computer
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(cfg.computer_use.is_some());
         let psid = cfg.resume.clone().unwrap_or_else(|| {
             let n = self.next_id.fetch_add(1, Ordering::Relaxed);
             format!("fake-session-{n}")

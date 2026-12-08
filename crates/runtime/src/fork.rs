@@ -349,6 +349,7 @@ impl ForkJob {
             effort: src.effort,
             auto_mode: false,
             resume: None,
+            computer_use: None,
         };
         let prompt = format!("{}\n\n{handoff_prompt}", mention(&path));
         let throwaway = Throwaway {

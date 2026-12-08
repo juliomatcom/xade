@@ -1,0 +1,14 @@
+{
+ "capabilities": {
+  "extensions": {
+   "io.modelcontextprotocol/skills": {}
+  },
+  "resources": {},
+  "tools": {}
+ },
+ "protocolVersion": "2025-06-18",
+ "serverInfo": {
+  "name": "cua-driver",
+  "version": "0.52.0"
+ }
+}

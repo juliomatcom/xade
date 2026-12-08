@@ -84,6 +84,7 @@ impl Fake {
                 effort,
                 auto_mode: auto,
                 resume: resume.map(String::from),
+                computer_use: None,
             })
             .expect("spawn")
     }
@@ -742,4 +743,48 @@ fn import_sessions_pages_thread_list_and_skips_xade_ephemeral_and_subagents() {
     assert_eq!(sent[4]["params"]["includeTurns"], true);
     assert_eq!(sent[5]["params"]["threadId"], "t-keep-2");
     assert_eq!(sent[5]["params"]["includeTurns"], true);
+}
+
+/// A `computer` call replayed from the real CLI: Auto off asks the user, Auto on answers itself,
+/// and both answer the elicitation in its own shape.
+#[tokio::test]
+async fn computer_approvals_answer_the_elicitation() {
+    for auto in [false, true] {
+        let f = fake("computer");
+        let mut h = f.spawn("fake", Effort::Default, auto, None);
+        prompt(&h, "use the computer tool");
+        if !auto {
+            let evs = until(&mut h, |e| {
+                matches!(e, ProviderEvent::PermissionRequest { .. })
+            })
+            .await;
+            let Some(ProviderEvent::PermissionRequest {
+                request_id,
+                tool_name,
+                ..
+            }) = evs.last()
+            else {
+                panic!("{evs:?}");
+            };
+            assert_eq!(tool_name, "mcp__xade_computer__computer");
+            send(
+                &h,
+                SessionCommand::RespondPermission {
+                    request_id: request_id.clone(),
+                    allow: true,
+                },
+            );
+        }
+        let rest = until(&mut h, is_turn).await;
+        assert!(!rest
+            .iter()
+            .any(|e| matches!(e, ProviderEvent::PermissionRequest { .. })));
+        shutdown(&mut h).await;
+        let reply = f
+            .sent()
+            .into_iter()
+            .find(|m| m["id"] == 0 && m.get("method").is_none())
+            .expect("reply");
+        assert_eq!(reply["result"]["action"], "accept", "auto={auto}");
+    }
 }

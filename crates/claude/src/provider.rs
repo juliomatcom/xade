@@ -225,6 +225,10 @@ impl AgentProvider for ClaudeProvider {
         Ok(())
     }
 
+    fn supports_computer_use(&self) -> bool {
+        true
+    }
+
     fn spawn(&self, cfg: SpawnConfig) -> Result<SessionHandle, ProviderError> {
         let binary = self.binary().ok_or(ProviderError::NotInstalled)?;
         spawn_session(binary, cfg)

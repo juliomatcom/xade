@@ -9,6 +9,7 @@ publish = false
 [dependencies]
 xade-antigravity = { path = "../../crates/antigravity" }
 xade-claude = { path = "../../crates/claude" }
+xade-computer = { path = "../../crates/computer" }
 xade-codex = { path = "../../crates/codex" }
 xade-opencode = { path = "../../crates/opencode" }
 xade-local = { path = "../../crates/local" }
@@ -18,6 +19,8 @@ xade-core = { path = "../../crates/core" }
 xade-runtime = { path = "../../crates/runtime" }
 xade-store = { path = "../../crates/store" }
 dirs = "=7.0.0"
+# The Computer Use emergency stop.
+global-hotkey = "=0.11.0"
 fontdb = "=0.24.0"
 nucleo-matcher = "=0.3.1"
 # `experimental`: the widget style providers `theme.rs` styles buttons with.
@@ -60,6 +63,7 @@ winresource = "=0.1.34"
 
 [dev-dependencies]
 egui_kittest = { version = "=0.37.0", features = ["eframe", "wgpu"] }
+tempfile = "=3.27.0"
 
 [lints]
 workspace = true

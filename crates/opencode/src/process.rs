@@ -16,9 +16,11 @@ use tokio::process::{Child, ChildStdin, Command};
 use tokio::sync::mpsc::{self, UnboundedReceiver, UnboundedSender};
 use tokio::time::{sleep_until, timeout, Instant};
 use tracing::debug;
+use xade_core::computer::SERVER_NAME;
 use xade_core::proc::LeadGroup;
 use xade_core::{
-    Effort, ProviderError, ProviderEvent, SessionCommand, SessionHandle, SpawnConfig, UsageTotals,
+    ComputerMcpSpec, Effort, ProviderError, ProviderEvent, SessionCommand, SessionHandle,
+    SpawnConfig, UsageTotals,
 };
 
 use crate::translate::Translator;
@@ -47,6 +49,8 @@ const ASK_ACTIONS: [&str; 8] = [
     "execute",
     "generate_image",
 ];
+/// The permission action of the `computer` tool, `<server>_<tool>`.
+const COMPUTER_ACTION: &str = "xade_computer_computer";
 /// Built-in agents whose own rules would otherwise come after ours.
 const ASK_AGENTS: [&str; 3] = ["build", "explore", "general"];
 
@@ -135,6 +139,7 @@ pub fn spawn_session_with_config(
                 .map_err(|_| config_error(what(!cfg.auto_mode), "it is not UTF-8"))
         })
         .transpose()?;
+    let extra_config = with_computer(extra_config, cfg.computer_use.as_ref());
     let config_env = merge_config_json(existing.as_deref(), extra_config.as_ref(), !cfg.auto_mode)?;
     let spawned = spawn_child(binary, &cfg.cwd, config_env.as_deref())?;
 
@@ -179,6 +184,30 @@ fn what(auto_off: bool) -> &'static str {
     }
 }
 
+/// `extra` plus Xade's `computer` server. It goes in the config, not in ACP's `mcpServers`:
+/// there OpenCode only offers MCP tools inside Code Mode scripts, which would also store what
+/// the model types.
+fn with_computer(extra: Option<Value>, spec: Option<&ComputerMcpSpec>) -> Option<Value> {
+    let Some(spec) = spec else {
+        return extra;
+    };
+    let mut command = vec![spec.command.to_string_lossy().into_owned()];
+    command.extend(spec.args.iter().cloned());
+    let environment: Map<String, Value> = spec
+        .env
+        .iter()
+        .map(|(name, value)| (name.clone(), Value::String(value.clone())))
+        .collect();
+    let mut servers = Map::new();
+    servers.insert(
+        SERVER_NAME.to_string(),
+        json!({"type": "local", "command": command, "environment": environment, "codemode": false}),
+    );
+    let mut extra = extra.unwrap_or_else(|| json!({}));
+    deep_merge(&mut extra, &json!({"mcp": {"servers": servers}}));
+    Some(extra)
+}
+
 /// The `OPENCODE_CONFIG_CONTENT` for a child: `existing` (the user's own) deep-merged with
 /// `extra` (objects merge key by key; anything else in `extra` replaces), and with `auto_off`
 /// the `ask` rules of [`add_ask_rules`] on top. `None` when there is nothing to add, so the
@@ -217,7 +246,13 @@ pub fn merge_config_json(
         }
     }
     if auto_off {
-        add_ask_rules(&mut config)?;
+        // Our MCP tool runs unasked unless it has a rule of its own.
+        let computer = extra
+            .and_then(|e| e.pointer("/mcp/servers"))
+            .is_some_and(|s| s.get(SERVER_NAME).is_some());
+        let mut actions = ASK_ACTIONS.to_vec();
+        actions.extend(computer.then_some(COMPUTER_ACTION));
+        add_ask_rules(&mut config, &actions)?;
     }
     Ok(Some(config.to_string()))
 }
@@ -260,8 +295,11 @@ fn deep_merge(base: &mut Value, extra: &Value) {
 /// block, and this gated process never auto-allows requests even if Auto is toggled on mid-turn
 /// (the idle respawn starts a clean process where user `deny` rules apply again). Anything that
 /// cannot be extended safely is an error, never silently dropped.
-fn add_ask_rules(config: &mut Value) -> Result<(), ProviderError> {
-    let rules = ASK_ACTIONS.map(|a| json!({"action": a, "resource": "*", "effect": "ask"}));
+fn add_ask_rules(config: &mut Value, actions: &[&str]) -> Result<(), ProviderError> {
+    let rules: Vec<Value> = actions
+        .iter()
+        .map(|a| json!({"action": a, "resource": "*", "effect": "ask"}))
+        .collect();
     let append = |scope: &mut Map<String, Value>| {
         scope
             .entry("permissions")
@@ -1401,5 +1439,46 @@ mod tests {
             session_error(&e(-32603, "boom"), false),
             "OpenCode could not start a session: boom"
         );
+    }
+
+    #[test]
+    fn computer_use_is_a_config_server_outside_code_mode_with_its_own_ask_rule() {
+        let spec = ComputerMcpSpec {
+            command: "/apps/xade".into(),
+            args: vec!["--mcp-computer".into()],
+            env: vec![("XADE_COMPUTER_PORT".into(), "1".into())],
+        };
+        assert_eq!(with_computer(None, None), None);
+        let extra = with_computer(Some(json!({"model": "m"})), Some(&spec)).expect("extra");
+        for auto_off in [false, true] {
+            let theirs = r#"{"mcp":{"servers":{"mine":{"type":"local","command":["x"]}}}}"#;
+            let text = merge_config_json(Some(theirs), Some(&extra), auto_off)
+                .expect("merge")
+                .expect("config");
+            let config: Value = serde_json::from_str(&text).expect("json");
+            assert_eq!(
+                config["mcp"]["servers"]["xade_computer"],
+                json!({
+                    "type": "local",
+                    "command": ["/apps/xade", "--mcp-computer"],
+                    "environment": {"XADE_COMPUTER_PORT": "1"},
+                    "codemode": false,
+                })
+            );
+            assert!(config["mcp"]["servers"]["mine"].is_object(), "theirs stays");
+            let asks = |rules: &Value| {
+                rules.as_array().is_some_and(|r| {
+                    r.iter()
+                        .any(|r| r["action"] == COMPUTER_ACTION && r["effect"] == "ask")
+                })
+            };
+            assert_eq!(asks(&config["permissions"]), auto_off);
+            assert_eq!(asks(&config["agents"]["build"]["permissions"]), auto_off);
+        }
+        // Without the tool there is no rule for it.
+        let plain = merge_config_json(None, None, true)
+            .expect("merge")
+            .expect("config");
+        assert!(!plain.contains(COMPUTER_ACTION));
     }
 }

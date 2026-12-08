@@ -32,7 +32,8 @@ Verified against opencode 2.4.2 with fixtures in `crates/opencode/fixtures/` (re
 - Rules are last-match-wins and the inline config merges last: only `ask` is ever injected, so under Auto OFF a user `deny` on those actions becomes a prompt (e2e: auto_off_asks_even_when_the_project_allows_the_shell).
 - Auto OFF also switches the session to mode `build` (a custom default agent's own `allow` would run unasked) and ends the session if that is refused or not offered (e2e: auto_off_asks_even_with_a_permissive_default_agent).
 - Auto ON leaves the environment alone, so user `deny` rules stay `deny`, and any request is answered `allow` (e2e: auto_on_never_weakens_a_deny).
-- Not gated: MCP tools, and custom subagents with their own `allow` rules.
+- Not gated by those rules: MCP tools (each is its own action, `<server>_<tool>`), and custom subagents with their own `allow` rules.
+- Computer Use goes in `OPENCODE_CONFIG_CONTENT` `mcp.servers.xade_computer` with `codemode:false`, plus an `ask` for `xade_computer_computer` when Auto is off (computer). Never through ACP `mcpServers`: those tools are only reachable inside Code Mode scripts, which would store typed text.
 - An Auto OFF process never auto-allows, even after Auto is turned on; the session respawns it once idle (`respawn_on_auto_change`).
 
 ## Subagents

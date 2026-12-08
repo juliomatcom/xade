@@ -173,6 +173,7 @@ impl Fake {
             effort,
             auto_mode: auto,
             resume: resume.map(String::from),
+            computer_use: None,
         }
     }
 

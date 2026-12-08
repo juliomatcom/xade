@@ -264,6 +264,7 @@ export function Header() {
         <nav aria-label={t("layout.nav.main")} className="flex items-center gap-3 text-sm font-medium text-white md:gap-5">
           <a href={href("/teams/")} className="whitespace-nowrap transition hover:text-jade">{t("layout.header.teams")}</a>
           <a href={href("/local-ai/")} className="whitespace-nowrap transition hover:text-jade">{t("layout.header.localAi")}</a>
+          <a href={href("/computer-use/")} className="hidden whitespace-nowrap transition hover:text-jade lg:inline">{t("layout.header.computerUse")}</a>
           <a href={href("/#why")} className="hidden whitespace-nowrap transition hover:text-jade md:inline">{t("layout.header.why")}</a>
           <a href={href("/#install")} className="hidden whitespace-nowrap transition hover:text-jade md:inline">{t("layout.header.install")}</a>
           <a
@@ -302,6 +303,7 @@ export function Header() {
           <div className="flex flex-col gap-1 text-sm font-medium text-white">
             <a href={href("/teams/")} onClick={() => setMenuOpen(false)} className="rounded-lg px-3 py-2 transition hover:bg-slab hover:text-jade">{t("layout.header.teams")}</a>
             <a href={href("/local-ai/")} onClick={() => setMenuOpen(false)} className="rounded-lg px-3 py-2 transition hover:bg-slab hover:text-jade">{t("layout.header.localAi")}</a>
+            <a href={href("/computer-use/")} onClick={() => setMenuOpen(false)} className="rounded-lg px-3 py-2 transition hover:bg-slab hover:text-jade">{t("layout.header.computerUse")}</a>
             <a href={href("/#why")} onClick={() => setMenuOpen(false)} className="rounded-lg px-3 py-2 transition hover:bg-slab hover:text-jade">{t("layout.header.why")}</a>
             <a href={href("/#install")} onClick={() => setMenuOpen(false)} className="rounded-lg px-3 py-2 transition hover:bg-slab hover:text-jade">{t("layout.header.install")}</a>
             <a
@@ -349,6 +351,7 @@ export function Footer() {
             <ul className="mt-4 space-y-3 text-sm text-slate-400">
               <li><a href={href("/teams/")} className="hover:text-white">{t("layout.footer.teams")}</a></li>
               <li><a href={href("/local-ai/")} className="hover:text-white">{t("layout.footer.localAi")}</a></li>
+              <li><a href={href("/computer-use/")} className="hover:text-white">{t("layout.footer.computerUse")}</a></li>
               <li><a href={href("/shared-memory/")} className="hover:text-white">{t("layout.footer.sharedMemory")}</a></li>
               <li><a href={href("/#why")} className="hover:text-white">{t("layout.footer.why")}</a></li>
               <li><a href={href("/#install")} className="hover:text-white">{t("layout.footer.install")}</a></li>

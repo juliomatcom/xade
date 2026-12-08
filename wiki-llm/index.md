@@ -12,6 +12,7 @@ Start here. Open only the page your task needs; the code is the detail.
 | Grok (`grok agent stdio`) frames, handshake, turn, permissions | grok-protocol.md | crates/grok/src, crates/grok/fixtures |
 | Copilot (`copilot --acp`) frames, handshake, turn, permissions, env bypass | copilot-protocol.md | crates/copilot/src, crates/copilot/fixtures |
 | Local AI (`xade-local`): GGUF models, llama-server pool, Local models screen | local.md | crates/local/src, apps/desktop/src/agents/local_models.rs |
+| Computer Use: `computer` tool, driver, lease, safety guards | architecture.md | crates/computer/src, crates/computer/fixtures, apps/desktop/src/agents/computer.rs |
 | Persistence, schema, search | store.md | crates/store/src |
 | Home, session windows, diff modal, status bar, fonts, updates | ui.md | apps/desktop/src, design/workspace-mock.png |
 | Tests, e2e, fixtures, manual checks | testing.md | apps/desktop/tests/e2e, crates/*/tests, crates/claude/scripts |

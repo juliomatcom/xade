@@ -13,6 +13,7 @@ Verified against the unified `grok` 2.0.9 with fixtures in `crates/grok/fixtures
 ## Handshake
 - `initialize` `{protocolVersion:1, clientCapabilities:{fs:{readTextFile:false,writeTextFile:false}, terminal:false}}` → `agentCapabilities` (`loadSession`, `sessionCapabilities {list,resume,close}`), `authMethods` (`cached_token`, `grok.com`; default `cached_token`), `_meta.agentVersion`. `_meta.modelState` lists only `default` ("Auto"): the real catalog comes with the session.
 - No `authenticate` call: the cached sign-in applies by itself (auth). Signed out, `session/new` is `-32000 "Authentication required"`.
+- `mcpServers` carries Xade's `computer` server (stdio) when Computer Use is on, else `[]`; unverified against `grok`, so `supports_computer_use` is off.
 - `session/new` `{cwd, mcpServers:[]}` → `sessionId` (UUID), `modes` (`default`, `plan`, `ask`; ignored), `models {currentModelId, availableModels[{modelId, _meta.totalContextTokens}], _meta.acceptsUnlistedModelIds}`, `configOptions`. It persists a session even with no prompt (new_only): create lazily on the first prompt.
 - `configOptions` has only `model` (e.g. `grok-4.7`; the list depends on the account). There is no effort option: `reasoning_effort` is `-32602 "unknown config option"` (resume_model).
 - `session/set_config_option` `{sessionId, configId:"model", value}` → `{configOptions}`. Unknown model → `-32602 "Invalid params"`, data `"Cannot use this model: <id>. Available models: …"`; the session stays usable (bad_model).

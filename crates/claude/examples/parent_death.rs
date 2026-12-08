@@ -42,6 +42,7 @@ fn helper(cwd: &str) {
             effort: Effort::Default,
             auto_mode: false,
             resume: None,
+            computer_use: None,
         })
         .expect("spawn");
     println!("ready");

@@ -345,6 +345,16 @@ impl App {
                 self.refresh_workspaces();
             }
             (Some(id), AppEventKind::Status(status)) => {
+                // The turn is over: the computer is free for another session.
+                if matches!(
+                    status,
+                    SessionStatus::Idle | SessionStatus::Closed | SessionStatus::Error(_)
+                ) {
+                    self.computer.controller.turn_ended(id);
+                    if let Some(vm) = self.sessions.get_mut(&id) {
+                        vm.computer_waits = false;
+                    }
+                }
                 if status == SessionStatus::Closed {
                     if self
                         .sessions
@@ -353,7 +363,9 @@ impl App {
                     {
                         if let Some(vm) = self.sessions.get_mut(&id) {
                             vm.status = SessionStatus::Closed;
+                            vm.computer_on = false;
                         }
+                        self.computer.forget(id);
                         return;
                     }
                     return self.drop_session(id);

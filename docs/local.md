@@ -44,6 +44,7 @@ The list is a curated set of open-weight coding models (Qwen, GLM and more).
 - Local sessions leave out OpenCode's subagent, web, skill and automation tools so each message is read faster. Change that with `local_ai.disabled_tools` in [Settings](settings.md#local-ai-prompt-size).
 - The first message waits while the model loads, which can take tens of seconds.
 - The model stays loaded for about a minute after the last Local chat closes, so quick follow-ups do not reload it.
+- [Computer Use](computer-use.md) works in single Local sessions. The model reads each window as a text list of its elements, so leave screenshots off. How well it does depends on the model.
 
 ## Using it with Teams and cloud providers
 

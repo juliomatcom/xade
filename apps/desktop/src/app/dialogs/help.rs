@@ -122,6 +122,11 @@ fn entries(data: &str, send_on_enter: bool) -> (Vec<Entry>, Vec<Entry>) {
             actions: &[],
         },
         Entry {
+            question: t.help_q_computer,
+            answer: (t.help_a_computer)(crate::agents::computer::stop_chord()),
+            actions: &[],
+        },
+        Entry {
             question: t.help_q_shortcuts,
             answer: t.help_a_shortcuts.into(),
             actions: &[HelpAction::Shortcuts],

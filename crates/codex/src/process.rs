@@ -14,9 +14,11 @@ use tokio::process::{Child, ChildStderr, ChildStdin, ChildStdout, Command};
 use tokio::sync::mpsc::{self, UnboundedReceiver, UnboundedSender};
 use tokio::time::timeout;
 use tracing::debug;
+use xade_core::computer::SERVER_NAME;
 use xade_core::proc::LeadGroup;
 use xade_core::{
-    Effort, ProviderError, ProviderEvent, SessionCommand, SessionHandle, SpawnConfig, UsageTotals,
+    ComputerMcpSpec, Effort, ProviderError, ProviderEvent, SessionCommand, SessionHandle,
+    SpawnConfig, UsageTotals,
 };
 
 use crate::rpc::{self, Incoming, RpcError};
@@ -42,8 +44,15 @@ pub fn spawn_session(
     cfg: SpawnConfig,
     supported_efforts: Option<Vec<Effort>>,
 ) -> Result<SessionHandle, ProviderError> {
-    let mut child = Command::new(binary)
-        .arg("app-server")
+    let mut command = Command::new(binary);
+    command.arg("app-server");
+    if let Some(spec) = &cfg.computer_use {
+        command
+            .arg("-c")
+            .arg(mcp_override(spec, cfg.auto_mode))
+            .envs(spec.env.iter().map(|(k, v)| (k, v)));
+    }
+    let mut child = command
         .current_dir(&cfg.cwd)
         .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::piped())
@@ -131,6 +140,22 @@ async fn read_stderr(stderr: ChildStderr, tail: StderrTail) {
 
 // ---- pure helpers -------------------------------------------------------------------------
 
+/// Xade's `computer` server as a config override (the value is TOML; JSON strings and arrays
+/// are valid TOML). `env_vars` forwards the variables, so the token is not an argument.
+///
+/// The approval mode is fixed for the process: with `approvalPolicy: "never"` (Auto on) Codex
+/// refuses a tool that needs approval, so it is only asked for with Auto off.
+fn mcp_override(spec: &ComputerMcpSpec, auto: bool) -> String {
+    let names: Vec<&str> = spec.env.iter().map(|(name, _)| name.as_str()).collect();
+    format!(
+        "mcp_servers.{SERVER_NAME}={{command={},args={},env_vars={},default_tools_approval_mode={}}}",
+        json!(spec.command.to_string_lossy()),
+        json!(spec.args),
+        json!(names),
+        json!(if auto { "approve" } else { "prompt" }),
+    )
+}
+
 fn approval_policy(auto: bool) -> &'static str {
     if auto {
         "never"
@@ -149,9 +174,29 @@ fn effective_effort(effort: Effort, supported: Option<&[Effort]>) -> Option<&'st
     Some(value)
 }
 
-fn approval_reply(id: &Value, allow: bool) -> String {
-    let decision = if allow { "accept" } else { "decline" };
-    rpc::response_ok(id, json!({"decision": decision}))
+/// An approval request waiting for an answer: its JSON `id` and which shape of answer it takes.
+#[derive(Debug, Clone)]
+struct Approval {
+    id: Value,
+    /// An MCP tool call is approved by answering an elicitation.
+    elicitation: bool,
+}
+
+fn approval_reply(approval: &Approval, allow: bool) -> String {
+    let answer = if allow { "accept" } else { "decline" };
+    let result = if approval.elicitation {
+        json!({"action": answer, "content": null})
+    } else {
+        json!({"decision": answer})
+    };
+    rpc::response_ok(&approval.id, result)
+}
+
+/// Codex asking to run our tool. Other elicitations (a user's own MCP server) stay unsupported.
+pub(crate) fn is_computer_approval(method: &str, params: &Value) -> bool {
+    method == "mcpServer/elicitation/request"
+        && params["serverName"] == SERVER_NAME
+        && params["_meta"]["codex_approval_kind"] == "mcp_tool_call"
 }
 
 fn is_approval_method(method: &str) -> bool {
@@ -212,8 +257,8 @@ struct Agent {
     interrupted: bool,
     /// `Interrupt` arrived while `turn_starting` was true; fire `turn/interrupt` once `turn_id` lands.
     interrupt_pending: bool,
-    /// Approval requests shown to the user: `id_key(&id)` -> original JSON `id`.
-    permissions: HashMap<String, Value>,
+    /// Approval requests shown to the user, by `id_key(&id)`.
+    permissions: HashMap<String, Approval>,
     translator: Translator,
 }
 
@@ -329,16 +374,16 @@ impl Agent {
             }
             SessionCommand::Interrupt => self.interrupt().await,
             SessionCommand::RespondPermission { request_id, allow } => {
-                if let Some(id) = self.permissions.remove(&request_id) {
-                    self.write(approval_reply(&id, allow)).await;
+                if let Some(approval) = self.permissions.remove(&request_id) {
+                    self.write(approval_reply(&approval, allow)).await;
                 }
             }
             SessionCommand::SetAutoMode(on) => {
                 self.auto = on;
                 if on {
                     let pending: Vec<_> = self.permissions.drain().collect();
-                    for (_, id) in pending {
-                        self.write(approval_reply(&id, true)).await;
+                    for (_, approval) in pending {
+                        self.write(approval_reply(&approval, true)).await;
                     }
                 }
             }
@@ -498,7 +543,7 @@ impl Agent {
                 }
             }
             Some(Incoming::Request { id, method, params }) => {
-                if is_approval_method(&method) {
+                if is_approval_method(&method) || is_computer_approval(&method, &params) {
                     self.on_approval(id, &method, &params).await;
                 } else {
                     self.write(rpc::method_not_found(&id)).await;
@@ -516,16 +561,20 @@ impl Agent {
             .thread_id
             .as_deref()
             .is_some_and(|tid| rpc::for_thread(params, tid));
+        let approval = Approval {
+            id: id.clone(),
+            elicitation: is_computer_approval(method, params),
+        };
         if !ours || self.interrupted {
-            self.write(approval_reply(&id, false)).await;
+            self.write(approval_reply(&approval, false)).await;
         } else if self.auto {
-            self.write(approval_reply(&id, true)).await;
+            self.write(approval_reply(&approval, true)).await;
         } else {
             let key = rpc::id_key(&id);
             let evs = self
                 .translator
                 .on_approval_request(key.clone(), method, params);
-            self.permissions.insert(key, id);
+            self.permissions.insert(key, approval);
             self.emit_all(evs);
         }
     }
@@ -769,12 +818,46 @@ mod tests {
 
     #[test]
     fn approval_reply_preserves_numeric_id() {
-        let v: Value = serde_json::from_str(&approval_reply(&json!(0), true)).expect("json");
+        let reply = |id: u64, elicitation, allow| -> Value {
+            let approval = Approval {
+                id: json!(id),
+                elicitation,
+            };
+            serde_json::from_str(&approval_reply(&approval, allow)).expect("json")
+        };
+        let v = reply(0, false, true);
         assert_eq!(v["id"], json!(0));
         assert_eq!(v["result"]["decision"], json!("accept"));
-        let v: Value = serde_json::from_str(&approval_reply(&json!(7), false)).expect("json");
+        let v = reply(7, false, false);
         assert_eq!(v["id"], json!(7));
         assert_eq!(v["result"]["decision"], json!("decline"));
+        assert_eq!(
+            reply(1, true, true)["result"],
+            json!({"action": "accept", "content": null})
+        );
+        assert_eq!(reply(1, true, false)["result"]["action"], json!("decline"));
+    }
+
+    #[test]
+    fn computer_use_is_a_config_override_whose_approval_follows_auto() {
+        let spec = ComputerMcpSpec {
+            command: r"C:\Program Files\Xade\xade.exe".into(),
+            args: vec!["--mcp-computer".into()],
+            env: vec![("XADE_COMPUTER_TOKEN".into(), "secret".into())],
+        };
+        assert_eq!(
+            mcp_override(&spec, false),
+            r#"mcp_servers.xade_computer={command="C:\\Program Files\\Xade\\xade.exe",args=["--mcp-computer"],env_vars=["XADE_COMPUTER_TOKEN"],default_tools_approval_mode="prompt"}"#
+        );
+        let auto = mcp_override(&spec, true);
+        assert!(auto.ends_with(r#"default_tools_approval_mode="approve"}"#));
+        assert!(!auto.contains("secret"));
+        let theirs =
+            json!({"serverName": "mine", "_meta": {"codex_approval_kind": "mcp_tool_call"}});
+        assert!(!is_computer_approval(
+            "mcpServer/elicitation/request",
+            &theirs
+        ));
     }
 
     #[test]

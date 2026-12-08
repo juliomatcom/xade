@@ -1,0 +1,13 @@
+{
+ "content": [
+  {
+   "text": "Unknown tool: nope",
+   "type": "text"
+  }
+ ],
+ "isError": true,
+ "structuredContent": {
+  "code": "tool_invocation_failed",
+  "exit_code": 64
+ }
+}

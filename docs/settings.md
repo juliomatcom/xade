@@ -66,6 +66,8 @@ While a [terminal](terminal.md) has the keyboard, a Ctrl key without Shift or Al
 
 A `settings.json` from before terminal windows is updated once, after a backup: `new_multi_session` moves from `cmd+shift+t` to `cmd+shift+n` and `new_terminal` is added (`cmd+alt+t` if your own shortcuts use `cmd+shift+t`).
 
+While Computer Use is on, `Ctrl+Alt+Shift+K` (`⌃⌥⇧K` on macOS) works from any app: it stops the session controlling your computer. It is fixed, not part of `shortcuts`.
+
 **Sessions**
 
 | Key | Default | Action |
@@ -150,6 +152,7 @@ A `settings.json` from before terminal windows is updated once, after a backup: 
 | `ok` | `#34d399` | `#046b4a` | Success: check marks, the Idle status. |
 | `ok_bg` | `#123b2f` | `#c7e6d8` | Muted fill behind OK-colored text (e.g. Auto: ON), avoiding a glowing solid mint. |
 | `warn` | `#d29922` | `#805000` | Needs approval, steering and files with uncommitted changes. |
+| `warn_bg` | `#3a2d0e` | `#f5e6bf` | Muted fill behind warning-colored text (the Computer Use pill while on). |
 | `danger` | `#f85149` | `#b81e28` | Errors, failed tool calls, destructive buttons and the outlined Stop. |
 | `cache_fresh` | `#4fae8e` | `#196b4e` | Prompt-cache "N min left" text: a muted jade readable on card fills. |
 | `find_match` | `#cdf3e035` | `#05966938` | Words matched by Cmd+F other than the current one (in a file, or inside the current chat message). Translucent, drawn over the text. |

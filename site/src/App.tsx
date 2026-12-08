@@ -52,7 +52,8 @@ const getPillars = (t: TFunction): [title: string, desc: string, icon: () => Rea
   [t("home.why.pillars.free.title"), t("home.why.pillars.free.desc"), () => <ShieldIcon className="size-5" />],
 ];
 
-const getFeatures = (t: TFunction): [string, string][] => [
+// The third entry, when there is one, is the feature's own page.
+const getFeatures = (t: TFunction): [string, string, string?][] => [
   [t("home.features.sideBySide.title"), t("home.features.sideBySide.desc")],
   [t("home.features.terminal.title"), t("home.features.terminal.desc")],
   [t("home.features.setup.title"), t("home.features.setup.desc")],
@@ -60,6 +61,7 @@ const getFeatures = (t: TFunction): [string, string][] => [
   [t("home.features.search.title"), t("home.features.search.desc")],
   [t("home.features.model.title"), t("home.features.model.desc")],
   [t("home.features.git.title"), t("home.features.git.desc")],
+  [t("home.features.computerUse.title"), t("home.features.computerUse.desc"), "/computer-use/"],
 ];
 
 const downloads = [
@@ -245,11 +247,15 @@ export default function App() {
             {t("home.features.text")}
           </p>
           <dl className="mt-10 divide-y divide-edge border-y border-edge">
-            {features.map(([title, d], i) => (
+            {features.map(([title, d, page], i) => (
               <div key={title} className="grid gap-1.5 py-5 sm:grid-cols-12 sm:items-baseline sm:gap-8">
                 <dt className="flex items-baseline gap-3 font-medium text-white sm:col-span-4">
                   <span className="font-mono text-xs text-jade/80">{String(i + 1).padStart(2, "0")}</span>
-                  <span>{title}</span>
+                  {page ? (
+                    <a href={href(page)} className="underline decoration-jade/40 underline-offset-4 hover:text-jade">{title}</a>
+                  ) : (
+                    <span>{title}</span>
+                  )}
                 </dt>
                 <dd className="text-sm leading-relaxed text-slate-400 sm:col-span-8 sm:text-base">{d}</dd>
               </div>

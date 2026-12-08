@@ -17,6 +17,9 @@ Verified against `copilot` 1.0.121 with fixtures in `crates/copilot/fixtures/` (
 - `session/load` `{sessionId, cwd, mcpServers:[]}` replays the whole history as `session/update`s BEFORE its response (load_replay): Xade mutes updates while a load is in flight and takes `sessionId` from the response. Unknown id → `-32002 "Resource not found"` (bad_load). There is no `session/resume`.
 - `session/set_config_option` `{sessionId, configId, value}` answers `{configOptions}` and emits `config_option_update` (ignored); `mode` also emits `current_mode_update` (ignored).
 
+## Computer Use
+- Copilot rejects stdio servers in ACP `mcpServers`; it takes `--additional-mcp-config <json>` (`type:"local"`, `${VAR}` expanded from its environment), names the tool `xade_computer-computer` and asks permission for it (computer, recorded on 1.0.109 with a fake model).
+
 ## Permissions
 - Xade pins every new and loaded session with `allow_all` → `off`, `mode` → `…/session-modes#agent` and, only when the option is advertised, differs from `currentValue` and the stored model is non-empty, `model` (never `session/set_model`). Queued prompts wait for the pins.
 - A refused `allow_all`/`mode` pin with Auto OFF is fatal (Error, session ends); with Auto ON it is only logged. A rejected `model` is a non-fatal Error.

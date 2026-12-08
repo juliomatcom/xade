@@ -202,6 +202,12 @@ impl AgentProvider for AntigravityProvider {
         }
     }
 
+    fn supports_computer_use(&self) -> bool {
+        // The server is wired into the handshake; turn this on once a real `agy` turn shows
+        // that the tool appears and that Auto off asks before it runs.
+        false
+    }
+
     fn spawn(&self, cfg: SpawnConfig) -> Result<SessionHandle, ProviderError> {
         let binary = self.binary().ok_or(ProviderError::NotInstalled)?;
         spawn_session(binary, cfg)
@@ -325,6 +331,7 @@ mod tests {
                 effort: Effort::Default,
                 auto_mode: false,
                 resume: None,
+                computer_use: None,
             }),
             Err(ProviderError::NotInstalled)
         ));

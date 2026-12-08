@@ -11,11 +11,13 @@ use tokio::sync::watch;
 use tokio::task::JoinHandle;
 use tokio::time::timeout;
 use uuid::Uuid;
+use xade_core::computer::{is_computer_tool, stored_input, stored_output};
 use xade_core::{
     assign_handles, extract_broadcasts, panic_message, parse_memory_slash_cmd, parse_user_target,
-    AgentProvider, Delivery, Effort, ImportedSession, MemorySlashCmd, Message, MultiMemberSpec,
-    MultiSession, MultiSessionId, ProviderId, Role, SavedTeam, Session, SessionId, SessionOrigin,
-    SessionStatus, SpawnConfig, TeamId, TeamMessage, TeamMessageKind, UsageTotals, WorkspaceId,
+    AgentProvider, ComputerMcpSpec, Delivery, Effort, ImportedSession, MemorySlashCmd, Message,
+    MultiMemberSpec, MultiSession, MultiSessionId, ProviderId, Role, SavedTeam, Session, SessionId,
+    SessionOrigin, SessionStatus, SpawnConfig, TeamId, TeamMessage, TeamMessageKind, UsageTotals,
+    WorkspaceId,
 };
 use xade_store::{throwaway, StoreReader, WriteOp, WriterHandle};
 
@@ -89,6 +91,7 @@ struct Dormant {
     /// Set while the provider has not stored a session id yet: a fork's history or a team member's
     /// initial instructions.
     handoff: Option<String>,
+    computer_use: Option<ComputerMcpSpec>,
     /// Set for members of a multi-session so waking attaches coordinator signals + generation.
     team: Option<(UnboundedSender<MemberSignal>, u64)>,
 }
@@ -315,6 +318,9 @@ impl SessionManager {
                 ManagerCmd::SetAutoMode { session_id, on } => {
                     self.forward(session_id, ActorCmd::SetAutoMode(on));
                 }
+                ManagerCmd::SetComputerUse { session_id, spec } => {
+                    self.forward(session_id, ActorCmd::SetComputerUse(spec));
+                }
                 ManagerCmd::SetModel {
                     session_id,
                     model_id,
@@ -493,6 +499,7 @@ impl SessionManager {
                     }
                 }
                 ActorCmd::SetAutoMode(_)
+                | ActorCmd::SetComputerUse(_)
                 | ActorCmd::SetModel(_)
                 | ActorCmd::SetEffort(_)
                 | ActorCmd::Rename(_) => {
@@ -527,6 +534,7 @@ impl SessionManager {
             effort: d.session.effort,
             auto_mode: d.session.auto_mode,
             resume: d.session.provider_session_id.clone(),
+            computer_use: d.computer_use.clone(),
         });
         match spawned {
             Ok(handle) => {
@@ -541,6 +549,7 @@ impl SessionManager {
                     d.next_seq,
                 )
                 .with_handoff(handoff)
+                .with_computer_use(d.computer_use)
                 .with_team(d.team)
                 .with_memory(self.memory.clone())
                 .with_saved_team(
@@ -652,6 +661,11 @@ impl SessionManager {
         let Some(d) = self.dormant.get_mut(&id) else {
             return;
         };
+        // Not stored: Computer Use is off again after a reopen.
+        if let ActorCmd::SetComputerUse(spec) = cmd {
+            d.computer_use = spec;
+            return;
+        }
         let mut op = WriteOp::UpdateSession {
             id,
             title: None,
@@ -880,6 +894,7 @@ impl SessionManager {
             effort: session.effort,
             auto_mode: session.auto_mode,
             resume: None,
+            computer_use: None,
         };
         let handle = match provider.spawn(cfg) {
             Ok(h) => h,
@@ -1086,6 +1101,7 @@ impl SessionManager {
                         next_seq,
                         handoff,
                         team: None,
+                        computer_use: None,
                     },
                 );
                 self.emit(Some(id), AppEventKind::Status(SessionStatus::Idle));
@@ -1395,6 +1411,7 @@ impl SessionManager {
                     next_seq: 1,
                     handoff: Some(team_preamble(handle, &roster)),
                     team: Some((self.team_tx.clone(), generation)),
+                    computer_use: None,
                 },
             );
         }
@@ -1664,6 +1681,7 @@ impl SessionManager {
                     next_seq: msgs.len() as i64 + 1,
                     handoff,
                     team: Some((self.team_tx.clone(), generation)),
+                    computer_use: None,
                 },
             );
         }
@@ -1833,6 +1851,7 @@ impl SessionManager {
                             next_seq,
                             handoff,
                             team: Some((self.team_tx.clone(), generation)),
+                            computer_use: None,
                         },
                     );
                     SessionStatus::Idle
@@ -2578,9 +2597,22 @@ fn imported_rows(
     default_model: &str,
     imp: ImportedSession,
 ) -> (Session, Vec<Message>, std::path::PathBuf) {
+    let mut computer_calls = HashSet::new();
     let messages = imp
         .messages
         .into_iter()
+        .map(|mut m| {
+            // History written outside this database still keeps `computer` data out of it.
+            let id = m.tool_use_id.clone().unwrap_or_default();
+            if m.tool_name.as_deref().is_some_and(is_computer_tool) {
+                computer_calls.insert(id);
+                m.tool_payload_json = m.tool_payload_json.as_deref().map(stored_input);
+            } else if m.role == Role::ToolResult && computer_calls.contains(&id) {
+                m.content_text = stored_output(&m.content_text);
+                m.tool_payload_json = None;
+            }
+            m
+        })
         .zip(1..)
         .map(|(m, seq)| Message {
             id: Uuid::new_v4(),

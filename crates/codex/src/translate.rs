@@ -4,6 +4,7 @@
 use std::collections::{HashMap, HashSet};
 
 use serde_json::{json, Value};
+use xade_core::computer::SERVER_NAME;
 use xade_core::{ProviderEvent, UsageTotals};
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
@@ -29,6 +30,25 @@ struct ToolMeta {
     input_json: String,
 }
 
+/// The name Claude gives the same tool, so cards and storage treat both alike.
+fn computer_tool_name() -> String {
+    format!("mcp__{SERVER_NAME}__computer")
+}
+
+/// The text of a finished `computer` call (its image is not kept), and whether it failed.
+fn computer_result(item: &Value) -> (String, bool) {
+    if let Some(message) = item["error"]["message"].as_str() {
+        return (message.to_string(), true);
+    }
+    let text: Vec<&str> = item["result"]["content"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|part| part["text"].as_str())
+        .collect();
+    (text.join("\n"), item["status"] != "completed")
+}
+
 #[derive(Debug, Default)]
 pub struct Translator {
     /// Streamed assistant text not yet finalized as an `AssistantText`.
@@ -40,6 +60,8 @@ pub struct Translator {
     /// Metadata recorded on `item/started` so approvals and completion reuse the same tool shape.
     tools: HashMap<String, ToolMeta>,
     finished_tools: HashSet<String>,
+    /// The latest `computer` call, which an approval request refers to without naming it.
+    computer_item: Option<String>,
     /// Cumulative `tokenUsage.total` from the latest `thread/tokenUsage/updated`.
     latest_total: Option<TokenBreakdown>,
     /// Baseline `tokenUsage.total` at the start of the active turn.
@@ -114,11 +136,20 @@ impl Translator {
     ) -> Vec<ProviderEvent> {
         let mut out = Vec::new();
         self.flush(&mut out);
-        let item_id = str_field(params, "itemId");
+        // An elicitation names no item: it is for the `computer` call just started.
+        let item_id = if method == "mcpServer/elicitation/request" {
+            self.computer_item.clone().unwrap_or_default()
+        } else {
+            str_field(params, "itemId")
+        };
         let meta = if let Some(existing) = self.tools.get(&item_id) {
             existing.clone()
         } else {
             let fallback = match method {
+                "mcpServer/elicitation/request" => ToolMeta {
+                    name: computer_tool_name(),
+                    input_json: params["_meta"]["tool_params"].to_string(),
+                },
                 "item/commandExecution/requestApproval" => ToolMeta {
                     name: "Bash".to_string(),
                     input_json: command_input_json(params),
@@ -180,6 +211,10 @@ impl Translator {
                 self.flush(out);
                 self.ensure_file_change_tool(item, out);
             }
+            "mcpToolCall" if item["server"] == SERVER_NAME => {
+                self.flush(out);
+                self.ensure_computer_tool(item, out);
+            }
             other => tracing::debug!(item_type = other, "skipped Codex item/started"),
         }
     }
@@ -235,9 +270,46 @@ impl Translator {
                     structured_json,
                 });
             }
+            // Only our own MCP tool is shown; the user's servers are not translated.
+            "mcpToolCall" if item["server"] == SERVER_NAME => {
+                let id = str_field(item, "id");
+                if id.is_empty() || !self.finished_tools.insert(id.clone()) {
+                    return;
+                }
+                self.ensure_computer_tool(item, out);
+                self.flush(out);
+                let (output, is_error) = computer_result(item);
+                out.push(ProviderEvent::ToolResult {
+                    tool_use_id: id,
+                    output,
+                    is_error,
+                    structured_json: None,
+                });
+            }
             "userMessage" | "reasoning" => {}
             other => tracing::debug!(item_type = other, "skipped Codex item/completed"),
         }
+    }
+
+    fn ensure_computer_tool(&mut self, item: &Value, out: &mut Vec<ProviderEvent>) {
+        let id = str_field(item, "id");
+        if id.is_empty() {
+            return;
+        }
+        self.computer_item = Some(id.clone());
+        if self.tools.contains_key(&id) {
+            return;
+        }
+        let meta = ToolMeta {
+            name: computer_tool_name(),
+            input_json: item["arguments"].to_string(),
+        };
+        self.tools.insert(id.clone(), meta.clone());
+        out.push(ProviderEvent::ToolUse {
+            tool_use_id: id,
+            name: meta.name,
+            input_json: meta.input_json,
+        });
     }
 
     fn ensure_command_tool(&mut self, item: &Value, out: &mut Vec<ProviderEvent>) {

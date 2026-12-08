@@ -1,0 +1,18 @@
+{
+ "content": [
+  {
+   "text": "element_token is stale; call get_window_state again to refresh; pid 2147480000 has no current snapshot\nNext: That element_token comes from an older read. Read the window again for fresh tokens, then act with the new one.",
+   "type": "text"
+  }
+ ],
+ "isError": true,
+ "structuredContent": {
+  "current_snapshots": [],
+  "hint": "That element_token comes from an older read. Read the window again for fresh tokens, then act with the new one.",
+  "refusal": {
+   "code": "stale_element_token",
+   "message": "element_token is stale; call get_window_state again to refresh; pid 2147480000 has no current snapshot"
+  },
+  "status": "refused"
+ }
+}

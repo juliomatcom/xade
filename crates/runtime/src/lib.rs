@@ -15,9 +15,9 @@ use std::path::PathBuf;
 
 use tokio::sync::oneshot;
 use xade_core::{
-    Delivery, Effort, MemoryOp, MemoryScope, Message, MultiMemberSpec, MultiSession,
-    MultiSessionId, ProviderEvent, ProviderId, QuotaWindow, SavedTeam, SavedTeamMember, Session,
-    SessionId, SessionStatus, TeamId, TeamMessage, WorkspaceId,
+    ComputerMcpSpec, Delivery, Effort, MemoryOp, MemoryScope, Message, MultiMemberSpec,
+    MultiSession, MultiSessionId, ProviderEvent, ProviderId, QuotaWindow, SavedTeam,
+    SavedTeamMember, Session, SessionId, SessionStatus, TeamId, TeamMessage, WorkspaceId,
 };
 use xade_store::WriterHandle;
 
@@ -65,6 +65,12 @@ pub enum ManagerCmd {
     SetAutoMode {
         session_id: SessionId,
         on: bool,
+    },
+    /// Computer Use for a session; never stored. A process that does not have this spec yet is
+    /// respawned with resume once idle; `None` applies to the next process only.
+    SetComputerUse {
+        session_id: SessionId,
+        spec: Option<ComputerMcpSpec>,
     },
     /// Applied at the next idle point with a resume respawn.
     SetModel {

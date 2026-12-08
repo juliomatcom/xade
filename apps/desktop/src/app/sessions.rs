@@ -551,6 +551,8 @@ impl App {
             changes: Default::default(),
             turn_base: None,
             turn_snapshotting: false,
+            computer_on: false,
+            computer_waits: false,
             turn_files: Default::default(),
             sent_model,
             sent_effort,

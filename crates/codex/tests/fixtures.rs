@@ -12,11 +12,12 @@ use xade_codex::rpc::{self, Incoming};
 use xade_codex::Translator;
 use xade_core::{Effort, ProviderEvent, Role, UsageTotals};
 
-const ALL: [&str; 16] = [
+const ALL: [&str; 17] = [
     "account",
     "auto",
     "bad_model",
     "bad_resume",
+    "computer",
     "edit",
     "edit_update",
     "import",
@@ -91,7 +92,9 @@ impl Replay {
             Some(Incoming::Request { id, method, params })
                 if matches!(
                     method.as_str(),
-                    "item/commandExecution/requestApproval" | "item/fileChange/requestApproval"
+                    "item/commandExecution/requestApproval"
+                        | "item/fileChange/requestApproval"
+                        | "mcpServer/elicitation/request"
                 ) && !self.thread_id.is_empty()
                     && rpc::for_thread(&params, &self.thread_id) =>
             {
@@ -639,4 +642,23 @@ fn no_fixture_leaks_the_user_or_home_directory() {
         assert!(!text.contains("/home/"), "{name}");
         assert!(!text.contains("/Users/"), "{name}");
     }
+}
+
+#[test]
+fn a_computer_call_and_its_approval_become_tool_events() {
+    let ev = run("computer");
+    assert_eq!(
+        shape(&ev),
+        [
+            "use:mcp__xade_computer__computer",
+            "perm:mcp__xade_computer__computer",
+            "result:ok",
+            "text:done",
+            "turn:ok",
+        ]
+    );
+    // The screenshot's bytes are not part of the result.
+    assert!(ev.iter().any(|e| matches!(e,
+        ProviderEvent::ToolResult { output, structured_json: None, .. }
+            if output.ends_with("[screenshot 32x32]"))));
 }

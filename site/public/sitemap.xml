@@ -307,6 +307,54 @@
     <image:image><image:loc>https://xade.pro/og.png</image:loc></image:image>
   </url>
   <url>
+    <loc>https://xade.pro/computer-use/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://xade.pro/computer-use/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://xade.pro/es/computer-use/"/>
+    <xhtml:link rel="alternate" hreflang="pl" href="https://xade.pro/pl/computer-use/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://xade.pro/zh-tw/computer-use/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://xade.pro/computer-use/"/>
+    <lastmod>2026-12-08</lastmod>
+    <changefreq>daily</changefreq>
+    <priority>0.8</priority>
+    <image:image><image:loc>https://xade.pro/og.png</image:loc></image:image>
+  </url>
+  <url>
+    <loc>https://xade.pro/es/computer-use/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://xade.pro/computer-use/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://xade.pro/es/computer-use/"/>
+    <xhtml:link rel="alternate" hreflang="pl" href="https://xade.pro/pl/computer-use/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://xade.pro/zh-tw/computer-use/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://xade.pro/computer-use/"/>
+    <lastmod>2026-12-08</lastmod>
+    <changefreq>daily</changefreq>
+    <priority>0.8</priority>
+    <image:image><image:loc>https://xade.pro/og.png</image:loc></image:image>
+  </url>
+  <url>
+    <loc>https://xade.pro/pl/computer-use/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://xade.pro/computer-use/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://xade.pro/es/computer-use/"/>
+    <xhtml:link rel="alternate" hreflang="pl" href="https://xade.pro/pl/computer-use/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://xade.pro/zh-tw/computer-use/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://xade.pro/computer-use/"/>
+    <lastmod>2026-12-08</lastmod>
+    <changefreq>daily</changefreq>
+    <priority>0.8</priority>
+    <image:image><image:loc>https://xade.pro/og.png</image:loc></image:image>
+  </url>
+  <url>
+    <loc>https://xade.pro/zh-tw/computer-use/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://xade.pro/computer-use/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://xade.pro/es/computer-use/"/>
+    <xhtml:link rel="alternate" hreflang="pl" href="https://xade.pro/pl/computer-use/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://xade.pro/zh-tw/computer-use/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://xade.pro/computer-use/"/>
+    <lastmod>2026-12-08</lastmod>
+    <changefreq>daily</changefreq>
+    <priority>0.8</priority>
+    <image:image><image:loc>https://xade.pro/og.png</image:loc></image:image>
+  </url>
+  <url>
     <loc>https://xade.pro/zh-tw/privacy/</loc>
     <xhtml:link rel="alternate" hreflang="en" href="https://xade.pro/privacy/"/>
     <xhtml:link rel="alternate" hreflang="es" href="https://xade.pro/es/privacy/"/>

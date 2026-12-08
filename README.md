@@ -36,6 +36,7 @@ Works with Claude Code, Codex, Antigravity, OpenCode, Grok and GitHub Copilot, a
 - Select message text to copy or quote it into the prompt. Links in chat open in your default browser.
 - The git branch and changed-file count stay visible in the bottom bar.
 - Auto mode and the model choice carry over to new sessions.
+- **Computer Use.** Let a session see and control other apps on your computer, with a Stop shortcut and approvals as usual. macOS first; Windows and Linux X11 are a preview. [How it works](docs/computer-use.md).
 
 ## How it works
 

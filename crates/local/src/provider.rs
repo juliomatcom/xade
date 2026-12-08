@@ -295,6 +295,10 @@ impl AgentProvider for LocalProvider {
 
     /// Returns at once; the model loads in the session's task. Must be called inside a tokio
     /// runtime.
+    fn supports_computer_use(&self) -> bool {
+        true
+    }
+
     fn spawn(&self, cfg: SpawnConfig) -> Result<SessionHandle, ProviderError> {
         let opencode = self.opencode_binary().ok_or(ProviderError::NotInstalled)?;
         let (cmd_tx, cmd_rx) = mpsc::unbounded_channel();
@@ -728,6 +732,7 @@ mod tests {
             effort: Effort::Default,
             auto_mode: auto,
             resume: None,
+            computer_use: None,
         }
     }
 
@@ -827,16 +832,29 @@ mod tests {
             let rig = Rig::new(&script());
             seed(&rig.store, "unsloth", "Inkling-2-Mini-GGUF", "UD-Q4_K_M");
             let provider = rig.provider(fake_binary(rig.tmp.path(), "llama", 0), 60_000);
-            let mut handle = provider.spawn(cfg(model_id, auto)).unwrap();
+            let mut config = cfg(model_id, auto);
+            config.computer_use = Some(xade_core::ComputerMcpSpec {
+                command: "/apps/xade".into(),
+                args: vec!["--mcp-computer".into()],
+                env: Vec::new(),
+            });
+            let mut handle = provider.spawn(config).unwrap();
             handle
                 .commands
                 .send(SessionCommand::SendPrompt("go".into()))
                 .unwrap();
             until(&mut handle, is_turn).await;
+            // OpenCode gets the server from its config; ACP's list stays empty.
+            let new = rig.log("in.log");
+            let new = new.iter().find(|f| f["method"] == "session/new").unwrap();
+            assert_eq!(new["params"]["mcpServers"], json!([]));
 
             let text: String = serde_json::from_value(rig.log_env()).unwrap();
             let config: Value = serde_json::from_str(&text).unwrap();
             assert_eq!(config["model"], format!("local/{model_id}"));
+            let server = &config["mcp"]["servers"]["xade_computer"];
+            assert_eq!(server["codemode"], false);
+            assert_eq!(server["command"], json!(["/apps/xade", "--mcp-computer"]));
             let local = &config["provider"]["local"];
             assert_eq!(local["npm"], "@ai-sdk/openai-compatible");
             assert_eq!(local["options"]["apiKey"], "local");

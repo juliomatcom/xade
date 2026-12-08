@@ -33,6 +33,10 @@ pub struct SessionVm {
     pub turn_base: Option<crate::chat::turn_files::Snapshot>,
     /// A snapshot was requested for the running turn.
     pub turn_snapshotting: bool,
+    /// Computer Use is on for this session; never stored.
+    pub computer_on: bool,
+    /// Enabled during a turn: the provider gets the tool when it ends.
+    pub computer_waits: bool,
     /// Files each finished turn changed, keyed by the turn's last message; memory only.
     pub turn_files: std::collections::HashMap<uuid::Uuid, crate::chat::turn_files::TurnChanges>,
     /// Model and thinking effort the last message went out with; a different choice now costs

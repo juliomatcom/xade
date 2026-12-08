@@ -47,6 +47,12 @@
       "description": "訂閱 Xade 電子報，取得重要版本與消息，並加入遠端工作階段／行動中繼的候補名單。僅提供英文版。",
       "ogTitle": "電子報 — Xade",
       "ogDescription": "Xade 的重要版本與消息，以及遠端中繼候補名單。"
+    },
+    "computerUse": {
+      "title": "Computer Use | Xade",
+      "description": "讓 Xade 中的程式代理看見並控制你自己桌面上的應用程式，不需要 VM 或 Docker。以工作階段為單位，預設關閉，並提供核准機制與停止快捷鍵。目前以 macOS 為先；Windows 與 Linux（X11）為預覽版。",
+      "ogTitle": "Computer Use：你的代理，你的桌面",
+      "ogDescription": "為單一工作階段開啟後，你的程式代理就能讀取視窗、點擊並在應用程式中輸入，而你隨時可以按下停止按鈕。"
     }
   },
   "layout": {
@@ -68,7 +74,8 @@
       "downloadTitleCount": "歷來發行版下載次數（由 GitHub 統計）",
       "downloadTitle": "下載 Xade",
       "closeMenu": "關閉選單",
-      "openMenu": "開啟選單"
+      "openMenu": "開啟選單",
+      "computerUse": "Computer Use"
     },
     "footer": {
       "tagline": "代理式開發環境。在同一個視窗中統籌多個程式代理。原生 Rust、開源、免費且獨立。",
@@ -88,7 +95,8 @@
       "license": "MIT License",
       "rights": "© {{year}} {{owner}}。保留所有權利。",
       "licenseNote": "Xade 原始碼以 <license>MIT License</license> 釋出。Xade 與 Xade 標誌為 {{owner}} 的商標；本授權不授予名稱或標誌的使用權。",
-      "newsletter": "電子報"
+      "newsletter": "電子報",
+      "computerUse": "Computer Use"
     }
   },
   "home": {
@@ -208,6 +216,10 @@
       "git": {
         "title": "Git 一目了然",
         "desc": "分支與變更檔案數量會持續顯示在底部列。"
+      },
+      "computerUse": {
+        "title": "Computer Use",
+        "desc": "讓工作階段讀取、點擊並在桌面的其他應用程式中輸入，並提供核准機制與停止快捷鍵。目前先支援 macOS。"
       }
     },
     "install": {
@@ -594,7 +606,8 @@
       "teamsLink": "已儲存的團隊 →",
       "privateEyebrow": "隱私",
       "privateTitle": "在你的電腦上執行",
-      "privateBody": "本機模型在你的電腦上執行，因此你的提示詞與程式碼都留在本機。唯一的網路用途是從 GitHub 下載 Xade 的工具，以及從 Hugging Face 下載模型。"
+      "privateBody": "本機模型在你的電腦上執行，因此你的提示詞與程式碼都留在本機。唯一的網路用途是從 GitHub 下載 Xade 的工具，以及從 Hugging Face 下載模型。",
+      "computerLink": "本機工作階段也能使用 Computer Use"
     },
     "limits": {
       "title": "須知",
@@ -978,6 +991,94 @@
       "title": "遠端工作階段／行動中繼",
       "body": "用手機連到你的 Xade 工作階段，工作仍由你的電腦完成。目前尚未推出。",
       "join": "想加入候補名單，請在下方訂閱：推出時我們會在電子報中公布。"
+    }
+  },
+  "computerUse": {
+    "hero": {
+      "eyebrow": "Computer Use",
+      "heading": "你的代理，",
+      "headingAccent": "就在你自己的桌面上。",
+      "intro": "為單一工作階段開啟後，代理就能讀取你的視窗，並在其他應用程式中點擊、輸入與捲動。不需要 VM 或 Docker。預設關閉。",
+      "cta": "安裝 Xade",
+      "github": "在 GitHub 上查看"
+    },
+    "how": {
+      "title": "三個步驟",
+      "steps": {
+        "enable": {
+          "title": "開啟",
+          "text": "在工作階段中點擊 Auto 旁的 Computer 按鈕。第一次使用時，Xade 會下載並驗證開源的 cua-driver。"
+        },
+        "allow": {
+          "title": "授予存取權",
+          "text": "在 macOS 中，請將「輔助使用」與「螢幕錄製」權限授予 Cua Driver，而非 Xade。"
+        },
+        "ask": {
+          "title": "提出要求",
+          "text": "說明任務。關閉 Auto 時，每個動作都需要你核准。"
+        }
+      }
+    },
+    "modes": {
+      "title": "兩種操作方式",
+      "background": {
+        "title": "背景",
+        "text": "輸入會送往目標應用程式，你可以繼續工作。部分應用程式需要實際游標；在 macOS 上，Xade 會改用實際游標嘗試一次並告知你。"
+      },
+      "foreground": {
+        "title": "系統游標",
+        "text": "代理會使用你的滑鼠與鍵盤，目標視窗置於最前。在 macOS 上，碰觸它們會在下一個動作前停止代理。"
+      }
+    },
+    "control": {
+      "title": "由你掌控",
+      "items": {
+        "stop": {
+          "title": "隨時停止",
+          "text": "帶有停止按鈕的列會保持在最上層，Ctrl+Alt+Shift+K 在任何應用程式中都有效。"
+        },
+        "one": {
+          "title": "一次只有一個控制者",
+          "text": "只有一個工作階段能控制電腦，其餘的會等待輪流。"
+        },
+        "xade": {
+          "title": "絕不控制 Xade 本身",
+          "text": "Xade 自己的視窗無法被控制，因此代理無法核准自己的動作。"
+        },
+        "sandbox": {
+          "title": "不是沙箱",
+          "text": "代理會以你的帳號在你的應用程式中執行動作。請留意觀察，並在重要事務上保持 Auto 關閉。"
+        }
+      }
+    },
+    "faq": {
+      "title": "常見問題",
+      "items": {
+        "which": {
+          "q": "哪些代理支援？",
+          "a": "Claude Code、Codex 0.171 或更新版本、OpenCode、GitHub Copilot，以及本機 AI，皆適用於單一工作階段。Antigravity 與 Grok 尚未提供此功能。"
+        },
+        "platforms": {
+          "q": "哪些電腦支援？",
+          "a": "目前以 macOS 為先。Windows 與 Linux（X11）為預覽版。不支援 Wayland。"
+        },
+        "see": {
+          "q": "模型看得到什麼？",
+          "a": "視窗中元素的編號清單，以及（若你允許）該視窗的螢幕截圖。本機模型讀取文字清單。"
+        },
+        "stored": {
+          "q": "會儲存什麼？",
+          "a": "Xade 不會儲存螢幕截圖，也不會儲存工具輸入的內容。從視窗讀取的文字會與聊天一併儲存，而供應商的 CLI 會保留其自己的歷史紀錄。"
+        },
+        "leaves": {
+          "q": "有東西會離開我的電腦嗎？",
+          "a": "模型讀取的內容會傳送給其供應商，就像你的提示詞與程式碼一樣。使用本機 AI 時，內容會留在你的電腦上。"
+        }
+      }
+    },
+    "cta": {
+      "title": "在單一工作階段中試用",
+      "body": "免費且開源。使用你已有的代理 CLI，或執行本機模型。"
     }
   }
 }

@@ -37,6 +37,8 @@ struct FakeProvider {
     import: Mutex<Vec<ImportedSession>>,
     /// What `respawn_on_auto_change` answers.
     respawns_on_auto: AtomicBool,
+    /// What `computer_use_follows_auto` answers.
+    computer_follows_auto: AtomicBool,
 }
 
 #[derive(Clone, Copy)]
@@ -55,6 +57,8 @@ enum Turn {
     AskPermission,
     /// `Started`, then no reply at all until shut down.
     StartedThenHold,
+    /// `Started`, a `computer` type call and a screenshot result, then the end.
+    Computer,
     /// `Started`, some text, then the turn ends as given.
     Partial { is_error: bool, interrupted: bool },
 }
@@ -89,6 +93,7 @@ impl FakeProvider {
             spawn_panics: AtomicBool::new(false),
             import: Mutex::default(),
             respawns_on_auto: AtomicBool::new(false),
+            computer_follows_auto: AtomicBool::new(false),
         }
     }
 
@@ -121,6 +126,9 @@ impl AgentProvider for FakeProvider {
     }
     fn respawn_on_auto_change(&self) -> bool {
         self.respawns_on_auto.load(Ordering::SeqCst)
+    }
+    fn computer_use_follows_auto(&self) -> bool {
+        self.computer_follows_auto.load(Ordering::SeqCst)
     }
     fn delete_session(&self, provider_session_id: &str) -> Result<(), ProviderError> {
         self.delete_calls.fetch_add(1, Ordering::SeqCst);
@@ -220,6 +228,30 @@ impl AgentProvider for FakeProvider {
                                     tool_name: "Bash".into(),
                                     input_json: r#"{"command":"ls"}"#.into(),
                                 });
+                                continue;
+                            }
+                            Some(Turn::Computer) => {
+                                let data = "iVBORw0KGgo".repeat(100);
+                                for ev in [
+                                    ProviderEvent::Started {
+                                        provider_session_id: psid.clone(),
+                                        model_id: model_id.clone(),
+                                    },
+                                    ProviderEvent::ToolUse {
+                                        tool_use_id: "c1".into(),
+                                        name: "mcp__xade_computer__computer".into(),
+                                        input_json: r#"{"action":"type","text":"hunter2"}"#.into(),
+                                    },
+                                    ProviderEvent::ToolResult {
+                                        tool_use_id: "c1".into(),
+                                        output: format!("[screenshot 1280x800] {data}"),
+                                        is_error: false,
+                                        structured_json: Some(format!(r#"[{{"data":"{data}"}}]"#)),
+                                    },
+                                    turn_complete(false, false),
+                                ] {
+                                    let _ = ev_tx.send(ev);
+                                }
                                 continue;
                             }
                             None => {}
@@ -1805,4 +1837,123 @@ async fn other_providers_take_an_auto_change_without_a_respawn() {
     assert_eq!(spawned(&provider, 1).await.len(), 1);
     send(&mut h, id, "again").await;
     assert_eq!(provider.spawns.lock().unwrap().len(), 1);
+}
+
+// ---- Computer Use ------------------------------------------------------------------------------
+
+fn computer_spec() -> xade_core::ComputerMcpSpec {
+    xade_core::ComputerMcpSpec {
+        command: "xade".into(),
+        args: vec!["--mcp-computer".into()],
+        env: vec![("XADE_COMPUTER_TOKEN".into(), "t".into())],
+    }
+}
+
+fn set_computer(h: &Harness, id: SessionId, spec: Option<xade_core::ComputerMcpSpec>) {
+    h.tx.send(ManagerCmd::SetComputerUse {
+        session_id: id,
+        spec,
+    })
+    .unwrap();
+}
+
+/// Whether each spawn so far had the `computer` tool, once there are at least `n`.
+async fn attached(provider: &FakeProvider, n: usize) -> Vec<bool> {
+    spawned(provider, n).await;
+    let spawns = provider.spawns.lock().unwrap();
+    spawns.iter().map(|c| c.computer_use.is_some()).collect()
+}
+
+#[tokio::test]
+async fn enabling_computer_use_respawns_once_and_disabling_never_does() {
+    let dir = tempfile::tempdir().unwrap();
+    let provider = Arc::new(FakeProvider::default());
+    let mut h = common::start(dir.path(), provider.clone()).await;
+    let id = create(&mut h, ProviderId::Claude).await;
+    send(&mut h, id, "hello").await;
+    set_computer(&h, id, Some(computer_spec()));
+    assert_eq!(attached(&provider, 2).await, [false, true]);
+    assert_eq!(provider.spawns.lock().unwrap()[1].resume, resumed());
+    set_computer(&h, id, None);
+    set_computer(&h, id, Some(computer_spec()));
+    assert_eq!(attached(&provider, 2).await, [false, true]);
+}
+
+#[tokio::test]
+async fn computer_use_enabled_mid_turn_attaches_after_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let provider = Arc::new(FakeProvider::default());
+    let mut h = common::start(dir.path(), provider.clone()).await;
+    let id = create(&mut h, ProviderId::Claude).await;
+    *provider.next_turn.lock().unwrap() = Some(Turn::Hold);
+    h.tx.send(ManagerCmd::Send {
+        session_id: id,
+        text: "long".into(),
+        delivery: None,
+        context: None,
+    })
+    .unwrap();
+    h.until_status(5, SessionStatus::Streaming).await;
+    set_computer(&h, id, Some(computer_spec()));
+    assert_eq!(attached(&provider, 1).await, [false], "the turn goes on");
+    h.tx.send(ManagerCmd::Interrupt { session_id: id }).unwrap();
+    h.until_status(5, SessionStatus::Idle).await;
+    assert_eq!(attached(&provider, 2).await, [false, true]);
+}
+
+#[tokio::test]
+async fn a_dormant_session_wakes_with_computer_use() {
+    let dir = tempfile::tempdir().unwrap();
+    let provider = Arc::new(FakeProvider::default());
+    let mut h = common::start(dir.path(), provider.clone()).await;
+    let id = create(&mut h, ProviderId::Claude).await;
+    send(&mut h, id, "hello").await;
+    close(&mut h, id).await;
+    open(&mut h, id).await;
+    set_computer(&h, id, Some(computer_spec()));
+    assert_eq!(attached(&provider, 1).await, [false]);
+    send(&mut h, id, "again").await;
+    assert_eq!(attached(&provider, 2).await, [false, true]);
+}
+
+#[tokio::test]
+async fn computer_screenshots_and_typed_text_are_never_stored() {
+    let dir = tempfile::tempdir().unwrap();
+    let provider = Arc::new(FakeProvider::default());
+    let mut h = common::start(dir.path(), provider.clone()).await;
+    let id = create(&mut h, ProviderId::Claude).await;
+    *provider.next_turn.lock().unwrap() = Some(Turn::Computer);
+    send(&mut h, id, "type it").await;
+    xade_runtime::flush(&h.writer).await;
+    let (_, messages) = h.reader.load_session(id).await.unwrap();
+    let call = messages.iter().find(|m| m.role == Role::ToolCall).unwrap();
+    assert!(call
+        .tool_payload_json
+        .as_deref()
+        .unwrap()
+        .contains("[typed 7 chars]"));
+    let result = messages
+        .iter()
+        .find(|m| m.role == Role::ToolResult)
+        .unwrap();
+    assert_eq!(result.content_text, "[screenshot 1280x800] [data]");
+    assert_eq!(result.tool_payload_json, None);
+}
+
+#[tokio::test]
+async fn an_auto_change_respawns_a_process_built_for_it_only_while_it_has_the_tool() {
+    let dir = tempfile::tempdir().unwrap();
+    let provider = Arc::new(FakeProvider::default());
+    provider.computer_follows_auto.store(true, Ordering::SeqCst);
+    let mut h = common::start(dir.path(), provider.clone()).await;
+    let id = create(&mut h, ProviderId::Claude).await;
+    send(&mut h, id, "hello").await;
+    // Without the tool an Auto change is applied live.
+    set_auto(&h, id, false);
+    assert_eq!(spawned(&provider, 1).await.len(), 1);
+    set_computer(&h, id, Some(computer_spec()));
+    assert_eq!(attached(&provider, 2).await, [false, true]);
+    set_auto(&h, id, true);
+    assert_eq!(attached(&provider, 3).await, [false, true, true]);
+    assert!(provider.spawns.lock().unwrap()[2].auto_mode);
 }

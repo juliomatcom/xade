@@ -176,6 +176,22 @@ pub fn pid_alive(pid: u32) -> bool {
     }
 }
 
+/// A new FIFO at `path`, opened for reading and writing. A process started with it as stdin sees
+/// end of input only once the returned file is closed, which also happens when this process dies.
+#[cfg(unix)]
+pub fn liveness_fifo(path: &Path) -> std::io::Result<std::fs::File> {
+    use std::os::unix::ffi::OsStrExt;
+    let name = std::ffi::CString::new(path.as_os_str().as_bytes())?;
+    // SAFETY: `name` is a valid NUL-terminated path that outlives the call.
+    if unsafe { libc::mkfifo(name.as_ptr(), 0o600) } != 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(path)
+}
+
 #[cfg(windows)]
 mod win {
     use std::os::windows::process::CommandExt;

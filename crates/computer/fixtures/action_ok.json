@@ -1,0 +1,13 @@
+{
+ "_fixture": "hand-authored from the v0.52.0 source, not recorded",
+ "content": [
+  {
+   "type": "text",
+   "text": "done"
+  }
+ ],
+ "structuredContent": {
+  "effect": "unverifiable",
+  "path": "ax"
+ }
+}

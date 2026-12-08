@@ -31,6 +31,7 @@ async fn main() {
         effort: Effort::Default,
         auto_mode: false,
         resume: None,
+        computer_use: None,
     }) {
         Ok(h) => h,
         Err(e) => {

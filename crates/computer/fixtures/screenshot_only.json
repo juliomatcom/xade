@@ -1,0 +1,25 @@
+{
+ "_fixture": "hand-authored from the v0.52.0 source, not recorded",
+ "content": [
+  {
+   "type": "image",
+   "mimeType": "image/png",
+   "data": "iVBORw0KGgo="
+  }
+ ],
+ "structuredContent": {
+  "window_id": 11,
+  "pid": 501,
+  "screenshot_width": 640,
+  "screenshot_height": 400,
+  "screenshot_mime_type": "image/png",
+  "screenshot_scale": 0.8,
+  "screenshot_frame_valid": true,
+  "window_bounds": {
+   "x": 100,
+   "y": 50,
+   "width": 800,
+   "height": 500
+  }
+ }
+}
