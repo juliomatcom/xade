@@ -190,7 +190,7 @@ export default function MultiSession() {
                       : "border-transparent hover:border-slate-700 hover:bg-slab/30"
                   }`}
                 >
-                  <span className={`mt-0.5 font-mono text-xs ${selected ? "font-semibold text-jade" : "text-slate-600"}`}>
+                  <span className={`font-mono text-base font-semibold tabular-nums ${selected ? "text-jade" : "text-slate-500"}`}>
                     {`0${n + 1}`}
                   </span>
                   <div className="min-w-0">

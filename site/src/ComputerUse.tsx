@@ -425,7 +425,7 @@ export default function ComputerUse() {
               {controls.map((id, idx) => (
                 <div key={id} className="grid gap-2 py-5 sm:grid-cols-12 sm:gap-6">
                   <dt className="flex items-baseline gap-3 text-base font-semibold text-white sm:col-span-5">
-                    <span className="font-mono text-xs text-slate-600">{`0${idx + 1}`}</span>
+                    <span className="font-mono text-base font-semibold tabular-nums text-jade/80">{`0${idx + 1}`}</span>
                     <span>{t(`computerUse.control.items.${id}.title`)}</span>
                   </dt>
                   <dd className="text-sm leading-relaxed text-slate-400 sm:col-span-7">

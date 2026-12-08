@@ -44,7 +44,7 @@ export default function LocalAI() {
           <ol className="mt-8 grid gap-px overflow-hidden rounded-2xl border border-edge bg-edge md:grid-cols-3">
             {steps.map((id, n) => (
               <li key={id} className="bg-ink p-6 sm:p-8">
-                <span className="font-mono text-xs text-jade">{`0${n + 1}`}</span>
+                <span className="font-mono text-base font-semibold tabular-nums text-jade">{`0${n + 1}`}</span>
                 <h3 className="mt-2 text-lg font-semibold text-white">{t(`localAi.how.steps.${id}.title`)}</h3>
                 <p className="mt-2 text-sm leading-relaxed text-slate-400">{t(`localAi.how.steps.${id}.text`)}</p>
               </li>

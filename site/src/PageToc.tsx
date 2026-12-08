@@ -62,7 +62,7 @@ export default function PageToc() {
       aria-label="On this page"
       className="pointer-events-auto fixed left-5 top-24 z-30 hidden w-36 min-[1480px]:block 2xl:w-44"
     >
-      <ol className="space-y-2 font-mono text-xs">
+      <ol className="space-y-2.5 font-mono text-sm">
         {entries.map((item, idx) => {
           const isCurrent = item.id === active;
           return (

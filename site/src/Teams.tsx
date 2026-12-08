@@ -35,7 +35,7 @@ function TeamContrastFigure() {
           <ol className="divide-y divide-edge/80 border-t border-edge/80">
             {layers.map(([num, id]) => (
               <li key={num} className="flex items-start gap-4 py-3.5 first:pt-3.5 last:pb-0">
-                <span className="mt-0.5 font-mono text-xs text-jade">{num}</span>
+                <span className="font-mono text-base font-semibold tabular-nums text-jade">{num}</span>
                 <div className="min-w-0 text-sm leading-relaxed">
                   <span className="font-medium text-white">{t(`teams.figure.layers.${id}.title`)}</span>
                   <p className="mt-0.5 text-slate-400">{t(`teams.figure.layers.${id}.text`)}</p>
