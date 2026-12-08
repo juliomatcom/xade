@@ -31,6 +31,9 @@ const VALUE_MAX: usize = 40;
 const ACTIVE_INPUT_SECS: f64 = 1.0;
 /// ...if it also came this much after our last action or an approval they gave.
 const INPUT_SLACK_SECS: f64 = 0.3;
+/// WindowServer raises an app asynchronously after `bring_to_front`; poll briefly for it to settle.
+const FRONT_SETTLE: Duration = Duration::from_millis(500);
+const FRONT_POLL: Duration = Duration::from_millis(25);
 
 const NEEDS_OBSERVE: &str = "no target window: call observe or focus_window first";
 const OWN_WINDOW: &str = "refused: that is Xade's own window";
@@ -960,10 +963,15 @@ impl Run<'_> {
     /// Before real input: the keyboard must not be Xade's, nor the point under a Xade window.
     fn guard_foreground(&mut self, window: &Window, at: &[(f64, f64)]) -> Result<(), String> {
         if self.front()?.is_some_and(|w| self.is_own(&w)) {
-            // The user is looking at Xade (an approval, say): put the target forward and check.
+            // The user is looking at Xade (an approval, say): put the target forward and wait
+            // briefly for the window manager to finish raising it before checking again.
             self.bring_to_front(window)?;
-            if self.front()?.is_some_and(|w| self.is_own(&w)) {
-                return Err("refused: Xade is the front window".into());
+            let deadline = Instant::now() + FRONT_SETTLE;
+            while self.front()?.is_some_and(|w| self.is_own(&w)) {
+                if Instant::now() >= deadline {
+                    return Err("refused: Xade is the front window".into());
+                }
+                std::thread::sleep(FRONT_POLL);
             }
         }
         if at.is_empty() {

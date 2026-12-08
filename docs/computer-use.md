@@ -2,6 +2,8 @@
 
 Computer Use lets a session see and control other apps on your computer: read a window, click, type, scroll and press keys. It runs on your own desktop, with no VM or Docker. It is off until you turn it on, for one session at a time.
 
+> **When to use it:** If a task has a CLI, API, or Playwright test, Computer Use is the wrong tool — those are faster and more reliable. Use it for native desktop apps, visual QA, and already-logged-in UI workflows where no API exists.
+
 It is new. macOS is the main target; Windows and Linux X11 are a **preview** that has not yet been tested on real machines.
 
 ## What you need

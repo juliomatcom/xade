@@ -15,15 +15,17 @@ use xade_runtime::ManagerCmd;
 
 use crate::app::{App, Bridge, UiMsg};
 use crate::settings::theme;
+use crate::ui::icons;
 
 /// Width of the dialog's content.
-const WIDTH: f32 = 480.0;
+const WIDTH: f32 = 640.0;
 const STRIP_SIZE: [f32; 2] = [460.0, 40.0];
 /// Distance of the Stop strip from the top of the screen.
 const STRIP_TOP: f32 = 36.0;
 /// Shown before the download starts.
 const DOWNLOAD_MB: u32 = if cfg!(target_os = "macos") { 66 } else { 31 };
 const REQUEST: &str = "computer_use_request";
+const DOCS_URL: &str = "https://github.com/juliomatcom/xade/blob/main/docs/computer-use.md";
 
 /// The emergency stop, as the keyboard shows it.
 pub(crate) fn stop_chord() -> &'static str {
@@ -427,7 +429,13 @@ pub(crate) fn show(app: &mut App, ctx: &egui::Context) {
         return;
     };
     let session = dialog.session;
-    let Some(auto) = app.sessions.get(&session).map(|vm| vm.session.auto_mode) else {
+    let Some((auto, provider, model)) = app.sessions.get(&session).map(|vm| {
+        (
+            vm.session.auto_mode,
+            vm.session.provider_id,
+            vm.session.model_id.as_str(),
+        )
+    }) else {
         app.computer.dialog = None;
         return;
     };
@@ -435,7 +443,7 @@ pub(crate) fn show(app: &mut App, ctx: &egui::Context) {
     let mut asked = None;
     let response = crate::ui::modal(ctx, egui::Id::unique("computer_use")).show(ctx, |ui| {
         ui.set_width(WIDTH);
-        body(ui, dialog, auto, active, &mut asked);
+        body(ui, dialog, auto, provider, model, active, &mut asked);
     });
     if asked.is_none() && response.should_close() {
         asked = Some(Asked::Close);
@@ -466,31 +474,108 @@ fn muted(text: impl Into<String>) -> RichText {
     RichText::new(text).small().color(theme::text_muted())
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ModelSafety {
+    Good,
+    Medium,
+    Low,
+}
+
+fn model_safety(provider: ProviderId, model: &str) -> ModelSafety {
+    match provider {
+        ProviderId::Claude | ProviderId::Codex | ProviderId::Copilot => ModelSafety::Good,
+        ProviderId::OpenCode => {
+            let lower = model.to_ascii_lowercase();
+            let frontier = ["claude", "anthropic/", "openai/", "gpt-", "gemini-"]
+                .iter()
+                .any(|k| lower.contains(k));
+            if frontier {
+                ModelSafety::Good
+            } else {
+                ModelSafety::Medium
+            }
+        }
+        ProviderId::Antigravity | ProviderId::Grok => ModelSafety::Medium,
+        ProviderId::Local => ModelSafety::Low,
+    }
+}
+
 fn body(
     ui: &mut egui::Ui,
     dialog: &mut Dialog,
     auto: bool,
+    provider: ProviderId,
+    model: &str,
     active: bool,
     asked: &mut Option<Asked>,
 ) {
     let t = &crate::i18n::t().agents;
-    ui.label(theme::title(t.computer_title, 18.0));
+    ui.horizontal(|ui| {
+        ui.label(theme::title(
+            icons::with(icons::COMPUTER, t.computer_title),
+            20.0,
+        ));
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if ui.button(t.local_close).clicked() {
+                *asked = Some(Asked::Close);
+            }
+        });
+    });
     ui.add_space(6.0);
-    ui.label(t.computer_intro);
-    ui.label(muted(t.computer_privacy));
-    ui.label(muted((t.computer_stop_hint)(stop_chord())));
+    ui.separator();
     ui.add_space(8.0);
+    ui.label(t.computer_intro);
+    ui.label(muted(t.computer_when_to_use));
+    ui.add_space(10.0);
+
+    let (badge_label, badge_color, safety_hint) = match model_safety(provider, model) {
+        ModelSafety::Good => (
+            t.computer_safety_good,
+            theme::ok(),
+            t.computer_safety_good_hint,
+        ),
+        ModelSafety::Medium => (
+            t.computer_safety_medium,
+            theme::warn(),
+            t.computer_safety_medium_hint,
+        ),
+        ModelSafety::Low => (
+            t.computer_safety_low,
+            theme::danger(),
+            t.computer_safety_low_hint,
+        ),
+    };
+    ui.horizontal(|ui| {
+        ui.label(t.computer_safety_label);
+        crate::ui::controls::badge(ui, badge_label, badge_color);
+        if !model.is_empty() {
+            ui.label(muted(model));
+        }
+    });
+    ui.label(muted(safety_hint));
+    ui.add_space(4.0);
+    if auto {
+        ui.label(
+            RichText::new(t.computer_auto_on)
+                .small()
+                .color(theme::warn()),
+        );
+    } else {
+        ui.label(muted(t.computer_auto_off));
+    }
+    ui.add_space(12.0);
 
     egui::Frame::new()
         .stroke(egui::Stroke::new(1.0, theme::border()))
-        .inner_margin(10.0)
+        .inner_margin(12.0)
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             readiness(ui, dialog, asked);
         });
-    ui.add_space(8.0);
+    ui.add_space(14.0);
 
     ui.label(theme::title(t.computer_mode, 14.0));
+    ui.add_space(4.0);
     for (mode, label, hint) in [
         (
             ControlMode::Background,
@@ -509,21 +594,42 @@ fn body(
     ] {
         ui.radio_value(&mut dialog.settings.mode, mode, label);
         ui.label(muted(hint));
+        ui.add_space(4.0);
     }
+    ui.add_space(8.0);
+
+    ui.label(theme::title(t.computer_vision_heading, 14.0));
     ui.add_space(4.0);
     ui.checkbox(
         &mut dialog.settings.allow_screenshots,
         t.computer_screenshots,
     );
-    ui.label(muted(if auto {
-        t.computer_auto_on
-    } else {
-        t.computer_auto_off
-    }));
+    ui.label(muted(t.computer_screenshots_hint));
+    ui.add_space(12.0);
+
+    ui.label(muted(t.computer_privacy));
+    ui.add_space(10.0);
+    egui::Frame::new()
+        .fill(theme::warn_bg())
+        .stroke(egui::Stroke::new(1.0, theme::warn()))
+        .corner_radius(egui::CornerRadius::ZERO)
+        .inner_margin(egui::Margin::symmetric(10, 8))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.label(
+                RichText::new(icons::with(
+                    icons::WARNING,
+                    &(t.computer_stop_hint)(stop_chord()),
+                ))
+                .small()
+                .color(theme::warn()),
+            );
+        });
     if let Some(error) = &dialog.error {
+        ui.add_space(6.0);
         ui.colored_label(theme::danger(), error);
     }
-    ui.add_space(12.0);
+    ui.add_space(14.0);
 
     let ready = matches!(
         dialog.ready,
@@ -553,6 +659,26 @@ fn body(
         } else if ui.button(t.computer_cancel).clicked() {
             *asked = Some(Asked::Close);
         }
+    });
+    ui.add_space(6.0);
+    ui.separator();
+    ui.add_space(4.0);
+    ui.horizontal(|ui| {
+        ui.label(muted((t.local_powered_by)("Cua \u{b7} cua-driver")));
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            let link = ui.hyperlink_to(RichText::new(t.computer_docs).small(), DOCS_URL);
+            if let Some(tex) =
+                crate::chat::conversation::company_symbol(ui.ctx(), ProviderId::Copilot)
+            {
+                let img = egui::Image::new((tex.id(), egui::vec2(13.0, 13.0)))
+                    .tint(theme::text_muted())
+                    .sense(egui::Sense::click());
+                if ui.add(img).on_hover_text(DOCS_URL).clicked() {
+                    ui.ctx().open_url(egui::OpenUrl::new_tab(DOCS_URL));
+                }
+            }
+            let _ = link;
+        });
     });
 }
 
@@ -680,7 +806,10 @@ mod tests {
         app.poll_computer(&ctx);
         let t = &crate::i18n::EN.agents;
         let shown = texts(&mut app, &ctx);
-        assert!(shown.iter().any(|s| s == t.computer_title), "{shown:?}");
+        let title = icons::with(icons::COMPUTER, t.computer_title);
+        assert!(shown.iter().any(|s| s == &title), "{shown:?}");
+        let powered = (t.local_powered_by)("Cua \u{b7} cua-driver");
+        assert!(shown.iter().any(|s| s == &powered), "{shown:?}");
         assert!(shown.iter().any(|s| s == t.computer_checking));
         assert!(shown.iter().any(|s| s == t.computer_auto_off));
 
@@ -697,5 +826,30 @@ mod tests {
         app.computer.forget(session);
         assert!(texts(&mut app, &ctx).is_empty());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn model_safety_classifies_providers_and_models() {
+        assert_eq!(
+            model_safety(ProviderId::Claude, "claude-sonnet-4-5"),
+            ModelSafety::Good
+        );
+        assert_eq!(model_safety(ProviderId::Codex, "gpt-5"), ModelSafety::Good);
+        assert_eq!(
+            model_safety(ProviderId::Copilot, "claude-sonnet-4.5"),
+            ModelSafety::Good
+        );
+        assert_eq!(
+            model_safety(ProviderId::OpenCode, "anthropic/claude-sonnet-4-5"),
+            ModelSafety::Good
+        );
+        assert_eq!(
+            model_safety(ProviderId::OpenCode, "deepseek/deepseek-chat"),
+            ModelSafety::Medium
+        );
+        assert_eq!(
+            model_safety(ProviderId::Local, "unsloth/Qwen3-32B:Q4_K_M"),
+            ModelSafety::Low
+        );
     }
 }
