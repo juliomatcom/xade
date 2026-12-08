@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
+import PageToc from "./PageToc";
 import { activeLocale, href, LOCALE_LABEL, LOCALE_NAME, LOCALE_TAGS, LOCALES, pageIn, saveLocale } from "./i18n";
 
 // Legal name shown in the footer.
@@ -252,6 +253,7 @@ export function Header() {
   const downloadTitle = downloads !== null ? t("layout.header.downloadTitleCount") : t("layout.header.downloadTitle");
 
   return (
+    <>
     <header className="sticky top-0 z-50 border-b border-edge/60 bg-ink/70 backdrop-blur-md">
       <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-3 py-4 sm:px-6">
         <div className="flex shrink-0 items-center gap-4">
@@ -325,6 +327,8 @@ export function Header() {
         </nav>
       )}
     </header>
+    <PageToc />
+    </>
   );
 }
 
