@@ -39,7 +39,10 @@ fn computer_use_is_enabled_stopped_and_disabled_for_a_session() {
     let mut x = Xade::start_with_computer([1280.0, 800.0], computer.clone());
     let t = &EN.agents;
 
-    x.ui.get_by_label(t.computer_pill_off).click();
+    let pill_off = xade::icons::with(xade::icons::COMPUTER, t.computer_pill_off);
+    let pill_on = xade::icons::with(xade::icons::COMPUTER, t.computer_pill_on);
+
+    x.ui.get_by_label(&pill_off).click();
     x.wait_for("the driver check", |ui| {
         ui.query_by_label(&(t.computer_ready)(xade_computer::VERSION))
             .is_some()
@@ -50,7 +53,7 @@ fn computer_use_is_enabled_stopped_and_disabled_for_a_session() {
     x.settle();
     x.ui.get_by_label(t.computer_enable).click();
     x.wait_for("the pill to turn on", |ui| {
-        ui.query_by_label(t.computer_pill_on).is_some()
+        ui.query_by_label(&pill_on).is_some()
     });
 
     let session = *x.ui.state().sessions.keys().next().expect("a session");
@@ -80,13 +83,13 @@ fn computer_use_is_enabled_stopped_and_disabled_for_a_session() {
     x.wait_for("the strip to go", |ui| ui.query_by_label(&strip).is_none());
     assert_eq!(computer.activity(), None);
 
-    x.ui.get_by_label(t.computer_pill_on).click();
+    x.ui.get_by_label(&pill_on).click();
     x.wait_for("the dialog", |ui| {
         ui.query_by_label(t.computer_disable).is_some()
     });
     x.ui.get_by_label(t.computer_disable).click();
     x.wait_for("the pill to turn off", |ui| {
-        ui.query_by_label(t.computer_pill_off).is_some()
+        ui.query_by_label(&pill_off).is_some()
     });
     assert_eq!(computer.settings(session), None);
     computer.shutdown();

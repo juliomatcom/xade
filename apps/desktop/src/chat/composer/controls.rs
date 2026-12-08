@@ -185,14 +185,14 @@ fn computer_pill(ui: &mut egui::Ui, vm: &SessionVm) {
     let t = &crate::i18n::t().agents;
     let (text, fill, fg, stroke) = if vm.computer_on {
         (
-            t.computer_pill_on,
+            icons::with(icons::COMPUTER, t.computer_pill_on),
             theme::warn_bg(),
             theme::warn(),
             theme::warn(),
         )
     } else {
         (
-            t.computer_pill_off,
+            icons::with(icons::COMPUTER, t.computer_pill_off),
             theme::bg_hover(),
             theme::text(),
             egui::Color32::TRANSPARENT,
