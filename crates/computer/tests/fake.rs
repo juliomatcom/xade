@@ -166,10 +166,13 @@ fn observe_lists_other_windows_and_marks_and_hides_passwords() {
              Other windows: Notes — Shopping\n\
              [0] window \"Untitled\"\n\
              [1] textarea \"First Text View\"\n\
-             [2] button \"\"\n"
+             [2] button (close)\n\
+             [3] button (full screen)\n\
+             [4] button (minimize)\n"
         ),
         "{text}"
     );
+    assert!(!text.contains("_NS:"), "{text}");
     assert!(text.contains("\n[5] menubutton \"document actions\" (disabled)\n"));
     assert!(text.ends_with("\n[14] menubaritem \"Help\""), "{text}");
     let (name, arguments) = fake.last();

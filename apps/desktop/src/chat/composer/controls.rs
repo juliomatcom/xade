@@ -181,27 +181,39 @@ pub(super) fn controls(ui: &mut egui::Ui, vm: &mut SessionVm, env: &Env) -> bool
 }
 
 /// Opens the Computer Use dialog; in the warning tone while the session may use the computer.
+/// Collapses to the cursor icon alone at narrow widths so token stats keep their room.
 fn computer_pill(ui: &mut egui::Ui, vm: &SessionVm) {
     let t = &crate::i18n::t().agents;
-    let (text, fill, fg, stroke) = if vm.computer_on {
+    let compact = ui.max_rect().width() < 560.0;
+    let (label, fill, fg, stroke) = if vm.computer_on {
         (
-            icons::with(icons::COMPUTER, t.computer_pill_on),
+            t.computer_pill_on,
             theme::warn_bg(),
             theme::warn(),
             theme::warn(),
         )
     } else {
         (
-            icons::with(icons::COMPUTER, t.computer_pill_off),
+            t.computer_pill_off,
             theme::bg_hover(),
             theme::text(),
             egui::Color32::TRANSPARENT,
         )
     };
+    let text = if compact {
+        icons::COMPUTER.to_string()
+    } else {
+        icons::with(icons::COMPUTER, label)
+    };
+    let tip = if compact {
+        format!("{label} — {}", t.computer_pill_tip)
+    } else {
+        t.computer_pill_tip.to_string()
+    };
     let pill = egui::Button::new(RichText::new(text).small().color(fg))
         .fill(fill)
         .stroke(egui::Stroke::new(1.0, stroke));
-    if ui.add(pill).on_hover_text(t.computer_pill_tip).clicked() {
+    if ui.add(pill).on_hover_text(tip).clicked() {
         crate::agents::computer::request_open(ui.ctx(), vm.session.id);
     }
 }

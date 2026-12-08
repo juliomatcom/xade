@@ -528,6 +528,21 @@ fn clip(s: &str, max: usize) -> String {
     cut
 }
 
+/// Human-readable name for a macOS/UIA accessibility subrole (e.g. `AXCloseButton` -> `close`,
+/// `AXFullScreenButton` -> `full screen`).
+fn subrole_name(subrole: &str) -> String {
+    let trimmed = subrole.strip_prefix("AX").unwrap_or(subrole);
+    let trimmed = trimmed.strip_suffix("Button").unwrap_or(trimmed);
+    let mut out = String::new();
+    for ch in trimmed.chars() {
+        if ch.is_uppercase() && !out.is_empty() {
+            out.push(' ');
+        }
+        out.extend(ch.to_lowercase());
+    }
+    out
+}
+
 /// An element row (`[12] button "Save"`) and its mark.
 fn element(v: &Value) -> Option<(u64, Mark, String)> {
     let index = v["element_index"].as_u64()?;
@@ -553,7 +568,14 @@ fn element(v: &Value) -> Option<(u64, Mark, String)> {
     } else {
         field("label")
     };
-    let mut row = format!("[{index}] {role} \"{}\"", clip(label, LABEL_MAX));
+    if !secure && label.starts_with("_NS:") {
+        return None;
+    }
+    let mut row = if !secure && label.is_empty() && !subrole.is_empty() {
+        format!("[{index}] {role} ({})", subrole_name(subrole))
+    } else {
+        format!("[{index}] {role} \"{}\"", clip(label, LABEL_MAX))
+    };
     let value = field("value");
     if !secure && !value.is_empty() && value != label {
         row.push_str(&format!(" = \"{}\"", clip(value, VALUE_MAX)));
