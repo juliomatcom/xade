@@ -38,4 +38,15 @@ cp "$web/multi-session-new.webp" "$docs/multi-session-new.webp"
 still member "$docs/multi-session-member.webp" 1480x
 still team-done "$docs/multi-session-team.webp" 1480x
 
-ls -l "$web"/multi-session.* "$web"/app*.webp "$docs"
+# The Computer Use clip, and its still: the note sent, the Stop strip still up. Each video's
+# scene times, for captions, are in $out/*.beats.txt.
+clip="$out/computer-use-master.mp4"
+ffmpeg -y -loglevel error -i "$clip" -an -c:v libx264 -preset veryslow -crf 26 \
+  -pix_fmt yuv420p -movflags +faststart "$web/computer-use.mp4"
+ffmpeg -y -loglevel error -i "$clip" -an -c:v libvpx-vp9 -crf 38 -b:v 0 -row-mt 1 \
+  -pix_fmt yuv420p "$web/computer-use.webm"
+still_at=$(awk -F'\t' '/Done:/ { print $1 - 0.2 }' "$out/computer-use-master.beats.txt")
+ffmpeg -y -loglevel error -ss "$still_at" -i "$clip" -frames:v 1 "$out/computer-use.png"
+magick "$out/computer-use.png" -resize 1480x -quality 80 "$web/computer-use-poster.webp"
+
+ls -l "$web"/multi-session.* "$web"/computer-use* "$web"/app*.webp "$docs"

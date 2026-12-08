@@ -50,3 +50,33 @@ body {
 .hljs-quote { color: #94a3b8; font-style: italic; }
 .hljs-link { color: #34d399; text-decoration: underline; }
 .hljs-string { color: #cbd5e1; }
+
+/* WebVTT narration captions on demo videos. */
+video::cue {
+  background: rgb(2 6 23 / 0.82);
+  color: #f8fafc;
+  font-family: var(--font-sans);
+  font-size: 0.95rem;
+  font-weight: 500;
+  line-height: 1.45;
+  text-shadow: 0 1px 2px rgb(0 0 0 / 0.65);
+}
+
+/* Center main & footer within the remaining viewport to the right of PageToc, keeping header & Backdrop full-width. */
+@media (min-width: 1500px) {
+  body.has-toc .fx-backdrop {
+    -webkit-mask-image: linear-gradient(to right, transparent 0, transparent 12rem, black 22rem);
+    mask-image: linear-gradient(to right, transparent 0, transparent 12rem, black 22rem);
+  }
+  body.has-toc main,
+  body.has-toc footer > div {
+    position: relative;
+    left: 7rem;
+  }
+}
+@media (min-width: 1536px) {
+  body.has-toc main,
+  body.has-toc footer > div {
+    left: 8rem;
+  }
+}

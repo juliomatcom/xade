@@ -29,7 +29,7 @@ const marks = (() => {
 /** Page-wide colour glows and a faint grid, behind all content. */
 export default function Backdrop() {
   return (
-    <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
+    <div aria-hidden="true" className="fx-backdrop pointer-events-none absolute inset-0 overflow-hidden">
       <div className="fx-grid absolute inset-x-0 top-0 h-[1100px]" />
       <div className="fx-marks absolute inset-x-0 top-0 h-[1100px]">
         {marks.map((m, n) => (

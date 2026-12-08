@@ -22,6 +22,7 @@ async fn one_prompt_then_shutdown() {
             effort: Effort::Default,
             auto_mode: false,
             resume: None,
+            computer_use: None,
         })
         .expect("spawn");
     h.commands

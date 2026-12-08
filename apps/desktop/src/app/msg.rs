@@ -17,6 +17,8 @@ pub enum UiMsg {
     OpenWorkspaceFailed,
     /// One provider's preflight (startup, or its Retry).
     Preflight(ProviderId, Result<(), ProviderError>),
+    /// Computer Use work finished, or its stop shortcut was pressed.
+    Computer(ComputerMsg),
     /// A result for the Local models screen.
     Local(crate::agents::local_models::LocalMsg),
     /// The shell of a terminal window started, or could not.

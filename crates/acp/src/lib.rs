@@ -2,5 +2,6 @@
 
 pub mod config;
 pub mod io;
+pub mod mcp;
 pub mod permission;
 pub mod rpc;

@@ -1693,6 +1693,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "global-hotkey"
+version = "0.11.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1ef08e1e37be25fe8a8b8b1c45ef91227786d735e909b3fb7e37080caeca69ef"
+dependencies = [
+ "block2 0.6.2",
+ "crossbeam-channel",
+ "keyboard-types",
+ "objc2 0.6.5",
+ "objc2-app-kit 0.3.2",
+ "objc2-foundation 0.3.2",
+ "once_cell",
+ "thiserror 2.0.21",
+ "windows-sys 0.59.0",
+ "x11rb",
+ "xkeysym",
+]
+
+[[package]]
 name = "globset"
 version = "0.4.22"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2186,6 +2205,16 @@ dependencies = [
  "cfg-if",
  "futures-util",
  "wasm-bindgen",
+]
+
+[[package]]
+name = "keyboard-types"
+version = "0.8.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0fbe853b403ae61a04233030ae8a79d94975281ed9770a1f9e246732b534b28d"
+dependencies = [
+ "bitflags 2.13.2",
+ "serde",
 ]
 
 [[package]]
@@ -5676,7 +5705,7 @@ checksum = "ea6fc2961e4ef194dcbfe56bb845534d0dc8098940c7e5c012a258bfec6701bd"
 
 [[package]]
 name = "xade"
-version = "0.21.0"
+version = "0.22.0"
 dependencies = [
  "arboard",
  "chrono",
@@ -5687,6 +5716,7 @@ dependencies = [
  "egui_extras",
  "egui_kittest",
  "fontdb 0.24.0",
+ "global-hotkey",
  "ignore",
  "image",
  "latex-rust",
@@ -5699,6 +5729,7 @@ dependencies = [
  "serde_json",
  "similar",
  "sys-locale",
+ "tempfile",
  "time",
  "tokio",
  "tracing",
@@ -5713,6 +5744,7 @@ dependencies = [
  "xade-antigravity",
  "xade-claude",
  "xade-codex",
+ "xade-computer",
  "xade-copilot",
  "xade-core",
  "xade-grok",
@@ -5724,7 +5756,7 @@ dependencies = [
 
 [[package]]
 name = "xade-acp"
-version = "0.21.0"
+version = "0.22.0"
 dependencies = [
  "serde_json",
  "tokio",
@@ -5734,7 +5766,7 @@ dependencies = [
 
 [[package]]
 name = "xade-antigravity"
-version = "0.21.0"
+version = "0.22.0"
 dependencies = [
  "libc",
  "serde_json",
@@ -5748,7 +5780,7 @@ dependencies = [
 
 [[package]]
 name = "xade-claude"
-version = "0.21.0"
+version = "0.22.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -5762,7 +5794,7 @@ dependencies = [
 
 [[package]]
 name = "xade-codex"
-version = "0.21.0"
+version = "0.22.0"
 dependencies = [
  "libc",
  "serde_json",
@@ -5774,8 +5806,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "xade-computer"
+version = "0.22.0"
+dependencies = [
+ "flate2",
+ "hex",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tar",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tracing",
+ "ureq",
+ "uuid",
+ "xade-core",
+ "zip",
+]
+
+[[package]]
 name = "xade-copilot"
-version = "0.21.0"
+version = "0.22.0"
 dependencies = [
  "libc",
  "serde_json",
@@ -5788,7 +5839,7 @@ dependencies = [
 
 [[package]]
 name = "xade-core"
-version = "0.21.0"
+version = "0.22.0"
 dependencies = [
  "libc",
  "serde",
@@ -5802,7 +5853,7 @@ dependencies = [
 
 [[package]]
 name = "xade-grok"
-version = "0.21.0"
+version = "0.22.0"
 dependencies = [
  "libc",
  "serde_json",
@@ -5816,7 +5867,7 @@ dependencies = [
 
 [[package]]
 name = "xade-local"
-version = "0.21.0"
+version = "0.22.0"
 dependencies = [
  "flate2",
  "hex",
@@ -5838,7 +5889,7 @@ dependencies = [
 
 [[package]]
 name = "xade-opencode"
-version = "0.21.0"
+version = "0.22.0"
 dependencies = [
  "libc",
  "serde_json",
@@ -5852,7 +5903,7 @@ dependencies = [
 
 [[package]]
 name = "xade-runtime"
-version = "0.21.0"
+version = "0.22.0"
 dependencies = [
  "libc",
  "serde_json",
@@ -5874,7 +5925,7 @@ dependencies = [
 
 [[package]]
 name = "xade-store"
-version = "0.21.0"
+version = "0.22.0"
 dependencies = [
  "nucleo-matcher",
  "rusqlite",

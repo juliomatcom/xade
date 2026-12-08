@@ -9,6 +9,7 @@ Verified against `agy` 1.5.16 with fixtures in `crates/antigravity/fixtures/` (r
 
 ## Handshake
 - `initialize` `{protocolVersion:1, clientCapabilities:{fs:{readTextFile:false,writeTextFile:false}, terminal:false}}`; result has `protocolVersion:1`, `agentCapabilities.loadSession`, `sessionCapabilities.resume`, `promptCapabilities.image`, `agentInfo`, `authMethods`.
+- `mcpServers` carries Xade's `computer` server (stdio) when Computer Use is on, else `[]`; unverified against `agy`, so `supports_computer_use` is off.
 - `session/new` `{cwd, mcpServers:[]}` → `sessionId` (UUID), `models.currentModelId`, `modes`, `configOptions` with ids `model`, `thought_level`, `mode`. `session/new` persists a conversation even with no prompt, so create it lazily on the first prompt.
 - `configOptions.model` values are **base ids** (`gemini-4-neon`, `gemini-3.8-flash`); `models.availableModels` carries the effort-suffixed ids (`gemini-4-neon-high`). `thought_level` values: `low|medium|high|xhigh`, default `high`.
 - `session/set_config_option` `{sessionId, configId, value}` → `{configOptions}` (`set_config`); an unknown model is `-32602 "Unknown model ID: x"` and the session stays usable (`bad_model`). A `config_option_update` notification follows later; ignore it.

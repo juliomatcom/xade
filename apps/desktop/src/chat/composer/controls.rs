@@ -158,6 +158,11 @@ pub(super) fn controls(ui: &mut egui::Ui, vm: &mut SessionVm, env: &Env) -> bool
                 on: !on,
             });
         }
+        if provider.is_some_and(|p| p.supports_computer_use())
+            && vm.session.multi_session_id.is_none()
+        {
+            computer_pill(ui, vm);
+        }
         if waits_for_next_turn(vm) {
             ui.label(
                 RichText::new(t.composer_next_turn)
@@ -175,12 +180,52 @@ pub(super) fn controls(ui: &mut egui::Ui, vm: &mut SessionVm, env: &Env) -> bool
     .inner
 }
 
-/// Whether a turn is running on another model or effort than the ones picked now.
+/// Opens the Computer Use dialog; in the warning tone while the session may use the computer.
+/// Collapses to the cursor icon alone at narrow widths so token stats keep their room.
+fn computer_pill(ui: &mut egui::Ui, vm: &SessionVm) {
+    let t = &crate::i18n::t().agents;
+    let compact = ui.max_rect().width() < 560.0;
+    let (label, fill, fg, stroke) = if vm.computer_on {
+        (
+            t.computer_pill_on,
+            theme::warn_bg(),
+            theme::warn(),
+            theme::warn(),
+        )
+    } else {
+        (
+            t.computer_pill_off,
+            theme::bg_hover(),
+            theme::text(),
+            egui::Color32::TRANSPARENT,
+        )
+    };
+    let text = if compact {
+        icons::COMPUTER.to_string()
+    } else {
+        icons::with(icons::COMPUTER, label)
+    };
+    let tip = if compact {
+        format!("{label} — {}", t.computer_pill_tip)
+    } else {
+        t.computer_pill_tip.to_string()
+    };
+    let pill = egui::Button::new(RichText::new(text).small().color(fg))
+        .fill(fill)
+        .stroke(egui::Stroke::new(1.0, stroke));
+    if ui.add(pill).on_hover_text(tip).clicked() {
+        crate::agents::computer::request_open(ui.ctx(), vm.session.id);
+    }
+}
+
+/// Whether a turn is running without a model, effort or Computer Use picked since it started.
 fn waits_for_next_turn(vm: &SessionVm) -> bool {
     matches!(
         vm.status,
         SessionStatus::Streaming | SessionStatus::NeedsApproval
-    ) && (vm.session.model_id != vm.sent_model || vm.session.effort != vm.sent_effort)
+    ) && (vm.session.model_id != vm.sent_model
+        || vm.session.effort != vm.sent_effort
+        || vm.computer_waits)
 }
 
 /// Hover text for a model picker row; `None` when the provider gives no description, so egui
@@ -280,6 +325,10 @@ mod tests {
         assert!(waits_for_next_turn(&v));
         v.status = SessionStatus::Idle;
         assert!(!waits_for_next_turn(&v), "the turn ended");
+        v.session.model_id = v.sent_model.clone();
+        v.computer_waits = true;
+        v.status = SessionStatus::Streaming;
+        assert!(waits_for_next_turn(&v), "Computer Use was just enabled");
     }
 
     #[test]

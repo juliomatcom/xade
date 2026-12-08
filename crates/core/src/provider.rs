@@ -35,6 +35,14 @@ pub trait AgentProvider: Send + Sync {
     fn respawn_on_auto_change(&self) -> bool {
         false
     }
+    /// Whether `spawn` gives the CLI `SpawnConfig::computer_use`.
+    fn supports_computer_use(&self) -> bool {
+        false
+    }
+    /// Whether a process that has the `computer` tool is built for one Auto mode.
+    fn computer_use_follows_auto(&self) -> bool {
+        false
+    }
     /// Must be called inside a tokio runtime: starts a task and returns its channels.
     fn spawn(&self, cfg: SpawnConfig) -> Result<SessionHandle, ProviderError>;
     /// Sessions found in the provider's own history. Blocking; callers use `spawn_blocking`.

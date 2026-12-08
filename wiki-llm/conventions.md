@@ -10,9 +10,11 @@
 - Never read, copy, log or transmit CLI credentials (Claude's, `agy`'s, `codex`'s, `opencode`'s, `grok`'s, `copilot`'s) or auth output (`claude auth status`, `codex` `account/read`) beyond login state and display-only account label (`email` / `"API key"`): never log (not at debug), persist, or put it in error reports, Copy text or issue bodies.
 - Spawn the vendor binary unmodified; never patch, wrap or proxy it, never expose it over the network.
 - No token billing in this app.
-- Dependency rule: xade-core ← xade-acp ← xade-antigravity, xade-opencode, xade-grok, xade-copilot; xade-opencode ← xade-local; xade-core ← xade-claude, xade-codex, xade-store; those ← xade-runtime ← xade; xade-local ← xade. `xade-acp` names no provider. Only xade names concrete providers.
+- Dependency rule: xade-core ← xade-acp ← xade-antigravity, xade-opencode, xade-grok, xade-copilot; xade-opencode ← xade-local; xade-core ← xade-claude, xade-codex, xade-store; those ← xade-runtime ← xade; xade-local ← xade; xade-core ← xade-computer ← xade. `xade-acp` names no provider. Only xade names concrete providers.
 - Only the store writer thread writes SQLite; only the session actor creates message WriteOps.
 - Persist every user prompt, finalized assistant block and tool result when it completes; never persist deltas.
+- Exception: `computer` screenshots persist as `[screenshot WxH]` and typed text as `[typed N chars]` (`xade_core::computer`).
+- Computer Use never targets a Xade window, and one session drives at a time.
 - Unknown CLI frames or fields are skipped, never fatal.
 - Every spawned child is reaped on close, app exit, and parent death.
 - Code changes are reviewed only in the diff modal, never inline.

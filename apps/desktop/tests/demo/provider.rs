@@ -47,6 +47,8 @@ pub struct DemoProvider {
     pub id: ProviderId,
     pub stage: Arc<Stage>,
     pub history: Vec<ImportedSession>,
+    /// Whether it offers Computer Use.
+    pub computer: bool,
 }
 
 fn model(id: &str, label: &str) -> ModelOption {
@@ -101,6 +103,9 @@ impl AgentProvider for DemoProvider {
     }
     fn effort_levels(&self) -> Vec<Effort> {
         vec![Effort::Default, Effort::Low, Effort::Medium, Effort::High]
+    }
+    fn supports_computer_use(&self) -> bool {
+        self.computer
     }
     fn preflight(&self) -> Result<(), ProviderError> {
         Ok(())

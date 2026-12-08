@@ -2,5 +2,9 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
+    // A provider started us as the `computer` tool's stdio server: no window, no store, no logs.
+    if let Some(code) = xade::run_tool_server() {
+        std::process::exit(code);
+    }
     xade::run()
 }

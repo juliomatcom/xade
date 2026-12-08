@@ -226,6 +226,82 @@ pub struct Strings {
     pub local_delete: &'static str,
     /// Button that starts a chat with the model.
     pub local_new_chat: &'static str,
+    /// Composer pill while Computer Use is off for the session.
+    pub computer_pill_off: &'static str,
+    /// Composer pill while Computer Use is on.
+    pub computer_pill_on: &'static str,
+    /// Tooltip of that pill.
+    pub computer_pill_tip: &'static str,
+    /// Computer Use dialog title.
+    pub computer_title: &'static str,
+    /// What the feature does.
+    pub computer_intro: &'static str,
+    /// When Computer Use is the right vs. wrong tool.
+    pub computer_when_to_use: &'static str,
+    /// What is and is not kept.
+    pub computer_privacy: &'static str,
+    /// Model security profile row in the Computer Use dialog.
+    pub computer_safety_label: &'static str,
+    pub computer_safety_good: &'static str,
+    pub computer_safety_good_hint: &'static str,
+    pub computer_safety_medium: &'static str,
+    pub computer_safety_medium_hint: &'static str,
+    pub computer_safety_low: &'static str,
+    pub computer_safety_low_hint: &'static str,
+    /// The emergency stop shortcut.
+    pub computer_stop_hint: fn(&str) -> String,
+    /// While the driver and permissions are checked.
+    pub computer_checking: &'static str,
+    /// Linux Wayland sessions.
+    pub computer_wayland: &'static str,
+    /// Driver version and size before downloading it.
+    pub computer_driver_missing: fn(&str, u32) -> String,
+    pub computer_download: &'static str,
+    pub computer_cancel_download: &'static str,
+    /// The installed driver's version.
+    pub computer_ready: fn(&str) -> String,
+    /// Above the macOS permission states.
+    pub computer_permissions: &'static str,
+    pub computer_accessibility: &'static str,
+    pub computer_screen_recording: &'static str,
+    pub computer_granted: &'static str,
+    pub computer_not_granted: &'static str,
+    pub computer_open_settings: &'static str,
+    pub computer_recheck: &'static str,
+    /// Heading of the two control modes.
+    pub computer_mode: &'static str,
+    pub computer_background: &'static str,
+    pub computer_background_hint: &'static str,
+    pub computer_foreground: &'static str,
+    pub computer_foreground_hint: &'static str,
+    /// The same, where touching the mouse is not detected (Windows, Linux).
+    pub computer_foreground_hint_other: &'static str,
+    /// Heading above the screenshots option.
+    pub computer_vision_heading: &'static str,
+    pub computer_screenshots: &'static str,
+    pub computer_screenshots_hint: &'static str,
+    /// What the session's Auto mode means for actions.
+    pub computer_auto_on: &'static str,
+    pub computer_auto_off: &'static str,
+    pub computer_enable: &'static str,
+    /// The enable button while the driver starts.
+    pub computer_enabling: &'static str,
+    pub computer_disable: &'static str,
+    pub computer_cancel: &'static str,
+    /// Link to the Computer Use docs on GitHub.
+    pub computer_docs: &'static str,
+    /// Status bar warning when the stop shortcut is taken.
+    pub computer_hotkey_failed: fn(&str) -> String,
+    /// The Stop strip: session title, app, and mode.
+    pub computer_strip: fn(&str, &str, &str) -> String,
+    pub computer_strip_background: &'static str,
+    pub computer_strip_foreground: &'static str,
+    /// In the strip before an app is chosen.
+    pub computer_strip_no_app: &'static str,
+    /// In the strip for a session with no title yet.
+    pub computer_untitled: &'static str,
+    /// The strip's button, with the shortcut.
+    pub computer_stop: fn(&str) -> String,
 }
 
 pub const EN: Strings = Strings {
@@ -348,4 +424,55 @@ pub const EN: Strings = Strings {
     local_confirm: "Confirm",
     local_delete: "Delete",
     local_new_chat: "New chat",
+    computer_pill_off: "Computer: OFF",
+    computer_pill_on: "Computer: ON",
+    computer_pill_tip: "Computer Use: let this session control apps on your computer",
+    computer_title: "Computer Use",
+    computer_intro: "Lets this session inspect windows, click, type, and press keys in other apps on your computer — never inside Xade itself.",
+    computer_when_to_use: "If a task has a CLI, API, or Playwright test, Computer Use is the wrong tool — use it for native apps, visual QA, and logged-in UI workflows.",
+    computer_privacy: "Privacy: Xade strips screenshots and typed text from its local database, but text read from windows stays in chat and your CLI keeps its own history.",
+    computer_safety_label: "Model security:",
+    computer_safety_good: "Good",
+    computer_safety_good_hint: "Built-in defenses against prompt injection and risky on-screen actions.",
+    computer_safety_medium: "Medium",
+    computer_safety_medium_hint: "Moderate built-in guardrails; keep Auto OFF for sensitive tasks.",
+    computer_safety_low: "Dangerous",
+    computer_safety_low_hint: "Minimal built-in guardrails; watch closely and keep Auto OFF.",
+    computer_stop_hint: |chord| format!("Emergency stop: press {chord} from any app, or click the always-on-top Stop strip while active."),
+    computer_checking: "Checking…",
+    computer_wayland: "Wayland sessions are not supported yet.",
+    computer_driver_missing: |version, mb| format!("The driver (cua-driver {version}) is not installed. About {mb} MB."),
+    computer_download: "Download driver",
+    computer_cancel_download: "Cancel download",
+    computer_ready: |version| format!("Driver ready (v{version})"),
+    computer_permissions: "macOS permissions go to Cua Driver, not to Xade:",
+    computer_accessibility: "Accessibility",
+    computer_screen_recording: "Screen Recording",
+    computer_granted: "granted",
+    computer_not_granted: "not granted",
+    computer_open_settings: "Open Settings",
+    computer_recheck: "Re-check",
+    computer_mode: "Control mode",
+    computer_background: "Background (recommended)",
+    computer_background_hint: "Sends clicks and keys directly to the target app while you keep using your computer. If an app rejects background input on macOS, Xade retries once with the real cursor.",
+    computer_foreground: "OS cursor (foreground)",
+    computer_foreground_hint: "Moves your real mouse and brings the target window forward. Touching your mouse or keyboard stops it before the next action.",
+    computer_foreground_hint_other: "Moves your real mouse and brings the target window forward. Stop it anytime with the Stop strip or shortcut.",
+    computer_vision_heading: "What the model sees",
+    computer_screenshots: "Allow screenshots",
+    computer_screenshots_hint: "By default, the model only reads each window's buttons, labels, and fields as text (accessibility tree). Turn this on to also send a picture of the target window so it can see visual layouts, charts, or custom UIs — uses more tokens; keep off for text-only local models.",
+    computer_auto_on: "Auto is ON: actions run without asking.",
+    computer_auto_off: "Auto is OFF: you approve each action.",
+    computer_enable: "Enable",
+    computer_enabling: "Starting…",
+    computer_disable: "Disable",
+    computer_cancel: "Cancel",
+    computer_docs: "Docs",
+    computer_hotkey_failed: |error| format!("The stop shortcut could not be registered: {error}"),
+    computer_strip: |session, app, mode| format!("{session} · controlling {app} ({mode})"),
+    computer_strip_background: "Bg",
+    computer_strip_foreground: "OS",
+    computer_strip_no_app: "your computer",
+    computer_untitled: "New session",
+    computer_stop: |chord| format!("Stop ({chord})"),
 };

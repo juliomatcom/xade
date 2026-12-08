@@ -17,8 +17,9 @@ use xade_acp::rpc::{self, Incoming};
 use xade_copilot::Translator;
 use xade_core::{ProviderEvent, UsageTotals};
 
-const ALL: [&str; 8] = [
+const ALL: [&str; 9] = [
     "bad_load",
+    "computer",
     "edit_shell_gate",
     "env_allow_all_bypass",
     "load_replay",
@@ -678,4 +679,15 @@ fn a_steer_then_cancel_resolves_both_prompts_cancelled_without_usage_second_firs
         "one TurnComplete for two prompts"
     );
     assert_eq!(usages(&ev).len(), 1);
+}
+
+/// Recorded with `--additional-mcp-config`, which Copilot asks permission for by itself.
+#[test]
+fn a_computer_call_names_the_server_and_asks_permission() {
+    let events = run("computer");
+    assert!(events.iter().any(|e| matches!(e,
+        ProviderEvent::ToolUse { name, .. } if xade_core::computer::is_computer_tool(name))));
+    assert!(events
+        .iter()
+        .any(|e| matches!(e, ProviderEvent::PermissionRequest { .. })));
 }

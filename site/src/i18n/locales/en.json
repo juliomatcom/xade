@@ -47,6 +47,12 @@
       "description": "Subscribe to the Xade newsletter for important releases and news, and join the Remote Session / Mobile Relay waitlist. In English only.",
       "ogTitle": "Newsletter — Xade",
       "ogDescription": "Important Xade releases and news, plus the Remote Relay waitlist."
+    },
+    "computerUse": {
+      "title": "Computer Use | Xade",
+      "description": "Let a coding agent in Xade see and control apps on your own desktop: no VM, no Docker. Per session, off by default, with approvals and a Stop shortcut. macOS first; Windows and Linux X11 in preview.",
+      "ogTitle": "Computer Use: your agent, your desktop",
+      "ogDescription": "Turn it on for one session and your coding agent can read windows, click and type in your apps, while you keep the Stop button."
     }
   },
   "layout": {
@@ -68,7 +74,8 @@
       "downloadTitleCount": "All-time release downloads (measured by GitHub)",
       "downloadTitle": "Download Xade",
       "closeMenu": "Close menu",
-      "openMenu": "Open menu"
+      "openMenu": "Open menu",
+      "computerUse": "Computer Use"
     },
     "footer": {
       "tagline": "Agentic Development Environment. A team of coding agents in one window. Native Rust, open, free and independent.",
@@ -88,7 +95,8 @@
       "license": "MIT License",
       "rights": "© {{year}} {{owner}}. All rights reserved.",
       "licenseNote": "The Xade source code is released under the <license>MIT License</license>. Xade and the Xade logo are trademarks of {{owner}}; the license does not grant rights to the name or logo.",
-      "newsletter": "Newsletter"
+      "newsletter": "Newsletter",
+      "computerUse": "Computer Use"
     }
   },
   "home": {
@@ -123,6 +131,10 @@
       "home": {
         "label": "Home",
         "alt": "Xade Home view: a grid of searchable sessions, including a Multi-Session card with its member handles, with status and prompt-cache timers"
+      },
+      "computer": {
+        "label": "Computer Use",
+        "alt": "Xade Computer Use demo: enabling desktop control for a session and posting a release message to a chat window in the background while the Stop strip stays visible"
       }
     },
     "scroll": {
@@ -208,6 +220,10 @@
       "git": {
         "title": "Git in view",
         "desc": "The branch and changed-file count stay visible in the bottom bar."
+      },
+      "computerUse": {
+        "title": "Computer Use",
+        "desc": "Let a session read, click and type in other apps on your desktop, with approvals and a Stop shortcut. macOS first."
       }
     },
     "install": {
@@ -594,7 +610,8 @@
       "teamsLink": "Saved Teams →",
       "privateEyebrow": "Private",
       "privateTitle": "Runs on your machine",
-      "privateBody": "Local models run on your computer, so your prompts and code stay there. The only network use is downloading Xade's tools from GitHub and models from Hugging Face."
+      "privateBody": "Local models run on your computer, so your prompts and code stay there. The only network use is downloading Xade's tools from GitHub and models from Hugging Face.",
+      "computerLink": "Local sessions can use Computer Use too"
     },
     "limits": {
       "title": "Good to know",
@@ -978,6 +995,122 @@
       "title": "Remote Session / Mobile Relay",
       "body": "Reach your Xade sessions from your phone while your computer does the work. It is not available yet.",
       "join": "To join the waitlist, subscribe below: we will announce it in the newsletter."
+    }
+  },
+  "computerUse": {
+    "hero": {
+      "eyebrow": "Computer Use",
+      "heading": "Your agent, on",
+      "headingAccent": "your own desktop.",
+      "intro": "Turn it on for one session and the agent can read your windows, click, type and scroll in other apps. No VM, no Docker. Off by default.",
+      "cta": "Install Xade",
+      "github": "View on GitHub"
+    },
+    "how": {
+      "title": "Three steps",
+      "steps": {
+        "enable": {
+          "title": "Turn it on",
+          "text": "Click the Computer button next to Auto in a session. The first time, Xade downloads the open-source cua-driver and checks it."
+        },
+        "allow": {
+          "title": "Grant access",
+          "text": "On macOS, give Accessibility and Screen Recording to Cua Driver, not to Xade."
+        },
+        "ask": {
+          "title": "Ask",
+          "text": "Ask for the task. With Auto off you approve every action."
+        }
+      }
+    },
+    "modes": {
+      "title": "Two ways to drive",
+      "background": {
+        "title": "Background",
+        "text": "Input goes to the target app while you keep working. Some apps need the real cursor; on macOS Xade then tries once with it and says so."
+      },
+      "foreground": {
+        "title": "OS cursor",
+        "text": "The agent uses your mouse and keyboard, with the target window in front. On macOS, touching them stops it before its next action."
+      }
+    },
+    "control": {
+      "title": "You stay in control",
+      "items": {
+        "stop": {
+          "title": "Stop from anywhere",
+          "text": "A strip with a Stop button stays on top, and Ctrl+Alt+Shift+K works in any app."
+        },
+        "one": {
+          "title": "One driver at a time",
+          "text": "Only one session controls the computer; the others wait their turn."
+        },
+        "xade": {
+          "title": "Never Xade itself",
+          "text": "Xade's own windows cannot be controlled, so an agent cannot approve its own actions."
+        },
+        "sandbox": {
+          "title": "Not a sandbox",
+          "text": "The agent acts with your account in your apps. Watch it, and keep Auto off for anything that matters."
+        }
+      },
+      "eyebrow": "Hard guardrails"
+    },
+    "faq": {
+      "title": "Questions",
+      "items": {
+        "which": {
+          "q": "Which agents support it?",
+          "a": "Claude Code, Codex 0.171 or newer, OpenCode, GitHub Copilot and Local AI, in single sessions. Antigravity and Grok do not offer it yet."
+        },
+        "platforms": {
+          "q": "Which computers?",
+          "a": "macOS first. Windows and Linux with X11 are a preview. Wayland is not supported."
+        },
+        "see": {
+          "q": "What does the model see?",
+          "a": "A numbered list of the elements in a window and, if you allow it, screenshots of that window. Local models read the text list."
+        },
+        "stored": {
+          "q": "What is saved?",
+          "a": "Xade saves neither screenshots nor what the tool types. Text read from windows is saved with the chat, and the provider's own CLI keeps its own history."
+        },
+        "leaves": {
+          "q": "Does anything leave my computer?",
+          "a": "What the model reads goes to its provider, like your prompts and code. With Local AI it stays on your computer."
+        }
+      }
+    },
+    "cta": {
+      "title": "Try it on one session",
+      "body": "Free and open source. Bring the agent CLI you already use, or run a local model."
+    },
+    "stage": {
+      "strip": "Release notes · controlling Team chat (Bg)",
+      "videoAlt": "Xade Computer Use demo: enabling desktop control and sending a message to #releases in a desktop chat window",
+      "platforms": "macOS · Windows & Linux X11 (preview)"
+    },
+    "inspector": {
+      "eyebrow": "How it actually works",
+      "title": "Reads the window. Clicks by mark. Leaves your cursor alone.",
+      "subtitle": "Hover or click a numbered mark below, then switch between Background and OS cursor to see how Xade targets a real desktop window.",
+      "modeLabel": "Control mode preview",
+      "pickHint": "hover or click a mark",
+      "bgStatus": "Background · your cursor stays free",
+      "fgStatus": "OS cursor · moves real mouse"
+    },
+    "when": {
+      "goodEyebrow": "Where it shines",
+      "goodTitle": "Built for the no-API last mile",
+      "goodItems": {
+        "native": "Testing native macOS, Windows, egui, Tauri, Electron, or simulator apps that Playwright cannot touch.",
+        "loggedIn": "Acting inside already-logged-in portals behind SSO and 2FA without minting API keys or writing scrapers.",
+        "glue": "Cross-app glue work: reading data from a PDF, spreadsheet, or desktop app and entering it elsewhere.",
+        "background": "Offloading boring 20-click UI chores in Background mode while you keep your mouse and keyboard."
+      },
+      "ruleEyebrow": "The honest rule",
+      "ruleQuote": "If a task has a CLI, API, or Playwright test, Computer Use is the wrong tool.",
+      "ruleDetail": "Those are faster, cheaper, and more reliable. Reach for Computer Use when no scriptable interface exists — and keep Auto off for anything that matters."
     }
   }
 }

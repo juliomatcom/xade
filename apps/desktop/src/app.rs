@@ -39,6 +39,7 @@ use xade_runtime::git::{git_status, GitState};
 use xade_runtime::{AppEvent, AppEventKind, ManagerCmd, MemoryStore, TeamStore};
 use xade_store::{Page, SessionCard, StoreReader, WriteOp, WriterHandle};
 
+use crate::agents::computer::{Computer, ComputerMsg};
 use crate::agents::memory::{self, SharedMemory};
 use crate::agents::running::{self, PendingOpen};
 use crate::agents::teams::modal::{self, TeamsModal};
@@ -278,6 +279,8 @@ pub struct App {
     pub(crate) memory: SharedMemory,
     /// The folder of the memory files, beside `settings.json`.
     memory_dir: PathBuf,
+    /// Computer Use.
+    pub(crate) computer: Computer,
 }
 
 impl App {
@@ -430,11 +433,13 @@ impl App {
             teams_modal: None,
             memory,
             memory_dir: config_path.with_file_name("memory"),
+            computer: Computer::new(config_path.parent().unwrap_or(Path::new("."))),
         };
         for e in [upgrade_warning, config_error].into_iter().flatten() {
             app.warn(e);
         }
         app.apply_config(&cc.egui_ctx, config);
+        app.watch_computer(&cc.egui_ctx);
         app.load_preamble(true);
         for id in pending {
             app.retry_preflight(id);
@@ -569,6 +574,7 @@ impl App {
             teams_modal: None,
             memory: SharedMemory::default(),
             memory_dir: db.with_file_name("memory"),
+            computer: Computer::new(db.parent().unwrap_or(Path::new("."))),
         }
     }
 
@@ -984,6 +990,7 @@ impl App {
             }
             UiMsg::Report(report) => self.report(report),
             UiMsg::Warn(message) => self.warn(message),
+            UiMsg::Computer(msg) => self.on_computer_msg(msg),
             UiMsg::CjkFont(Some(font)) => {
                 self.cjk_font = Some(font);
                 let (ctx, config) = (self.bridge.ctx.clone(), self.config.clone());

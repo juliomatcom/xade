@@ -1,5 +1,6 @@
 //! Domain types and the provider contract. No I/O, bar the `proc` OS shims for child processes.
 
+pub mod computer;
 pub mod error;
 pub mod events;
 pub mod ids;
@@ -11,6 +12,7 @@ pub mod provider;
 mod slug;
 pub mod team;
 
+pub use computer::ComputerMcpSpec;
 pub use error::{panic_message, unexpected_exit_message, ProviderError};
 pub use events::{ProviderEvent, SessionCommand};
 pub use ids::{MultiSessionId, ProviderId, SessionId, TeamId, WorkspaceId};

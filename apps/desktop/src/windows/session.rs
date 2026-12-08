@@ -369,8 +369,9 @@ pub(crate) fn banner(ui: &mut egui::Ui, vm: &mut SessionVm, env: &Env) {
         .inner_margin(egui::Margin::same(8))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
+            let display = crate::chat::rich::tool_card::display_name(&p.tool_name);
             let summary = crate::chat::rich::tool_card::summary(&p.tool_name, &p.input_json);
-            ui.label(RichText::new((t.session_allow_tool)(&p.tool_name)).color(theme::warn()));
+            ui.label(RichText::new((t.session_allow_tool)(display)).color(theme::warn()));
             ui.add(egui::Label::new(RichText::new(summary).color(theme::text_muted())).truncate());
             ui.horizontal_wrapped(|ui| {
                 if p.reviewable && is_code_change(&p.tool_name) {

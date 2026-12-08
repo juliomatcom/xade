@@ -139,6 +139,10 @@ pub struct Strings {
     /// Help answer: send while working, given the two send keys.
     pub help_a_send_while: fn(&str, &str) -> String,
     /// Help question: what Auto does.
+    /// Help question about Computer Use.
+    pub help_q_computer: &'static str,
+    /// Its answer, with the emergency stop shortcut.
+    pub help_a_computer: fn(&str) -> String,
     pub help_q_auto: &'static str,
     /// Help answer: what Auto does, given the Auto button label with its key.
     pub help_a_auto: fn(&str) -> String,
@@ -351,6 +355,15 @@ pub const EN: Strings = Strings {
     help_a_terminal: "Xade imports Claude Code and Codex sessions at startup (Antigravity, OpenCode, Grok and Copilot sessions made outside Xade are not imported). Click Refresh sessions at the bottom of the sidebar to import new ones now.",
     help_q_send_while: "Can I send while the agent is working?",
     help_a_send_while: |send, other| format!("Yes. {send} sends the default way (queued until the turn ends, or steering when send_while_running is \"steer\" in settings); {other} does the other one."),
+    help_q_computer: "What is Computer Use?",
+    help_a_computer: |chord| format!(
+        "The button after Auto lets a session see and control other apps, never Xade itself, with \
+         Claude Code, Codex 0.171 or newer, OpenCode, Copilot or Local AI. Windows and Linux X11 \
+         are a preview. Background works behind your windows; OS cursor uses your mouse and keyboard. On macOS, \
+         grant Accessibility and Screen Recording to Cua Driver, not Xade. Xade does not save \
+         screenshots or what the tool types, but text read from windows is saved with the chat \
+         and the CLI keeps its own full history. Press {chord} to stop it."
+    ),
     help_q_auto: "What does Auto do?",
     help_a_auto: |button| format!("It approves the session's tool requests, code changes included, without asking. {button} turns it off again."),
     help_q_shortcuts: "Where are the keyboard shortcuts?",

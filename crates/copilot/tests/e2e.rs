@@ -37,6 +37,7 @@ fn spawn(provider: &CopilotProvider, dir: &std::path::Path, auto: bool) -> Sessi
             effort: Effort::Default,
             auto_mode: auto,
             resume: None,
+            computer_use: None,
         })
         .expect("spawn")
 }

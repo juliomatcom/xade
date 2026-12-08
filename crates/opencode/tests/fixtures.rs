@@ -12,10 +12,11 @@ use xade_acp::rpc::{self, Incoming};
 use xade_core::{ProviderEvent, UsageTotals};
 use xade_opencode::Translator;
 
-const ALL: [&str; 20] = [
+const ALL: [&str; 21] = [
     "background_subagent",
     "bad_model",
     "bad_resume",
+    "computer",
     "edit",
     "edit_auto",
     "edit_deny",
@@ -815,4 +816,20 @@ fn a_background_subagent_asks_for_permission_after_the_turn() {
         .all(|(_, f)| !f["params"]["update"]["sessionUpdate"]
             .as_str()
             .is_some_and(|k| k.starts_with("tool_call"))));
+}
+
+/// Recorded with the server set in the config: there the tool keeps its own name, so storage
+/// knows to clean it.
+#[test]
+fn a_computer_call_keeps_the_servers_name_and_asks_when_auto_is_off() {
+    let events = replay("computer").events;
+    let named = |name: &str| xade_core::computer::is_computer_tool(name);
+    assert!(events.iter().any(|e| matches!(e,
+        ProviderEvent::ToolUse { name, input_json, .. }
+            if named(name) && input_json.contains("\"action\":\"type\""))));
+    assert!(events.iter().any(|e| matches!(e,
+        ProviderEvent::PermissionRequest { tool_name, .. } if named(tool_name))));
+    assert!(events.iter().any(|e| matches!(e,
+        ProviderEvent::ToolResult { output, is_error: false, .. }
+            if output.ends_with("[screenshot 32x32]"))));
 }

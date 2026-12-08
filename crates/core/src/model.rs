@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+use crate::computer::ComputerMcpSpec;
 use crate::ids::{MultiSessionId, ProviderId, SessionId, WorkspaceId};
 
 const TITLE_MAX_CHARS: usize = 60;
@@ -262,6 +263,8 @@ pub struct SpawnConfig {
     pub auto_mode: bool,
     /// `provider_session_id` to resume.
     pub resume: Option<String>,
+    /// The `computer` tool, only for a session with Computer Use enabled.
+    pub computer_use: Option<ComputerMcpSpec>,
 }
 
 #[cfg(test)]

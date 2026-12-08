@@ -88,6 +88,7 @@ impl Ctx {
                 effort: Effort::Low,
                 auto_mode: auto,
                 resume: resume.map(String::from),
+                computer_use: None,
             })
             .expect("spawn")
     }

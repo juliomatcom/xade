@@ -11,9 +11,11 @@ use tokio::process::{Child, ChildStdin, Command};
 use tokio::sync::mpsc::{self, UnboundedReceiver, UnboundedSender};
 use tokio::time::timeout;
 use tracing::debug;
+use xade_core::computer::SERVER_NAME;
 use xade_core::proc::LeadGroup;
 use xade_core::{
-    ProviderError, ProviderEvent, SessionCommand, SessionHandle, SpawnConfig, UsageTotals,
+    ComputerMcpSpec, ProviderError, ProviderEvent, SessionCommand, SessionHandle, SpawnConfig,
+    UsageTotals,
 };
 
 use crate::models::AUTO;
@@ -49,6 +51,12 @@ pub fn spawn_session(binary: &Path, cfg: SpawnConfig) -> Result<SessionHandle, P
         .kill_on_drop(true);
     for var in APPROVAL_ENV {
         command.env_remove(var);
+    }
+    if let Some(spec) = &cfg.computer_use {
+        command
+            .arg("--additional-mcp-config")
+            .arg(mcp_config(spec))
+            .envs(spec.env.iter().map(|(k, v)| (k, v)));
     }
     let mut child = command
         .lead_group()
@@ -87,6 +95,28 @@ pub fn spawn_session(binary: &Path, cfg: SpawnConfig) -> Result<SessionHandle, P
 }
 
 // ---- pure helpers -------------------------------------------------------------------------
+
+/// Xade's `computer` server for `--additional-mcp-config`: Copilot refuses stdio servers sent
+/// over ACP. The environment values are references it expands, so the token is not an argument.
+fn mcp_config(spec: &ComputerMcpSpec) -> String {
+    let env: serde_json::Map<String, Value> = spec
+        .env
+        .iter()
+        .map(|(name, _)| (name.clone(), Value::String(format!("${{{name}}}"))))
+        .collect();
+    let mut servers = serde_json::Map::new();
+    servers.insert(
+        SERVER_NAME.to_string(),
+        json!({
+            "type": "local",
+            "command": spec.command.to_string_lossy(),
+            "args": spec.args,
+            "env": env,
+            "tools": ["*"],
+        }),
+    );
+    json!({ "mcpServers": servers }).to_string()
+}
 
 /// The next `session/set_config_option` a fresh or loaded session needs, as `(configId, value)`:
 /// first the two permission pins (`allow_all` off, plain agent `mode`), then the model, which is
@@ -714,6 +744,26 @@ mod tests {
         assert_eq!(
             APPROVAL_ENV,
             ["COPILOT_ALLOW_ALL", "COPILOT_ASSISTED_APPROVAL"]
+        );
+    }
+
+    #[test]
+    fn the_mcp_config_refers_to_the_variables_instead_of_holding_them() {
+        let config = mcp_config(&ComputerMcpSpec {
+            command: "/apps/xade".into(),
+            args: vec!["--mcp-computer".into()],
+            env: vec![("XADE_COMPUTER_TOKEN".into(), "secret".into())],
+        });
+        assert!(!config.contains("secret"));
+        assert_eq!(
+            serde_json::from_str::<Value>(&config).expect("json"),
+            json!({"mcpServers": {"xade_computer": {
+                "type": "local",
+                "command": "/apps/xade",
+                "args": ["--mcp-computer"],
+                "env": {"XADE_COMPUTER_TOKEN": "${XADE_COMPUTER_TOKEN}"},
+                "tools": ["*"],
+            }}})
         );
     }
 }

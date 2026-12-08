@@ -36,6 +36,8 @@ pub struct Xade {
     prompts: Arc<Mutex<Vec<String>>>,
     /// The Local provider, when the app was started with one.
     pub local: Option<Arc<xade_local::LocalProvider>>,
+    /// For each model process, whether it was given the `computer` tool.
+    pub spawned_with_computer: Arc<Mutex<Vec<bool>>>,
     // The session manager runs on this; it must outlive the window.
     rt: tokio::runtime::Runtime,
 }
@@ -57,12 +59,12 @@ impl Xade {
         size: impl Into<Vec2>,
         history: &[(&str, &[(Role, &str)])],
     ) -> Self {
-        Self::build(files, size, history, None, None)
+        Self::build(files, size, history, None, None, None)
     }
 
     /// Like `start`, over a data folder that already holds `settings` as its `settings.json`.
     pub fn start_with_settings(size: impl Into<Vec2>, settings: &str) -> Self {
-        Self::build(&[], size, &[], None, Some(settings))
+        Self::build(&[], size, &[], None, Some(settings), None)
     }
 
     /// Like `start`, with a Local provider built over the data folder by `local`: the way a test
@@ -72,7 +74,15 @@ impl Xade {
         size: impl Into<Vec2>,
         local: impl FnOnce(&Path) -> Arc<xade_local::LocalProvider> + 'static,
     ) -> Self {
-        Self::build(files, size, &[], Some(Box::new(local)), None)
+        Self::build(files, size, &[], Some(Box::new(local)), None, None)
+    }
+
+    /// Like `start`, with a model that offers Computer Use, run by `computer`.
+    pub fn start_with_computer(
+        size: impl Into<Vec2>,
+        computer: xade_computer::ComputerController,
+    ) -> Self {
+        Self::build(&[], size, &[], None, None, Some(computer))
     }
 
     fn build(
@@ -81,6 +91,7 @@ impl Xade {
         history: &[(&str, &[(Role, &str)])],
         local: Option<LocalBuilder>,
         settings: Option<&str>,
+        computer: Option<xade_computer::ComputerController>,
     ) -> Self {
         isolate();
         // Under the target dir, not the system temp dir: imports skip temp dirs.
@@ -97,7 +108,9 @@ impl Xade {
             }
             std::fs::write(p, text).unwrap();
         }
-        let provider = FakeProvider::new(&workspace, history);
+        let mut provider = FakeProvider::new(&workspace, history);
+        provider.computer_use = computer.is_some();
+        let spawned_with_computer = provider.spawned_with_computer.clone();
         let gate = provider.gate.clone();
         let prompts = provider.prompts.clone();
         let mut providers: Vec<Arc<dyn AgentProvider>> = vec![Arc::new(provider)];
@@ -118,6 +131,7 @@ impl Xade {
         let (rt, mut launch) =
             xade::backend_with(&dir.join("data"), providers).expect("backend starts");
         launch.local = local.clone();
+        launch.computer = computer;
         let ui = Harness::builder()
             .with_size(size)
             // Background tasks (git, tree, running polls) wake the UI via `Bridge::send`, so a
@@ -132,6 +146,7 @@ impl Xade {
             gate,
             prompts,
             local,
+            spawned_with_computer,
             rt,
         };
         // The workspace is added by a background task; every flow starts once its session window

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.22.0
+
+- **Opt-in Computer Use (host desktop control)**: let a single session inspect windows, click, type, scroll, and press keys in native apps and already-logged-in browser windows with zero VM or Docker dependency, powered by pinned `cua-driver` `v0.52.0` (MIT, downloaded on demand). Click **Computer: OFF** right after **Auto** to configure **Background** (non-focus-stealing) vs. **OS cursor** mode, toggle **Allow screenshots** (off by default for Local AI text models), check model security tier and macOS `CuaDriver.app` permissions, and stop control anytime via `⌃⌥⇧K` / `Ctrl+Alt+Shift+K` or the always-on-top Stop strip. Works with Claude Code, Codex (`≥ 0.171`), OpenCode, GitHub Copilot, and Local AI; macOS is the main target, with Windows and Linux X11 in preview. See [docs/computer-use.md](docs/computer-use.md).
+
 ## 0.21.0
 
 - **Embedded terminal windows**: open real interactive shells inside Xade right next to your chats and files with `Cmd+Shift+T` (`Ctrl+Shift+T` on Linux/Windows) or from the Sessions menu. Configure any shell path via `"terminal_shell"` in `settings.json` (defaults to your login shell on Unix or PowerShell/`cmd` on Windows), with full ANSI 16/256/truecolor support, dark/light theme matching, 10k-line scrollback, drag selection/copy, bracketed paste, and clean child reaping on close or quit. See [docs/terminal.md](docs/terminal.md).

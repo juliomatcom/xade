@@ -47,6 +47,12 @@
       "description": "Zapisz się do newslettera Xade, aby otrzymywać ważne wydania i wiadomości, i dołącz do listy oczekujących na zdalny i mobilny przekaźnik. Tylko po angielsku.",
       "ogTitle": "Newsletter — Xade",
       "ogDescription": "Ważne wydania i wiadomości o Xade oraz lista oczekujących na zdalny przekaźnik."
+    },
+    "computerUse": {
+      "title": "Computer Use | Xade",
+      "description": "Pozwól agentowi kodującemu w Xade widzieć i sterować aplikacjami na własnym pulpicie: bez VM i bez Docker. Dla każdej sesji osobno, domyślnie wyłączone, z zatwierdzeniami i skrótem Stop. Najpierw macOS; Windows i Linux z X11 w wersji podglądowej.",
+      "ogTitle": "Computer Use: Twój agent, Twój pulpit",
+      "ogDescription": "Włącz na jedną sesję, a agent kodujący odczyta okna, kliknie i wpisze tekst w Twoich aplikacjach, a Ty zachowasz przycisk Zatrzymaj."
     }
   },
   "layout": {
@@ -68,7 +74,8 @@
       "downloadTitleCount": "Pobrania wydań od początku (mierzone przez GitHub)",
       "downloadTitle": "Pobierz Xade",
       "closeMenu": "Zamknij menu",
-      "openMenu": "Otwórz menu"
+      "openMenu": "Otwórz menu",
+      "computerUse": "Computer Use"
     },
     "footer": {
       "tagline": "Agentowe środowisko programistyczne. Zespół agentów kodujących w jednym oknie. Natywne Rust, otwarte, darmowe i niezależne.",
@@ -88,7 +95,8 @@
       "license": "Licencja MIT",
       "rights": "© {{year}} {{owner}}. Wszelkie prawa zastrzeżone.",
       "licenseNote": "Kod źródłowy Xade udostępniono na <license>licencji MIT</license>. Xade oraz logo Xade są znakami towarowymi: {{owner}}; licencja nie przyznaje praw do nazwy ani logo.",
-      "newsletter": "Newsletter"
+      "newsletter": "Newsletter",
+      "computerUse": "Computer Use"
     }
   },
   "home": {
@@ -123,6 +131,10 @@
       "home": {
         "label": "Start",
         "alt": "Widok główny Xade: siatka przeszukiwalnych sesji, w tym karta Multi-Session z uchwytami członków, ze statusem i licznikami pamięci podręcznej promptów"
+      },
+      "computer": {
+        "label": "Computer Use",
+        "alt": "Demo Computer Use w Xade: włączenie sterowania pulpitem w sesji i wysłanie wiadomości w tle przy widocznym pasku Stop"
       }
     },
     "scroll": {
@@ -208,6 +220,10 @@
       "git": {
         "title": "Git na widoku",
         "desc": "Gałąź i liczba zmienionych plików pozostają widoczne na dolnym pasku."
+      },
+      "computerUse": {
+        "title": "Computer Use",
+        "desc": "Pozwól sesji czytać, klikać i pisać w innych aplikacjach na pulpicie, z zatwierdzeniami i skrótem Zatrzymaj. Najpierw macOS."
       }
     },
     "install": {
@@ -594,7 +610,8 @@
       "teamsLink": "Zapisane zespoły →",
       "privateEyebrow": "Prywatnie",
       "privateTitle": "Działa na Twoim komputerze",
-      "privateBody": "Modele lokalne działają na Twoim komputerze, więc Twoje prompty i kod tam zostają. Jedynym użyciem sieci jest pobieranie narzędzi Xade z GitHub i modeli z Hugging Face."
+      "privateBody": "Modele lokalne działają na Twoim komputerze, więc Twoje prompty i kod tam zostają. Jedynym użyciem sieci jest pobieranie narzędzi Xade z GitHub i modeli z Hugging Face.",
+      "computerLink": "Sesje lokalne też mogą używać Computer Use"
     },
     "limits": {
       "title": "Warto wiedzieć",
@@ -978,6 +995,122 @@
       "title": "Zdalna sesja / Przekaźnik mobilny",
       "body": "Dostęp do sesji Xade z telefonu, podczas gdy pracę wykonuje Twój komputer. Ta funkcja nie jest jeszcze dostępna.",
       "join": "Aby dołączyć do listy oczekujących, zapisz się poniżej: ogłosimy ją w newsletterze."
+    }
+  },
+  "computerUse": {
+    "hero": {
+      "eyebrow": "Computer Use",
+      "heading": "Twój agent, na",
+      "headingAccent": "własnym pulpicie.",
+      "intro": "Włącz na jedną sesję, a agent będzie czytał Twoje okna, klikał, pisał i przewijał w innych aplikacjach. Bez VM i bez Docker. Domyślnie wyłączone.",
+      "cta": "Zainstaluj Xade",
+      "github": "Zobacz na GitHub"
+    },
+    "how": {
+      "title": "Trzy kroki",
+      "steps": {
+        "enable": {
+          "title": "Włącz",
+          "text": "Kliknij przycisk Computer obok Auto w sesji. Za pierwszym razem Xade pobiera cua-driver (open source) i go weryfikuje."
+        },
+        "allow": {
+          "title": "Przyznaj dostęp",
+          "text": "W macOS przyznaj uprawnienia Dostępność i Nagrywanie ekranu dla Cua Driver, a nie dla Xade."
+        },
+        "ask": {
+          "title": "Zapytaj",
+          "text": "Podaj zadanie. Gdy Auto jest wyłączone, zatwierdzasz każdą akcję."
+        }
+      }
+    },
+    "modes": {
+      "title": "Dwa sposoby sterowania",
+      "background": {
+        "title": "W tle",
+        "text": "Dane wejściowe trafiają do aplikacji docelowej, a Ty pracujesz dalej. Niektóre aplikacje potrzebują prawdziwego kursora; w macOS Xade próbuje raz z nim i o tym informuje."
+      },
+      "foreground": {
+        "title": "Kursor systemowy",
+        "text": "Agent używa Twojej myszy i klawiatury, a okno docelowe jest na wierzchu. W macOS dotknięcie ich zatrzymuje agenta przed jego następną akcją."
+      }
+    },
+    "control": {
+      "title": "Ty masz kontrolę",
+      "items": {
+        "stop": {
+          "title": "Zatrzymaj z dowolnego miejsca",
+          "text": "Pasek z przyciskiem Zatrzymaj pozostaje na wierzchu, a Ctrl+Alt+Shift+K działa w każdej aplikacji."
+        },
+        "one": {
+          "title": "Jeden sterujący naraz",
+          "text": "Tylko jedna sesja steruje komputerem; pozostałe czekają na swoją kolej."
+        },
+        "xade": {
+          "title": "Nigdy sam Xade",
+          "text": "Okien Xade nie można kontrolować, więc agent nie może zatwierdzać własnych działań."
+        },
+        "sandbox": {
+          "title": "To nie jest sandbox",
+          "text": "Agent działa na Twoim koncie, w Twoich aplikacjach. Obserwuj go i wyłącz Auto przy ważnych sprawach."
+        }
+      },
+      "eyebrow": "Twarde zabezpieczenia"
+    },
+    "faq": {
+      "title": "Pytania",
+      "items": {
+        "which": {
+          "q": "Które agenty to obsługują?",
+          "a": "Claude Code, Codex 0.171 lub nowszy, OpenCode, GitHub Copilot i Lokalne AI, w pojedynczych sesjach. Antigravity i Grok jeszcze tego nie oferują."
+        },
+        "platforms": {
+          "q": "Na jakich komputerach?",
+          "a": "Najpierw macOS. Windows i Linux z X11 są w wersji podglądowej. Wayland nie jest obsługiwany."
+        },
+        "see": {
+          "q": "Co widzi model?",
+          "a": "Numerowaną listę elementów okna i, jeśli na to pozwolisz, zrzuty ekranu tego okna. Modele lokalne czytają listę tekstową."
+        },
+        "stored": {
+          "q": "Co jest zapisywane?",
+          "a": "Xade nie zapisuje zrzutów ekranu ani tego, co wpisuje narzędzie. Tekst odczytany z okien jest zapisywany razem z czatem, a własna CLI dostawcy prowadzi własną historię."
+        },
+        "leaves": {
+          "q": "Czy coś opuszcza mój komputer?",
+          "a": "To, co czyta model, trafia do jego dostawcy, tak jak Twoje prompty i kod. Przy korzystaniu z funkcji Lokalne AI wszystko zostaje na Twoim komputerze."
+        }
+      }
+    },
+    "cta": {
+      "title": "Wypróbuj w jednej sesji",
+      "body": "Za darmo i open source. Użyj CLI agenta, którego już masz, albo uruchom model lokalny."
+    },
+    "stage": {
+      "strip": "Wydanie · sterowanie Team chat (Bg)",
+      "videoAlt": "Demo Computer Use w Xade: włączenie sterowania pulpitem i wysłanie wiadomości na #releases w oknie czatu",
+      "platforms": "macOS · Windows i Linux X11 (podgląd)"
+    },
+    "inspector": {
+      "eyebrow": "Jak to naprawdę działa",
+      "title": "Czyta okno. Klika po numerze. Nie zabiera kursora.",
+      "subtitle": "Najedź lub kliknij numerowany element poniżej i przełącz między trybem Tło a Kursor systemu, aby zobaczyć, jak Xade steruje oknem.",
+      "modeLabel": "Podgląd trybu sterowania",
+      "pickHint": "najedź lub kliknij numer",
+      "bgStatus": "Tło · twój kursor pozostaje wolny",
+      "fgStatus": "Kursor systemu · porusza prawdziwą myszą"
+    },
+    "when": {
+      "goodEyebrow": "Gdzie sprawdza się najlepiej",
+      "goodTitle": "Do zadań bez API",
+      "goodItems": {
+        "native": "Testowanie natywnych aplikacji macOS, Windows, egui, Tauri, Electron lub symulatorów, których Playwright nie obsłuży.",
+        "loggedIn": "Praca w otwartych portalach za SSO i 2FA bez generowania kluczy API ani pisania scraperów.",
+        "glue": "Łączenie aplikacji: odczyt danych z PDF, arkusza lub aplikacji desktopowej i wpisanie ich gdzie indziej.",
+        "background": "Zlecanie żmudnych przepływów UI w trybie Tło, gdy nadal korzystasz z myszy i klawiatury."
+      },
+      "ruleEyebrow": "Uczciwa zasada",
+      "ruleQuote": "Jeśli zadanie ma CLI, API lub test Playwright, Computer Use jest złym narzędziem.",
+      "ruleDetail": "Te narzędzia są szybsze i pewniejsze. Po Computer Use sięgaj tam, gdzie brak interfejsu skryptowego — i zostaw Auto wyłączone przy ważnych działaniach."
     }
   }
 }

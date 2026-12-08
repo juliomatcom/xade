@@ -15,7 +15,9 @@ use tokio::sync::mpsc::{self, UnboundedReceiver, UnboundedSender};
 use tokio::time::timeout;
 use tracing::debug;
 use xade_core::proc::LeadGroup;
-use xade_core::{ProviderError, ProviderEvent, SessionCommand, SessionHandle, SpawnConfig};
+use xade_core::{
+    ComputerMcpSpec, ProviderError, ProviderEvent, SessionCommand, SessionHandle, SpawnConfig,
+};
 
 use crate::frames::{parse_line, ControlRequest, InFrame, OutFrame};
 use crate::translate::Translator;
@@ -58,7 +60,32 @@ pub fn build_args(cfg: &SpawnConfig) -> Vec<String> {
     if let Some(id) = &cfg.resume {
         args.extend(["--resume".to_string(), id.clone()]);
     }
+    // Last: the flag takes every value after it.
+    if let Some(spec) = &cfg.computer_use {
+        args.extend(["--mcp-config".to_string(), mcp_config(spec)]);
+    }
     args
+}
+
+/// Adds Xade's server beside the user's own (no `--strict-mcp-config`). The environment values
+/// are references the CLI expands, so the token is never on a command line.
+fn mcp_config(spec: &ComputerMcpSpec) -> String {
+    let env: serde_json::Map<String, Value> = spec
+        .env
+        .iter()
+        .map(|(name, _)| (name.clone(), Value::String(format!("${{{name}}}"))))
+        .collect();
+    let mut servers = serde_json::Map::new();
+    servers.insert(
+        xade_core::computer::SERVER_NAME.to_string(),
+        json!({
+            "type": "stdio",
+            "command": spec.command.to_string_lossy(),
+            "args": spec.args,
+            "env": env,
+        }),
+    );
+    json!({ "mcpServers": servers }).to_string()
 }
 
 const ENTRYPOINT_VAR: &str = "CLAUDE_CODE_ENTRYPOINT";
@@ -111,6 +138,9 @@ fn command_in(
 ) -> Command {
     let mut cmd = Command::new(binary);
     cmd.args(build_args(cfg)).current_dir(&cfg.cwd);
+    if let Some(spec) = &cfg.computer_use {
+        cmd.envs(spec.env.iter().map(|(k, v)| (k, v)));
+    }
     let host_session = var("CLAUDECODE").is_some();
     for name in HOST_SESSION_VARS {
         cmd.env_remove(name);
@@ -372,6 +402,7 @@ mod tests {
             effort,
             auto_mode: false,
             resume: resume.map(String::from),
+            computer_use: None,
         }
     }
 
@@ -441,6 +472,36 @@ mod tests {
             Some(Some("xade-code".into())),
             "an empty key is no key"
         );
+    }
+
+    #[test]
+    fn computer_use_adds_the_mcp_server_without_secrets_in_the_arguments() {
+        let mut with = cfg(Effort::Default, Some("abc"));
+        with.computer_use = Some(ComputerMcpSpec {
+            command: "/apps/xade".into(),
+            args: vec!["--mcp-computer".into()],
+            env: vec![("XADE_COMPUTER_TOKEN".into(), "secret".into())],
+        });
+        let args = build_args(&with);
+        assert_eq!(args[args.len() - 2], "--mcp-config");
+        assert!(!args.contains(&"--strict-mcp-config".to_string()));
+        assert!(args.iter().all(|a| !a.contains("secret")), "{args:?}");
+        let config: Value = serde_json::from_str(&args[args.len() - 1]).expect("json");
+        assert_eq!(
+            config["mcpServers"]["xade_computer"],
+            json!({
+                "type": "stdio",
+                "command": "/apps/xade",
+                "args": ["--mcp-computer"],
+                "env": {"XADE_COMPUTER_TOKEN": "${XADE_COMPUTER_TOKEN}"},
+            })
+        );
+        let cmd = command_in(Path::new("claude"), &with, |_| None);
+        assert_eq!(
+            env_of(&cmd, "XADE_COMPUTER_TOKEN"),
+            Some(Some("secret".into()))
+        );
+        assert!(!build_args(&cfg(Effort::Default, None)).contains(&"--mcp-config".to_string()));
     }
 
     #[test]

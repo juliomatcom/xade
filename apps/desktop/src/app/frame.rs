@@ -29,6 +29,7 @@ impl eframe::App for App {
     /// possibly twice; a repeat `ShutdownAll` returns at once. A window close has already
     /// waited behind the loading overlay; only a quit that skips it waits here, blocking.
     fn on_exit(&mut self) {
+        self.computer.controller.shutdown();
         self.terminals.close_all();
         let dirty = self.editors.map.values().filter(|vm| vm.dirty).count();
         if dirty > 0 {
@@ -90,6 +91,7 @@ impl App {
         while let Ok(msg) = self.events_rx.try_recv() {
             self.on_msg(msg);
         }
+        self.poll_computer(ctx);
         for id in self.terminals.poll_exits() {
             self.close_terminal(id);
         }
@@ -219,6 +221,7 @@ impl App {
 
     /// Draws the whole window except the error modal.
     pub(super) fn draw(&mut self, ui: &mut egui::Ui) {
+        self.note_computer_input(ui.ctx());
         // Keeps the editors' galleys valid across views that draw none (Home, a Preview).
         editor::atlas_stamp(ui);
         crate::workspace::find::update(self, ui.ctx());
@@ -260,6 +263,8 @@ impl App {
         multi_modal::show(self, &ctx);
         // Last, so its question is on top of the dialog that asked it.
         delete::show(self, &ctx);
+        crate::agents::computer::show(self, &ctx);
+        crate::agents::computer::stop_strip(self, &ctx);
         backup_modal::show(self, &ctx);
         quit::show(self, &ctx);
         crate::ui::selection_menu::show(self, &ctx);

@@ -204,6 +204,8 @@ palette! {
     /// Muted fill behind OK-colored text (e.g. Auto: ON), avoiding a glowing solid mint.
     ok_bg = "#123b2f", "#c7e6d8";
     warn = "#d29922", "#805000";
+    /// Muted fill behind warning-colored text (the Computer Use pill while on).
+    warn_bg = "#3a2d0e", "#f5e6bf";
     danger = "#f85149", "#b81e28";
     /// Prompt-cache "N min left" text: a muted jade readable on card fills.
     cache_fresh = "#4fae8e", "#196b4e";
@@ -593,6 +595,7 @@ mod palette_tests {
         assert!(contrast(p.on_accent, p.accent_fill) >= 4.5);
         assert!(contrast(p.on_accent, p.danger) >= 4.5);
         assert!(contrast(p.ok, p.ok_bg) >= 4.0);
+        assert!(contrast(p.warn, p.warn_bg) >= 4.0);
     }
 
     #[test]

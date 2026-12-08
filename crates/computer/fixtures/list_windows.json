@@ -1,0 +1,33 @@
+{
+ "content": [
+  {
+   "text": "Found 1 window(s).\n- TextEdit (pid 81322) \"Untitled\" [window_id: 809]",
+   "type": "text"
+  }
+ ],
+ "structuredContent": {
+  "current_space_id": 1,
+  "windows": [
+   {
+    "app_name": "TextEdit",
+    "bounds": {
+     "height": 439.0,
+     "width": 673.0,
+     "x": 425.0,
+     "y": 100.0
+    },
+    "current_space_id": 1,
+    "is_on_screen": true,
+    "layer": 0,
+    "on_current_space": true,
+    "pid": 501,
+    "space_ids": [
+     1
+    ],
+    "title": "Untitled",
+    "window_id": 11,
+    "z_index": 0
+   }
+  ]
+ }
+}

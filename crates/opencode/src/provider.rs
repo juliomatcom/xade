@@ -151,6 +151,10 @@ impl AgentProvider for OpenCodeProvider {
     }
 
     /// Starts a session process. Must be called inside a tokio runtime.
+    fn supports_computer_use(&self) -> bool {
+        true
+    }
+
     fn spawn(&self, cfg: SpawnConfig) -> Result<SessionHandle, ProviderError> {
         let binary = self.binary().ok_or(ProviderError::NotInstalled)?;
         spawn_session(binary, cfg, self.quiet)
@@ -309,6 +313,7 @@ mod tests {
                 effort: Effort::Default,
                 auto_mode: false,
                 resume: None,
+                computer_use: None,
             }),
             Err(ProviderError::NotInstalled)
         ));

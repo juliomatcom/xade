@@ -376,6 +376,18 @@ impl CodexProvider {
     }
 }
 
+/// The oldest release (`major.minor`) Computer Use was verified with. Pre-releases of it count:
+/// the build verified was one.
+const COMPUTER_USE_SINCE: (u64, u64) = (0, 171);
+
+fn has_computer_use(version: &str) -> bool {
+    let mut parts = version.split(['.', '-']).map(str::parse::<u64>);
+    match (parts.next(), parts.next()) {
+        (Some(Ok(major)), Some(Ok(minor))) => (major, minor) >= COMPUTER_USE_SINCE,
+        _ => false,
+    }
+}
+
 impl AgentProvider for CodexProvider {
     fn id(&self) -> ProviderId {
         ProviderId::Codex
@@ -407,6 +419,15 @@ impl AgentProvider for CodexProvider {
 
     fn cli_version(&self) -> Option<String> {
         CodexProvider::cli_version(self)
+    }
+
+    fn supports_computer_use(&self) -> bool {
+        // An older CLI may reject the server's settings, which would fail the whole session.
+        CodexProvider::cli_version(self).is_some_and(|v| has_computer_use(&v))
+    }
+
+    fn computer_use_follows_auto(&self) -> bool {
+        true
     }
 
     fn spawn(&self, cfg: SpawnConfig) -> Result<SessionHandle, ProviderError> {
@@ -696,6 +717,7 @@ mod tests {
                 effort: Effort::Default,
                 auto_mode: false,
                 resume: None,
+                computer_use: None,
             }),
             Err(ProviderError::NotInstalled)
         ));
@@ -729,5 +751,17 @@ mod tests {
                 "{bad:?}"
             );
         }
+    }
+
+    #[test]
+    fn computer_use_needs_the_verified_codex_release_or_newer() {
+        for ok in ["0.171.0-alpha.13.2", "0.171.0", "0.172.3", "1.0.0"] {
+            assert!(has_computer_use(ok), "{ok}");
+        }
+        for old in ["0.170.9", "0.9.0", "", "nightly"] {
+            assert!(!has_computer_use(old), "{old}");
+        }
+        // Unknown until a preflight read it.
+        assert!(!CodexProvider::with_binary("codex".into()).supports_computer_use());
     }
 }

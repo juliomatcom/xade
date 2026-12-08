@@ -1,0 +1,22 @@
+{
+ "content": [
+  {
+   "text": "✅ Inserted 7 char(s) into [1] AXTextArea \"\" A net-zero key edit (space, backspace) was sent so the document registers the change and saves it; an accessibility write alone does not.",
+   "type": "text"
+  }
+ ],
+ "structuredContent": {
+  "delivery": {
+   "delivered_count": 7,
+   "mode": "background"
+  },
+  "effect": "confirmed",
+  "evidence": [
+   {
+    "kind": "value_readback"
+   }
+  ],
+  "route": "accessibility",
+  "summary": "✅ Inserted 7 char(s) into [1] AXTextArea \"\" A net-zero key edit (space, backspace) was sent so the document registers the change and saves it; an accessibility write alone does not."
+ }
+}

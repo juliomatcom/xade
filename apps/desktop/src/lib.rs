@@ -109,6 +109,12 @@ fn attach_parent_console() {
     }
 }
 
+/// Runs the Computer Use stdio server when the command line asks for it; its exit code.
+pub fn run_tool_server() -> Option<i32> {
+    let first = std::env::args_os().nth(1)?;
+    (first == xade_computer::BRIDGE_FLAG).then(xade_computer::run_bridge)
+}
+
 /// Starts Xade: the command line, the data folder, logging, the backend and the window.
 pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     #[cfg(windows)]
@@ -187,6 +193,9 @@ pub struct Launch {
     /// The Local provider, for the screens that manage it; `None` when the app runs without one
     /// (the e2e tests, which may set it).
     pub local: Option<Arc<LocalProvider>>,
+    /// Replaces the app's Computer Use controller, with no system-wide stop shortcut: for the
+    /// e2e tests, which must not touch this machine's desktop.
+    pub computer: Option<xade_computer::ComputerController>,
     writer: xade_store::WriterHandle,
     reader: StoreReader,
     config_path: PathBuf,
@@ -213,6 +222,10 @@ impl Launch {
             initial_workspace,
         );
         app.local = self.local;
+        if let Some(controller) = self.computer {
+            app.computer = agents::computer::Computer::with(controller, false);
+            app.watch_computer(&cc.egui_ctx);
+        }
         // `App::new` applied the settings before the provider was attached.
         if let Some(local) = &app.local {
             local.set_disabled_tools(app.config.local_ai_disabled_tools.clone());
@@ -277,6 +290,7 @@ pub fn backend_with(
         event_rx,
         providers,
         local: None,
+        computer: None,
         writer,
         reader,
         config_path: settings::config::path(dir),

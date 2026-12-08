@@ -1,6 +1,6 @@
 //! One task per live session: the only place provider events become writes and `AppEvent`s.
 
-use std::collections::VecDeque;
+use std::collections::{HashSet, VecDeque};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
@@ -10,10 +10,11 @@ use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
 use tokio::sync::watch;
 use tokio::time::timeout;
 use uuid::Uuid;
+use xade_core::computer::{holds_screenshot, is_computer_call, stored_input, stored_output};
 use xade_core::{
-    extract_memory_tags, format_team_instructions, AgentProvider, Delivery, Effort, Message,
-    ProviderEvent, Role, Session, SessionCommand, SessionHandle, SessionId, SessionOrigin,
-    SessionStatus, SpawnConfig,
+    extract_memory_tags, format_team_instructions, AgentProvider, ComputerMcpSpec, Delivery,
+    Effort, Message, ProviderEvent, Role, Session, SessionCommand, SessionHandle, SessionId,
+    SessionOrigin, SessionStatus, SpawnConfig,
 };
 use xade_store::{WriteOp, WriterHandle};
 
@@ -48,6 +49,7 @@ pub(crate) enum ActorCmd {
         enable_auto: bool,
     },
     SetAutoMode(bool),
+    SetComputerUse(Option<ComputerMcpSpec>),
     SetModel(String),
     SetEffort(Effort),
     Rename(String),
@@ -69,6 +71,12 @@ pub(crate) struct Actor {
     pending_effort: Option<Effort>,
     /// Auto changed on a provider that needs a new process for it.
     pending_auto: bool,
+    /// What the next process gets.
+    computer_use: Option<ComputerMcpSpec>,
+    /// What the running process was started with.
+    computer_attached: Option<ComputerMcpSpec>,
+    /// Calls of the `computer` tool awaiting their result, which is cleaned before storing.
+    computer_calls: HashSet<String>,
     last_error: Option<String>,
     /// A fork's history, team instructions and the manager's preamble, prepended to the first
     /// prompt only.
@@ -125,6 +133,9 @@ impl Actor {
             pending_model: None,
             pending_effort: None,
             pending_auto: false,
+            computer_use: None,
+            computer_attached: None,
+            computer_calls: HashSet::new(),
             last_error: None,
             handoff: None,
             handoff_sent: None,
@@ -158,6 +169,13 @@ impl Actor {
     /// Attaches the multi-session coordinator channel and open generation.
     pub(crate) fn with_team(mut self, team: Option<(UnboundedSender<MemberSignal>, u64)>) -> Self {
         self.team = team;
+        self
+    }
+
+    /// The spec the process handed to `new` was started with.
+    pub(crate) fn with_computer_use(mut self, spec: Option<ComputerMcpSpec>) -> Self {
+        self.computer_use.clone_from(&spec);
+        self.computer_attached = spec;
         self
     }
 
@@ -478,6 +496,10 @@ impl Actor {
                 self.set_auto(on);
                 return self.apply_pending().await;
             }
+            ActorCmd::SetComputerUse(spec) => {
+                self.computer_use = spec;
+                return self.apply_pending().await;
+            }
             ActorCmd::SetModel(m) => {
                 if self.session.multi_session_id.is_some() {
                     return true;
@@ -599,7 +621,9 @@ impl Actor {
     }
 
     fn set_auto(&mut self, on: bool) {
-        if self.session.auto_mode != on && self.provider.respawn_on_auto_change() {
+        let built_for_one = self.provider.respawn_on_auto_change()
+            || self.computer_attached.is_some() && self.provider.computer_use_follows_auto();
+        if self.session.auto_mode != on && built_for_one {
             self.pending_auto = true;
         }
         self.session.auto_mode = on;
@@ -693,7 +717,13 @@ impl Actor {
                 let mut m = self.insert_message(Role::ToolCall, String::new());
                 m.tool_name = Some(name.clone());
                 m.tool_use_id = Some(tool_use_id.clone());
-                m.tool_payload_json = Some(input_json.clone());
+                let attached = self.computer_attached.is_some();
+                m.tool_payload_json = Some(if is_computer_call(name, input_json, attached) {
+                    self.computer_calls.insert(tool_use_id.clone());
+                    stored_input(input_json)
+                } else {
+                    input_json.clone()
+                });
                 self.store_message(m);
             }
             ProviderEvent::ToolResult {
@@ -702,9 +732,18 @@ impl Actor {
                 is_error,
                 structured_json,
             } => {
-                let mut m = self.insert_message(Role::ToolResult, output.clone());
+                // A `computer` result holds screenshots: only its cleaned text is kept.
+                let computer = self.computer_calls.remove(tool_use_id)
+                    || self.computer_attached.is_some()
+                        && holds_screenshot(output, structured_json.as_deref());
+                let (text, payload) = if computer {
+                    (stored_output(output), None)
+                } else {
+                    (output.clone(), structured_json.clone())
+                };
+                let mut m = self.insert_message(Role::ToolResult, text);
                 m.tool_use_id = Some(tool_use_id.clone());
-                m.tool_payload_json = structured_json.clone();
+                m.tool_payload_json = payload;
                 m.is_error = *is_error;
                 self.store_message(m);
             }
@@ -764,8 +803,11 @@ impl Actor {
     /// Respawns with `resume` when a model, effort or (where the provider needs it) Auto change
     /// is pending and the session is idle. Returns false when the new child could not be started.
     async fn apply_pending(&mut self) -> bool {
-        let pending =
-            self.pending_model.is_some() || self.pending_effort.is_some() || self.pending_auto;
+        let attach = self.computer_use.is_some() && self.computer_use != self.computer_attached;
+        let pending = self.pending_model.is_some()
+            || self.pending_effort.is_some()
+            || self.pending_auto
+            || attach;
         if self.status != SessionStatus::Idle || !pending {
             return true;
         }
@@ -796,7 +838,9 @@ impl Actor {
             effort,
             auto_mode: self.session.auto_mode,
             resume: self.session.provider_session_id.clone(),
+            computer_use: self.computer_use.clone(),
         };
+        self.computer_attached.clone_from(&self.computer_use);
         match self.provider.spawn(cfg) {
             Ok(h) => {
                 self.handle = h;

@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { renderToString } from "react-dom/server";
 import { I18nextProvider } from "react-i18next";
 import App from "./App";
+import ComputerUse from "./ComputerUse";
 import Newsletter from "./Newsletter";
 import Privacy from "./Privacy";
 import SharedMemory from "./SharedMemory";
@@ -20,6 +21,7 @@ const PAGES: Record<string, [keyof Messages["meta"], () => ReactNode]> = {
   "shared-memory/index.html": ["memory", () => <SharedMemory />],
   "teams/index.html": ["teams", () => <Teams />],
   "local-ai/index.html": ["localAi", () => <LocalAI />],
+  "computer-use/index.html": ["computerUse", () => <ComputerUse />],
   "newsletter/index.html": ["newsletter", () => <Newsletter />],
   "privacy/index.html": ["privacy", () => <Privacy />],
   "terms/index.html": ["terms", () => <Terms />],

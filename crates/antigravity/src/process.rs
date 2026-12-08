@@ -19,6 +19,7 @@ use xade_core::{
 use crate::translate::Translator;
 use xade_acp::config::config_option;
 use xade_acp::io::{killpg, lock, read_stderr, read_stdout, shutdown, StderrTail, SIGTERM_WAIT};
+use xade_acp::mcp::mcp_servers;
 use xade_acp::permission::{cancelled, parse_options, permission_reply, PermOption};
 use xade_acp::rpc::{self, Incoming, RpcError};
 
@@ -291,14 +292,15 @@ impl Agent {
         self.phase = Phase::CreatingSession;
         let cwd = std::path::absolute(&self.cfg.cwd).unwrap_or_else(|_| self.cfg.cwd.clone());
         let cwd = cwd.to_string_lossy().into_owned();
+        let mcp = mcp_servers(self.cfg.computer_use.as_ref());
         match self.cfg.resume.clone() {
             Some(sid) => {
-                let params = json!({"sessionId": sid, "cwd": cwd, "mcpServers": []});
+                let params = json!({"sessionId": sid, "cwd": cwd, "mcpServers": mcp});
                 self.request("session/resume", params, Pending::Session)
                     .await;
             }
             None => {
-                let params = json!({"cwd": cwd, "mcpServers": []});
+                let params = json!({"cwd": cwd, "mcpServers": mcp});
                 self.request("session/new", params, Pending::Session).await;
             }
         }

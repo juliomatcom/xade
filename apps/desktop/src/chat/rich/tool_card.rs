@@ -23,6 +23,15 @@ pub enum CardStatus {
     Unknown,
 }
 
+/// User-facing tool name: hides the internal MCP prefix on Xade's own computer tool.
+pub fn display_name(name: &str) -> &str {
+    if xade_core::computer::is_computer_tool(name) {
+        "Computer"
+    } else {
+        name
+    }
+}
+
 /// One-line description of a tool call.
 pub fn summary(name: &str, input_json: &str) -> String {
     let input: Option<Value> = serde_json::from_str(input_json).ok();
@@ -33,6 +42,24 @@ pub fn summary(name: &str, input_json: &str) -> String {
             .and_then(Value::as_str)
             .map(str::to_string)
     };
+    if xade_core::computer::is_computer_tool(name) {
+        if let Some(action) = field("action") {
+            let detail = field("combo")
+                .or_else(|| field("app"))
+                .or_else(|| field("title"))
+                .or_else(|| {
+                    input
+                        .as_ref()
+                        .and_then(|v| v.get("mark"))
+                        .and_then(Value::as_u64)
+                        .map(|m| format!("#{m}"))
+                });
+            return match detail {
+                Some(d) => format!("{action} {}", clip(&d, SUMMARY_LIMIT)),
+                None => action,
+            };
+        }
+    }
     let found = match name {
         "Bash" => field("command").map(|c| clip(c.lines().next().unwrap_or(""), SUMMARY_LIMIT)),
         "Read" | "Edit" | "MultiEdit" | "Write" => field("file_path"),
@@ -210,7 +237,7 @@ pub fn show(
             ui.set_width(ui.available_width());
             let head = |ui: &mut egui::Ui| {
                 status_icon(ui, status);
-                ui.label(RichText::new(name).strong());
+                ui.label(RichText::new(display_name(name)).strong());
                 let text = cached_summary(ui, name, input);
                 ui.add(egui::Label::new(RichText::new(text).color(theme::text_muted())).truncate());
             };
@@ -276,13 +303,13 @@ struct GroupInfo {
 fn describe(c: &GroupCall) -> String {
     let name = c.call.tool_name.as_deref().unwrap_or("tool");
     let input = c.call.tool_payload_json.as_deref().unwrap_or("");
-    format!("{name} {}", summary(name, input))
+    format!("{} {}", display_name(name), summary(name, input))
 }
 
 fn group_info(calls: &[GroupCall]) -> GroupInfo {
     let mut counts: Vec<(&str, usize)> = Vec::new();
     for c in calls {
-        let name = c.call.tool_name.as_deref().unwrap_or("tool");
+        let name = display_name(c.call.tool_name.as_deref().unwrap_or("tool"));
         match counts.iter_mut().find(|(n, _)| *n == name) {
             Some((_, k)) => *k += 1,
             None => counts.push((name, 1)),

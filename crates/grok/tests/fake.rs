@@ -55,6 +55,7 @@ impl Fake {
                 effort,
                 auto_mode: auto,
                 resume: resume.map(String::from),
+                computer_use: None,
             })
             .expect("spawn")
     }
@@ -685,4 +686,54 @@ async fn a_permission_request_after_stop_is_cancelled_and_never_shown() {
         .find(|f| f["id"] == "p1")
         .expect("reply");
     assert_eq!(reply["result"]["outcome"]["outcome"], "cancelled");
+}
+
+#[tokio::test]
+async fn computer_use_is_offered_over_acp_for_new_and_resumed_conversations() {
+    let entry = serde_json::json!([{
+        "name": "xade_computer",
+        "command": "/apps/xade",
+        "args": ["--mcp-computer"],
+        "env": [{"name": "XADE_COMPUTER_PORT", "value": "1"}],
+    }]);
+    let spec = xade_core::ComputerMcpSpec {
+        command: "/apps/xade".into(),
+        args: vec!["--mcp-computer".into()],
+        env: vec![("XADE_COMPUTER_PORT".into(), "1".into())],
+    };
+    for (fixture, resume, method) in [
+        ("simple_turn", None, "session/new"),
+        ("bad_resume", Some("gone"), "session/resume"),
+    ] {
+        for (computer_use, expected) in [
+            (Some(spec.clone()), entry.clone()),
+            (None, serde_json::json!([])),
+        ] {
+            let f = fake(fixture);
+            let mut h = f
+                .provider
+                .spawn(SpawnConfig {
+                    cwd: std::env::temp_dir(),
+                    model_id: String::new(),
+                    effort: Effort::Default,
+                    auto_mode: false,
+                    resume: resume.map(String::from),
+                    computer_use,
+                })
+                .expect("spawn");
+            prompt(&h, "hi");
+            wait_for_log(&f, method).await;
+            let sent = f.sent();
+            let request = sent
+                .iter()
+                .find(|m| m["method"] == method)
+                .expect("request");
+            assert_eq!(request["params"]["mcpServers"], expected, "{method}");
+            // A refused resume ends the process by itself.
+            let _ = h.commands.send(SessionCommand::Shutdown);
+            timeout(WAIT, async { while h.events.recv().await.is_some() {} })
+                .await
+                .expect("ended");
+        }
+    }
 }

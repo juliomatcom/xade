@@ -1,0 +1,14 @@
+{
+ "_fixture": "hand-authored from the v0.52.0 source, not recorded",
+ "content": [
+  {
+   "type": "text",
+   "text": "background delivery is unavailable"
+  }
+ ],
+ "isError": true,
+ "structuredContent": {
+  "code": "background_unavailable",
+  "effect": "refused"
+ }
+}
