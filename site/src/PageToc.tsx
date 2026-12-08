@@ -60,9 +60,9 @@ export default function PageToc() {
   return (
     <aside
       aria-label="On this page"
-      className="pointer-events-auto fixed left-5 top-24 z-30 hidden w-44 min-[1500px]:block 2xl:w-52"
+      className="pointer-events-none fixed inset-y-0 left-0 z-30 hidden w-56 bg-gradient-to-r from-ink via-ink/95 to-transparent pl-5 pr-6 pt-24 min-[1500px]:block 2xl:w-64"
     >
-      <ol className="space-y-3 border-l border-edge/80 pl-3 font-mono text-sm leading-snug">
+      <ol className="pointer-events-auto space-y-3 border-l border-edge pl-3 font-mono text-sm leading-snug">
         {entries.map((item, idx) => {
           const isCurrent = item.id === active;
           return (
@@ -73,7 +73,7 @@ export default function PageToc() {
                 className={`group -ml-[13px] flex items-start gap-2 border-l-2 pl-3 transition ${
                   isCurrent
                     ? "border-jade font-semibold text-white"
-                    : "border-transparent text-slate-300/80 hover:border-slate-500 hover:text-white"
+                    : "border-transparent text-slate-300 hover:border-slate-500 hover:text-white"
                 }`}
               >
                 <span className={`shrink-0 tabular-nums ${isCurrent ? "text-jade" : "text-slate-400 group-hover:text-jade"}`}>
