@@ -914,9 +914,11 @@ mod tests {
             !provider.pool().has_active_lease(&model.id)
         })
         .await;
-        // And with it the server, once the grace passes.
-        eventually("server stopped", || !xade_core::proc::pid_alive(pid)).await;
-        assert!(pids(&rig.store).is_empty());
+        // And with it the server and its pid file, once the grace passes.
+        eventually("server stopped", || {
+            !xade_core::proc::pid_alive(pid) && pids(&rig.store).is_empty()
+        })
+        .await;
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
