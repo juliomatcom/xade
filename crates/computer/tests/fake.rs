@@ -160,15 +160,18 @@ fn observe(screenshot: bool) -> Value {
 fn observe_lists_other_windows_and_marks_and_hides_passwords() {
     let fake = Fake::new(Platform::MacOs, BACKGROUND);
     let text = fake.ok(observe(false));
-    assert_eq!(
-        text,
-        "Target: Safari — Inbox\n\
-         Other windows: Notes — Shopping\n\
-         [0] button \"Save\"\n\
-         [1] textfield \"Search\" = \"cats\"\n\
-         [2] password field \"Password\"\n\
-         [3] button \"Delete\" (disabled)"
+    assert!(
+        text.starts_with(
+            "Target: TextEdit — Untitled\n\
+             Other windows: Notes — Shopping\n\
+             [0] window \"Untitled\"\n\
+             [1] textarea \"First Text View\"\n\
+             [2] button \"\"\n"
+        ),
+        "{text}"
     );
+    assert!(text.contains("\n[5] menubutton \"document actions\" (disabled)\n"));
+    assert!(text.ends_with("\n[14] menubaritem \"Help\""), "{text}");
     let (name, arguments) = fake.last();
     assert_eq!(name, "get_window_state");
     assert_eq!(arguments["max_elements"], 150);
@@ -176,11 +179,20 @@ fn observe_lists_other_windows_and_marks_and_hides_passwords() {
     fake.assert_matches_schema();
 }
 
+/// Read back after the recorded `type_text`: the field's value is its label, shown once.
+#[test]
+fn a_typed_value_is_read_back_once() {
+    let fake = Fake::new(Platform::MacOs, BACKGROUND);
+    fake.scenario(json!({"replies": {"get_window_state": ["window_state_typed"]}}));
+    let seen = fake.ok(observe(false));
+    assert!(seen.contains("\n[1] textarea \"fixture\"\n"), "{seen}");
+}
+
 #[test]
 fn a_screenshot_is_attached_only_when_allowed() {
     let fake = Fake::new(Platform::MacOs, BACKGROUND);
     let result = fake.computer.call(fake.session, &observe(true));
-    assert!(read(&result).0.ends_with("[screenshot 640x400]"));
+    assert!(read(&result).0.ends_with("[screenshot 1280x835]"));
     assert_eq!(result["content"][1]["type"], "image");
     assert_eq!(fake.last().1["max_image_dimension"], 1280);
 
@@ -208,7 +220,7 @@ fn clicks_go_to_a_mark_or_a_screenshot_pixel_and_stale_the_marks() {
         .contains("observe"));
     fake.ok(observe(false));
     let ack = fake.ok(json!({"action": "click", "mark": 0}));
-    assert_eq!(ack, "ok; focus=Safari — Inbox; marks stale");
+    assert_eq!(ack, "ok; focus=TextEdit — Untitled; marks stale");
     assert_eq!(
         fake.last().1,
         json!({"pid": 501, "element_token": "s00000001:0", "delivery_mode": "background"})
@@ -228,7 +240,7 @@ fn clicks_go_to_a_mark_or_a_screenshot_pixel_and_stale_the_marks() {
                "delivery_mode": "background"})
     );
     assert!(fake
-        .err(json!({"action": "click", "x": 640, "y": 1}))
+        .err(json!({"action": "click", "x": 1280, "y": 1}))
         .contains("outside"));
     fake.ok(json!({"action": "click", "x": 1, "y": 1, "double": true}));
     assert_eq!(fake.last().0, "double_click");
@@ -240,17 +252,18 @@ fn the_other_actions_reach_the_driver_in_its_own_terms() {
     let fake = Fake::new(Platform::MacOs, BACKGROUND);
     fake.ok(observe(false));
     // A drag between marks measures the window without showing the image.
-    fake.ok(json!({"action": "drag", "from_mark": 0, "to_mark": 1}));
+    fake.ok(json!({"action": "drag", "from_mark": 1, "to_mark": 2}));
     let (name, drag) = fake.last();
     assert_eq!(name, "drag");
-    // Mark 0 is centred on (350, 160) on screen: the window starts at (100, 50), scale 0.8.
+    // The text area is centred on (753, 324) and the close button on (441, 116); the window
+    // starts at (425, 100) and its screenshot is 1280 pixels for 673 points.
     assert_eq!(
         (drag["from_x"].as_f64(), drag["from_y"].as_f64()),
-        (Some(200.0), Some(88.0))
+        (Some(624.0), Some(426.0))
     );
     assert_eq!(
         (drag["to_x"].as_f64(), drag["to_y"].as_f64()),
-        (Some(200.0), Some(120.0))
+        (Some(30.0), Some(30.0))
     );
 
     fake.ok(json!({"action": "scroll", "dy": 3, "dx": -2}));
@@ -281,14 +294,18 @@ fn the_other_actions_reach_the_driver_in_its_own_terms() {
 #[test]
 fn typed_text_is_never_echoed() {
     let fake = Fake::new(Platform::MacOs, BACKGROUND);
-    fake.ok(observe(false));
+    // The recorded password box.
+    fake.scenario(json!({"replies": {"get_window_state": ["password_dialog"]}}));
+    let seen = fake.ok(observe(false));
+    assert!(seen.contains("\n[2] password field \"\"\n"), "{seen}");
+    assert!(!seen.contains('\u{f79a}'), "not even its mask: {seen}");
     assert_eq!(
         fake.ok(json!({"action": "type", "text": "hunter2", "mark": 2})),
-        "ok; typed [hidden]; focus=Safari — Inbox; marks stale"
+        "ok; typed [hidden]; focus=TextEdit — Untitled; marks stale"
     );
     assert_eq!(
         fake.ok(json!({"action": "type", "text": "hello"})),
-        "ok; typed 5 chars; focus=Safari — Inbox; marks stale"
+        "ok; typed 5 chars; focus=TextEdit — Untitled; marks stale"
     );
     fake.scenario(json!({"replies": {"type_text": ["unknown_tool"]}}));
     for bad in [
@@ -313,7 +330,7 @@ fn xades_own_windows_are_never_a_target() {
         .err(json!({"action": "observe", "app": "xade"}))
         .contains("no window"));
     // Front window and all, Xade is not picked or listed.
-    assert!(fake.ok(observe(false)).starts_with("Target: Safari"));
+    assert!(fake.ok(observe(false)).starts_with("Target: TextEdit"));
     assert!(fake.sent().iter().all(|(_, a)| a["pid"] != XADE_PID));
 }
 
@@ -373,7 +390,7 @@ fn whoever_shows_the_activity_hears_of_every_change() {
     fake.ok(observe(false));
     let activity = fake.computer.activity().expect("driving");
     assert_eq!(activity.session, fake.session);
-    assert_eq!(activity.app.as_deref(), Some("Safari"));
+    assert_eq!(activity.app.as_deref(), Some("TextEdit"));
     assert_eq!(activity.mode, ControlMode::Background);
     fake.computer.stop();
     assert_eq!(heard.lock().unwrap().last(), Some(&None));
@@ -454,11 +471,11 @@ fn real_input_puts_the_target_in_front_of_xade_first() {
 fn a_point_under_the_stop_strip_is_refused_and_one_beside_it_is_not() {
     let fake = Fake::new(Platform::MacOs, FOREGROUND);
     fake.ok(observe(true));
-    // The strip over the top middle of the target, which starts at (100, 50): screenshot
-    // pixel (x, y) is the screen point (100 + 1.25 x, 50 + 1.25 y).
+    // The strip over the top middle of the target, which starts at (425, 100) and shows 673
+    // points in 1280 pixels: pixel (500, 20) is the screen point (688, 111).
     fake.scenario(json!({"extra_windows": [{
         "window_id": 100, "pid": std::process::id(), "app_name": "xade", "title": "Computer Use",
-        "bounds": {"x": 300, "y": 50, "width": 200, "height": 40},
+        "bounds": {"x": 662, "y": 100, "width": 200, "height": 40},
         "layer": 3, "z_index": 9, "is_on_screen": true
     }]}));
     let input = |name: &str| {
@@ -466,18 +483,18 @@ fn a_point_under_the_stop_strip_is_refused_and_one_beside_it_is_not() {
         inputs.contains(&name)
     };
     for covered in [
-        json!({"action": "click", "x": 200, "y": 10}),
-        json!({"action": "click", "x": 200, "y": 10, "double": true}),
-        json!({"action": "scroll", "x": 200, "y": 10, "dy": 1}),
-        json!({"action": "drag", "from_x": 200, "from_y": 10, "to_x": 10, "to_y": 300}),
-        json!({"action": "drag", "from_x": 10, "from_y": 300, "to_x": 200, "to_y": 10}),
+        json!({"action": "click", "x": 500, "y": 20}),
+        json!({"action": "click", "x": 500, "y": 20, "double": true}),
+        json!({"action": "scroll", "x": 500, "y": 20, "dy": 1}),
+        json!({"action": "drag", "from_x": 500, "from_y": 20, "to_x": 10, "to_y": 600}),
+        json!({"action": "drag", "from_x": 10, "from_y": 600, "to_x": 500, "to_y": 20}),
     ] {
         assert!(fake.err(covered).contains("under Xade's Stop strip"));
     }
     assert!(fake.sent().iter().all(|(name, _)| !input(name)));
     // Just left of it, and just below it.
-    fake.ok(json!({"action": "click", "x": 155, "y": 10}));
-    fake.ok(json!({"action": "click", "x": 200, "y": 33}));
+    fake.ok(json!({"action": "click", "x": 400, "y": 20}));
+    fake.ok(json!({"action": "click", "x": 500, "y": 90}));
     assert_eq!(fake.sent().iter().filter(|(n, _)| input(n)).count(), 2);
 }
 

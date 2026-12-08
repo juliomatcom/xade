@@ -50,3 +50,14 @@ body {
 .hljs-quote { color: #94a3b8; font-style: italic; }
 .hljs-link { color: #34d399; text-decoration: underline; }
 .hljs-string { color: #cbd5e1; }
+
+/* WebVTT narration captions on demo videos. */
+video::cue {
+  background: rgb(2 6 23 / 0.82);
+  color: #f8fafc;
+  font-family: var(--font-sans);
+  font-size: 0.95rem;
+  font-weight: 500;
+  line-height: 1.45;
+  text-shadow: 0 1px 2px rgb(0 0 0 / 0.65);
+}

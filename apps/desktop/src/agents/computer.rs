@@ -20,6 +20,8 @@ use crate::ui::icons;
 /// Width of the dialog's content.
 const WIDTH: f32 = 640.0;
 const STRIP_SIZE: [f32; 2] = [460.0, 40.0];
+/// Longest session title in the strip, so the app and mode after it stay in view.
+const STRIP_TITLE: usize = 18;
 /// Distance of the Stop strip from the top of the screen.
 const STRIP_TOP: f32 = 36.0;
 /// Shown before the download starts.
@@ -350,6 +352,17 @@ impl App {
     }
 }
 
+/// `text` cut to `max` characters, with an ellipsis.
+fn short(text: &str, max: usize) -> std::borrow::Cow<'_, str> {
+    if text.chars().count() <= max {
+        return text.into();
+    }
+    let mut cut: String = text.chars().take(max - 1).collect();
+    cut.truncate(cut.trim_end().len());
+    cut.push('…');
+    cut.into()
+}
+
 /// The always-on-top strip with a Stop button, shown while a session drives the computer.
 pub(crate) fn stop_strip(app: &mut App, ctx: &egui::Context) {
     let Some(activity) = app.computer.controller.activity() else {
@@ -367,7 +380,7 @@ pub(crate) fn stop_strip(app: &mut App, ctx: &egui::Context) {
         ControlMode::Foreground => t.computer_strip_foreground,
     };
     let target = activity.app.as_deref().unwrap_or(t.computer_strip_no_app);
-    let line = (t.computer_strip)(title, target, mode);
+    let line = (t.computer_strip)(&short(title, STRIP_TITLE), target, mode);
     let mut builder = egui::ViewportBuilder::default()
         .with_title(t.computer_title)
         .with_inner_size(STRIP_SIZE)
@@ -760,6 +773,15 @@ fn readiness(ui: &mut egui::Ui, dialog: &Dialog, asked: &mut Option<Asked>) {
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_long_title_is_cut_for_the_strip() {
+        assert_eq!(short("Fix it", 18), "Fix it");
+        assert_eq!(
+            short("Post the v0.22.0 release note to the team", 18),
+            "Post the v0.22.0…"
+        );
+    }
 
     /// Draws one frame and returns every text on it.
     fn texts(app: &mut App, ctx: &egui::Context) -> Vec<String> {

@@ -64,7 +64,14 @@ used = {}
 
 def windows(arguments):
     reply = fixture("list_windows")
-    listed = reply["structuredContent"]["windows"]
+    recorded = reply["structuredContent"]["windows"][0]
+    # The recording has TextEdit alone; the tests also need another app and Xade in front.
+    recorded["z_index"] = 2
+    listed = [
+        {**recorded, "pid": 4242, "window_id": 99, "app_name": "xade", "title": "Workspace", "z_index": 3},
+        recorded,
+        {**recorded, "pid": 502, "window_id": 12, "app_name": "Notes", "title": "Shopping", "z_index": 1},
+    ]
     listed += scenario().get("extra_windows", [])
     for window in listed:
         if window["window_id"] == front:

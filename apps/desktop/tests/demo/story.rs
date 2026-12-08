@@ -196,16 +196,19 @@ pub fn record(out: &Path) {
             id: ProviderId::Claude,
             stage: stage.clone(),
             history: claude,
+            computer: true,
         }),
         Arc::new(DemoProvider {
             id: ProviderId::Antigravity,
             stage: stage.clone(),
             history: Vec::new(),
+            computer: false,
         }),
         Arc::new(DemoProvider {
             id: ProviderId::OpenCode,
             stage: stage.clone(),
             history: Vec::new(),
+            computer: true,
         }),
     ];
     saved_team(&root.join("data"));
@@ -266,6 +269,7 @@ fn team_and_solo(cam: &mut Camera, out: &Path) {
     solo_turn(cam, cam.now());
 
     // Pick the team.
+    cam.beat("Start a saved team");
     cam.run(10);
     cam.click("Multi");
     cam.run_until_ui("the New Multi-Session modal", |c| {
@@ -289,6 +293,7 @@ fn team_and_solo(cam: &mut Camera, out: &Path) {
     cam.run(6);
 
     // Brief the lead.
+    cam.beat("Brief the lead");
     cam.focus_chat("Team");
     cam.type_text(TEAM_PROMPT, 1);
     cam.run(6);
@@ -297,6 +302,7 @@ fn team_and_solo(cam: &mut Camera, out: &Path) {
     lead_plans(cam);
 
     // The hand-off reaches both teammates at once, while the lead keeps going.
+    cam.beat("The lead plans and hands off");
     cam.await_prompt(OPUS, 1);
     cam.await_prompt(FLASH, 1);
     let start = cam.now();
@@ -306,6 +312,7 @@ fn team_and_solo(cam: &mut Camera, out: &Path) {
 
     // All three at work: move in close on their replies and their hopping icons.
     cam.run_until(start + 10);
+    cam.beat("All three work at once");
     let left = cam.ui.get_by_label("Team").rect().left();
     let stop = cam.ui.get_by_label_contains("Stop All").rect();
     let close = cam.close_up(left - 20.0, stop.right() + 24.0, stop.bottom() + 54.0);
@@ -317,6 +324,7 @@ fn team_and_solo(cam: &mut Camera, out: &Path) {
 
     // Then look over OpenCode's shoulder while its tests run.
     cam.run_until(tests_end - TESTS - 5);
+    cam.beat("One teammate's tests run");
     cam.tab("#v4-flash-1");
     cam.run_until(tests_end - 45);
     cam.still(&out.join("member.png"));
@@ -324,6 +332,7 @@ fn team_and_solo(cam: &mut Camera, out: &Path) {
     cam.tab("Team");
 
     // The green light goes back to the team, and the lead wraps up.
+    cam.beat("The team reports and the lead wraps up");
     cam.await_prompt(NEON, 2);
     cam.await_prompt(OPUS, 2);
     let t = cam.now();
@@ -591,6 +600,7 @@ pub fn record_terminals(out: &Path) {
         id: ProviderId::Claude,
         stage: stage.clone(),
         history: Vec::new(),
+        computer: true,
     })];
     let (_rt, launch) = xade::backend_with(&root.join("data"), providers).expect("backend");
     let workspace = shop.clone();
@@ -720,7 +730,7 @@ fn history_graph(shop: &Path) {
 }
 
 /// Keeps the app away from this machine: no real CLI, history or home folder.
-fn isolate() -> PathBuf {
+pub fn isolate() -> PathBuf {
     let home = std::env::temp_dir().join(format!("xade-demo-home-{}", std::process::id()));
     std::fs::create_dir_all(&home).unwrap();
     std::env::set_var("HOME", &home);
@@ -740,7 +750,7 @@ fn git(dir: &Path, args: &[&str]) {
 
 /// The made-up project the sessions work in: a real git repository, so the status bar and the
 /// change summaries are real.
-fn shop(root: &Path) -> PathBuf {
+pub fn shop(root: &Path) -> PathBuf {
     let dir = root.join("acme-store");
     for (name, text) in [
         ("README.md", "# Acme Store\n"),

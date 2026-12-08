@@ -36,6 +36,9 @@ enum Cue {
     File(&'static str, &'static str),
 }
 
+/// Turns the app's rendered frame into a frame of the whole screen.
+pub type Compose = Box<dyn FnMut(image::RgbaImage) -> image::RgbaImage>;
+
 /// A zoom in progress, from one view of the window to another.
 struct Zoom {
     from: Rect,
@@ -78,6 +81,14 @@ pub struct Camera {
     glide: Option<Glide>,
     /// Where and on which video frame the last click landed.
     clicked: Option<(Pos2, u32)>,
+    /// The screen the lens looks at: the app's window, or a desktop it sits on.
+    full: Rect,
+    compose: Option<Compose>,
+    pace: f32,
+    /// Video frames written so far, and the scenes marked among them.
+    taped: u32,
+    beats: Vec<(u32, &'static str)>,
+    master: Option<PathBuf>,
 }
 
 impl Camera {
@@ -97,7 +108,22 @@ impl Camera {
             pointer: pos2(SIZE[0] * 0.55, SIZE[1] * 0.6),
             glide: None,
             clicked: None,
+            full: full_view(),
+            compose: None,
+            pace: PACE,
+            taped: 0,
+            beats: Vec::new(),
+            master: None,
         }
+    }
+
+    /// Films a desktop of `size` points, with the app at its top left, drawn by `compose`, and
+    /// plays the story at `pace` video frames per story frame.
+    pub fn desktop(&mut self, size: Vec2, pace: f32, compose: Compose) {
+        self.full = Rect::from_min_size(Pos2::ZERO, size);
+        self.view = self.full;
+        self.compose = Some(compose);
+        self.pace = pace;
     }
 
     /// Moves the lens over the next `frames` to `to` (logical points), eased at both ends.
@@ -111,7 +137,7 @@ impl Camera {
     }
 
     pub fn zoom_out(&mut self, frames: u32) {
-        self.zoom(full_view(), frames);
+        self.zoom(self.full, frames);
     }
 
     /// The video-shaped view of a window's chat from `left` to `right`, ending just under the
@@ -153,6 +179,12 @@ impl Camera {
             .spawn()
             .expect("ffmpeg is installed");
         self.encoder = Some(child);
+        self.master = Some(master.to_path_buf());
+    }
+
+    /// Marks the start of a scene, for captions timed to the video.
+    pub fn beat(&mut self, name: &'static str) {
+        self.beats.push((self.taped, name));
     }
 
     /// Plays what `act` does without recording it.
@@ -166,7 +198,24 @@ impl Camera {
         if let Some(mut child) = self.encoder.take() {
             drop(child.stdin.take());
             assert!(child.wait().unwrap().success(), "ffmpeg failed");
+            self.write_beats();
         }
+    }
+
+    /// `<video>.beats.txt`: each scene's start and end in seconds, and its name.
+    fn write_beats(&self) {
+        let Some(master) = &self.master else { return };
+        let seconds = |frames: u32| frames as f32 / FPS as f32;
+        let ends = self.beats.iter().skip(1).map(|(at, _)| *at);
+        let lines: String = self
+            .beats
+            .iter()
+            .zip(ends.chain([self.taped]))
+            .map(|((start, name), end)| {
+                format!("{:.2}\t{:.2}\t{name}\n", seconds(*start), seconds(end))
+            })
+            .collect();
+        std::fs::write(master.with_extension("beats.txt"), lines).expect("write the beats");
     }
 
     pub fn now(&self) -> u32 {
@@ -186,7 +235,11 @@ impl Camera {
                     }
                 }
             }
-            self.owed += if self.encoder.is_some() { PACE } else { 1.0 };
+            self.owed += if self.encoder.is_some() {
+                self.pace
+            } else {
+                1.0
+            };
             while self.owed >= 1.0 {
                 self.shoot();
                 self.owed -= 1.0;
@@ -210,7 +263,10 @@ impl Camera {
         self.ui.step();
         self.aim();
         if let Some(child) = &mut self.encoder {
-            let image = self.ui.render().expect("render a frame");
+            let mut image = self.ui.render().expect("render a frame");
+            if let Some(compose) = &mut self.compose {
+                image = compose(image);
+            }
             let window = Rect::from_min_max(
                 (self.view.min.to_vec2() * SCALE).to_pos2(),
                 (self.view.max.to_vec2() * SCALE).to_pos2(),
@@ -227,6 +283,7 @@ impl Camera {
             }
             cursor::arrow(&mut frame, VIDEO[0], project(self.pointer), scale);
             child.stdin.as_mut().unwrap().write_all(&frame).unwrap();
+            self.taped += 1;
         }
         self.shot += 1;
     }

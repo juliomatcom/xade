@@ -4,7 +4,7 @@ import { CursorIcon } from "./Carousel";
 import { clis } from "./Clis";
 import { Footer, GitHubIcon, Header, REPO } from "./Layout";
 import Backdrop from "./Backdrop";
-import { href } from "./i18n";
+import { activeLocale, href } from "./i18n";
 
 const WIDTH = 2960;
 const HEIGHT = 1620;
@@ -51,6 +51,8 @@ const questions = ["which", "platforms", "see", "stored", "leaves"] as const;
 
 function HeroVideo() {
   const { t } = useTranslation();
+  const locale = activeLocale();
+  const vttLang = locale.toLowerCase();
   const ref = useRef<HTMLVideoElement>(null);
   const [playing, setPlaying] = useState(false);
 
@@ -98,6 +100,7 @@ function HeroVideo() {
         >
           <source src="/computer-use.webm" type="video/webm" />
           <source src="/computer-use.mp4" type="video/mp4" />
+          <track kind="captions" src={`/captions/computer-use.${vttLang}.vtt`} srcLang={locale} label={t("computerUse.hero.eyebrow")} default />
           <img src="/computer-use-poster.webp" alt={t("computerUse.stage.videoAlt")} width={WIDTH} height={HEIGHT} />
         </video>
 

@@ -94,7 +94,7 @@ fn computer_use_is_enabled_stopped_and_disabled_for_a_session() {
     // The model drives: the strip says so, and its Stop takes the computer back.
     let result = computer.call(session, &json!({"action": "observe"}));
     assert!(result.get("isError").is_none(), "{result}");
-    let strip = (t.computer_strip)(t.computer_untitled, "Safari", t.computer_strip_foreground);
+    let strip = (t.computer_strip)(t.computer_untitled, "TextEdit", t.computer_strip_foreground);
     x.wait_for("the Stop strip", |ui| ui.query_by_label(&strip).is_some());
     let chord = if cfg!(target_os = "macos") {
         "⌃⌥⇧K"

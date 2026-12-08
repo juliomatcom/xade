@@ -1,6 +1,7 @@
 import type { TFunction } from "i18next";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { activeLocale } from "./i18n";
 
 // A video slide shows `src` until it plays: keep that still small, it is the largest paint of the page.
 type SlideIcon = "multi" | "computer" | "terminals" | "home";
@@ -64,6 +65,8 @@ const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").match
 // The demo video plays through, then the screenshots advance. Every slide stays in the DOM for crawlers.
 export default function Carousel() {
   const { t } = useTranslation();
+  const locale = activeLocale();
+  const vttLang = locale.toLowerCase();
   const slides = getSlides(t);
   const [i, setI] = useState(0);
   const [hovered, setHovered] = useState(false);
@@ -145,6 +148,7 @@ export default function Carousel() {
             >
               <source src={`${s.video}.webm`} type="video/webm" />
               <source src={`${s.video}.mp4`} type="video/mp4" />
+              <track kind="captions" src={`/captions${s.video}.${vttLang}.vtt`} srcLang={locale} label={s.label} default />
               <img src={s.src} alt={s.alt} width={WIDTH} height={HEIGHT} />
             </video>
           ) : (

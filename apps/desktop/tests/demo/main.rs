@@ -4,6 +4,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
+mod computer;
 mod cursor;
 mod lens;
 mod provider;
@@ -22,4 +23,11 @@ fn record() {
 fn record_terminals() {
     let out = std::env::var_os("XADE_DEMO_OUT").expect("set XADE_DEMO_OUT to an output folder");
     story::record_terminals(std::path::Path::new(&out));
+}
+
+#[test]
+#[ignore = "renders media on a GPU or Mesa; run scripts/record-demo.sh"]
+fn record_computer_use() {
+    let out = std::env::var_os("XADE_DEMO_OUT").expect("set XADE_DEMO_OUT to an output folder");
+    computer::record(std::path::Path::new(&out));
 }

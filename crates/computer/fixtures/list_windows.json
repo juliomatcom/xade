@@ -1,73 +1,32 @@
 {
- "_fixture": "hand-authored from the v0.52.0 source, not recorded",
  "content": [
   {
-   "type": "text",
-   "text": "Found 3 window(s)."
+   "text": "Found 1 window(s).\n- TextEdit (pid 81322) \"Untitled\" [window_id: 809]",
+   "type": "text"
   }
  ],
  "structuredContent": {
   "current_space_id": 1,
   "windows": [
    {
-    "window_id": 99,
-    "pid": 4242,
-    "app_name": "xade",
-    "title": "Workspace",
+    "app_name": "TextEdit",
     "bounds": {
-     "x": 100,
-     "y": 50,
-     "width": 800,
-     "height": 500
+     "height": 439.0,
+     "width": 673.0,
+     "x": 425.0,
+     "y": 100.0
     },
-    "layer": 0,
-    "z_index": 3,
-    "is_on_screen": true,
     "current_space_id": 1,
+    "is_on_screen": true,
+    "layer": 0,
     "on_current_space": true,
-    "space_ids": [
-     1
-    ]
-   },
-   {
-    "window_id": 11,
     "pid": 501,
-    "app_name": "Safari",
-    "title": "Inbox",
-    "bounds": {
-     "x": 100,
-     "y": 50,
-     "width": 800,
-     "height": 500
-    },
-    "layer": 0,
-    "z_index": 2,
-    "is_on_screen": true,
-    "current_space_id": 1,
-    "on_current_space": true,
     "space_ids": [
      1
-    ]
-   },
-   {
-    "window_id": 12,
-    "pid": 502,
-    "app_name": "Notes",
-    "title": "Shopping",
-    "bounds": {
-     "x": 100,
-     "y": 50,
-     "width": 800,
-     "height": 500
-    },
-    "layer": 0,
-    "z_index": 1,
-    "is_on_screen": true,
-    "current_space_id": 1,
-    "on_current_space": true,
-    "space_ids": [
-     1
-    ]
+    ],
+    "title": "Untitled",
+    "window_id": 11,
+    "z_index": 0
    }
   ]
  }
