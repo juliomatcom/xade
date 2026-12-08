@@ -61,3 +61,15 @@ video::cue {
   line-height: 1.45;
   text-shadow: 0 1px 2px rgb(0 0 0 / 0.65);
 }
+
+/* Center page content within the viewport area to the right of PageToc when the rail is shown. */
+@media (min-width: 1500px) {
+  body.has-toc {
+    padding-left: 14rem;
+  }
+}
+@media (min-width: 1536px) {
+  body.has-toc {
+    padding-left: 16rem;
+  }
+}

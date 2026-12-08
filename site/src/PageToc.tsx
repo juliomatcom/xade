@@ -32,7 +32,10 @@ export default function PageToc() {
   useEffect(() => {
     const list = collectEntries();
     setEntries(list);
-    if (list.length === 0) return;
+    document.body.classList.toggle("has-toc", list.length >= 2);
+    if (list.length < 2) {
+      return () => document.body.classList.remove("has-toc");
+    }
 
     const update = () => {
       const offset = 150;
@@ -50,6 +53,7 @@ export default function PageToc() {
     window.addEventListener("scroll", update, { passive: true });
     window.addEventListener("resize", update, { passive: true });
     return () => {
+      document.body.classList.remove("has-toc");
       window.removeEventListener("scroll", update);
       window.removeEventListener("resize", update);
     };
