@@ -131,6 +131,10 @@
       "home": {
         "label": "首頁",
         "alt": "Xade 首頁檢視：可搜尋的工作階段格狀排列，包含附有成員代號的 Multi-Session 卡片，並顯示狀態與提示快取計時器"
+      },
+      "computer": {
+        "label": "Computer Use",
+        "alt": "Xade Computer Use 示範：在工作階段中啟用桌面控制，於背景向聊天視窗發佈版本訊息，同時保持 Stop 橫條可見"
       }
     },
     "scroll": {
@@ -1049,7 +1053,8 @@
           "title": "不是沙箱",
           "text": "代理會以你的帳號在你的應用程式中執行動作。請留意觀察，並在重要事務上保持 Auto 關閉。"
         }
-      }
+      },
+      "eyebrow": "硬性護欄"
     },
     "faq": {
       "title": "常見問題",
@@ -1079,6 +1084,33 @@
     "cta": {
       "title": "在單一工作階段中試用",
       "body": "免費且開源。使用你已有的代理 CLI，或執行本機模型。"
+    },
+    "stage": {
+      "strip": "版本公告 · 正在控制 Team chat (背景)",
+      "videoAlt": "Xade Computer Use 示範：啟用桌面控制並在桌面聊天視窗的 #releases 頻道發送訊息",
+      "platforms": "macOS · Windows 與 Linux X11（預覽版）"
+    },
+    "inspector": {
+      "eyebrow": "實際運作方式",
+      "title": "讀取視窗、依標記點擊、不搶走你的游標。",
+      "subtitle": "將滑鼠移到或點擊下方編號標記，並切換「背景」與「系統游標」模式，直接體驗 Xade 如何精準操作真實桌面視窗。",
+      "modeLabel": "控制模式預覽",
+      "pickHint": "懸停或點擊標記",
+      "bgStatus": "背景模式 · 你的游標完全自由",
+      "fgStatus": "系統游標 · 移動實體滑鼠"
+    },
+    "when": {
+      "goodEyebrow": "最擅長的場景",
+      "goodTitle": "專為沒有 API 的最後一哩路而生",
+      "goodItems": {
+        "native": "測試 Playwright 無法觸及的原生 macOS、Windows、egui、Tauri、Electron 或模擬器應用程式。",
+        "loggedIn": "直接在已登入 SSO 與 2FA 的網站後台操作，不必申請 API 金鑰或撰寫爬蟲。",
+        "glue": "跨應用串接：從 PDF、試算表或桌面軟體讀取資料並填入另一個介面。",
+        "background": "在背景模式交辦繁瑣的 20 步點擊流程，同時繼續使用你的滑鼠與鍵盤。"
+      },
+      "ruleEyebrow": "坦白的原則",
+      "ruleQuote": "如果任務有 CLI、API 或 Playwright 測試，Computer Use 就是錯誤的工具。",
+      "ruleDetail": "那些方式更快也更可靠。只有在沒有可程式化介面時才使用 Computer Use，遇到重要操作請保持關閉 Auto。"
     }
   }
 }

@@ -131,6 +131,10 @@
       "home": {
         "label": "Inicio",
         "alt": "Vista de inicio de Xade: una cuadrícula de sesiones con búsqueda, incluida una tarjeta de Multisesión con sus handles de miembros, y temporizadores de estado y de caché de prompts"
+      },
+      "computer": {
+        "label": "Computer Use",
+        "alt": "Demo de Computer Use en Xade: activar el control del escritorio en una sesión y enviar un mensaje de versión en segundo plano mientras la barra Stop permanece visible"
       }
     },
     "scroll": {
@@ -1049,7 +1053,8 @@
           "title": "No es un sandbox",
           "text": "El agente actúa con tu cuenta en tus apps. Obsérvalo y mantén Auto desactivado en lo que importe."
         }
-      }
+      },
+      "eyebrow": "Límites estrictos"
     },
     "faq": {
       "title": "Preguntas",
@@ -1079,6 +1084,33 @@
     "cta": {
       "title": "Pruébalo en una sesión",
       "body": "Gratis y de código abierto. Usa la CLI de agente que ya tienes, o ejecuta un modelo local."
+    },
+    "stage": {
+      "strip": "Notas de versión · controlando Team chat (Bg)",
+      "videoAlt": "Demo de Computer Use en Xade: activar el control del escritorio y enviar un mensaje a #releases en una ventana de chat",
+      "platforms": "macOS · Windows y Linux X11 (vista previa)"
+    },
+    "inspector": {
+      "eyebrow": "Cómo funciona realmente",
+      "title": "Lee la ventana. Hace clic por marca. Deja libre tu cursor.",
+      "subtitle": "Pasa el ratón o haz clic en una marca numerada abajo y cambia entre Segundo plano y Cursor del SO para ver cómo Xade actúa sobre una ventana real.",
+      "modeLabel": "Vista previa del modo de control",
+      "pickHint": "pasa o haz clic en una marca",
+      "bgStatus": "Segundo plano · tu cursor queda libre",
+      "fgStatus": "Cursor del SO · mueve el ratón real"
+    },
+    "when": {
+      "goodEyebrow": "Dónde brilla",
+      "goodTitle": "Hecho para la última milla sin API",
+      "goodItems": {
+        "native": "Probar apps nativas de macOS, Windows, egui, Tauri, Electron o simuladores donde Playwright no llega.",
+        "loggedIn": "Actuar en portales donde ya iniciaste sesión con SSO y 2FA, sin crear claves de API ni scrapers.",
+        "glue": "Tareas entre apps: leer datos de un PDF, hoja de cálculo o app de escritorio e introducirlos en otra.",
+        "background": "Delegar flujos tediosos de 20 clics en segundo plano mientras sigues usando tu ratón y teclado."
+      },
+      "ruleEyebrow": "La regla honesta",
+      "ruleQuote": "Si una tarea tiene CLI, API o test de Playwright, Computer Use es la herramienta equivocada.",
+      "ruleDetail": "Esas opciones son más rápidas y fiables. Usa Computer Use cuando no exista una interfaz programable — y mantén Auto desactivado para lo importante."
     }
   }
 }

@@ -131,6 +131,10 @@
       "home": {
         "label": "Start",
         "alt": "Widok główny Xade: siatka przeszukiwalnych sesji, w tym karta Multi-Session z uchwytami członków, ze statusem i licznikami pamięci podręcznej promptów"
+      },
+      "computer": {
+        "label": "Computer Use",
+        "alt": "Demo Computer Use w Xade: włączenie sterowania pulpitem w sesji i wysłanie wiadomości w tle przy widocznym pasku Stop"
       }
     },
     "scroll": {
@@ -1049,7 +1053,8 @@
           "title": "To nie jest sandbox",
           "text": "Agent działa na Twoim koncie, w Twoich aplikacjach. Obserwuj go i wyłącz Auto przy ważnych sprawach."
         }
-      }
+      },
+      "eyebrow": "Twarde zabezpieczenia"
     },
     "faq": {
       "title": "Pytania",
@@ -1079,6 +1084,33 @@
     "cta": {
       "title": "Wypróbuj w jednej sesji",
       "body": "Za darmo i open source. Użyj CLI agenta, którego już masz, albo uruchom model lokalny."
+    },
+    "stage": {
+      "strip": "Wydanie · sterowanie Team chat (Bg)",
+      "videoAlt": "Demo Computer Use w Xade: włączenie sterowania pulpitem i wysłanie wiadomości na #releases w oknie czatu",
+      "platforms": "macOS · Windows i Linux X11 (podgląd)"
+    },
+    "inspector": {
+      "eyebrow": "Jak to naprawdę działa",
+      "title": "Czyta okno. Klika po numerze. Nie zabiera kursora.",
+      "subtitle": "Najedź lub kliknij numerowany element poniżej i przełącz między trybem Tło a Kursor systemu, aby zobaczyć, jak Xade steruje oknem.",
+      "modeLabel": "Podgląd trybu sterowania",
+      "pickHint": "najedź lub kliknij numer",
+      "bgStatus": "Tło · twój kursor pozostaje wolny",
+      "fgStatus": "Kursor systemu · porusza prawdziwą myszą"
+    },
+    "when": {
+      "goodEyebrow": "Gdzie sprawdza się najlepiej",
+      "goodTitle": "Do zadań bez API",
+      "goodItems": {
+        "native": "Testowanie natywnych aplikacji macOS, Windows, egui, Tauri, Electron lub symulatorów, których Playwright nie obsłuży.",
+        "loggedIn": "Praca w otwartych portalach za SSO i 2FA bez generowania kluczy API ani pisania scraperów.",
+        "glue": "Łączenie aplikacji: odczyt danych z PDF, arkusza lub aplikacji desktopowej i wpisanie ich gdzie indziej.",
+        "background": "Zlecanie żmudnych przepływów UI w trybie Tło, gdy nadal korzystasz z myszy i klawiatury."
+      },
+      "ruleEyebrow": "Uczciwa zasada",
+      "ruleQuote": "Jeśli zadanie ma CLI, API lub test Playwright, Computer Use jest złym narzędziem.",
+      "ruleDetail": "Te narzędzia są szybsze i pewniejsze. Po Computer Use sięgaj tam, gdzie brak interfejsu skryptowego — i zostaw Auto wyłączone przy ważnych działaniach."
     }
   }
 }

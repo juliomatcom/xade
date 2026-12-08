@@ -3,14 +3,24 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 // A video slide shows `src` until it plays: keep that still small, it is the largest paint of the page.
-type SlideIcon = "multi" | "terminals" | "home";
-type Slide = { label: string; src: string; alt: string; icon: SlideIcon; video?: boolean };
+type SlideIcon = "multi" | "computer" | "terminals" | "home";
+type Slide = { label: string; src: string; alt: string; icon: SlideIcon; video?: string };
 
 const getSlides = (t: TFunction): Slide[] => [
-  { label: t("home.carousel.multi.label"), src: "/app-poster.webp", icon: "multi", video: true, alt: t("home.carousel.multi.alt") },
+  { label: t("home.carousel.multi.label"), src: "/app-poster.webp", icon: "multi", video: "/multi-session", alt: t("home.carousel.multi.alt") },
+  { label: t("home.carousel.computer.label"), src: "/computer-use-poster.webp", icon: "computer", video: "/computer-use", alt: t("home.carousel.computer.alt") },
   { label: t("home.carousel.terminals.label"), src: "/app-terminals.webp", icon: "terminals", alt: t("home.carousel.terminals.alt") },
   { label: t("home.carousel.home.label"), src: "/app-home.webp", icon: "home", alt: t("home.carousel.home.alt") },
 ];
+
+export function CursorIcon({ className = "size-4 shrink-0" }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M5 3l14 9.5-6.2 1.4-2.8 6.1L5 3z" />
+      <path d="M12.5 14l4 4" />
+    </svg>
+  );
+}
 
 function TabIcon({ kind }: { kind: SlideIcon }) {
   const props = { className: "size-4 shrink-0", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round" as const, strokeLinejoin: "round" as const, "aria-hidden": true as const };
@@ -23,6 +33,9 @@ function TabIcon({ kind }: { kind: SlideIcon }) {
         <path d="M16 4.13a3 3 0 0 1 0 5.74" />
       </svg>
     );
+  }
+  if (kind === "computer") {
+    return <CursorIcon className="size-4 shrink-0" />;
   }
   if (kind === "terminals") {
     return (
@@ -55,22 +68,24 @@ export default function Carousel() {
   const [i, setI] = useState(0);
   const [hovered, setHovered] = useState(false);
   const [playing, setPlaying] = useState(false);
-  const video = useRef<HTMLVideoElement>(null);
+  const videos = useRef<Record<number, HTMLVideoElement | null>>({});
   const stopped = useRef(false); // the visitor pressed pause
 
   const go = (n: number) => setI((n + slides.length) % slides.length);
 
-  // The video plays only while its slide shows; it never starts by itself under reduced motion.
+  // Only the active video slide plays; it never starts by itself under reduced motion.
   useEffect(() => {
-    const v = video.current;
-    if (!v) return;
-    if (!slides[i].video) {
-      v.pause();
-      v.currentTime = 0;
-    } else if (!stopped.current && !reducedMotion()) {
-      v.muted = true;
-      v.play().catch(() => {});
+    for (const [idx, el] of Object.entries(videos.current)) {
+      if (!el) continue;
+      if (Number(idx) !== i) {
+        el.pause();
+        el.currentTime = 0;
+      } else if (!stopped.current && !reducedMotion()) {
+        el.muted = true;
+        el.play().catch(() => {});
+      }
     }
+    if (!slides[i].video) setPlaying(false);
   }, [i]);
 
   useEffect(() => {
@@ -80,15 +95,16 @@ export default function Carousel() {
   }, [i, hovered]);
 
   const toggle = () => {
-    const v = video.current;
+    const v = videos.current[i];
     if (!v) return;
     stopped.current = !v.paused;
     if (v.paused) v.play().catch(() => {});
     else v.pause();
   };
 
-  const ended = () => {
-    if (hovered) video.current?.play().catch(() => {});
+  const ended = (idx: number) => {
+    if (idx !== i) return;
+    if (hovered) videos.current[idx]?.play().catch(() => {});
     else go(i + 1);
   };
 
@@ -111,7 +127,9 @@ export default function Carousel() {
           s.video ? (
             <video
               key={s.label}
-              ref={video}
+              ref={(el) => {
+                videos.current[n] = el;
+              }}
               poster={s.src}
               width={WIDTH}
               height={HEIGHT}
@@ -120,13 +138,13 @@ export default function Carousel() {
               preload="metadata"
               aria-label={s.alt}
               aria-hidden={n !== i}
-              onPlay={() => setPlaying(true)}
-              onPause={() => setPlaying(false)}
-              onEnded={ended}
+              onPlay={() => n === i && setPlaying(true)}
+              onPause={() => n === i && setPlaying(false)}
+              onEnded={() => ended(n)}
               className={layer(n)}
             >
-              <source src="/multi-session.webm" type="video/webm" />
-              <source src="/multi-session.mp4" type="video/mp4" />
+              <source src={`${s.video}.webm`} type="video/webm" />
+              <source src={`${s.video}.mp4`} type="video/mp4" />
               <img src={s.src} alt={s.alt} width={WIDTH} height={HEIGHT} />
             </video>
           ) : (

@@ -131,6 +131,10 @@
       "home": {
         "label": "Home",
         "alt": "Xade Home view: a grid of searchable sessions, including a Multi-Session card with its member handles, with status and prompt-cache timers"
+      },
+      "computer": {
+        "label": "Computer Use",
+        "alt": "Xade Computer Use demo: enabling desktop control for a session and posting a release message to a chat window in the background while the Stop strip stays visible"
       }
     },
     "scroll": {
@@ -1049,7 +1053,8 @@
           "title": "Not a sandbox",
           "text": "The agent acts with your account in your apps. Watch it, and keep Auto off for anything that matters."
         }
-      }
+      },
+      "eyebrow": "Hard guardrails"
     },
     "faq": {
       "title": "Questions",
@@ -1079,6 +1084,33 @@
     "cta": {
       "title": "Try it on one session",
       "body": "Free and open source. Bring the agent CLI you already use, or run a local model."
+    },
+    "stage": {
+      "strip": "Release notes · controlling Team chat (Bg)",
+      "videoAlt": "Xade Computer Use demo: enabling desktop control and sending a message to #releases in a desktop chat window",
+      "platforms": "macOS · Windows & Linux X11 (preview)"
+    },
+    "inspector": {
+      "eyebrow": "How it actually works",
+      "title": "Reads the window. Clicks by mark. Leaves your cursor alone.",
+      "subtitle": "Hover or click a numbered mark below, then switch between Background and OS cursor to see how Xade targets a real desktop window.",
+      "modeLabel": "Control mode preview",
+      "pickHint": "hover or click a mark",
+      "bgStatus": "Background · your cursor stays free",
+      "fgStatus": "OS cursor · moves real mouse"
+    },
+    "when": {
+      "goodEyebrow": "Where it shines",
+      "goodTitle": "Built for the no-API last mile",
+      "goodItems": {
+        "native": "Testing native macOS, Windows, egui, Tauri, Electron, or simulator apps that Playwright cannot touch.",
+        "loggedIn": "Acting inside already-logged-in portals behind SSO and 2FA without minting API keys or writing scrapers.",
+        "glue": "Cross-app glue work: reading data from a PDF, spreadsheet, or desktop app and entering it elsewhere.",
+        "background": "Offloading boring 20-click UI chores in Background mode while you keep your mouse and keyboard."
+      },
+      "ruleEyebrow": "The honest rule",
+      "ruleQuote": "If a task has a CLI, API, or Playwright test, Computer Use is the wrong tool.",
+      "ruleDetail": "Those are faster, cheaper, and more reliable. Reach for Computer Use when no scriptable interface exists — and keep Auto off for anything that matters."
     }
   }
 }
