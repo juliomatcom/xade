@@ -24,7 +24,7 @@ export default function LocalAI() {
       <Backdrop />
       <Header />
       <main className="relative mx-auto max-w-6xl px-3 sm:px-6">
-        <section className="relative pb-4 pt-12 text-center md:pb-4 md:pt-24">
+        <section className="relative pb-4 pt-8 text-center md:pb-4 md:pt-12">
           <p className="mb-5 font-mono text-base font-medium uppercase tracking-[0.2em] text-jade sm:text-xl">{t("localAi.hero.eyebrow")}</p>
           <h1 className="mx-auto max-w-4xl text-balance text-4xl font-semibold leading-[1.08] tracking-tight text-white sm:text-6xl">
             {t("localAi.hero.heading")}{" "}
@@ -55,7 +55,7 @@ export default function LocalAI() {
         <section className="pb-20" aria-labelledby="hardware">
           <div className="grid items-start gap-10 lg:grid-cols-2">
             <div>
-              <p className="font-mono text-xs uppercase tracking-widest text-jade">{t("localAi.hardware.eyebrow")}</p>
+              <p className="font-mono text-sm uppercase tracking-widest text-jade">{t("localAi.hardware.eyebrow")}</p>
               <h2 id="hardware" className="mt-2 text-3xl font-semibold tracking-tight text-white">{t("localAi.hardware.title")}</h2>
               <p className="mt-3 text-sm leading-relaxed text-slate-400">
                 {t("localAi.hardware.body")}
@@ -80,7 +80,7 @@ export default function LocalAI() {
         <section className="mb-20 border-y border-edge py-12" aria-labelledby="gguf">
           <div className="grid items-center gap-10 lg:grid-cols-[1.2fr_1fr]">
             <div>
-              <p className="font-mono text-xs uppercase tracking-widest text-jade">{t("localAi.gguf.eyebrow")}</p>
+              <p className="font-mono text-sm uppercase tracking-widest text-jade">{t("localAi.gguf.eyebrow")}</p>
               <h2 id="gguf" className="mt-2 text-2xl font-semibold tracking-tight text-white">{t("localAi.gguf.title")}</h2>
               <p className="mt-3 max-w-xl text-sm leading-relaxed text-slate-400">
                 {t("localAi.gguf.body")}
@@ -103,7 +103,7 @@ export default function LocalAI() {
         <section className="pb-20" aria-labelledby="hybrid">
           <div className="grid gap-px overflow-hidden rounded-2xl border border-edge bg-edge md:grid-cols-2">
             <article className="bg-ink p-6 sm:p-8">
-              <p className="font-mono text-xs uppercase tracking-widest text-jade">{t("localAi.hybrid.eyebrow")}</p>
+              <p className="font-mono text-sm uppercase tracking-widest text-jade">{t("localAi.hybrid.eyebrow")}</p>
               <h2 id="hybrid" className="mt-2 text-2xl font-semibold tracking-tight text-white">{t("localAi.hybrid.title")}</h2>
               <p className="mt-3 text-sm leading-relaxed text-slate-400">
                 {t("localAi.hybrid.body")}
@@ -116,7 +116,7 @@ export default function LocalAI() {
               </p>
             </article>
             <article className="bg-ink p-6 sm:p-8">
-              <p className="font-mono text-xs uppercase tracking-widest text-jade">{t("localAi.hybrid.privateEyebrow")}</p>
+              <p className="font-mono text-sm uppercase tracking-widest text-jade">{t("localAi.hybrid.privateEyebrow")}</p>
               <h2 className="mt-2 text-2xl font-semibold tracking-tight text-white">{t("localAi.hybrid.privateTitle")}</h2>
               <p className="mt-3 text-sm leading-relaxed text-slate-400">
                 {t("localAi.hybrid.privateBody")}

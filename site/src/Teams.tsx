@@ -19,7 +19,7 @@ function TeamContrastFigure() {
     <figure className="mt-10 overflow-hidden rounded-2xl border border-edge bg-ink/85">
       <div className="grid divide-y divide-edge lg:grid-cols-2 lg:divide-x lg:divide-y-0">
         <div className="p-6 sm:p-8">
-          <p className="pb-5 font-mono text-xs uppercase tracking-widest text-slate-500">{t("teams.figure.todayTitle")}</p>
+          <p className="pb-5 font-mono text-sm uppercase tracking-widest text-slate-500">{t("teams.figure.todayTitle")}</p>
           <ul className="space-y-4 text-sm leading-relaxed text-slate-400">
             {today.map((id) => (
               <li key={id} className="border-l border-edge pl-4">
@@ -31,7 +31,7 @@ function TeamContrastFigure() {
         </div>
 
         <div className="bg-slab/35 p-6 sm:p-8">
-          <p className="pb-5 font-mono text-xs uppercase tracking-widest text-jade">{t("teams.figure.teamTitle")}</p>
+          <p className="pb-5 font-mono text-sm uppercase tracking-widest text-jade">{t("teams.figure.teamTitle")}</p>
           <ol className="divide-y divide-edge/80 border-t border-edge/80">
             {layers.map(([num, id]) => (
               <li key={num} className="flex items-start gap-4 py-3.5 first:pt-3.5 last:pb-0">
@@ -59,7 +59,7 @@ export default function Teams() {
       <Backdrop />
       <Header />
       <main className="relative mx-auto max-w-6xl px-3 sm:px-6">
-        <section className="relative pb-4 pt-12 text-center md:pb-4 md:pt-24">
+        <section className="relative pb-4 pt-8 text-center md:pb-4 md:pt-12">
           <p className="mb-5 font-mono text-base font-medium uppercase tracking-[0.2em] text-jade sm:text-xl">{t("teams.hero.eyebrow")}</p>
           <h1 className="mx-auto max-w-2xl text-balance text-4xl font-semibold leading-[1.08] tracking-tight text-white sm:text-6xl">
             {t("teams.hero.heading")}{" "}
@@ -127,7 +127,7 @@ export default function Teams() {
         <section className="mb-20 border-y border-edge py-12" aria-labelledby="memory-link">
           <div className="grid items-center gap-10 lg:grid-cols-[1.2fr_1fr]">
             <div>
-              <p className="font-mono text-xs uppercase tracking-widest text-jade">{t("teams.memoryLink.eyebrow")}</p>
+              <p className="font-mono text-sm uppercase tracking-widest text-jade">{t("teams.memoryLink.eyebrow")}</p>
               <h2 id="memory-link" className="mt-2 text-2xl font-semibold tracking-tight text-white">{t("teams.memoryLink.title")}</h2>
               <p className="mt-3 max-w-xl text-sm leading-relaxed text-slate-400">{t("teams.memoryLink.body")}</p>
               <div className="mt-6 flex flex-wrap items-center gap-6 text-sm">

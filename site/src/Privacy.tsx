@@ -13,7 +13,7 @@ export default function Privacy() {
       <Header />
       <main className="relative mx-auto max-w-4xl px-3 pb-24 pt-12 sm:px-6 md:pt-16">
         <header className="text-center">
-          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-jade">{t("privacy.eyebrow")}</p>
+          <p className="text-sm font-semibold uppercase tracking-[0.2em] text-jade">{t("privacy.eyebrow")}</p>
           <h1 className="mt-3 text-balance text-4xl font-semibold leading-[1.1] tracking-tight text-white sm:text-5xl">
             {t("privacy.title")}
           </h1>

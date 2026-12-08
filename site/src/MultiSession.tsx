@@ -159,7 +159,7 @@ export default function MultiSession() {
   return (
     <section id="multi-session" aria-labelledby="multi-session-title" className="scroll-mt-24 pb-24">
       <div className="max-w-3xl">
-        <p className="font-mono text-xs uppercase tracking-[0.2em] text-jade">{t("multi.eyebrow")}</p>
+        <p className="font-mono text-sm uppercase tracking-[0.2em] text-jade">{t("multi.eyebrow")}</p>
         <h2 id="multi-session-title" className="mt-3 text-balance text-4xl font-bold tracking-tight text-white sm:text-5xl">
           <Trans i18nKey="multi.title" components={{ accent: <span className="bg-gradient-to-r from-emerald-300 to-jade-deep bg-clip-text text-transparent" /> }} />
         </h2>

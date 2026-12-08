@@ -10,16 +10,20 @@ function collectEntries(): Entry[] {
   sections.forEach((sec, idx) => {
     const heading = sec.querySelector<HTMLElement>("h1, h2");
     if (!heading) return;
-    const raw = (sec.dataset.toc ?? heading.dataset.toc ?? heading.textContent ?? "").replace(/\s+/g, " ").trim();
+    const prev = heading.previousElementSibling as HTMLElement | null;
+    const eyebrow = prev?.classList.contains("uppercase") ? prev.textContent : null;
+    const raw = (sec.dataset.toc ?? heading.dataset.toc ?? eyebrow ?? heading.textContent ?? "")
+      .replace(/\s+/g, " ")
+      .trim();
     if (!raw) return;
-    let id = sec.id || heading.id;
+    let id = heading.id || sec.id;
+    let target: HTMLElement = heading.id ? heading : sec;
     if (!id) {
       id = `section-${idx + 1}`;
-      sec.id = id;
+      heading.id = id;
+      target = heading;
     }
-    if (!sec.classList.contains("scroll-mt-24") && !heading.classList.contains("scroll-mt-24")) {
-      sec.classList.add("scroll-mt-24");
-    }
+    target.classList.add("scroll-mt-28");
     entries.push({ id, label: raw });
   });
   return entries;
@@ -38,7 +42,12 @@ export default function PageToc() {
     }
 
     const update = () => {
-      const offset = 150;
+      const atBottom = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4;
+      if (atBottom) {
+        setActive(list[list.length - 1].id);
+        return;
+      }
+      const offset = Math.min(200, Math.round(window.innerHeight * 0.28));
       let current = list[0].id;
       for (const item of list) {
         const el = document.getElementById(item.id);
@@ -64,9 +73,9 @@ export default function PageToc() {
   return (
     <aside
       aria-label="On this page"
-      className="pointer-events-none fixed inset-y-0 left-0 z-30 hidden w-56 bg-gradient-to-r from-ink via-ink/95 to-transparent pl-5 pr-6 pt-24 min-[1500px]:block 2xl:w-64"
+      className="pointer-events-auto fixed left-6 top-24 z-30 hidden w-48 min-[1500px]:block 2xl:w-56"
     >
-      <ol className="pointer-events-auto space-y-2.5 border-l border-edge pl-3 font-mono text-xs leading-snug">
+      <ol className="space-y-2.5 font-mono text-xs leading-snug">
         {entries.map((item, idx) => {
           const isCurrent = item.id === active;
           return (
@@ -74,10 +83,11 @@ export default function PageToc() {
               <a
                 href={`#${item.id}`}
                 title={item.label}
-                className={`group -ml-[13px] flex items-start gap-2 border-l-2 pl-3 transition ${
+                onClick={() => setActive(item.id)}
+                className={`group flex items-start gap-2 transition ${
                   isCurrent
-                    ? "border-jade font-semibold text-white"
-                    : "border-transparent text-slate-300 hover:border-slate-500 hover:text-white"
+                    ? "font-semibold text-white"
+                    : "text-slate-300/85 hover:text-white"
                 }`}
               >
                 <span className={`shrink-0 tabular-nums ${isCurrent ? "text-jade" : "text-slate-400 group-hover:text-jade"}`}>

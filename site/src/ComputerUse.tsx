@@ -158,7 +158,7 @@ function InteractiveInspector() {
     <section className="py-20" aria-labelledby="inspector">
       <div className="flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
         <div className="max-w-2xl">
-          <p className="font-mono text-xs uppercase tracking-[0.2em] text-jade">{t("computerUse.inspector.eyebrow")}</p>
+          <p className="font-mono text-sm uppercase tracking-[0.2em] text-jade">{t("computerUse.inspector.eyebrow")}</p>
           <h2 id="inspector" className="mt-2 text-3xl font-semibold tracking-tight text-white sm:text-4xl">
             {t("computerUse.inspector.title")}
           </h2>
@@ -338,8 +338,8 @@ export default function ComputerUse() {
       <Header />
       <main className="relative mx-auto max-w-6xl px-3 sm:px-6">
         {/* Hero */}
-        <section className="relative pb-10 pt-12 text-center md:pt-20">
-          <div className="inline-flex items-center gap-2.5 border border-jade/40 bg-jade/10 px-3.5 py-1.5 font-mono text-xs font-medium uppercase tracking-[0.2em] text-jade">
+        <section className="relative pb-10 pt-8 text-center md:pt-12">
+          <div className="inline-flex items-center gap-2.5 border border-jade/40 bg-jade/10 px-3.5 py-1.5 font-mono text-sm font-medium uppercase tracking-[0.2em] text-jade">
             <CursorIcon className="size-4" />
             <span>{t("computerUse.hero.eyebrow")}</span>
           </div>
@@ -379,7 +379,7 @@ export default function ComputerUse() {
         <section className="border-t border-edge py-20" aria-labelledby="when">
           <div className="grid gap-12 md:grid-cols-12 md:gap-0">
             <div className="md:col-span-7 md:border-r md:border-edge md:pr-12">
-              <p className="font-mono text-xs uppercase tracking-[0.2em] text-jade">{t("computerUse.when.goodEyebrow")}</p>
+              <p className="font-mono text-sm uppercase tracking-[0.2em] text-jade">{t("computerUse.when.goodEyebrow")}</p>
               <h2 id="when" className="mt-2 text-3xl font-semibold tracking-tight text-white">
                 {t("computerUse.when.goodTitle")}
               </h2>
@@ -394,7 +394,7 @@ export default function ComputerUse() {
             </div>
 
             <div className="flex flex-col justify-center md:col-span-5 md:pl-12">
-              <p className="font-mono text-xs uppercase tracking-[0.2em] text-amber-400">{t("computerUse.when.ruleEyebrow")}</p>
+              <p className="font-mono text-sm uppercase tracking-[0.2em] text-amber-400">{t("computerUse.when.ruleEyebrow")}</p>
               <blockquote className="mt-3 text-2xl font-medium leading-snug tracking-tight text-white">
                 “{t("computerUse.when.ruleQuote")}”
               </blockquote>
@@ -407,7 +407,7 @@ export default function ComputerUse() {
         <section className="border-t border-edge py-20" aria-labelledby="control">
           <div className="grid gap-12 lg:grid-cols-12">
             <div className="lg:col-span-4">
-              <p className="font-mono text-xs uppercase tracking-[0.2em] text-amber-400">{t("computerUse.control.eyebrow")}</p>
+              <p className="font-mono text-sm uppercase tracking-[0.2em] text-amber-400">{t("computerUse.control.eyebrow")}</p>
               <h2 id="control" className="mt-2 text-3xl font-semibold tracking-tight text-white">
                 {t("computerUse.control.title")}
               </h2>

@@ -62,14 +62,21 @@ video::cue {
   text-shadow: 0 1px 2px rgb(0 0 0 / 0.65);
 }
 
-/* Center page content within the viewport area to the right of PageToc when the rail is shown. */
+/* Center main & footer within the remaining viewport to the right of PageToc, keeping header & Backdrop full-width. */
 @media (min-width: 1500px) {
-  body.has-toc {
-    padding-left: 14rem;
+  body.has-toc .fx-backdrop {
+    -webkit-mask-image: linear-gradient(to right, transparent 0, transparent 12rem, black 22rem);
+    mask-image: linear-gradient(to right, transparent 0, transparent 12rem, black 22rem);
+  }
+  body.has-toc main,
+  body.has-toc footer > div {
+    position: relative;
+    left: 7rem;
   }
 }
 @media (min-width: 1536px) {
-  body.has-toc {
-    padding-left: 16rem;
+  body.has-toc main,
+  body.has-toc footer > div {
+    left: 8rem;
   }
 }
