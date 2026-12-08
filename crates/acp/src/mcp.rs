@@ -4,6 +4,14 @@ use serde_json::{json, Value};
 use xade_core::computer::SERVER_NAME;
 use xade_core::ComputerMcpSpec;
 
+/// Opt-in env var for testing Computer Use on ACP providers that are not yet live-verified.
+pub const EXPERIMENTAL_ENV: &str = "XADE_EXPERIMENTAL_COMPUTER_USE";
+
+/// True when `XADE_EXPERIMENTAL_COMPUTER_USE=1` is set in the environment.
+pub fn experimental_computer_use() -> bool {
+    std::env::var(EXPERIMENTAL_ENV).as_deref() == Ok("1")
+}
+
 /// Xade's `computer` server as a stdio entry, or none. ACP wants `env` as name/value pairs.
 pub fn mcp_servers(computer_use: Option<&ComputerMcpSpec>) -> Value {
     let Some(spec) = computer_use else {

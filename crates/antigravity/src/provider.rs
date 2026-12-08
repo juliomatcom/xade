@@ -203,9 +203,9 @@ impl AgentProvider for AntigravityProvider {
     }
 
     fn supports_computer_use(&self) -> bool {
-        // The server is wired into the handshake; turn this on once a real `agy` turn shows
-        // that the tool appears and that Auto off asks before it runs.
-        false
+        // The server is wired into the handshake; turn this on by default once a real `agy` turn
+        // shows that the tool appears and that Auto off asks before it runs.
+        xade_acp::mcp::experimental_computer_use()
     }
 
     fn spawn(&self, cfg: SpawnConfig) -> Result<SessionHandle, ProviderError> {
