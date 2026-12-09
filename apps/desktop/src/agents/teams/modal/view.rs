@@ -33,7 +33,9 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
     let t = &crate::i18n::t().agents;
     let response = crate::ui::modal(ctx, egui::Id::unique("teams_modal")).show(ctx, |ui| {
         ui.set_width(LIST_WIDTH + DETAIL_WIDTH);
-        ui.label(theme::title(t.teams_title, 18.0));
+        if crate::ui::modal_header(ui, theme::title(t.teams_title, 18.0)) {
+            actions.push(Action::Go(Leave::Close));
+        }
         ui.add_space(8.0);
         ui.horizontal_top(|ui| {
             // Without a limit the separator makes the dialog as tall as it may be.
@@ -50,10 +52,10 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                 });
             });
         });
-        ui.add_space(8.0);
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            ui.spacing_mut().button_padding += egui::vec2(3.0, 2.0);
-            if modal.leaving.is_some() {
+        if modal.leaving.is_some() {
+            ui.add_space(8.0);
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.spacing_mut().button_padding += egui::vec2(3.0, 2.0);
                 if ui.button(t.teams_keep_editing).clicked() {
                     actions.push(Action::KeepEditing);
                 }
@@ -61,10 +63,8 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                     actions.push(Action::Discard);
                 }
                 ui.label(RichText::new(t.teams_unsaved).color(theme::warn()));
-            } else if ui.button(t.teams_close).clicked() {
-                actions.push(Action::Go(Leave::Close));
-            }
-        });
+            });
+        }
     });
     if response.should_close() {
         actions.push(Action::Go(Leave::Close));

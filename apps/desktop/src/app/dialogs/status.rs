@@ -1,4 +1,4 @@
-//! Status dialog: every registered provider with its preflight state and a Retry.
+//! Status dialog: every registered provider with its preflight state, a Retry and an Update.
 
 use egui::RichText;
 use xade_core::{ProviderError, ProviderId};
@@ -100,25 +100,46 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
             } else {
                 describe(&state)
             };
-            (p.id(), p.display_name(), version, described)
+            let updating = app.home.cli_updating.contains(&p.id());
+            let can_update = app.can_update_cli(p.id());
+            (
+                p.id(),
+                p.display_name(),
+                version,
+                described,
+                (can_update, updating),
+            )
         })
         .collect();
+    let can_update_any = rows.iter().any(|r| r.4 .0);
+    let updating_all = rows.iter().filter(|r| r.4 .0).all(|r| r.4 .1);
+    let mut errors: Vec<_> = rows
+        .iter()
+        .filter_map(|r| {
+            let reason = app.home.cli_update_errors.get(&r.0)?;
+            Some((t.status_update_failed)(r.1, reason))
+        })
+        .collect();
+    errors.sort();
     let local_lines = app.local.as_deref().map(local_lines);
     let mut close = false;
     let mut retry = None;
+    let mut update = None;
+    let mut update_all = false;
     let mut manage_local = false;
     let resp = crate::ui::modal(ctx, egui::Id::unique("status")).show(ctx, |ui| {
         ui.set_min_width(400.0);
-        ui.label(theme::title(
-            icons::with(icons::PROVIDERS, t.status_title),
-            20.0,
-        ));
+        ui.set_max_width(560.0);
+        close = crate::ui::modal_header(
+            ui,
+            theme::title(icons::with(icons::PROVIDERS, t.status_title), 20.0),
+        );
         ui.add_space(8.0);
         egui::Grid::new("status_grid")
             .num_columns(4)
             .spacing([16.0, 8.0])
             .show(ui, |ui| {
-                for (id, name, version, (text, color, can_retry)) in &rows {
+                for (id, name, version, (text, color, can_retry), (can_update, updating)) in &rows {
                     ui.horizontal(|ui| {
                         let (rect, _) =
                             ui.allocate_exact_size(egui::vec2(10.0, 10.0), egui::Sense::hover());
@@ -138,19 +159,38 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                         .unwrap_or_default();
                     ui.label(RichText::new(ver).color(theme::text_muted()));
                     ui.label(RichText::new(text).color(theme::text_muted()));
-                    if *id == ProviderId::Local {
-                        // Always there, even with nothing installed: it is how Local gets set up.
-                        manage_local |= ui.button(t.status_manage_models).clicked();
-                    } else if *can_retry
-                        && ui
-                            .button(icons::with(icons::RETRY, t.status_retry))
-                            .clicked()
-                    {
-                        retry = Some(*id);
-                    }
+                    ui.horizontal(|ui| {
+                        if *id == ProviderId::Local {
+                            // Always there, even with nothing installed: it is how Local gets set up.
+                            manage_local |= ui.button(t.status_manage_models).clicked();
+                            return;
+                        }
+                        if *can_retry
+                            && ui
+                                .button(icons::with(icons::RETRY, t.status_retry))
+                                .clicked()
+                        {
+                            retry = Some(*id);
+                        }
+                        if *updating {
+                            crate::ui::spinner(ui, 12.0);
+                            ui.label(RichText::new(t.status_updating).color(theme::text_muted()));
+                        } else if *can_update && ui.button(t.status_update).clicked() {
+                            update = Some(*id);
+                        }
+                    });
                     ui.end_row();
                 }
             });
+        if can_update_any {
+            ui.add_space(8.0);
+            let all = egui::Button::new(t.status_update_all);
+            update_all = ui.add_enabled(!updating_all, all).clicked();
+        }
+        for error in &errors {
+            ui.add_space(4.0);
+            ui.colored_label(theme::danger(), error);
+        }
         if let Some(lines) = &local_lines {
             ui.add_space(8.0);
             for line in lines {
@@ -161,11 +201,15 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                 );
             }
         }
-        ui.add_space(12.0);
-        close = ui.button(t.dialog_close).clicked();
     });
     if let Some(id) = retry {
         app.retry_preflight(id);
+    }
+    if let Some(id) = update {
+        app.update_cli(id);
+    }
+    if update_all {
+        app.update_all_clis();
     }
     if manage_local {
         app.open_local_models = true;
@@ -179,7 +223,10 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
+    use std::time::Duration;
+
     use super::*;
+    use crate::app::UiMsg;
 
     #[test]
     fn rows_cover_each_state() {
@@ -253,7 +300,7 @@ mod tests {
         let has = |want: &str| texts.iter().any(|t| t == want);
         assert!(has("Local AI"), "{texts:?}");
         assert!(has("Not set up"), "{texts:?}");
-        assert!(has("Manage models\u{2026}"), "{texts:?}");
+        assert!(has("Models"), "{texts:?}");
         assert!(!texts.iter().any(|t| t.ends_with("Retry")), "{texts:?}");
         assert!(
             has(&format!("Local: {}", hardware.summary)),
@@ -362,6 +409,149 @@ mod tests {
             }],
         );
         assert!(!app.status_open);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Draws the open dialog until it settles and returns every text on its last frame.
+    fn frame_texts(app: &mut App, ctx: &egui::Context) -> Vec<String> {
+        fn walk(s: &egui::Shape, texts: &mut Vec<String>) {
+            match s {
+                egui::Shape::Text(t) => texts.push(t.galley.text().to_string()),
+                egui::Shape::Vec(v) => v.iter().for_each(|s| walk(s, texts)),
+                _ => {}
+            }
+        }
+        let mut texts = Vec::new();
+        for _ in 0..3 {
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(1280.0, 800.0),
+                )),
+                ..Default::default()
+            };
+            let out = ctx.run_pass(input, |ctx| show(app, ctx));
+            texts.clear();
+            out.shapes.iter().for_each(|c| walk(&c.shape, &mut texts));
+            out.drop_without_applying_deltas();
+        }
+        texts
+    }
+
+    /// Claude (updatable), Codex (updatable, not installed) and Antigravity (no update command).
+    fn updatable_app(
+        rt: &tokio::runtime::Runtime,
+        claude: Result<(), ProviderError>,
+        runs: &std::sync::Arc<std::sync::atomic::AtomicUsize>,
+    ) -> (App, egui::Context, std::path::PathBuf) {
+        let dir = std::env::temp_dir().join(format!("xade-status-up-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let ctx = egui::Context::default();
+        crate::settings::theme::apply(&ctx);
+        let mut app = App::for_test(&ctx, rt.handle().clone(), &dir.join("workspace.db"));
+        app.providers.clear();
+        app.providers.push(std::sync::Arc::new(
+            crate::app::StubProvider::claude().with_cli_update(claude, runs.clone()),
+        ));
+        app.providers.push(std::sync::Arc::new(
+            crate::app::StubProvider::codex().with_cli_update(Ok(()), runs.clone()),
+        ));
+        app.providers
+            .push(std::sync::Arc::new(crate::app::StubProvider::antigravity()));
+        app.home
+            .preflight
+            .insert(ProviderId::Codex, Err(ProviderError::NotInstalled));
+        app.status_open = true;
+        (app, ctx, dir)
+    }
+
+    fn count(texts: &[String], want: &str) -> usize {
+        texts.iter().filter(|t| t.as_str() == want).count()
+    }
+
+    #[test]
+    fn only_an_installed_cli_with_an_update_command_offers_update() {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap();
+        let runs = std::sync::Arc::default();
+        let (mut app, ctx, dir) = updatable_app(&rt, Ok(()), &runs);
+        let texts = frame_texts(&mut app, &ctx);
+        assert_eq!(count(&texts, "Update"), 1, "{texts:?}");
+        assert_eq!(count(&texts, "Update all"), 1, "{texts:?}");
+        assert_eq!(count(&texts, "Updating\u{2026}"), 0, "{texts:?}");
+
+        // Still checking: not yet known to be installed.
+        app.home.pending.insert(ProviderId::Claude);
+        let texts = frame_texts(&mut app, &ctx);
+        assert_eq!(count(&texts, "Update"), 0, "{texts:?}");
+        assert_eq!(count(&texts, "Update all"), 0, "{texts:?}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn an_update_shows_a_spinner_then_checks_the_provider_again() {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap();
+        let runs = std::sync::Arc::default();
+        let (mut app, ctx, dir) = updatable_app(&rt, Ok(()), &runs);
+        let claude = ProviderId::Claude;
+        app.update_cli(claude);
+        assert!(app.home.cli_updating.contains(&claude));
+        let texts = frame_texts(&mut app, &ctx);
+        assert_eq!(count(&texts, "Updating\u{2026}"), 1, "{texts:?}");
+        assert_eq!(count(&texts, "Update"), 0, "{texts:?}");
+        // Asked again while it runs: nothing starts twice.
+        app.update_cli(claude);
+
+        let msg = app.events_rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        let UiMsg::CliUpdated(id, result) = msg else {
+            panic!("not a CliUpdated");
+        };
+        assert_eq!((id, result.clone()), (claude, Ok(())));
+        app.on_msg(UiMsg::CliUpdated(id, result));
+        assert_eq!(runs.load(std::sync::atomic::Ordering::SeqCst), 1);
+        assert!(app.home.cli_updating.is_empty());
+        assert!(app.home.cli_update_errors.is_empty());
+        assert!(
+            app.home.pending.contains(&claude),
+            "its version is read again"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn update_all_skips_what_is_not_installed_and_failures_are_listed() {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap();
+        let runs = std::sync::Arc::default();
+        let failed = Err(ProviderError::Spawn("boom".into()));
+        let (mut app, ctx, dir) = updatable_app(&rt, failed, &runs);
+        app.update_all_clis();
+        assert_eq!(
+            app.home.cli_updating,
+            std::collections::HashSet::from([ProviderId::Claude])
+        );
+        // The only updatable one is busy: Update all is greyed out, and a row says so.
+        let texts = frame_texts(&mut app, &ctx);
+        assert_eq!(count(&texts, "Updating\u{2026}"), 1, "{texts:?}");
+
+        let msg = app.events_rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        let UiMsg::CliUpdated(id, result) = msg else {
+            panic!("not a CliUpdated");
+        };
+        assert_eq!(result, Err("boom".to_string()));
+        app.on_msg(UiMsg::CliUpdated(id, result));
+        assert_eq!(runs.load(std::sync::atomic::Ordering::SeqCst), 1);
+        let texts = frame_texts(&mut app, &ctx);
+        assert_eq!(count(&texts, "Claude update failed: boom"), 1, "{texts:?}");
+
+        // A new attempt clears the old reason.
+        app.home.pending.clear();
+        app.update_cli(ProviderId::Claude);
+        assert!(app.home.cli_update_errors.is_empty());
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -13,7 +13,7 @@ use two_face::re_exports::syntect::util::LinesWithEndings;
 
 use crate::settings::theme::Mode;
 use crate::ui::scroll_list::{self, RowSpec, VirtualHeights};
-use crate::workspace::find::FindMark;
+use crate::workspace::find::{ChatFind, FindMark};
 use pulldown_cmark::{CodeBlockKind, Event, Options, Parser, Tag, TagEnd};
 
 const CODE_BLOCK_OVERSHOOT: f32 = 16.0;
@@ -51,24 +51,68 @@ pub fn new_cache() -> CommonMarkCache {
 /// Top-level tables and fenced code blocks are laid out here (tables wrapped to the window, code
 /// highlighted once, not every frame); the rest goes to the viewer.
 pub fn markdown(ui: &mut egui::Ui, cache: &mut CommonMarkCache, id: impl Hash + Debug, text: &str) {
+    markdown_with_find(ui, cache, id, text, None);
+}
+
+/// `markdown`, marking the matches of a search when `find` is set: the chat's current message.
+/// Matches are the viewer's, tables' cells and code lines, so none depends on what is on screen,
+/// and the current one is scrolled to when asked. `find.seen` moves past this text's matches.
+pub fn markdown_with_find(
+    ui: &mut egui::Ui,
+    cache: &mut CommonMarkCache,
+    id: impl Hash + Debug,
+    text: &str,
+    find: Option<&mut ChatFind>,
+) {
     ui.push_id(id, |ui| {
         prepare(ui);
-        if !text.contains('|') && !text.contains("```") && !text.contains("~~~") {
-            viewer(ui, cache, 0, text);
-            return;
-        }
-        let blocks = ui.memory_mut(|m| m.caches.cache::<BlockCache>().get(text).clone());
-        for (i, block) in blocks.iter().enumerate() {
-            match block {
-                Block::Text(range) => viewer(ui, cache, i, &text[range.clone()]),
-                Block::Table(t) => {
-                    table_view(ui, t, None);
-                }
-                Block::Code { lang, code } => {
-                    ui.push_id(i, |ui| code_view(ui, lang, code, None)).inner
+        let Some(find) = find else {
+            if !text.contains('|') && !text.contains("```") && !text.contains("~~~") {
+                viewer(ui, cache, 0, text);
+                return;
+            }
+            let blocks = ui.memory_mut(|m| m.caches.cache::<BlockCache>().get(text).clone());
+            for (i, block) in blocks.iter().enumerate() {
+                match block {
+                    Block::Text(range) => viewer(ui, cache, i, &text[range.clone()]),
+                    Block::Table(t) => {
+                        table_view(ui, t, None);
+                    }
+                    Block::Code { lang, code } => {
+                        ui.push_id(i, |ui| code_view(ui, lang, code, None));
+                    }
                 }
             }
+            return;
+        };
+        let from = crate::workspace::find::next_shape(ui);
+        let blocks = ui.memory_mut(|m| m.caches.cache::<BlockCache>().get(text).clone());
+        for (i, block) in blocks.iter().enumerate() {
+            let at = BlockFind {
+                query: &find.query,
+                len: find.len,
+                current: find.nth,
+                before: find.seen,
+                jump: find.jump,
+            };
+            find.seen += match block {
+                Block::Text(range) => {
+                    let body = &text[range.clone()];
+                    // One scratch state per block place: only the current message is searched.
+                    let sid = egui::Id::unique(("chat_find_active", i));
+                    let n = crate::workspace::find::sync_chat_text(cache, sid, body, find);
+                    ui.push_id(i, |ui| search_viewer(ui, cache, sid, body));
+                    n
+                }
+                Block::Table(t) => table_view(ui, t, Some(at)),
+                Block::Code { lang, code } => {
+                    ui.push_id(i, |ui| code_view(ui, lang, code, Some(at)));
+                    let body = code.strip_suffix('\n').unwrap_or(code);
+                    crate::workspace::find::find_chars(body, &find.query).len()
+                }
+            };
         }
+        crate::workspace::find::blacken_current(ui, from);
     });
 }
 
@@ -109,7 +153,7 @@ impl egui::cache::ComputerMut<&str, Arc<Vec<Block>>> for PreviewSplitter {
 /// Split preview documents, kept while drawn: `preview` parses a file once, not every frame.
 type PreviewBlockCache = egui::cache::FrameCache<Arc<Vec<Block>>, PreviewSplitter>;
 
-fn blocks(text: &str) -> Vec<Block> {
+pub(crate) fn blocks(text: &str) -> Vec<Block> {
     let mut out = Vec::new();
     let mut at = 0;
     for (range, block) in top_level(text, true) {
@@ -219,7 +263,7 @@ fn code_view(ui: &mut egui::Ui, lang: &str, code: &str, find: Option<BlockFind<'
         .desired_rows(1)
         .show(ui);
     if output.response.has_focus() && output.cursor_range.is_some_and(|r| !r.is_empty()) {
-        crate::ui::selection_menu::mark_code_selection(ui.ctx());
+        crate::ui::selection_menu::mark_code_selection(ui);
     }
     if output.response.dragged() {
         crate::ui::selection_menu::mark_code_drag(ui.ctx());
@@ -236,19 +280,18 @@ fn code_view(ui: &mut egui::Ui, lang: &str, code: &str, find: Option<BlockFind<'
         ),
     );
     if let Some(f) = &find {
-        for (seen, start) in crate::workspace::find::find_chars(text, &f.mark.query)
+        for (seen, start) in crate::workspace::find::find_chars(text, f.query)
             .into_iter()
             .enumerate()
         {
-            let current = f.before + seen == f.mark.current;
+            let current = f.before + seen == f.current;
             crate::workspace::find::paint_word(
                 ui.painter(),
                 &output.galley,
                 output.galley_pos,
                 start,
-                f.mark.len,
+                f.len,
                 current,
-                false,
             );
             if current && f.jump {
                 let a = output
@@ -256,7 +299,7 @@ fn code_view(ui: &mut egui::Ui, lang: &str, code: &str, find: Option<BlockFind<'
                     .pos_from_cursor(egui::text::CCursor::new(start));
                 let b = output
                     .galley
-                    .pos_from_cursor(egui::text::CCursor::new(start + f.mark.len));
+                    .pos_from_cursor(egui::text::CCursor::new(start + f.len));
                 let target = egui::Rect::from_min_max(
                     output.galley_pos + a.min.to_vec2(),
                     output.galley_pos + b.max.to_vec2(),
@@ -389,7 +432,9 @@ fn draw_preview_block(
     // `k` are found in O(log M) even when earlier blocks were culled off screen.
     let before = search.map_or(0, |s| s.mark.matches.partition_point(|&b| b < k));
     let find = search.map(|s| BlockFind {
-        mark: s.mark,
+        query: &s.mark.query,
+        len: s.mark.len,
+        current: s.mark.current,
         before,
         jump: s.jump,
     });
@@ -553,7 +598,11 @@ pub fn table_matches(table: &Table, query: &str) -> usize {
 
 /// The search a table or code block marks: the matches in blocks before it, and whether to scroll.
 struct BlockFind<'a> {
-    mark: &'a FindMark,
+    query: &'a str,
+    /// Chars in the query.
+    len: usize,
+    /// Which match of the whole text is the current one.
+    current: usize,
     before: usize,
     jump: bool,
 }
@@ -700,17 +749,16 @@ fn table_view(ui: &mut egui::Ui, table: &Table, find: Option<BlockFind<'_>>) -> 
                     egui::Label::new(egui::WidgetText::Galley(galley.clone())).selectable(true),
                 );
                 if let Some(f) = &find {
-                    for start in crate::workspace::find::find_chars(galley.text(), &f.mark.query) {
-                        let current = f.before + seen == f.mark.current;
+                    for start in crate::workspace::find::find_chars(galley.text(), f.query) {
+                        let current = f.before + seen == f.current;
                         seen += 1;
                         crate::workspace::find::paint_word(
                             &cell.painter().clone(),
                             &galley,
                             slot.min,
                             start,
-                            f.mark.len,
+                            f.len,
                             current,
-                            false,
                         );
                         if current && f.jump {
                             ui.scroll_to_rect(slot, Some(egui::Align::Center));

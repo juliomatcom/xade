@@ -35,6 +35,15 @@ pub trait AgentProvider: Send + Sync {
     fn respawn_on_auto_change(&self) -> bool {
         false
     }
+    /// Whether the vendor CLI has a self-update command `update_cli` runs.
+    fn supports_cli_update(&self) -> bool {
+        false
+    }
+    /// Runs the vendor CLI's own update command and waits for it. Blocking (up to two minutes);
+    /// callers use `spawn_blocking`.
+    fn update_cli(&self) -> Result<(), ProviderError> {
+        Err(ProviderError::Spawn("not supported".into()))
+    }
     /// Whether `spawn` gives the CLI `SpawnConfig::computer_use`.
     fn supports_computer_use(&self) -> bool {
         false

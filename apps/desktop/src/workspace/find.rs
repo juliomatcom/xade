@@ -2,7 +2,6 @@
 //! and Enter (Shift+Enter backwards) steps through them; the window scrolls to the current one
 //! and marks them all.
 
-use std::ops::Range;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -134,10 +133,75 @@ pub fn sync_text(
     count
 }
 
+/// The search a chat message draws while it is the current one: the matches in the markdown
+/// blocks drawn so far (`seen`) tell which of the next block's is `nth`, the current match.
+pub struct ChatFind {
+    pub query: String,
+    /// Chars in the query.
+    pub len: usize,
+    /// Which match of the message is the current one.
+    pub nth: usize,
+    /// Matches in the blocks drawn before.
+    pub seen: usize,
+    /// Scroll to the current match now.
+    pub jump: bool,
+}
+
+/// Searches one text block of the current chat message (`text`, drawn under `sid`) and points its
+/// viewer at the match `find.nth` when it holds it. Returns how many matches the block has.
+/// Matches are the viewer's own: they never depend on what is on screen.
+pub fn sync_chat_text(
+    cache: &mut CommonMarkCache,
+    sid: egui::Id,
+    text: &str,
+    find: &ChatFind,
+) -> usize {
+    find.query.clone_into(cache.search_query_mut(&sid));
+    cache.update_search_matches(&sid, text);
+    let search = cache.search_cache_mut(&sid);
+    // Searching asks to scroll to a match; only a step of the bar may.
+    search.take_pending_scroll_to_active_match();
+    let count = search.search_ranges().len();
+    match find.nth.checked_sub(find.seen).filter(|l| *l < count) {
+        Some(local) => {
+            search.active_match = Some(local);
+            search.sync_active_search_range();
+            if find.jump {
+                search.scroll_to_active_search_match();
+            }
+        }
+        None => {
+            search.active_match = None;
+            search.set_active_search_range(None);
+        }
+    }
+    count
+}
+
+/// How many matches a chat message's markdown shows, found as the chat marks them: the viewer's
+/// own search in its text, tables' cells and code blocks' lines.
+fn markdown_count(cache: &mut CommonMarkCache, text: &str, query: &str) -> usize {
+    let sid = egui::Id::unique("chat_find_count");
+    markdown::blocks(text)
+        .iter()
+        .map(|block| match block {
+            Block::Text(r) => {
+                query.clone_into(cache.search_query_mut(&sid));
+                cache.update_search_matches(&sid, &text[r.clone()]);
+                cache.search_ranges(&sid).len()
+            }
+            Block::Table(t) => markdown::table_matches(t, query),
+            Block::Code { code, .. } => {
+                find_chars(code.strip_suffix('\n').unwrap_or(code), query).len()
+            }
+        })
+        .sum()
+}
+
 /// The viewer tints the current match with a background alone; this draws its glyphs black, as
 /// in a file or a chat. Looks at what was drawn since `from` (a `next_idx` taken before).
 pub fn blacken_current(ui: &egui::Ui, from: usize) {
-    for (galley, pos, clip) in text_shapes(ui, from, &[]) {
+    for (galley, pos, clip) in text_shapes(ui, from) {
         let painter = ui.painter().with_clip_rect(clip.intersect(ui.clip_rect()));
         let text = galley.text();
         for section in &galley.job.sections {
@@ -147,7 +211,7 @@ pub fn blacken_current(ui: &egui::Ui, from: usize) {
             }
             let start = text[..range.start].chars().count();
             let len = text[range].chars().count();
-            paint_word(&painter, &galley, pos, start, len, true, false);
+            paint_word(&painter, &galley, pos, start, len, true);
         }
     }
 }
@@ -158,19 +222,13 @@ pub fn next_shape(ui: &egui::Ui) -> usize {
         .graphics(|g| g.get(ui.layer_id()).map_or(0, |l| l.next_idx().0))
 }
 
-/// Every text shape drawn on the ui's layer since `from`, outside the `skip` places: galley,
-/// position, clip rect.
-fn text_shapes(
-    ui: &egui::Ui,
-    from: usize,
-    skip: &[Range<usize>],
-) -> Vec<(Arc<egui::Galley>, egui::Pos2, egui::Rect)> {
+/// Every text shape drawn on the ui's layer since `from`: galley, position, clip rect.
+fn text_shapes(ui: &egui::Ui, from: usize) -> Vec<(Arc<egui::Galley>, egui::Pos2, egui::Rect)> {
     ui.ctx().graphics(|g| {
         g.get(ui.layer_id()).map_or_else(Vec::new, |list| {
             list.all_entries()
                 .enumerate()
                 .skip(from)
-                .filter(|(i, _)| !skip.iter().any(|r| r.contains(i)))
                 .map(|(_, c)| c)
                 .filter_map(|c| match &c.shape {
                     egui::Shape::Text(t) => Some((t.galley.clone(), t.pos, c.clip_rect)),
@@ -218,6 +276,31 @@ impl FindState {
             seq: 0,
             focus: true,
         }
+    }
+
+    /// A bar already searching for `query`, with its field focused.
+    pub fn with_query(query: &str) -> Self {
+        let mut f = FindState::new();
+        f.set_query(query);
+        f
+    }
+
+    /// Searches for `query` from its first match, as if it had been typed. A single text field
+    /// holds one line: a multi-line text searches for its first non-empty line.
+    pub fn set_query(&mut self, query: &str) {
+        let line = if query.contains('\n') {
+            query
+                .lines()
+                .map(str::trim)
+                .find(|l| !l.is_empty())
+                .unwrap_or_default()
+        } else {
+            query
+        };
+        line.clone_into(&mut self.query);
+        self.current = 0;
+        self.seq += 1;
+        self.focus = true;
     }
 
     /// Cmd+F while the bar is open: back to the text field.
@@ -279,6 +362,7 @@ fn find_messages(
     messages: &[Message],
     query: &str,
     rich: &mut RichBlocksCache,
+    cache: &mut CommonMarkCache,
     team: bool,
     memory: bool,
 ) -> Vec<usize> {
@@ -288,7 +372,7 @@ fn find_messages(
     }
     for (i, m) in messages.iter().enumerate() {
         let n = match m.role {
-            Role::User => find_chars(&m.content_text, query).len(),
+            Role::User => markdown_count(cache, &m.content_text, query),
             Role::Assistant => {
                 let segments = if team {
                     split_broadcast_segments(&m.content_text)
@@ -296,17 +380,17 @@ fn find_messages(
                     Vec::new()
                 };
                 if segments.is_empty() {
-                    reply_matches(rich, m.id, &m.content_text, query, memory)
+                    reply_matches(rich, cache, m.id, &m.content_text, query, memory)
                 } else {
                     let each = segments
                         .iter()
                         .enumerate()
                         .map(|(k, segment)| match segment {
                             TextSegment::Plain(body) => {
-                                reply_matches(rich, segment_id(m.id, k), body, query, memory)
+                                reply_matches(rich, cache, segment_id(m.id, k), body, query, memory)
                             }
                             TextSegment::Broadcast(body) => {
-                                markdown_matches(rich, segment_id(m.id, k), body, query)
+                                markdown_matches(rich, cache, segment_id(m.id, k), body, query)
                             }
                         });
                     each.sum()
@@ -319,11 +403,17 @@ fn find_messages(
     found
 }
 
-fn markdown_matches(rich: &mut RichBlocksCache, id: Uuid, text: &str, query: &str) -> usize {
+fn markdown_matches(
+    rich: &mut RichBlocksCache,
+    cache: &mut CommonMarkCache,
+    id: Uuid,
+    text: &str,
+    query: &str,
+) -> usize {
     let blocks = rich.blocks(id, text).iter();
     blocks
         .map(|block| match block.view(text) {
-            RichBlock::Markdown(markdown) => find_chars(markdown, query).len(),
+            RichBlock::Markdown(markdown) => markdown_count(cache, markdown, query),
             _ => 0,
         })
         .sum()
@@ -333,6 +423,7 @@ fn markdown_matches(rich: &mut RichBlocksCache, id: Uuid, text: &str, query: &st
 /// cards, which are not searched.
 fn reply_matches(
     rich: &mut RichBlocksCache,
+    cache: &mut CommonMarkCache,
     id: Uuid,
     text: &str,
     query: &str,
@@ -345,22 +436,35 @@ fn reply_matches(
         Some(parts) => parts
             .iter()
             .map(|part| match part {
-                Part::Text(id, body) => markdown_matches(rich, *id, body, query),
+                Part::Text(id, body) => markdown_matches(rich, cache, *id, body, query),
                 Part::Card(..) => 0,
             })
             .sum(),
-        None => markdown_matches(rich, id, text, query),
+        None => markdown_matches(rich, cache, id, text, query),
     }
 }
 
-fn session_matches(vm: &mut SessionVm, query: &str, memory: bool) -> Vec<usize> {
+fn session_matches(
+    vm: &mut SessionVm,
+    cache: &mut CommonMarkCache,
+    query: &str,
+    memory: bool,
+) -> Vec<usize> {
     let team = vm.session.multi_session_id.is_some();
-    find_messages(&vm.messages, query, &mut vm.rich_blocks, team, memory)
+    find_messages(
+        &vm.messages,
+        query,
+        &mut vm.rich_blocks,
+        cache,
+        team,
+        memory,
+    )
 }
 
 fn team_matches(
     vm: &mut crate::windows::multi::MultiSessionVm,
     members: &std::collections::HashMap<xade_core::SessionId, SessionVm>,
+    cache: &mut CommonMarkCache,
     query: &str,
     memory: bool,
 ) -> Vec<usize> {
@@ -372,13 +476,18 @@ fn team_matches(
     for (i, entry) in entries.iter().enumerate() {
         let n = match entry.kind {
             crate::windows::multi::CombinedKind::User { .. } => {
-                find_chars(&entry.text, query).len()
+                markdown_count(cache, &entry.text, query)
             }
-            crate::windows::multi::CombinedKind::MemberReply { .. } => {
-                reply_matches(&mut vm.rich_blocks, entry.id, &entry.text, query, memory)
-            }
+            crate::windows::multi::CombinedKind::MemberReply { .. } => reply_matches(
+                &mut vm.rich_blocks,
+                cache,
+                entry.id,
+                &entry.text,
+                query,
+                memory,
+            ),
             crate::windows::multi::CombinedKind::Broadcast { .. } => {
-                markdown_matches(&mut vm.rich_blocks, entry.id, &entry.text, query)
+                markdown_matches(&mut vm.rich_blocks, cache, entry.id, &entry.text, query)
             }
         };
         found.extend(std::iter::repeat_n(i, n));
@@ -454,16 +563,16 @@ pub fn update(app: &mut App, ctx: &egui::Context) {
             Some(WindowKind::Session(id)) => app
                 .sessions
                 .get_mut(&id)
-                .map(|vm| session_matches(vm, &f.query, memory)),
+                .map(|vm| session_matches(vm, &mut app.md_cache, &f.query, memory)),
             Some(WindowKind::MultiSession(id)) => match tab {
                 Some(crate::windows::multi::MultiTab::Member(sid)) => app
                     .sessions
                     .get_mut(&sid)
-                    .map(|vm| session_matches(vm, &f.query, memory)),
+                    .map(|vm| session_matches(vm, &mut app.md_cache, &f.query, memory)),
                 Some(crate::windows::multi::MultiTab::Team) => app
                     .multi_sessions
                     .get_mut(&id)
-                    .map(|m| team_matches(m, &app.sessions, &f.query, memory)),
+                    .map(|m| team_matches(m, &app.sessions, &mut app.md_cache, &f.query, memory)),
                 None => None,
             },
             Some(WindowKind::Terminal(id)) => {
@@ -561,8 +670,44 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
     }
 }
 
-/// Fills one match in `galley` (drawn at `pos`); the current one is jade with its glyphs redrawn
-/// in black. Matches wrapped over two rows are skipped.
+/// The rects, relative to the galley, a match from char `start` for `len` chars covers: one per
+/// row it spans when a long word wraps.
+fn match_rects(galley: &egui::Galley, start: usize, len: usize) -> Vec<egui::Rect> {
+    let a = galley.pos_from_cursor(CCursor::new(start));
+    let b = galley.pos_from_cursor(CCursor::new(start + len));
+    if (b.min.y - a.min.y).abs() <= 1.0 {
+        return vec![egui::Rect::from_min_max(
+            egui::pos2(a.min.x, a.min.y),
+            egui::pos2(b.min.x, a.max.y),
+        )];
+    }
+    galley
+        .rows
+        .iter()
+        .filter_map(|placed| {
+            let row = placed.rect();
+            if row.min.y < a.min.y - 1.0 || row.min.y > b.min.y + 1.0 {
+                return None;
+            }
+            let left = if (row.min.y - a.min.y).abs() <= 1.0 {
+                a.min.x
+            } else {
+                row.min.x
+            };
+            let right = if (row.min.y - b.min.y).abs() <= 1.0 {
+                b.min.x
+            } else {
+                row.max.x
+            };
+            (right - left > 0.5).then(|| {
+                egui::Rect::from_min_max(egui::pos2(left, row.min.y), egui::pos2(right, row.max.y))
+            })
+        })
+        .collect()
+}
+
+/// Fills one match in `galley` (drawn at `pos`), one rect per row when it wraps; the current one
+/// is jade with its glyphs redrawn in black.
 pub fn paint_word(
     painter: &egui::Painter,
     galley: &std::sync::Arc<egui::Galley>,
@@ -570,58 +715,18 @@ pub fn paint_word(
     start: usize,
     len: usize,
     current: bool,
-    in_chat: bool,
 ) {
-    let a = galley.pos_from_cursor(CCursor::new(start));
-    let b = galley.pos_from_cursor(CCursor::new(start + len));
-    if (b.min.y - a.min.y).abs() > 1.0 {
-        return;
-    }
-    let rect = egui::Rect::from_min_max(
-        egui::pos2(pos.x + a.min.x, pos.y + a.min.y),
-        egui::pos2(pos.x + b.min.x, pos.y + a.max.y),
-    );
     let color = if current {
         theme::find_current()
     } else {
         theme::find_match()
     };
-    painter.rect_filled(rect, 0.0, color);
-    if current {
-        let painter = painter.with_clip_rect(rect.intersect(painter.clip_rect()));
-        if in_chat {
-            // Redrawing the galley as it is would paint inline code's own background back over
-            // the fill, so lay its job out again without backgrounds: same fonts, same places.
-            let mut job = (*galley.job).clone();
-            for section in &mut job.sections {
-                section.format.color = egui::Color32::BLACK;
-                section.format.background = egui::Color32::TRANSPARENT;
-            }
-            painter.galley(pos, painter.layout_job(job), egui::Color32::BLACK);
-        } else {
+    for rect in match_rects(galley, start, len) {
+        let rect = rect.translate(pos.to_vec2());
+        painter.rect_filled(rect, 0.0, color);
+        if current {
+            let painter = painter.with_clip_rect(rect.intersect(painter.clip_rect()));
             painter.galley_with_override_text_color(pos, galley.clone(), egui::Color32::BLACK);
-        }
-    }
-}
-
-/// Marks the words of a chat message just drawn: every text shape added to the ui's layer since
-/// `from` (a `next_shape` taken before drawing), but those in `skip`, which are not searched.
-/// `nth` is which occurrence in the message is the current match, if any.
-pub fn paint_message_words(
-    ui: &egui::Ui,
-    from: usize,
-    skip: &[Range<usize>],
-    query: &str,
-    nth: usize,
-) {
-    let len = query.chars().count();
-    let shapes = text_shapes(ui, from, skip);
-    let mut seen = 0;
-    for (galley, pos, clip) in shapes {
-        let painter = ui.painter().with_clip_rect(clip.intersect(ui.clip_rect()));
-        for start in find_chars(galley.text(), query) {
-            paint_word(&painter, &galley, pos, start, len, seen == nth, true);
-            seen += 1;
         }
     }
 }
@@ -658,15 +763,7 @@ pub fn paint_text_matches(
         m.partition_point(|&s| s <= bottom),
     );
     for (i, &start) in m.iter().enumerate().take(hi).skip(lo) {
-        paint_word(
-            ui.painter(),
-            galley,
-            pos,
-            start,
-            len,
-            i == mark.current,
-            false,
-        );
+        paint_word(ui.painter(), galley, pos, start, len, i == mark.current);
     }
     if take_jump(ui, mark) {
         if let Some(&start) = m.get(mark.current) {
@@ -687,6 +784,15 @@ mod tests {
         assert_eq!(find_chars("a\u{e9}b", "\u{c9}"), [1]);
         assert!(find_chars("abc", "").is_empty());
         assert!(find_chars("abc", "abcd").is_empty());
+    }
+
+    #[test]
+    fn a_query_set_from_a_selection_is_one_line_and_refocuses_the_field() {
+        let mut f = FindState::with_query(" keep spaces ");
+        assert_eq!(f.query, " keep spaces ");
+        f.focus = false;
+        f.set_query("\n\n  first line \nsecond");
+        assert_eq!((f.query.as_str(), f.focus), ("first line", true));
     }
 
     #[test]
@@ -801,78 +907,207 @@ mod tests {
             message(Role::ToolResult, "needle"),
         ];
         let mut rich = RichBlocksCache::default();
+        let mut cache = markdown::new_cache();
         // Yours as typed; of the reply the prose and the ordinary code block.
         for team in [false, true] {
-            let found = find_messages(&messages, "needle", &mut rich, team, true);
+            let found = find_messages(&messages, "needle", &mut rich, &mut cache, team, true);
             assert_eq!(found, [0, 1, 1], "{team}");
         }
         // A member's broadcast is drawn apart from the text around it.
         let framed = "<broadcast>\n![needle](a.png)\n</broadcast>\nneedle";
         let messages = [message(Role::Assistant, framed)];
         assert_eq!(
-            find_messages(&messages, "needle", &mut rich, true, true),
+            find_messages(&messages, "needle", &mut rich, &mut cache, true, true),
             [0]
         );
-        assert!(find_messages(&messages, "", &mut rich, true, true).is_empty());
+        assert!(find_messages(&messages, "", &mut rich, &mut cache, true, true).is_empty());
         // A memory tag is a card, not searched; its source is while memory is off.
         let tagged = "needle <memory key=\"a\" scope=\"global\">needle</memory> needle";
         let messages = [message(Role::Assistant, tagged)];
         for team in [false, true] {
-            let on = find_messages(&messages, "needle", &mut rich, team, true);
+            let on = find_messages(&messages, "needle", &mut rich, &mut cache, team, true);
             assert_eq!(on, [0, 0], "{team}");
         }
     }
 
-    #[test]
-    fn skipped_shapes_are_not_marked() {
+    /// A message with every way markdown hides or splits text.
+    const RICH_MESSAGE: &str = "# Install guide\n\n\
+        Install it: [install docs](https://example.com/install.sh) or **install** now,\n\
+        then `install --all` and ~~install~~ again. ![install logo](install.png)\n\n\
+        - install one\n- [install two](https://install.example.com)\n  - nested install\n\n\
+        1. first install\n2. second\n\n\
+        > quoted install\n\n\
+        | what | install |\n|---|---|\n| install | x |\n\n\
+        ```sh\ncurl https://x.io/install.sh | sh # install\ninstall again\n```\n\n\
+        <https://install.example.org> and the end: Install.";
+
+    /// The matches `markdown` draws as the current message, one block after the other.
+    fn drawn_matches(markdown: &str, query: &str) -> usize {
         let ctx = egui::Context::default();
-        ctx.run_ui(egui::RawInput::default(), |ui| {
-            let from = next_shape(ui);
-            ui.label("one");
-            let skip = next_shape(ui);
-            ui.label("two");
-            let skip = skip..next_shape(ui);
-            ui.label("three");
-            let texts: Vec<String> = text_shapes(ui, from, &[skip])
-                .iter()
-                .map(|(galley, ..)| galley.text().to_string())
-                .collect();
-            assert_eq!(texts, ["one", "three"]);
-        })
-        .drop_without_applying_deltas();
+        crate::settings::theme::apply(&ctx);
+        let mut cache = markdown::new_cache();
+        let mut seen = 0;
+        for _ in 0..3 {
+            let out = ctx.run_ui(egui::RawInput::default(), |ui| {
+                crate::settings::theme::chat_text(ui);
+                let mut find = ChatFind {
+                    query: query.into(),
+                    len: query.chars().count(),
+                    nth: 0,
+                    seen: 0,
+                    jump: false,
+                };
+                markdown::markdown_with_find(ui, &mut cache, "m", markdown, Some(&mut find));
+                seen = find.seen;
+            });
+            out.drop_without_applying_deltas();
+        }
+        seen
     }
 
     #[test]
-    fn the_current_chat_match_is_redrawn_in_its_own_font_and_place() {
+    fn a_markdown_counts_what_it_draws_and_not_what_it_hides() {
+        let count = |markdown: &str, query: &str| {
+            markdown_count(&mut markdown::new_cache(), markdown, query)
+        };
+        // Targets are not on screen; the words around them are.
+        assert_eq!(count("[click](https://e.com/install.sh)", "install"), 0);
+        assert_eq!(count("[install](https://e.com/x)", "install"), 1);
+        assert_eq!(count("**Install** `install`", "install"), 2);
+        assert_eq!(count("a\n\nINSTALL", "install"), 1);
+        // A table's cells and a code block's lines.
+        assert_eq!(
+            count("| a | install |\n|---|---|\n| install | x |", "install"),
+            2
+        );
+        assert_eq!(count("```sh\ninstall\nx install\n```", "install"), 2);
+
+        let drawn = drawn_matches(RICH_MESSAGE, "install");
+        assert!(drawn > 8, "{drawn}");
+        assert_eq!(count(RICH_MESSAGE, "install"), drawn);
+        // The source holds more: link targets, the image and the code's URL.
+        assert!(find_chars(RICH_MESSAGE, "install").len() > drawn);
+    }
+
+    #[test]
+    fn raw_html_is_counted_as_it_is_drawn() {
+        for html in [
+            "before <span class=\"needle\">needle</span> after",
+            "<div class=\"needle\">\nneedle\n</div>\n\nneedle",
+            "<!-- needle -->\n\nneedle",
+        ] {
+            let counted = markdown_count(&mut markdown::new_cache(), html, "needle");
+            assert_eq!(counted, drawn_matches(html, "needle"), "{html:?}");
+        }
+    }
+
+    /// Where the current match is filled in what `ui` drew: text a viewer tinted, and the fills
+    /// of tables and code blocks.
+    fn current_fills(ui: &egui::Ui) -> Vec<egui::Rect> {
+        let mut fills = Vec::new();
+        for (galley, pos, _) in text_shapes(ui, 0) {
+            let text = galley.text();
+            for section in &galley.job.sections {
+                let range = section.byte_range.as_usize();
+                if section.format.background != theme::find_current() || range.end > text.len() {
+                    continue;
+                }
+                let start = text[..range.start].chars().count();
+                let len = text[range].chars().count();
+                for rect in match_rects(&galley, start, len) {
+                    fills.push(rect.translate(pos.to_vec2()));
+                }
+            }
+        }
+        ui.ctx().graphics(|g| {
+            for clipped in g.get(ui.layer_id()).iter().flat_map(|l| l.all_entries()) {
+                if let egui::Shape::Rect(r) = &clipped.shape {
+                    if r.fill == theme::find_current() {
+                        fills.push(r.rect.intersect(clipped.clip_rect));
+                    }
+                }
+            }
+        });
+        fills
+    }
+
+    #[test]
+    fn the_current_match_of_a_message_taller_than_its_view_is_marked_where_it_scrolls_to() {
+        const NEEDLES: usize = 4;
         let ctx = egui::Context::default();
         crate::settings::theme::apply(&ctx);
-        for _ in 0..2 {
-            ctx.run_ui(egui::RawInput::default(), |ui| {
-                crate::settings::theme::chat_text(ui);
-                let from = next_shape(ui);
-                ui.horizontal_wrapped(|ui| {
-                    ui.label("open ");
-                    ui.code("a draft");
-                    ui.label(" draft pr");
-                });
-                let drawn = text_shapes(ui, from, &[]);
-                let after = next_shape(ui);
-                paint_message_words(ui, from, &[], "draft", 1);
-                let redrawn = text_shapes(ui, after, &[]);
-                let [(black, pos, _)] = redrawn.as_slice() else {
-                    panic!("one match is redrawn, not {}", redrawn.len());
-                };
-                let (original, at, _) = &drawn[2];
-                assert_eq!(pos, at);
-                assert_eq!(black.rect, original.rect);
-                let fonts = |g: &egui::Galley| {
-                    let each = g.job.sections.iter().map(|s| s.format.font_id.clone());
-                    each.collect::<Vec<_>>()
-                };
-                assert_eq!(fonts(black), fonts(original));
+        let mut cache = markdown::new_cache();
+        // Matches in the first paragraph, the 21st, a code block and the last paragraph.
+        let text = (0..40)
+            .map(|i| match i {
+                0 | 20 | 39 => {
+                    format!("Paragraph {i} says needle once, [docs](https://x.y/needle).")
+                }
+                26 => "```rust\nlet needle = 1;\nlet other = 2;\n```".to_string(),
+                _ => format!("Paragraph {i} says nothing of the kind, only filler words."),
             })
-            .drop_without_applying_deltas();
+            .collect::<Vec<_>>()
+            .join("\n\n");
+        assert_eq!(markdown_count(&mut cache, &text, "needle"), NEEDLES);
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(420.0, 300.0));
+        let mut offsets = Vec::new();
+        // Forwards to the last one and back to the first.
+        for nth in [0, 1, 2, 3, 0] {
+            let mut view = egui::Rect::NOTHING;
+            let mut fills = Vec::new();
+            let mut offset = 0.0;
+            for frame in 0..8 {
+                let input = egui::RawInput {
+                    screen_rect: Some(screen),
+                    ..Default::default()
+                };
+                let out = ctx.run_ui(input, |ui| {
+                    theme::chat_text(ui);
+                    let area = egui::ScrollArea::vertical()
+                        .id_salt("chat")
+                        .max_height(240.0)
+                        .auto_shrink([false, false])
+                        .animated(false)
+                        .show(ui, |ui| {
+                            let mut find = ChatFind {
+                                query: "needle".into(),
+                                len: 6,
+                                nth,
+                                seen: 0,
+                                // Once per step, as the bar asks.
+                                jump: frame == 0,
+                            };
+                            markdown::markdown_with_find(
+                                ui,
+                                &mut cache,
+                                "m",
+                                &text,
+                                Some(&mut find),
+                            );
+                            assert_eq!(find.seen, NEEDLES);
+                            current_fills(ui)
+                        });
+                    view = area.inner_rect;
+                    fills = area.inner;
+                    offset = area.state.clamped_offset().y;
+                });
+                out.drop_without_applying_deltas();
+            }
+            assert!(!fills.is_empty(), "match {nth} is marked: view {view:?}");
+            for fill in &fills {
+                assert!(
+                    view.intersects(*fill),
+                    "match {nth} is marked at {fill:?}, outside the view {view:?}"
+                );
+            }
+            offsets.push(offset);
         }
+        // The view went down to the last match and back up to the first.
+        assert!(
+            offsets[3] > offsets[1] && offsets[1] > offsets[0],
+            "{offsets:?}"
+        );
+        assert!(offsets[4] < offsets[1], "{offsets:?}");
     }
 
     #[test]
@@ -964,6 +1199,37 @@ mod tests {
             .search_ranges(&preview_id(id).with(1))
             .is_empty());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_match_wrapped_over_rows_is_painted_on_each_of_them() {
+        let ctx = egui::Context::default();
+        theme::apply(&ctx);
+        let mut rects = Vec::new();
+        let out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let font = egui::FontId::monospace(14.0);
+            // Narrow enough that the long word breaks inside the match.
+            let galley =
+                ui.fonts_mut(|f| f.layout("xxInstallxx".into(), font, egui::Color32::WHITE, 40.0));
+            assert!(galley.rows.len() > 1, "{} rows", galley.rows.len());
+            let painter = ui.painter().clone();
+            paint_word(&painter, &galley, egui::Pos2::ZERO, 2, 7, false);
+            rects = ui.ctx().graphics(|g| {
+                g.get(ui.layer_id()).map_or_else(Vec::new, |l| {
+                    l.all_entries()
+                        .filter_map(|c| match &c.shape {
+                            egui::Shape::Rect(r) if r.fill == theme::find_match() => Some(r.rect),
+                            _ => None,
+                        })
+                        .collect()
+                })
+            });
+        });
+        out.drop_without_applying_deltas();
+        assert!(rects.len() >= 2, "{rects:?}");
+        let mut rows: Vec<f32> = rects.iter().map(|r| r.min.y).collect();
+        rows.dedup();
+        assert_eq!(rows.len(), rects.len(), "one rect per row: {rects:?}");
     }
 
     #[test]
@@ -1094,5 +1360,138 @@ mod tests {
         assert!(member_mark.seq > seq_team);
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Where the current match is painted in the last pass: its rect in a text block (a glyph run
+    /// with the current tint) or any filled rect in the current tint (a code block's).
+    fn current_rects(ctx: &egui::Context, layer: egui::LayerId) -> Vec<egui::Rect> {
+        let mut found = Vec::new();
+        ctx.graphics(|g| {
+            let Some(list) = g.get(layer) else { return };
+            for c in list.all_entries() {
+                match &c.shape {
+                    egui::Shape::Rect(r) if r.fill == theme::find_current() => {
+                        found.push(r.rect.intersect(c.clip_rect));
+                    }
+                    egui::Shape::Text(t) => {
+                        let text = t.galley.text();
+                        for section in &t.galley.job.sections {
+                            let range = section.byte_range.as_usize();
+                            if section.format.background != theme::find_current()
+                                || range.end > text.len()
+                            {
+                                continue;
+                            }
+                            let start = text[..range.start].chars().count();
+                            let end = start + text[range].chars().count();
+                            let a = t.galley.pos_from_cursor(CCursor::new(start));
+                            let b = t.galley.pos_from_cursor(CCursor::new(end));
+                            let rect = egui::Rect::from_min_max(
+                                t.pos + a.min.to_vec2(),
+                                t.pos + egui::vec2(b.min.x.max(a.min.x + 1.0), a.max.y),
+                            );
+                            found.push(rect.intersect(c.clip_rect));
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        });
+        found
+    }
+
+    /// Steps through every match of "Install" in the real README, forward and back, in small
+    /// scrolling Previews laid out as `editor/view.rs` does (its scroll area must not animate:
+    /// a scroll to estimated heights keeps heading there while the rows are measured), and
+    /// reports each one whose highlight is not on screen once settled.
+    #[test]
+    fn every_match_in_a_small_scrolling_preview_ends_on_screen() {
+        let mut report = Vec::new();
+        for size in [[180.0, 300.0], [260.0, 300.0], [500.0, 360.0]] {
+            for miss in preview_misses(size) {
+                report.push((size, miss));
+            }
+        }
+        assert!(
+            report.is_empty(),
+            "(size, (match, on screen after 8 and 40 frames)): {report:?}"
+        );
+    }
+
+    fn preview_misses(size: [f32; 2]) -> Vec<(usize, Vec<bool>)> {
+        const TEXT: &str = include_str!("../../../../README.md");
+        let ctx = egui::Context::default();
+        theme::apply(&ctx);
+        let editor = crate::workspace::editor::EditorId(1);
+        let id = preview_id(editor);
+        let mut cache = markdown::new_cache();
+        let matches = Arc::new(preview_matches(&mut cache, id, TEXT, "Install"));
+        assert!(matches.len() > 10, "{}", matches.len());
+        let mut heights = crate::ui::scroll_list::VirtualHeights::default();
+        let mut time = 0.0;
+        let mut report = Vec::new();
+        let n = matches.len();
+        let order: Vec<usize> = (0..n)
+            .chain([0, n - 1, n - 2])
+            .chain((0..n - 2).rev())
+            .collect();
+        for (step, current) in order.into_iter().enumerate() {
+            let seq = step as u64 + 1;
+            let mut visible = Vec::new();
+            for frame in 0..40 {
+                time += 1.0 / 60.0;
+                let input = egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(size[0], size[1]),
+                    )),
+                    time: Some(time),
+                    ..Default::default()
+                };
+                let mark = FindMark {
+                    target: WindowKind::Editor(editor),
+                    matches: matches.clone(),
+                    query: "Install".into(),
+                    len: 7,
+                    current,
+                    seq,
+                };
+                let out = ctx.run_ui(input, |ui| {
+                    let jump = take_jump(ui, &mark);
+                    let scrolled = egui::ScrollArea::vertical()
+                        .id_salt(("preview", 1))
+                        .auto_shrink([false, false])
+                        .animated(false)
+                        .show_viewport(ui, |ui, viewport| {
+                            let origin_y = ui.cursor().min.y;
+                            let from = next_shape(ui);
+                            markdown::preview_virtual(
+                                ui,
+                                &mut cache,
+                                &mut heights,
+                                origin_y,
+                                viewport,
+                                id,
+                                TEXT,
+                                Some(&mark),
+                                jump,
+                            );
+                            blacken_current(ui, from);
+                        });
+                    heights.after(&scrolled);
+                    if [8, 39].contains(&frame) {
+                        let inside = current_rects(ui.ctx(), ui.layer_id())
+                            .into_iter()
+                            .any(|r| r.is_positive() && scrolled.inner_rect.contains_rect(r));
+                        visible.push(inside);
+                    }
+                });
+                out.drop_without_applying_deltas();
+            }
+            if visible != [true, true] {
+                report.push((current, visible));
+            }
+        }
+        report
     }
 }

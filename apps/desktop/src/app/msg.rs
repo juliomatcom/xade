@@ -17,6 +17,8 @@ pub enum UiMsg {
     OpenWorkspaceFailed,
     /// One provider's preflight (startup, or its Retry).
     Preflight(ProviderId, Result<(), ProviderError>),
+    /// A provider's CLI update finished, with the reason if it failed.
+    CliUpdated(ProviderId, Result<(), String>),
     /// Computer Use work finished, or its stop shortcut was pressed.
     Computer(ComputerMsg),
     /// A result for the Local models screen.

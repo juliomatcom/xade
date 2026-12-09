@@ -3,7 +3,6 @@
 
 use std::fmt::Debug;
 use std::hash::Hash;
-use std::ops::Range;
 use std::path::{Path, PathBuf};
 
 use egui::{RichText, Stroke, Vec2};
@@ -38,9 +37,9 @@ pub struct RichView<'a> {
     pub blocks: &'a mut RichBlocksCache,
     pub media: &'a MediaCache,
     pub cwd: &'a Path,
-    /// While a search marks the chat: collects the shape places of pictures and cards, whose
-    /// text it neither counts nor marks.
-    pub unsearched: Option<&'a mut Vec<Range<usize>>>,
+    /// The search to mark in this message, when it holds the current match. Only markdown is
+    /// counted and marked: pictures and cards are not text.
+    pub find: Option<&'a mut find::ChatFind>,
 }
 
 impl RichView<'_> {
@@ -50,18 +49,15 @@ impl RichView<'_> {
         for (i, block) in self.blocks.blocks(id, text).iter().enumerate() {
             match block.view(text) {
                 RichBlock::Markdown(md) => {
-                    let link = self
-                        .links
-                        .markdown_block(ui, self.md_cache, self.cwd, id, i, md);
+                    let find = self.find.as_deref_mut();
+                    let link =
+                        self.links
+                            .markdown_block(ui, self.md_cache, self.cwd, (id, i), md, find);
                     clicked = clicked.or(link);
                 }
                 rich => {
                     let id = egui::Id::unique(("rich_block", id, i));
-                    let from = self.unsearched.is_some().then(|| find::next_shape(ui));
                     draw(ui, self.md_cache, self.media, self.cwd, id, rich);
-                    if let (Some(skip), Some(from)) = (self.unsearched.as_deref_mut(), from) {
-                        skip.push(from..find::next_shape(ui));
-                    }
                 }
             }
         }
@@ -540,7 +536,7 @@ mod tests {
                     blocks: &mut chat.blocks,
                     media: &chat.media,
                     cwd: Path::new("/no/such/dir"),
-                    unsearched: None,
+                    find: None,
                 };
                 view.message(ui, chat.id, chat.text);
                 lightbox(ui.ctx(), &chat.media);

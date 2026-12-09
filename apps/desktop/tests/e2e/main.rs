@@ -11,6 +11,7 @@ mod chat;
 mod computer_use;
 mod fake_provider;
 mod files;
+mod first_launch;
 mod history;
 mod local_ai;
 mod memory;

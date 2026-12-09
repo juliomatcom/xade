@@ -981,6 +981,20 @@ impl App {
                 self.maybe_create_deferred_session();
                 self.offer_guide();
             }
+            UiMsg::CliUpdated(id, result) => {
+                self.home.cli_updating.remove(&id);
+                match result {
+                    Ok(()) => {
+                        self.home.cli_update_errors.remove(&id);
+                    }
+                    Err(reason) => {
+                        tracing::warn!(provider = ?id, "CLI update failed");
+                        self.home.cli_update_errors.insert(id, reason);
+                    }
+                }
+                // The version and the sign-in may have changed.
+                self.retry_preflight(id);
+            }
             UiMsg::Local(msg) => self.on_local_msg(msg),
             UiMsg::NoSessions => {
                 if self.sessions.is_empty() && self.multi_sessions.is_empty() {

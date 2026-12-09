@@ -26,8 +26,14 @@ pub struct Strings {
     pub scroll_to_top: &'static str,
     /// Tooltip of the scroll-to-bottom arrow.
     pub scroll_to_bottom: &'static str,
+    /// Cut, in an editable file's right-click menu.
+    pub selection_cut: &'static str,
     /// Copy, in a chat's right-click menu.
     pub selection_copy: &'static str,
+    /// Paste, in an editable file's right-click menu when the clipboard holds text.
+    pub selection_paste: &'static str,
+    /// Searches the selected text in its window, in the right-click menu.
+    pub selection_find: &'static str,
     /// Quote, in a chat's right-click menu.
     pub selection_quote: &'static str,
     /// Searches the web for the selected text, in a chat's right-click menu.
@@ -59,7 +65,10 @@ pub const EN: Strings = Strings {
     file_picker_no_match: "No files or folders match.",
     scroll_to_top: "Scroll to top",
     scroll_to_bottom: "Scroll to bottom",
+    selection_cut: "Cut",
     selection_copy: "Copy",
+    selection_paste: "Paste",
+    selection_find: "Find selected text",
     selection_quote: "Quote",
     selection_search: "Search with Google",
 };

@@ -59,6 +59,11 @@ pub fn turn_changes(turn: &[Message], cwd: &Path) -> Vec<FileChange> {
         ) else {
             continue;
         };
+        // Edits elsewhere (scratch files, another project) are not this workspace's changes; the
+        // approval card still shows them while they await a decision.
+        if !crate::workspace::scope::in_workspace(&d.path, cwd) {
+            continue;
+        }
         match files.iter_mut().find(|f| f.path == d.path) {
             Some(f) => {
                 f.added += d.added;
@@ -234,6 +239,25 @@ mod tests {
                 (PathBuf::from("/w/a.rs"), 2, 1),
                 (PathBuf::from("/w/src/b.rs"), 2, 1)
             ]
+        );
+    }
+
+    #[test]
+    fn edits_outside_the_workspace_are_left_out() {
+        let t = turn(&[
+            edit("1", "/w/a.rs", false),
+            edit("2", "/private/tmp/claude-1/scratchpad/notes.md", false),
+            edit("3", "/other/b.rs", false),
+            edit("4", "/w/../other/c.rs", false),
+            edit("5", "src/d.rs", false),
+        ]);
+        let got: Vec<_> = turn_changes(&t, Path::new("/w"))
+            .into_iter()
+            .map(|f| f.path)
+            .collect();
+        assert_eq!(
+            got,
+            [PathBuf::from("/w/a.rs"), PathBuf::from("/w/src/d.rs")]
         );
     }
 

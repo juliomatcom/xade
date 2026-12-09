@@ -21,6 +21,7 @@ use crate::ui::scroll_list::{self, RowSpec};
 use crate::ui::scroll_nav;
 use crate::ui::selection_menu;
 use crate::ui::working;
+use crate::workspace::find::ChatFind;
 
 mod bubble;
 mod errors;
@@ -128,9 +129,18 @@ pub fn show(
                     // A group is drawn once, with its first call.
                     let draw = run.is_none_or(|(a, _)| *a == i);
                     if draw {
-                        let shapes_before = crate::workspace::find::next_shape(ui);
-                        // Shapes of pictures and cards, which a search does not mark.
-                        let mut unsearched = Vec::new();
+                        // The current message marks its own matches as it draws.
+                        let mut chat_find =
+                            find_mark
+                                .as_ref()
+                                .filter(|_| current == Some(i))
+                                .map(|mark| ChatFind {
+                                    query: mark.query.clone(),
+                                    len: mark.len,
+                                    nth: mark.current - mark.matches.partition_point(|&x| x < i),
+                                    seen: 0,
+                                    jump,
+                                });
                         let spec = RowSpec {
                             key: scroll_list::key((m.id, "message")),
                             estimate: estimate(m, run.is_some(), width),
@@ -156,7 +166,14 @@ pub fn show(
                                 }
                                 Role::User => {
                                     let clicked = with_time(ui, m.created_at, |ui| {
-                                        user_bubble(ui, md_cache, path_links, cwd, m)
+                                        user_bubble(
+                                            ui,
+                                            md_cache,
+                                            path_links,
+                                            cwd,
+                                            m,
+                                            chat_find.as_mut(),
+                                        )
                                     });
                                     open = open.take().or(clicked);
                                 }
@@ -172,9 +189,7 @@ pub fn show(
                                                 blocks: rich_blocks,
                                                 media,
                                                 cwd,
-                                                unsearched: find_mark
-                                                    .is_some()
-                                                    .then_some(&mut unsearched),
+                                                find: chat_find.as_mut(),
                                             };
                                             let chat = Chat {
                                                 place: &place,
@@ -216,25 +231,13 @@ pub fn show(
                                 Role::ToolResult => {}
                             })
                         });
-                        if let (Some(mark), Some(rect)) = (&find_mark, drawn) {
+                        if let (Some(f), Some(rect)) = (&chat_find, drawn) {
                             // Only the current message is tinted, not every one that matches.
-                            if current == Some(i) {
-                                ui.painter().rect_filled(
-                                    rect.expand(3.0),
-                                    0.0,
-                                    theme::find_block(),
-                                );
-                                let nth = mark.current - mark.matches.partition_point(|&x| x < i);
-                                crate::workspace::find::paint_message_words(
-                                    ui,
-                                    shapes_before,
-                                    &unsearched,
-                                    &mark.query,
-                                    nth,
-                                );
-                                if jump {
-                                    ui.scroll_to_rect(rect, Some(egui::Align::Center));
-                                }
+                            ui.painter()
+                                .rect_filled(rect.expand(3.0), 0.0, theme::find_block());
+                            // The word was scrolled to as it drew; the message when none was.
+                            if jump && f.seen <= f.nth {
+                                ui.scroll_to_rect(rect, Some(egui::Align::Center));
                             }
                         }
                     }
@@ -306,7 +309,7 @@ pub fn show(
                                 blocks: rich_blocks,
                                 media,
                                 cwd,
-                                unsearched: None,
+                                find: None,
                             };
                             view.live(ui, session_id.0, live_text);
                             None

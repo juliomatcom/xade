@@ -129,6 +129,44 @@ impl App {
         });
     }
 
+    /// Whether `id`'s CLI is installed, checked, and has an update command of its own.
+    pub fn can_update_cli(&self, id: ProviderId) -> bool {
+        self.provider(id).is_some_and(|p| p.supports_cli_update())
+            && !self.home.pending.contains(&id)
+            && !matches!(
+                self.home.preflight.get(&id),
+                Some(Err(ProviderError::NotInstalled))
+            )
+    }
+
+    /// Runs `id`'s own CLI update off the UI thread, then checks the provider again.
+    pub fn update_cli(&mut self, id: ProviderId) {
+        if self.home.cli_updating.contains(&id) || !self.can_update_cli(id) {
+            return;
+        }
+        let Some(provider) = self.provider(id).cloned() else {
+            return;
+        };
+        self.home.cli_updating.insert(id);
+        self.home.cli_update_errors.remove(&id);
+        let bridge = self.bridge.clone();
+        self.rt.spawn_blocking(move || {
+            let result = provider.update_cli().map_err(|e| match e {
+                ProviderError::Spawn(reason) => reason,
+                other => other.to_string(),
+            });
+            bridge.send(UiMsg::CliUpdated(id, result));
+        });
+    }
+
+    /// Updates every installed CLI that has an update command.
+    pub fn update_all_clis(&mut self) {
+        let ids: Vec<_> = self.providers.iter().map(|p| p.id()).collect();
+        for id in ids {
+            self.update_cli(id);
+        }
+    }
+
     pub(super) fn provider(&self, id: ProviderId) -> Option<&Arc<dyn AgentProvider>> {
         self.providers.iter().find(|p| p.id() == id)
     }

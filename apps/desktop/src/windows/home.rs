@@ -75,4 +75,8 @@ pub struct HomeState {
     /// `None` lists every origin.
     pub origin: Option<SessionOrigin>,
     pub importing: bool,
+    /// Providers whose CLI update is running.
+    pub cli_updating: std::collections::HashSet<ProviderId>,
+    /// Why each provider's last CLI update failed.
+    pub cli_update_errors: HashMap<ProviderId, String>,
 }

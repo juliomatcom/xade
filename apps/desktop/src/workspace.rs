@@ -292,6 +292,8 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         let text_options = editor::TextOptions {
             show_whitespace: app.config.show_whitespace,
             word_wrap: app.config.word_wrap,
+            insert_spaces: app.config.insert_spaces,
+            tab_size: app.config.tab_size,
         };
         let focused = app.focused == Some(*kind);
         let env = Env {

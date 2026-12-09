@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.23.0
+
+- **File window & Markdown Preview right-click menu**: right-click in file windows and Markdown previews to **Copy**, **Find selected text** (opens Find prefilled with your selection), **Quote** into your chat, or **Search with Google**. Editable files also offer **Cut** and **Paste** (when the clipboard holds text), both supporting Undo (`Cmd/Ctrl+Z`).
+- **Update CLIs from Status**: update individual agent CLIs or click **Update all** directly from the Status dialog, with automatic version refresh when done.
+- **Two-column dialogs & consistent Close**: Keyboard Shortcuts and Computer Use now use a two-column layout so they fit comfortably on screen, and non-confirmation dialogs place **Close** consistently in the top-right corner.
+- **Editor Tab indentation setting**: pressing `Tab` in file windows now inserts 2 spaces by default; configure `"editor": { "insert_spaces": true, "tab_size": 2 }` in `settings.json` to change the width or use tabs.
+- **Fixes**: Find in long chats and Markdown previews now highlights and scrolls accurately to every match; typing multiple lines in the chat box no longer makes the first line blink; and per-turn file change summaries only list files modified inside the session's workspace.
+
 ## 0.22.1
 
 - **File tree right-click menu**: right-click a file or folder for **Attach to current session**, **New file**, **New folder**, **Cut**, **Copy**, **Paste**, **Rename** (open file windows follow the new name), and **Delete** (asks first, then moves to the Trash). Paste never overwrites and works with Finder or your system file manager. Items are grouped, and workspace rows can also create and paste.

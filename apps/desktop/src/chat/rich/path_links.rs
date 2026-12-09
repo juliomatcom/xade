@@ -9,7 +9,8 @@ use pulldown_cmark::utils::TextMergeWithOffset;
 use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd};
 use uuid::Uuid;
 
-use super::markdown::markdown;
+use super::markdown::markdown_with_find;
+use crate::workspace::find::ChatFind;
 
 /// Link destinations with this prefix are link hooks, never URLs.
 const SCHEME: &str = "xade-file:";
@@ -35,8 +36,9 @@ impl PathLinks {
         cwd: &Path,
         id: Uuid,
         text: &str,
+        find: Option<&mut ChatFind>,
     ) -> Option<PathBuf> {
-        self.markdown_block(ui, cache, cwd, id, 0, text)
+        self.markdown_block(ui, cache, cwd, (id, 0), text, find)
     }
 
     /// Like `markdown`, for one of the several blocks a message is drawn as; `block` tells them
@@ -46,9 +48,9 @@ impl PathLinks {
         ui: &mut egui::Ui,
         cache: &mut CommonMarkCache,
         cwd: &Path,
-        id: Uuid,
-        block: usize,
+        (id, block): (Uuid, usize),
         text: &str,
+        find: Option<&mut ChatFind>,
     ) -> Option<PathBuf> {
         let key = (id, block, text.len());
         let linked = self.linked.entry(key).or_insert_with(|| {
@@ -62,7 +64,7 @@ impl PathLinks {
         for (dest, _) in &linked.hooks {
             cache.add_link_hook(dest.clone());
         }
-        markdown(ui, cache, (id, block), &linked.text);
+        markdown_with_find(ui, cache, (id, block), &linked.text, find);
         let mut clicked = None;
         for (dest, path) in &linked.hooks {
             if cache.remove_link_hook(dest) == Some(true) {
@@ -414,8 +416,8 @@ mod tests {
         let id = Uuid::new_v4();
         ctx.run_ui(egui::RawInput::default(), |ui| {
             // Same message and length: only the block tells them apart.
-            links.markdown_block(ui, &mut cache, &dir, id, 0, "first");
-            links.markdown_block(ui, &mut cache, &dir, id, 1, "other");
+            links.markdown_block(ui, &mut cache, &dir, (id, 0), "first", None);
+            links.markdown_block(ui, &mut cache, &dir, (id, 1), "other", None);
         })
         .drop_without_applying_deltas();
         assert_eq!(links.linked[&(id, 0, 5)].text, "first");
@@ -433,7 +435,7 @@ mod tests {
         let id = Uuid::new_v4();
         let text = format!("see a.rs and [a](file://{})", file.display());
         ctx.run_ui(egui::RawInput::default(), |ui| {
-            links.markdown(ui, &mut cache, &dir, id, &text);
+            links.markdown(ui, &mut cache, &dir, id, &text, None);
         })
         .drop_without_applying_deltas();
         assert_eq!(
@@ -461,7 +463,7 @@ mod tests {
         for _ in 0..2 {
             ctx.run_ui(egui::RawInput::default(), |ui| {
                 assert!(links
-                    .markdown(ui, &mut cache, &dir, id, "plain `text`")
+                    .markdown(ui, &mut cache, &dir, id, "plain `text`", None)
                     .is_none());
             })
             .drop_without_applying_deltas();

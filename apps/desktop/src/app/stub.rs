@@ -1,5 +1,7 @@
 //! A scripted provider for the app's unit tests.
 
+use std::sync::atomic::{AtomicUsize, Ordering};
+
 use super::*;
 
 pub(crate) struct StubProvider {
@@ -9,6 +11,8 @@ pub(crate) struct StubProvider {
     /// How long `preflight` takes and what it returns.
     preflight: (Duration, Result<(), ProviderError>),
     version: Option<String>,
+    /// What `update_cli` returns and how often it ran; `None` has no update command.
+    update: Option<(Result<(), ProviderError>, Arc<AtomicUsize>)>,
 }
 
 impl StubProvider {
@@ -24,6 +28,16 @@ impl StubProvider {
 
     pub(crate) fn with_version(mut self, version: &str) -> Self {
         self.version = Some(version.into());
+        self
+    }
+
+    /// A CLI with an update command that returns `result` and counts its runs in `runs`.
+    pub(crate) fn with_cli_update(
+        mut self,
+        result: Result<(), ProviderError>,
+        runs: Arc<AtomicUsize>,
+    ) -> Self {
+        self.update = Some((result, runs));
         self
     }
 
@@ -71,6 +85,7 @@ impl StubProvider {
             models,
             preflight: (Duration::ZERO, Ok(())),
             version: None,
+            update: None,
         }
     }
 }
@@ -93,6 +108,14 @@ impl AgentProvider for StubProvider {
     }
     fn cli_version(&self) -> Option<String> {
         self.version.clone()
+    }
+    fn supports_cli_update(&self) -> bool {
+        self.update.is_some()
+    }
+    fn update_cli(&self) -> Result<(), ProviderError> {
+        let (result, runs) = self.update.as_ref().ok_or(ProviderError::NotInstalled)?;
+        runs.fetch_add(1, Ordering::SeqCst);
+        result.clone()
     }
     fn preflight(&self) -> Result<(), ProviderError> {
         std::thread::sleep(self.preflight.0);

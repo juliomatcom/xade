@@ -10,8 +10,6 @@ pub struct Strings {
     pub teams_discard: &'static str,
     /// Warning beside the leave buttons.
     pub teams_unsaved: &'static str,
-    /// Teams dialog close button.
-    pub teams_close: &'static str,
     /// Empty teams list.
     pub teams_list_empty: &'static str,
     /// List row of a team not yet saved.
@@ -309,7 +307,6 @@ pub const EN: Strings = Strings {
     teams_keep_editing: "Keep editing",
     teams_discard: "Discard",
     teams_unsaved: "Unsaved changes.",
-    teams_close: "Close",
     teams_list_empty: "No saved teams yet.",
     teams_new_unsaved: "New team (unsaved)",
     teams_new: "New",

@@ -72,6 +72,8 @@ fn frames(vm: &mut EditorVm, n: usize) {
 const MARKED: TextOptions = TextOptions {
     show_whitespace: true,
     word_wrap: false,
+    insert_spaces: true,
+    tab_size: 2,
 };
 
 /// Draws `vm` in a window `width` wide and returns the right edge of every text drawn and
@@ -881,4 +883,225 @@ fn image_window_uploads_texture_and_reloads_on_mtime_change() {
     assert!(!img.reloading);
 
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// What the text of an empty, focused file holds after one Tab press with `modifiers`, and
+/// whether that marked it changed.
+fn after_tab(options: TextOptions, modifiers: egui::Modifiers) -> (String, bool) {
+    let ctx = egui::Context::default();
+    theme::apply(&ctx);
+    let mut ed = Editors::default();
+    let id = ed.create(None, String::new());
+    let vm = ed.map.get_mut(&id).unwrap();
+    let mut cache = CommonMarkCache::default();
+    let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(900.0, 700.0));
+    let mut frame = |vm: &mut EditorVm, events: Vec<egui::Event>| {
+        let input = egui::RawInput {
+            screen_rect: Some(screen),
+            events,
+            ..Default::default()
+        };
+        let mut job = None;
+        ctx.run_ui(input, |ui| {
+            job = show(ui, vm, &mut cache, false, true, options).highlight;
+        })
+        .drop_without_applying_deltas();
+        if let Some(job) = job {
+            vm.highlighted(job.run().unwrap());
+        }
+    };
+    frame(vm, vec![]);
+    frame(vm, vec![]);
+    // Click into the text so it has focus.
+    let click = egui::pos2(200.0, 120.0);
+    for pressed in [true, false] {
+        frame(
+            vm,
+            vec![
+                egui::Event::PointerMoved(click),
+                egui::Event::PointerButton {
+                    pos: click,
+                    button: egui::PointerButton::Primary,
+                    pressed,
+                    modifiers: egui::Modifiers::NONE,
+                },
+            ],
+        );
+    }
+    assert!(!vm.dirty);
+    frame(
+        vm,
+        vec![egui::Event::Key {
+            key: egui::Key::Tab,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers,
+        }],
+    );
+    (vm.text.clone(), vm.dirty)
+}
+
+#[test]
+fn tab_types_spaces_by_default_and_as_many_as_asked() {
+    let options = TextOptions {
+        insert_spaces: true,
+        tab_size: 2,
+        ..TextOptions::default()
+    };
+    assert_eq!(
+        after_tab(options, egui::Modifiers::NONE),
+        ("  ".to_string(), true)
+    );
+    let four = TextOptions {
+        tab_size: 4,
+        ..options
+    };
+    assert_eq!(
+        after_tab(four, egui::Modifiers::NONE),
+        ("    ".to_string(), true)
+    );
+}
+
+#[test]
+fn tab_types_a_tab_character_when_spaces_are_off() {
+    let options = TextOptions {
+        insert_spaces: false,
+        ..TextOptions::default()
+    };
+    assert_eq!(
+        after_tab(options, egui::Modifiers::NONE),
+        ("\t".to_string(), true)
+    );
+}
+
+#[test]
+fn a_tab_chord_is_not_turned_into_spaces() {
+    let (text, _) = after_tab(TextOptions::default(), egui::Modifiers::CTRL);
+    assert!(!text.contains(' '), "{text:?}");
+}
+
+#[test]
+fn a_cut_from_the_menu_is_undone_with_ctrl_z() {
+    let ctx = egui::Context::default();
+    theme::apply(&ctx);
+    let mut ed = Editors::default();
+    let id = ed.create(None, "hello".into());
+    let vm = ed.map.get_mut(&id).unwrap();
+    let mut cache = CommonMarkCache::default();
+    let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(900.0, 700.0));
+    let mut frame = |vm: &mut EditorVm, events: Vec<egui::Event>| {
+        let input = egui::RawInput {
+            screen_rect: Some(screen),
+            events,
+            ..Default::default()
+        };
+        let mut job = None;
+        ctx.run_ui(input, |ui| {
+            job = show(ui, vm, &mut cache, false, true, TextOptions::default()).highlight;
+        })
+        .drop_without_applying_deltas();
+        if let Some(job) = job {
+            vm.highlighted(job.run().unwrap());
+        }
+    };
+    let key = |key, modifiers| egui::Event::Key {
+        key,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers,
+    };
+    frame(vm, vec![]);
+    frame(vm, vec![]);
+    let click = egui::pos2(200.0, 120.0);
+    for pressed in [true, false] {
+        frame(
+            vm,
+            vec![
+                egui::Event::PointerMoved(click),
+                egui::Event::PointerButton {
+                    pos: click,
+                    button: egui::PointerButton::Primary,
+                    pressed,
+                    modifiers: egui::Modifiers::NONE,
+                },
+            ],
+        );
+    }
+    // What was typed is newer than the text box's first undo point, which is "hello".
+    frame(vm, vec![egui::Event::Text(" world".into())]);
+    assert_eq!(vm.text, "hello world");
+    frame(vm, vec![key(egui::Key::A, egui::Modifiers::COMMAND)]);
+    frame(vm, vec![]);
+    assert_eq!(
+        vm.cut_selection(&ctx).as_deref(),
+        Some("hello world"),
+        "the selection is what is cut"
+    );
+    assert_eq!(vm.text, "");
+    frame(vm, vec![]);
+    frame(vm, vec![]);
+    assert_eq!(vm.text, "", "nothing else changed it");
+    frame(vm, vec![key(egui::Key::Z, egui::Modifiers::COMMAND)]);
+    assert_eq!(vm.text, "hello world", "Ctrl+Z puts the cut text back");
+}
+
+#[test]
+fn right_click_paste_inserts_text_and_ctrl_z_undoes_it() {
+    let ctx = egui::Context::default();
+    theme::apply(&ctx);
+    let mut ed = Editors::default();
+    let id = ed.create(Some(PathBuf::from("/tmp/xade-nope/a.md")), "hello".into());
+    let vm = ed.map.get_mut(&id).unwrap();
+    let mut cache = CommonMarkCache::default();
+    let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(600.0, 400.0));
+    let mut frame = |vm: &mut EditorVm, events: Vec<egui::Event>| {
+        let input = egui::RawInput {
+            screen_rect: Some(screen),
+            events,
+            ..Default::default()
+        };
+        let mut job = None;
+        ctx.run_ui(input, |ui| {
+            job = show(ui, vm, &mut cache, false, true, TextOptions::default()).highlight;
+        })
+        .drop_without_applying_deltas();
+        if let Some(job) = job {
+            vm.highlighted(job.run().unwrap());
+        }
+    };
+    let key = |key, modifiers| egui::Event::Key {
+        key,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers,
+    };
+    frame(vm, vec![]);
+    frame(vm, vec![]);
+    let click = egui::pos2(200.0, 120.0);
+    for pressed in [true, false] {
+        frame(
+            vm,
+            vec![
+                egui::Event::PointerMoved(click),
+                egui::Event::PointerButton {
+                    pos: click,
+                    button: egui::PointerButton::Primary,
+                    pressed,
+                    modifiers: egui::Modifiers::NONE,
+                },
+            ],
+        );
+    }
+    assert!(vm.paste_text(&ctx, " world\r\nnext"));
+    assert_eq!(vm.text, "hello world\nnext");
+    assert!(vm.dirty);
+    frame(vm, vec![]);
+    frame(vm, vec![key(egui::Key::Z, egui::Modifiers::COMMAND)]);
+    assert_eq!(vm.text, "hello", "Ctrl+Z removes the pasted text");
+    // Preview mode is read-only.
+    vm.preview = true;
+    assert!(!vm.paste_text(&ctx, "ignored"));
 }

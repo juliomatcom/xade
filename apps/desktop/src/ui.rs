@@ -77,6 +77,19 @@ pub fn modal(ctx: &egui::Context, id: egui::Id) -> egui::Modal {
     )
 }
 
+/// A modal's top row: `title` on the left and a Close button on the right; true when Close is
+/// clicked. For dialogs that only inform or offer a few actions, not for confirmations.
+pub fn modal_header(ui: &mut egui::Ui, title: impl Into<egui::WidgetText>) -> bool {
+    let mut close = false;
+    ui.horizontal(|ui| {
+        ui.label(title);
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            close = ui.button(crate::i18n::t().app.dialog_close).clicked();
+        });
+    });
+    close
+}
+
 /// A modal's bottom CTA row: gives primary and secondary action buttons extra breathing room
 /// without changing inputs, pickers, or inline row buttons elsewhere in the dialog.
 pub fn modal_actions(ui: &mut egui::Ui, add_contents: impl FnOnce(&mut egui::Ui)) {

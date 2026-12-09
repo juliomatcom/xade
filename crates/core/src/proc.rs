@@ -4,6 +4,7 @@
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 /// Starts the child as the leader of its own group (Unix) or process group without a console
@@ -114,6 +115,107 @@ pub fn cli_version(binary: &Path) -> Option<String> {
     status
         .filter(|st| st.success())
         .and_then(|_| parse_cli_version(&stdout))
+}
+
+static SHUTDOWN: AtomicBool = AtomicBool::new(false);
+
+/// The app is exiting: CLI updates still running are cancelled and their process groups killed.
+pub fn signal_shutdown() {
+    SHUTDOWN.store(true, Ordering::Relaxed);
+}
+
+/// Runs a vendor CLI's own self-update (`binary args`) and waits for it: at most two minutes,
+/// or until [`signal_shutdown`]. `Err` holds one short line saying why it failed.
+pub fn run_cli_update(binary: &Path, args: &[&str]) -> Result<(), String> {
+    run_cli_update_within(binary, args, Duration::from_secs(120), &SHUTDOWN)
+}
+
+fn run_cli_update_within(
+    binary: &Path,
+    args: &[&str],
+    timeout: Duration,
+    cancel: &AtomicBool,
+) -> Result<(), String> {
+    const MAX_LINE: usize = 200;
+    // Reads the whole pipe so a chatty child never blocks on it, keeping only the last
+    // non-empty line, which is where a failure says why.
+    fn drain<R: Read + Send + 'static>(pipe: Option<R>) -> std::thread::JoinHandle<String> {
+        std::thread::spawn(move || {
+            let (mut last, mut line) = (Vec::new(), Vec::new());
+            let end = |line: &mut Vec<u8>, last: &mut Vec<u8>| {
+                if line.iter().any(|b| !b.is_ascii_whitespace()) {
+                    *last = std::mem::take(line);
+                } else {
+                    line.clear();
+                }
+            };
+            if let Some(mut p) = pipe {
+                let mut chunk = [0u8; 8192];
+                while let Ok(n) = p.read(&mut chunk) {
+                    if n == 0 {
+                        break;
+                    }
+                    for &b in &chunk[..n] {
+                        if b == b'\n' {
+                            end(&mut line, &mut last);
+                        } else if line.len() < 4 * MAX_LINE {
+                            line.push(b);
+                        }
+                    }
+                }
+            }
+            end(&mut line, &mut last);
+            String::from_utf8_lossy(&last)
+                .trim()
+                .chars()
+                .take(MAX_LINE)
+                .collect()
+        })
+    }
+    let mut child = Command::new(binary)
+        .args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .lead_group()
+        .spawn()
+        .map_err(|e| e.to_string())?;
+    let out = drain(child.stdout.take());
+    let err = drain(child.stderr.take());
+    let deadline = Instant::now() + timeout;
+    let mut why = "timed out";
+    let status = loop {
+        if cancel.load(Ordering::Relaxed) {
+            why = "cancelled";
+        } else {
+            match child.try_wait() {
+                Ok(Some(st)) => break Some(st),
+                Ok(None) if Instant::now() < deadline => {
+                    std::thread::sleep(Duration::from_millis(50));
+                    continue;
+                }
+                Ok(None) | Err(_) => {}
+            }
+        }
+        kill_group(child.id(), true);
+        let _ = child.kill();
+        let _ = child.wait();
+        break None;
+    };
+    let (out, err) = (
+        out.join().unwrap_or_default(),
+        err.join().unwrap_or_default(),
+    );
+    let Some(status) = status else {
+        return Err(why.into());
+    };
+    if status.success() {
+        return Ok(());
+    }
+    Err(Some(err)
+        .filter(|l| !l.is_empty())
+        .or(Some(out).filter(|l| !l.is_empty()))
+        .unwrap_or_else(|| status.to_string()))
 }
 
 /// Extracts a version number (`X.Y...`, without a leading `v`) from `--version` stdout.
@@ -250,6 +352,80 @@ mod tests {
         assert!(pid_alive(child.id()));
         kill_group(child.id(), true);
         child.wait().expect("reap");
+    }
+
+    fn sh(script: &str, timeout: Duration) -> Result<(), String> {
+        run_cli_update_within(
+            Path::new("/bin/sh"),
+            &["-c", script],
+            timeout,
+            &AtomicBool::new(false),
+        )
+    }
+
+    #[test]
+    fn a_cli_update_succeeds_when_the_command_does() {
+        assert_eq!(sh("echo updated", Duration::from_secs(10)), Ok(()));
+    }
+
+    #[test]
+    fn a_failed_cli_update_names_the_last_line_it_printed() {
+        let failed = sh("echo first; echo boom >&2; exit 3", Duration::from_secs(10));
+        assert_eq!(failed, Err("boom".into()));
+        let quiet = sh("echo only stdout; exit 2", Duration::from_secs(10));
+        assert_eq!(quiet, Err("only stdout".into()));
+        let silent = sh("exit 4", Duration::from_secs(10)).unwrap_err();
+        assert!(silent.contains('4'), "{silent}");
+        let missing = run_cli_update(Path::new("/no/such/xade-cli"), &["update"]);
+        assert!(missing.is_err());
+    }
+
+    #[test]
+    fn a_cli_update_that_hangs_is_killed_with_its_children() {
+        let started = Instant::now();
+        let hung = sh("sleep 30 & sleep 30", Duration::from_millis(300));
+        assert_eq!(hung, Err("timed out".into()));
+        assert!(started.elapsed() < Duration::from_secs(10));
+    }
+
+    #[test]
+    fn a_noisy_cli_update_does_not_block_on_its_pipes() {
+        let noisy = "head -c 300000 /dev/zero | tr '\\0' x; echo done >&2; exit 1";
+        assert_eq!(sh(noisy, Duration::from_secs(20)), Err("done".into()));
+    }
+
+    #[test]
+    fn the_last_line_survives_more_output_than_is_read_for_it() {
+        let noisy = "head -c 200000 /dev/zero | tr '\\0' o; echo; head -c 200000 /dev/zero | tr '\\0' x >&2; echo >&2; echo 'final error' >&2; echo tail-out; exit 1";
+        assert_eq!(
+            sh(noisy, Duration::from_secs(20)),
+            Err("final error".into())
+        );
+        let out_only = "yes 'line' | head -c 100000; echo 'last out'; exit 1";
+        assert_eq!(
+            sh(out_only, Duration::from_secs(20)),
+            Err("last out".into())
+        );
+    }
+
+    #[test]
+    fn a_cancelled_cli_update_kills_its_group_quickly() {
+        let cancel = std::sync::Arc::new(AtomicBool::new(false));
+        let flag = cancel.clone();
+        let canceller = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(300));
+            flag.store(true, Ordering::Relaxed);
+        });
+        let started = Instant::now();
+        let result = run_cli_update_within(
+            Path::new("/bin/sh"),
+            &["-c", "sleep 30 & sleep 30"],
+            Duration::from_secs(60),
+            &cancel,
+        );
+        canceller.join().expect("canceller");
+        assert_eq!(result, Err("cancelled".into()));
+        assert!(started.elapsed() < Duration::from_secs(5));
     }
 
     #[test]

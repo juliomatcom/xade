@@ -664,6 +664,84 @@ fn a_search_lands_on_matches_far_off_screen() {
     }
 }
 
+/// The tops of the text the search tints as the current match, in the frame the chat draws last
+/// after `frames` of it.
+fn current_match_tops(ctx: &egui::Context, vm: &mut SessionVm, frames: usize) -> Vec<f32> {
+    fn tops(s: &egui::Shape, out: &mut Vec<f32>) {
+        match s {
+            egui::Shape::Text(t)
+                if t.galley
+                    .job
+                    .sections
+                    .iter()
+                    .any(|s| s.format.background == crate::settings::theme::find_current()) =>
+            {
+                out.push(t.pos.y);
+            }
+            egui::Shape::Vec(v) => v.iter().for_each(|c| tops(c, out)),
+            _ => {}
+        }
+    }
+    let mut cache = CommonMarkCache::default();
+    let mut found = Vec::new();
+    for _ in 0..frames {
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(400.0, 300.0),
+            )),
+            time: Some(ctx.cumulative_pass_nr() as f64 * 0.5),
+            ..Default::default()
+        };
+        let out = ctx.run_ui(input, |ui| {
+            show(ui, vm, &mut cache, &Default::default());
+        });
+        found.clear();
+        out.shapes.iter().for_each(|c| tops(&c.shape, &mut found));
+        out.drop_without_applying_deltas();
+    }
+    found
+}
+
+#[test]
+fn a_search_marks_each_match_of_one_message_taller_than_the_view() {
+    let ctx = egui::Context::default();
+    crate::settings::theme::apply(&ctx);
+    let tall = (0..40)
+        .map(|i| match i {
+            0 | 20 | 39 => format!("Paragraph {i} says needle once, [docs](https://x.y/needle)."),
+            _ => format!("Paragraph {i} says nothing of the kind, only filler words."),
+        })
+        .collect::<Vec<_>>()
+        .join("\n\n");
+    let mut v = vm(vec![
+        msg(Role::User, "hi", None, None),
+        msg(Role::Assistant, &tall, None, None),
+        msg(Role::Assistant, "the end", None, None),
+    ]);
+    let target = crate::workspace::WindowKind::Session(v.session.id);
+    // Down through the three matches of the second message, and back up to the first.
+    for (seq, current) in [0, 1, 2, 0].into_iter().enumerate() {
+        crate::workspace::find::publish(
+            &ctx,
+            crate::workspace::find::FindMark {
+                target,
+                matches: std::sync::Arc::new(vec![1, 1, 1]),
+                query: "needle".into(),
+                len: 6,
+                current,
+                seq: seq as u64 + 1,
+            },
+        );
+        let tops = current_match_tops(&ctx, &mut v, 8);
+        assert!(!tops.is_empty(), "match {current} is marked");
+        assert!(
+            tops.iter().all(|y| (-20.0..300.0).contains(y)),
+            "match {current} is marked outside the view: {tops:?}"
+        );
+    }
+}
+
 #[test]
 fn streaming_right_after_send_keeps_sticking_to_bottom() {
     let ctx = egui::Context::default();

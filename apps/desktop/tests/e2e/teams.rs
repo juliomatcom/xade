@@ -61,7 +61,7 @@ fn a_team_is_composed_started_and_copied() {
     x.wait_until("the team memory on disk", |x| {
         x.team_memories() == ["## Style\nBe terse."]
     });
-    x.ui.get_by_label(xade::i18n::EN.agents.teams_close).click();
+    x.ui.get_by_label(xade::i18n::EN.app.dialog_close).click();
     x.settle();
 
     x.ui.get_by_label(xade::i18n::EN.windows.top_multi).click();
@@ -164,7 +164,7 @@ fn a_running_team_is_saved_and_then_deleted() {
     x.wait_for("an empty list", |ui| {
         ui.query_by_label("No saved teams yet.").is_some()
     });
-    x.ui.get_by_label(xade::i18n::EN.agents.teams_close).click();
+    x.ui.get_by_label(xade::i18n::EN.app.dialog_close).click();
     x.settle();
 
     x.press(Modifiers::COMMAND, Key::W);

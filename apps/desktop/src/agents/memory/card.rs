@@ -14,7 +14,6 @@ use crate::agents::memory::{
 use crate::chat::rich::message::RichView;
 use crate::settings::theme;
 use crate::ui::controls;
-use crate::workspace::find;
 use crate::workspace::WindowKind;
 
 /// The chat a message belongs to.
@@ -68,13 +67,9 @@ pub fn message(
             }
             Part::Card(card_id, tag) => {
                 // A search neither counts nor marks a card's text.
-                let from = view.unsearched.is_some().then(|| find::next_shape(ui));
                 ui.push_id(("memory_card", card_id), |ui| {
                     card(ui, &memory, chat, *card_id, tag);
                 });
-                if let (Some(skip), Some(from)) = (view.unsearched.as_deref_mut(), from) {
-                    skip.push(from..find::next_shape(ui));
-                }
             }
         }
     }

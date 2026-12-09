@@ -17,8 +17,11 @@ use crate::app::{App, Bridge, UiMsg};
 use crate::settings::theme;
 use crate::ui::icons;
 
+/// Width of one column; the dialog is two of them plus the gap.
+const COLUMN_WIDTH: f32 = 340.0;
+const COLUMN_GAP: f32 = 20.0;
 /// Width of the dialog's content.
-const WIDTH: f32 = 640.0;
+const WIDTH: f32 = COLUMN_WIDTH * 2.0 + COLUMN_GAP;
 const STRIP_SIZE: [f32; 2] = [460.0, 40.0];
 /// Longest session title in the strip, so the app and mode after it stay in view.
 const STRIP_TITLE: usize = 18;
@@ -537,107 +540,114 @@ fn body(
     ui.add_space(6.0);
     ui.separator();
     ui.add_space(8.0);
-    ui.label(t.computer_intro);
-    ui.label(muted(t.computer_when_to_use));
-    ui.add_space(10.0);
+    ui.horizontal_top(|ui| {
+        ui.vertical(|ui| {
+            ui.set_width(COLUMN_WIDTH);
+            ui.label(t.computer_intro);
+            ui.label(muted(t.computer_when_to_use));
+            ui.add_space(10.0);
 
-    let (badge_label, badge_color, safety_hint) = match model_safety(provider, model) {
-        ModelSafety::Good => (
-            t.computer_safety_good,
-            theme::ok(),
-            t.computer_safety_good_hint,
-        ),
-        ModelSafety::Medium => (
-            t.computer_safety_medium,
-            theme::warn(),
-            t.computer_safety_medium_hint,
-        ),
-        ModelSafety::Low => (
-            t.computer_safety_low,
-            theme::danger(),
-            t.computer_safety_low_hint,
-        ),
-    };
-    ui.horizontal(|ui| {
-        ui.label(t.computer_safety_label);
-        crate::ui::controls::badge(ui, badge_label, badge_color);
-        if !model.is_empty() {
-            ui.label(muted(model));
-        }
-    });
-    ui.label(muted(safety_hint));
-    ui.add_space(4.0);
-    if auto {
-        ui.label(
-            RichText::new(t.computer_auto_on)
-                .small()
-                .color(theme::warn()),
-        );
-    } else {
-        ui.label(muted(t.computer_auto_off));
-    }
-    ui.add_space(12.0);
-
-    egui::Frame::new()
-        .stroke(egui::Stroke::new(1.0, theme::border()))
-        .inner_margin(12.0)
-        .show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            readiness(ui, dialog, asked);
-        });
-    ui.add_space(14.0);
-
-    ui.label(theme::title(t.computer_mode, 14.0));
-    ui.add_space(4.0);
-    for (mode, label, hint) in [
-        (
-            ControlMode::Background,
-            t.computer_background,
-            t.computer_background_hint,
-        ),
-        (
-            ControlMode::Foreground,
-            t.computer_foreground,
-            if cfg!(target_os = "macos") {
-                t.computer_foreground_hint
+            let (badge_label, badge_color, safety_hint) = match model_safety(provider, model) {
+                ModelSafety::Good => (
+                    t.computer_safety_good,
+                    theme::ok(),
+                    t.computer_safety_good_hint,
+                ),
+                ModelSafety::Medium => (
+                    t.computer_safety_medium,
+                    theme::warn(),
+                    t.computer_safety_medium_hint,
+                ),
+                ModelSafety::Low => (
+                    t.computer_safety_low,
+                    theme::danger(),
+                    t.computer_safety_low_hint,
+                ),
+            };
+            ui.horizontal(|ui| {
+                ui.label(t.computer_safety_label);
+                crate::ui::controls::badge(ui, badge_label, badge_color);
+                if !model.is_empty() {
+                    ui.label(muted(model));
+                }
+            });
+            ui.label(muted(safety_hint));
+            ui.add_space(4.0);
+            if auto {
+                ui.label(
+                    RichText::new(t.computer_auto_on)
+                        .small()
+                        .color(theme::warn()),
+                );
             } else {
-                t.computer_foreground_hint_other
-            },
-        ),
-    ] {
-        ui.radio_value(&mut dialog.settings.mode, mode, label);
-        ui.label(muted(hint));
-        ui.add_space(4.0);
-    }
-    ui.add_space(8.0);
+                ui.label(muted(t.computer_auto_off));
+            }
+            ui.add_space(12.0);
 
-    ui.label(theme::title(t.computer_vision_heading, 14.0));
-    ui.add_space(4.0);
-    ui.checkbox(
-        &mut dialog.settings.allow_screenshots,
-        t.computer_screenshots,
-    );
-    ui.label(muted(t.computer_screenshots_hint));
-    ui.add_space(12.0);
-
-    ui.label(muted(t.computer_privacy));
-    ui.add_space(10.0);
-    egui::Frame::new()
-        .fill(theme::warn_bg())
-        .stroke(egui::Stroke::new(1.0, theme::warn()))
-        .corner_radius(egui::CornerRadius::ZERO)
-        .inner_margin(egui::Margin::symmetric(10, 8))
-        .show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.label(
-                RichText::new(icons::with(
-                    icons::WARNING,
-                    &(t.computer_stop_hint)(stop_chord()),
-                ))
-                .small()
-                .color(theme::warn()),
-            );
+            egui::Frame::new()
+                .stroke(egui::Stroke::new(1.0, theme::border()))
+                .inner_margin(12.0)
+                .show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    readiness(ui, dialog, asked);
+                });
+            ui.add_space(14.0);
+            egui::Frame::new()
+                .fill(theme::warn_bg())
+                .stroke(egui::Stroke::new(1.0, theme::warn()))
+                .corner_radius(egui::CornerRadius::ZERO)
+                .inner_margin(egui::Margin::symmetric(10, 8))
+                .show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.label(
+                        RichText::new(icons::with(
+                            icons::WARNING,
+                            &(t.computer_stop_hint)(stop_chord()),
+                        ))
+                        .small()
+                        .color(theme::warn()),
+                    );
+                });
         });
+        ui.add_space(COLUMN_GAP);
+        ui.vertical(|ui| {
+            ui.set_width(COLUMN_WIDTH);
+            ui.label(theme::title(t.computer_mode, 14.0));
+            ui.add_space(4.0);
+            for (mode, label, hint) in [
+                (
+                    ControlMode::Background,
+                    t.computer_background,
+                    t.computer_background_hint,
+                ),
+                (
+                    ControlMode::Foreground,
+                    t.computer_foreground,
+                    if cfg!(target_os = "macos") {
+                        t.computer_foreground_hint
+                    } else {
+                        t.computer_foreground_hint_other
+                    },
+                ),
+            ] {
+                ui.radio_value(&mut dialog.settings.mode, mode, label);
+                ui.label(muted(hint));
+                ui.add_space(4.0);
+            }
+            ui.add_space(8.0);
+
+            ui.label(theme::title(t.computer_vision_heading, 14.0));
+            ui.add_space(4.0);
+            ui.checkbox(
+                &mut dialog.settings.allow_screenshots,
+                t.computer_screenshots,
+            );
+            ui.label(muted(t.computer_screenshots_hint));
+            ui.add_space(12.0);
+
+            ui.label(muted(t.computer_privacy));
+        });
+    });
     if let Some(error) = &dialog.error {
         ui.add_space(6.0);
         ui.colored_label(theme::danger(), error);

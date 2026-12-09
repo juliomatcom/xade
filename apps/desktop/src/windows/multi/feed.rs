@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::ui::selection_menu;
+use crate::workspace::find::ChatFind;
 
 pub(crate) enum CombinedKind {
     User {
@@ -230,8 +231,17 @@ pub(super) fn team_feed(
                         estimate: (52.0 + lines * 18.0).clamp(60.0, 616.0),
                         force: current == Some(i),
                     };
-                    let shapes_before = crate::workspace::find::next_shape(ui);
-                    let mut unsearched = Vec::new();
+                    let mut chat_find =
+                        find_mark
+                            .as_ref()
+                            .filter(|_| current == Some(i))
+                            .map(|mark| ChatFind {
+                                query: mark.query.clone(),
+                                len: mark.len,
+                                nth: mark.current - mark.matches.partition_point(|&x| x < i),
+                                seen: 0,
+                                jump,
+                            });
                     let drawn = rows.row(ui, spec, |ui| {
                         let mut view = RichView {
                             md_cache: &mut *md_cache,
@@ -239,32 +249,23 @@ pub(super) fn team_feed(
                             blocks: &mut vm.rich_blocks,
                             media,
                             cwd: &vm.cwd,
-                            unsearched: find_mark.is_some().then_some(&mut unsearched),
+                            find: chat_find.as_mut(),
                         };
                         let drawn = ui.scope(|ui| {
                             let chat = (&place, vm.multi.id);
-                            combined_entry_row(ui, &mut view, chat, entry, shapes_before)
+                            combined_entry_row(ui, &mut view, chat, entry)
                         });
                         if open_file.is_none() {
                             open_file = drawn.inner;
                         }
                         drawn.response.rect
                     });
-                    if let (Some(mark), Some(rect)) = (&find_mark, drawn) {
-                        if current == Some(i) {
-                            ui.painter()
-                                .rect_filled(rect.expand(3.0), 0.0, theme::find_block());
-                            let nth = mark.current - mark.matches.partition_point(|&x| x < i);
-                            crate::workspace::find::paint_message_words(
-                                ui,
-                                shapes_before,
-                                &unsearched,
-                                &mark.query,
-                                nth,
-                            );
-                            if jump {
-                                ui.scroll_to_rect(rect, Some(egui::Align::Center));
-                            }
+                    if let (Some(f), Some(rect)) = (&chat_find, drawn) {
+                        ui.painter()
+                            .rect_filled(rect.expand(3.0), 0.0, theme::find_block());
+                        // The word was scrolled to as it drew; the message when none was.
+                        if jump && f.seen <= f.nth {
+                            ui.scroll_to_rect(rect, Some(egui::Align::Center));
                         }
                     }
                     ui.add_space(8.0);
@@ -311,7 +312,7 @@ pub(super) fn team_feed(
                                     blocks: &mut vm.rich_blocks,
                                     media,
                                     cwd: &vm.cwd,
-                                    unsearched: None,
+                                    find: None,
                                 };
                                 view.live(ui, ("team_live", sid.0), &member.live_text);
                             } else if let Some(text) = member
@@ -347,14 +348,8 @@ pub(super) fn combined_entry_row(
     view: &mut RichView<'_>,
     (place, multi_id): (&Place, MultiSessionId),
     entry: &CombinedEntry,
-    shapes_before: usize,
 ) -> Option<PathBuf> {
     let tw = &crate::i18n::t().windows;
-    let skip_header = |ui: &egui::Ui, view: &mut RichView<'_>| {
-        if let Some(skip) = view.unsearched.as_deref_mut() {
-            skip.push(shapes_before..crate::workspace::find::next_shape(ui));
-        }
-    };
     conversation::with_time(ui, entry.created_at, |ui| match &entry.kind {
         CombinedKind::User { target } => conversation::bubble(
             ui,
@@ -366,9 +361,9 @@ pub(super) fn combined_entry_row(
                     .as_deref()
                     .map_or_else(|| tw.multi_to_all.to_string(), |h| (tw.multi_to_handle)(h));
                 ui.label(RichText::new(to).small().strong().color(theme::accent()));
-                skip_header(ui, view);
+                let find = view.find.as_deref_mut();
                 view.links
-                    .markdown(ui, view.md_cache, view.cwd, entry.id, &entry.text)
+                    .markdown(ui, view.md_cache, view.cwd, entry.id, &entry.text, find)
             },
         ),
         CombinedKind::MemberReply { handle, provider } => {
@@ -382,7 +377,6 @@ pub(super) fn combined_entry_row(
                 }
                 ui.vertical(|ui| {
                     ui.label(RichText::new(handle).small().strong().color(theme::text()));
-                    skip_header(ui, view);
                     let chat = Chat {
                         place,
                         session_id: None,
@@ -434,7 +428,6 @@ pub(super) fn combined_entry_row(
                             });
                     });
                     ui.add_space(4.0);
-                    skip_header(ui, view);
                     view.message(ui, entry.id, &entry.text)
                 },
             )

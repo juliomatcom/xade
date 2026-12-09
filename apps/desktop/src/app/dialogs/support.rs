@@ -39,10 +39,10 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
     let mut close = false;
     let resp = crate::ui::modal(ctx, egui::Id::unique("support")).show(ctx, |ui| {
         ui.set_width(420.0);
-        ui.label(theme::title(
-            icons::with(icons::SUPPORT, t.support_title),
-            20.0,
-        ));
+        close = crate::ui::modal_header(
+            ui,
+            theme::title(icons::with(icons::SUPPORT, t.support_title), 20.0),
+        );
         ui.add_space(8.0);
         ui.label(t.support_intro);
         ui.hyperlink(REPO);
@@ -79,9 +79,6 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
         ui.label(RichText::new(t.support_feedback_note).color(theme::text_muted()));
         let feedback = egui::Button::new(icons::with(icons::BUG, t.support_feedback));
         link_button(ui, feedback, &format!("{REPO}/issues"));
-
-        ui.add_space(12.0);
-        close = ui.button(t.dialog_close).clicked();
     });
     if close || resp.should_close() {
         app.support_open = false;

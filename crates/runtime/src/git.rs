@@ -33,9 +33,13 @@ pub enum GitState {
 /// in the home folder) is never walked; never takes the index lock.
 pub async fn git_status(dir: &Path) -> GitState {
     let mut cmd = Command::new("git");
+    // Paths relative to the repository root, whichever folder `dir` is in: they are joined
+    // to its top level below (porcelain v2 would otherwise make them relative to `dir`).
     cmd.arg("-C")
         .arg(dir)
         .args([
+            "-c",
+            "status.relativePaths=false",
             "status",
             "--porcelain=v2",
             "--branch",

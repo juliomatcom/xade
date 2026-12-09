@@ -43,6 +43,8 @@ pub struct FakeProvider {
     pub computer_use: bool,
     /// For each process started, whether it was given the `computer` tool.
     pub spawned_with_computer: Arc<Mutex<Vec<bool>>>,
+    /// Whether its CLI is missing, as on a computer that never had it.
+    pub not_installed: bool,
 }
 
 impl FakeProvider {
@@ -81,6 +83,7 @@ impl FakeProvider {
             prompts: Arc::default(),
             computer_use: false,
             spawned_with_computer: Arc::default(),
+            not_installed: false,
         }
     }
 }
@@ -110,6 +113,9 @@ impl AgentProvider for FakeProvider {
         self.computer_use
     }
     fn preflight(&self) -> Result<(), ProviderError> {
+        if self.not_installed {
+            return Err(ProviderError::NotInstalled);
+        }
         Ok(())
     }
     fn import_sessions(&self) -> Vec<ImportedSession> {

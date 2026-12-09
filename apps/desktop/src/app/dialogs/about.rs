@@ -21,7 +21,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
     let mut close = false;
     let resp = crate::ui::modal(ctx, egui::Id::unique("about")).show(ctx, |ui| {
         ui.set_min_width(360.0);
-        ui.label(theme::title("Xade", 20.0));
+        close = crate::ui::modal_header(ui, theme::title("Xade", 20.0));
         ui.add_space(8.0);
         egui::Grid::new("about_grid")
             .num_columns(2)
@@ -60,26 +60,23 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                 ui.hyperlink(REPO);
                 ui.end_row();
             });
-        ui.add_space(12.0);
-        ui.horizontal(|ui| {
-            if let Some(latest) = app
-                .update_status
-                .as_ref()
-                .and_then(UpdateStatus::available_version)
+        if let Some(latest) = app
+            .update_status
+            .as_ref()
+            .and_then(UpdateStatus::available_version)
+        {
+            ui.add_space(12.0);
+            let label = format!("{} {}", (t.about_update_to)(latest), icons::EXTERNAL_LINK);
+            let btn = controls::primary_button(label);
+            if ui
+                .add(btn)
+                .on_hover_text((t.about_open_url)(update::INSTALL_URL))
+                .clicked()
             {
-                let label = format!("{} {}", (t.about_update_to)(latest), icons::EXTERNAL_LINK);
-                let btn = controls::primary_button(label);
-                if ui
-                    .add(btn)
-                    .on_hover_text((t.about_open_url)(update::INSTALL_URL))
-                    .clicked()
-                {
-                    ui.ctx()
-                        .open_url(egui::OpenUrl::new_tab(update::INSTALL_URL));
-                }
+                ui.ctx()
+                    .open_url(egui::OpenUrl::new_tab(update::INSTALL_URL));
             }
-            close = ui.button(t.dialog_close).clicked();
-        });
+        }
     });
     if close || resp.should_close() {
         app.about_open = false;

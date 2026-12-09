@@ -29,6 +29,7 @@ impl eframe::App for App {
     /// possibly twice; a repeat `ShutdownAll` returns at once. A window close has already
     /// waited behind the loading overlay; only a quit that skips it waits here, blocking.
     fn on_exit(&mut self) {
+        xade_core::proc::signal_shutdown();
         self.computer.controller.shutdown();
         self.terminals.close_all();
         let dirty = self.editors.map.values().filter(|vm| vm.dirty).count();

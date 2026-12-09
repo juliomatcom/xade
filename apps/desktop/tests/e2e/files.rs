@@ -5,6 +5,8 @@ use std::time::Duration;
 use egui::{Key, Modifiers};
 use egui_kittest::kittest::{NodeT, Queryable};
 
+use xade::icons;
+
 use crate::support::{wide_table, Xade};
 
 /// Open a markdown file from the keyboard, preview it in a narrow window, then Cmd+F for a word
@@ -177,4 +179,136 @@ fn the_tree_menu_creates_a_file_and_a_folder() {
         ui.query_by_role_and_label(egui::accesskit::Role::TreeItem, "made-dir")
             .is_some()
     });
+}
+
+/// Right-click selected text in a file window or a markdown preview: Copy, Find selected text
+/// and Quote are all there, and each works on what was selected.
+#[test]
+fn right_click_in_a_file_offers_copy_find_and_quote() {
+    let mut x = Xade::start(
+        &[
+            ("note.txt", "needle"),
+            ("doc.md", "# Title\n\nneedle in text"),
+        ],
+        [1280.0, 800.0],
+    );
+    let t = &xade::i18n::EN.ui;
+    let copy = icons::with(icons::COPY, t.selection_copy);
+    let find = icons::with(icons::SEARCH, t.selection_find);
+    let quote = icons::with(icons::QUOTE, t.selection_quote);
+
+    x.ui.get_by_label_contains("workspace  (").click();
+    x.wait_for("the file rows", |ui| {
+        ui.query_by_label("note.txt").is_some() && ui.query_by_label("doc.md").is_some()
+    });
+    x.ui.get_by_label("note.txt").click();
+    x.wait_for("the file window", |ui| {
+        ui.query_all_by_role(egui::accesskit::Role::MultilineTextInput)
+            .count()
+            == 2
+    });
+
+    // Select the file's text, then right-click it.
+    let file_text = |x: &Xade| {
+        x.ui.get_all_by_role(egui::accesskit::Role::MultilineTextInput)
+            .find(|n| n.accesskit_node().value().as_deref() == Some("needle"))
+            .expect("the file's text")
+            .rect()
+    };
+    let at = file_text(&x).left_top() + egui::vec2(10.0, 8.0);
+    x.ui.event(egui::Event::PointerMoved(at));
+    x.settle();
+    x.ui.get_all_by_role(egui::accesskit::Role::MultilineTextInput)
+        .find(|n| n.accesskit_node().value().as_deref() == Some("needle"))
+        .expect("the file's text")
+        .click();
+    x.settle();
+    x.press(Modifiers::COMMAND, Key::A);
+    x.right_click(at);
+    let cut = xade::i18n::EN.ui.selection_cut;
+    for label in [cut, &copy, &find, &quote] {
+        let button = x.ui.get_by_label_contains(label);
+        assert!(!button.accesskit_node().is_disabled(), "{label}");
+    }
+    assert_eq!(x.click_copying(&copy).as_deref(), Some("needle"));
+
+    // Find selected text opens the bar on it.
+    let at = file_text(&x).left_top() + egui::vec2(10.0, 8.0);
+    x.ui.get_all_by_role(egui::accesskit::Role::MultilineTextInput)
+        .find(|n| n.accesskit_node().value().as_deref() == Some("needle"))
+        .expect("the file's text")
+        .click();
+    x.settle();
+    x.press(Modifiers::COMMAND, Key::A);
+    x.right_click(at);
+    x.ui.get_by_label_contains(&find).click();
+    x.settle();
+    x.wait_for("the find bar's match", |ui| {
+        ui.query_by_label("1 / 1").is_some()
+    });
+    x.press(Modifiers::NONE, Key::Escape);
+
+    // Quote writes into the session's chat box, though a file is focused.
+    x.ui.get_all_by_role(egui::accesskit::Role::MultilineTextInput)
+        .find(|n| n.accesskit_node().value().as_deref() == Some("needle"))
+        .expect("the file's text")
+        .click();
+    x.settle();
+    x.press(Modifiers::COMMAND, Key::A);
+    x.right_click(at);
+    x.ui.get_by_label_contains(&quote).click();
+    x.settle();
+    assert!(
+        x.ui.get_all_by_role(egui::accesskit::Role::MultilineTextInput)
+            .any(|n| n
+                .accesskit_node()
+                .value()
+                .is_some_and(|v| v.starts_with("> needle"))),
+        "the quote is in the chat box"
+    );
+
+    // Cut removes the selected text from the editable file and copies it.
+    x.ui.get_all_by_role(egui::accesskit::Role::MultilineTextInput)
+        .find(|n| n.accesskit_node().value().as_deref() == Some("needle"))
+        .expect("the file's text")
+        .click();
+    x.settle();
+    x.press(Modifiers::COMMAND, Key::A);
+    x.right_click(at);
+    assert_eq!(x.click_copying(cut).as_deref(), Some("needle"));
+    x.settle();
+    assert!(
+        !x.ui
+            .get_all_by_role(egui::accesskit::Role::MultilineTextInput)
+            .any(|n| n.accesskit_node().value().as_deref() == Some("needle")),
+        "the cut text is removed from the file"
+    );
+
+    // The same menu in a markdown preview, over text selected by dragging (without Cut).
+    x.ui.get_by_role_and_label(egui::accesskit::Role::TreeItem, "doc.md")
+        .click();
+    x.wait_up_to(Duration::from_secs(30), "the markdown window", |ui| {
+        ui.query_by_label(xade::i18n::EN.workspace.editor_preview)
+            .is_some()
+    });
+    x.ui.get_by_label(xade::i18n::EN.workspace.editor_preview)
+        .click();
+    x.wait_up_to(Duration::from_secs(30), "the preview", |ui| {
+        ui.query_by_label("needle in text").is_some()
+    });
+    x.settle();
+    let rect = x.ui.get_by_label("needle in text").rect();
+    let from = rect.left_center() + egui::vec2(2.0, 0.0);
+    x.drag(from, from + egui::vec2(40.0, 0.0));
+    x.right_click(from + egui::vec2(20.0, 0.0));
+    assert!(
+        x.ui.query_by_label_contains(cut).is_none(),
+        "Cut is not offered in markdown preview"
+    );
+    for label in [&copy, &find, &quote] {
+        let button = x.ui.get_by_label_contains(label);
+        assert!(!button.accesskit_node().is_disabled(), "{label}");
+    }
+    let copied = x.click_copying(&copy).expect("something copied");
+    assert!("needle in text".starts_with(&copied) && !copied.is_empty());
 }

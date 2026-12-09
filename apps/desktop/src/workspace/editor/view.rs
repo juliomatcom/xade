@@ -2,13 +2,28 @@
 
 use super::*;
 
-/// How file windows draw their text, from settings.
-#[derive(Clone, Copy, Debug, Default)]
+/// How file windows draw and edit their text, from settings.
+#[derive(Clone, Copy, Debug)]
 pub struct TextOptions {
     /// Mark every space and tab.
     pub show_whitespace: bool,
     /// Break long lines at the window's edge instead of scrolling sideways.
     pub word_wrap: bool,
+    /// Tab types `tab_size` spaces instead of a tab character.
+    pub insert_spaces: bool,
+    /// Spaces a Tab types when `insert_spaces` is on.
+    pub tab_size: usize,
+}
+
+impl Default for TextOptions {
+    fn default() -> Self {
+        Self {
+            show_whitespace: false,
+            word_wrap: false,
+            insert_spaces: true,
+            tab_size: 2,
+        }
+    }
 }
 
 pub struct EditorOut {
@@ -193,6 +208,7 @@ pub(super) fn content(
                     let out = egui::ScrollArea::vertical()
                         .id_salt(("preview", vm.id))
                         .auto_shrink([false, false])
+                        .animated(false)
                         .show_viewport(ui, |ui, viewport| {
                             let origin_y = ui.cursor().min.y;
                             let from = ui
@@ -214,6 +230,7 @@ pub(super) fn content(
                             }
                         });
                     vm.preview_heights.after(&out);
+                    crate::ui::selection_menu::transcript(ui, out.inner_rect);
                 } else if vm.highlight_ready(ui.style(), &mut out.highlight) {
                     edit(ui, vm, options);
                     vm.poll_highlight_continuation(ui.style(), &mut out.highlight);
@@ -328,10 +345,10 @@ pub(super) fn edit(ui: &mut egui::Ui, vm: &mut EditorVm, options: TextOptions) {
     } else {
         0.0
     };
-    let edit_id = ui.make_persistent_id(("editor_text", id));
+    let edit_id = editor_text_id(id);
     let focused = ui.memory(|m| m.has_focus(edit_id));
     // Wrapped text never scrolls sideways.
-    egui::ScrollArea::new([!wrap, true])
+    let scrolled = egui::ScrollArea::new([!wrap, true])
         .auto_shrink([false, false])
         .show(ui, |ui| {
             ui.horizontal_top(|ui| {
@@ -352,6 +369,9 @@ pub(super) fn edit(ui: &mut egui::Ui, vm: &mut EditorVm, options: TextOptions) {
                     let wrap_at = if wrap { width.floor() } else { f32::INFINITY };
                     text_galley.layout(ui, key, focused, buf, wrap_at)
                 };
+                if focused && options.insert_spaces {
+                    tab_to_spaces(ui, options.tab_size);
+                }
                 let output = egui::TextEdit::multiline(text)
                     .id(edit_id)
                     .code_editor()
@@ -360,6 +380,14 @@ pub(super) fn edit(ui: &mut egui::Ui, vm: &mut EditorVm, options: TextOptions) {
                     .desired_rows(rows)
                     .layouter(&mut layouter)
                     .show(ui);
+                // The right-click menu copies what is selected here, and must know it.
+                if output.response.has_focus() && output.cursor_range.is_some_and(|r| !r.is_empty())
+                {
+                    crate::ui::selection_menu::mark_code_selection(ui);
+                }
+                if output.response.dragged() {
+                    crate::ui::selection_menu::mark_code_drag(ui.ctx());
+                }
                 if output.response.changed() {
                     *dirty = true;
                     *revision += 1;
@@ -398,6 +426,27 @@ pub(super) fn edit(ui: &mut egui::Ui, vm: &mut EditorVm, options: TextOptions) {
                 }
             });
         });
+    crate::ui::selection_menu::transcript(ui, scrolled.inner_rect);
+}
+
+/// Turns this frame's plain Tab presses into `tab_size` spaces of typed text; Shift+Tab and any
+/// other chord are left to egui.
+fn tab_to_spaces(ui: &egui::Ui, tab_size: usize) {
+    ui.input_mut(|i| {
+        for event in &mut i.events {
+            if matches!(
+                event,
+                egui::Event::Key {
+                    key: egui::Key::Tab,
+                    pressed: true,
+                    modifiers,
+                    ..
+                } if modifiers.is_none()
+            ) {
+                *event = egui::Event::Text(" ".repeat(tab_size));
+            }
+        }
+    });
 }
 
 /// Indexes of the spaces and tabs of a row: all of them, like VS Code's `renderWhitespace: all`.

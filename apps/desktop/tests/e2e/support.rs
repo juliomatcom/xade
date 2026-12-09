@@ -85,6 +85,40 @@ impl Xade {
         Self::build(&[], size, &[], None, None, Some(computer))
     }
 
+    /// Starts the app as the very first launch: a new, empty data folder (no settings, no saved
+    /// windows, no sessions) and no folder given, over the mocked model. `installed` is whether
+    /// the mocked model's CLI exists on this computer.
+    pub fn start_fresh(size: impl Into<Vec2>, installed: bool) -> Self {
+        isolate();
+        let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
+            .join(format!("xade-e2e-{}", uuid::Uuid::new_v4()));
+        let workspace = dir.join("workspace");
+        std::fs::create_dir_all(&workspace).unwrap();
+        let mut provider = FakeProvider::new(&workspace, &[]);
+        provider.not_installed = !installed;
+        let spawned_with_computer = provider.spawned_with_computer.clone();
+        let gate = provider.gate.clone();
+        let prompts = provider.prompts.clone();
+        xade::i18n::assume_system_locale(xade::i18n::Locale::En);
+        let providers: Vec<Arc<dyn AgentProvider>> = vec![Arc::new(provider)];
+        let (rt, launch) =
+            xade::backend_with(&dir.join("data"), providers).expect("backend starts");
+        let ui = Harness::builder()
+            .with_size(size)
+            .with_max_steps(16)
+            .with_accessibility_check(false)
+            .build_eframe(|cc| launch.into_app(cc, None));
+        Xade {
+            ui,
+            dir,
+            gate,
+            prompts,
+            local: None,
+            spawned_with_computer,
+            rt,
+        }
+    }
+
     fn build(
         files: &[(&str, &str)],
         size: impl Into<Vec2>,

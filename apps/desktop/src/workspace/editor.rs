@@ -110,6 +110,18 @@ pub fn warm_syntax(rt: &tokio::runtime::Handle) {
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub struct EditorId(pub u32);
 
+/// Persistent egui id for an editor window's multiline `TextEdit`.
+pub(crate) fn editor_text_id(id: EditorId) -> egui::Id {
+    egui::Id::unique(("editor_text", id))
+}
+
+fn range_of(start: usize, end: usize) -> egui::text::CCursorRange {
+    egui::text::CCursorRange::two(
+        egui::text::CCursor::new(start),
+        egui::text::CCursor::new(end),
+    )
+}
+
 pub struct EditorVm {
     pub id: EditorId,
     pub path: Option<PathBuf>,
@@ -296,6 +308,90 @@ impl EditorVm {
 
     fn is_markdown(&self) -> bool {
         self.language() == "md"
+    }
+
+    /// Whether the file is open in editable text mode (not loading, image, or Markdown Preview).
+    pub fn is_editable(&self) -> bool {
+        !self.loading && !self.is_image() && !(self.preview && self.is_markdown())
+    }
+
+    /// Removes the last selected range from the text, marks the file dirty, collapses the text
+    /// edit's cursor to the cut point, and returns the removed text.
+    pub fn cut_selection(&mut self, ctx: &egui::Context) -> Option<String> {
+        if !self.is_editable() {
+            return None;
+        }
+        let range = self.last_cursor?.as_sorted_char_range();
+        let (start, end) = (range.start.0, range.end.0);
+        if start >= end {
+            return None;
+        }
+        let byte_at = |char_idx: usize| {
+            self.text
+                .char_indices()
+                .nth(char_idx)
+                .map_or(self.text.len(), |(b, _)| b)
+        };
+        let (lo, hi) = (byte_at(start), byte_at(end));
+        if lo >= hi {
+            return None;
+        }
+        let removed = self.text[lo..hi].to_string();
+        let edit_id = editor_text_id(self.id);
+        let mut state = egui::TextEdit::load_state(ctx, edit_id).unwrap_or_default();
+        // The text box only records edits it makes itself: this one is saved for Ctrl+Z.
+        let mut undoer = state.undoer();
+        undoer.add_undo(&(range_of(start, end), self.text.clone()));
+        state.set_undoer(undoer);
+        self.text.replace_range(lo..hi, "");
+        self.dirty = true;
+        self.revision += 1;
+        self.text_galley.set_revision(self.revision);
+        self.selection = None;
+        let caret = egui::text::CCursorRange::one(egui::text::CCursor::new(start));
+        self.last_cursor = Some(caret);
+        state.cursor.set_char_range(Some(caret));
+        state.store(ctx, edit_id);
+        ctx.memory_mut(|m| m.request_focus(edit_id));
+        Some(removed)
+    }
+
+    /// Inserts `text` at the last cursor (replacing any selection), records an undo entry, marks
+    /// the file dirty, and moves the caret after the pasted text.
+    pub fn paste_text(&mut self, ctx: &egui::Context, text: &str) -> bool {
+        if !self.is_editable() || text.is_empty() {
+            return false;
+        }
+        let clean = text.replace("\r\n", "\n").replace('\r', "\n");
+        let total_chars = self.text.chars().count();
+        let (start, end) = self.last_cursor.map_or((total_chars, total_chars), |r| {
+            let r = r.as_sorted_char_range();
+            (r.start.0.min(total_chars), r.end.0.min(total_chars))
+        });
+        let byte_at = |char_idx: usize| {
+            self.text
+                .char_indices()
+                .nth(char_idx)
+                .map_or(self.text.len(), |(b, _)| b)
+        };
+        let (lo, hi) = (byte_at(start), byte_at(end));
+        let edit_id = editor_text_id(self.id);
+        let mut state = egui::TextEdit::load_state(ctx, edit_id).unwrap_or_default();
+        let mut undoer = state.undoer();
+        undoer.add_undo(&(range_of(start, end), self.text.clone()));
+        state.set_undoer(undoer);
+        self.text.replace_range(lo..hi, &clean);
+        self.dirty = true;
+        self.revision += 1;
+        self.text_galley.set_revision(self.revision);
+        self.selection = None;
+        let caret =
+            egui::text::CCursorRange::one(egui::text::CCursor::new(start + clean.chars().count()));
+        self.last_cursor = Some(caret);
+        state.cursor.set_char_range(Some(caret));
+        state.store(ctx, edit_id);
+        ctx.memory_mut(|m| m.request_focus(edit_id));
+        true
     }
 
     /// Fills a loading editor with what was read.

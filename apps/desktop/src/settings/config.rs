@@ -97,6 +97,10 @@ pub struct Config {
     pub show_whitespace: bool,
     /// Whether file windows wrap long lines instead of scrolling sideways.
     pub word_wrap: bool,
+    /// Whether Tab in a file window inserts spaces instead of a tab character.
+    pub insert_spaces: bool,
+    /// How many spaces Tab inserts when `insert_spaces` is on (1 to 8).
+    pub tab_size: usize,
     /// Whether the session text box breaks long words anywhere (CSS `word-break: break-all`).
     pub input_break_all: bool,
     /// Whether a plain launch reopens the windows left open (they are saved only while true).
@@ -154,6 +158,8 @@ impl Default for Config {
             show_fps: false,
             show_whitespace: true,
             word_wrap: true,
+            insert_spaces: true,
+            tab_size: 2,
             input_break_all: true,
             restore_windows: true,
             terminal_shell: None,
@@ -235,6 +241,26 @@ impl Config {
             None => {}
             Some(Value::Bool(b)) => cfg.word_wrap = *b,
             Some(_) => return Err("word_wrap must be true or false".into()),
+        }
+        match obj.get("editor") {
+            None | Some(Value::Null) => {}
+            Some(Value::Object(block)) => {
+                match block.get("insert_spaces") {
+                    None => {}
+                    Some(Value::Bool(b)) => cfg.insert_spaces = *b,
+                    Some(_) => return Err("editor.insert_spaces must be true or false".into()),
+                }
+                match block.get("tab_size") {
+                    None => {}
+                    Some(v) => match v.as_u64().filter(|n| (1..=8).contains(n)) {
+                        Some(n) => cfg.tab_size = n as usize,
+                        None => {
+                            return Err("editor.tab_size must be a whole number from 1 to 8".into())
+                        }
+                    },
+                }
+            }
+            Some(_) => return Err("editor must be a block of settings".into()),
         }
         match obj.get("input_break_all") {
             None => {}

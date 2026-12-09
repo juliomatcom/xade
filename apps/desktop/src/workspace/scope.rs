@@ -10,6 +10,11 @@ pub fn may_read(path: &Path, cwd: &Path) -> bool {
         && (path.starts_with(cwd) || temp_roots().iter().any(|t| path.starts_with(t)))
 }
 
+/// Whether `path` lies inside `cwd`: never touches the disk, and rejects `..` traversal.
+pub fn in_workspace(path: &Path, cwd: &Path) -> bool {
+    !path.components().any(|c| c == Component::ParentDir) && path.starts_with(cwd)
+}
+
 /// The temp folders: pasted images (`<temp>/xade-attachments`) and agents' scratch files.
 fn temp_roots() -> Vec<PathBuf> {
     let mut roots = vec![std::env::temp_dir()];
@@ -30,6 +35,17 @@ fn temp_roots() -> Vec<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_paths_inside_the_session_folder_are_in_the_workspace() {
+        let w = Path::new("/w/proj");
+        assert!(in_workspace(Path::new("/w/proj/a/b.rs"), w));
+        assert!(in_workspace(Path::new("/w/proj"), w));
+        assert!(!in_workspace(Path::new("/private/tmp/scratch/x.md"), w));
+        assert!(!in_workspace(Path::new("/w/proj-other/x.rs"), w));
+        assert!(!in_workspace(Path::new("/w/other/x.rs"), w));
+        assert!(!in_workspace(Path::new("/w/proj/../other/x.rs"), w));
+    }
 
     #[test]
     fn only_the_session_folder_and_temp_are_readable() {

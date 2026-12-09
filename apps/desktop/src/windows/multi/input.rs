@@ -169,8 +169,9 @@ pub(super) fn unified_composer(
             let max_h = INPUT_MAX_ROWS as f32 * ui.text_style_height(&egui::TextStyle::Body);
             let input_h = ui
                 .allocate_ui(egui::vec2(w, max_h), |ui| {
-                    egui::ScrollArea::vertical()
+                    let scrolled = egui::ScrollArea::vertical()
                         .id_salt(("multi_input_scroll", vm.multi.id))
+                        .animated(false)
                         .max_height(max_h)
                         .auto_shrink([false, true])
                         .show(ui, |ui| {
@@ -204,7 +205,9 @@ pub(super) fn unified_composer(
                                     resp.request_focus();
                                 }
                             }
+                            resp.changed()
                         });
+                    composer::settle_input(ui, edit_id, &scrolled, scrolled.inner);
                 })
                 .response
                 .rect

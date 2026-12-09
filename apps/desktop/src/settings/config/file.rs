@@ -41,6 +41,10 @@ pub(super) fn defaults_json() -> String {
         ("language", value(language_key(None))),
         ("theme_mode", value(Mode::default().key())),
         (
+            "editor",
+            json_object([("insert_spaces", value(true)), ("tab_size", value(2))]),
+        ),
+        (
             "local_ai",
             json_object([(
                 "disabled_tools",

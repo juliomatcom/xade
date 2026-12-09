@@ -362,6 +362,7 @@ impl App {
     /// Ends the sessions off the UI thread, so the loading overlay keeps moving meanwhile.
     pub(super) fn begin_exit(&mut self, ctx: &egui::Context) {
         self.quit = Some(Quit::default());
+        xade_core::proc::signal_shutdown();
         self.terminals.close_all();
         let (tx, rx) = tokio::sync::oneshot::channel();
         // A manager that is gone drops `tx`, which ends the wait at once.

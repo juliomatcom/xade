@@ -103,6 +103,34 @@ fn show_whitespace_defaults_to_true_and_must_be_a_bool() {
 }
 
 #[test]
+fn tab_settings_default_to_two_spaces_and_are_checked() {
+    let cfg = Config::default();
+    assert_eq!((cfg.insert_spaces, cfg.tab_size), (true, 2));
+    let cfg = Config::parse(r#"{"editor":{"insert_spaces":false}}"#).unwrap();
+    assert!(!cfg.insert_spaces);
+    assert_eq!(cfg.tab_size, 2, "a key left out keeps its default");
+    for n in [1, 4, 8] {
+        let cfg = Config::parse(&format!(r#"{{"editor":{{"tab_size":{n}}}}}"#)).unwrap();
+        assert_eq!((cfg.insert_spaces, cfg.tab_size), (true, n));
+    }
+    for bad in ["0", "9", r#""2""#, "2.5", "null", "-1"] {
+        let err = Config::parse(&format!(r#"{{"editor":{{"tab_size":{bad}}}}}"#)).unwrap_err();
+        assert!(err.contains("editor.tab_size"), "{bad}: {err}");
+    }
+    for bad in ["1", r#""true""#] {
+        let err = Config::parse(&format!(r#"{{"editor":{{"insert_spaces":{bad}}}}}"#));
+        assert!(err.unwrap_err().contains("editor.insert_spaces"));
+    }
+    let cfg = Config::parse(r#"{"editor":null}"#).unwrap();
+    assert_eq!((cfg.insert_spaces, cfg.tab_size), (true, 2));
+    let err = Config::parse(r#"{"editor":1}"#).unwrap_err();
+    assert_eq!(err, "editor must be a block of settings");
+    // The top-level spelling is not a setting.
+    let cfg = Config::parse(r#"{"tab_size":9,"insert_spaces":false}"#).unwrap();
+    assert_eq!((cfg.insert_spaces, cfg.tab_size), (true, 2));
+}
+
+#[test]
 fn word_wrap_defaults_to_true_and_must_be_a_bool() {
     assert!(Config::default().word_wrap);
     assert!(!Config::parse(r#"{"word_wrap":false}"#).unwrap().word_wrap);

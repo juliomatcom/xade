@@ -115,6 +115,7 @@ pub(super) fn user_bubble(
     links: &mut PathLinks,
     cwd: &Path,
     m: &Message,
+    find: Option<&mut crate::workspace::find::ChatFind>,
 ) -> Option<PathBuf> {
     let t = &crate::i18n::t().chat;
     let total = m.content_text.lines().count();
@@ -152,7 +153,7 @@ pub(super) fn user_bubble(
             } else {
                 m.content_text.as_str()
             };
-            let clicked = links.markdown(ui, cache, cwd, m.id, shown);
+            let clicked = links.markdown(ui, cache, cwd, m.id, shown, find);
             if long {
                 let label = if open {
                     t.bubble_show_less.to_string()

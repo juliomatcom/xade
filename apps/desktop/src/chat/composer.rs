@@ -7,6 +7,8 @@ mod notes;
 mod paste;
 #[cfg(test)]
 pub(crate) mod test_support;
+#[cfg(test)]
+mod typing_tests;
 
 pub(crate) use controls::{attach_button, effort_choices};
 pub use mention_popup::{append_mentions, insert_mentions};
@@ -111,8 +113,9 @@ pub fn show(ui: &mut egui::Ui, vm: &mut SessionVm, env: &Env) -> ComposerOut {
             let max_h = INPUT_MAX_ROWS as f32 * ui.text_style_height(&egui::TextStyle::Body);
             let input_h = ui
                 .allocate_ui(egui::vec2(w, max_h), |ui| {
-                    egui::ScrollArea::vertical()
+                    let scrolled = egui::ScrollArea::vertical()
                         .id_salt("composer_scroll")
+                        .animated(false)
                         .max_height(max_h)
                         .auto_shrink([false, true])
                         .show(ui, |ui| {
@@ -158,7 +161,9 @@ pub fn show(ui: &mut egui::Ui, vm: &mut SessionVm, env: &Env) -> ComposerOut {
                                     resp.request_focus();
                                 }
                             }
+                            resp.changed()
                         });
+                    settle_input(ui, input_id, &scrolled, scrolled.inner);
                 })
                 .response
                 .rect
@@ -235,6 +240,30 @@ pub fn show(ui: &mut egui::Ui, vm: &mut SessionVm, env: &Env) -> ComposerOut {
     let box_width = input_box.response.rect.width();
     out.attach = controls_row(ui, box_width, |ui| controls(ui, vm, env));
     out
+}
+
+/// A row added to the input grows its panel and scrolls the box to the cursor, which the panel
+/// and the scroll area only apply on the next frame: the box would show one stale frame, the
+/// first line jumping. Typing that changed the box's height or scroll position lays the frame
+/// out again before it is shown.
+pub(crate) fn settle_input(
+    ui: &egui::Ui,
+    id: egui::Id,
+    scrolled: &egui::scroll_area::ScrollAreaOutput<bool>,
+    typed: bool,
+) {
+    let now = (scrolled.content_size.y, scrolled.state.clamped_offset().y);
+    let key = id.with("settled");
+    let before = ui.data_mut(|d| d.get_temp::<(f32, f32)>(key));
+    ui.data_mut(|d| d.insert_temp(key, now));
+    let Some(before) = before else {
+        return;
+    };
+    let grew = (now.0 - before.0).abs() > 0.5;
+    let scrolled_to_cursor = typed && (now.1 - before.1).abs() > 0.5;
+    if grew || scrolled_to_cursor {
+        ui.ctx().request_discard("the message box changed size");
+    }
 }
 
 /// The input's width beside its buttons: Send, and a Stop button reading `stop` when shown.

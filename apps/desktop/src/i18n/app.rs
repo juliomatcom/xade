@@ -190,6 +190,14 @@ pub struct Strings {
     pub status_manage_models: &'static str,
     /// Button rechecking a provider.
     pub status_retry: &'static str,
+    /// Status dialog button: update one provider's CLI.
+    pub status_update: &'static str,
+    /// Status dialog button: update every installed CLI.
+    pub status_update_all: &'static str,
+    /// Shown in a provider's row while its CLI updates.
+    pub status_updating: &'static str,
+    /// A CLI update that failed, with the provider's name and the reason.
+    pub status_update_failed: fn(&str, &str) -> String,
     /// Prefix of a Local AI detail line.
     pub status_local_line: fn(&str) -> String,
     /// Error dialog button: copy the report.
@@ -386,8 +394,12 @@ pub const EN: Strings = Strings {
     status_n_models: |n| format!("{n} models"),
     status_local_pieces: |opencode, runtime, models| format!("OpenCode {opencode}, llama-server {runtime}, {models}"),
     status_title: "Status",
-    status_manage_models: "Manage models\u{2026}",
+    status_manage_models: "Models",
     status_retry: "Retry",
+    status_update: "Update",
+    status_update_all: "Update all",
+    status_updating: "Updating\u{2026}",
+    status_update_failed: |name, reason| format!("{name} update failed: {reason}"),
     status_local_line: |line| format!("Local: {line}"),
     err_copy: "Copy",
     err_open_issue: "Open GitHub issue",

@@ -50,10 +50,12 @@ pub async fn snapshot(dir: &Path) -> Option<Snapshot> {
         return None;
     };
     let top = toplevel(dir).await?;
+    // A workspace may be a folder of a bigger repo: only its own files count.
+    let root = std::fs::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf());
     // `changed` also lists parent folders; only files matter.
     let files = changed
         .into_iter()
-        .filter(|p| p.is_file())
+        .filter(|p| p.starts_with(&root) && p.is_file())
         .map(|p| {
             let text = read_text(&p);
             (p, text)
@@ -182,6 +184,32 @@ mod tests {
             got,
             vec![("a.txt", 1, 1), ("c.txt", 1, 0), ("new.txt", 3, 0)]
         );
+    }
+
+    #[tokio::test]
+    async fn a_workspace_inside_a_bigger_repo_lists_only_its_own_files() {
+        let dir = std::env::temp_dir().join(format!("xade-turn-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(dir.join("sub_a")).unwrap();
+        std::fs::create_dir_all(dir.join("sub_b")).unwrap();
+        let dir = dir.canonicalize().unwrap();
+        git(&dir, &["init", "-q"]);
+        for f in ["sub_a/a.txt", "sub_b/b.txt"] {
+            std::fs::write(dir.join(f), "one\n").unwrap();
+        }
+        git(&dir, &["add", "."]);
+        git(&dir, &["commit", "-qm", "init"]);
+        let base = snapshot(&dir.join("sub_a")).await.expect("a repo");
+
+        std::fs::write(dir.join("sub_a/a.txt"), "one\ntwo\n").unwrap();
+        std::fs::write(dir.join("sub_b/b.txt"), "one\ntwo\n").unwrap();
+        let files = since(&base, &dir.join("sub_a")).await;
+        let _ = std::fs::remove_dir_all(&dir);
+
+        let got: Vec<_> = files
+            .iter()
+            .map(|f| f.path.file_name().unwrap().to_str().unwrap())
+            .collect();
+        assert_eq!(got, ["a.txt"]);
     }
 
     #[tokio::test]
