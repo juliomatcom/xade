@@ -504,7 +504,7 @@ fn solo_turn(cam: &mut Camera, start: u32) {
 /// Opens the sidebar's file tree down to the folders the sessions change; changed files turn
 /// yellow as they work.
 fn open_tree(cam: &mut Camera) {
-    cam.click(&icons::with(icons::COLLAPSED, "acme-store  (1)"));
+    cam.click_containing(&icons::with(icons::COLLAPSED, "acme-store  (1)"));
     for folder in ["migrations", "src", "routes", "tests", "web"] {
         cam.run_until_ui(folder, |c| c.ui.query_by_label(folder).is_some());
         cam.click(folder);
