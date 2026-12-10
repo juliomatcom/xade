@@ -54,6 +54,8 @@ pub struct SessionVm {
     pub mention: crate::chat::mention::MentionState,
     /// Why an attachment was refused, shown above the input until it expires or a send.
     pub attach_note: Option<(String, std::time::Instant)>,
+    /// Pasted images still being saved; the composer shows a skeleton and holds Send.
+    pub attaching: usize,
     /// The next composer frame focuses the text box with the cursor at the end (after a quote).
     pub focus_input: bool,
     /// What running subagents did this turn, in memory only (never stored); cleared when the turn ends.

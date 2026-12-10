@@ -35,15 +35,30 @@ pub fn save_pasted_image(image: &egui::ColorImage) -> Result<PathBuf, String> {
         .collect();
     let id = uuid::Uuid::new_v4().simple().to_string();
     let path = dir.join(format!("pasted-{}.png", &id[..8]));
-    image::save_buffer_with_format(
-        &path,
-        &rgba,
-        image.size[0] as u32,
-        image.size[1] as u32,
-        image::ColorType::Rgba8,
-        image::ImageFormat::Png,
-    )
-    .map_err(|e| (t.attach_save_failed)(&e.to_string()))?;
+    // Fast compression: a screenshot is saved while the user waits, and the size hardly matters.
+    let encode = || -> Result<(), String> {
+        use image::ImageEncoder as _;
+        use std::io::Write as _;
+        let file = std::fs::File::create(&path).map_err(|e| e.to_string())?;
+        let mut out = std::io::BufWriter::new(file);
+        image::codecs::png::PngEncoder::new_with_quality(
+            &mut out,
+            image::codecs::png::CompressionType::Fast,
+            image::codecs::png::FilterType::Sub,
+        )
+        .write_image(
+            &rgba,
+            image.size[0] as u32,
+            image.size[1] as u32,
+            image::ExtendedColorType::Rgba8,
+        )
+        .map_err(|e| e.to_string())?;
+        out.flush().map_err(|e| e.to_string())
+    };
+    if let Err(e) = encode() {
+        let _ = std::fs::remove_file(&path);
+        return Err((t.attach_save_failed)(&e));
+    }
     Ok(path)
 }
 

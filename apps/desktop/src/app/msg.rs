@@ -101,12 +101,12 @@ pub enum UiMsg {
         target: WindowKind,
         files: Vec<String>,
     },
-    /// A pasted image could not be saved; shown above the input.
-    AttachFailed {
+    /// A pasted image was saved, or could not be (shown above the input).
+    ImageAttached {
         target: WindowKind,
-        message: String,
+        result: Result<PathBuf, String>,
     },
-    /// Files picked with the attach button, or a saved pasted image.
+    /// Files picked with the attach button.
     Attached {
         target: WindowKind,
         paths: Vec<PathBuf>,
@@ -143,6 +143,8 @@ pub enum UiMsg {
     },
     /// Verified outcome of the startup release check.
     UpdateChecked(crate::settings::update::UpdateStatus),
+    /// The in-app update's installer finished, or why it did not.
+    AppUpdateDone(Result<(), String>),
     /// Export Backup finished: the file written, or why not.
     BackupExported(Result<(PathBuf, backup::ExportSummary), String>),
     /// A file picked in Import Backup, read and checked in full, or why it was refused.

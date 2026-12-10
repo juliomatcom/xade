@@ -108,7 +108,8 @@
       "installXade": "Zainstaluj Xade",
       "installTip": "Jedno polecenie, instalacja w kilka sekund.",
       "viewOnGithub": "Zobacz na GitHub",
-      "privacy": "Zero telemetrii, zero śledzenia. Xade zapisuje historię sesji na Twoim komputerze."
+      "privacy": "Zero telemetrii, zero śledzenia. Xade zapisuje historię sesji na Twoim komputerze.",
+      "accountSafe": "Tylko oficjalne CLI: Twoje konta u dostawców pozostają bezpieczne."
     },
     "clis": {
       "label": "Obsługiwane CLI agentów"
@@ -226,6 +227,35 @@
         "desc": "Pozwól sesji czytać, klikać i pisać w innych aplikacjach na pulpicie, z zatwierdzeniami i skrótem Zatrzymaj. Najpierw macOS."
       }
     },
+    "accountSafety": {
+      "eyebrow": "Bezpieczeństwo konta",
+      "title": "Twoje konta u dostawców pozostają bezpieczne",
+      "intro": "Niektóre narzędzia zewnętrzne wyodrębniają tokeny OAuth, podszywają się pod nagłówki klienta lub przekierowują subskrypcję konsumencką przez własne serwery. Narusza to Warunki Usługi dostawców i może skutkować zawieszeniem lub zablokowaniem konta. Xade nie robi nic z tych rzeczy: uruchamia wyłącznie oficjalne narzędzia, które już zainstalowałeś i w których jesteś zalogowany.",
+      "cards": {
+        "cli": {
+          "title": "Niezmienione oficjalne CLI",
+          "text": "Xade uruchamia na Twoim komputerze oficjalny plik binarny każdego dostawcy (claude, codex, agy, opencode, grok, copilot). Nigdy nie jest on łatany, opakowywany, przekierowywany ani udostępniany przez sieć."
+        },
+        "protocol": {
+          "title": "Oficjalne, wspierane protokoły",
+          "text": "Xade komunikuje się z każdym CLI wyłącznie przez udokumentowany interfejs, który dostarcza jego producent: agy acp (Agent Client Protocol), codex app-server, claude, opencode acp, grok agent stdio i copilot --acp."
+        },
+        "credentials": {
+          "title": "Zero dostępu do poświadczeń",
+          "text": "Xade nigdy nie odczytuje, nie kopiuje, nie zapisuje w logach ani nie przesyła Twoich tokenów OAuth ani kluczy API. Logowanie odbywa się w całości wewnątrz CLI danego dostawcy."
+        },
+        "usage": {
+          "title": "Brak dodatkowego zużycia i limitów",
+          "text": "Xade uruchamia oficjalne CLI bezpośrednio, bez warstwy pośredniczącej, bez marży i bez dodatkowych opłat. Ten sam prompt zużywa ten sam limit z Twojej subskrypcji, co w aplikacji samego dostawcy."
+        }
+      },
+      "example": {
+        "title": "Konkretny przykład: Google Antigravity",
+        "prohibits": "Sekcja 6 <terms>Warunków Usługi Google Antigravity</terms> zabrania używania poświadczeń OAuth z usługi poza oficjalnym środowiskiem uruchomieniowym Antigravity oraz wykorzystywania tego narzędzia jako surowego proxy modelu dla innej pętli agenta.",
+        "permits": "Ta sama sekcja wyraźnie zezwala na uruchamianie niezmienionego narzędzia Antigravity przez jego wspierane interfejsy, w tym opakowanie go w interfejs użytkownika firmy trzeciej przez Agent Client Protocol (ACP). Dokładnie tym jest <code>agy acp</code> i właśnie tak działa Xade.",
+        "verify": "Xade zachowuje tę samą granicę dla każdego dostawcy. Jest oprogramowaniem open source na licencji MIT License, więc możesz przeczytać dokładne polecenia, które uruchamia, w <repo>kodzie źródłowym na GitHub</repo>."
+      }
+    },
     "install": {
       "title": "Instalacja",
       "text": "Jedno polecenie dla macOS (Apple Silicon), Linux (x86_64, aarch64) i Windows (x86_64). Uruchom ponownie, aby zaktualizować.",
@@ -264,6 +294,10 @@
         "privacy": {
           "q": "Czy mój kod zostaje na moim komputerze?",
           "a": "Xade nie zbiera telemetrii i zapisuje historię sesji na Twoim komputerze. Agenci, których uruchamiasz, nadal wysyłają prompty i kod do dostawców modeli, na Twoim koncie u każdego z nich."
+        },
+        "accountSafety": {
+          "q": "Czy korzystanie z Xade spowoduje zablokowanie konta Google Antigravity, Claude Code lub Codex?",
+          "a": "Nie. Xade nigdy nie wyodrębnia tokenów OAuth, nie podszywa się pod nagłówki klienta i nie pośredniczy w subskrypcjach. Uruchamia niezmodyfikowane, oficjalne CLI każdego dostawcy na Twoim komputerze i komunikuje się wyłącznie przez jego udokumentowany interfejs (na przykład agy acp przez Agent Client Protocol, co wprost dopuszcza sekcja 6 Warunków korzystania z usług Google Antigravity). Logowanie i dane uwierzytelniające pozostają w całości wewnątrz CLI każdego dostawcy. Nie ma też proxy ani warstwy marży: ten sam prompt zużywa ten sam limit z Twojej subskrypcji, co w oficjalnym oprogramowaniu."
         },
         "handoff": {
           "q": "Czy potrzebuję pliku handoff.md, aby przekazywać pracę między agentami?",
@@ -1120,6 +1154,7 @@
       "rust": "Rust",
       "agents": "Każdy agent",
       "features": "Funkcje",
+      "accountSafety": "Bezpieczeństwo konta",
       "install": "Instalacja",
       "faq": "FAQ",
       "openSource": "Otwarte źródło"

@@ -278,8 +278,8 @@ impl App {
     }
 
     /// Shows the sidebar, recursively expands the containing open workspace down to `path`'s
-    /// parent folder (stopping before any symlinked ancestor, since the tree never follows
-    /// symlinks), and schedules a scroll to the row once loaded.
+    /// parent folder (symlinked folders expand like any other), and schedules a scroll to the
+    /// row once loaded.
     pub fn reveal_file_in_sidebar(&mut self, path: &Path) {
         let Some((root, target)) = self.resolve_in_open_workspace(path) else {
             self.warn(crate::i18n::t().app.warn_not_in_workspace);
@@ -646,24 +646,35 @@ impl App {
     }
 
     /// Encodes and saves a pasted clipboard image off the UI thread; it comes back as an
-    /// `Attached` mention.
-    pub fn attach_image_for(&self, target: WindowKind, image: std::sync::Arc<egui::ColorImage>) {
+    /// `ImageAttached` mention or note. The composer shows a skeleton until then.
+    pub fn attach_image_for(
+        &mut self,
+        target: WindowKind,
+        image: std::sync::Arc<egui::ColorImage>,
+    ) {
+        match target {
+            WindowKind::Session(id) => {
+                if let Some(vm) = self.sessions.get_mut(&id) {
+                    vm.attaching += 1;
+                }
+            }
+            WindowKind::MultiSession(id) => {
+                if let Some(vm) = self.multi_sessions.get_mut(&id) {
+                    vm.attaching += 1;
+                }
+            }
+            _ => {}
+        }
         let bridge = self.bridge.clone();
         self.rt.spawn(async move {
             let saved =
                 tokio::task::spawn_blocking(move || crate::chat::attach::save_pasted_image(&image))
                     .await;
-            match saved {
-                Ok(Ok(path)) => bridge.send(UiMsg::Attached {
-                    target,
-                    paths: vec![path],
-                }),
-                Ok(Err(message)) => bridge.send(UiMsg::AttachFailed { target, message }),
-                Err(e) => bridge.send(UiMsg::AttachFailed {
-                    target,
-                    message: (crate::i18n::t().app.err_save_image)(&e.to_string()),
-                }),
-            }
+            let result = match saved {
+                Ok(result) => result,
+                Err(e) => Err((crate::i18n::t().app.err_save_image)(&e.to_string())),
+            };
+            bridge.send(UiMsg::ImageAttached { target, result });
         });
     }
 

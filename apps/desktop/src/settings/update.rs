@@ -1,9 +1,11 @@
-//! Background startup check for a newer GitHub release of Xade.
+//! Background startup check for a newer GitHub release of Xade, and the in-app update that
+//! runs the official installer and starts the new copy.
 
 use std::io::Read;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-/// Where the update badge and About dialog's Update button send the user.
+/// The install page: where the Update dialog sends someone whose update failed.
 pub const INSTALL_URL: &str = "https://xade.pro/#install";
 pub const CURRENT_VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -17,15 +19,29 @@ const MAX_BYTES: usize = 256 * 1024;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum UpdateStatus {
     UpToDate,
-    Available(String),
+    Available(ReleaseInfo),
+}
+
+/// A newer release: its version, notes and page.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ReleaseInfo {
+    pub version: String,
+    /// Markdown release notes from GitHub `/releases/latest` `body` (empty if absent).
+    pub notes: String,
+    /// GitHub release page URL (falls back to `INSTALL_URL`).
+    pub url: String,
 }
 
 impl UpdateStatus {
-    pub fn available_version(&self) -> Option<&str> {
+    pub fn available(&self) -> Option<&ReleaseInfo> {
         match self {
             UpdateStatus::UpToDate => None,
-            UpdateStatus::Available(v) => Some(v.as_str()),
+            UpdateStatus::Available(release) => Some(release),
         }
+    }
+
+    pub fn available_version(&self) -> Option<&str> {
+        self.available().map(|r| r.version.as_str())
     }
 }
 
@@ -53,7 +69,11 @@ pub fn compare_version(tag: &str, current: &str) -> Option<UpdateStatus> {
     let latest = parse_version(tag)?;
     let cur = parse_version(current)?;
     Some(if latest > cur {
-        UpdateStatus::Available(format!("{}.{}.{}", latest.0, latest.1, latest.2))
+        UpdateStatus::Available(ReleaseInfo {
+            version: format!("{}.{}.{}", latest.0, latest.1, latest.2),
+            notes: String::new(),
+            url: INSTALL_URL.into(),
+        })
     } else {
         UpdateStatus::UpToDate
     })
@@ -70,7 +90,20 @@ pub fn extract_status(body: &str, current: &str) -> Option<UpdateStatus> {
         return None;
     }
     let tag = obj.get("tag_name").and_then(serde_json::Value::as_str)?;
-    compare_version(tag, current)
+    let mut status = compare_version(tag, current)?;
+    if let UpdateStatus::Available(release) = &mut status {
+        let text = |key: &str| {
+            obj.get(key)
+                .and_then(serde_json::Value::as_str)
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+        };
+        release.notes = text("body").unwrap_or_default().into();
+        if let Some(url) = text("html_url").filter(|u| u.starts_with("https://")) {
+            release.url = url.into();
+        }
+    }
+    Some(status)
 }
 
 /// Checks GitHub's latest release (blocking). Returns `None` on any network/parse error or
@@ -114,11 +147,180 @@ fn fetch_body(url: &str) -> Result<String, String> {
     String::from_utf8(bytes).map_err(|e| e.to_string())
 }
 
+/// The installer scripts the update runs: the same ones the install page offers.
+#[cfg(unix)]
+const INSTALL_SCRIPT_URL: &str =
+    "https://raw.githubusercontent.com/juliomatcom/xade/main/scripts/install.sh";
+#[cfg(windows)]
+const INSTALL_SCRIPT_URL: &str =
+    "https://raw.githubusercontent.com/juliomatcom/xade/main/scripts/install.ps1";
+
+/// Most of an installer's output kept for an error.
+const ERROR_TAIL: usize = 600;
+
+/// Runs the official installer for this platform (blocking; call it off the UI thread). The
+/// copy that is running keeps going; start the new one with [`spawn_relaunch`].
+pub fn run_install() -> Result<(), String> {
+    #[cfg(unix)]
+    let mut cmd = {
+        let script = format!(
+            "set -e; tmp=$(mktemp); trap 'rm -f \"$tmp\"' EXIT; \
+             curl -fsSL --connect-timeout 15 --max-time 180 {INSTALL_SCRIPT_URL} -o \"$tmp\" \
+             && sh \"$tmp\""
+        );
+        let mut cmd = std::process::Command::new("sh");
+        cmd.args(["-c", &script]);
+        cmd
+    };
+    #[cfg(windows)]
+    let mut cmd = {
+        use std::os::windows::process::CommandExt as _;
+        let mut cmd = std::process::Command::new("powershell");
+        cmd.args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command"])
+            .arg(format!(
+                "[Net.ServicePointManager]::SecurityProtocol = \
+                 [Net.SecurityProtocolType]::Tls12; $ErrorActionPreference = 'Stop'; \
+                 irm {INSTALL_SCRIPT_URL} -TimeoutSec 180 | iex"
+            ))
+            .creation_flags(0x0800_0000);
+        cmd
+    };
+    let output = cmd
+        .stdin(std::process::Stdio::null())
+        .output()
+        .map_err(|e| e.to_string())?;
+    if output.status.success() {
+        return Ok(());
+    }
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let text = if stderr.trim().is_empty() {
+        stdout
+    } else {
+        stderr
+    };
+    let text = tail(text.trim(), ERROR_TAIL);
+    Err(if text.is_empty() {
+        format!("the installer failed ({})", output.status)
+    } else {
+        text
+    })
+}
+
+/// The last `max` bytes of `text`, from a character boundary.
+fn tail(text: &str, max: usize) -> String {
+    let mut start = text.len().saturating_sub(max);
+    while !text.is_char_boundary(start) {
+        start += 1;
+    }
+    text[start..].to_string()
+}
+
+/// `path` without the ` (deleted)` Linux adds to the running binary's name once an update has
+/// replaced the file.
+fn strip_deleted(path: &Path) -> PathBuf {
+    path.to_str()
+        .and_then(|p| p.strip_suffix(" (deleted)"))
+        .map_or_else(|| path.to_path_buf(), PathBuf::from)
+}
+
+/// What to start after an update: the app or binary the installer put in place, else the
+/// running one. On macOS that is the `.app` bundle. Looks only at which paths exist.
+pub fn relaunch_path(
+    current_exe: &Path,
+    home: Option<&Path>,
+    local_app_data: Option<&Path>,
+) -> PathBuf {
+    let exe = strip_deleted(current_exe);
+    if cfg!(target_os = "macos") {
+        // Where the installer puts it first (the running bundle may be the one just replaced),
+        // then the bundle this runs from.
+        let installed = [
+            Some(PathBuf::from("/Applications/Xade.app")),
+            home.map(|h| h.join("Applications/Xade.app")),
+        ];
+        if let Some(bundle) = installed.into_iter().flatten().find(|b| b.exists()) {
+            return bundle;
+        }
+        return exe
+            .ancestors()
+            .find(|a| a.extension().is_some_and(|e| e == "app"))
+            .map(Path::to_path_buf)
+            .unwrap_or(exe);
+    }
+    let installed = if cfg!(windows) {
+        local_app_data.map(|d| d.join(r"Programs\Xade\xade.exe"))
+    } else {
+        home.map(|h| h.join(".local/share/xade/xade"))
+    };
+    installed.filter(|p| p.exists()).unwrap_or(exe)
+}
+
+/// Starts the freshly installed Xade, detached and once this process has exited (and saved what
+/// it restores), or after a short timeout.
+pub fn spawn_relaunch() -> Result<(), String> {
+    let current = std::env::current_exe().map_err(|e| e.to_string())?;
+    let home = dirs::home_dir();
+    let local = std::env::var_os("LOCALAPPDATA").map(PathBuf::from);
+    let target = relaunch_path(&current, home.as_deref(), local.as_deref());
+    let mut cmd = relaunch_command(&target, std::process::id());
+    cmd.stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null());
+    #[cfg(unix)]
+    std::os::unix::process::CommandExt::process_group(&mut cmd, 0);
+    #[cfg(windows)]
+    std::os::windows::process::CommandExt::creation_flags(
+        &mut cmd,
+        0x0000_0200 | 0x0000_0008 | 0x0800_0000,
+    );
+    cmd.spawn().map(drop).map_err(|e| e.to_string())
+}
+
+#[cfg(unix)]
+fn relaunch_command(target: &Path, pid: u32) -> std::process::Command {
+    let mut cmd = std::process::Command::new("sh");
+    // `open -n` starts a new instance of a bundle; a plain binary is run as it is.
+    let launcher = if target.extension().is_some_and(|e| e == "app") {
+        r#"exec open -n "$0""#
+    } else {
+        r#"exec "$0""#
+    };
+    cmd.arg("-c")
+        .arg(format!(
+            "i=0; while kill -0 \"$1\" 2>/dev/null && [ \"$i\" -lt 50 ]; do \
+             sleep 0.2; i=$((i+1)); done; {launcher}"
+        ))
+        .arg(target)
+        .arg(pid.to_string());
+    cmd
+}
+
+#[cfg(windows)]
+fn relaunch_command(target: &Path, pid: u32) -> std::process::Command {
+    let quoted = target.display().to_string().replace('\'', "''");
+    let mut cmd = std::process::Command::new("powershell");
+    cmd.args(["-NoProfile", "-WindowStyle", "Hidden", "-Command"])
+        .arg(format!(
+            "Wait-Process -Id {pid} -Timeout 10 -ErrorAction SilentlyContinue; \
+             Start-Process -FilePath '{quoted}'"
+        ));
+    cmd
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
     use std::io::Write;
+
+    fn available(version: &str) -> UpdateStatus {
+        UpdateStatus::Available(ReleaseInfo {
+            version: version.into(),
+            notes: String::new(),
+            url: INSTALL_URL.into(),
+        })
+    }
 
     #[test]
     fn parses_plain_and_ci_build_tags() {
@@ -142,15 +344,15 @@ mod tests {
         );
         assert_eq!(
             compare_version("v0.10.1-build.98", "0.10.0"),
-            Some(UpdateStatus::Available("0.10.1".into()))
+            Some(available("0.10.1"))
         );
         assert_eq!(
             compare_version("v0.11.0-build.100", "0.10.0"),
-            Some(UpdateStatus::Available("0.11.0".into()))
+            Some(available("0.11.0"))
         );
         assert_eq!(
             compare_version("v1.0.0", "0.10.0"),
-            Some(UpdateStatus::Available("1.0.0".into()))
+            Some(available("1.0.0"))
         );
         assert_eq!(compare_version("not-a-version", "0.10.0"), None);
     }
@@ -166,10 +368,95 @@ mod tests {
         assert_eq!(extract_status(pre, "0.10.0"), None);
         assert_eq!(extract_status(bad, "0.10.0"), None);
         assert_eq!(extract_status(same, "0.10.0"), Some(UpdateStatus::UpToDate));
+        assert_eq!(extract_status(real, "0.10.0"), Some(available("0.11.0")));
+    }
+
+    #[test]
+    fn a_release_carries_its_notes_and_page() {
+        let full = r#"{"tag_name":"v0.11.0-build.105","body":"  ## New\n- a thing\n ",
+            "html_url":"https://github.com/juliomatcom/xade/releases/tag/v0.11.0-build.105"}"#;
+        let Some(UpdateStatus::Available(release)) = extract_status(full, "0.10.0") else {
+            panic!("an update");
+        };
+        assert_eq!(release.version, "0.11.0");
+        assert_eq!(release.notes, "## New\n- a thing");
         assert_eq!(
-            extract_status(real, "0.10.0"),
-            Some(UpdateStatus::Available("0.11.0".into()))
+            release.url,
+            "https://github.com/juliomatcom/xade/releases/tag/v0.11.0-build.105"
         );
+        // No notes, an empty page or a foreign scheme: the defaults.
+        for extra in [
+            "",
+            r##","body":null,"html_url":"""##,
+            r#","html_url":"javascript:alert(1)""#,
+        ] {
+            let body = format!(r#"{{"tag_name":"v0.11.0"{extra}}}"#);
+            let status = extract_status(&body, "0.10.0");
+            assert_eq!(status, Some(available("0.11.0")), "{extra}");
+        }
+    }
+
+    #[test]
+    fn relaunch_prefers_the_installed_copy_and_drops_the_deleted_suffix() {
+        let dir = std::env::temp_dir().join(format!("xade-relaunch-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let running = Path::new("/somewhere/xade (deleted)");
+        assert_eq!(strip_deleted(running), Path::new("/somewhere/xade"));
+        assert_eq!(strip_deleted(Path::new("/a/xade")), Path::new("/a/xade"));
+        // Nothing installed where the installer puts it: the running binary, cleaned.
+        let got = relaunch_path(running, Some(&dir), Some(&dir));
+        assert_eq!(got, Path::new("/somewhere/xade"));
+        #[cfg(target_os = "linux")]
+        {
+            let installed = dir.join(".local/share/xade/xade");
+            std::fs::create_dir_all(installed.parent().unwrap()).unwrap();
+            std::fs::write(&installed, "").unwrap();
+            assert_eq!(relaunch_path(running, Some(&dir), None), installed);
+        }
+        #[cfg(target_os = "macos")]
+        {
+            let bundle = dir.join("Applications/Xade.app");
+            std::fs::create_dir_all(&bundle).unwrap();
+            assert_eq!(relaunch_path(running, Some(&dir), None), bundle);
+            let inside = bundle.join("Contents/MacOS/xade");
+            assert_eq!(relaunch_path(&inside, None, None), bundle);
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn relaunch_prefers_the_installed_bundle_over_the_running_one() {
+        let dir = std::env::temp_dir().join(format!("xade-relaunch-{}", uuid::Uuid::new_v4()));
+        let installed = dir.join("Applications/Xade.app");
+        std::fs::create_dir_all(&installed).unwrap();
+        let running = Path::new("/Volumes/Xade/Xade.app/Contents/MacOS/xade");
+        if !Path::new("/Applications/Xade.app").exists() {
+            assert_eq!(relaunch_path(running, Some(&dir), None), installed);
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn relaunch_waits_for_the_old_process_to_exit() {
+        let cmd = relaunch_command(Path::new("/opt/xade"), 4242);
+        let args: Vec<_> = cmd
+            .get_args()
+            .map(|a| a.to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(args[0], "-c");
+        assert!(args[1].contains(r#"kill -0 "$1""#));
+        assert!(args[1].ends_with(r#"exec "$0""#));
+        assert_eq!(&args[2..], ["/opt/xade", "4242"]);
+        let bundle = relaunch_command(Path::new("/Applications/Xade.app"), 7);
+        let script = bundle
+            .get_args()
+            .nth(1)
+            .unwrap()
+            .to_string_lossy()
+            .into_owned();
+        assert!(script.ends_with(r#"exec open -n "$0""#));
     }
 
     #[test]
@@ -194,10 +481,7 @@ mod tests {
         };
 
         let newer = serve("200 OK", r#"{"tag_name":"v0.11.0-build.101"}"#);
-        assert_eq!(
-            check_url(&newer, "0.10.0"),
-            Some(UpdateStatus::Available("0.11.0".into()))
-        );
+        assert_eq!(check_url(&newer, "0.10.0"), Some(available("0.11.0")));
 
         let same = serve("200 OK", r#"{"tag_name":"v0.10.0-build.97"}"#);
         assert_eq!(check_url(&same, "0.10.0"), Some(UpdateStatus::UpToDate));

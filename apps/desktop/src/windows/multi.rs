@@ -70,6 +70,8 @@ pub struct MultiSessionVm {
     pub handle_popup_rect: Option<egui::Rect>,
     pub mention: crate::chat::mention::MentionState,
     pub attach_note: Option<(String, std::time::Instant)>,
+    /// Pasted images still being saved; the composer shows a skeleton and holds Send.
+    pub attaching: usize,
     pub broadcasts_paused: bool,
     pub paused_hops: u32,
     pub renaming: Option<String>,
@@ -120,6 +122,7 @@ impl MultiSessionVm {
             handle_popup_rect: None,
             mention: crate::chat::mention::MentionState::default(),
             attach_note: None,
+            attaching: 0,
             broadcasts_paused: false,
             paused_hops: 0,
             renaming: None,

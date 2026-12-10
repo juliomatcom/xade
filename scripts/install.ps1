@@ -34,13 +34,20 @@ try {
 
   New-Item -ItemType Directory -Force -Path $appDir | Out-Null
   $target = Join-Path $appDir 'xade.exe'
+  $old = $null
   # A running copy cannot be overwritten but can be renamed, so an update works while Xade is open.
   if (Test-Path $target) {
     $old = "$target.old"
     Remove-Item -Force $old -ErrorAction SilentlyContinue
     Move-Item -Force $target $old
   }
-  Copy-Item -Force $exe $target
+  try {
+    Copy-Item -Force -ErrorAction Stop $exe $target
+  } catch {
+    # Put the old copy back so a failed install leaves a working Xade.
+    if ($old -and (Test-Path $old)) { Move-Item -Force $old $target -ErrorAction SilentlyContinue }
+    Fail "could not install xade.exe to $appDir"
+  }
   Remove-Item -Force "$target.old" -ErrorAction SilentlyContinue
   Write-Host "Installed $target"
 

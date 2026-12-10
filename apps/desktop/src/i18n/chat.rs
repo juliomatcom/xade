@@ -4,6 +4,8 @@
 pub struct Strings {
     /// Paths that could not be found, comma-joined.
     pub attach_not_found: fn(&str) -> String,
+    /// An image attached to a message was moved or deleted (file name).
+    pub attachment_image_missing: fn(&str) -> String,
     /// A pasted image could not be saved (the error).
     pub attach_save_failed: fn(&str) -> String,
     /// Label over a user message broadcast from another session (sender handle).
@@ -180,6 +182,7 @@ pub struct Strings {
 
 pub const EN: Strings = Strings {
     attach_not_found: |names| format!("Not attached, file not found: {names}"),
+    attachment_image_missing: |name| format!("{name} \u{2014} image no longer available"),
     attach_save_failed: |e| format!("Could not save the image: {e}"),
     bubble_broadcast_from: |sender| format!("Broadcast from #{sender}"),
     bubble_broadcast_to: "Broadcast to team",

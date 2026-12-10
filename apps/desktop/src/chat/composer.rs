@@ -76,6 +76,7 @@ pub fn show(ui: &mut egui::Ui, vm: &mut SessionVm, env: &Env) -> ComposerOut {
         }
         out.pasted_image = ui.input_mut(|i| take_pasted_image(&mut i.events));
     }
+    let attaching = vm.attaching > 0 || out.pasted_image.is_some();
     // Mention popup runs before `take_send` so plain Enter accepts a match when `send_on_enter` is on.
     let popup = mention_popup_start(ui, vm, input_id, focused, &mut out);
     let pressed = if focused {
@@ -177,7 +178,7 @@ pub fn show(ui: &mut egui::Ui, vm: &mut SessionVm, env: &Env) -> ComposerOut {
                         let _ = env.cmd_tx.send(ManagerCmd::Interrupt { session_id: id });
                     }
                 }
-                let can_send = (idle || running) && !vm.input.trim().is_empty();
+                let can_send = (idle || running) && !vm.input.trim().is_empty() && !attaching;
                 let btn =
                     crate::ui::controls::primary_button(RichText::new(icons::SEND).size(26.0))
                         .min_size(egui::vec2(BUTTON_SIZE, BUTTON_SIZE));
@@ -204,6 +205,9 @@ pub fn show(ui: &mut egui::Ui, vm: &mut SessionVm, env: &Env) -> ComposerOut {
             });
         });
     });
+    if attaching {
+        crate::ui::controls::paint_message_box_skeleton(ui, input_box.response.rect, &vm.input);
+    }
     mention_popup_show(ui, vm, input_id, input_box.response.rect, popup);
     // `/remember` and `/forget` are Xade's own: no turn, no message, no queue.
     if send.is_some() && memory::is_command(ui.ctx(), &vm.input) {
@@ -383,6 +387,70 @@ fn queued_rows(ui: &mut egui::Ui, vm: &mut SessionVm) {
 mod tests {
     use super::*;
     use crate::chat::composer::test_support::{box_sides, render, vm};
+
+    /// One frame of the composer with the input focused and plain Enter pressed (send on
+    /// Enter): the shapes it drew and whether a `Send` command went out.
+    fn enter_frame(attaching: usize) -> (usize, bool) {
+        let ctx = egui::Context::default();
+        crate::settings::theme::apply(&ctx);
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+        let env = Env {
+            cmd_tx: &tx,
+            providers: &[],
+            fork_targets: &[],
+            vscode: None,
+            maximized: None,
+            send_mode: crate::settings::config::SendMode::Queue,
+            send_on_enter: true,
+            break_all: true,
+            ide_context: None,
+            focused: true,
+            media: &Default::default(),
+        };
+        let mut v = vm("hello".into());
+        v.attaching = attaching;
+        let screen = Some(egui::Rect::from_min_size(
+            egui::Pos2::ZERO,
+            egui::vec2(700.0, 900.0),
+        ));
+        let mut shapes = 0;
+        for frame in 0..4 {
+            let mut raw = egui::RawInput {
+                screen_rect: screen,
+                ..Default::default()
+            };
+            if frame == 3 {
+                raw.events.push(egui::Event::Key {
+                    key: egui::Key::Enter,
+                    physical_key: None,
+                    pressed: true,
+                    repeat: false,
+                    modifiers: egui::Modifiers::NONE,
+                });
+            }
+            let full = ctx.run_ui(raw, |ui| {
+                ui.scope(|ui| {
+                    let id = ui.scope_id().with("composer_input");
+                    ui.memory_mut(|m| m.request_focus(id));
+                    show(ui, &mut v, &env);
+                });
+            });
+            shapes = full.shapes.len();
+            full.drop_without_applying_deltas();
+        }
+        let sent =
+            std::iter::from_fn(|| rx.try_recv().ok()).any(|c| matches!(c, ManagerCmd::Send { .. }));
+        (shapes, sent)
+    }
+
+    #[test]
+    fn an_image_being_attached_shows_a_skeleton_and_holds_send() {
+        let (idle_shapes, idle_sent) = enter_frame(0);
+        assert!(idle_sent, "Enter sends when nothing is attaching");
+        let (busy_shapes, busy_sent) = enter_frame(1);
+        assert!(!busy_sent, "Send waits for the image");
+        assert!(busy_shapes > idle_shapes, "{busy_shapes} vs {idle_shapes}");
+    }
 
     #[test]
     fn sending_clears_the_note() {

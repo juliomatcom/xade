@@ -113,6 +113,7 @@ pub(super) fn user_bubble(
     ui: &mut egui::Ui,
     cache: &mut CommonMarkCache,
     links: &mut PathLinks,
+    media: &crate::chat::media::MediaCache,
     cwd: &Path,
     m: &Message,
     find: Option<&mut crate::workspace::find::ChatFind>,
@@ -164,6 +165,14 @@ pub(super) fn user_bubble(
                     ui.data_mut(|d| d.insert_temp(open_id, !open));
                 }
             }
+            crate::chat::rich::message::attached_image_previews(
+                ui,
+                cache,
+                media,
+                cwd,
+                m.id,
+                &m.content_text,
+            );
             clicked
         },
     )

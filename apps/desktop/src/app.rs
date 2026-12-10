@@ -199,6 +199,8 @@ pub struct App {
     pub sidebar_visible: bool,
     pub keymaps_open: bool,
     pub about_open: bool,
+    /// The Update dialog and how far the update has got.
+    pub update_modal: crate::app::dialogs::update::UpdateModal,
     pub support_open: bool,
     pub status_open: bool,
     /// The Local provider, when the app has one: what the Local screens manage.
@@ -390,6 +392,7 @@ impl App {
             sidebar_visible: true,
             keymaps_open: false,
             about_open: false,
+            update_modal: Default::default(),
             support_open: false,
             status_open: false,
             local: None,
@@ -527,6 +530,7 @@ impl App {
             sidebar_visible: true,
             keymaps_open: false,
             about_open: false,
+            update_modal: Default::default(),
             support_open: false,
             status_open: false,
             local: None,
@@ -843,19 +847,40 @@ impl App {
                 }
                 _ => {}
             },
-            UiMsg::AttachFailed { target, message } => match target {
-                WindowKind::Session(id) => {
-                    if let Some(vm) = self.sessions.get_mut(&id) {
-                        composer::set_attach_note(vm, message);
+            UiMsg::ImageAttached { target, result } => {
+                match target {
+                    WindowKind::Session(id) => {
+                        if let Some(vm) = self.sessions.get_mut(&id) {
+                            vm.attaching = vm.attaching.saturating_sub(1);
+                        }
                     }
-                }
-                WindowKind::MultiSession(id) => {
-                    if let Some(vm) = self.multi_sessions.get_mut(&id) {
-                        vm.attach_note = Some((message, std::time::Instant::now()));
+                    WindowKind::MultiSession(id) => {
+                        if let Some(vm) = self.multi_sessions.get_mut(&id) {
+                            vm.attaching = vm.attaching.saturating_sub(1);
+                        }
                     }
+                    _ => {}
                 }
-                _ => {}
-            },
+                match result {
+                    Ok(path) => self.on_msg(UiMsg::Attached {
+                        target,
+                        paths: vec![path],
+                    }),
+                    Err(message) => match target {
+                        WindowKind::Session(id) => {
+                            if let Some(vm) = self.sessions.get_mut(&id) {
+                                composer::set_attach_note(vm, message);
+                            }
+                        }
+                        WindowKind::MultiSession(id) => {
+                            if let Some(vm) = self.multi_sessions.get_mut(&id) {
+                                vm.attach_note = Some((message, std::time::Instant::now()));
+                            }
+                        }
+                        _ => {}
+                    },
+                }
+            }
             UiMsg::Attached { target, paths } => match target {
                 WindowKind::Session(id) => {
                     if let Some(vm) = self.sessions.get_mut(&id) {
@@ -888,6 +913,7 @@ impl App {
             UiMsg::ConfigChecked { mtime, loaded } => self.on_config_checked(mtime, loaded),
             UiMsg::DirListed { path, result } => self.tree.loaded(&path, result),
             UiMsg::UpdateChecked(status) => self.update_status = Some(status),
+            UiMsg::AppUpdateDone(result) => self.on_app_update_done(result),
             UiMsg::GitChanges {
                 generation,
                 dir,

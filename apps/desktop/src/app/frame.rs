@@ -232,6 +232,7 @@ impl App {
             status_bar::Click::Status => self.status_open = true,
             status_bar::Click::Git => self.open_git_changes(),
             status_bar::Click::Support => self.support_open = true,
+            status_bar::Click::Update => self.open_update_modal(),
         }
         if self.sidebar_visible {
             home::sidebar(self, ui);
@@ -272,6 +273,7 @@ impl App {
         quit::show(self, &ctx);
         crate::ui::selection_menu::show(self, &ctx);
         about::show(self, &ctx);
+        crate::app::dialogs::update::show(self, &ctx);
         crate::app::dialogs::support::show(self, &ctx);
         whats_new::show(self, &ctx);
         crate::app::dialogs::status::show(self, &ctx);

@@ -108,7 +108,8 @@
       "installXade": "安裝 Xade",
       "installTip": "一行指令，幾秒內完成安裝。",
       "viewOnGithub": "在 GitHub 上查看",
-      "privacy": "零遙測、零追蹤。Xade 將你的工作階段紀錄保存在你的電腦上。"
+      "privacy": "零遙測、零追蹤。Xade 將你的工作階段紀錄保存在你的電腦上。",
+      "accountSafe": "僅使用官方 CLI：你的服務商帳號保持安全。"
     },
     "clis": {
       "label": "支援的代理 CLI"
@@ -226,6 +227,35 @@
         "desc": "讓工作階段讀取、點擊並在桌面的其他應用程式中輸入，並提供核准機制與停止快捷鍵。目前先支援 macOS。"
       }
     },
+    "accountSafety": {
+      "eyebrow": "帳號安全",
+      "title": "你的服務商帳號保持安全",
+      "intro": "部分第三方工具會擷取 OAuth 權杖、偽造用戶端標頭，或透過自家伺服器代理消費者訂閱。這違反服務商的服務條款，可能導致你的帳號遭暫停或停權。Xade 絕不做這些事：它只驅動你已安裝並登入的官方工具。",
+      "cards": {
+        "cli": {
+          "title": "未經修改的官方 CLI",
+          "text": "Xade 會在你的電腦上啟動各服務商自己的執行檔（claude、codex、agy、opencode、grok、copilot）。這些執行檔從不被修補、包裝、代理，也不會透過網路對外開放。"
+        },
+        "protocol": {
+          "title": "官方支援的協定",
+          "text": "Xade 只透過各供應商隨附的官方文件介面與各 CLI 溝通：agy acp（Agent Client Protocol）、codex app-server、claude、opencode acp、grok agent stdio 與 copilot --acp。"
+        },
+        "credentials": {
+          "title": "零憑證存取",
+          "text": "Xade 絕不讀取、複製、記錄或傳送你的 OAuth 權杖或 API 金鑰。登入過程完全留在各服務商自己的 CLI 內進行。"
+        },
+        "usage": {
+          "title": "沒有額外用量或配額",
+          "text": "Xade 直接驅動官方 CLI，不經任何中間層、不加價，也不產生額外費用。同一則提示使用的是你自己訂閱的同一份配額，與在服務商自家應用程式中的用量相同。"
+        }
+      },
+      "example": {
+        "title": "具體範例：Google Antigravity",
+        "prohibits": "<terms>Google Antigravity Terms of Service</terms>第 6 節禁止在 Antigravity 官方執行環境之外使用該服務的 OAuth 憑證，也禁止將此執行框架改作另一個代理迴圈的原始模型代理。",
+        "permits": "同一節明確允許透過支援的介面執行未經修改的 Antigravity 執行框架，包括透過 Agent Client Protocol（ACP）將其包裝於第三方使用者介面中。這正是 <code>agy acp</code> 的作法，也是 Xade 的作法。",
+        "verify": "Xade 對每個服務商都維持同樣的界線。它以 MIT License 開放原始碼，因此你可以在 <repo>GitHub 上的原始碼</repo>中，讀到它執行的確切指令。"
+      }
+    },
     "install": {
       "title": "安裝",
       "text": "一行指令即可安裝於 macOS（Apple Silicon）、Linux（x86_64、aarch64）與 Windows（x86_64）。再次執行即可更新。",
@@ -264,6 +294,10 @@
         "privacy": {
           "q": "我的程式碼會留在我的電腦上嗎？",
           "a": "Xade 沒有遙測，並將你的工作階段紀錄保存在你的電腦上。你所執行的代理仍會把提示詞與程式碼傳送給其模型供應商，使用的是你與各供應商之間的帳號。"
+        },
+        "accountSafety": {
+          "q": "使用 Xade 會導致我的 Google Antigravity、Claude Code 或 Codex 帳號被封禁嗎？",
+          "a": "不會。Xade 絕不擷取 OAuth 權杖、偽造用戶端標頭或代理訂閱服務。它會在你的電腦上啟動各服務商未經修改的官方 CLI，並且只透過其公開文件化的介面溝通，例如經由 Agent Client Protocol 執行的 agy acp（Google Antigravity 服務條款第 6 節明確允許此用法）。登入與憑證完全保留在各服務商的 CLI 之內。此外也沒有代理或加價層：同一則提示所使用的配額，與在官方軟體中使用的訂閱配額相同。"
         },
         "handoff": {
           "q": "我需要 handoff.md 檔案來在代理之間傳遞工作嗎？",
@@ -1120,6 +1154,7 @@
       "rust": "Rust",
       "agents": "每個代理",
       "features": "功能",
+      "accountSafety": "帳號安全",
       "install": "安裝",
       "faq": "常見問題",
       "openSource": "開源"

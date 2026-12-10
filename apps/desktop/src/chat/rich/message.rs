@@ -20,6 +20,12 @@ use crate::workspace::find;
 
 /// The placeholder a loading picture holds its place with.
 const SKELETON: Vec2 = egui::vec2(240.0, 120.0);
+/// An attached picture of a user message is a thumbnail: smaller than an assistant's image.
+const MAX_ATTACH_W: f32 = 280.0;
+const MAX_ATTACH_H: f32 = 180.0;
+const ATTACH_SKELETON: Vec2 = egui::vec2(160.0, 96.0);
+/// Space between the thumbnails of a strip.
+const ATTACH_GAP: f32 = 8.0;
 /// Margin around an SVG on its background.
 const VECTOR_MARGIN: i8 = 8;
 /// Share of the window the lightbox takes.
@@ -73,6 +79,96 @@ impl RichView<'_> {
     }
 }
 
+/// The images a user message attaches with `@path` or `@"path with spaces"`, in order and
+/// without repeats. An `@` counts at the start or after whitespace (so an email does not), and
+/// only paths with an image extension. Never touches the disk.
+pub fn attached_images(text: &str) -> Vec<&str> {
+    let is_image = |p: &str| {
+        let path = Path::new(p);
+        crate::workspace::editor::is_image_path(path)
+            || path
+                .extension()
+                .is_some_and(|e| e.eq_ignore_ascii_case("svg"))
+    };
+    let mut found: Vec<&str> = Vec::new();
+    let mut prev_space = true;
+    for (i, c) in text.char_indices() {
+        let starts = c == '@' && prev_space;
+        prev_space = c.is_whitespace();
+        if !starts {
+            continue;
+        }
+        let rest = &text[i + 1..];
+        let path = if let Some(quoted) = rest.strip_prefix('"') {
+            quoted.split_once('"').map(|(p, _)| p)
+        } else {
+            let end = rest.find(char::is_whitespace).unwrap_or(rest.len());
+            Some(rest[..end].trim_end_matches([',', ';', ')', ']', '.', ':', '!', '?']))
+        };
+        if let Some(path) = path.filter(|p| !p.is_empty() && is_image(p)) {
+            if !found.contains(&path) {
+                found.push(path);
+            }
+        }
+    }
+    found
+}
+
+/// Previews under a user message of the images it attaches. A path Xade may not read is
+/// skipped (its `@path` text is already in the message); one that is gone shows a quiet note.
+pub fn attached_image_previews(
+    ui: &mut egui::Ui,
+    cache: &mut CommonMarkCache,
+    media: &MediaCache,
+    cwd: &Path,
+    message_id: Uuid,
+    text: &str,
+) {
+    let items: Vec<_> = attached_images(text)
+        .into_iter()
+        .enumerate()
+        .filter_map(|(idx, dest)| {
+            let key = MediaKey::image(dest, cwd);
+            (!matches!(key, MediaKey::Outside(_))).then_some((idx, dest, key))
+        })
+        .collect();
+    if items.is_empty() {
+        return;
+    }
+    ui.add_space(4.0);
+    let strip = items.len() > 1;
+    let mut pictures = items.into_iter().map(|(idx, dest, key)| {
+        (
+            egui::Id::unique(("user_attach_img", message_id, idx)),
+            Picture {
+                key,
+                title: dest,
+                source: None,
+                attachment: true,
+                strip,
+            },
+        )
+    });
+    if !strip {
+        for (id, picture) in pictures {
+            picture.show(ui, cache, media, id);
+        }
+        return;
+    }
+    // Side by side, scrolling sideways, however many there are.
+    egui::ScrollArea::horizontal()
+        .id_salt(("user_attach_strip", message_id))
+        .auto_shrink([false, true])
+        .show(ui, |ui| {
+            ui.horizontal_top(|ui| {
+                ui.spacing_mut().item_spacing.x = ATTACH_GAP;
+                for (id, picture) in pictures.by_ref() {
+                    ui.vertical(|ui| picture.show(ui, cache, media, id));
+                }
+            });
+        });
+}
+
 fn draw(
     ui: &mut egui::Ui,
     cache: &mut CommonMarkCache,
@@ -88,6 +184,8 @@ fn draw(
                 key: MediaKey::Svg(hash),
                 title: "SVG",
                 source: Some(source),
+                attachment: false,
+                strip: false,
             };
             picture.show(ui, cache, media, id);
         }
@@ -96,6 +194,8 @@ fn draw(
                 key: MediaKey::image(dest, cwd),
                 title: if alt.is_empty() { dest } else { alt },
                 source: None,
+                attachment: false,
+                strip: false,
             };
             picture.show(ui, cache, media, id);
         }
@@ -265,9 +365,30 @@ struct Picture<'a> {
     title: &'a str,
     /// Of an `svg` block.
     source: Option<&'a str>,
+    /// Attached to a user message: a file that is gone is a quiet note, not an error.
+    attachment: bool,
+    /// One of several attachments laid out side by side: a fixed width, since the room left in
+    /// the row shrinks with every picture.
+    strip: bool,
 }
 
 impl Picture<'_> {
+    /// The most a picture takes, frame included.
+    fn room(&self, ui: &egui::Ui) -> Vec2 {
+        if !self.attachment {
+            return egui::vec2(
+                ui.available_width().min(media::MAX_INLINE_W),
+                media::MAX_INLINE_H,
+            );
+        }
+        let width = if self.strip {
+            MAX_ATTACH_W
+        } else {
+            ui.available_width().min(MAX_ATTACH_W)
+        };
+        egui::vec2(width, MAX_ATTACH_H)
+    }
+
     fn show(
         self,
         ui: &mut egui::Ui,
@@ -280,20 +401,28 @@ impl Picture<'_> {
         let was_open = ui.data(|d| d.get_temp::<bool>(open_id)).unwrap_or(false);
         let mut open = was_open;
         let state = media.state(&self.key, false);
+        let room = self.room(ui);
         let rect = ui
             .push_id(id, |ui| match &state {
                 None | Some(MediaState::Loading) => {
-                    skeleton(ui, self.source.is_some(), media.known_size(&self.key))
+                    let blank = if self.attachment {
+                        ATTACH_SKELETON
+                    } else {
+                        SKELETON
+                    };
+                    skeleton(
+                        ui,
+                        self.source.is_some(),
+                        media.known_size(&self.key),
+                        room,
+                        blank,
+                    )
                 }
                 Some(MediaState::Ready {
                     texture,
                     size,
                     vector,
                 }) => {
-                    let room = egui::vec2(
-                        ui.available_width().min(media::MAX_INLINE_W),
-                        media::MAX_INLINE_H,
-                    );
                     // Never larger than 1:1.
                     let fitted = fit(*size, room - padding(*vector)).min(*size);
                     let framed = framed(ui, *vector, |ui| {
@@ -317,6 +446,24 @@ impl Picture<'_> {
                         self.actions(ui, &mut open);
                     });
                     framed.response.rect
+                }
+                Some(MediaState::Failed(_)) if self.attachment => {
+                    let name = Path::new(self.title)
+                        .file_name()
+                        .map_or(self.title.into(), |n| n.to_string_lossy());
+                    egui::Frame::new()
+                        .fill(theme::bg_panel())
+                        .stroke(Stroke::new(1.0, theme::border()))
+                        .inner_margin(8)
+                        .show(ui, |ui| {
+                            ui.label(
+                                RichText::new((t.attachment_image_missing)(&name))
+                                    .small()
+                                    .color(theme::text_muted()),
+                            );
+                        })
+                        .response
+                        .rect
                 }
                 Some(MediaState::Failed(reason)) => {
                     egui::Frame::new()
@@ -372,18 +519,20 @@ impl Picture<'_> {
 
 /// The placeholder of a picture while it loads: as large as it will be when it was seen before
 /// (`known`: its 1:1 size and whether vector), so the chat does not jump when it lands.
-fn skeleton(ui: &mut egui::Ui, svg: bool, known: Option<(Vec2, bool)>) -> egui::Rect {
+fn skeleton(
+    ui: &mut egui::Ui,
+    svg: bool,
+    known: Option<(Vec2, bool)>,
+    room: Vec2,
+    blank: Vec2,
+) -> egui::Rect {
     let t = &crate::i18n::t().chat;
     let label = if svg {
         t.rich_rendering_svg
     } else {
         t.rich_loading_image
     };
-    let size = known.map_or(SKELETON, |(size, vector)| {
-        let room = egui::vec2(
-            ui.available_width().min(media::MAX_INLINE_W),
-            media::MAX_INLINE_H,
-        );
+    let size = known.map_or(blank, |(size, vector)| {
         // As `Picture::show` lays it out, with the row of buttons below it.
         let fitted = fit(size, room - padding(vector)).min(size) + padding(vector);
         fitted
@@ -448,35 +597,79 @@ pub fn lightbox(ctx: &egui::Context, media: &MediaCache) {
         return;
     };
     let source = zoom.source.as_deref();
+    // The inline picture stands in while the one at the window's size is decoded, with a
+    // spinner in the header; a failed second decode keeps the inline one.
     media.show(ctx, &zoom.key, false, source);
     let mut shown = media.state(&zoom.key, false);
-    // An SVG is drawn again at the window's size; the inline one stands in meanwhile.
-    if matches!(shown, Some(MediaState::Ready { vector: true, .. })) {
+    let mut upgrading = false;
+    // A small raster already at 1:1 has nothing more to give: no second read or decode.
+    let sharper = match &shown {
+        Some(MediaState::Ready {
+            texture,
+            size,
+            vector,
+        }) => {
+            let [w, h] = texture.size();
+            *vector || w < size.x as usize || h < size.y as usize
+        }
+        _ => false,
+    };
+    if sharper {
         media.show(ctx, &zoom.key, true, source);
-        if let Some(large @ MediaState::Ready { .. }) = media.state(&zoom.key, true) {
-            shown = Some(large);
+        match media.state(&zoom.key, true) {
+            Some(large @ MediaState::Ready { .. }) => shown = Some(large),
+            Some(MediaState::Failed(_)) => {}
+            None | Some(MediaState::Loading) => upgrading = true,
         }
     }
+    let known = media.known_size(&zoom.key);
     let margins = Vec2::splat(2.0 * f32::from(crate::ui::MODAL_MARGIN));
     let room = ctx.content_rect().size() * LIGHTBOX_SHARE - margins;
     let room = room - egui::vec2(0.0, LIGHTBOX_HEADER);
     let mut close = false;
     let modal = crate::ui::modal(ctx, egui::Id::unique("media_lightbox")).show(ctx, |ui| {
-        let (fitted, around) = match &shown {
-            Some(MediaState::Ready { size, vector, .. }) => {
-                let around = padding(*vector);
-                (fit(*size, room - around), around)
+        let sized = match (&shown, known) {
+            (Some(MediaState::Ready { size, vector, .. }), _) => Some((*size, *vector)),
+            (None | Some(MediaState::Loading), known) => known,
+            _ => None,
+        };
+        let (fitted, around) = match sized {
+            Some((size, vector)) => {
+                let around = padding(vector);
+                (fit(size, room - around), around)
             }
-            _ => (SKELETON, Vec2::ZERO),
+            None => (SKELETON, Vec2::ZERO),
         };
         ui.set_width((fitted.x + around.x).max(LIGHTBOX_MIN_WIDTH).min(room.x));
-        egui::Sides::new().shrink_left().truncate().show(
-            ui,
-            |ui| {
-                ui.label(RichText::new(&zoom.title).strong());
-            },
-            |ui| close = ui.button(t.rich_close).clicked(),
-        );
+        let header = ui
+            .scope(|ui| {
+                egui::Sides::new().shrink_left().truncate().show(
+                    ui,
+                    |ui| {
+                        ui.label(RichText::new(&zoom.title).strong());
+                    },
+                    |ui| close = ui.button(t.rich_close).clicked(),
+                );
+            })
+            .response
+            .rect;
+        if upgrading {
+            // At the top center, so the Close button never moves. egui's own spinner repaints
+            // every frame, so it turns smoothly.
+            // A backing keeps it clear of a long title running under it.
+            ui.painter().rect_filled(
+                egui::Rect::from_center_size(header.center(), egui::vec2(22.0, 18.0)),
+                egui::CornerRadius::ZERO,
+                theme::bg_raised(),
+            );
+            egui::Spinner::new()
+                .size(14.0)
+                .color(theme::accent())
+                .paint_at(
+                    ui,
+                    egui::Rect::from_center_size(header.center(), egui::vec2(14.0, 14.0)),
+                );
+        }
         ui.vertical_centered(|ui| match &shown {
             Some(MediaState::Ready {
                 texture, vector, ..
@@ -494,7 +687,11 @@ pub fn lightbox(ctx: &egui::Context, media: &MediaCache) {
             }
             None | Some(MediaState::Loading) => {
                 let size = ui.spacing().interact_size.y;
-                crate::ui::spinner(ui, size);
+                ui.allocate_ui_with_layout(
+                    fitted + around,
+                    egui::Layout::centered_and_justified(egui::Direction::TopDown),
+                    |ui| crate::ui::spinner(ui, size),
+                );
             }
         });
     });
@@ -564,6 +761,160 @@ mod tests {
         harness.run_steps(3);
     }
 
+    #[test]
+    fn attached_images_are_the_image_mentions_in_order_without_repeats() {
+        let text = "look @/tmp/xade-attachments/pasted-1234.png and @\"my dir/shot.WEBP\", \
+                    also @docs/ui.svg; mail user@example.png, code @src/main.rs, \
+                    again @/tmp/xade-attachments/pasted-1234.png (see @a.png)";
+        assert_eq!(
+            attached_images(text),
+            [
+                "/tmp/xade-attachments/pasted-1234.png",
+                "my dir/shot.WEBP",
+                "docs/ui.svg",
+                "a.png"
+            ]
+        );
+        assert!(attached_images("@\"unclosed.png and @ alone @").is_empty());
+        assert!(attached_images("").is_empty());
+    }
+
+    struct Attached {
+        md_cache: CommonMarkCache,
+        media: MediaCache,
+        text: String,
+    }
+
+    fn attached(text: String) -> Harness<'static, Attached> {
+        let state = Attached {
+            md_cache: CommonMarkCache::default(),
+            media: MediaCache::default(),
+            text,
+        };
+        let mut harness = Harness::builder().with_size([800.0, 700.0]).build_ui_state(
+            |ui, a: &mut Attached| {
+                attached_image_previews(
+                    ui,
+                    &mut a.md_cache,
+                    &a.media,
+                    Path::new("/no/such/dir"),
+                    Uuid::nil(),
+                    &a.text,
+                );
+            },
+            state,
+        );
+        harness.step();
+        harness
+    }
+
+    /// Runs the pending loads and draws the result; how many there were.
+    fn load_attached(harness: &mut Harness<'static, Attached>) -> usize {
+        let jobs = harness.state().media.take_jobs();
+        let n = jobs.len();
+        for loaded in jobs.into_iter().filter_map(|job| job.run()) {
+            harness.state().media.on_loaded(&harness.ctx, loaded);
+        }
+        harness.run_steps(2);
+        n
+    }
+
+    #[test]
+    fn an_attached_image_previews_and_a_removed_one_is_a_quiet_note() {
+        let dir = std::env::temp_dir().join(format!("xade-attach-{}", Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (here, gone) = (dir.join("here.png"), dir.join("gone.png"));
+        image::RgbaImage::new(4, 4).save(&here).unwrap();
+
+        let mut h = attached(format!("see @{}", here.display()));
+        assert!(h.query_by_label("Loading image…").is_some());
+        assert_eq!(load_attached(&mut h), 1);
+        assert!(h.query_by_label("Zoom").is_some(), "the picture is drawn");
+        assert!(h.query_by_label_contains("no longer available").is_none());
+
+        let mut h = attached(format!("see @{}", gone.display()));
+        assert_eq!(load_attached(&mut h), 1);
+        assert!(h
+            .query_by_label_contains("gone.png \u{2014} image no longer available")
+            .is_some());
+        assert!(h.query_by_label_contains("Could not load image").is_none());
+        assert!(h.query_by_label("Retry").is_none());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    fn attach_images(sizes: &[(u32, u32)]) -> (std::path::PathBuf, Vec<String>) {
+        let dir = std::env::temp_dir().join(format!("xade-strip-{}", Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let paths = sizes
+            .iter()
+            .enumerate()
+            .map(|(i, &(w, h))| {
+                let path = dir.join(format!("shot{i}.png"));
+                image::RgbaImage::new(w, h).save(&path).unwrap();
+                path.display().to_string()
+            })
+            .collect();
+        (dir, paths)
+    }
+
+    #[test]
+    fn one_attached_picture_is_a_capped_thumbnail() {
+        let (dir, paths) = attach_images(&[(2000, 1000)]);
+        let mut h = attached(format!("see @{}", paths[0]));
+        assert_eq!(load_attached(&mut h), 1);
+        let size = h.get_by_label(&paths[0]).rect().size();
+        assert!(size.x <= MAX_ATTACH_W && size.y <= MAX_ATTACH_H, "{size:?}");
+        assert!(
+            size.x > 200.0,
+            "scaled down to the cap, not to a dot: {size:?}"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn several_attached_pictures_sit_side_by_side_in_one_band() {
+        let (dir, paths) = attach_images(&[(2000, 500), (1000, 1000), (800, 400)]);
+        let text = paths
+            .iter()
+            .map(|p| format!("@{p}"))
+            .collect::<Vec<_>>()
+            .join(" ");
+        let mut h = attached(format!("see {text}"));
+        assert_eq!(load_attached(&mut h), 3);
+        assert_eq!(
+            h.get_all_by_label("Zoom").count(),
+            3,
+            "every picture is drawn"
+        );
+        let pictures: Vec<_> = paths.iter().map(|p| h.get_by_label(p).rect()).collect();
+        for pair in pictures.windows(2) {
+            assert!(pair[1].min.x > pair[0].max.x, "left to right: {pictures:?}");
+            assert!(
+                (pair[1].min.y - pair[0].min.y).abs() < 1.0,
+                "one band, not stacked: {pictures:?}"
+            );
+        }
+        let tallest = pictures.iter().map(|r| r.height()).fold(0.0, f32::max);
+        let band = pictures[0].min.y..pictures[0].min.y + MAX_ATTACH_H + 1.0;
+        assert!(band.contains(&(pictures[0].min.y + tallest)), "{tallest}");
+        // Each is a thumbnail of its own, never crushed by the room the row has left.
+        for path in &paths {
+            let size = h.get_by_label(path).rect().size();
+            assert!(size.x <= MAX_ATTACH_W && size.y <= MAX_ATTACH_H, "{size:?}");
+            assert!(size.x > 100.0, "not squeezed: {size:?}");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn an_attached_image_outside_the_folder_and_temp_is_never_read() {
+        let mut h = attached("see @/etc/xade-secret.png".into());
+        assert_eq!(load_attached(&mut h), 0, "nothing is loaded");
+        assert!(h.query_by_label("Loading image…").is_none());
+        assert!(h.query_by_label_contains("no longer available").is_none());
+        assert!(h.query_by_label_contains("Could not load image").is_none());
+    }
+
     const SVG: &str = "```svg\n<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 4 2\">\
                        <rect width=\"4\" height=\"2\"/></svg>\n```";
 
@@ -586,6 +937,63 @@ mod tests {
         click(&mut h, "Close");
         assert!(h.query_by_label("Close").is_none());
         assert_eq!(load(&mut h), 0);
+    }
+
+    #[test]
+    fn the_lightbox_shows_the_thumbnail_with_a_spinner_until_the_sharp_picture_lands() {
+        let dir = std::env::temp_dir().join(format!("xade-lightbox-{}", Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("big.png");
+        image::RgbaImage::new(3000, 1500).save(&path).unwrap();
+        let text: &'static str = Box::leak(format!("![shot]({})", path.display()).into_boxed_str());
+        let mut h = chat(text);
+        assert_eq!(load(&mut h), 1, "the inline preview");
+        let key = MediaKey::File(path.clone());
+        let pictures = |h: &Harness<'static, Chat>| h.get_all_by_label("shot").count();
+        assert_eq!(pictures(&h), 1, "the thumbnail");
+        h.run_steps(2);
+        assert!(
+            !h.ctx.has_requested_repaint(),
+            "nothing animates before the zoom"
+        );
+
+        click(&mut h, "Zoom");
+        assert!(h.query_by_label("Close").is_some());
+        let state = h.state().media.state(&key, true);
+        assert!(matches!(state, Some(MediaState::Loading)), "decoding");
+        // The title, the chat's picture and the lightbox's thumbnail; the spinner turns
+        // every frame.
+        assert_eq!(pictures(&h), 3);
+        h.step();
+        assert!(h.ctx.has_requested_repaint(), "a smooth spinner");
+
+        assert_eq!(load(&mut h), 1, "the full-size decode");
+        let state = h.state().media.state(&key, true);
+        assert!(matches!(state, Some(MediaState::Ready { .. })));
+        // The sharp picture replaces the lightbox's thumbnail.
+        assert_eq!(pictures(&h), 3);
+        h.run_steps(2);
+        assert!(!h.ctx.has_requested_repaint(), "the spinner is gone");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_small_image_already_at_native_size_is_not_decoded_again_for_the_lightbox() {
+        let dir = std::env::temp_dir().join(format!("xade-lightbox-{}", Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("small.png");
+        image::RgbaImage::new(40, 20).save(&path).unwrap();
+        let text: &'static str = Box::leak(format!("![tiny]({})", path.display()).into_boxed_str());
+        let mut h = chat(text);
+        assert_eq!(load(&mut h), 1, "the inline preview");
+
+        click(&mut h, "Zoom");
+        assert!(h.query_by_label("Close").is_some());
+        assert!(h.state().media.state(&MediaKey::File(path), true).is_none());
+        assert_eq!(load(&mut h), 0, "no second job");
+        h.run_steps(2);
+        assert!(!h.ctx.has_requested_repaint(), "no spinner");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

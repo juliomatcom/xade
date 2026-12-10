@@ -23,7 +23,7 @@ const USER_AGENT: &str = "Xade";
 /// The box an inline image fits in, in points.
 pub const MAX_INLINE_W: f32 = 560.0;
 pub const MAX_INLINE_H: f32 = 420.0;
-const MAX_TEXTURE_CAP: usize = 2048;
+const MAX_TEXTURE_CAP: usize = 4096;
 const MAX_CACHE_ENTRIES: usize = 128;
 /// Texture memory kept: large images reach this long before the entry cap.
 const MAX_CACHE_BYTES: usize = 256 * 1024 * 1024;
@@ -134,8 +134,13 @@ impl Limits {
         if zoomed {
             return self.max_side;
         }
-        let inline = (MAX_INLINE_W * self.pixels_per_point).round() as u32;
-        inline.max(256).min(self.max_side)
+        self.inline_side(MAX_INLINE_W)
+    }
+
+    /// `points` of the inline preview, in device pixels.
+    fn inline_side(self, points: f32) -> u32 {
+        let pixels = (points * self.pixels_per_point).round() as u32;
+        pixels.max(256).min(self.max_side)
     }
 }
 
@@ -208,7 +213,16 @@ fn load(source: &Source, slot: &Slot, limits: Limits) -> Result<Decoded, String>
     if svg {
         decode_svg(&bytes, width, limits)
     } else {
-        decode_raster(&bytes, limits.max_side)
+        // The lightbox keeps what the GPU holds; the inline preview only what it can show.
+        let (max_w, max_h) = if slot.zoomed {
+            (limits.max_side, limits.max_side)
+        } else {
+            (
+                limits.inline_side(MAX_INLINE_W),
+                limits.inline_side(MAX_INLINE_H),
+            )
+        };
+        decode_raster(&bytes, max_w, max_h)
     }
 }
 
@@ -357,7 +371,9 @@ fn decode_math(tex: &str, color: [u8; 3], limits: Limits) -> Result<Decoded, Str
     })
 }
 
-fn decode_raster(bytes: &[u8], max_side: u32) -> Result<Decoded, String> {
+/// A raster image, shrunk to fit `max_w` x `max_h` when larger; `Decoded::size` stays the
+/// image's own size.
+fn decode_raster(bytes: &[u8], max_w: u32, max_h: u32) -> Result<Decoded, String> {
     let mut limits = image::Limits::default();
     limits.max_image_width = Some(MAX_DECODE_SIDE);
     limits.max_image_height = Some(MAX_DECODE_SIDE);
@@ -373,14 +389,15 @@ fn decode_raster(bytes: &[u8], max_side: u32) -> Result<Decoded, String> {
     let orientation = decoder.orientation().map_err(|e| e.to_string())?;
     let mut image = DynamicImage::from_decoder(decoder).map_err(|e| e.to_string())?;
     image.apply_orientation(orientation);
-    if image.width().max(image.height()) > max_side {
-        image = image.resize(max_side, max_side, image::imageops::FilterType::Triangle);
+    let size = Vec2::new(image.width() as f32, image.height() as f32);
+    if image.width() > max_w || image.height() > max_h {
+        image = image.resize(max_w, max_h, image::imageops::FilterType::Triangle);
     }
     let rgba = image.into_rgba8();
     let pixels = [rgba.width() as usize, rgba.height() as usize];
     Ok(Decoded {
         image: egui::ColorImage::from_rgba_unmultiplied(pixels, rgba.as_raw()),
-        size: Vec2::new(pixels[0] as f32, pixels[1] as f32),
+        size,
         vector: false,
     })
 }
@@ -710,9 +727,45 @@ pub(crate) mod tests {
         let path = temp_file("a.png", &png(40, 20));
         let out = load_path(&path).unwrap();
         assert_eq!((out.image.size, out.vector), ([40, 20], false));
-        let small = decode_raster(&png(400, 100), 200).unwrap();
+        let small = decode_raster(&png(400, 100), 200, 200).unwrap();
         assert_eq!(small.image.size, [200, 50]);
-        assert!(decode_raster(b"not an image", 200).is_err());
+        assert_eq!(small.size, Vec2::new(400.0, 100.0), "keeps its own size");
+        assert!(decode_raster(b"not an image", 200, 200).is_err());
+    }
+
+    #[test]
+    fn an_inline_preview_is_cut_to_its_frame_and_the_lightbox_keeps_more() {
+        let path = temp_file("wide.png", &png(3000, 1500));
+        let load_with = |zoomed, limits| {
+            let slot = Slot {
+                key: MediaKey::File(path.clone()),
+                zoomed,
+            };
+            load(&Source::File(path.clone()), &slot, limits).unwrap()
+        };
+        let own = Vec2::new(3000.0, 1500.0);
+
+        let inline = load_with(false, LIMITS);
+        assert_eq!(inline.image.size, [560, 280], "the frame, in pixels");
+        assert_eq!(inline.size, own);
+        let zoomed = load_with(true, LIMITS);
+        assert_eq!(zoomed.image.size, [2048, 1024], "up to the GPU's side");
+        assert_eq!(zoomed.size, own);
+
+        // A sharp screen needs twice the pixels inline.
+        let retina = Limits {
+            pixels_per_point: 2.0,
+            ..LIMITS
+        };
+        assert_eq!(load_with(false, retina).image.size, [1120, 560]);
+        // A small image is never enlarged.
+        let tiny = temp_file("tiny.png", &png(40, 20));
+        let slot = Slot {
+            key: MediaKey::File(tiny.clone()),
+            zoomed: false,
+        };
+        let out = load(&Source::File(tiny), &slot, LIMITS).unwrap();
+        assert_eq!(out.image.size, [40, 20]);
     }
 
     #[test]

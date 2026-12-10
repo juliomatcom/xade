@@ -6,10 +6,10 @@ use std::time::{Duration, Instant};
 use egui::{Align, Layout, RichText};
 use xade_runtime::GitState;
 
+use crate::app::dialogs::update::UpdatePhase;
 use crate::app::App;
 use crate::settings::{keymap, theme, update};
 use crate::ui::controls;
-use crate::ui::icons;
 
 /// Side of the GitHub mark at the right edge.
 const GITHUB_SIZE: f32 = 18.0;
@@ -134,6 +134,7 @@ pub enum Click {
     Status,
     Git,
     Support,
+    Update,
 }
 
 /// Draws the bar and reports which section, if any, was clicked.
@@ -159,7 +160,10 @@ pub fn show(app: &App, ui: &mut egui::Ui) -> Click {
                     .as_ref()
                     .and_then(update::UpdateStatus::available_version)
                 {
-                    update_badge(ui, area, left_end, right_start, version);
+                    let restart = app.update_modal.phase == UpdatePhase::Done;
+                    if update_badge(ui, area, left_end, right_start, version, restart) {
+                        clicked = Click::Update;
+                    }
                 }
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     if support_button(ui, t.menu_support) {
@@ -211,14 +215,15 @@ fn update_badge(
     left_end: f32,
     right_start: f32,
     version: &str,
-) {
+    restart: bool,
+) -> bool {
     let t = &crate::i18n::t().windows;
     let id = egui::Id::unique("status_update_badge_width");
     let width = ui.data(|d| d.get_temp::<f32>(id)).unwrap_or(170.0);
     let lo = left_end + 12.0;
     let hi = right_start - 12.0;
     if hi - lo < width {
-        return;
+        return false;
     }
     let half = width / 2.0;
     let x = area.center().x.clamp(lo + half, hi - half);
@@ -231,11 +236,11 @@ fn update_badge(
             .max_rect(rect)
             .layout(Layout::left_to_right(Align::Center)),
     );
-    let label = format!(
-        "{} {}",
-        (t.bar_update_available)(version),
-        icons::EXTERNAL_LINK
-    );
+    let label = if restart {
+        (t.bar_update_restart)(version)
+    } else {
+        (t.bar_update_available)(version)
+    };
     let btn = egui::Button::new(RichText::new(&label).small().color(theme::text()))
         .fill(theme::bg_button())
         .stroke(egui::Stroke::new(1.0, theme::border_strong()))
@@ -243,16 +248,13 @@ fn update_badge(
     let resp = child
         .add(btn)
         .on_hover_cursor(egui::CursorIcon::PointingHand)
-        .on_hover_text((t.bar_update_tip)(version, update::INSTALL_URL));
-    if resp.clicked() {
-        ui.ctx()
-            .open_url(egui::OpenUrl::new_tab(update::INSTALL_URL));
-    }
+        .on_hover_text((t.bar_update_tip)(version));
     let actual = resp.rect.width();
     if (actual - width).abs() > 1.0 {
         ui.ctx().request_repaint();
     }
     ui.data_mut(|d| d.insert_temp(id, actual));
+    resp.clicked()
 }
 
 /// One green dot and name per available provider; any other (missing, failing, still
@@ -771,7 +773,11 @@ mod tests {
         crate::settings::theme::apply(&ctx);
         let mut app = App::for_test(&ctx, rt.handle().clone(), &dir.join("workspace.db"));
         app.config.show_fps = true;
-        app.update_status = Some(update::UpdateStatus::Available("0.11.0".into()));
+        app.update_status = Some(update::UpdateStatus::Available(update::ReleaseInfo {
+            version: "0.11.0".into(),
+            notes: String::new(),
+            url: update::INSTALL_URL.into(),
+        }));
         let w = crate::MIN_WINDOW_SIZE[0];
         let input = || egui::RawInput {
             screen_rect: Some(egui::Rect::from_min_size(

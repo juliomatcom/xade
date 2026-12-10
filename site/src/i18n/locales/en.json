@@ -108,7 +108,8 @@
       "installXade": "Install Xade",
       "installTip": "One command to install in seconds.",
       "viewOnGithub": "View on GitHub",
-      "privacy": "Zero telemetry, zero tracking. Xade saves your session history on your machine."
+      "privacy": "Zero telemetry, zero tracking. Xade saves your session history on your machine.",
+      "accountSafe": "Official CLIs only: your provider accounts stay safe."
     },
     "clis": {
       "label": "Supported agent CLIs"
@@ -226,6 +227,35 @@
         "desc": "Let a session read, click and type in other apps on your desktop, with approvals and a Stop shortcut. macOS first."
       }
     },
+    "accountSafety": {
+      "eyebrow": "Account safety",
+      "title": "Your provider accounts stay safe",
+      "intro": "Some third-party tools extract OAuth tokens, spoof client headers or proxy a consumer subscription through their own servers. That breaks provider Terms of Service and can get your account suspended or banned. Xade never does any of it: it only drives the official tools you already installed and signed in to.",
+      "cards": {
+        "cli": {
+          "title": "Unmodified official CLIs",
+          "text": "Xade starts each provider's own binary (claude, codex, agy, opencode, grok, copilot) on your machine. It is never patched, wrapped, proxied or exposed over the network."
+        },
+        "protocol": {
+          "title": "Official supported protocols",
+          "text": "Xade talks to each CLI only through the documented interface its vendor ships: agy acp (Agent Client Protocol), codex app-server, claude, opencode acp, grok agent stdio and copilot --acp."
+        },
+        "credentials": {
+          "title": "Zero credential access",
+          "text": "Xade never reads, copies, logs or transmits your OAuth tokens or API keys. Sign-in stays entirely inside each provider's own CLI."
+        },
+        "usage": {
+          "title": "No extra usage or quota",
+          "text": "Xade drives the official CLI directly, with no middleman layer, no markup and no extra billing. The same prompt uses the same quota from your own subscription as in the provider's own app."
+        }
+      },
+      "example": {
+        "title": "A concrete example: Google Antigravity",
+        "prohibits": "Section 6 of the <terms>Google Antigravity Terms of Service</terms> prohibits using OAuth credentials from the service outside the official Antigravity runtime, and repurposing the harness as a raw model proxy for another agent loop.",
+        "permits": "The same section explicitly permits running the unmodified Antigravity harness through its supported interfaces, including wrapping it in a third-party user interface via the Agent Client Protocol (ACP). That is exactly what <code>agy acp</code> is, and what Xade does.",
+        "verify": "Xade keeps this same boundary for every provider. It is open source under the MIT License, so you can read the exact commands it runs in the <repo>source code on GitHub</repo>."
+      }
+    },
     "install": {
       "title": "Install",
       "text": "One command for macOS (Apple Silicon), Linux (x86_64, aarch64) and Windows (x86_64). Run it again to update.",
@@ -264,6 +294,10 @@
         "privacy": {
           "q": "Does my code stay on my machine?",
           "a": "Xade has no telemetry and saves your session history on your machine. The agents you run still send prompts and code to their model providers, under your own account with each one."
+        },
+        "accountSafety": {
+          "q": "Will using Xade get my Google Antigravity, Claude Code or Codex account banned?",
+          "a": "No. Xade never extracts OAuth tokens, spoofs client headers or proxies subscriptions. It spawns each provider's unmodified official CLI on your machine and talks only through its documented interface (such as agy acp via the Agent Client Protocol, which Section 6 of the Google Antigravity Terms of Service explicitly permits). Sign-in and credentials stay entirely inside each vendor's CLI. There is no proxy or markup layer either: the same prompt uses the same quota from your subscription as in the official software."
         },
         "handoff": {
           "q": "Do I need a handoff.md file to pass work between agents?",
@@ -1120,6 +1154,7 @@
       "rust": "Rust",
       "agents": "Every agent",
       "features": "Features",
+      "accountSafety": "Account safety",
       "install": "Install",
       "faq": "FAQ",
       "openSource": "Open source"

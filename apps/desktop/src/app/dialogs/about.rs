@@ -4,9 +4,8 @@ use egui::RichText;
 
 use crate::app::App;
 use crate::settings::theme;
-use crate::settings::update::{self, UpdateStatus};
+use crate::settings::update::UpdateStatus;
 use crate::ui::controls;
-use crate::ui::icons;
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 const COMMIT: &str = env!("XADE_COMMIT");
@@ -19,6 +18,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
     }
     let t = &crate::i18n::t().app;
     let mut close = false;
+    let mut open_update = false;
     let resp = crate::ui::modal(ctx, egui::Id::unique("about")).show(ctx, |ui| {
         ui.set_min_width(360.0);
         close = crate::ui::modal_header(ui, theme::title("Xade", 20.0));
@@ -31,9 +31,9 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                 ui.horizontal(|ui| {
                     ui.label(VERSION);
                     match &app.update_status {
-                        Some(UpdateStatus::Available(latest)) => {
+                        Some(UpdateStatus::Available(release)) => {
                             ui.label(
-                                RichText::new((t.about_available)(latest))
+                                RichText::new((t.about_available)(&release.version))
                                     .small()
                                     .color(theme::ok()),
                             );
@@ -66,20 +66,19 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
             .and_then(UpdateStatus::available_version)
         {
             ui.add_space(12.0);
-            let label = format!("{} {}", (t.about_update_to)(latest), icons::EXTERNAL_LINK);
-            let btn = controls::primary_button(label);
             if ui
-                .add(btn)
-                .on_hover_text((t.about_open_url)(update::INSTALL_URL))
+                .add(controls::primary_button((t.about_update_to)(latest)))
                 .clicked()
             {
-                ui.ctx()
-                    .open_url(egui::OpenUrl::new_tab(update::INSTALL_URL));
+                open_update = true;
             }
         }
     });
-    if close || resp.should_close() {
+    if close || resp.should_close() || open_update {
         app.about_open = false;
+    }
+    if open_update {
+        app.open_update_modal();
     }
 }
 
@@ -190,7 +189,13 @@ mod tests {
         );
 
         // Newer release available: shows available note and Update button.
-        app.update_status = Some(UpdateStatus::Available("0.12.0".into()));
+        app.update_status = Some(UpdateStatus::Available(
+            crate::settings::update::ReleaseInfo {
+                version: "0.12.0".into(),
+                notes: String::new(),
+                url: crate::settings::update::INSTALL_URL.into(),
+            },
+        ));
         let upd_texts = texts(&mut app);
         assert!(
             !upd_texts.iter().any(|t| t == "(Up to date)"),

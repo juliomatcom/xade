@@ -315,14 +315,24 @@ pub fn title(text: impl Into<String>, size: f32) -> RichText {
         .size(size)
 }
 
-/// Gives the chat messages drawn in `ui` from here on more space between lines.
+/// Gives the chat messages drawn in `ui` from here on more space between lines, and markdown
+/// headings in them a compact size scaled from the body.
 pub fn chat_text(ui: &mut egui::Ui) {
     let mut body = TextStyle::Body.resolve(ui.style());
     body.family = config::chat_family();
-    ui.style_mut().text_styles.insert(TextStyle::Body, body);
+    let heading = FontId::new(body.size * CHAT_HEADING_SCALE, config::semibold_family());
+    let styles = &mut ui.style_mut().text_styles;
+    styles.insert(TextStyle::Body, body);
+    styles.insert(TextStyle::Heading, heading);
 }
 
-/// Text styles from the body size: small is 2 pt below it, code 1 pt below.
+/// Document headings (markdown preview) are this many times the body size.
+const HEADING_SCALE: f32 = 1.35;
+/// Headings inside chat messages: tighter than documents, so they do not dwarf the prose.
+const CHAT_HEADING_SCALE: f32 = 1.18;
+
+/// Text styles from the body size: small is 2 pt below it, code 1 pt below, headings
+/// `HEADING_SCALE` times above (markdown headings are scaled from `TextStyle::Heading`).
 pub fn set_font_size(ctx: &egui::Context, body: f32) {
     ctx.all_styles_mut(|s| {
         s.text_styles
@@ -333,10 +343,9 @@ pub fn set_font_size(ctx: &egui::Context, body: f32) {
             .insert(TextStyle::Small, FontId::proportional(body - 2.0));
         s.text_styles
             .insert(TextStyle::Monospace, FontId::monospace(body - 1.0));
-        // egui's default size, which markdown headings are scaled from.
         s.text_styles.insert(
             TextStyle::Heading,
-            FontId::new(18.0, config::semibold_family()),
+            FontId::new(body * HEADING_SCALE, config::semibold_family()),
         );
     });
 }
@@ -482,6 +491,39 @@ pub fn terminal_bg() -> Color32 {
 
 pub fn terminal_cursor() -> Color32 {
     accent()
+}
+
+#[cfg(test)]
+mod heading_tests {
+    use super::*;
+
+    fn size(ctx: &egui::Context, style: &TextStyle) -> f32 {
+        ctx.global_style().text_styles[style].size
+    }
+
+    #[test]
+    fn headings_scale_with_the_body_and_chat_headings_are_tighter() {
+        let ctx = egui::Context::default();
+        for body in [10.0, config::DEFAULT_FONT_SIZE, 20.0] {
+            set_font_size(&ctx, body);
+            let heading = size(&ctx, &TextStyle::Heading);
+            assert!(heading > body, "{heading} vs {body}");
+            assert!((heading - body * HEADING_SCALE).abs() < 1e-4);
+
+            let mut chat = None;
+            let full = ctx.run_ui(egui::RawInput::default(), |ui| {
+                chat_text(ui);
+                chat = Some((
+                    TextStyle::Heading.resolve(ui.style()).size,
+                    TextStyle::Body.resolve(ui.style()).size,
+                ));
+            });
+            full.drop_without_applying_deltas();
+            let (chat_heading, chat_body) = chat.unwrap();
+            assert!(chat_heading > chat_body, "{chat_heading} vs {chat_body}");
+            assert!(chat_heading < heading, "{chat_heading} vs {heading}");
+        }
+    }
 }
 
 #[cfg(test)]

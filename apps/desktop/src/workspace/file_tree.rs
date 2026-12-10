@@ -21,8 +21,17 @@ const CHEVRON_W: f32 = 14.0;
 pub enum Kind {
     Dir,
     File,
-    /// Shown, never followed into.
-    Symlink,
+    /// A symlink to a folder: expands in the tree like a folder.
+    SymlinkDir,
+    /// A symlink to a file, or a broken one: opens like a file.
+    SymlinkFile,
+}
+
+impl Kind {
+    /// Folders and symlinks to folders expand.
+    pub fn is_dir(self) -> bool {
+        matches!(self, Self::Dir | Self::SymlinkDir)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -226,28 +235,17 @@ pub fn ancestors_within(root: &Path, file: &Path) -> Option<Vec<PathBuf>> {
 }
 
 /// Plans a sidebar reveal of `file` inside `root`: returns `(dirs_to_expand, scroll_row)`.
-/// Because the file tree never follows symlinks, expansion stops before the first symlinked
-/// ancestor below `root` and targets that symlink row instead.
+/// Expands every ancestor folder, symlinked ones included (they expand on click too), and
+/// scrolls to the file's own row.
 pub fn reveal_plan(root: &Path, file: &Path) -> Option<(Vec<PathBuf>, PathBuf)> {
     let file = normalize_lexical(file);
     let ancestors = ancestors_within(root, &file)?;
-    let mut expand = Vec::with_capacity(ancestors.len());
-    let mut iter = ancestors.into_iter();
-    if let Some(first) = iter.next() {
-        expand.push(first);
-    }
-    for dir in iter {
-        if std::fs::symlink_metadata(&dir).is_ok_and(|m| m.file_type().is_symlink()) {
-            return Some((expand, dir));
-        }
-        expand.push(dir);
-    }
-    Some((expand, file))
+    Some((ancestors, file))
 }
 
 /// Folders first, then case-insensitive by name; at most `max` entries kept.
 pub fn sort_and_cap(mut entries: Vec<Entry>, max: usize) -> Listing {
-    entries.sort_by_cached_key(|e| (e.kind != Kind::Dir, e.name.to_lowercase()));
+    entries.sort_by_cached_key(|e| (!e.kind.is_dir(), e.name.to_lowercase()));
     let more = entries.len().saturating_sub(max);
     entries.truncate(max);
     Listing { entries, more }
@@ -269,7 +267,13 @@ fn read_listing_inner(dir: &Path, include_global: bool) -> Result<Listing, Strin
         .map(|e| {
             // `DirEntry::file_type` does not follow symlinks.
             let kind = match e.file_type() {
-                Ok(t) if t.is_symlink() => Kind::Symlink,
+                Ok(t) if t.is_symlink() => {
+                    if std::fs::metadata(e.path()).is_ok_and(|m| m.is_dir()) {
+                        Kind::SymlinkDir
+                    } else {
+                        Kind::SymlinkFile
+                    }
+                }
                 Ok(t) if t.is_dir() => Kind::Dir,
                 _ => Kind::File,
             };
@@ -407,26 +411,28 @@ fn mark_ignored(dir: &Path, entries: &mut [Entry], include_global: bool) {
 }
 
 pub fn click_action(e: &Entry) -> TreeAction {
-    match e.kind {
-        Kind::Dir => TreeAction::Toggle(e.path.clone()),
-        Kind::File | Kind::Symlink => TreeAction::Open(e.path.clone()),
+    if e.kind.is_dir() {
+        TreeAction::Toggle(e.path.clone())
+    } else {
+        TreeAction::Open(e.path.clone())
     }
 }
 
-/// "View in explorer": a folder shows itself; a file or symlink (never followed) its parent.
+/// "View in explorer": a folder shows itself; a file or symlink its parent.
 pub fn reveal_action(e: &Entry) -> TreeAction {
     let dir = match e.kind {
         Kind::Dir => &e.path,
-        Kind::File | Kind::Symlink => e.path.parent().unwrap_or(&e.path),
+        Kind::File | Kind::SymlinkDir | Kind::SymlinkFile => e.path.parent().unwrap_or(&e.path),
     };
     TreeAction::Reveal(dir.to_path_buf())
 }
 
 /// Where Paste and New on an entry put files: a folder takes them, anything else its parent.
 fn target_dir(e: &Entry) -> PathBuf {
-    match e.kind {
-        Kind::Dir => e.path.clone(),
-        Kind::File | Kind::Symlink => e.path.parent().unwrap_or(&e.path).to_path_buf(),
+    if e.kind.is_dir() {
+        e.path.clone()
+    } else {
+        e.path.parent().unwrap_or(&e.path).to_path_buf()
     }
 }
 
@@ -476,7 +482,7 @@ fn show_in(
         Some(Node::Failed(e)) => note(ui, depth, e),
         Some(Node::Loaded(l)) => {
             for e in &l.entries {
-                let open = e.kind == Kind::Dir && tree.is_expanded(&e.path);
+                let open = e.kind.is_dir() && tree.is_expanded(&e.path);
                 let dirty = changed.is_some_and(|c| c.contains(&e.path));
                 let highlighted = selected == Some(e.path.as_path());
                 let scroll_to = tree.scroll_target() == Some(e.path.as_path());
@@ -613,7 +619,7 @@ fn row(
     } else {
         theme::text()
     };
-    let dir = (e.kind == Kind::Dir).then_some(open);
+    let dir = e.kind.is_dir().then_some(open);
     let resp = paint_row(ui, depth, &e.name, dir, color, highlighted, None, scroll_to);
     let resp = resp
         .on_hover_cursor(egui::CursorIcon::PointingHand)
@@ -775,13 +781,14 @@ mod tests {
                 entry("A.md", Kind::File),
                 entry(".git", Kind::Dir),
                 entry("alpha", Kind::Dir),
-                entry("link", Kind::Symlink),
+                entry("link", Kind::SymlinkFile),
+                entry("dirlink", Kind::SymlinkDir),
             ],
             MAX_ENTRIES,
         );
         assert_eq!(
             names(&l),
-            [".git", "alpha", "Zed", ".env", "A.md", "b.txt", "link"]
+            [".git", "alpha", "dirlink", "Zed", ".env", "A.md", "b.txt", "link"]
         );
         assert_eq!(l.more, 0);
     }
@@ -806,13 +813,22 @@ mod tests {
         std::fs::write(root.join(".hidden"), "").unwrap();
         std::fs::write(root.join("a.txt"), "").unwrap();
         symlink(root.join("src"), root.join("to_src")).unwrap();
+        symlink(root.join("a.txt"), root.join("to_file")).unwrap();
+        symlink(root.join("gone"), root.join("broken")).unwrap();
         let locked = root.join("locked");
         std::fs::create_dir(&locked).unwrap();
 
         let top = read_listing(&root).unwrap();
-        assert_eq!(names(&top), ["locked", "src", ".hidden", "a.txt", "to_src"]);
-        let link = top.entries.iter().find(|e| e.name == "to_src").unwrap();
-        assert_eq!(link.kind, Kind::Symlink);
+        assert_eq!(
+            names(&top),
+            ["locked", "src", "to_src", ".hidden", "a.txt", "broken", "to_file"]
+        );
+        let kind = |n: &str| top.entries.iter().find(|e| e.name == n).unwrap().kind;
+        assert_eq!(kind("to_src"), Kind::SymlinkDir);
+        assert_eq!(kind("to_file"), Kind::SymlinkFile);
+        assert_eq!(kind("broken"), Kind::SymlinkFile);
+        let through_link = read_listing(&root.join("to_src")).unwrap();
+        assert_eq!(names(&through_link), ["nested"]);
         let nested = read_listing(&root.join("src")).unwrap();
         assert_eq!(names(&nested), ["nested"]);
         assert_eq!(
@@ -852,6 +868,14 @@ mod tests {
             click_action(&entry("f.rs", Kind::File)),
             TreeAction::Open(PathBuf::from("/r/f.rs"))
         );
+        assert_eq!(
+            click_action(&entry("l", Kind::SymlinkDir)),
+            TreeAction::Toggle(PathBuf::from("/r/l"))
+        );
+        assert_eq!(
+            click_action(&entry("l.rs", Kind::SymlinkFile)),
+            TreeAction::Open(PathBuf::from("/r/l.rs"))
+        );
     }
 
     #[test]
@@ -859,7 +883,8 @@ mod tests {
         let reveal = |kind| reveal_action(&entry("x", kind));
         assert_eq!(reveal(Kind::Dir), TreeAction::Reveal("/r/x".into()));
         assert_eq!(reveal(Kind::File), TreeAction::Reveal("/r".into()));
-        assert_eq!(reveal(Kind::Symlink), TreeAction::Reveal("/r".into()));
+        assert_eq!(reveal(Kind::SymlinkFile), TreeAction::Reveal("/r".into()));
+        assert_eq!(reveal(Kind::SymlinkDir), TreeAction::Reveal("/r".into()));
     }
 
     /// A real pointer click on the first row of an expanded tree yields its action.
@@ -936,7 +961,7 @@ mod tests {
 
     #[cfg(unix)]
     #[test]
-    fn reveal_plan_stops_at_symlinked_ancestor() {
+    fn reveal_plan_expands_through_symlinked_ancestor() {
         let root = std::env::temp_dir().join(format!("xade-reveal-sym-{}", uuid::Uuid::new_v4()));
         let target_dir = root.join("real/deep");
         std::fs::create_dir_all(&target_dir).unwrap();
@@ -945,8 +970,8 @@ mod tests {
         std::os::unix::fs::symlink(root.join("real"), &link).unwrap();
 
         let (expand, row) = reveal_plan(&root, &link.join("deep/a.rs")).unwrap();
-        assert_eq!(expand, vec![root.clone()]);
-        assert_eq!(row, link);
+        assert_eq!(expand, vec![root.clone(), link.clone(), link.join("deep")]);
+        assert_eq!(row, link.join("deep/a.rs"));
 
         // `..` after a symlink resolves through the symlink target via canonicalize.
         let sibling = root.join("real/sibling.rs");

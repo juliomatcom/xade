@@ -212,7 +212,12 @@ pub fn list_files(root: &Path) -> Vec<String> {
         .build();
     let mut files = Vec::new();
     for entry in walk.flatten() {
-        if entry.file_type().is_some_and(|t| t.is_file()) {
+        // A symlink to a file counts; symlinked folders are never walked.
+        let is_file = entry.file_type().is_some_and(|t| {
+            t.is_file()
+                || (t.is_symlink() && std::fs::metadata(entry.path()).is_ok_and(|m| m.is_file()))
+        });
+        if is_file {
             if let Ok(rel) = entry.path().strip_prefix(root) {
                 files.push(rel.to_string_lossy().into_owned());
             }
@@ -338,6 +343,21 @@ mod tests {
         std::fs::write(dir.join(".env.example"), "").unwrap();
         std::fs::write(dir.join("node_modules/x/y.js"), "").unwrap();
         assert_eq!(list_files(&dir), [".env.example", "src/a.rs", "top.txt"]);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn listing_includes_symlinked_files_but_not_broken_links_or_linked_folders() {
+        use std::os::unix::fs::symlink;
+        let dir = temp_dir();
+        std::fs::create_dir_all(dir.join("real")).unwrap();
+        std::fs::write(dir.join("real/inner.rs"), "").unwrap();
+        std::fs::write(dir.join("a.txt"), "").unwrap();
+        symlink(dir.join("a.txt"), dir.join("file_link")).unwrap();
+        symlink(dir.join("gone"), dir.join("broken_link")).unwrap();
+        symlink(dir.join("real"), dir.join("dir_link")).unwrap();
+        assert_eq!(list_files(&dir), ["a.txt", "file_link", "real/inner.rs"]);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

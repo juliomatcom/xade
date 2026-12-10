@@ -170,6 +170,7 @@ pub fn show(
                                             ui,
                                             md_cache,
                                             path_links,
+                                            media,
                                             cwd,
                                             m,
                                             chat_find.as_mut(),

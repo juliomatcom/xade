@@ -25,6 +25,7 @@ pub(super) fn unified_composer(
         }
         out.pasted_image = ui.input_mut(|i| composer::take_pasted_image(&mut i.events));
     }
+    let attaching = vm.attaching > 0 || out.pasted_image.is_some();
 
     // Check status of the *targeted* member(s) specifically.
     let mut target_busy = false;
@@ -156,7 +157,7 @@ pub(super) fn unified_composer(
         (tw.multi_hint_send)(&keymap::send_hint_key(env.send_on_enter))
     };
     let has_body = !parse_user_target(&vm.input, handles).1.is_empty();
-    let can_send = has_body && target_alive;
+    let can_send = has_body && target_alive && !attaching;
 
     // Input box matching standalone `composer.rs`: same min/max rows, frame, and right-aligned
     // 48x48 Send button + Stop All button.
@@ -245,6 +246,9 @@ pub(super) fn unified_composer(
             });
         });
     });
+    if attaching {
+        controls::paint_message_box_skeleton(ui, input_box.response.rect, &vm.input);
+    }
     composer::mention_popup_show_for(
         ui,
         egui::Id::unique(("multi_mention_popup", vm.multi.id)),
@@ -322,7 +326,7 @@ pub(super) fn unified_composer(
         });
     });
 
-    if do_send && target_alive {
+    if do_send && target_alive && !attaching {
         let (target, body) = parse_user_target(&vm.input, handles);
         if !body.is_empty() {
             // `/remember` and `/forget` are Xade's own: nothing is sent to the team.

@@ -46,8 +46,21 @@ if [ "$os" = "Darwin" ]; then
     app_dir="$HOME/Applications"
   fi
   mkdir -p "$app_dir"
-  rm -rf "$app_dir/Xade.app"
-  cp -R "$tmp/x/Xade.app" "$app_dir/Xade.app"
+  # Keep the old bundle until the new one is in place, so a failed copy can be undone.
+  old_app="$app_dir/Xade.app.old"
+  if [ -d "$app_dir/Xade.app" ]; then
+    rm -rf "$old_app"
+    mv "$app_dir/Xade.app" "$old_app"
+  fi
+  if cp -R "$tmp/x/Xade.app" "$app_dir/Xade.app"; then
+    rm -rf "$old_app"
+  else
+    rm -rf "$app_dir/Xade.app"
+    if [ -d "$old_app" ]; then
+      mv "$old_app" "$app_dir/Xade.app"
+    fi
+    die "could not install Xade.app to $app_dir"
+  fi
   cli="$app_dir/Xade.app/Contents/MacOS/xade"
   echo "Installed $app_dir/Xade.app"
 else

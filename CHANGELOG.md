@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.24.0
+
+- **In-app updates with one-click restart**: clicking the update badge in the status bar or **Update** in About now opens an Update dialog showing the version jump and release notes, installs the update in the background on macOS, Linux and Windows, and offers **Restart Xade** when ready (with safe rollback if an install fails).
+- **Attached image previews in chat**: pictures you attach or paste into a message now render inline in your chat bubble with click-to-zoom lightbox support, and degrade cleanly to a quiet note if the file is later removed.
+- **Faster clipboard image paste & loading indicator**: pasting screenshots encodes much faster, and the message box shows a pixelated shimmer while an image is being attached so you never accidentally send before it lands.
+- **Symlink support in the file tree & quick open**: symlinked folders now expand in the sidebar and work with Reveal in Sidebar; symlinked files open cleanly, keep their link when saved, and show up in Cmd+P and `@` mentions.
+- **Fixes & polish**: markdown headings in chat messages now scale cleanly with your configured font size (no longer oversized at smaller font sizes), and zooming large images shows a smooth top-center spinner while the full-resolution picture loads.
+
 ## 0.23.0
 
 - **File window & Markdown Preview right-click menu**: right-click in file windows and Markdown previews to **Copy**, **Find selected text** (opens Find prefilled with your selection), **Quote** into your chat, or **Search with Google**. Editable files also offer **Cut** and **Paste** (when the clipboard holds text), both supporting Undo (`Cmd/Ctrl+Z`).

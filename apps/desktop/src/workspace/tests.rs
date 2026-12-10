@@ -119,6 +119,7 @@ fn vm() -> SessionVm {
         sync: Default::default(),
         mention: Default::default(),
         attach_note: None,
+        attaching: 0,
         focus_input: false,
         subagent_msgs: Vec::new(),
         view_subagents: false,

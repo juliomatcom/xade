@@ -169,6 +169,17 @@ function ShieldIcon({ className = "size-4 shrink-0" }: { className?: string }) {
   );
 }
 
+function CheckCircleIcon({ className = "size-4 shrink-0" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <circle cx="12" cy="12" r="10" />
+      <path d="m8 12 3 3 5-6" />
+    </svg>
+  );
+}
+
+const ACCOUNT_SAFETY_CARDS = ["cli", "protocol", "credentials", "usage"] as const;
+
 function Copy({ text }: { text: string }) {
   const { t } = useTranslation();
   const [done, setDone] = useState(false);
@@ -248,10 +259,16 @@ export default function App() {
                 <GitHubIcon /> {t("home.hero.viewOnGithub")}
               </a>
             </div>
-            <p style={{ "--d": "350ms" } as CSSProperties} className="rise mx-auto mt-5 inline-flex items-center justify-center gap-2 text-sm text-slate-400">
-              <ShieldIcon className="size-4 shrink-0 text-jade" />
-              <span>{t("home.hero.privacy")}</span>
-            </p>
+            <div style={{ "--d": "350ms" } as CSSProperties} className="rise mt-5 flex flex-col items-center gap-1.5 text-sm text-slate-400">
+              <p className="inline-flex items-center gap-2">
+                <ShieldIcon className="size-4 shrink-0 text-jade" />
+                <span>{t("home.hero.privacy")}</span>
+              </p>
+              <a href="#account-safety" className="inline-flex items-center gap-2 transition hover:text-white">
+                <CheckCircleIcon className="size-4 shrink-0 text-jade" />
+                <span>{t("home.hero.accountSafe")}</span>
+              </a>
+            </div>
           </div>
 
           <figure style={{ "--d": "420ms" } as CSSProperties} className="rise mx-auto mt-8 max-w-6xl">
@@ -328,6 +345,43 @@ export default function App() {
               </div>
             ))}
           </dl>
+        </section>
+
+        <section data-toc={t("toc.home.accountSafety")} id="account-safety" aria-labelledby="account-safety-title" className="scroll-mt-24 pb-24">
+          <div className="rounded-3xl border border-edge bg-gradient-to-br from-slab to-ink p-4 sm:p-8 md:p-12">
+            <p className="font-mono text-sm uppercase tracking-widest text-jade">{t("home.accountSafety.eyebrow")}</p>
+            <h2 id="account-safety-title" className="mt-3 text-3xl font-semibold tracking-tight text-white">{t("home.accountSafety.title")}</h2>
+            <p className="mt-3 max-w-3xl text-slate-400">{t("home.accountSafety.intro")}</p>
+            <div className="mt-8 grid gap-4 md:grid-cols-2">
+              {ACCOUNT_SAFETY_CARDS.map((key) => (
+                <div key={key} className="rounded-2xl border border-edge bg-ink/70 p-5">
+                  <div className="flex items-center gap-2.5">
+                    <CheckCircleIcon className="size-5 shrink-0 text-jade" />
+                    <h3 className="font-medium text-white">{t(`home.accountSafety.cards.${key}.title`)}</h3>
+                  </div>
+                  <p className="mt-2.5 text-sm leading-relaxed text-slate-400">{t(`home.accountSafety.cards.${key}.text`)}</p>
+                </div>
+              ))}
+            </div>
+            <div className="mt-6 rounded-2xl border border-jade-deep/50 bg-jade/5 p-5 sm:p-6">
+              <h3 className="font-medium text-white">{t("home.accountSafety.example.title")}</h3>
+              <p className="mt-2 text-sm leading-relaxed text-slate-300 sm:text-base">
+                <Trans
+                  i18nKey="home.accountSafety.example.prohibits"
+                  components={{ terms: <a href="https://antigravity.google/terms/" target="_blank" rel="noopener noreferrer" className="text-jade transition hover:text-emerald-300" /> }}
+                />
+              </p>
+              <p className="mt-3 text-sm leading-relaxed text-slate-300 sm:text-base">
+                <Trans i18nKey="home.accountSafety.example.permits" components={{ code: <code className="font-mono" /> }} />
+              </p>
+              <p className="mt-3 text-sm leading-relaxed text-slate-400">
+                <Trans
+                  i18nKey="home.accountSafety.example.verify"
+                  components={{ repo: <a href={REPO} rel="noopener" className="text-jade transition hover:text-emerald-300" /> }}
+                />
+              </p>
+            </div>
+          </div>
         </section>
 
         <section data-toc={t("toc.home.install")} id="install" className="scroll-mt-24 pb-24">

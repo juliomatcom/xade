@@ -56,8 +56,26 @@ pub struct Strings {
     pub about_commit: &'static str,
     /// About dialog update button, without the link icon.
     pub about_update_to: fn(&str) -> String,
-    /// Tooltip of the update button with the install URL.
-    pub about_open_url: fn(&str) -> String,
+    /// Update dialog title.
+    pub update_title: &'static str,
+    /// Update dialog install button (version).
+    pub update_install: fn(&str) -> String,
+    /// Update dialog while the installer runs (version).
+    pub update_installing: fn(&str) -> String,
+    /// Update dialog once installed (version).
+    pub update_installed: fn(&str) -> String,
+    /// Update dialog button that restarts into the new version.
+    pub update_restart: &'static str,
+    /// Update dialog button that closes it until later.
+    pub update_later: &'static str,
+    /// Update dialog button after a failed install.
+    pub update_retry: &'static str,
+    /// Update dialog link to the install page after a failed install.
+    pub update_manual: &'static str,
+    /// Update dialog link to the release page.
+    pub update_release_notes: &'static str,
+    /// Update dialog warning shown before a restart while sessions are working.
+    pub update_busy_warning: &'static str,
     /// Support dialog title.
     pub support_title: &'static str,
     /// Support dialog: what the project is.
@@ -322,7 +340,16 @@ pub const EN: Strings = Strings {
     about_up_to_date: "(Up to date)",
     about_commit: "Commit",
     about_update_to: |latest| format!("Update to v{latest}"),
-    about_open_url: |url| format!("Open {url}"),
+    update_title: "Update Xade",
+    update_install: |version| format!("Install v{version}"),
+    update_installing: |version| format!("Installing v{version}\u{2026}"),
+    update_installed: |version| format!("v{version} is installed."),
+    update_restart: "Restart Xade",
+    update_later: "Later",
+    update_retry: "Retry",
+    update_manual: "Install manually",
+    update_release_notes: "Release page",
+    update_busy_warning: "Active sessions will be stopped on restart.",
     support_title: "Support Xade",
     support_intro: "Xade is free, open source (MIT) and independent. If it helps you, here is how to help back.",
     support_star: "Star us on GitHub",

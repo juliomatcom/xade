@@ -242,3 +242,65 @@ fn steering_keeps_in_flight_assistant_text_above_the_steered_prompt() {
 
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn a_pasted_image_counts_while_in_flight_and_never_underflows() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let (mut app, dir) = test_app(&rt);
+    let sid = SessionId::new();
+    let mut session = crate::chat::composer::test_support::vm(String::new()).session;
+    session.id = sid;
+    let vm = app.build_session_vm(session, Vec::new(), SessionStatus::Idle);
+    app.sessions.insert(sid, vm);
+
+    let multi_id = xade_core::MultiSessionId::new();
+    let now = time::OffsetDateTime::now_utc();
+    let multi = xade_core::MultiSession {
+        id: multi_id,
+        workspace_id: xade_core::WorkspaceId::new(),
+        title: "t".into(),
+        preview_snippet: String::new(),
+        created_at: now,
+        updated_at: now,
+        team_id: None,
+    };
+    app.insert_multi_vm(multi, Vec::new(), Vec::new());
+
+    let (one, two) = (dir.join("pasted.png"), dir.join("pasted2.png"));
+    std::fs::write(&one, "").unwrap();
+    std::fs::write(&two, "").unwrap();
+    let image = std::sync::Arc::new(egui::ColorImage::filled([2, 2], egui::Color32::RED));
+    app.attach_image_for(WindowKind::Session(sid), image.clone());
+    app.attach_image_for(WindowKind::Session(sid), image.clone());
+    app.attach_image_for(WindowKind::MultiSession(multi_id), image);
+    assert_eq!(app.sessions[&sid].attaching, 2);
+    assert_eq!(app.multi_sessions[&multi_id].attaching, 1);
+
+    let session_msg = |result| UiMsg::ImageAttached {
+        target: WindowKind::Session(sid),
+        result,
+    };
+    app.on_msg(session_msg(Ok(one.clone())));
+    assert_eq!(app.sessions[&sid].attaching, 1);
+    assert!(app.sessions[&sid].input.contains("pasted.png"));
+    app.on_msg(session_msg(Err("disk full".into())));
+    assert_eq!(app.sessions[&sid].attaching, 0);
+    assert!(app.sessions[&sid]
+        .attach_note
+        .as_ref()
+        .is_some_and(|(m, _)| m == "disk full"));
+    app.on_msg(session_msg(Err("stray".into())));
+    assert_eq!(app.sessions[&sid].attaching, 0, "no underflow");
+
+    let multi_msg = |result| UiMsg::ImageAttached {
+        target: WindowKind::MultiSession(multi_id),
+        result,
+    };
+    app.on_msg(multi_msg(Err("nope".into())));
+    assert_eq!(app.multi_sessions[&multi_id].attaching, 0);
+    assert!(app.multi_sessions[&multi_id].attach_note.is_some());
+    app.on_msg(multi_msg(Ok(two.clone())));
+    assert_eq!(app.multi_sessions[&multi_id].attaching, 0, "no underflow");
+    assert!(app.multi_sessions[&multi_id].input.contains("pasted2.png"));
+    let _ = std::fs::remove_dir_all(dir);
+}

@@ -12,6 +12,7 @@ export function getFaq(t: TFunction): [string, string][] {
     [t("home.faq.items.multiVsT3.q"), t("home.faq.items.multiVsT3.a")],
     [t("home.faq.items.agents.q"), t("home.faq.items.agents.a")],
     [t("home.faq.items.privacy.q"), t("home.faq.items.privacy.a")],
+    [t("home.faq.items.accountSafety.q"), t("home.faq.items.accountSafety.a")],
     [t("home.faq.items.handoff.q"), t("home.faq.items.handoff.a")],
     [t("home.faq.items.multi.q"), t("home.faq.items.multi.a")],
     [t("home.faq.items.broadcasts.q"), t("home.faq.items.broadcasts.a")],

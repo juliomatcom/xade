@@ -111,8 +111,16 @@ pub(super) fn display_name(path: &Path) -> String {
     )
 }
 
-/// Writes through a temp file in the same directory, then renames it over `path`.
+/// Writes through a temp file in the same directory, then renames it over `path`. A symlink is
+/// kept: the write goes to the file it points at.
 pub fn write_atomic(path: &Path, text: &str) -> std::io::Result<()> {
+    let target;
+    let path = if std::fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_symlink()) {
+        target = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+        target.as_path()
+    } else {
+        path
+    };
     let dir = path
         .parent()
         .filter(|p| !p.as_os_str().is_empty())
@@ -141,4 +149,30 @@ pub fn write_atomic(path: &Path, text: &str) -> std::io::Result<()> {
         let _ = std::fs::remove_file(&tmp);
     }
     res
+}
+
+#[cfg(all(test, unix))]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn write_atomic_keeps_a_symlink_and_updates_its_target() {
+        let dir = std::env::temp_dir().join(format!("xade-disk-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(dir.join("real")).unwrap();
+        let target = dir.join("real/a.txt");
+        std::fs::write(&target, "old").unwrap();
+        let link = dir.join("link.txt");
+        std::os::unix::fs::symlink(&target, &link).unwrap();
+
+        write_atomic(&link, "new").unwrap();
+
+        assert!(std::fs::symlink_metadata(&link)
+            .unwrap()
+            .file_type()
+            .is_symlink());
+        assert_eq!(std::fs::read_to_string(&target).unwrap(), "new");
+        assert_eq!(std::fs::read_to_string(&link).unwrap(), "new");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

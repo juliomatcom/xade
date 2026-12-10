@@ -72,8 +72,10 @@ pub struct Strings {
     pub bar_fps_tip: &'static str,
     /// Update pill text, without the link icon.
     pub bar_update_available: fn(&str) -> String,
-    /// Update pill tooltip with the install URL.
-    pub bar_update_tip: fn(&str, &str) -> String,
+    /// Update pill once installed: restart to run the new version (version).
+    pub bar_update_restart: fn(&str) -> String,
+    /// Update pill tooltip (version).
+    pub bar_update_tip: fn(&str) -> String,
     /// Tooltip of the providers section.
     pub bar_provider_status: &'static str,
     /// Status bar: no active directory.
@@ -558,7 +560,8 @@ pub const EN: Strings = Strings {
     session_subagent_note: "This is a subagent working for the main chat. Read-only.",
     bar_fps_tip: "Frames per second. Idle: the rate Xade could sustain, from the last frame's CPU time.",
     bar_update_available: |version| format!("Update available: v{version}"),
-    bar_update_tip: |version, url| format!("Download Xade v{version} ({url})"),
+    bar_update_restart: |version| format!("Restart to update: v{version}"),
+    bar_update_tip: |version| format!("See what is new in Xade v{version} and update"),
     bar_provider_status: "Provider status",
     bar_no_directory: "No directory",
     bar_not_a_repo: "Not a git repository",

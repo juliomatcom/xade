@@ -362,8 +362,18 @@ pub(super) fn combined_entry_row(
                     .map_or_else(|| tw.multi_to_all.to_string(), |h| (tw.multi_to_handle)(h));
                 ui.label(RichText::new(to).small().strong().color(theme::accent()));
                 let find = view.find.as_deref_mut();
-                view.links
-                    .markdown(ui, view.md_cache, view.cwd, entry.id, &entry.text, find)
+                let clicked =
+                    view.links
+                        .markdown(ui, view.md_cache, view.cwd, entry.id, &entry.text, find);
+                crate::chat::rich::message::attached_image_previews(
+                    ui,
+                    view.md_cache,
+                    view.media,
+                    view.cwd,
+                    entry.id,
+                    &entry.text,
+                );
+                clicked
             },
         ),
         CombinedKind::MemberReply { handle, provider } => {
