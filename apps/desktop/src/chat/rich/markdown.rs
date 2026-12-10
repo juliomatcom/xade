@@ -476,18 +476,22 @@ fn search_viewer(ui: &mut egui::Ui, cache: &mut CommonMarkCache, id: egui::Id, t
     if text.trim().is_empty() {
         return;
     }
+    let from = crate::workspace::find::next_shape(ui);
     CommonMarkViewer::new()
         .syntax_theme_dark(CODE_THEME)
         .syntax_theme_light(CODE_THEME_LIGHT)
         .search_match_color(crate::settings::theme::find_match())
         .search_active_match_color(crate::settings::theme::find_current())
         .show_with_id(id, ui, cache, text);
+    tidy_selection(ui, from);
+    crate::ui::image_placeholder::explain_on_hover(ui, from);
 }
 
 fn viewer(ui: &mut egui::Ui, cache: &mut CommonMarkCache, id: impl Hash + Debug, text: &str) {
     if text.trim().is_empty() {
         return;
     }
+    let from = crate::workspace::find::next_shape(ui);
     ui.push_id(id, |ui| {
         // Its own id keeps the viewer's layout cache: under the shared default one, every block
         // of another width cleared and rebuilt it.
@@ -497,6 +501,74 @@ fn viewer(ui: &mut egui::Ui, cache: &mut CommonMarkCache, id: impl Hash + Debug,
             .syntax_theme_light(CODE_THEME_LIGHT)
             .show_with_id(id, ui, cache, text);
     });
+    tidy_selection(ui, from);
+    crate::ui::image_placeholder::explain_on_hover(ui, from);
+}
+
+/// Makes a selection read as one even highlight over the text alone. The viewer draws a line as
+/// several labels, with line breaks and indents as labels of their own, and egui highlights each
+/// by itself. Copied text does not depend on what is painted. Looks at what was drawn since
+/// `from` (a `next_shape` taken before).
+fn tidy_selection(ui: &egui::Ui, from: usize) {
+    let selection = ui
+        .ctx()
+        .plugin::<egui::text_selection::LabelSelectionState>();
+    if !selection.lock().has_selection() {
+        return;
+    }
+    let highlight = ui.visuals().selection.bg_fill;
+    ui.ctx().graphics_mut(|g| {
+        let Some(list) = g.get_mut(ui.layer_id()) else {
+            return;
+        };
+        for i in from..list.next_idx().0 {
+            list.mutate_shape(egui::layers::ShapeIdx(i), |clipped| {
+                if let egui::Shape::Text(shape) = &mut clipped.shape {
+                    tidy_label_selection(&mut shape.galley, highlight);
+                }
+            });
+        }
+    });
+}
+
+/// `tidy_selection` for one label.
+fn tidy_label_selection(galley: &mut Arc<egui::Galley>, highlight: Color32) {
+    // Where the label starts on its first line: after the one before it, or at the left edge.
+    let start = galley.job.sections.first().map_or(0.0, |s| s.leading_space);
+    let text = galley.text();
+    // Line breaks and indents are not text: their blocks would cover the line's first letters,
+    // stick out past its end or float on blank lines. A lone space inside a line joins two words.
+    if text.trim().is_empty() && (start <= 0.0 || text.contains('\n')) {
+        if galley.rows.iter().any(|r| !r.visuals.mesh.is_empty()) {
+            for row in &mut Arc::make_mut(galley).rows {
+                Arc::make_mut(&mut row.row).visuals.mesh.clear();
+            }
+        }
+        return;
+    }
+    // The highlight starts at the first glyph, which is snapped to a pixel, while the label before
+    // ends at a fraction of one: start where that ends, or a thin line shows between the two.
+    let Some(row) = galley.rows.first() else {
+        return;
+    };
+    let Some(first) = row.glyphs.first().map(|g| g.pos.x) else {
+        return;
+    };
+    // egui adds the highlight's four corners last.
+    let corners = row.visuals.mesh.vertices.len().saturating_sub(4);
+    let gap = start > 0.0
+        && first > start
+        && row.visuals.mesh.vertices[corners..]
+            .iter()
+            .any(|v| v.color == highlight && v.pos.x == first);
+    if gap {
+        let row = &mut Arc::make_mut(galley).rows[0];
+        for v in &mut Arc::make_mut(&mut row.row).visuals.mesh.vertices[corners..] {
+            if v.pos.x == first {
+                v.pos.x = start;
+            }
+        }
+    }
 }
 
 /// A table's cells as plain text: header row first.
@@ -1047,5 +1119,118 @@ mod tests {
             "the long cell did not wrap: {} high",
             size.y
         );
+    }
+
+    /// Drags over all of `text`. Returns every label drawn, its place and its highlight, and what
+    /// a copy then gives.
+    fn select_all(find: bool, text: &str) -> (Vec<(String, f32, Vec<egui::Rect>)>, String) {
+        let ctx = egui::Context::default();
+        crate::settings::theme::apply(&ctx);
+        let mut cache = CommonMarkCache::default();
+        let mut copied = String::new();
+        let mut frame = |events: Vec<egui::Event>| {
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(400.0, 900.0),
+                )),
+                events,
+                ..Default::default()
+            };
+            let mut highlight = Color32::TRANSPARENT;
+            let mut out = ctx.run_ui(input, |ui| {
+                highlight = ui.visuals().selection.bg_fill;
+                if find {
+                    search_viewer(ui, &mut cache, egui::Id::unique("s"), text);
+                } else {
+                    viewer(ui, &mut cache, 0, text);
+                }
+            });
+            for command in &out.platform_output.commands {
+                if let egui::OutputCommand::CopyText(text) = command {
+                    copied.clone_from(text);
+                }
+            }
+            let shapes = std::mem::take(&mut out.shapes);
+            out.drop_without_applying_deltas();
+            let mut labels = Vec::new();
+            for clipped in &shapes {
+                let egui::Shape::Text(t) = &clipped.shape else {
+                    continue;
+                };
+                let mut marks = Vec::new();
+                for row in &t.galley.rows {
+                    let mut mark = egui::Rect::NOTHING;
+                    for v in &row.visuals.mesh.vertices {
+                        if v.color == highlight {
+                            mark.extend_with(t.pos + row.pos.to_vec2() + v.pos.to_vec2());
+                        }
+                    }
+                    if mark.is_positive() {
+                        marks.push(mark);
+                    }
+                }
+                labels.push((t.galley.text().to_owned(), t.pos.y, marks));
+            }
+            labels
+        };
+        let button = |pos, pressed| egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: Default::default(),
+        };
+        frame(vec![]);
+        let labels = frame(vec![]);
+        let last = labels.iter().rfind(|l| !l.0.trim().is_empty()).unwrap().1;
+        let from = egui::pos2(1.0, 5.0);
+        let to = egui::pos2(30.0, last + 5.0);
+        frame(vec![egui::Event::PointerMoved(from)]);
+        frame(vec![button(from, true)]);
+        frame(vec![egui::Event::PointerMoved(to)]);
+        frame(vec![button(to, false)]);
+        let labels = frame(vec![egui::Event::Copy]);
+        (labels, copied)
+    }
+
+    #[test]
+    fn a_selection_highlights_text_and_not_the_breaks_and_indents_around_it() {
+        let text = "first line\n\nsecond  \nthird\n\n- item that is long enough to wrap onto \
+                    a second line of the window\n  - nested\n\n- loose\n\n> quoted\n\nthe last line";
+        for find in [false, true] {
+            let (labels, copied) = select_all(find, text);
+            for (text, _, marks) in &labels {
+                assert_eq!(
+                    marks.is_empty(),
+                    text.trim().is_empty(),
+                    "{text:?} is highlighted at {marks:?}"
+                );
+            }
+            for part in ["irst line\n", "second", "third", "nested", "quoted"] {
+                assert!(copied.contains(part), "{part:?} is not in {copied:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_selected_line_of_several_labels_has_no_gap_in_its_highlight() {
+        let text: String = ["i", "fig", "lll", "Tom", "zeta", "agent's"]
+            .iter()
+            .map(|w| format!("{w}\n#one: you **{w}** then *{w}* end\n\n"))
+            .chain(["the last line".to_string()])
+            .collect();
+        for find in [false, true] {
+            let (labels, _) = select_all(find, &text);
+            let marks: Vec<egui::Rect> = labels.into_iter().flat_map(|l| l.2).collect();
+            let mut joined = 0;
+            for pair in marks.windows(2) {
+                if pair[0].center().y == pair[1].center().y {
+                    joined += 1;
+                    let gap = pair[1].left() - pair[0].right();
+                    assert!(gap < 0.05, "a gap of {gap} after {:?}", pair[0]);
+                }
+            }
+            assert!(joined > 20, "only {joined} labels share a line");
+        }
     }
 }

@@ -20,6 +20,8 @@ const CODE_SELECTION: &str = "xade_code_selection";
 const CODE_DRAG: &str = "xade_code_block_drag";
 /// Where the right click being answered with egui's copy landed.
 const READING: &str = "xade_reading_selection";
+/// The button came up from a label selection that holds text.
+const SELECTED: &str = "xade_label_selected";
 /// A right click waiting for its menu.
 const ASKED: &str = "xade_message_menu";
 
@@ -53,8 +55,16 @@ pub(crate) fn reading(ctx: &egui::Context) -> Option<Pos2> {
     ctx.data(|d| d.get_temp::<Pos2>(Id::unique(READING)))
 }
 
-/// A chat's transcript is drawn at `rect`: a right click there opens Copy / Quote.
+/// A chat's transcript is drawn at `rect`: a right click there opens Copy / Quote, and a drag in
+/// its blank space selects text.
 pub fn transcript(ui: &egui::Ui, rect: Rect) {
+    crate::ui::text_drag::area(ui, rect);
+    if ui.input(|i| i.pointer.primary_released())
+        && has_label_selection(ui.ctx())
+        && crate::ui::text_drag::shows_selection(ui)
+    {
+        ui.data_mut(|d| d.insert_temp(Id::unique(SELECTED), true));
+    }
     let area = (ui.layer_id(), rect);
     ui.data_mut(|d| {
         d.get_temp_mut_or_default::<Vec<(LayerId, Rect)>>(Id::unique(CHATS))
@@ -176,6 +186,10 @@ impl egui::Plugin for SelectionWatcher {
     /// Pressing on chat text takes focus from a text box, as in any app: egui only does that on
     /// a click, so after a drag the message box would keep it.
     fn on_end_pass(&mut self, ui: &mut egui::Ui) {
+        // However short the drag was: a letter or two is less than a click may move.
+        self.selecting |= ui
+            .data_mut(|d| d.remove_temp::<bool>(Id::unique(SELECTED)))
+            .unwrap_or(false);
         if ui.input(|i| i.pointer.primary_pressed()) && has_label_selection(ui.ctx()) {
             ui.memory_mut(|m| {
                 if let Some(id) = m.focused() {

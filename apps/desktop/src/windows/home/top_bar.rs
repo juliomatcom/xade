@@ -105,6 +105,10 @@ pub fn top_bar(app: &mut App, ui: &mut egui::Ui) {
             if std::mem::take(&mut app.home.focus_search) {
                 resp.request_focus();
             }
+            // The results are in Home.
+            if resp.clicked() || resp.changed() {
+                app.view = View::Home;
+            }
             if resp.changed() {
                 app.home.search_changed_at = Some(Instant::now());
             }

@@ -112,13 +112,23 @@ fn paint(ui: &egui::Ui, rect: Rect, up: bool, hovered: bool) {
         fill,
         Stroke::new(1.5, theme::border_strong()),
     );
-    // Arrow: a stem and a chevron head, pointing up or down.
-    let s = if up { -1.0 } else { 1.0 };
-    let tip = c + Vec2::new(0.0, 5.0 * s);
-    let stroke = Stroke::new(1.8, line);
-    p.line_segment([c - Vec2::new(0.0, 5.0 * s), tip], stroke);
-    p.line_segment([tip, tip + Vec2::new(-4.5, -4.5 * s)], stroke);
-    p.line_segment([tip, tip + Vec2::new(4.5, -4.5 * s)], stroke);
+    paint_arrow(p, c, up, 10.0, Stroke::new(1.8, line));
+}
+
+/// An arrow `height` tall centered on `c`, a stem and a chevron head, pointing up or down.
+/// `stroke` must be opaque, as its lines overlap.
+pub fn paint_arrow(p: &egui::Painter, c: egui::Pos2, up: bool, height: f32, stroke: Stroke) {
+    let half = height / 2.0 * if up { -1.0 } else { 1.0 };
+    let tip = c + Vec2::new(0.0, half);
+    let wing = 0.9 * half;
+    p.line_segment([c - Vec2::new(0.0, half), tip], stroke);
+    // One path, so the tip is a clean corner.
+    let head = [
+        tip + Vec2::new(-wing, -wing),
+        tip,
+        tip + Vec2::new(wing, -wing),
+    ];
+    p.line(head.to_vec(), stroke);
 }
 
 #[cfg(test)]

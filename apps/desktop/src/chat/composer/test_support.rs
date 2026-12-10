@@ -147,8 +147,8 @@ pub(super) fn render(input: String) -> egui::Rect {
     out
 }
 
-/// Left and right edge of the message box in a 700 wide composer.
-pub(super) fn box_sides(status: SessionStatus) -> (f32, f32) {
+/// The message box in a 700 wide composer.
+pub(super) fn box_rect(status: SessionStatus) -> egui::Rect {
     let ctx = egui::Context::default();
     crate::settings::theme::apply(&ctx);
     let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
@@ -167,7 +167,7 @@ pub(super) fn box_sides(status: SessionStatus) -> (f32, f32) {
     };
     let mut v = vm(String::new());
     v.status = status;
-    let mut sides = (f32::NAN, f32::NAN);
+    let mut rect = egui::Rect::NOTHING;
     for _ in 0..4 {
         let raw = egui::RawInput {
             screen_rect: Some(egui::Rect::from_min_size(
@@ -191,14 +191,14 @@ pub(super) fn box_sides(status: SessionStatus) -> (f32, f32) {
                             }
                         });
                         if let Some(r) = boxed {
-                            sides = (r.left(), r.right());
+                            rect = r;
                         }
                     });
                 });
         })
         .drop_without_applying_deltas();
     }
-    sides
+    rect
 }
 
 /// One frame of the composer with `events` fed in; returns what it asked of the app.

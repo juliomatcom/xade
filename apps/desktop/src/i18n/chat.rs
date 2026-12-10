@@ -54,7 +54,9 @@ pub struct Strings {
     pub composer_placeholder_streaming: fn(&str) -> String,
     /// One queued message (its first line).
     pub composer_queued_line: fn(&str) -> String,
-    /// Label of the stop button.
+    /// Accessible name of the send button.
+    pub composer_send: &'static str,
+    /// Hover text of the stop button.
     pub composer_stop: &'static str,
     /// Hover text of the thinking effort menu.
     pub composer_thinking_tip: &'static str,
@@ -212,6 +214,7 @@ pub const EN: Strings = Strings {
     composer_placeholder_send: |key| format!("Message ({key} to send)"),
     composer_placeholder_streaming: |keys| format!("Message ({keys})"),
     composer_queued_line: |line| format!("Queued: {line}"),
+    composer_send: "Send",
     composer_stop: "Stop",
     composer_thinking_tip: "Thinking",
     composer_tip_queue: "Queue: sent when the turn ends",

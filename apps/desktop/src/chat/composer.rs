@@ -27,7 +27,6 @@ use xade_runtime::ManagerCmd;
 use crate::agents::memory::card;
 use crate::agents::memory::{self, SharedMemory};
 use crate::app::{push_user_message, SessionVm};
-use crate::chat::send_anim;
 use crate::settings::config::SendMode;
 use crate::settings::keymap::{self, Action};
 use crate::settings::theme;
@@ -41,7 +40,16 @@ use notes::{note_frame, running_subagents, send_note, settings_note, subagent_ba
 const INPUT_MIN_ROWS: usize = 2;
 const INPUT_MAX_ROWS: usize = 10;
 /// Side of the (square) send button, and height of Stop.
-pub(crate) const BUTTON_SIZE: f32 = 48.0;
+pub(crate) const BUTTON_SIZE: f32 = 32.0;
+/// Least height inside the message box, whatever its text and buttons need.
+const BOX_MIN_HEIGHT: f32 = 48.0;
+/// Height of the Send arrow.
+const SEND_ARROW: f32 = 14.0;
+/// Space left and right of a button's label; tighter than other buttons, to stay this small.
+const BUTTON_PADDING: f32 = 6.0;
+/// Side of the square on a Stop button, and the gap between it and the label.
+const STOP_SQUARE: f32 = 12.0;
+const STOP_GAP: f32 = 8.0;
 /// Space left and right of the row under the input box.
 const CONTROLS_INSET: i8 = 8;
 
@@ -106,10 +114,9 @@ pub fn show(ui: &mut egui::Ui, vm: &mut SessionVm, env: &Env) -> ComposerOut {
         job.wrap.break_anywhere = break_all;
         ui.fonts_mut(|f| f.layout_job(job))
     };
-    let stop_label = streaming.then(|| icons::with(icons::STOP, t.composer_stop));
     let input_box = crate::ui::controls::message_box().show(ui, |ui| {
         ui.horizontal_top(|ui| {
-            let w = input_width(ui, stop_label.as_deref());
+            let w = input_width(ui, streaming.then_some(""));
             // A pasted wall of text scrolls inside the box instead of growing the panel.
             let max_h = INPUT_MAX_ROWS as f32 * ui.text_style_height(&egui::TextStyle::Body);
             let input_h = ui
@@ -170,19 +177,12 @@ pub fn show(ui: &mut egui::Ui, vm: &mut SessionVm, env: &Env) -> ComposerOut {
                 .rect
                 .height();
             side_buttons(ui, input_h, |ui| {
-                if let Some(label) = stop_label.clone() {
-                    let stop = crate::ui::controls::stop_button(label)
-                        .min_size(egui::vec2(0.0, BUTTON_SIZE));
-                    if ui.add(stop).clicked() {
-                        vm.queued.clear();
-                        let _ = env.cmd_tx.send(ManagerCmd::Interrupt { session_id: id });
-                    }
+                if streaming && stop_button(ui, "", t.composer_stop).clicked() {
+                    vm.queued.clear();
+                    let _ = env.cmd_tx.send(ManagerCmd::Interrupt { session_id: id });
                 }
                 let can_send = (idle || running) && !vm.input.trim().is_empty() && !attaching;
-                let btn =
-                    crate::ui::controls::primary_button(RichText::new(icons::SEND).size(26.0))
-                        .min_size(egui::vec2(BUTTON_SIZE, BUTTON_SIZE));
-                let mut resp = ui.add_enabled(can_send, btn);
+                let mut resp = send_button(ui, can_send);
                 if streaming {
                     let other = keymap::send_other_hint_key(env.send_on_enter);
                     resp = resp.on_hover_text(match env.send_mode {
@@ -223,7 +223,6 @@ pub fn show(ui: &mut egui::Ui, vm: &mut SessionVm, env: &Env) -> ComposerOut {
         if let Some(memory) = SharedMemory::active(ui.ctx()) {
             memory.lock().clear_notice(WindowKind::Session(id));
         }
-        send_anim::trigger(ui.ctx(), id);
         vm.scroll_to_end = true;
         let text = std::mem::take(&mut vm.input);
         let mode = if other {
@@ -270,23 +269,70 @@ pub(crate) fn settle_input(
     }
 }
 
-/// The input's width beside its buttons: Send, and a Stop button reading `stop` when shown.
+/// The button that sends what the input holds: an up arrow.
+pub(crate) fn send_button(ui: &mut egui::Ui, enabled: bool) -> egui::Response {
+    let button = crate::ui::controls::primary_button("").min_size(egui::Vec2::splat(BUTTON_SIZE));
+    let resp = ui.add_enabled(enabled, button);
+    let mut color = theme::on_accent();
+    if !enabled {
+        // Dimmed but opaque: see-through strokes show a dot where they overlap.
+        color = theme::accent_fill().lerp_to_gamma(color, ui.visuals().disabled_alpha());
+    }
+    let stroke = egui::Stroke::new(2.0, color);
+    let center = resp.rect.center();
+    crate::ui::scroll_nav::paint_arrow(ui.painter(), center, true, SEND_ARROW, stroke);
+    let name = crate::i18n::t().chat.composer_send;
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, name));
+    resp
+}
+
+/// The button that stops what runs: a square, then `label` unless empty. `tip` is its hover text
+/// and accessible name. The square is drawn here: the icon font's sits left of center.
+pub(crate) fn stop_button(ui: &mut egui::Ui, label: &str, tip: &str) -> egui::Response {
+    let size = egui::vec2(stop_width(ui, label), BUTTON_SIZE);
+    let resp = ui.add(crate::ui::controls::stop_button("").min_size(size));
+    let text = stop_label(ui, label);
+    let center = resp.rect.center();
+    let mut square = egui::Rect::from_center_size(center, egui::Vec2::splat(STOP_SQUARE));
+    if !label.is_empty() {
+        square = square.translate(egui::vec2(-(text.size().x + STOP_GAP) / 2.0, 0.0));
+        let at = egui::pos2(square.right() + STOP_GAP, center.y - text.size().y / 2.0);
+        ui.painter().galley(at, text, theme::danger());
+    }
+    let stroke = egui::Stroke::new(1.5, theme::danger());
+    ui.painter()
+        .rect_stroke(square, 0.0, stroke, egui::StrokeKind::Middle);
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tip));
+    resp.on_hover_text(tip)
+}
+
+fn stop_label(ui: &egui::Ui, label: &str) -> std::sync::Arc<egui::Galley> {
+    let font = egui::TextStyle::Button.resolve(ui.style());
+    ui.painter()
+        .layout_no_wrap(label.to_owned(), font, theme::danger())
+}
+
+fn stop_width(ui: &egui::Ui, label: &str) -> f32 {
+    if label.is_empty() {
+        return BUTTON_SIZE;
+    }
+    // As much room at the sides as around the square alone.
+    let side = (BUTTON_SIZE - STOP_SQUARE) / 2.0;
+    (2.0 * side + STOP_SQUARE + STOP_GAP + stop_label(ui, label).size().x).ceil()
+}
+
+/// The input's width beside its buttons: Send, and a Stop button labelled `stop` when shown.
 pub(crate) fn input_width(ui: &egui::Ui, stop: Option<&str>) -> f32 {
     let gap = ui.spacing().item_spacing.x;
-    let stop = stop.map_or(0.0, |label| {
-        let font = egui::TextStyle::Button.resolve(ui.style());
-        let color = egui::Color32::PLACEHOLDER;
-        let text = ui.painter().layout_no_wrap(label.to_owned(), font, color);
-        gap + text.size().x + 2.0 * ui.spacing().button_padding.x
-    });
+    let stop = stop.map_or(0.0, |label| gap + stop_width(ui, label));
     (ui.available_width() - BUTTON_SIZE - gap - stop).max(40.0)
 }
 
-/// The buttons beside the input, added right to left: against the box's right edge, in the
-/// vertical middle of the input.
+/// The buttons beside the input, added right to left: in the box's bottom right corner.
 pub(crate) fn side_buttons(ui: &mut egui::Ui, input_h: f32, add: impl FnOnce(&mut egui::Ui)) {
     ui.vertical(|ui| {
-        ui.add_space(((input_h - BUTTON_SIZE) / 2.0).max(0.0));
+        ui.add_space(input_h.max(BOX_MIN_HEIGHT) - BUTTON_SIZE);
+        ui.spacing_mut().button_padding = egui::vec2(BUTTON_PADDING, 0.0);
         // A row of the buttons' height, so `Center` centers their labels and nothing else.
         let row = egui::vec2(ui.available_width(), BUTTON_SIZE);
         let layout = egui::Layout::right_to_left(egui::Align::Center);
@@ -386,7 +432,7 @@ fn queued_rows(ui: &mut egui::Ui, vm: &mut SessionVm) {
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
-    use crate::chat::composer::test_support::{box_sides, render, vm};
+    use crate::chat::composer::test_support::{box_rect, render, vm};
 
     /// One frame of the composer with the input focused and plain Enter pressed (send on
     /// Enter): the shapes it drew and whether a `Send` command went out.
@@ -494,7 +540,7 @@ mod tests {
             .join("\n");
         let one = render("hi".into());
         let many = render(wall);
-        // Two input rows, the 48px button row inside the frame, controls and meters.
+        // Two input rows, the buttons beside them, controls and meters.
         assert!(
             one.height() < 160.0,
             "composer is too tall at rest: {one:?}"
@@ -519,10 +565,16 @@ mod tests {
             SessionStatus::Streaming,
             SessionStatus::NeedsApproval,
         ] {
-            let (left, right) = box_sides(status.clone());
+            let rect = box_rect(status.clone());
             assert!(
-                left.abs() < 1.0 && (right - 700.0).abs() < 1.0,
-                "{status:?}: {left}..{right}"
+                rect.left().abs() < 1.0 && (rect.right() - 700.0).abs() < 1.0,
+                "{status:?}: {rect:?}"
+            );
+            // Its height is its own, not that of the buttons.
+            let inside = rect.height() - crate::ui::controls::message_box().total_margin().sum().y;
+            assert!(
+                (inside - BOX_MIN_HEIGHT).abs() < 2.0,
+                "{status:?}: {rect:?}"
             );
         }
     }
@@ -536,15 +588,15 @@ mod tests {
                 let mut rects = None;
                 ui.horizontal_top(|ui| {
                     side_buttons(ui, 60.0, |ui| {
-                        let tall = egui::vec2(0.0, BUTTON_SIZE);
                         let from = crate::workspace::find::next_shape(ui);
-                        let button =
-                            ui.add(crate::ui::controls::stop_button("Stop").min_size(tall));
+                        let button = stop_button(ui, "All", "Stop all");
                         let label = ui.ctx().graphics(|g| {
                             let list = g.get(ui.layer_id()).into_iter();
                             list.flat_map(|l| l.all_entries().skip(from)).find_map(|c| {
                                 match &c.shape {
-                                    egui::Shape::Text(t) => Some(t.visual_bounding_rect()),
+                                    egui::Shape::Text(t) if t.galley.text() == "All" => {
+                                        Some(t.visual_bounding_rect())
+                                    }
                                     _ => None,
                                 }
                             })
@@ -557,6 +609,44 @@ mod tests {
                     (button.center().y - label.center().y).abs() < 3.0,
                     "{button:?} {label:?}"
                 );
+                // Clear of the border, with the square before it.
+                assert!(button.right() - label.right() > 7.0, "{button:?} {label:?}");
+                assert!(label.left() - button.left() > 25.0, "{button:?} {label:?}");
+            })
+            .drop_without_applying_deltas();
+        }
+    }
+
+    #[test]
+    fn the_side_buttons_are_small_and_sit_in_the_bottom_right_corner() {
+        let ctx = egui::Context::default();
+        crate::settings::theme::apply(&ctx);
+        for input_h in [20.0_f32, 60.0, 200.0] {
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(500.0, 400.0),
+                )),
+                ..Default::default()
+            };
+            ctx.run_ui(input, |ui| {
+                let corner =
+                    ui.max_rect().right_top() + egui::vec2(0.0, input_h.max(BOX_MIN_HEIGHT));
+                let left = ui.max_rect().left();
+                ui.horizontal_top(|ui| {
+                    let room = input_width(ui, Some(""));
+                    ui.allocate_space(egui::vec2(room, input_h));
+                    side_buttons(ui, input_h, |ui| {
+                        let stop = stop_button(ui, "", "Stop").rect;
+                        let send = send_button(ui, true).rect;
+                        for button in [stop, send] {
+                            assert_eq!(button.size(), egui::Vec2::splat(BUTTON_SIZE));
+                            assert!((button.bottom() - corner.y).abs() < 1.0, "{button:?}");
+                        }
+                        assert!((stop.right() - corner.x).abs() < 1.0, "{stop:?} {corner:?}");
+                        assert!(send.left() >= left + room, "{send:?} covers the input");
+                    });
+                });
             })
             .drop_without_applying_deltas();
         }

@@ -65,6 +65,9 @@ pub fn sidebar(app: &mut App, ui: &mut egui::Ui) {
                                 let text = icons::with(chevron, &name);
                                 let row = egui::Button::selectable(selected, text)
                                     .truncate()
+                                    // As wide as the tree's rows, its name on the left.
+                                    .right_text("")
+                                    .min_size(egui::vec2(ui.available_width(), 0.0))
                                     .with_class(theme::ROW_CLASS);
                                 let resp = ui.add(row);
                                 if resp.clicked() {

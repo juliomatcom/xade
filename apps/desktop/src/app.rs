@@ -320,6 +320,9 @@ impl App {
         }
         cc.egui_ctx
             .add_plugin(crate::ui::selection_menu::SelectionWatcher::default());
+        cc.egui_ctx
+            .add_plugin(crate::ui::text_drag::TextDrag::default());
+        crate::ui::image_placeholder::install(&cc.egui_ctx);
         // Before the first read: an update may rewrite the settings.
         let mut upgrade =
             crate::settings::upgrade::run(&config_path, crate::settings::update::CURRENT_VERSION);

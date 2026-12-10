@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.24.2
+
+- **Text selection fix**: selecting several lines in a chat or a Markdown preview now highlights just the text: no more hidden first letters, stray blocks on blank lines and lists, or thin gaps between words.
+- **Easier text selection**: start a selection from the blank space beside a line in a chat or a Markdown preview and it begins at the nearest letter; drag past the end of a line and its last letters are included.
+- **Calmer missing pictures**: a picture that cannot be shown in a Markdown preview is now a quiet placeholder frame instead of a red warning sign; hover it to see why.
+- **Session search opens Home**: clicking **Search sessions** in the top bar now takes you to Home, where the results are shown.
+- **Sidebar polish**: the selected workspace is now highlighted across the full width of the sidebar, like the files below it, and the whole row can be clicked.
+- **Smaller Send and Stop buttons**: both are smaller and sit in the bottom right corner of the message box, leaving more room to write; the box keeps its size. In a team chat the Stop button now just says **All**.
+- **Send arrow**: the Send button now shows the familiar up arrow instead of a hammer, and the hammer animation after sending is gone.
+
 ## 0.24.1
 
 - **Horizontal image carousel in chats**: consecutive images in assistant replies now sit side by side in the same horizontal scrollable strip as user-attached pictures, with bottom clearance so the scrollbar never overlaps the **Zoom** buttons.

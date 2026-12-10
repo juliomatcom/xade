@@ -498,9 +498,9 @@ pub struct Strings {
     pub multi_hint_busy: fn(&str) -> String,
     /// Composer hint with the send key.
     pub multi_hint_send: fn(&str) -> String,
-    /// Button stopping every member.
+    /// Label of the button stopping every member, after its stop square.
     pub multi_stop_all: &'static str,
-    /// Tooltip of the stop-all button.
+    /// Tooltip and accessible name of the stop-all button.
     pub multi_stop_all_tip: &'static str,
     /// Why Send is disabled: the target is not running.
     pub multi_target_not_running: &'static str,
@@ -775,7 +775,7 @@ pub const EN: Strings = Strings {
     multi_model_to_model: "Model-to-model",
     multi_hint_busy: |keys| format!("Message all models or #handle: ({keys})"),
     multi_hint_send: |key| format!("Message all models or #handle: ({key} to send)"),
-    multi_stop_all: "Stop All",
+    multi_stop_all: "All",
     multi_stop_all_tip: "Stop all running models and clear queued broadcasts",
     multi_target_not_running: "Target model is not running",
     multi_type_message: "Type a message to send",

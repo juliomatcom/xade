@@ -296,6 +296,60 @@ fn session_controls_group_open_new_and_provider_on_the_left() {
 }
 
 #[test]
+fn clicking_the_session_search_opens_home_ready_to_type() {
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .unwrap();
+    let (mut app, ctx, dir) = home_app(&rt, false);
+    app.view = View::Workspace;
+    let mut field = egui::Rect::NOTHING;
+    let mut frame = |app: &mut App, events: Vec<egui::Event>| {
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(1600.0, 760.0),
+            )),
+            events,
+            ..Default::default()
+        };
+        let mut out = ctx.run_ui(input, |ui| top_bar(app, ui));
+        out.textures_delta.clear();
+        for clipped in &out.shapes {
+            if let egui::Shape::Text(t) = &clipped.shape {
+                if t.galley.text() == "Search sessions" {
+                    field = t.galley.rect.translate(t.pos.to_vec2());
+                }
+            }
+        }
+        field.center()
+    };
+    frame(&mut app, vec![]);
+    frame(&mut app, vec![]);
+    let pos = frame(&mut app, vec![]);
+    frame(&mut app, vec![egui::Event::PointerMoved(pos)]);
+    assert!(app.view == View::Workspace, "hovering changes nothing");
+    for pressed in [true, false] {
+        let click = egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        frame(&mut app, vec![click]);
+    }
+    assert!(app.view == View::Home);
+    frame(&mut app, vec![egui::Event::Text("ab".into())]);
+    assert_eq!(app.home.search, "ab");
+
+    // Back in the workspace with the field still focused, typing returns to the results.
+    app.view = View::Workspace;
+    frame(&mut app, vec![egui::Event::Text("c".into())]);
+    assert_eq!(app.home.search, "abc");
+    assert!(app.view == View::Home);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn search_sessions_shortcut_switches_to_home_and_focuses_search() {
     let rt = tokio::runtime::Builder::new_current_thread()
         .build()
@@ -871,6 +925,71 @@ fn only_the_focused_file_is_marked_in_the_sidebar() {
     // A focused chat window selects no file, however many are open.
     app.focused = Some(WindowKind::Session(xade_core::SessionId::new()));
     assert_eq!(focused_file(&app), None);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn the_selected_workspace_is_highlighted_as_wide_as_the_files() {
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .unwrap();
+    let dir = std::env::temp_dir().join(format!("xade-side-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(dir.join("proj")).unwrap();
+    std::fs::write(dir.join("proj/a.rs"), "").unwrap();
+    let ctx = egui::Context::default();
+    theme::apply(&ctx);
+    let mut app = App::for_test(&ctx, rt.handle().clone(), &dir.join("workspace.db"));
+    let root = dir.join("proj");
+    let id = WorkspaceId::new();
+    app.tree.toggle(&root);
+    app.tree.loaded(&root, file_tree::read_listing(&root));
+    app.home.scope = Some(id);
+    app.view = View::Workspace;
+    app.open_path(root.join("a.rs"));
+    for name in ["proj", &"a very long workspace name ".repeat(6)] {
+        app.home.workspaces = vec![Workspace {
+            id,
+            root_path: root.clone(),
+            display_name: name.into(),
+            last_opened_at: OffsetDateTime::now_utc(),
+            is_open: true,
+        }];
+        let (mut fills, mut texts) = (Vec::new(), Vec::new());
+        for _ in 0..3 {
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(900.0, 600.0),
+                )),
+                ..Default::default()
+            };
+            let mut out = ctx.run_ui(input, |ui| sidebar(&mut app, ui));
+            out.textures_delta.clear();
+            fills.clear();
+            texts.clear();
+            for clipped in &out.shapes {
+                match &clipped.shape {
+                    egui::Shape::Rect(r) if r.fill == theme::bg_row_selected() => {
+                        fills.push(r.rect);
+                    }
+                    egui::Shape::Text(t) => texts.push((
+                        t.galley.text().to_string(),
+                        t.galley.rect.translate(t.pos.to_vec2()),
+                    )),
+                    _ => {}
+                }
+            }
+        }
+        let [workspace, file] = fills[..] else {
+            panic!("the workspace and its open file are not both marked: {fills:?}");
+        };
+        assert_eq!(workspace.x_range(), file.x_range(), "{name}");
+        let label = texts.iter().find(|(t, _)| t.contains(&name[..4])).unwrap();
+        assert!(
+            label.1.left() - workspace.left() < 12.0,
+            "{label:?} in {workspace:?}"
+        );
+    }
     let _ = std::fs::remove_dir_all(&dir);
 }
 

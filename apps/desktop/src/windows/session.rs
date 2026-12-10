@@ -8,7 +8,7 @@ use xade_runtime::ManagerCmd;
 use crate::agents::running;
 use crate::app::SessionVm;
 use crate::chat::media::MediaCache;
-use crate::chat::{composer, conversation, send_anim};
+use crate::chat::{composer, conversation};
 use crate::settings::theme;
 use crate::ui::controls;
 use crate::ui::icons;
@@ -77,12 +77,11 @@ pub fn show(
             out.index_files = c.index;
             out.pasted_image = c.pasted_image;
         });
-    let chat = egui::CentralPanel::default()
+    egui::CentralPanel::default()
         .frame(egui::Frame::NONE)
         .show(ui, |ui| {
             out.open_file = conversation::show(ui, vm, md_cache, env.media)
         });
-    send_anim::show(ui, vm.session.id, chat.response.rect);
     subagent_window(ui.ctx(), vm, md_cache, env.media);
     out
 }

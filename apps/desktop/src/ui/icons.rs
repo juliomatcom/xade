@@ -1,4 +1,4 @@
-//! Button glyphs (checked by `glyphs_exist`). All but `SEND` are drawn by the app's icon font:
+//! Button glyphs (checked by `glyphs_exist`). Drawn by the app's icon font:
 //! Phosphor's codepoints moved to U+10xxxx, which no text font uses. After adding one, rebuild the
 //! font with `scripts/subset-icons.py`.
 
@@ -7,8 +7,6 @@ pub const ADD_DIR: &str = "\u{10E258}"; // folder-plus
 pub const TILE: &str = "\u{10E464}"; // squares-four
 pub const HOME: &str = "\u{10E2C2}"; // house
 pub const WORKSPACE: &str = "\u{10E560}"; // desktop
-/// A hammer, from egui's emoji font rather than the line icons.
-pub const SEND: &str = "\u{1F528}";
 pub const STOP: &str = "\u{10E46C}"; // stop
 pub const CLOSE: &str = "\u{10E4F6}"; // x
 pub const COLLAPSE: &str = "\u{10E32A}"; // minus
@@ -79,7 +77,6 @@ mod tests {
             TILE,
             HOME,
             WORKSPACE,
-            SEND,
             STOP,
             CLOSE,
             COLLAPSE,

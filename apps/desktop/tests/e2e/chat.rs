@@ -64,6 +64,48 @@ fn right_click_copies_the_selection_and_selecting_opens_nothing() {
     assert_selected_part(&mut x, reply);
 }
 
+/// A drag begun beside a reply selects from its first letter, and one that leaves it on the other
+/// side takes its last.
+#[test]
+fn a_drag_from_beside_a_reply_to_past_its_end_selects_all_of_it() {
+    let mut x = Xade::start(&[], [1280.0, 800.0]);
+    x.write("hello there");
+    x.press(Modifiers::COMMAND, Key::Enter);
+    let reply = "Echo with rich output note: hello there";
+    x.wait_for("the model's reply", |ui| ui.query_by_label(reply).is_some());
+    x.settle();
+    let rect = x.ui.get_by_label(reply).rect();
+    let from = rect.left_center() - vec2(7.0, 0.0);
+    let to = rect.right_center() + vec2(60.0, 0.0);
+    x.drag(from, rect.center());
+    x.drag(from, to);
+    x.right_click(rect.center());
+    let copied = x.click_copying(&icons::with(icons::COPY, xade::i18n::EN.ui.selection_copy));
+    assert_eq!(copied.as_deref(), Some(reply));
+}
+
+/// A drag from the margin over a letter or two can be copied; one that reached no letter cannot.
+#[test]
+fn a_short_drag_from_the_margin_is_a_selection_only_if_it_took_letters() {
+    let mut x = Xade::start(&[], [1280.0, 800.0]);
+    x.write("hello there");
+    x.press(Modifiers::COMMAND, Key::Enter);
+    let reply = "Echo with rich output note: hello there";
+    x.wait_for("the model's reply", |ui| ui.query_by_label(reply).is_some());
+    x.settle();
+    let rect = x.ui.get_by_label(reply).rect();
+    let copy = icons::with(icons::COPY, xade::i18n::EN.ui.selection_copy);
+    let from = rect.left_center() - vec2(7.0, 0.0);
+
+    x.drag(from, rect.left_center() + vec2(5.5, 0.0));
+    x.right_click(rect.center());
+    assert_eq!(x.click_copying(&copy).as_deref(), Some("E"));
+
+    x.drag(from, rect.left_center() + vec2(0.5, 0.0));
+    x.right_click(rect.center());
+    assert_eq!(x.click_copying(&copy), None);
+}
+
 /// The open menu's Copy gives a part of `text`.
 #[allow(clippy::expect_used)]
 fn assert_selected_part(x: &mut Xade, text: &str) {

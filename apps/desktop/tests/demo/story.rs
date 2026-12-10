@@ -314,7 +314,7 @@ fn team_and_solo(cam: &mut Camera, out: &Path) {
     cam.run_until(start + 10);
     cam.beat("All three work at once");
     let left = cam.ui.get_by_label("Team").rect().left();
-    let stop = cam.ui.get_by_label_contains("Stop All").rect();
+    let stop = cam.ui.get_by_label_contains("Stop all running").rect();
     let close = cam.close_up(left - 20.0, stop.right() + 24.0, stop.bottom() + 54.0);
     cam.zoom(close, ZOOM);
     cam.run_until(start + 105);

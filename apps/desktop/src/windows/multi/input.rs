@@ -159,14 +159,14 @@ pub(super) fn unified_composer(
     let has_body = !parse_user_target(&vm.input, handles).1.is_empty();
     let can_send = has_body && target_alive && !attaching;
 
-    // Input box matching standalone `composer.rs`: same min/max rows, frame, and right-aligned
-    // 48x48 Send button + Stop All button.
-    let stop_label = any_busy.then(|| icons::with(icons::STOP, tw.multi_stop_all));
+    // Input box matching standalone `composer.rs`: same min/max rows, frame, and Send and
+    // Stop All buttons in its bottom right corner.
+    let stop_label = any_busy.then_some(tw.multi_stop_all);
     composer::show_attach_note(ui, &mut vm.attach_note);
     card::notice(ui, WindowKind::MultiSession(vm.multi.id));
     let input_box = controls::message_box().show(ui, |ui| {
         ui.horizontal_top(|ui| {
-            let w = composer::input_width(ui, stop_label.as_deref());
+            let w = composer::input_width(ui, stop_label);
             let max_h = INPUT_MAX_ROWS as f32 * ui.text_style_height(&egui::TextStyle::Body);
             let input_h = ui
                 .allocate_ui(egui::vec2(w, max_h), |ui| {
@@ -214,24 +214,19 @@ pub(super) fn unified_composer(
                 .rect
                 .height();
             composer::side_buttons(ui, input_h, |ui| {
-                if let Some(label) = stop_label.clone() {
-                    let stop = controls::stop_button(label)
-                        .min_size(egui::vec2(0.0, composer::BUTTON_SIZE));
-                    if ui.add(stop).on_hover_text(tw.multi_stop_all_tip).clicked() {
+                if let Some(label) = stop_label {
+                    if composer::stop_button(ui, label, tw.multi_stop_all_tip).clicked() {
                         let _ = env.cmd_tx.send(ManagerCmd::InterruptMultiAll {
                             multi_id: vm.multi.id,
                         });
                     }
                 }
-                let btn = controls::primary_button(RichText::new(icons::SEND).size(26.0))
-                    .min_size(egui::vec2(composer::BUTTON_SIZE, composer::BUTTON_SIZE));
                 let mut resp =
-                    ui.add_enabled(can_send, btn)
-                        .on_disabled_hover_text(if !target_alive {
-                            tw.multi_target_not_running
-                        } else {
-                            tw.multi_type_message
-                        });
+                    composer::send_button(ui, can_send).on_disabled_hover_text(if !target_alive {
+                        tw.multi_target_not_running
+                    } else {
+                        tw.multi_type_message
+                    });
                 if target_busy {
                     let other = keymap::send_other_hint_key(env.send_on_enter);
                     resp = resp.on_hover_text(match env.send_mode {

@@ -8,6 +8,5 @@ pub mod conversation;
 pub mod media;
 pub mod mention;
 pub mod rich;
-pub mod send_anim;
 pub mod session_picker;
 pub mod turn_files;

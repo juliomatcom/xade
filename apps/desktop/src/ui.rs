@@ -3,10 +3,12 @@
 pub mod controls;
 pub mod file_picker;
 pub mod icons;
+pub mod image_placeholder;
 pub mod loading;
 pub mod scroll_list;
 pub mod scroll_nav;
 pub mod selection_menu;
+pub mod text_drag;
 pub mod working;
 
 /// Redraw interval of a spinner on screen.
