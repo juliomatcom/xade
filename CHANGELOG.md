@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.24.5
+
+- **Steadier Computer Use dialog**: on macOS its buttons no longer move when the driver check finishes, so a quick click on **Disable** is not missed.
+
 ## 0.24.4
 
 - **Say hi on X**: the Support dialog now has a short hello and a **Connect on X** button that opens the developer's X profile, in place of the newsletter signup.

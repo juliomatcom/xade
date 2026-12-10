@@ -106,9 +106,13 @@ fn computer_use_is_enabled_stopped_and_disabled_for_a_session() {
     assert_eq!(computer.activity(), None);
 
     x.ui.get_by_label(&pill_on).click();
-    x.wait_for("the dialog", |ui| {
-        ui.query_by_label(t.computer_disable).is_some()
+    // Not just the button: a layout change while the check ends makes an aimed click miss. The
+    // check first stops the running driver, which is slow on CI.
+    x.wait_up_to(Duration::from_secs(15), "the driver check again", |ui| {
+        ui.query_by_label(&(t.computer_ready)(xade_computer::VERSION))
+            .is_some()
     });
+    x.settle();
     x.ui.get_by_label(t.computer_disable).click();
     x.wait_for("the pill to turn off", |ui| {
         ui.query_by_label(&pill_off).is_some()

@@ -29,6 +29,8 @@ const STRIP_TITLE: usize = 18;
 const STRIP_TOP: f32 = 36.0;
 /// Shown before the download starts.
 const DOWNLOAD_MB: u32 = if cfg!(target_os = "macos") { 66 } else { 31 };
+/// The system asks for the driver's permissions, and the dialog lists them.
+const HAS_PERMISSIONS: bool = cfg!(target_os = "macos");
 const REQUEST: &str = "computer_use_request";
 const DOCS_URL: &str = "https://github.com/juliomatcom/xade/blob/main/docs/computer-use.md";
 
@@ -705,6 +707,30 @@ fn body(
     });
 }
 
+/// Height of a passed check, kept free while it runs so the buttons below do not move.
+fn ready_height(ui: &egui::Ui) -> f32 {
+    let t = &crate::i18n::t().agents;
+    let mut lines = vec![(t.computer_ready)(xade_computer::VERSION)];
+    if HAS_PERMISSIONS {
+        lines.push(t.computer_permissions.to_string());
+        for name in [t.computer_accessibility, t.computer_screen_recording] {
+            lines.push(format!("{name}: {}", t.computer_granted));
+        }
+    }
+    let gaps = ui.spacing().item_spacing.y * (lines.len() - 1) as f32;
+    let text: f32 = lines
+        .into_iter()
+        .map(|line| {
+            egui::WidgetText::from(line)
+                .into_galley(ui, None, ui.available_width(), egui::FontSelection::Default)
+                .size()
+                .y
+        })
+        .sum();
+    // The row with the spinner is the taller one where there is a single line.
+    (text + gaps).max(ui.spacing().interact_size.y)
+}
+
 /// The driver and, on macOS, its permissions.
 fn readiness(ui: &mut egui::Ui, dialog: &Dialog, asked: &mut Option<Asked>) {
     let t = &crate::i18n::t().agents;
@@ -722,6 +748,7 @@ fn readiness(ui: &mut egui::Ui, dialog: &Dialog, asked: &mut Option<Asked>) {
     }
     match &dialog.ready {
         None => {
+            ui.set_min_height(ready_height(ui));
             ui.horizontal(|ui| {
                 crate::ui::spinner(ui, 14.0);
                 ui.label(t.computer_checking);
@@ -749,8 +776,9 @@ fn readiness(ui: &mut egui::Ui, dialog: &Dialog, asked: &mut Option<Asked>) {
             accessibility,
             screen_recording,
         })) => {
+            ui.set_min_height(ready_height(ui));
             ui.colored_label(theme::ok(), (t.computer_ready)(xade_computer::VERSION));
-            if !cfg!(target_os = "macos") {
+            if !HAS_PERMISSIONS {
                 return;
             }
             ui.label(t.computer_permissions);
@@ -793,8 +821,13 @@ mod tests {
         );
     }
 
-    /// Draws one frame and returns every text on it.
+    /// Draws the dialog and returns every text on it.
     fn texts(app: &mut App, ctx: &egui::Context) -> Vec<String> {
+        placed_texts(app, ctx).into_iter().map(|(s, _)| s).collect()
+    }
+
+    /// Like `texts`, each with its position.
+    fn placed_texts(app: &mut App, ctx: &egui::Context) -> Vec<(String, egui::Pos2)> {
         let input = egui::RawInput {
             screen_rect: Some(egui::Rect::from_min_size(
                 egui::Pos2::ZERO,
@@ -803,8 +836,8 @@ mod tests {
             ..Default::default()
         };
         let mut found = Vec::new();
-        // A modal measures itself first and paints from the second frame.
-        for _ in 0..2 {
+        // A modal measures itself first, and is centered by the size it had a frame ago.
+        for _ in 0..3 {
             let mut out = ctx.run_ui(input.clone(), |ui| show(app, ui.ctx()));
             // No renderer takes the font texture here.
             out.textures_delta.clear();
@@ -812,7 +845,7 @@ mod tests {
                 .shapes
                 .iter()
                 .filter_map(|s| match &s.shape {
-                    egui::Shape::Text(t) => Some(t.galley.text().to_string()),
+                    egui::Shape::Text(t) => Some((t.galley.text().to_string(), t.pos)),
                     _ => None,
                 })
                 .collect();
@@ -844,6 +877,22 @@ mod tests {
         assert!(shown.iter().any(|s| s == &powered), "{shown:?}");
         assert!(shown.iter().any(|s| s == t.computer_checking));
         assert!(shown.iter().any(|s| s == t.computer_auto_off));
+
+        // A passed check does not move the buttons away from a click.
+        let button = |app: &mut App| {
+            let placed = placed_texts(app, &ctx);
+            placed
+                .iter()
+                .find(|(s, _)| s == t.computer_enable)
+                .unwrap()
+                .1
+        };
+        let before = button(&mut app);
+        app.on_computer_msg(ComputerMsg::Preflight(Ok(Preflight::Ready {
+            accessibility: true,
+            screen_recording: true,
+        })));
+        assert_eq!(before, button(&mut app));
 
         app.on_computer_msg(ComputerMsg::Preflight(Ok(Preflight::NeedsDriver)));
         let shown = texts(&mut app, &ctx);
