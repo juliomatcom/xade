@@ -231,12 +231,28 @@ pub fn relaunch_path(
     home: Option<&Path>,
     local_app_data: Option<&Path>,
 ) -> PathBuf {
+    relaunch_path_in(
+        Path::new("/Applications"),
+        current_exe,
+        home,
+        local_app_data,
+    )
+}
+
+/// [`relaunch_path`] with the system-wide macOS applications folder given, so tests don't depend
+/// on what is installed on the machine they run on.
+fn relaunch_path_in(
+    system_apps: &Path,
+    current_exe: &Path,
+    home: Option<&Path>,
+    local_app_data: Option<&Path>,
+) -> PathBuf {
     let exe = strip_deleted(current_exe);
     if cfg!(target_os = "macos") {
         // Where the installer puts it first (the running bundle may be the one just replaced),
         // then the bundle this runs from.
         let installed = [
-            Some(PathBuf::from("/Applications/Xade.app")),
+            Some(system_apps.join("Xade.app")),
             home.map(|h| h.join("Applications/Xade.app")),
         ];
         if let Some(bundle) = installed.into_iter().flatten().find(|b| b.exists()) {
@@ -404,22 +420,26 @@ mod tests {
         assert_eq!(strip_deleted(running), Path::new("/somewhere/xade"));
         assert_eq!(strip_deleted(Path::new("/a/xade")), Path::new("/a/xade"));
         // Nothing installed where the installer puts it: the running binary, cleaned.
-        let got = relaunch_path(running, Some(&dir), Some(&dir));
+        let system = dir.join("system-apps");
+        let got = relaunch_path_in(&system, running, Some(&dir), Some(&dir));
         assert_eq!(got, Path::new("/somewhere/xade"));
         #[cfg(target_os = "linux")]
         {
             let installed = dir.join(".local/share/xade/xade");
             std::fs::create_dir_all(installed.parent().unwrap()).unwrap();
             std::fs::write(&installed, "").unwrap();
-            assert_eq!(relaunch_path(running, Some(&dir), None), installed);
+            assert_eq!(
+                relaunch_path_in(&system, running, Some(&dir), None),
+                installed
+            );
         }
         #[cfg(target_os = "macos")]
         {
             let bundle = dir.join("Applications/Xade.app");
             std::fs::create_dir_all(&bundle).unwrap();
-            assert_eq!(relaunch_path(running, Some(&dir), None), bundle);
+            assert_eq!(relaunch_path_in(&system, running, Some(&dir), None), bundle);
             let inside = bundle.join("Contents/MacOS/xade");
-            assert_eq!(relaunch_path(&inside, None, None), bundle);
+            assert_eq!(relaunch_path_in(&system, &inside, None, None), bundle);
         }
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -431,9 +451,15 @@ mod tests {
         let installed = dir.join("Applications/Xade.app");
         std::fs::create_dir_all(&installed).unwrap();
         let running = Path::new("/Volumes/Xade/Xade.app/Contents/MacOS/xade");
-        if !Path::new("/Applications/Xade.app").exists() {
-            assert_eq!(relaunch_path(running, Some(&dir), None), installed);
-        }
+        let system = dir.join("system-apps");
+        assert_eq!(
+            relaunch_path_in(&system, running, Some(&dir), None),
+            installed
+        );
+        // The system-wide copy wins over the per-user one.
+        let global = system.join("Xade.app");
+        std::fs::create_dir_all(&global).unwrap();
+        assert_eq!(relaunch_path_in(&system, running, Some(&dir), None), global);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
