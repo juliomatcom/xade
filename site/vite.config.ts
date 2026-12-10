@@ -33,7 +33,7 @@ export default defineConfig(({ isSsrBuild }) => ({
     ? {}
     : {
         rollupOptions: {
-          input: ["index.html", "t3-code-alternative/index.html", "shared-memory/index.html", "teams/index.html", "local-ai/index.html", "computer-use/index.html", "newsletter/index.html", "privacy/index.html", "terms/index.html"],
+          input: ["index.html", "t3-code-alternative/index.html", "shared-memory/index.html", "teams/index.html", "local-ai/index.html", "computer-use/index.html", "privacy/index.html", "terms/index.html"],
         },
       },
 }));

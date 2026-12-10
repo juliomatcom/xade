@@ -42,12 +42,6 @@
       "ogTitle": "Terms of Service — Xade",
       "ogDescription": "Basic terms for using Xade and xade.pro: MIT License, trademarks, third-party CLIs, and as-is disclaimer."
     },
-    "newsletter": {
-      "title": "Newsletter — Xade",
-      "description": "Subscribe to the Xade newsletter for important releases and news, and join the Remote Session / Mobile Relay waitlist. In English only.",
-      "ogTitle": "Newsletter — Xade",
-      "ogDescription": "Important Xade releases and news, plus the Remote Relay waitlist."
-    },
     "computerUse": {
       "title": "Computer Use | Xade",
       "description": "Let a coding agent in Xade see and control apps on your own desktop: no VM, no Docker. Per session, off by default, with approvals and a Stop shortcut. macOS first; Windows and Linux X11 in preview.",
@@ -95,8 +89,8 @@
       "license": "MIT License",
       "rights": "© {{year}} {{owner}}. All rights reserved.",
       "licenseNote": "The Xade source code is released under the <license>MIT License</license>. Xade and the Xade logo are trademarks of {{owner}}; the license does not grant rights to the name or logo.",
-      "newsletter": "Newsletter",
-      "computerUse": "Computer Use"
+      "computerUse": "Computer Use",
+      "x": "X"
     }
   },
   "home": {
@@ -445,12 +439,12 @@
     "eyebrow": "Privacy",
     "title": "Local-first by architecture.",
     "intro": "Xade runs entirely on your machine as a native Rust app. No accounts, no cloud storage, no telemetry, and no proxy between you and your coding agents.",
-    "updated": "Last updated: December 7, 2026",
+    "updated": "Last updated: December 10, 2026",
     "guaranteesTitle": "How Xade protects your work",
     "pillars": {
       "p1": {
         "title": "Zero telemetry and zero tracking",
-        "body": "Xade collects no analytics, no usage metrics, no session counts, and no automatic crash beacons. There is no Xade backend to report to. The only third-party scripts on this website are on the newsletter page."
+        "body": "Xade collects no analytics, no usage metrics, no session counts, and no automatic crash beacons. There is no Xade backend to report to. This website loads no third-party scripts."
       },
       "p2": {
         "title": "Your CLI credentials stay untouched",
@@ -490,11 +484,7 @@
       },
       "n4": {
         "title": "This website (xade.pro)",
-        "body": "xade.pro is a static site hosted on GitHub Pages. GitHub Pages receives standard web request metadata (including visitor IP addresses) to serve the pages. To show the all-time download count in the header (measured by GitHub Releases), your browser makes a read-only GET request to api.github.com/repos/juliomatcom/xade/releases and caches the sum in sessionStorage for 15 minutes; no user identifier is sent. Apart from the newsletter page, Xade adds no cookies, analytics, or third-party trackers."
-      },
-      "n5": {
-        "title": "Newsletter page (optional)",
-        "body": "The newsletter page loads a signup form from Brevo (sibforms.com) protected by Google reCAPTCHA. Both receive your IP address and browser data and may set cookies. If you subscribe, Brevo stores your email address to send you the newsletter; every email has an unsubscribe link."
+        "body": "xade.pro is a static site hosted on GitHub Pages. GitHub Pages receives standard web request metadata (including visitor IP addresses) to serve the pages. To show the all-time download count in the header (measured by GitHub Releases), your browser makes a read-only GET request to api.github.com/repos/juliomatcom/xade/releases and caches the sum in sessionStorage for 15 minutes; no user identifier is sent. Xade adds no cookies, analytics, or third-party trackers."
       }
     },
     "verifyTitle": "Verify it yourself",
@@ -1016,19 +1006,6 @@
         "supermemoryIntro": "Supermemory MCP introduction",
         "supermemorySetup": "Supermemory MCP setup"
       }
-    }
-  },
-  "newsletter": {
-    "eyebrow": "Newsletter",
-    "title": "Releases and news. No spam.",
-    "intro": "Subscribe to get important releases or news only.",
-    "englishOnly": "The newsletter is in English only.",
-    "formTitle": "Newsletter signup form",
-    "relay": {
-      "badge": "Coming soon",
-      "title": "Remote Session / Mobile Relay",
-      "body": "Reach your Xade sessions from your phone while your computer does the work. It is not available yet.",
-      "join": "To join the waitlist, subscribe below: we will announce it in the newsletter."
     }
   },
   "computerUse": {

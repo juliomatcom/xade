@@ -60,14 +60,9 @@ pub(super) fn view_toggle(app: &mut App, ui: &mut egui::Ui, area: egui::Rect) {
             } else if to_ws && !app.open_windows.is_empty() {
                 app.view = View::Workspace;
             }
-            // Styled as the two beside it, though it is no view: it opens a page.
-            if ui
-                .selectable_label(false, icons::REMOTE_RELAY)
-                .on_hover_text(t.top_remote_relay_tip)
-                .clicked()
-            {
-                support::open_remote_relay(ui.ctx());
-            }
+            // Styled as the two beside it, but disabled until Remote Relay ships.
+            ui.add_enabled(false, egui::Button::selectable(false, icons::REMOTE_RELAY))
+                .on_disabled_hover_text(t.top_remote_relay_tip);
         })
         .response
         .rect

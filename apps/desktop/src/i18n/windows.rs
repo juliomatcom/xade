@@ -324,7 +324,7 @@ pub struct Strings {
     pub menu_about: &'static str,
     /// Menu item: the Support dialog.
     pub menu_support: &'static str,
-    /// Menu item: the Remote Relay waitlist.
+    /// Menu item: Remote Relay news on X.
     pub menu_remote_relay: &'static str,
     /// Tooltip of the Remote Relay button and menu item.
     pub top_remote_relay_tip: &'static str,
@@ -690,8 +690,8 @@ pub const EN: Strings = Strings {
     menu_whats_new: "What's new",
     menu_about: "About Xade",
     menu_support: "Support Xade",
-    menu_remote_relay: "Remote Relay (waitlist)",
-    top_remote_relay_tip: "Remote sessions / mobile relay: coming soon. Join the waitlist.",
+    menu_remote_relay: "Remote Relay (news on X)",
+    top_remote_relay_tip: "Remote sessions / mobile relay: coming soon. Follow it on X.",
     menu_exit: "Exit",
     menu_tip: "Menu",
     sidebar_origin_all: "All",

@@ -42,12 +42,6 @@
       "ogTitle": "Términos del servicio — Xade",
       "ogDescription": "Condiciones básicas para usar Xade y xade.pro: licencia MIT, marcas, CLI de terceros y exención de garantías «tal cual»."
     },
-    "newsletter": {
-      "title": "Boletín — Xade",
-      "description": "Suscríbete al boletín de Xade para recibir lanzamientos y noticias importantes, y apúntate a la lista de espera del relé remoto y móvil. Solo en inglés.",
-      "ogTitle": "Boletín — Xade",
-      "ogDescription": "Lanzamientos y noticias importantes de Xade, y la lista de espera del relé remoto."
-    },
     "computerUse": {
       "title": "Computer Use | Xade",
       "description": "Permite que un agente de programación en Xade vea y controle apps en tu propio escritorio: sin VM ni Docker. Por sesión y desactivado por defecto, con aprobaciones y un atajo para detener. macOS primero; Windows y Linux con X11 en vista previa.",
@@ -95,8 +89,8 @@
       "license": "Licencia MIT",
       "rights": "© {{year}} {{owner}}. Todos los derechos reservados.",
       "licenseNote": "El código fuente de Xade se publica bajo la <license>licencia MIT</license>. Xade y el logotipo de Xade son marcas de {{owner}}; la licencia no concede derechos sobre el nombre ni el logotipo.",
-      "newsletter": "Boletín",
-      "computerUse": "Computer Use"
+      "computerUse": "Computer Use",
+      "x": "X"
     }
   },
   "home": {
@@ -445,12 +439,12 @@
     "eyebrow": "Privacidad",
     "title": "Local por arquitectura.",
     "intro": "Xade se ejecuta por completo en tu computadora como app nativa en Rust. Sin cuentas, sin almacenamiento en la nube, sin telemetría y sin proxy entre tú y tus agentes de programación.",
-    "updated": "Última actualización: 7 de diciembre de 2026",
+    "updated": "Última actualización: 10 de diciembre de 2026",
     "guaranteesTitle": "Cómo protege Xade tu trabajo",
     "pillars": {
       "p1": {
         "title": "Cero telemetría y cero rastreo",
-        "body": "Xade no recopila analíticas, métricas de uso, conteos de sesiones ni informes automáticos de fallos. No hay backend de Xade al que informar. Los únicos scripts de terceros de este sitio web están en la página del boletín."
+        "body": "Xade no recopila analíticas, métricas de uso, conteos de sesiones ni informes automáticos de fallos. No hay backend de Xade al que informar. Este sitio web no carga scripts de terceros."
       },
       "p2": {
         "title": "Tus credenciales de CLI permanecen intactas",
@@ -490,11 +484,7 @@
       },
       "n4": {
         "title": "Este sitio web (xade.pro)",
-        "body": "xade.pro es un sitio estático alojado en GitHub Pages. GitHub Pages recibe los metadatos estándar de las peticiones web (incluidas las direcciones IP de los visitantes) para servir las páginas. Para mostrar el conteo total de descargas en el encabezado (medido por GitHub Releases), tu navegador hace una petición GET de solo lectura a api.github.com/repos/juliomatcom/xade/releases y guarda la suma en sessionStorage durante 15 minutos; no se envía ningún identificador de usuario. Salvo en la página del boletín, Xade no agrega cookies, analíticas ni rastreadores de terceros."
-      },
-      "n5": {
-        "title": "Página del boletín (opcional)",
-        "body": "La página del boletín carga un formulario de suscripción de Brevo (sibforms.com) protegido por Google reCAPTCHA. Ambos reciben tu dirección IP y datos del navegador y pueden establecer cookies. Si te suscribes, Brevo guarda tu correo para enviarte el boletín; cada correo incluye un enlace para darte de baja."
+        "body": "xade.pro es un sitio estático alojado en GitHub Pages. GitHub Pages recibe los metadatos estándar de las peticiones web (incluidas las direcciones IP de los visitantes) para servir las páginas. Para mostrar el conteo total de descargas en el encabezado (medido por GitHub Releases), tu navegador hace una petición GET de solo lectura a api.github.com/repos/juliomatcom/xade/releases y guarda la suma en sessionStorage durante 15 minutos; no se envía ningún identificador de usuario. Xade no agrega cookies, analíticas ni rastreadores de terceros."
       }
     },
     "verifyTitle": "Verifícalo tú mismo",
@@ -1016,19 +1006,6 @@
         "supermemoryIntro": "Introducción a Supermemory MCP",
         "supermemorySetup": "Configuración de Supermemory MCP"
       }
-    }
-  },
-  "newsletter": {
-    "eyebrow": "Boletín",
-    "title": "Lanzamientos y noticias. Sin spam.",
-    "intro": "Suscríbete para recibir solo lanzamientos o noticias importantes.",
-    "englishOnly": "El boletín está solo en inglés.",
-    "formTitle": "Formulario de suscripción al boletín",
-    "relay": {
-      "badge": "Muy pronto",
-      "title": "Sesión remota / Relé móvil",
-      "body": "Accede a tus sesiones de Xade desde el teléfono mientras tu ordenador hace el trabajo. Todavía no está disponible.",
-      "join": "Para unirte a la lista de espera, suscríbete abajo: lo anunciaremos en el boletín."
     }
   },
   "computerUse": {

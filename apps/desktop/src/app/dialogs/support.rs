@@ -1,4 +1,4 @@
-//! Support dialog (star, newsletter, share, feedback) and the project's outbound links.
+//! Support dialog (star, follow on X, share, feedback) and the project's outbound links.
 
 use egui::RichText;
 
@@ -9,17 +9,16 @@ use crate::ui::icons;
 
 const REPO: &str = env!("CARGO_PKG_REPOSITORY");
 const SITE_URL: &str = "https://xade.pro/";
-const NEWSLETTER_URL: &str = "https://xade.pro/newsletter/";
-const REMOTE_RELAY_URL: &str = "https://xade.pro/newsletter/#remote-relay";
+const FOLLOW_X_URL: &str = "https://x.com/depre_net";
 const SHARE_X_URL: &str = "https://x.com/intent/post?text=Xade%3A%20a%20team%20of%20coding%20agents%20in%20one%20window.%20Free%2C%20open%20source%2C%20native%20Rust.&url=https%3A%2F%2Fxade.pro%2F";
 
 fn open(ctx: &egui::Context, url: &str) {
     ctx.open_url(egui::OpenUrl::new_tab(url));
 }
 
-/// Opens the website's Remote Relay waitlist.
+/// Opens the project's X profile, where Remote Relay news is announced.
 pub(crate) fn open_remote_relay(ctx: &egui::Context) {
-    open(ctx, REMOTE_RELAY_URL);
+    open(ctx, FOLLOW_X_URL);
 }
 
 /// A button that opens `url`, shown on hover so the user knows where it goes.
@@ -52,9 +51,9 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
 
         ui.add_space(8.0);
         ui.separator();
-        ui.label(RichText::new(t.support_newsletter_note).color(theme::text_muted()));
-        let subscribe = egui::Button::new(icons::with(icons::NEWSLETTER, t.support_subscribe));
-        link_button(ui, subscribe, NEWSLETTER_URL);
+        ui.label(RichText::new(t.support_follow_note).color(theme::text_muted()));
+        let follow = egui::Button::new(icons::with(icons::EXTERNAL_LINK, t.support_follow_x));
+        link_button(ui, follow, FOLLOW_X_URL);
 
         ui.add_space(8.0);
         ui.separator();
@@ -129,7 +128,7 @@ mod tests {
         let t = &crate::i18n::EN.app;
         for label in [
             t.support_star,
-            t.support_subscribe,
+            t.support_follow_x,
             t.support_copy_link,
             t.support_share_x,
             t.support_feedback,

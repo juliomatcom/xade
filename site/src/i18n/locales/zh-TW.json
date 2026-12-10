@@ -42,12 +42,6 @@
       "ogTitle": "服務條款 — Xade",
       "ogDescription": "使用 Xade 與 xade.pro 的基本條款：MIT License、商標、第三方 CLI，以及依現狀提供的免責聲明。"
     },
-    "newsletter": {
-      "title": "電子報 — Xade",
-      "description": "訂閱 Xade 電子報，取得重要版本與消息，並加入遠端工作階段／行動中繼的候補名單。僅提供英文版。",
-      "ogTitle": "電子報 — Xade",
-      "ogDescription": "Xade 的重要版本與消息，以及遠端中繼候補名單。"
-    },
     "computerUse": {
       "title": "Computer Use | Xade",
       "description": "讓 Xade 中的程式代理看見並控制你自己桌面上的應用程式，不需要 VM 或 Docker。以工作階段為單位，預設關閉，並提供核准機制與停止快捷鍵。目前以 macOS 為先；Windows 與 Linux（X11）為預覽版。",
@@ -95,8 +89,8 @@
       "license": "MIT License",
       "rights": "© {{year}} {{owner}}。保留所有權利。",
       "licenseNote": "Xade 原始碼以 <license>MIT License</license> 釋出。Xade 與 Xade 標誌為 {{owner}} 的商標；本授權不授予名稱或標誌的使用權。",
-      "newsletter": "電子報",
-      "computerUse": "Computer Use"
+      "computerUse": "Computer Use",
+      "x": "X"
     }
   },
   "home": {
@@ -445,12 +439,12 @@
     "eyebrow": "隱私權",
     "title": "架構上即為本機優先。",
     "intro": "Xade 以原生 Rust 應用程式的形式，完全在你的電腦上執行。無帳號、無雲端儲存、無遙測，你與程式代理之間也沒有任何代理伺服器。",
-    "updated": "最後更新：2026 年 12 月 7 日",
+    "updated": "最後更新：2026 年 12 月 10 日",
     "guaranteesTitle": "Xade 如何保護你的工作",
     "pillars": {
       "p1": {
         "title": "零遙測與零追蹤",
-        "body": "Xade 不收集分析資料、使用量指標與工作階段數量，也不會自動發送當機信標。沒有需要回報的 Xade 後端。本網站僅電子報頁面使用第三方指令碼。"
+        "body": "Xade 不收集分析資料、使用量指標與工作階段數量，也不會自動發送當機信標。沒有需要回報的 Xade 後端。本網站不載入任何第三方指令碼。"
       },
       "p2": {
         "title": "你的 CLI 憑證保持不動",
@@ -490,11 +484,7 @@
       },
       "n4": {
         "title": "本網站（xade.pro）",
-        "body": "xade.pro 是託管於 GitHub Pages 的靜態網站。GitHub Pages 會接收標準的網頁請求中繼資料（包括訪客 IP 位址）以提供頁面。為了在標頭中顯示歷來下載次數（由 GitHub Releases 統計），你的瀏覽器會向 api.github.com/repos/juliomatcom/xade/releases 發出唯讀 GET 請求，並將加總結果快取於 sessionStorage 15 分鐘；不會傳送任何使用者識別碼。除電子報頁面外，Xade 不新增 Cookie、分析工具或第三方追蹤器。"
-      },
-      "n5": {
-        "title": "電子報頁面（選用）",
-        "body": "電子報頁面會載入 Brevo（sibforms.com）提供、並由 Google reCAPTCHA 保護的訂閱表單。兩者會接收你的 IP 位址與瀏覽器資料，並可能設定 Cookie。若你訂閱，Brevo 會儲存你的電子郵件地址以寄送電子報；每封郵件都附有取消訂閱連結。"
+        "body": "xade.pro 是託管於 GitHub Pages 的靜態網站。GitHub Pages 會接收標準的網頁請求中繼資料（包括訪客 IP 位址）以提供頁面。為了在標頭中顯示歷來下載次數（由 GitHub Releases 統計），你的瀏覽器會向 api.github.com/repos/juliomatcom/xade/releases 發出唯讀 GET 請求，並將加總結果快取於 sessionStorage 15 分鐘；不會傳送任何使用者識別碼。Xade 不新增 Cookie、分析工具或第三方追蹤器。"
       }
     },
     "verifyTitle": "自行驗證",
@@ -1016,19 +1006,6 @@
         "supermemoryIntro": "Supermemory MCP 簡介",
         "supermemorySetup": "Supermemory MCP 設定"
       }
-    }
-  },
-  "newsletter": {
-    "eyebrow": "電子報",
-    "title": "版本與消息，不寄垃圾郵件。",
-    "intro": "訂閱後只會收到重要版本或消息。",
-    "englishOnly": "電子報僅提供英文版。",
-    "formTitle": "電子報訂閱表單",
-    "relay": {
-      "badge": "即將推出",
-      "title": "遠端工作階段／行動中繼",
-      "body": "用手機連到你的 Xade 工作階段，工作仍由你的電腦完成。目前尚未推出。",
-      "join": "想加入候補名單，請在下方訂閱：推出時我們會在電子報中公布。"
     }
   },
   "computerUse": {

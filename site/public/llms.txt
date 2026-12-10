@@ -9,7 +9,7 @@
 - [Teams](https://xade.pro/teams/)
 - [Local AI](https://xade.pro/local-ai/)
 - [Computer Use](https://xade.pro/computer-use/)
-- [Newsletter and Remote Relay waitlist (English only)](https://xade.pro/newsletter/)
+- [Developer on X](https://x.com/depre_net)
 - [Privacy](https://xade.pro/privacy/)
 - [Terms of Service](https://xade.pro/terms/)
 - [Source code](https://github.com/juliomatcom/xade)

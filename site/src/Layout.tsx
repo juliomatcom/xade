@@ -6,6 +6,7 @@ import { activeLocale, href, LOCALE_LABEL, LOCALE_NAME, LOCALE_TAGS, LOCALES, pa
 // Legal name shown in the footer.
 const OWNER = "Julio César Martín Cabrera";
 export const REPO = "https://github.com/juliomatcom/xade";
+const X_PROFILE = "https://x.com/depre_net";
 export const RELEASES = `${REPO}/releases/latest`;
 export const INSTALL = `curl -fsSL https://raw.githubusercontent.com/juliomatcom/xade/main/scripts/install.sh | sh`;
 export const INSTALL_WIN = `irm https://raw.githubusercontent.com/juliomatcom/xade/main/scripts/install.ps1 | iex`;
@@ -365,7 +366,7 @@ export function Footer() {
             <h2 className="text-sm font-semibold text-white">{t("layout.nav.project")}</h2>
             <ul className="mt-4 space-y-3 text-sm text-slate-400">
               <li><a href={REPO} rel="noopener" className="hover:text-white">{t("layout.footer.github")}</a></li>
-              <li><a href={href("/newsletter/")} className="hover:text-white">{t("layout.footer.newsletter")}</a></li>
+              <li><a href={X_PROFILE} rel="noopener" className="hover:text-white">{t("layout.footer.x")}</a></li>
               <li><a href={RELEASES} rel="noopener" className="hover:text-white">{t("layout.footer.releases")}</a></li>
               <li><a href={`${REPO}/issues`} rel="noopener" className="hover:text-white">{t("layout.footer.reportIssue")}</a></li>
               <li><a href={href("/privacy/")} className="hover:text-white">{t("layout.footer.privacy")}</a></li>

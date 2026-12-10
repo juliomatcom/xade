@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.24.4
+
+- **Say hi on X**: the Support dialog now has a short hello and a **Connect on X** button that opens the developer's X profile, in place of the newsletter signup.
+- **Newsletter page removed**: the website no longer has a newsletter page or signup form, and its footer links to X instead. The privacy page is updated: the site now loads no third-party scripts.
+- **Remote Relay button paused**: the phone button in the top bar is greyed out until Remote Relay is ready.
+
 ## 0.24.3
 
 - **Welcome screen in new chats**: a new chat now opens with the icon of the CLI in use and a short greeting; a new team chat shows each member's CLI icon in a row with a hint below. It is just a visual hello: it is never saved and disappears with your first message.

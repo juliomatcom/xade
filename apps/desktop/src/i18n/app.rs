@@ -82,10 +82,10 @@ pub struct Strings {
     pub support_intro: &'static str,
     /// Support button: star the repository.
     pub support_star: &'static str,
-    /// Support dialog: about the newsletter.
-    pub support_newsletter_note: &'static str,
-    /// Support button: subscribe to the newsletter.
-    pub support_subscribe: &'static str,
+    /// Support dialog: about following on X.
+    pub support_follow_note: &'static str,
+    /// Support button: follow on X.
+    pub support_follow_x: &'static str,
     /// Support dialog: ask to share.
     pub support_share_note: &'static str,
     /// Support button: copy the website link.
@@ -353,8 +353,8 @@ pub const EN: Strings = Strings {
     support_title: "Support Xade",
     support_intro: "Xade is free, open source (MIT) and independent. If it helps you, here is how to help back.",
     support_star: "Star us on GitHub",
-    support_newsletter_note: "Important releases and news only, no spam. The newsletter is in English only.",
-    support_subscribe: "Subscribe to the newsletter",
+    support_follow_note: "Hi, I'm Julio. I'm building Xade in my free time. Say hi on X.",
+    support_follow_x: "Connect on X",
     support_share_note: "Share Xade with a friend or your team.",
     support_copy_link: "Copy link",
     support_copied: "Link copied",
