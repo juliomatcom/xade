@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.24.1
+
+- **Horizontal image carousel in chats**: consecutive images in assistant replies now sit side by side in the same horizontal scrollable strip as user-attached pictures, with bottom clearance so the scrollbar never overlaps the **Zoom** buttons.
+
 ## 0.24.0
 
 - **In-app updates with one-click restart**: clicking the update badge in the status bar or **Update** in About now opens an Update dialog showing the version jump and release notes, installs the update in the background on macOS, Linux and Windows, and offers **Restart Xade** when ready (with safe rollback if an install fails).

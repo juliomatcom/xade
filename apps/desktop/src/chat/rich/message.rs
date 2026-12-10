@@ -9,7 +9,9 @@ use egui::{RichText, Stroke, Vec2};
 use egui_commonmark::CommonMarkCache;
 use uuid::Uuid;
 
-use super::blocks::{format_bytes, parse_streaming, streaming_card, RichBlock, RichBlocksCache};
+use super::blocks::{
+    format_bytes, parse_streaming, streaming_card, CachedBlock, RichBlock, RichBlocksCache,
+};
 use super::markdown::markdown;
 use super::path_links::PathLinks;
 use crate::chat::canvas::{Canvases, Status, OPENED_FOR};
@@ -52,8 +54,33 @@ impl RichView<'_> {
     /// A finished message (`id` names its text); returns a clicked file path.
     pub fn message(&mut self, ui: &mut egui::Ui, id: Uuid, text: &str) -> Option<PathBuf> {
         let mut clicked = None;
-        for (i, block) in self.blocks.blocks(id, text).iter().enumerate() {
-            match block.view(text) {
+        let blocks = self.blocks.blocks(id, text);
+        let mut i = 0;
+        while i < blocks.len() {
+            // Two or more pictures in a row sit side by side.
+            let (run, consumed) = picture_run(blocks, text, i);
+            if run.len() > 1 {
+                let pictures = run.iter().enumerate().map(|(n, &(alt, dest))| {
+                    let picture = Picture {
+                        key: MediaKey::image(dest, self.cwd),
+                        title: if alt.is_empty() { dest } else { alt },
+                        source: None,
+                        attachment: false,
+                        strip: true,
+                    };
+                    (egui::Id::unique(("rich_img", id, i, n)), picture)
+                });
+                show_picture_strip(
+                    ui,
+                    self.md_cache,
+                    self.media,
+                    ("rich_img_strip", id, i),
+                    pictures,
+                );
+                i += consumed;
+                continue;
+            }
+            match blocks[i].view(text) {
                 RichBlock::Markdown(md) => {
                     let find = self.find.as_deref_mut();
                     let link =
@@ -66,6 +93,7 @@ impl RichView<'_> {
                     draw(ui, self.md_cache, self.media, self.cwd, id, rich);
                 }
             }
+            i += 1;
         }
         clicked
     }
@@ -137,7 +165,7 @@ pub fn attached_image_previews(
     }
     ui.add_space(4.0);
     let strip = items.len() > 1;
-    let mut pictures = items.into_iter().map(|(idx, dest, key)| {
+    let pictures = items.into_iter().map(|(idx, dest, key)| {
         (
             egui::Id::unique(("user_attach_img", message_id, idx)),
             Picture {
@@ -155,17 +183,59 @@ pub fn attached_image_previews(
         }
         return;
     }
-    // Side by side, scrolling sideways, however many there are.
+    show_picture_strip(
+        ui,
+        cache,
+        media,
+        ("user_attach_strip", message_id),
+        pictures,
+    );
+}
+
+/// The pictures that start at block `start`, as (alt, dest), and how many blocks they take;
+/// blank text between two of them does not break the run. Empty when `start` is not a picture.
+fn picture_run<'a>(
+    blocks: &'a [CachedBlock],
+    text: &'a str,
+    start: usize,
+) -> (Vec<(&'a str, &'a str)>, usize) {
+    let mut run = Vec::new();
+    let mut consumed = 0;
+    for (n, block) in blocks[start..].iter().enumerate() {
+        match block.view(text) {
+            RichBlock::Image { alt, dest } => {
+                run.push((alt, dest));
+                consumed = n + 1;
+            }
+            RichBlock::Markdown(md) if md.trim().is_empty() => {}
+            _ => break,
+        }
+    }
+    (run, consumed)
+}
+
+/// Pictures side by side, scrolling sideways however many there are. Each has a fixed width,
+/// since the room left in the row shrinks with every picture.
+fn show_picture_strip<'a>(
+    ui: &mut egui::Ui,
+    cache: &mut CommonMarkCache,
+    media: &MediaCache,
+    salt: impl Hash + Debug,
+    pictures: impl Iterator<Item = (egui::Id, Picture<'a>)>,
+) {
     egui::ScrollArea::horizontal()
-        .id_salt(("user_attach_strip", message_id))
+        .id_salt(salt)
         .auto_shrink([false, true])
         .show(ui, |ui| {
             ui.horizontal_top(|ui| {
                 ui.spacing_mut().item_spacing.x = ATTACH_GAP;
-                for (id, picture) in pictures.by_ref() {
+                for (id, picture) in pictures {
                     ui.vertical(|ui| picture.show(ui, cache, media, id));
                 }
             });
+            // Room for the floating scrollbar under the thumbnails.
+            let scroll = &ui.spacing().scroll;
+            ui.add_space(scroll.bar_width + scroll.bar_outer_margin + 4.0);
         });
 }
 
@@ -367,26 +437,23 @@ struct Picture<'a> {
     source: Option<&'a str>,
     /// Attached to a user message: a file that is gone is a quiet note, not an error.
     attachment: bool,
-    /// One of several attachments laid out side by side: a fixed width, since the room left in
-    /// the row shrinks with every picture.
+    /// One of several pictures laid out side by side (see `show_picture_strip`).
     strip: bool,
 }
 
 impl Picture<'_> {
     /// The most a picture takes, frame included.
     fn room(&self, ui: &egui::Ui) -> Vec2 {
-        if !self.attachment {
-            return egui::vec2(
+        if self.strip {
+            egui::vec2(MAX_ATTACH_W, MAX_ATTACH_H)
+        } else if self.attachment {
+            egui::vec2(ui.available_width().min(MAX_ATTACH_W), MAX_ATTACH_H)
+        } else {
+            egui::vec2(
                 ui.available_width().min(media::MAX_INLINE_W),
                 media::MAX_INLINE_H,
-            );
+            )
         }
-        let width = if self.strip {
-            MAX_ATTACH_W
-        } else {
-            ui.available_width().min(MAX_ATTACH_W)
-        };
-        egui::vec2(width, MAX_ATTACH_H)
     }
 
     fn show(
@@ -903,6 +970,42 @@ mod tests {
             assert!(size.x <= MAX_ATTACH_W && size.y <= MAX_ATTACH_H, "{size:?}");
             assert!(size.x > 100.0, "not squeezed: {size:?}");
         }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn consecutive_assistant_images_sit_side_by_side_and_a_single_one_stays_large() {
+        let (dir, paths) = attach_images(&[(2000, 500), (1000, 1000), (2000, 1000)]);
+        let leak = |text: String| -> &'static str { Box::leak(text.into_boxed_str()) };
+
+        let mut h = chat(leak(format!(
+            "![first]({})\n\n![second]({})\n\n![third]({})",
+            paths[0], paths[1], paths[2]
+        )));
+        assert_eq!(load(&mut h), 3);
+        let rects: Vec<_> = ["first", "second", "third"]
+            .iter()
+            .map(|alt| h.get_by_label(alt).rect())
+            .collect();
+        for pair in rects.windows(2) {
+            assert!(pair[1].min.x > pair[0].max.x, "left to right: {rects:?}");
+            assert!(
+                (pair[1].min.y - pair[0].min.y).abs() < 1.0,
+                "one band, not stacked: {rects:?}"
+            );
+        }
+        for r in &rects {
+            assert!(
+                r.width() <= MAX_ATTACH_W && r.height() <= MAX_ATTACH_H,
+                "{r:?}"
+            );
+        }
+
+        // A lone picture keeps the full inline size.
+        let mut h = chat(leak(format!("![alone]({})", paths[2])));
+        assert_eq!(load(&mut h), 1);
+        let size = h.get_by_label("alone").rect().size();
+        assert!(size.x > MAX_ATTACH_W, "{size:?}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
