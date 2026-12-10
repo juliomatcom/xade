@@ -169,7 +169,6 @@ pub(super) fn team_feed(
     ui: &mut egui::Ui,
     vm: &mut MultiSessionVm,
     members: &HashMap<SessionId, SessionVm>,
-    handles: &[String],
     md_cache: &mut CommonMarkCache,
     media: &MediaCache,
 ) -> Option<PathBuf> {
@@ -215,14 +214,13 @@ pub(super) fn team_feed(
                 let width = ui.available_width();
                 let mut rows = vm.row_heights.begin(ui, content_top.y, viewport);
                 if entries.is_empty() && !any_live {
-                    let roster = handles
+                    let clis: Vec<_> = vm
+                        .member_ids
                         .iter()
-                        .map(|h| format!("#{h}"))
-                        .collect::<Vec<_>>()
-                        .join(", ");
-                    ui.label(
-                        RichText::new((tw.multi_team_ready)(&roster)).color(theme::text_muted()),
-                    );
+                        .filter_map(|id| members.get(id))
+                        .map(|m| m.session.provider_id)
+                        .collect();
+                    crate::chat::welcome::show(ui, &clis, tw.multi_team_ready);
                 }
                 for (i, entry) in entries.iter().enumerate() {
                     let lines = entry.text.len() as f32 / (width / 8.0).max(20.0);

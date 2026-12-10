@@ -1,7 +1,6 @@
 import type { TFunction } from "i18next";
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { Trans, useTranslation } from "react-i18next";
-import LazyLogo from "./LazyLogo";
 import Carousel, { CursorIcon } from "./Carousel";
 import Backdrop from "./Backdrop";
 import ScrollArrows from "./ScrollArrows";
@@ -476,9 +475,7 @@ export default function App() {
                 <a href={`${REPO}/issues`} className="rounded-lg border border-edge px-5 py-2.5 text-sm font-semibold text-white transition hover:border-slate-500">{t("home.openSource.reportIssue")}</a>
               </div>
             </div>
-            <div className="mx-auto aspect-square w-full max-w-xs">
-              <LazyLogo />
-            </div>
+            <img src="/xade-matrix.gif" alt="Xade logo assembling from falling jade matrix code" width={480} height={480} loading="lazy" decoding="async" className="mx-auto aspect-square w-full max-w-xs rounded-3xl" />
           </div>
         </section>
       </main>

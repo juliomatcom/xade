@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.24.3
+
+- **Welcome screen in new chats**: a new chat now opens with the icon of the CLI in use and a short greeting; a new team chat shows each member's CLI icon in a row with a hint below. It is just a visual hello: it is never saved and disappears with your first message.
+- **Lighter website**: the animation in "Open source, built in the open" is now a light matrix-code GIF of the Xade logo.
+
 ## 0.24.2
 
 - **Text selection fix**: selecting several lines in a chat or a Markdown preview now highlights just the text: no more hidden first letters, stray blocks on blank lines and lists, or thin gaps between words.

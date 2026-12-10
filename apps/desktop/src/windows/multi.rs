@@ -225,7 +225,7 @@ pub fn show(
         .show(ui, |ui| match vm.active_tab {
             MultiTab::Team => {
                 approval_jump_strip(ui, vm, members);
-                out.open_file = team_feed(ui, vm, members, &handles, md_cache, env.media);
+                out.open_file = team_feed(ui, vm, members, md_cache, env.media);
             }
             MultiTab::Member(sid) => {
                 if let Some(member) = members.get_mut(&sid) {

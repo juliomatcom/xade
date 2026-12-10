@@ -80,7 +80,18 @@ pub fn show(
     egui::CentralPanel::default()
         .frame(egui::Frame::NONE)
         .show(ui, |ui| {
-            out.open_file = conversation::show(ui, vm, md_cache, env.media)
+            if vm.messages.is_empty() && vm.live_text.is_empty() {
+                let t = &crate::i18n::t().windows;
+                let name = env
+                    .providers
+                    .iter()
+                    .find(|p| p.id() == vm.session.provider_id)
+                    .map_or(t.session_agent_fallback, |p| p.display_name());
+                let clis = [vm.session.provider_id];
+                crate::chat::welcome::show(ui, &clis, &(t.welcome_single)(name));
+            } else {
+                out.open_file = conversation::show(ui, vm, md_cache, env.media)
+            }
         });
     subagent_window(ui.ctx(), vm, md_cache, env.media);
     out

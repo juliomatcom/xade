@@ -10,3 +10,4 @@ pub mod mention;
 pub mod rich;
 pub mod session_picker;
 pub mod turn_files;
+pub mod welcome;

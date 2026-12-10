@@ -480,8 +480,10 @@ pub struct Strings {
     pub multi_thinking_tip: &'static str,
     /// Button stopping one member.
     pub multi_stop: &'static str,
-    /// Empty feed text with the member handles.
-    pub multi_team_ready: fn(&str) -> String,
+    /// Greeting under the member row of an empty Team feed.
+    pub multi_team_ready: &'static str,
+    /// Greeting of an empty single chat (the CLI's name).
+    pub welcome_single: fn(&str) -> String,
     /// Label of a member that is answering.
     pub multi_responding: &'static str,
     /// Live status of a member that is thinking.
@@ -766,7 +768,8 @@ pub const EN: Strings = Strings {
     multi_locked: "(locked)",
     multi_thinking_tip: "Thinking",
     multi_stop: "Stop",
-    multi_team_ready: |roster| format!("Team ready ({roster}). Send a prompt to everyone, or address one model with #handle: message."),
+    multi_team_ready: "Your team is ready. Send a prompt to everyone, or address one model with #handle: message.",
+    welcome_single: |cli| format!("{cli} is ready. What are we building?"),
     multi_responding: "responding\u{2026}",
     multi_thinking_tokens: |n| format!("Thinking\u{2026} ~{n} tokens"),
     multi_to_all: "To: All",
