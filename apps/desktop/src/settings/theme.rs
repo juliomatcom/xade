@@ -239,6 +239,9 @@ pub const ROW_CLASS: ClassName = ClassName::from_static("xade::row");
 /// Class of a Stop button: outlined in `danger`, filled faintly under the pointer.
 pub const STOP_CLASS: ClassName = ClassName::from_static("xade::stop");
 
+/// Class of a guest-review Stop button: outlined in `warn`, filled faintly under the pointer.
+pub const WARN_STOP_CLASS: ClassName = ClassName::from_static("xade::warn_stop");
+
 /// Class of a secondary action button (Fork, Continue as multi-session): a jade tint with a
 /// soft outline, the accent fill under the pointer.
 pub const SECONDARY_CLASS: ClassName = ClassName::from_static("xade::secondary");
@@ -300,6 +303,14 @@ impl StyleProvider<ButtonStyle> for ButtonLook {
                 Color32::TRANSPARENT
             } else {
                 danger().gamma_multiply(0.16)
+            };
+        }
+        if args.classes.has_class(WARN_STOP_CLASS.as_str()) {
+            frame.stroke.color = warn();
+            frame.fill = if idle {
+                Color32::TRANSPARENT
+            } else {
+                warn().gamma_multiply(0.16)
             };
         }
         if args.classes.has_class(SECONDARY_CLASS.as_str()) {

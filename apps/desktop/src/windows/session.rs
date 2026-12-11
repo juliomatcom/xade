@@ -128,7 +128,6 @@ fn header(ui: &mut egui::Ui, vm: &mut SessionVm, env: &Env, out: &mut ViewOut) {
     let fork = std::cell::Cell::new(None);
     let promote_multi = std::cell::Cell::new(false);
     let review = std::cell::Cell::new(None);
-    let stop_review = std::cell::Cell::new(false);
     let mut renamed = None;
     // Computed before the closures: both menus and the buttons read them, and the title takes
     // the session mutably.
@@ -152,14 +151,12 @@ fn header(ui: &mut egui::Ui, vm: &mut SessionVm, env: &Env, out: &mut ViewOut) {
                     .on_hover_text(vm.cwd.display().to_string());
             }
             // Before the truncating labels, which take all the width left.
-            if let Some(target) = fork_button(ui, vm, env) {
-                fork.set(Some(target));
-            }
             if let Some(target) = review_button(ui, vm, env) {
                 review.set(Some(target));
             }
-            if review_indicator(ui, vm, env) {
-                stop_review.set(true);
+            review_indicator(ui, vm, env);
+            if let Some(target) = fork_button(ui, vm, env) {
+                fork.set(Some(target));
             }
             if multi_button(ui, vm, env) {
                 promote_multi.set(true);
@@ -180,11 +177,11 @@ fn header(ui: &mut egui::Ui, vm: &mut SessionVm, env: &Env, out: &mut ViewOut) {
             renamed = title_label(ui, vm, &title);
         },
         |ui| {
-            if let Some(target) = fork_menu_item(ui, env, fork_why) {
-                fork.set(Some(target));
-            }
             if let Some(target) = review_menu_item(ui, env, review_why) {
                 review.set(Some(target));
+            }
+            if let Some(target) = fork_menu_item(ui, env, fork_why) {
+                fork.set(Some(target));
             }
             if multi_menu_item(ui, multi_why) {
                 promote_multi.set(true);
@@ -194,12 +191,6 @@ fn header(ui: &mut egui::Ui, vm: &mut SessionVm, env: &Env, out: &mut ViewOut) {
     );
     if let Some(reviewer) = review.get() {
         out.review = Some(reviewer);
-    }
-    if stop_review.get() {
-        vm.review_cancelling = true;
-        let _ = env.cmd_tx.send(ManagerCmd::CancelReviewDiff {
-            session_id: vm.session.id,
-        });
     }
     out.fork = fork.get();
     out.promote_multi = promote_multi.get();
@@ -472,10 +463,10 @@ fn review_button(ui: &mut egui::Ui, vm: &SessionVm, env: &Env) -> Option<Provide
     chosen
 }
 
-/// While a review runs: who is reviewing and a button to stop it (returns true when clicked).
-fn review_indicator(ui: &mut egui::Ui, vm: &SessionVm, env: &Env) -> bool {
+/// While a review runs: who is reviewing (the Stop button sits inline in the composer).
+fn review_indicator(ui: &mut egui::Ui, vm: &SessionVm, env: &Env) {
     let Some(reviewer) = vm.review_running else {
-        return false;
+        return;
     };
     let t = &crate::i18n::t().windows;
     let name = env
@@ -488,12 +479,6 @@ fn review_indicator(ui: &mut egui::Ui, vm: &SessionVm, env: &Env) -> bool {
             .small()
             .color(theme::text_muted()),
     );
-    if vm.review_cancelling {
-        return false;
-    }
-    ui.small_button(icons::CANCEL)
-        .on_hover_text(t.session_review_cancel_tip)
-        .clicked()
 }
 
 /// The header menu's Review changes submenu, disabled with `why_not` as its tip.

@@ -326,6 +326,11 @@ pub fn stop_button<'a>(text: impl Into<RichText>) -> egui::Button<'a> {
     egui::Button::new(text.into().color(theme::danger())).with_class(theme::STOP_CLASS)
 }
 
+/// A composer's Stop button for a running guest diff review (in `warn`).
+pub fn warn_stop_button<'a>(text: impl Into<RichText>) -> egui::Button<'a> {
+    egui::Button::new(text.into().color(theme::warn())).with_class(theme::WARN_STOP_CLASS)
+}
+
 /// An on/off button on a header. On, it takes the primary fill, so the state stands out.
 pub fn toggle(ui: &mut egui::Ui, on: bool, label: &str) -> egui::Response {
     let button = if on {

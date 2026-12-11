@@ -38,8 +38,6 @@ pub struct Strings {
     pub session_review_to: fn(&str) -> String,
     /// Shown while a provider reviews the changes.
     pub session_review_running: fn(&str) -> String,
-    /// Tooltip of the button that stops a review.
-    pub session_review_cancel_tip: &'static str,
     /// Accessible name of the header's review button, and the header menu's submenu.
     pub menu_review_changes: &'static str,
     /// Why a session cannot become a multi-session: it is busy.
@@ -561,7 +559,6 @@ pub const EN: Strings = Strings {
     session_review_no_provider: "No provider available to review",
     session_review_to: |name| format!("Review with {name}"),
     session_review_running: |name| format!("{name} reviewing\u{2026}"),
-    session_review_cancel_tip: "Stop the review",
     menu_review_changes: "Review diff",
     session_multi_busy: "Add models when the session is idle",
     session_multi_no_provider: "No provider available",

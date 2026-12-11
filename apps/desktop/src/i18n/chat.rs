@@ -62,6 +62,7 @@ pub struct Strings {
     pub composer_send: &'static str,
     /// Hover text of the stop button.
     pub composer_stop: &'static str,
+    pub composer_stop_review: fn(&str) -> String,
     /// Hover text of the thinking effort menu.
     pub composer_thinking_tip: &'static str,
     /// Hover text of the send button while a turn runs.
@@ -222,6 +223,7 @@ pub const EN: Strings = Strings {
     composer_queued_line: |line| format!("Queued: {line}"),
     composer_send: "Send",
     composer_stop: "Stop",
+    composer_stop_review: |name| format!("Stop review from {name}"),
     composer_thinking_tip: "Thinking",
     composer_tip_queue: "Queue: sent when the turn ends",
     composer_tip_queue_or_steer: |other| {

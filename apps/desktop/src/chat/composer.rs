@@ -114,9 +114,11 @@ pub fn show(ui: &mut egui::Ui, vm: &mut SessionVm, env: &Env) -> ComposerOut {
         job.wrap.break_anywhere = break_all;
         ui.fonts_mut(|f| f.layout_job(job))
     };
+    let review_stop = vm.review_running.filter(|_| !vm.review_cancelling);
     let input_box = crate::ui::controls::message_box(focused).show(ui, |ui| {
         ui.horizontal_top(|ui| {
-            let w = input_width(ui, streaming.then_some(""));
+            let extra = review_stop.map_or(0.0, |_| BUTTON_SIZE + ui.spacing().item_spacing.x);
+            let w = (input_width(ui, streaming.then_some("")) - extra).max(40.0);
             // A pasted wall of text scrolls inside the box instead of growing the panel.
             let max_h = INPUT_MAX_ROWS as f32 * ui.text_style_height(&egui::TextStyle::Body);
             let input_h = ui
@@ -180,6 +182,21 @@ pub fn show(ui: &mut egui::Ui, vm: &mut SessionVm, env: &Env) -> ComposerOut {
                 if streaming && stop_button(ui, "", t.composer_stop).clicked() {
                     vm.queued.clear();
                     let _ = env.cmd_tx.send(ManagerCmd::Interrupt { session_id: id });
+                }
+                if let Some(reviewer) = review_stop {
+                    let fallback = crate::i18n::t().windows.session_agent_fallback;
+                    let name = env
+                        .providers
+                        .iter()
+                        .find(|p| p.id() == reviewer)
+                        .map_or(fallback, |p| p.display_name());
+                    let tip = (t.composer_stop_review)(name);
+                    if review_stop_button(ui, &tip).clicked() {
+                        vm.review_cancelling = true;
+                        let _ = env
+                            .cmd_tx
+                            .send(ManagerCmd::CancelReviewDiff { session_id: id });
+                    }
                 }
                 let can_send = (idle || running) && !vm.input.trim().is_empty() && !attaching;
                 let mut resp = send_button(ui, can_send);
@@ -297,6 +314,16 @@ pub(crate) fn stop_button(ui: &mut egui::Ui, label: &str, tip: &str) -> egui::Re
         ui.painter().galley(at, text, theme::danger());
     }
     ui.painter().rect_filled(square, 0.0, theme::danger());
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tip));
+    resp.on_hover_text(tip)
+}
+
+/// Like `stop_button`, in `warn`, to cancel a running guest diff review inline in the composer.
+fn review_stop_button(ui: &mut egui::Ui, tip: &str) -> egui::Response {
+    let size = egui::vec2(BUTTON_SIZE, BUTTON_SIZE);
+    let resp = ui.add(crate::ui::controls::warn_stop_button("").min_size(size));
+    let square = egui::Rect::from_center_size(resp.rect.center(), egui::Vec2::splat(STOP_SQUARE));
+    ui.painter().rect_filled(square, 0.0, theme::warn());
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tip));
     resp.on_hover_text(tip)
 }
