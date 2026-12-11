@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.24.6
+
+- **Fresher light theme**: surfaces now step clearly from the sidebar to the chat, and the message box and cards are white so they stand out. Selected rows are softer, ignored files are easier to read, and Send and other primary buttons stay readable when hovered.
+- **Clearer Send and Stop buttons**: the Send arrow stays visible while it is dimmed, and the Stop square is now filled red.
+
 ## 0.24.5
 
 - **Steadier Computer Use dialog**: on macOS its buttons no longer move when the driver check finishes, so a quick click on **Disable** is not missed.

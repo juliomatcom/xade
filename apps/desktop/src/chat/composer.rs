@@ -273,12 +273,9 @@ pub(crate) fn settle_input(
 pub(crate) fn send_button(ui: &mut egui::Ui, enabled: bool) -> egui::Response {
     let button = crate::ui::controls::primary_button("").min_size(egui::Vec2::splat(BUTTON_SIZE));
     let resp = ui.add_enabled(enabled, button);
-    let mut color = theme::on_accent();
-    if !enabled {
-        // Dimmed but opaque: see-through strokes show a dot where they overlap.
-        color = theme::accent_fill().lerp_to_gamma(color, ui.visuals().disabled_alpha());
-    }
-    let stroke = egui::Stroke::new(2.0, color);
+    // Opaque even when disabled: the button's own fill is what fades, and see-through strokes
+    // show a dot where they overlap.
+    let stroke = egui::Stroke::new(2.0, theme::on_accent());
     let center = resp.rect.center();
     crate::ui::scroll_nav::paint_arrow(ui.painter(), center, true, SEND_ARROW, stroke);
     let name = crate::i18n::t().chat.composer_send;
@@ -299,9 +296,7 @@ pub(crate) fn stop_button(ui: &mut egui::Ui, label: &str, tip: &str) -> egui::Re
         let at = egui::pos2(square.right() + STOP_GAP, center.y - text.size().y / 2.0);
         ui.painter().galley(at, text, theme::danger());
     }
-    let stroke = egui::Stroke::new(1.5, theme::danger());
-    ui.painter()
-        .rect_stroke(square, 0.0, stroke, egui::StrokeKind::Middle);
+    ui.painter().rect_filled(square, 0.0, theme::danger());
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tip));
     resp.on_hover_text(tip)
 }

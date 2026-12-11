@@ -159,22 +159,22 @@ macro_rules! palette {
 }
 
 palette! {
-    bg_app = "#0f1216", "#e4e6e9";
+    bg_app = "#0f1216", "#e8eaed";
     /// Left sidebar fill.
-    bg_sidebar = "#161a20", "#dfe2e6";
+    bg_sidebar = "#161a20", "#dcdfe3";
     /// Bottom status bar fill.
-    bg_status = "#161a20", "#dfe2e6";
+    bg_status = "#161a20", "#dcdfe3";
     bg_panel = "#161a20", "#d8dce1";
     /// Session window frame and body.
-    bg_window = "#141313", "#ebecef";
+    bg_window = "#141313", "#f3f4f6";
     /// Selected toggles, targets and text: a jade tint.
-    bg_selected = "#0b4a39", "#b2dccb";
+    bg_selected = "#0b4a39", "#c9e6da";
     /// Faint fill of a selected row in the sidebar: the workspace and the focused file.
     bg_row_selected = "#10b98124", "#05966924";
     /// File (editor) window frame and body: a step further from the surroundings than
     /// `bg_window`.
     bg_file = "#0f0e0e", "#f1f2f4";
-    bg_raised = "#1f1e1e", "#f1f2f4";
+    bg_raised = "#1f1e1e", "#ffffff";
     /// Hover fill, one step away from `bg_raised` and `bg_button`.
     bg_hover = "#2a2828", "#c9ced6";
     /// Fill of a button at rest.
@@ -182,22 +182,22 @@ palette! {
     /// Faint fill behind inline code.
     bg_code_inline = "#ffffff12", "#0000000f";
     /// Tool and command cards and code blocks in the chat: darker than the window around them.
-    bg_terminal = "#0d0c0c", "#dfe2e7";
+    bg_terminal = "#0d0c0c", "#e6e8ec";
     border = "#2e2c2c", "#c0c5cd";
     /// Border of the message input: clearly visible against `bg_hover`.
     border_strong = "#4a4848", "#8d949f";
     /// High-contrast outline of the user's message bubbles.
-    border_light = "#bfb9b9", "#5e6570";
+    border_light = "#bfb9b9", "#9aa1ab";
     text = "#d6dae1", "#161a1f";
     text_muted = "#8a93a1", "#4a535e";
     /// Sidebar names of files and folders that `.gitignore` excludes: dimmer than `text`.
-    text_ignored = "#6f7785", "#6b737e";
+    text_ignored = "#6f7785", "#5b636e";
     /// Brand jade; links, focus and tab lines, and accent-colored text.
     accent = "#059669", "#03684c";
     /// Fill of primary buttons: darker than `accent`, so `on_accent` stays readable.
     accent_fill = "#047857", "#047857";
     /// Hover and active fills of accent widgets.
-    accent_hover = "#10b981", "#34d399";
+    accent_hover = "#10b981", "#065f46";
     /// Text on primary buttons.
     on_accent = "#ffffff", "#ffffff";
     ok = "#34d399", "#046b4a";
