@@ -13,6 +13,12 @@ use xade_grok::GrokProvider;
 
 const WAIT: Duration = Duration::from_secs(20);
 
+/// Held while a child is spawned. On macOS std makes a pipe and then marks it close-on-exec in a
+/// second call, so a child forked by another test thread in between inherits this one's stdin
+/// write end and the stub never sees EOF: it is then killed (`Exited` without code 0) once the
+/// stdin-close wait is over. One spawn at a time leaves no such window.
+static SPAWN: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 struct Fake {
     _dir: tempfile::TempDir,
     log: PathBuf,
@@ -48,6 +54,7 @@ impl Fake {
         auto: bool,
         resume: Option<&str>,
     ) -> SessionHandle {
+        let _one_at_a_time = SPAWN.lock().unwrap_or_else(|e| e.into_inner());
         self.provider
             .spawn(SpawnConfig {
                 cwd: std::env::temp_dir(),
@@ -174,10 +181,11 @@ async fn a_prompt_queued_during_the_handshake_runs_in_order() {
         .iter()
         .any(|e| matches!(e, ProviderEvent::AssistantText { .. })));
     assert_eq!(turns(&evs), [(false, false)]);
-    assert!(matches!(
-        evs.last(),
-        Some(ProviderEvent::Exited { code: Some(0) })
-    ));
+    assert!(
+        matches!(evs.last(), Some(ProviderEvent::Exited { code: Some(0) })),
+        "last event: {:?}",
+        evs.last()
+    );
     // The model is already the current one: nothing to set.
     assert_eq!(f.methods(), ["initialize", "session/new", "session/prompt"]);
     let sent = f.sent();
