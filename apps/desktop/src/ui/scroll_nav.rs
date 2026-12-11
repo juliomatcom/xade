@@ -7,6 +7,8 @@ use egui::{Id, Rect, Sense, Stroke, Vec2};
 use crate::settings::theme;
 
 const DIAMETER: f32 = 28.0;
+/// Space between the two arrows.
+const GAP: f32 = 10.0;
 /// Right gap clears the floating scroll bar.
 const INSET: Vec2 = Vec2::new(22.0, 10.0);
 /// Slack for sub-pixel offsets.
@@ -89,7 +91,7 @@ pub fn show<R>(ui: &egui::Ui, out: &egui::scroll_area::ScrollAreaOutput<R>, nav_
         if resp.clicked() {
             jump = if is_up { (true, false) } else { (false, true) };
         }
-        corner.y -= DIAMETER + 4.0;
+        corner.y -= DIAMETER + GAP;
     }
     if jump != (false, false) {
         let key = key(nav_id);
@@ -232,7 +234,7 @@ mod tests {
             self.inner.right_bottom()
                 - INSET
                 - Vec2::splat(DIAMETER / 2.0)
-                - Vec2::new(0.0, nth * (DIAMETER + 8.0))
+                - Vec2::new(0.0, nth * (DIAMETER + GAP))
         }
     }
 

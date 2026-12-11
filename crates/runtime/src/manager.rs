@@ -1108,10 +1108,6 @@ impl SessionManager {
         let (cancel, cancel_rx) = watch::channel(false);
         self.reviews
             .insert(session_id, ActiveReview { run, cancel });
-        self.emit(
-            Some(session_id),
-            AppEventKind::DiffReviewStarted { reviewer },
-        );
         let job = ReviewJob {
             providers: self.providers.clone(),
             writer: self.writer.clone(),

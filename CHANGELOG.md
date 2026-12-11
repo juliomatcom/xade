@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.28.2
+
+- **Inline warning in the diff review dialog**: starting a guest diff review when there are no uncommitted changes (or outside a git repo) now keeps the review dialog open with an inline warning banner instead of closing silently.
+- **More breathing room between scroll arrows**: increased the spacing between the top/bottom scroll arrows in chat and file windows.
+
 ## 0.28.1
 
 - **Open link in browser from right-click menu**: right-clicking any part of a web link—or selecting a URL and right-clicking—in chats, Markdown previews, or text editors now offers **Open link in browser**.

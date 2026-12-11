@@ -34,6 +34,10 @@ pub struct ReviewModal {
     pub session_files: usize,
     /// Review every uncommitted change instead of the session's files.
     pub whole_tree: bool,
+    /// True while checking the diff before the reviewer starts; prevents double-submitting.
+    pub starting: bool,
+    /// Inline warning (e.g. no uncommitted changes) kept inside the modal instead of closing it.
+    pub warning: Option<String>,
 }
 
 /// One provider's entry in `review_prefs.json`.
@@ -135,6 +139,8 @@ impl App {
             effort,
             session_files: self.session_files(session_id).len(),
             whole_tree: false,
+            starting: false,
+            warning: None,
         });
     }
 
@@ -314,12 +320,33 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                 (t.review_modal_scope_session)(modal.session_files)
             };
             ui.label(RichText::new(line).color(theme::text_muted()));
-            crate::ui::controls::checkbox(ui, &mut modal.whole_tree, t.review_modal_all);
+            if crate::ui::controls::checkbox(ui, &mut modal.whole_tree, t.review_modal_all)
+                .changed()
+            {
+                modal.warning = None;
+            }
+        }
+        if let Some(warning) = &modal.warning {
+            ui.add_space(10.0);
+            egui::Frame::new()
+                .fill(theme::warn_bg())
+                .stroke(egui::Stroke::new(1.0, theme::warn()))
+                .corner_radius(egui::CornerRadius::ZERO)
+                .inner_margin(egui::Margin::same(8))
+                .show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.label(
+                        RichText::new(crate::ui::icons::with(crate::ui::icons::WARNING, warning))
+                            .color(theme::warn()),
+                    );
+                });
         }
         ui.add_space(12.0);
+        let starting = modal.starting;
         crate::ui::modal_actions(ui, |ui| {
             start = ui
-                .add(
+                .add_enabled(
+                    !starting,
                     egui::Button::new(RichText::new(t.review_modal_start).color(theme::bg_app()))
                         .fill(theme::accent()),
                 )
@@ -327,18 +354,18 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
             cancel = ui.button(t.dialog_cancel).clicked();
         });
     });
-    // Enter submits, unless a picker is open: there it belongs to the picker.
-    let enter = ctx.input(|i| i.key_pressed(egui::Key::Enter)) && !egui::Popup::is_any_open(ctx);
+    // Enter submits, unless a picker is open or a check is already in flight.
+    let starting = app.review_modal.as_ref().is_some_and(|m| m.starting);
+    let enter = !starting
+        && ctx.input(|i| i.key_pressed(egui::Key::Enter))
+        && !egui::Popup::is_any_open(ctx);
     if start || enter {
-        if let Some(m) = app.review_modal.take() {
-            app.start_review(
-                session_id,
-                provider,
-                m.model_id.clone(),
-                m.effort,
-                m.whole_tree,
-            );
-            app.remember_review_choice(provider, m.model_id, m.effort);
+        if let Some(m) = app.review_modal.as_mut() {
+            m.starting = true;
+            m.warning = None;
+            let (model_id, effort, whole_tree) = (m.model_id.clone(), m.effort, m.whole_tree);
+            app.start_review(session_id, provider, model_id.clone(), effort, whole_tree);
+            app.remember_review_choice(provider, model_id, effort);
         }
     } else if cancel || resp.should_close() {
         app.review_modal = None;
@@ -473,7 +500,8 @@ mod tests {
         frame(&mut app, vec![]);
         assert!(cmds.try_recv().is_err(), "nothing starts by itself");
         frame(&mut app, vec![enter]);
-        assert!(app.review_modal.is_none());
+        // Stays open until `DiffReviewStarted` confirms a diff exists, or a warning shows inline.
+        assert!(app.review_modal.as_ref().is_some_and(|m| m.starting));
         // Sent once the instructions are read, off the UI thread.
         let sent = std::time::Instant::now();
         let cmd = loop {

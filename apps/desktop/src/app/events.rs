@@ -272,6 +272,13 @@ impl App {
                 self.report(ErrorReport::new(crate::i18n::t().app.err_generic, message))
             }
             (Some(id), AppEventKind::DiffReviewStarted { reviewer }) => {
+                if self
+                    .review_modal
+                    .as_ref()
+                    .is_some_and(|m| m.session_id == id)
+                {
+                    self.review_modal = None;
+                }
                 if let Some(vm) = self.sessions.get_mut(&id) {
                     vm.review_running = Some(reviewer);
                     vm.review_cancelling = false;
@@ -293,6 +300,23 @@ impl App {
                     ..
                 },
             ) => {
+                if is_warning {
+                    if let Some(modal) = self.review_modal.as_mut().filter(|m| m.session_id == id) {
+                        modal.starting = false;
+                        modal.warning = Some(message);
+                        if let Some(vm) = self.sessions.get_mut(&id) {
+                            vm.review_running = None;
+                            vm.review_cancelling = false;
+                        }
+                        return;
+                    }
+                } else if self
+                    .review_modal
+                    .as_ref()
+                    .is_some_and(|m| m.session_id == id)
+                {
+                    self.review_modal = None;
+                }
                 // A window that is gone (the session closed) has nobody to tell; stopping a review
                 // is not an error either.
                 let report = self.sessions.get_mut(&id).is_some_and(|vm| {

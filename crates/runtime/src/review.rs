@@ -19,7 +19,7 @@ use crate::git::{git_working_tree_diff_for, DiffError};
 use crate::throwaway::{
     extract, supported_effort, ExtractError, ExtractOutput, PermissionPolicy, Throwaway, Throwaways,
 };
-use crate::{flush, AppEvent, ReviewScope};
+use crate::{flush, AppEvent, AppEventKind, ReviewScope};
 
 /// `Message::tool_name` of a review posted into a session by a guest provider.
 pub const DIFF_REVIEW_TOOL: &str = "diff_review";
@@ -243,6 +243,11 @@ impl ReviewJob {
                 }
                 e => ReviewError::error(format!("Could not review the changes: {e}.")),
             })?;
+        // Only announce that the review started once there is a diff to send to the provider.
+        let _ = self.events.send(AppEvent {
+            session_id: Some(session_id),
+            kind: AppEventKind::DiffReviewStarted { reviewer },
+        });
         let (model_id, effort) = match self.model_id.clone() {
             Some(model) => (model, self.effort.unwrap_or(Effort::Default)),
             None => match self.reader.last_model_choice(reviewer).await {

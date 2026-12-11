@@ -87,10 +87,9 @@ fn a_review_lands_in_the_chat_and_reaches_the_sessions_model_with_the_next_messa
     x.ui.get_by_label(xade::i18n::EN.app.review_modal_start)
         .click();
     x.settle();
-    assert!(
-        x.ui.query_by_label(title.as_str()).is_none(),
-        "Start closes it"
-    );
+    x.wait_for("Start closes the modal", |ui| {
+        ui.query_by_label(title.as_str()).is_none()
+    });
 
     // The review is in the chat, tagged, without its suggested prompt tags; that prompt is in a
     // block under it, and the message box stays empty until the user takes it.
