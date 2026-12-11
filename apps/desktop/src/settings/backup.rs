@@ -674,7 +674,10 @@ mod tests {
                 id: uuid::Uuid::new_v4(),
                 multi_session_id: mid,
                 seq: 1,
-                kind: TeamMessageKind::User { target: None },
+                kind: TeamMessageKind::User {
+                    target: None,
+                    delivery: None,
+                },
                 content_text: "go".into(),
                 created_at: now,
             }))

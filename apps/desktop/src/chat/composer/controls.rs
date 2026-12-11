@@ -35,13 +35,7 @@ pub(crate) fn attach_button(ui: &mut egui::Ui) -> bool {
         stroke,
         egui::StrokeKind::Inside,
     );
-    ui.painter().text(
-        rect.center(),
-        egui::Align2::CENTER_CENTER,
-        "+",
-        egui::FontId::proportional(20.0),
-        visuals.fg_stroke.color,
-    );
+    crate::ui::controls::paint_centered_glyph(ui, rect, "+", 20.0, visuals.fg_stroke.color);
     resp.on_hover_text(crate::i18n::t().chat.composer_attach_tip)
         .clicked()
 }
@@ -225,7 +219,11 @@ fn pill_label(
         icon,
         0.0,
         egui::TextFormat {
-            font_id: egui::FontId::new(base.size + 2.5, base.family.clone()),
+            // At the button size, where the icon font's grid is whole pixels.
+            font_id: egui::FontId::new(
+                egui::TextStyle::Button.resolve(ui.style()).size,
+                base.family.clone(),
+            ),
             color,
             valign: egui::Align::Center,
             line_height,

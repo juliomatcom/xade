@@ -556,7 +556,10 @@ fn promoting_a_single_session_opens_the_multi_window_and_closes_the_single_windo
         id: uuid::Uuid::new_v4(),
         multi_session_id: mid,
         seq: 1,
-        kind: TeamMessageKind::User { target: None },
+        kind: TeamMessageKind::User {
+            target: None,
+            delivery: None,
+        },
         content_text: "hello".into(),
         created_at: now,
     };

@@ -7,6 +7,8 @@ use crate::workspace::find::ChatFind;
 pub(crate) enum CombinedKind {
     User {
         target: Option<String>,
+        /// How the prompt reached members that were mid-turn.
+        delivery: Option<xade_core::Delivery>,
     },
     MemberReply {
         handle: String,
@@ -88,10 +90,11 @@ pub(super) fn collect_combined_feed(
     let mut entries = Vec::new();
     for tm in &vm.team_messages {
         let (kind_rank, kind) = match &tm.kind {
-            TeamMessageKind::User { target } => (
+            TeamMessageKind::User { target, delivery } => (
                 0,
                 CombinedKind::User {
                     target: target.clone(),
+                    delivery: *delivery,
                 },
             ),
             TeamMessageKind::Broadcast {
@@ -349,7 +352,7 @@ pub(super) fn combined_entry_row(
 ) -> Option<PathBuf> {
     let tw = &crate::i18n::t().windows;
     conversation::with_time(ui, entry.created_at, |ui| match &entry.kind {
-        CombinedKind::User { target } => conversation::bubble(
+        CombinedKind::User { target, delivery } => conversation::bubble(
             ui,
             conversation::Tail::Right,
             theme::bg_raised(),
@@ -358,7 +361,17 @@ pub(super) fn combined_entry_row(
                 let to = target
                     .as_deref()
                     .map_or_else(|| tw.multi_to_all.to_string(), |h| (tw.multi_to_handle)(h));
-                ui.label(RichText::new(to).small().strong().color(theme::accent()));
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new(to).small().strong().color(theme::accent()));
+                    if let Some(d) = delivery {
+                        let tc = &crate::i18n::t().chat;
+                        let (label, color) = match d {
+                            xade_core::Delivery::Queued => (tc.bubble_queued, theme::text_muted()),
+                            xade_core::Delivery::Steered => (tc.bubble_steering, theme::warn()),
+                        };
+                        ui.label(RichText::new(label).small().strong().color(color));
+                    }
+                });
                 let find = view.find.as_deref_mut();
                 let clicked =
                     view.links

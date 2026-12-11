@@ -119,10 +119,14 @@ fn header(ui: &mut egui::Ui, vm: &mut SessionVm, env: &Env, out: &mut ViewOut) {
     let maximized = env.maximized == Some(vm.session.id);
     let origin = vm.session.origin;
     let badge = |ui: &mut egui::Ui| controls::header_badge(ui, home::origin_label(origin));
-    let mut fork = None;
-    let mut promote_multi = false;
+    let fork = std::cell::Cell::new(None);
+    let promote_multi = std::cell::Cell::new(false);
     let mut renamed = None;
-    header::header(
+    // Computed before the closures: both menus and the buttons read them, and the title takes
+    // the session mutably.
+    let fork_why = fork_blocker(vm, env.fork_targets);
+    let multi_why = multi_blocker(vm, env.fork_targets);
+    header::header_with_menu(
         ui,
         header::HeaderState {
             maximized,
@@ -139,8 +143,12 @@ fn header(ui: &mut egui::Ui, vm: &mut SessionVm, env: &Env, out: &mut ViewOut) {
                     .on_hover_text(vm.cwd.display().to_string());
             }
             // Before the truncating labels, which take all the width left.
-            fork = fork_button(ui, vm, env);
-            promote_multi = multi_button(ui, vm, env);
+            if let Some(target) = fork_button(ui, vm, env) {
+                fork.set(Some(target));
+            }
+            if multi_button(ui, vm, env) {
+                promote_multi.set(true);
+            }
             if let Some(tex) = conversation::cli_symbol(ui.ctx(), vm.session.provider_id) {
                 ui.add(
                     egui::Image::new(&tex)
@@ -156,9 +164,18 @@ fn header(ui: &mut egui::Ui, vm: &mut SessionVm, env: &Env, out: &mut ViewOut) {
             .on_hover_text(provider);
             renamed = title_label(ui, vm, &title);
         },
+        |ui| {
+            if let Some(target) = fork_menu_item(ui, env, fork_why) {
+                fork.set(Some(target));
+            }
+            if multi_menu_item(ui, multi_why) {
+                promote_multi.set(true);
+            }
+            ui.separator();
+        },
     );
-    out.fork = fork;
-    out.promote_multi = promote_multi;
+    out.fork = fork.get();
+    out.promote_multi = promote_multi.get();
     out.rename = renamed;
 }
 
@@ -237,20 +254,16 @@ fn fork_button(ui: &mut egui::Ui, vm: &SessionVm, env: &Env) -> Option<ProviderI
     }
     let resp = ui
         .add_enabled_ui(why_not.is_none(), |ui| {
-            ui.menu_button(icons::FORK, |ui| {
-                for target in env.fork_targets {
-                    let name = env
-                        .providers
-                        .iter()
-                        .find(|p| p.id() == *target)
-                        .map_or(t.session_agent_fallback, |p| p.display_name());
-                    if ui.button((t.session_fork_to)(name)).clicked() {
-                        chosen = Some(*target);
-                        ui.close();
+            let button = controls::secondary_icon_button(ui, icons::FORK);
+            let resp = egui::containers::menu::MenuButton::from_button(button)
+                .ui(ui, |ui| {
+                    if let Some(target) = fork_targets_menu(ui, env.providers, env.fork_targets) {
+                        chosen = Some(target);
                     }
-                }
-            })
-            .response
+                })
+                .0;
+            controls::paint_button_glyph(ui, &resp, icons::FORK);
+            resp
         })
         .inner;
     match why_not {
@@ -258,6 +271,67 @@ fn fork_button(ui: &mut egui::Ui, vm: &SessionVm, env: &Env) -> Option<ProviderI
         None => resp.on_hover_text(t.session_fork_tip),
     };
     chosen
+}
+
+/// One button per provider a session can be forked to; returns the one clicked.
+pub(crate) fn fork_targets_menu(
+    ui: &mut egui::Ui,
+    providers: &[std::sync::Arc<dyn xade_core::AgentProvider>],
+    targets: &[ProviderId],
+) -> Option<ProviderId> {
+    let t = &crate::i18n::t().windows;
+    let mut chosen = None;
+    for target in targets {
+        let name = providers
+            .iter()
+            .find(|p| p.id() == *target)
+            .map_or(t.session_agent_fallback, |p| p.display_name());
+        if ui.button((t.session_fork_to)(name)).clicked() {
+            chosen = Some(*target);
+            ui.close();
+        }
+    }
+    chosen
+}
+
+/// The header menu's Fork submenu, disabled with `why_not` as its tip when the session cannot
+/// be forked now.
+fn fork_menu_item(
+    ui: &mut egui::Ui,
+    env: &Env,
+    why_not: Option<&'static str>,
+) -> Option<ProviderId> {
+    let t = &crate::i18n::t().windows;
+    let mut chosen = None;
+    let resp = ui
+        .add_enabled_ui(why_not.is_none(), |ui| {
+            ui.menu_button(icons::with(icons::FORK, t.menu_fork_session), |ui| {
+                chosen = fork_targets_menu(ui, env.providers, env.fork_targets);
+            })
+            .response
+        })
+        .inner;
+    if let Some(tip) = why_not {
+        resp.on_disabled_hover_text(tip);
+    }
+    chosen
+}
+
+/// The header menu's Continue as Multi-Session item; returns whether it was clicked.
+fn multi_menu_item(ui: &mut egui::Ui, why_not: Option<&'static str>) -> bool {
+    let t = &crate::i18n::t().windows;
+    let resp = ui.add_enabled(
+        why_not.is_none(),
+        egui::Button::new(icons::with(icons::MULTI, t.menu_promote_multi)),
+    );
+    let clicked = resp.clicked();
+    if clicked {
+        ui.close();
+    }
+    if let Some(tip) = why_not {
+        resp.on_disabled_hover_text(tip);
+    }
+    clicked
 }
 
 /// Why this single session cannot be promoted to a multi-session now, or `None` when it can.
@@ -277,7 +351,9 @@ pub(crate) fn multi_blocker(vm: &SessionVm, targets: &[ProviderId]) -> Option<&'
 /// Button in a single session's header to add models and continue as a multi-session.
 fn multi_button(ui: &mut egui::Ui, vm: &SessionVm, env: &Env) -> bool {
     let why_not = multi_blocker(vm, env.fork_targets);
-    let resp = ui.add_enabled(why_not.is_none(), egui::Button::new(icons::MULTI));
+    let button = controls::secondary_icon_button(ui, icons::MULTI);
+    let resp = ui.add_enabled(why_not.is_none(), button);
+    controls::paint_button_glyph(ui, &resp, icons::MULTI);
     let clicked = resp.clicked();
     match why_not {
         Some(tip) => resp.on_disabled_hover_text(tip),

@@ -635,6 +635,8 @@ pub const PL: Strings = Strings {
         menu_refresh_sessions: "Odśwież sesje",
         menu_stop_turn: "Zatrzymaj turę",
         menu_toggle_auto: "Przełącz tryb Auto",
+        menu_fork_session: "Rozgałęź sesję",
+        menu_promote_multi: "Kontynuuj jako sesję wieloagentową",
         menu_files: "Pliki",
         menu_new_file: "Nowy plik",
         menu_open_file: "Otwórz plik",

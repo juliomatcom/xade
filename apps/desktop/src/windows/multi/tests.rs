@@ -23,6 +23,15 @@ fn handle_completion_and_target_prefix_helpers() {
 
 /// Every text painted by the window on `tab`, with where it landed.
 fn painted(tab: MultiTab, member: SessionVm) -> Vec<(String, egui::Rect)> {
+    painted_with(tab, member, Vec::new())
+}
+
+/// Like [`painted`], with `team` as the prompts and broadcasts already in the Team feed.
+fn painted_with(
+    tab: MultiTab,
+    member: SessionVm,
+    team: Vec<(TeamMessageKind, &str)>,
+) -> Vec<(String, egui::Rect)> {
     let ctx = egui::Context::default();
     crate::settings::theme::apply(&ctx);
     let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
@@ -50,7 +59,19 @@ fn painted(tab: MultiTab, member: SessionVm) -> Vec<(String, egui::Rect)> {
         updated_at: now,
         team_id: None,
     };
-    let mut vm = MultiSessionVm::new(multi, "/tmp".into(), vec![sid], Vec::new());
+    let team_messages = team
+        .into_iter()
+        .enumerate()
+        .map(|(i, (kind, text))| TeamMessage {
+            id: uuid::Uuid::new_v4(),
+            multi_session_id: multi.id,
+            seq: i as i64 + 1,
+            kind,
+            content_text: text.into(),
+            created_at: now + time::Duration::seconds(i as i64),
+        })
+        .collect();
+    let mut vm = MultiSessionVm::new(multi, "/tmp".into(), vec![sid], team_messages);
     if tab != MultiTab::Team {
         vm.active_tab = MultiTab::Member(sid);
     }
@@ -160,7 +181,10 @@ fn team_feed_autoscrolls_after_send_for_all_and_individual_targets() {
         .map(|i| {
             team_msg(
                 i,
-                TeamMessageKind::User { target: None },
+                TeamMessageKind::User {
+                    target: None,
+                    delivery: None,
+                },
                 &format!("filler team prompt {i}"),
             )
         })
@@ -216,7 +240,10 @@ fn team_feed_autoscrolls_after_send_for_all_and_individual_targets() {
     //    followed 16ms later by live streaming text.
     vm.team_messages.push(team_msg(
         30,
-        TeamMessageKind::User { target: None },
+        TeamMessageKind::User {
+            target: None,
+            delivery: None,
+        },
         "zzall_prompt",
     ));
     vm.scroll_to_end = true;
@@ -279,6 +306,7 @@ fn team_feed_autoscrolls_after_send_for_all_and_individual_targets() {
         32,
         TeamMessageKind::User {
             target: Some("opus-1".into()),
+            delivery: None,
         },
         "zzindiv_prompt",
     ));
@@ -333,7 +361,10 @@ fn the_team_feed_is_rebuilt_only_when_a_message_arrives() {
         id: uuid::Uuid::new_v4(),
         multi_session_id: multi.id,
         seq: 0,
-        kind: TeamMessageKind::User { target: None },
+        kind: TeamMessageKind::User {
+            target: None,
+            delivery: None,
+        },
         content_text: text.into(),
         created_at: now,
     };
@@ -432,7 +463,10 @@ fn bench_team_feed_3_members_150_messages() {
             id: uuid::Uuid::new_v4(),
             multi_session_id: multi_id,
             seq: i,
-            kind: TeamMessageKind::User { target: None },
+            kind: TeamMessageKind::User {
+                target: None,
+                delivery: None,
+            },
             content_text: format!("team prompt {i}"),
             created_at: now + time::Duration::seconds(i * 3),
         })
@@ -442,4 +476,28 @@ fn bench_team_feed_3_members_150_messages() {
     crate::bench::frames("team feed 3x150", egui::vec2(700.0, 900.0), |ui| {
         show(ui, &mut vm, &mut members, &mut cache, &env, false);
     });
+}
+
+#[test]
+fn the_team_feed_marks_prompts_that_were_queued_or_steered() {
+    use xade_core::Delivery;
+    let user = |delivery| TeamMessageKind::User {
+        target: None,
+        delivery,
+    };
+    let mut member = crate::chat::composer::test_support::vm(String::new());
+    member.session.agent_handle = Some("opus-1".into());
+    let texts = painted_with(
+        MultiTab::Team,
+        member,
+        vec![
+            (user(None), "plain prompt"),
+            (user(Some(Delivery::Queued)), "queued prompt"),
+            (user(Some(Delivery::Steered)), "steered prompt"),
+        ],
+    );
+    let t = &crate::i18n::EN.chat;
+    let count = |label: &str| texts.iter().filter(|(s, _)| s == label).count();
+    assert_eq!(count(t.bubble_queued), 1, "{texts:?}");
+    assert_eq!(count(t.bubble_steering), 1, "{texts:?}");
 }

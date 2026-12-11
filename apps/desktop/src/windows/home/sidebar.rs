@@ -162,7 +162,6 @@ const ICON_BUTTON: f32 = 26.0;
 /// A square icon button of the sidebar actions row. Painted by hand so the glyph's ink, not its
 /// advance box, is centered (carets and arrows sit off-center in their font box).
 fn icon_button(ui: &mut egui::Ui, glyph: &str) -> egui::Response {
-    use egui::emath::GuiRounding as _;
     let (rect, resp) = ui.allocate_exact_size(egui::Vec2::splat(ICON_BUTTON), egui::Sense::click());
     if ui.is_rect_visible(rect) {
         let enabled = ui.is_enabled();
@@ -190,13 +189,13 @@ fn icon_button(ui: &mut egui::Ui, glyph: &str) -> egui::Response {
         } else {
             theme::text_muted().gamma_multiply(0.65)
         };
-        let galley =
-            ui.painter()
-                .layout_no_wrap(glyph.to_owned(), egui::FontId::proportional(16.0), color);
-        // Center the glyph's ink, then land on a whole physical pixel so strokes stay sharp.
-        let ink = galley.mesh_bounds;
-        let pos = (rect.center() - ink.center().to_vec2()).round_to_pixels(ui.pixels_per_point());
-        ui.painter().galley(pos, galley, color);
+        crate::ui::controls::paint_centered_glyph(
+            ui,
+            rect,
+            glyph,
+            crate::settings::config::DEFAULT_FONT_SIZE,
+            color,
+        );
     }
     resp
 }
@@ -335,6 +334,8 @@ pub(super) fn app_menu(app: &mut App, ui: &mut egui::Ui) {
             ui.separator();
             action_item(app, ui, w.menu_stop_turn, Action::Stop);
             action_item(app, ui, w.menu_toggle_auto, Action::ToggleAuto);
+            ui.separator();
+            focused_session_items(app, ui);
         });
         ui.menu_button(icons::with(icons::FILE, w.menu_files), |ui| {
             action_item(app, ui, w.menu_new_file, Action::NewFile);
@@ -513,6 +514,45 @@ pub(super) fn action_item(app: &mut App, ui: &mut egui::Ui, label: &str, action:
     let button = egui::Button::new(label).shortcut_text(keymap::shortcut_text(action));
     if ui.add_enabled(app.action_enabled(action), button).clicked() {
         app.run_action(action);
+    }
+}
+
+/// Fork and Continue as Multi-Session for the focused session; both are disabled, with the
+/// reason as a tip, when no session is focused or it cannot do either now.
+fn focused_session_items(app: &mut App, ui: &mut egui::Ui) {
+    let w = &crate::i18n::t().windows;
+    let targets = app.selectable_providers();
+    let focused = app.focused_session();
+    let vm = focused.and_then(|id| app.sessions.get(&id));
+    let fork_why = vm.and_then(|vm| crate::windows::session::fork_blocker(vm, &targets));
+    let multi_why = vm.and_then(|vm| crate::windows::session::multi_blocker(vm, &targets));
+    let has_session = vm.is_some();
+    let mut fork = None;
+    let resp = ui
+        .add_enabled_ui(has_session && fork_why.is_none(), |ui| {
+            ui.menu_button(icons::with(icons::FORK, w.menu_fork_session), |ui| {
+                fork = crate::windows::session::fork_targets_menu(ui, &app.providers, &targets);
+            })
+            .response
+        })
+        .inner;
+    if let Some(tip) = fork_why {
+        resp.on_disabled_hover_text(tip);
+    }
+    let promote = ui.add_enabled(
+        has_session && multi_why.is_none(),
+        egui::Button::new(icons::with(icons::MULTI, w.menu_promote_multi)),
+    );
+    let promote_clicked = promote.clicked();
+    if let Some(tip) = multi_why {
+        promote.on_disabled_hover_text(tip);
+    }
+    if let (Some(id), Some(target)) = (focused, fork) {
+        app.fork_session(id, target);
+    }
+    if let (Some(id), true) = (focused, promote_clicked) {
+        app.open_promote_multi(id);
+        ui.close();
     }
 }
 

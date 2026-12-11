@@ -1315,7 +1315,10 @@ mod tests {
                 id: Uuid::new_v4(),
                 multi_session_id: multi_id,
                 seq: 0,
-                kind: xade_core::TeamMessageKind::User { target: None },
+                kind: xade_core::TeamMessageKind::User {
+                    target: None,
+                    delivery: None,
+                },
                 content_text: "needle in prompt".into(),
                 created_at: now + time::Duration::seconds(1),
             },

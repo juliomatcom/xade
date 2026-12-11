@@ -84,7 +84,10 @@ fn multi_events_only_scroll_to_end_on_user_prompts() {
                     id: uuid::Uuid::new_v4(),
                     multi_session_id: multi_id,
                     seq: 2,
-                    kind: TeamMessageKind::User { target },
+                    kind: TeamMessageKind::User {
+                        target,
+                        delivery: None,
+                    },
                     content_text: "hi".into(),
                     created_at: now,
                 },

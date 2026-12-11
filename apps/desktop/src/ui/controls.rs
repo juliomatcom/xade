@@ -5,15 +5,24 @@ use egui::RichText;
 
 use crate::settings::theme;
 
-/// The frame of a chat's message box, the same in single and multi-session windows.
-pub fn message_box() -> egui::Frame {
-    let fill = match theme::mode() {
-        theme::Mode::Dark => theme::bg_hover(),
-        theme::Mode::Light => theme::bg_raised(),
+/// The frame of a chat's message box, the same in single and multi-session windows: a quiet
+/// border at rest and the accent while its input has focus. The width is the same either way,
+/// so focusing never moves the text.
+pub fn message_box(focused: bool) -> egui::Frame {
+    // The light accent is dark, for text: as a ring around a white box it reads as a black line,
+    // so it is lightened.
+    let (fill, rest, ring) = match theme::mode() {
+        theme::Mode::Dark => (theme::bg_hover(), theme::border_strong(), theme::accent()),
+        theme::Mode::Light => (
+            theme::bg_raised(),
+            theme::border(),
+            theme::accent().lerp_to_gamma(egui::Color32::WHITE, 0.3),
+        ),
     };
+    let border = if focused { ring } else { rest };
     egui::Frame::new()
         .fill(fill)
-        .stroke(egui::Stroke::new(1.5, theme::border_strong()))
+        .stroke(egui::Stroke::new(1.5, border))
         .corner_radius(theme::MESSAGE_BOX_RADIUS)
         .inner_margin(egui::Margin::same(6))
 }
@@ -172,6 +181,146 @@ pub fn primary_button<'a>(text: impl Into<RichText>) -> egui::Button<'a> {
     egui::Button::new(text.into().color(theme::on_accent())).fill(theme::accent_fill())
 }
 
+/// Paints `glyph` at `size` points centered in `rect` by its drawn ink, not its advance box
+/// (arrows, carets and crosses sit off-center in their font box), on a whole physical pixel.
+pub fn paint_centered_glyph(
+    ui: &egui::Ui,
+    rect: egui::Rect,
+    glyph: &str,
+    size: f32,
+    color: egui::Color32,
+) {
+    use egui::emath::GuiRounding as _;
+    let galley =
+        ui.painter()
+            .layout_no_wrap(glyph.to_owned(), egui::FontId::proportional(size), color);
+    let ink = galley.mesh_bounds;
+    let pos = (rect.center() - ink.center().to_vec2()).round_to_pixels(ui.pixels_per_point());
+    ui.painter().galley(pos, galley, color);
+}
+
+/// How a window-control button is colored: fills at rest, hovered and pressed, the glyph and
+/// the hover outline.
+struct WindowButtonLook {
+    bg: egui::Color32,
+    hover: egui::Color32,
+    fg: egui::Color32,
+    outline: egui::Color32,
+    pressed: egui::Color32,
+}
+
+/// A neutral window-control button (collapse, maximize): a quiet square with a muted outline
+/// under the pointer.
+pub fn window_button(ui: &mut egui::Ui, glyph: &str, tip: &str) -> egui::Response {
+    window_button_with(
+        ui,
+        glyph,
+        tip,
+        WindowButtonLook {
+            bg: theme::bg_button(),
+            hover: theme::bg_hover(),
+            fg: theme::text(),
+            outline: theme::text_muted(),
+            pressed: theme::bg_selected(),
+        },
+    )
+}
+
+/// The window's close button: the same square, tinted red.
+pub fn close_window_button(ui: &mut egui::Ui, glyph: &str, tip: &str) -> egui::Response {
+    let bg = theme::diff_del_bg();
+    let fg = theme::danger();
+    window_button_with(
+        ui,
+        glyph,
+        tip,
+        WindowButtonLook {
+            bg,
+            hover: bg,
+            fg,
+            outline: fg,
+            pressed: bg.blend(fg.gamma_multiply(0.35)),
+        },
+    )
+}
+
+/// A 22 pt square button with its glyph centered by its ink; an accent outline marks keyboard
+/// focus.
+fn window_button_with(
+    ui: &mut egui::Ui,
+    glyph: &str,
+    tip: &str,
+    look: WindowButtonLook,
+) -> egui::Response {
+    const SIDE: f32 = 22.0;
+    let (rect, resp) = ui.allocate_exact_size(egui::Vec2::splat(SIDE), egui::Sense::click());
+    if ui.is_rect_visible(rect) {
+        let radius = egui::CornerRadius::same(theme::BUTTON_RADIUS);
+        let down = resp.is_pointer_button_down_on();
+        let fill = if down {
+            look.pressed
+        } else if resp.hovered() {
+            look.hover
+        } else {
+            look.bg
+        };
+        let painter = ui.painter();
+        painter.rect_filled(rect, radius, fill);
+        let outline = if resp.has_focus() {
+            Some(theme::accent())
+        } else if resp.hovered() || down {
+            Some(look.outline)
+        } else {
+            None
+        };
+        if let Some(color) = outline {
+            painter.rect_stroke(
+                rect,
+                radius,
+                egui::Stroke::new(1.0, color),
+                egui::StrokeKind::Inside,
+            );
+        }
+        paint_centered_glyph(
+            ui,
+            rect,
+            glyph,
+            crate::settings::config::DEFAULT_FONT_SIZE,
+            look.fg,
+        );
+    }
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tip));
+    resp.on_hover_text(tip)
+}
+
+/// A secondary action button: a jade tint and outline with `ok` text.
+pub fn secondary_button<'a>(text: impl Into<RichText>) -> egui::Button<'a> {
+    egui::Button::new(text.into().color(theme::ok())).with_class(theme::SECONDARY_CLASS)
+}
+
+/// A secondary button for `glyph` alone, as wide as a text button holding it (the padding of the
+/// theme around the glyph's advance) and one control tall. Its text is empty: draw the glyph on
+/// the response with `paint_button_glyph`, centered by its ink (the glyphs sit off center in
+/// their font boxes, so a text button leans to one side).
+pub fn secondary_icon_button<'a>(ui: &egui::Ui, glyph: &str) -> egui::Button<'a> {
+    let font = egui::TextStyle::Button.resolve(ui.style());
+    let advance = ui
+        .painter()
+        .layout_no_wrap(glyph.to_owned(), font, theme::ok())
+        .size()
+        .x;
+    let width = advance + 2.0 * ui.spacing().button_padding.x;
+    egui::Button::new("")
+        .with_class(theme::SECONDARY_CLASS)
+        .min_size(egui::vec2(width, ui.spacing().interact_size.y))
+}
+
+/// Draws `glyph` in the jade of a secondary button, centered on `resp`.
+pub fn paint_button_glyph(ui: &egui::Ui, resp: &egui::Response, glyph: &str) {
+    let size = egui::TextStyle::Button.resolve(ui.style()).size;
+    paint_centered_glyph(ui, resp.rect, glyph, size, theme::ok());
+}
+
 /// A composer's Stop button (`text` includes its glyph).
 pub fn stop_button<'a>(text: impl Into<RichText>) -> egui::Button<'a> {
     egui::Button::new(text.into().color(theme::danger())).with_class(theme::STOP_CLASS)
@@ -214,6 +363,14 @@ pub fn header_badge(ui: &mut egui::Ui, text: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_message_box_border_shows_focus_without_changing_size() {
+        let (rest, focused) = (message_box(false), message_box(true));
+        assert_ne!(rest.stroke.color, focused.stroke.color);
+        assert_eq!(rest.stroke.width, focused.stroke.width);
+        assert_eq!(rest.total_margin(), focused.total_margin());
+    }
 
     const CELL: f32 = 4.5;
 
@@ -383,5 +540,42 @@ mod tests {
         let (early, later) = (colors(0.1), colors(0.2));
         assert_eq!(early.len(), later.len());
         assert!(early != later, "the same pixels at both times");
+    }
+
+    #[test]
+    fn window_buttons_are_square_with_the_glyph_ink_centered() {
+        let ctx = egui::Context::default();
+        crate::settings::theme::apply(&ctx);
+        let raw = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(200.0, 100.0),
+            )),
+            ..Default::default()
+        };
+        let mut rect = None;
+        let mut out = ctx.run_ui(raw, |ui| {
+            let resp = close_window_button(ui, crate::ui::icons::CLOSE, "Close");
+            rect = Some(resp.rect);
+        });
+        let rect = rect.unwrap();
+        assert_eq!(rect.size(), egui::Vec2::splat(22.0));
+        let mut ink = None;
+        fn walk(s: &egui::Shape, ink: &mut Option<egui::Rect>) {
+            match s {
+                egui::Shape::Text(t) => {
+                    *ink = Some(t.galley.mesh_bounds.translate(t.pos.to_vec2()));
+                }
+                egui::Shape::Vec(l) => l.iter().for_each(|s| walk(s, ink)),
+                _ => {}
+            }
+        }
+        out.shapes.iter().for_each(|c| walk(&c.shape, &mut ink));
+        out.textures_delta.clear();
+        let off = ink.expect("glyph drawn").center() - rect.center();
+        assert!(
+            off.x.abs() <= 0.5 && off.y.abs() <= 0.5,
+            "glyph off-center by {off:?}"
+        );
     }
 }

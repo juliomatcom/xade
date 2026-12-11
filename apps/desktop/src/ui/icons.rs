@@ -132,6 +132,7 @@ mod tests {
                     egui::FontFamily::Monospace,
                     config::semibold_family(),
                     config::chat_family(),
+                    config::chat_code_family(),
                 ]
                 .into_iter()
                 .flat_map(|fam| {

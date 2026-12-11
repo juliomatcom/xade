@@ -136,8 +136,8 @@ While Computer Use is on, `Ctrl+Alt+Shift+K` (`⌃⌥⇧K` on macOS) works from 
 | `bg_row_selected` | `#10b98124` | `#05966924` | The selected workspace and the focused window's file in the sidebar: a faint, translucent fill. |
 | `bg_file` | `#0f0e0e` | `#f1f2f4` | File (editor) window frame and body: a step further from the surroundings than `bg_window`. |
 | `bg_raised` | `#1f1e1e` | `#f1f2f4` | Cards, message bubbles and other raised surfaces. |
-| `bg_hover` | `#2a2828` | `#c9ced6` | Hover fill, one step away from `bg_raised` and `bg_button`. |
-| `bg_button` | `#1f1e1e` | `#d6dae0` | Buttons and dropdowns at rest. |
+| `bg_hover` | `#2a2828` | `#d3d8df` | Hover fill, one step away from `bg_raised` and `bg_button`. |
+| `bg_button` | `#1f1e1e` | `#ffffff` | Buttons and dropdowns at rest. |
 | `bg_code_inline` | `#ffffff12` | `#0000000f` | Faint fill behind inline code. |
 | `bg_terminal` | `#0d0c0c` | `#dfe2e7` | Tool and command cards and code blocks in the chat: darker than the window around them. |
 | `border` | `#2e2c2c` | `#c0c5cd` | Thin borders around panels, cards and windows. |

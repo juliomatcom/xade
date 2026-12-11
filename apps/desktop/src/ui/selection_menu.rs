@@ -341,6 +341,11 @@ fn clipboard_text() -> Option<String> {
     (!text.is_empty()).then_some(text)
 }
 
+/// A row of the selection menu: flat until hovered, like the rows of the app's other menus.
+fn menu_item<'a>(content: impl egui::IntoAtoms<'a>) -> egui::Button<'a> {
+    egui::Button::new(content).frame_when_inactive(false)
+}
+
 pub fn show(app: &mut App, ctx: &egui::Context) {
     let asked = ctx.data_mut(|d| d.remove_temp::<Asked>(Id::unique(ASKED)));
     if app.view != View::Workspace {
@@ -406,26 +411,26 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                     ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
                     let t = &crate::i18n::t().ui;
                     if editable_editor.is_some() {
-                        let button = egui::Button::new(t.selection_cut)
+                        let button = menu_item(t.selection_cut)
                             .shortcut_text(crate::settings::keymap::command_text(egui::Key::X));
                         cut = ui.add_enabled(selected, button).clicked();
                     }
-                    let button = egui::Button::new(icons::with(icons::COPY, t.selection_copy))
+                    let button = menu_item(icons::with(icons::COPY, t.selection_copy))
                         .shortcut_text(crate::settings::keymap::command_text(egui::Key::C));
                     copy = ui.add_enabled(selected, button).clicked();
                     if editable_editor.is_some() && has_paste {
-                        let button = egui::Button::new(t.selection_paste)
+                        let button = menu_item(t.selection_paste)
                             .shortcut_text(crate::settings::keymap::command_text(egui::Key::V));
                         paste = ui.add(button).clicked();
                     }
-                    let button = egui::Button::new(icons::with(icons::SEARCH, t.selection_find))
+                    let button = menu_item(icons::with(icons::SEARCH, t.selection_find))
                         .shortcut_text(crate::settings::keymap::shortcut_text(Action::Find));
                     find = ui
                         .add_enabled(selected && searchable(source), button)
                         .clicked();
-                    let button = egui::Button::new(icons::with(icons::QUOTE, t.selection_quote));
+                    let button = menu_item(icons::with(icons::QUOTE, t.selection_quote));
                     quote = ui.add_enabled(selected && chat.is_some(), button).clicked();
-                    let button = egui::Button::new(icons::with(icons::SEARCH, t.selection_search));
+                    let button = menu_item(icons::with(icons::SEARCH, t.selection_search));
                     search = ui.add_enabled(selected, button).clicked();
                 });
             });

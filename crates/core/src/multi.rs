@@ -7,7 +7,7 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::ids::{MultiSessionId, ProviderId, TeamId, WorkspaceId};
-use crate::model::Effort;
+use crate::model::{Delivery, Effort};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct MultiSession {
@@ -42,7 +42,12 @@ pub struct MultiMemberBadge {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum TeamMessageKind {
     /// Sent by the user; `target` is `None` for all members or `Some(handle)` for one.
-    User { target: Option<String> },
+    /// `delivery` is set when a member was mid-turn and the prompt was queued or steered in.
+    User {
+        target: Option<String>,
+        #[serde(default)]
+        delivery: Option<Delivery>,
+    },
     /// Broadcast emitted by a team member.
     Broadcast {
         sender_handle: String,

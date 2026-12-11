@@ -39,6 +39,8 @@ const ICON_FONT: &str = "Xade Icons";
 const ICON_FONT_DATA: &[u8] = include_bytes!("../../../../assets/fonts/XadeIcons.ttf");
 const SEMIBOLD_FONT: &str = "Inter SemiBold";
 const CHAT_FONT: &str = "Inter Chat";
+/// The code font with the vertical metrics of `CHAT_FONT`, for inline code in chat.
+const CHAT_CODE_FONT: &str = "JetBrains Mono Chat";
 /// A row of chat text in ems; Inter's own is 1.21.
 const CHAT_ROW_EM: f32 = 1.45;
 /// The prompt a fork asks the source provider to write its state hand-off with (shipped in the

@@ -1272,3 +1272,65 @@ fn sidebar_action_buttons_sit_apart_inside_the_narrowest_sidebar() {
     assert_eq!(hide.max.x, inner, "the hide arrow ends the row");
     assert_eq!(add.min.y, hide.min.y, "the buttons share one row");
 }
+
+#[test]
+fn the_sessions_menu_lists_fork_and_continue_as_multi_session() {
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .unwrap();
+    let (mut app, ctx, dir) = home_app(&rt, false);
+    let run = |app: &mut App, events: Vec<egui::Event>| {
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(1400.0, 760.0),
+            )),
+            events,
+            ..Default::default()
+        };
+        let out = ctx.run_ui(input, |ui| app_menu(app, ui));
+        let mut texts = Vec::new();
+        fn walk(s: &egui::Shape, v: &mut Vec<(String, egui::Rect)>) {
+            match s {
+                egui::Shape::Text(t) => v.push((
+                    t.galley.text().to_string(),
+                    t.galley.rect.translate(t.pos.to_vec2()),
+                )),
+                egui::Shape::Vec(l) => l.iter().for_each(|s| walk(s, v)),
+                _ => {}
+            }
+        }
+        out.shapes.iter().for_each(|c| walk(&c.shape, &mut texts));
+        out.drop_without_applying_deltas();
+        texts
+    };
+    let click = |at: egui::Pos2| {
+        let button = |pressed| egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        vec![egui::Event::PointerMoved(at), button(true), button(false)]
+    };
+    let find = |texts: &[(String, egui::Rect)], needle: &str| {
+        texts
+            .iter()
+            .find(|(t, _)| t.contains(needle))
+            .map(|(_, r)| r.center())
+    };
+    let texts = run(&mut app, vec![]);
+    let menu = find(&texts, icons::MENU).unwrap();
+    run(&mut app, click(menu));
+    run(&mut app, vec![]);
+    let texts = run(&mut app, vec![]);
+    let sessions = find(&texts, "Sessions").expect("Sessions submenu drawn");
+    run(&mut app, click(sessions));
+    run(&mut app, vec![]);
+    let texts = run(&mut app, vec![]);
+    let t = &crate::i18n::EN.windows;
+    for label in [t.menu_fork_session, t.menu_promote_multi] {
+        assert!(find(&texts, label).is_some(), "missing {label}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}

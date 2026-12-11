@@ -176,9 +176,9 @@ palette! {
     bg_file = "#0f0e0e", "#f1f2f4";
     bg_raised = "#1f1e1e", "#ffffff";
     /// Hover fill, one step away from `bg_raised` and `bg_button`.
-    bg_hover = "#2a2828", "#c9ced6";
+    bg_hover = "#2a2828", "#d3d8df";
     /// Fill of a button at rest.
-    bg_button = "#1f1e1e", "#d6dae0";
+    bg_button = "#1f1e1e", "#ffffff";
     /// Faint fill behind inline code.
     bg_code_inline = "#ffffff12", "#0000000f";
     /// Tool and command cards and code blocks in the chat: darker than the window around them.
@@ -239,6 +239,10 @@ pub const ROW_CLASS: ClassName = ClassName::from_static("xade::row");
 /// Class of a Stop button: outlined in `danger`, filled faintly under the pointer.
 pub const STOP_CLASS: ClassName = ClassName::from_static("xade::stop");
 
+/// Class of a secondary action button (Fork, Continue as multi-session): a jade tint with a
+/// soft outline, the accent fill under the pointer.
+pub const SECONDARY_CLASS: ClassName = ClassName::from_static("xade::secondary");
+
 /// egui's button look, rounded and without an outline at rest. Buttons are styled here, not
 /// through the widget visuals, which text inputs and menus share.
 struct ButtonLook;
@@ -246,6 +250,11 @@ struct ButtonLook;
 impl StyleProvider<ButtonStyle> for ButtonLook {
     fn style(&mut self, args: &StyleArgs<'_>) -> ButtonStyle {
         let mut style: ButtonStyle = DefaultStyle.style(args);
+        // `DefaultStyle` uses `TextStyle::Body`, which `chat_text` swaps for the taller chat
+        // font; keep labels on `TextStyle::Button` so buttons inside chat messages stay centered.
+        let color = style.atom_layout.text_style.color;
+        style.atom_layout.text_style =
+            egui::widget_style::TextVisuals::new(args.style, TextStyle::Button, color);
         let frame = &mut style.atom_layout.frame;
         let idle = matches!(
             args.state,
@@ -262,9 +271,16 @@ impl StyleProvider<ButtonStyle> for ButtonLook {
                 .any(|node| node.kind() == Some(UiKind::Modal));
         if idle {
             // Only the color: the width keeps the layout still on hover.
-            // Modal buttons sit on `bg_raised` (same as `bg_button` in dark), so keep an outline.
-            frame.stroke.color = if in_modal && frame.fill == bg_button() {
-                border_strong()
+            // A button at rest has no fill to stand out with where it sits on `bg_raised` (a
+            // modal in the dark preset) or on a light window (the light preset's white): an
+            // outline keeps it visible.
+            let outline = match (mode(), in_modal) {
+                (Mode::Dark, true) => border_strong(),
+                (Mode::Light, _) => border(),
+                (Mode::Dark, false) => Color32::TRANSPARENT,
+            };
+            frame.stroke.color = if !in_menu && frame.fill == bg_button() {
+                outline
             } else {
                 Color32::TRANSPARENT
             };
@@ -285,6 +301,15 @@ impl StyleProvider<ButtonStyle> for ButtonLook {
             } else {
                 danger().gamma_multiply(0.16)
             };
+        }
+        if args.classes.has_class(SECONDARY_CLASS.as_str()) {
+            if idle {
+                frame.fill = ok_bg();
+                frame.stroke.color = ok().gamma_multiply(0.45);
+            } else {
+                frame.fill = bg_selected();
+                frame.stroke.color = accent();
+            }
         }
         style
     }
@@ -315,14 +340,19 @@ pub fn title(text: impl Into<String>, size: f32) -> RichText {
         .size(size)
 }
 
-/// Gives the chat messages drawn in `ui` from here on more space between lines, and markdown
-/// headings in them a compact size scaled from the body.
+/// Gives the chat messages drawn in `ui` from here on more space between lines, inline code the
+/// same rows as the prose, and markdown headings in them a compact size scaled from the body.
 pub fn chat_text(ui: &mut egui::Ui) {
     let mut body = TextStyle::Body.resolve(ui.style());
     body.family = config::chat_family();
     let heading = FontId::new(body.size * CHAT_HEADING_SCALE, config::semibold_family());
+    let code = FontId::new(
+        TextStyle::Monospace.resolve(ui.style()).size,
+        config::chat_code_family(),
+    );
     let styles = &mut ui.style_mut().text_styles;
     styles.insert(TextStyle::Body, body);
+    styles.insert(TextStyle::Monospace, code);
     styles.insert(TextStyle::Heading, heading);
 }
 
@@ -364,11 +394,6 @@ fn visuals(mode: Mode) -> Visuals {
     };
     // Subpixel binning blurs vertical stems on 1x/fractional-DPI displays; snap glyphs instead.
     v.text_options.subpixel_binning = false;
-    if mode == Mode::Light {
-        // Linear coverage (`Off`) makes dark-on-light stems look thin and washed out in sRGB.
-        v.text_options.color_transfer_function =
-            egui::epaint::FontColorTransferFunction::Gamma(0.78);
-    }
     v.panel_fill = bg_panel();
     v.window_fill = bg_raised();
     v.extreme_bg_color = bg_raised();
@@ -523,6 +548,42 @@ mod heading_tests {
             assert!(chat_heading > chat_body, "{chat_heading} vs {chat_body}");
             assert!(chat_heading < heading, "{chat_heading} vs {heading}");
         }
+    }
+}
+
+#[cfg(test)]
+mod button_font_tests {
+    use super::*;
+
+    #[test]
+    fn a_button_in_chat_text_keeps_the_button_font() {
+        let ctx = egui::Context::default();
+        apply(&ctx);
+        let mut families = Vec::new();
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            chat_text(ui);
+            ui.add(egui::Button::new("Zoom"));
+        });
+        fn walk(s: &egui::Shape, v: &mut Vec<egui::FontFamily>) {
+            match s {
+                egui::Shape::Text(t) => {
+                    for sec in &t.galley.job.sections {
+                        v.push(sec.format.font_id.family.clone());
+                    }
+                }
+                egui::Shape::Vec(l) => l.iter().for_each(|s| walk(s, v)),
+                _ => {}
+            }
+        }
+        out.shapes
+            .iter()
+            .for_each(|c| walk(&c.shape, &mut families));
+        out.textures_delta.clear();
+        assert!(!families.is_empty(), "the button drew no text");
+        assert!(
+            families.iter().all(|f| *f != config::chat_family()),
+            "a button label used the chat font: {families:?}"
+        );
     }
 }
 

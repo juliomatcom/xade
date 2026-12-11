@@ -243,7 +243,8 @@ fn highlight(font: &egui::FontId, plain: Color32, mode: Mode, lang: &str, code: 
 /// the code block are tinted and the current one is scrolled to on `jump`.
 fn code_view(ui: &mut egui::Ui, lang: &str, code: &str, find: Option<BlockFind<'_>>) {
     let mut text = code.strip_suffix('\n').unwrap_or(code);
-    let font = egui::TextStyle::Monospace.resolve(ui.style());
+    // The code font itself, not chat's inline one: its rows are taller, for prose lines.
+    let font = egui::FontId::monospace(egui::TextStyle::Monospace.resolve(ui.style()).size);
     let plain = ui.visuals().text_color();
     let job = ui.memory_mut(|m| {
         m.caches

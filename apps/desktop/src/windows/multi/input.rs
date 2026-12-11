@@ -164,7 +164,7 @@ pub(super) fn unified_composer(
     let stop_label = any_busy.then_some(tw.multi_stop_all);
     composer::show_attach_note(ui, &mut vm.attach_note);
     card::notice(ui, WindowKind::MultiSession(vm.multi.id));
-    let input_box = controls::message_box().show(ui, |ui| {
+    let input_box = controls::message_box(input_focused).show(ui, |ui| {
         ui.horizontal_top(|ui| {
             let w = composer::input_width(ui, stop_label);
             let max_h = INPUT_MAX_ROWS as f32 * ui.text_style_height(&egui::TextStyle::Body);

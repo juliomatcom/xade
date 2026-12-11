@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.26.0
+
+- **Team message status**: messages in a team chat now say whether they were Queued or are Steering a running turn, and the label is kept after a restart.
+- **Crisper text and icons**: icons draw sharper at the normal text size, buttons in chat keep the button font, and inline code now sits on the same line as the text around it, in paragraphs, lists and links.
+- **Fork and Multi-session buttons**: both are jade buttons with their icon centered, and Fork and Continue as Multi-Session are also in the Sessions menu.
+- **Cleaner light theme**: buttons and dropdowns are white with a soft outline instead of flat grey, and the right-click text menu no longer shows grey boxes on its items. Note: if you customised the light theme colors in settings, restore defaults to see the new look.
+- **Visible focus in the message box**: the message box border turns jade while you type, and is quiet otherwise, in both themes.
+- **Small fixes**: the attach `+` is centered, and the Close button in the Keyboard shortcuts dialog sits in its top right corner.
+
 ## 0.25.0
 
 - **One X section in Support**: the Support dialog now has a single section for X, with **Connect on X**, **Copy link** and **Share on X** side by side under one short note, instead of two separate sections.

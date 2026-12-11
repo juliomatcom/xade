@@ -114,7 +114,7 @@ pub fn show(ui: &mut egui::Ui, vm: &mut SessionVm, env: &Env) -> ComposerOut {
         job.wrap.break_anywhere = break_all;
         ui.fonts_mut(|f| f.layout_job(job))
     };
-    let input_box = crate::ui::controls::message_box().show(ui, |ui| {
+    let input_box = crate::ui::controls::message_box(focused).show(ui, |ui| {
         ui.horizontal_top(|ui| {
             let w = input_width(ui, streaming.then_some(""));
             // A pasted wall of text scrolls inside the box instead of growing the panel.
@@ -566,7 +566,11 @@ mod tests {
                 "{status:?}: {rect:?}"
             );
             // Its height is its own, not that of the buttons.
-            let inside = rect.height() - crate::ui::controls::message_box().total_margin().sum().y;
+            let inside = rect.height()
+                - crate::ui::controls::message_box(false)
+                    .total_margin()
+                    .sum()
+                    .y;
             assert!(
                 (inside - BOX_MIN_HEIGHT).abs() < 2.0,
                 "{status:?}: {rect:?}"

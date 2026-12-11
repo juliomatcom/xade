@@ -629,6 +629,8 @@ pub const ES: Strings = Strings {
         menu_refresh_sessions: "Actualizar sesiones",
         menu_stop_turn: "Detener turno",
         menu_toggle_auto: "Alternar modo Auto",
+        menu_fork_session: "Bifurcar sesión",
+        menu_promote_multi: "Continuar como multisesión",
         menu_files: "Archivos",
         menu_new_file: "Nuevo archivo",
         menu_open_file: "Abrir archivo",

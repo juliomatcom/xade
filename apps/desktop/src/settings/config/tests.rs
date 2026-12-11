@@ -578,7 +578,8 @@ fn partial_share(glyph: &str, size: f32, ppp: f32) -> f32 {
     // The atlas starts with other pixels in it; only what the glyph adds counts.
     let (ink, partial) = atlas_ink(glyph, size, ppp);
     let (base_ink, base_partial) = atlas_ink(" ", size, ppp);
-    (partial - base_partial) as f32 / (ink - base_ink).max(1) as f32
+    assert!(ink > base_ink, "{glyph:?} added no pixels to the atlas");
+    (partial - base_partial) as f32 / (ink - base_ink) as f32
 }
 
 /// `(inked, partly covered)` pixel counts of the atlas after drawing `text`.
@@ -630,17 +631,107 @@ fn atlas_ink(glyph: &str, size: f32, ppp: f32) -> (i64, i64) {
 }
 
 #[test]
-fn icons_are_drawn_with_whole_pixel_strokes_where_their_grid_fits() {
-    // The tree's folder at body size and the header buttons' glyphs, on a 2x display (27 and 32
-    // pixels per em), and the buttons' size on a 1x one. Unhinted, the first two blur to 30%+.
-    for glyph in ["\u{10E24A}", "\u{10E258}", "\u{10ED4C}"] {
-        for (size, ppp) in [(13.5, 2.0), (16.0, 2.0), (16.0, 1.0)] {
-            let share = partial_share(glyph, size, ppp);
-            assert!(
-                share < 0.25,
-                "{glyph:?} at {size} pt on {ppp}x is {:.0}% blurry",
-                100.0 * share
-            );
+fn icons_are_drawn_with_whole_pixel_strokes_at_the_default_size() {
+    use crate::ui::icons::{ADD_DIR, COLLAPSE, COLLAPSE_TREE, FOLDER, NEW_SESSION};
+    // The icon font is scaled so the default text size is 16 pt: 32 px per em on a 2x screen and
+    // 16 px on a 1x one, where Phosphor's 1/16 em strokes are whole pixels. The plus is the one
+    // glyph drawn on the em's center line, so at 1x its 1 px strokes straddle two pixel rows.
+    let cases = [
+        (FOLDER, 2.0),
+        (ADD_DIR, 2.0),
+        (COLLAPSE_TREE, 2.0),
+        (NEW_SESSION, 2.0),
+        (COLLAPSE, 2.0),
+        (FOLDER, 1.0),
+        (ADD_DIR, 1.0),
+        (COLLAPSE_TREE, 1.0),
+        (COLLAPSE, 1.0),
+    ];
+    for (glyph, ppp) in cases {
+        let share = partial_share(glyph, DEFAULT_FONT_SIZE, ppp);
+        assert!(
+            share < 0.25,
+            "{glyph:?} at the default size on {ppp}x is {:.0}% blurry",
+            100.0 * share
+        );
+    }
+}
+
+/// The baselines, in points from the top of the screen, of the rows of text that contain each of
+/// `words`, from `markdown` drawn as a chat message.
+fn chat_baselines(source: &str, words: &[&str]) -> Vec<f32> {
+    fn walk(shape: &egui::Shape, rows: &mut Vec<(String, f32)>) {
+        match shape {
+            egui::Shape::Text(t) => {
+                for placed in &t.galley.rows {
+                    let text: String = placed.row.glyphs.iter().map(|g| g.chr).collect();
+                    if let Some(glyph) = placed.row.glyphs.first() {
+                        rows.push((text, t.pos.y + placed.pos.y + glyph.pos.y));
+                    }
+                }
+            }
+            egui::Shape::Vec(shapes) => shapes.iter().for_each(|s| walk(s, rows)),
+            _ => {}
         }
+    }
+    let ctx = egui::Context::default();
+    crate::settings::theme::apply(&ctx);
+    ctx.set_pixels_per_point(2.0);
+    let input = egui::RawInput {
+        screen_rect: Some(egui::Rect::from_min_size(
+            egui::Pos2::ZERO,
+            egui::vec2(600.0, 400.0),
+        )),
+        ..Default::default()
+    };
+    let mut cache = egui_commonmark::CommonMarkCache::default();
+    let mut out = ctx.run_ui(input, |ui| {
+        crate::settings::theme::chat_text(ui);
+        crate::chat::rich::markdown::markdown(ui, &mut cache, 1, source);
+    });
+    out.textures_delta.clear();
+    let mut rows = Vec::new();
+    out.shapes.iter().for_each(|c| walk(&c.shape, &mut rows));
+    words
+        .iter()
+        .map(|word| {
+            rows.iter()
+                .find(|(text, _)| text.contains(word))
+                .unwrap_or_else(|| panic!("{word:?} was not drawn: {rows:?}"))
+                .1
+        })
+        .collect()
+}
+
+#[test]
+fn inline_code_sits_on_the_baseline_of_chat_prose_in_paragraphs_lists_and_links() {
+    // `egui_commonmark` aligns the spans of a paragraph by their bottoms, those of a list item
+    // by their centers and a link by its top: equal ascents and rows in both fonts keep one
+    // baseline whichever it uses.
+    let cases = [
+        ("update `CHANGELOG.md`, commit", ["update", "CHANGELOG"]),
+        (
+            "- buttons (`Zoom`, `Show source`, etc.)",
+            ["buttons", "Zoom"],
+        ),
+        (
+            "1. open [the notes](https://example.com) and `Zoom`",
+            ["open", "Zoom"],
+        ),
+        (
+            "see [`CHANGELOG.md`](https://example.com) now",
+            ["see", "CHANGELOG"],
+        ),
+    ];
+    for (source, words) in cases {
+        let y = chat_baselines(source, &words);
+        assert!(
+            (y[0] - y[1]).abs() <= 0.6,
+            "{source:?}: {:?} on a baseline at {} pt, {:?} at {} pt",
+            words[0],
+            y[0],
+            words[1],
+            y[1]
+        );
     }
 }

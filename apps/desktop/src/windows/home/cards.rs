@@ -443,7 +443,7 @@ pub(super) fn card_ui(
             trash.center(),
             egui::Align2::CENTER_CENTER,
             icons::TRASH,
-            egui::FontId::proportional(14.0),
+            egui::FontId::proportional(crate::settings::config::DEFAULT_FONT_SIZE),
             color,
         );
         let tr = tr.on_hover_text(tip);

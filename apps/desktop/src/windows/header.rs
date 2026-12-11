@@ -4,6 +4,7 @@ use egui::{Align, Layout};
 
 use crate::settings::keymap::{self, Action};
 use crate::settings::theme;
+use crate::ui::controls;
 use crate::ui::icons;
 use crate::windows::session::{ViewOut, HEADER_HEIGHT};
 
@@ -55,11 +56,7 @@ pub fn header_with_menu(
             ui.style_mut().interaction.selectable_labels = false;
             ui.set_height(HEADER_HEIGHT - 14.0);
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if ui
-                    .small_button(icons::CLOSE)
-                    .on_hover_text(close_tip)
-                    .clicked()
-                {
+                if controls::close_window_button(ui, icons::CLOSE, close_tip).clicked() {
                     out.close = true;
                 }
                 let (glyph, tip) = if collapsed {
@@ -67,7 +64,7 @@ pub fn header_with_menu(
                 } else {
                     (icons::COLLAPSE, t.win_collapse)
                 };
-                if ui.small_button(glyph).on_hover_text(tip).clicked() {
+                if controls::window_button(ui, glyph, tip).clicked() {
                     out.collapse = true;
                 }
                 let (glyph, tip) = if maximized {
@@ -75,7 +72,7 @@ pub fn header_with_menu(
                 } else {
                     (icons::MAXIMIZE, t.win_maximize)
                 };
-                if ui.small_button(glyph).on_hover_text(tip).clicked() {
+                if controls::window_button(ui, glyph, tip).clicked() {
                     out.maximize = true;
                 }
                 badge(ui);

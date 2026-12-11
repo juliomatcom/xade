@@ -323,7 +323,8 @@ async fn lazy_spawn_targeted_send_and_broadcast_routing() {
     assert_eq!(
         loaded.team_messages[0].kind,
         TeamMessageKind::User {
-            target: Some("opus-1".into())
+            target: Some("opus-1".into()),
+            delivery: None,
         }
     );
     assert_eq!(
@@ -1332,4 +1333,100 @@ async fn promote_to_multi_attributes_replaced_row0_to_source_model() {
     assert_eq!(prompts.len(), 1);
     assert!(prompts[0].contains("[claude-opus-4-6] Opus reply"));
     assert!(!prompts[0].contains("[#neon-1] Opus reply"));
+}
+
+#[tokio::test]
+async fn team_prompts_to_busy_members_are_marked_queued_or_steered() {
+    use xade_core::Delivery;
+
+    let dir = tempfile::tempdir().unwrap();
+    let claude = SharedProvider::new(ProviderId::Claude);
+    let sonnet_gate = Arc::new(Notify::new());
+    claude
+        .inner
+        .set_gate("claude-sonnet-4-6", sonnet_gate.clone());
+    claude
+        .inner
+        .set_replies("claude-sonnet-4-6", vec!["t1", "t2", "t3"]);
+
+    let mut h = common::start(dir.path(), Arc::new(claude.clone())).await;
+    h.tx.send(ManagerCmd::CreateMulti {
+        workspace_id: h.workspace_id,
+        cwd: h.cwd.clone(),
+        title: "Delivery".into(),
+        members: vec![
+            spec(ProviderId::Claude, "claude-opus-4-6"),
+            spec(ProviderId::Claude, "claude-sonnet-4-6"),
+        ],
+        team_id: None,
+    })
+    .unwrap();
+    let evs = h
+        .until(5, |e| matches!(e.kind, AppEventKind::MultiCreated { .. }))
+        .await;
+    let (multi_id, sonnet_id) = evs
+        .iter()
+        .find_map(|e| match &e.kind {
+            AppEventKind::MultiCreated { multi, members } => Some((multi.id, members[1].id)),
+            _ => None,
+        })
+        .unwrap();
+
+    // The delivery of the user prompt a `SendMulti` put in the Team feed.
+    async fn sent(
+        h: &mut common::Harness,
+        multi_id: xade_core::MultiSessionId,
+        text: &str,
+        steer: bool,
+    ) -> Option<Delivery> {
+        h.tx.send(ManagerCmd::SendMulti {
+            multi_id,
+            text: text.into(),
+            steer,
+            context: None,
+        })
+        .unwrap();
+        let evs = h
+            .until(5, |e| {
+                matches!(e.kind, AppEventKind::MultiTeamMessage { .. })
+            })
+            .await;
+        evs.iter()
+            .find_map(|e| match &e.kind {
+                AppEventKind::MultiTeamMessage { message, .. } => match &message.kind {
+                    TeamMessageKind::User { delivery, .. } => Some(*delivery),
+                    _ => None,
+                },
+                _ => None,
+            })
+            .expect("a user team message")
+    }
+
+    // An idle member takes it as a normal turn: no mark.
+    assert_eq!(
+        sent(&mut h, multi_id, "#sonnet-1: long task", false).await,
+        None
+    );
+    h.until(5, |e| {
+        e.session_id == Some(sonnet_id)
+            && matches!(e.kind, AppEventKind::Status(SessionStatus::Streaming))
+    })
+    .await;
+    // Busy: queued, or steered into the running turn.
+    assert_eq!(
+        sent(&mut h, multi_id, "#sonnet-1: later", false).await,
+        Some(Delivery::Queued)
+    );
+    assert_eq!(
+        sent(&mut h, multi_id, "#sonnet-1: now", true).await,
+        Some(Delivery::Steered)
+    );
+
+    claude
+        .inner
+        .gates
+        .lock()
+        .unwrap()
+        .remove("claude-sonnet-4-6");
+    sonnet_gate.notify_one();
 }

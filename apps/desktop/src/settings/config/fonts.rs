@@ -12,12 +12,22 @@ pub fn chat_family() -> FontFamily {
     FontFamily::Name("chat".into())
 }
 
+/// The family of inline code in chat messages: the code font with the rows of chat prose, when
+/// both are bundled, so a line holding both has one baseline.
+pub fn chat_code_family() -> FontFamily {
+    FontFamily::Name("chat_code".into())
+}
+
 /// The app's fonts with `family` as the UI font (`None` keeps egui's) and `code` as the
 /// monospace one, each bundled or installed. Icons and the extra families are in every result,
 /// so a family that cannot be loaded still leaves a usable set, returned with the reason.
 pub fn font_definitions(family: Option<&str>, code: &str) -> (FontDefinitions, Option<String>) {
     let mut defs = FontDefinitions::default();
-    add_text_font(&mut defs, ICON_FONT, FontData::from_static(ICON_FONT_DATA));
+    // Phosphor's strokes are 1/16 em, so whole pixels at 16 pt on a 2x screen (32 px per em) and
+    // at 16 px on a 1x one: scale the icons so the default text size lands on that grid.
+    let mut icons = FontData::from_static(ICON_FONT_DATA);
+    icons.tweak.scale = 16.0 / DEFAULT_FONT_SIZE;
+    add_text_font(&mut defs, ICON_FONT, icons);
     add_text_font(&mut defs, MONO_FONT, FontData::from_static(MONO_FONT_DATA));
     // The installed fonts, scanned only when a family is not bundled.
     let mut installed = None;
@@ -34,6 +44,7 @@ pub fn font_definitions(family: Option<&str>, code: &str) -> (FontDefinitions, O
     let egui_code = egui_family(FontFamily::Monospace);
     let text = chain(primary.as_deref(), &egui_text);
     let (mut semibold, mut chat) = (text.clone(), text.clone());
+    let mut chat_code = chain(Some(&code), &egui_code);
     if primary.as_deref() == Some(BUNDLED_FONT) {
         add_text_font(
             &mut defs,
@@ -42,8 +53,23 @@ pub fn font_definitions(family: Option<&str>, code: &str) -> (FontDefinitions, O
         );
         semibold = chain(Some(SEMIBOLD_FONT), &egui_text);
         if let Some(data) = with_row_height(INTER_DATA, CHAT_ROW_EM) {
+            let ascent = ascent_em(&data);
             add_text_font(&mut defs, CHAT_FONT, FontData::from_owned(data));
             chat = chain(Some(CHAT_FONT), &egui_text);
+            // Inline code is 1 pt smaller than the prose: scale its metrics so that, at that size,
+            // its ascent and row equal the prose's. `egui_commonmark` aligns the spans of a line
+            // by top, center or bottom, and equal rows make all three the same baseline.
+            if code == MONO_FONT {
+                let scale = DEFAULT_FONT_SIZE / (DEFAULT_FONT_SIZE - 1.0);
+                let ascent = ascent.map(|em| em * scale);
+                let mono = ascent.and_then(|ascent| {
+                    with_vertical_metrics(MONO_FONT_DATA, ascent, CHAT_ROW_EM * scale)
+                });
+                if let Some(mono) = mono {
+                    add_text_font(&mut defs, CHAT_CODE_FONT, FontData::from_owned(mono));
+                    chat_code = chain(Some(CHAT_CODE_FONT), &egui_code);
+                }
+            }
         }
     }
     defs.families
@@ -51,6 +77,7 @@ pub fn font_definitions(family: Option<&str>, code: &str) -> (FontDefinitions, O
     defs.families.insert(FontFamily::Proportional, text);
     defs.families.insert(semibold_family(), semibold);
     defs.families.insert(chat_family(), chat);
+    defs.families.insert(chat_code_family(), chat_code);
     let error = (!errors.is_empty()).then(|| errors.join("; "));
     (defs, error)
 }
@@ -165,28 +192,80 @@ pub(super) fn load_family(
     Ok(family.to_string())
 }
 
-/// A copy of the TrueType font `data` whose line gap makes a row `ems` tall: egui takes the row
-/// height from the font alone. `None` when the tables are not where a font keeps them.
+/// Where a TrueType font keeps the vertical metrics egui reads: `hhea`, then the typographic
+/// ones of `OS/2`, each as the offsets of (ascender, descender, line gap).
+const METRIC_TABLES: [(&[u8; 4], usize, usize, usize); 2] =
+    [(b"hhea", 4, 6, 8), (b"OS/2", 68, 70, 72)];
+
+/// The offset of table `tag` in the TrueType font `data`.
+fn table_at(data: &[u8], tag: &[u8]) -> Option<usize> {
+    let count = u16::from_be_bytes(data.get(4..6)?.try_into().ok()?);
+    (0..usize::from(count)).find_map(|i| {
+        let record = data.get(12 + 16 * i..28 + 16 * i)?;
+        let offset = u32::from_be_bytes(record.get(8..12)?.try_into().ok()?);
+        (record.get(..4)? == tag).then_some(offset as usize)
+    })
+}
+
+fn font_word(data: &[u8], at: usize) -> Option<u16> {
+    Some(u16::from_be_bytes(data.get(at..at + 2)?.try_into().ok()?))
+}
+
+fn font_signed(data: &[u8], at: usize) -> Option<i32> {
+    font_word(data, at).map(|v| i32::from(v as i16))
+}
+
+/// The font's units per em.
+fn units_per_em(data: &[u8]) -> Option<f32> {
+    Some(f32::from(font_word(data, table_at(data, b"head")? + 18)?))
+}
+
+/// The ascender of `data` in ems.
+fn ascent_em(data: &[u8]) -> Option<f32> {
+    let at = table_at(data, b"hhea")?;
+    Some(font_signed(data, at + 4)? as f32 / units_per_em(data)?)
+}
+
+/// A copy of the TrueType font `data` whose rows are `ems` tall (egui takes the row height from
+/// the font alone). The extra height is shared by the ascender and the line gap, so the text
+/// sits centered in its row. `None` when the tables are not where a font keeps them.
 pub(super) fn with_row_height(data: &[u8], ems: f32) -> Option<Vec<u8>> {
-    let word = |at: usize| Some(u16::from_be_bytes(data.get(at..at + 2)?.try_into().ok()?));
-    let signed = |at: usize| word(at).map(|v| i32::from(v as i16));
-    let table = |tag: &[u8]| {
-        (0..usize::from(word(4)?)).find_map(|i| {
-            let record = data.get(12 + 16 * i..28 + 16 * i)?;
-            let offset = u32::from_be_bytes(record.get(8..12)?.try_into().ok()?);
-            (record.get(..4)? == tag).then_some(offset as usize)
-        })
-    };
-    let row = (f32::from(word(table(b"head")? + 18)?) * ems).round() as i32;
+    let row = (units_per_em(data)? * ems).round() as i32;
     let mut out = data.to_vec();
-    // `hhea`, then the typographic metrics of `OS/2`: (table, ascender, descender, line gap).
-    for (tag, ascender, descender, gap) in [(b"hhea", 4, 6, 8), (b"OS/2", 68, 70, 72)] {
-        let at = table(tag)?;
-        let line_gap = row - (signed(at + ascender)? - signed(at + descender)?);
-        let bytes = i16::try_from(line_gap.max(0)).ok()?.to_be_bytes();
-        out.get_mut(at + gap..at + gap + 2)?.copy_from_slice(&bytes);
+    for (tag, ascender, descender, gap) in METRIC_TABLES {
+        let at = table_at(data, tag)?;
+        let (asc, desc, line_gap) = (
+            font_signed(data, at + ascender)?,
+            font_signed(data, at + descender)?,
+            font_signed(data, at + gap)?,
+        );
+        let extra = (row - (asc - desc + line_gap)).max(0);
+        write_metric(&mut out, at + ascender, asc + extra / 2)?;
+        write_metric(&mut out, at + gap, line_gap + (extra - extra / 2))?;
     }
     Some(out)
+}
+
+/// A copy of the TrueType font `data` with its ascender `ascent` ems and its rows `row` ems
+/// tall, the descender kept and the line gap making up the rest. `None` when the tables are not
+/// where a font keeps them.
+pub(super) fn with_vertical_metrics(data: &[u8], ascent: f32, row: f32) -> Option<Vec<u8>> {
+    let upem = units_per_em(data)?;
+    let (asc, row) = ((upem * ascent).round() as i32, (upem * row).round() as i32);
+    let mut out = data.to_vec();
+    for (tag, ascender, descender, gap) in METRIC_TABLES {
+        let at = table_at(data, tag)?;
+        let desc = font_signed(data, at + descender)?;
+        write_metric(&mut out, at + ascender, asc)?;
+        write_metric(&mut out, at + gap, (row - (asc - desc)).max(0))?;
+    }
+    Some(out)
+}
+
+fn write_metric(out: &mut [u8], at: usize, value: i32) -> Option<()> {
+    let bytes = i16::try_from(value).ok()?.to_be_bytes();
+    out.get_mut(at..at + 2)?.copy_from_slice(&bytes);
+    Some(())
 }
 
 /// The database's spelling of `family`, matched ignoring case.

@@ -7,9 +7,9 @@ use std::sync::{Arc, Mutex};
 use rusqlite::{params, Connection, OptionalExtension, Row};
 use time::OffsetDateTime;
 use xade_core::{
-    Effort, Message, MultiMemberBadge, MultiSession, MultiSessionId, ProviderId, QuotaWindow,
-    Session, SessionId, SessionOrigin, TeamMessage, TeamMessageKind, UsageTotals, Workspace,
-    WorkspaceId,
+    Delivery, Effort, Message, MultiMemberBadge, MultiSession, MultiSessionId, ProviderId,
+    QuotaWindow, Session, SessionId, SessionOrigin, TeamMessage, TeamMessageKind, UsageTotals,
+    Workspace, WorkspaceId,
 };
 
 use crate::schema::{self, to_u64};
@@ -455,12 +455,17 @@ fn multi_from_row(r: &Row) -> rusqlite::Result<MultiSession> {
 }
 
 const TEAM_MESSAGE_COLS: &str = "id, multi_session_id, seq, kind, target_handle, sender_handle,
-    sender_provider, content_text, created_at";
+    sender_provider, content_text, created_at, delivery";
 
 fn team_message_from_row(r: &Row) -> rusqlite::Result<TeamMessage> {
     let kind_str: String = r.get(3)?;
     let kind = match kind_str.as_str() {
-        "user" => TeamMessageKind::User { target: r.get(4)? },
+        "user" => TeamMessageKind::User {
+            target: r.get(4)?,
+            delivery: r
+                .get::<_, Option<String>>(9)?
+                .and_then(|tag| Delivery::from_tag(&tag)),
+        },
         "broadcast" => TeamMessageKind::Broadcast {
             sender_handle: r.get::<_, String>(5)?,
             sender_provider: schema::parse_provider(6, &r.get::<_, String>(6)?)?,

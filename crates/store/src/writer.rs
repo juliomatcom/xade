@@ -10,9 +10,9 @@ use std::thread;
 use rusqlite::{params, Connection, OptionalExtension, Transaction, TransactionBehavior};
 use time::OffsetDateTime;
 use xade_core::{
-    panic_message, Effort, Message, MultiSession, MultiSessionId, QuotaWindow, Role, Session,
-    SessionId, SessionOrigin, TeamId, TeamMessage, TeamMessageKind, UsageTotals, Workspace,
-    WorkspaceId,
+    panic_message, Delivery, Effort, Message, MultiSession, MultiSessionId, QuotaWindow, Role,
+    Session, SessionId, SessionOrigin, TeamId, TeamMessage, TeamMessageKind, UsageTotals,
+    Workspace, WorkspaceId,
 };
 
 use crate::schema::{self, fmt_ts, to_i64};
@@ -939,8 +939,14 @@ fn insert_multi_session(
 }
 
 fn insert_team_message(tx: &Transaction<'_>, tm: &TeamMessage) -> Result<(), rusqlite::Error> {
-    let (kind, target_handle, sender_handle, sender_provider) = match &tm.kind {
-        TeamMessageKind::User { target } => ("user", target.as_deref(), None, None),
+    let (kind, target_handle, sender_handle, sender_provider, delivery) = match &tm.kind {
+        TeamMessageKind::User { target, delivery } => (
+            "user",
+            target.as_deref(),
+            None,
+            None,
+            delivery.map(Delivery::tag),
+        ),
         TeamMessageKind::Broadcast {
             sender_handle,
             sender_provider,
@@ -949,12 +955,13 @@ fn insert_team_message(tx: &Transaction<'_>, tm: &TeamMessage) -> Result<(), rus
             None,
             Some(sender_handle.as_str()),
             Some(schema::provider_str(*sender_provider)),
+            None,
         ),
     };
     tx.execute(
         "INSERT INTO team_messages (id, multi_session_id, seq, kind, target_handle,
-            sender_handle, sender_provider, content_text, created_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+            sender_handle, sender_provider, content_text, created_at, delivery)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
         params![
             tm.id.to_string(),
             tm.multi_session_id.0.to_string(),
@@ -965,6 +972,7 @@ fn insert_team_message(tx: &Transaction<'_>, tm: &TeamMessage) -> Result<(), rus
             sender_provider,
             tm.content_text,
             fmt_ts(tm.created_at),
+            delivery,
         ],
     )?;
     Ok(())

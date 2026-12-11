@@ -146,7 +146,7 @@ pub enum Role {
 
 /// How a prompt sent while a turn was running reached the CLI; kept in a user message's
 /// `tool_name` so the badge survives a reload.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Delivery {
     Queued,
     Steered,
@@ -160,16 +160,21 @@ impl Delivery {
         }
     }
 
+    /// The delivery a [`tag`](Self::tag) names; `None` for anything else.
+    pub fn from_tag(tag: &str) -> Option<Delivery> {
+        match tag {
+            "queued" => Some(Delivery::Queued),
+            "steered" => Some(Delivery::Steered),
+            _ => None,
+        }
+    }
+
     /// The delivery recorded on a user message, if any.
     pub fn of(m: &Message) -> Option<Delivery> {
         if m.role != Role::User {
             return None;
         }
-        match m.tool_name.as_deref() {
-            Some("queued") => Some(Delivery::Queued),
-            Some("steered") => Some(Delivery::Steered),
-            _ => None,
-        }
+        m.tool_name.as_deref().and_then(Delivery::from_tag)
     }
 }
 

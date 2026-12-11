@@ -595,6 +595,8 @@ pub const ZH_TW: Strings = Strings {
         menu_refresh_sessions: "重新整理工作階段",
         menu_stop_turn: "停止回合",
         menu_toggle_auto: "切換自動模式",
+        menu_fork_session: "分岔工作階段",
+        menu_promote_multi: "以多工作階段繼續",
         menu_files: "檔案",
         menu_new_file: "新增檔案",
         menu_open_file: "開啟檔案",

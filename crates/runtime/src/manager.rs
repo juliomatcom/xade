@@ -1621,7 +1621,10 @@ impl SessionManager {
                 id: Uuid::new_v4(),
                 multi_session_id: multi_id,
                 seq: (i + 1) as i64,
-                kind: TeamMessageKind::User { target: None },
+                kind: TeamMessageKind::User {
+                    target: None,
+                    delivery: Delivery::of(m),
+                },
                 content_text: m.content_text.clone(),
                 created_at: m.created_at,
             })
@@ -1934,12 +1937,32 @@ impl SessionManager {
                 None
             };
 
+            // How the prompt will reach the members that are busy, decided from the same
+            // statuses the dispatch below reads: steered wins over queued; idle members take it
+            // as a normal turn and leave it unmarked.
+            let mut delivery = None;
+            for m in team
+                .members
+                .iter()
+                .filter(|m| target.as_deref().is_none_or(|t| t == m.handle))
+            {
+                match &m.status {
+                    SessionStatus::Streaming if steer => delivery = Some(Delivery::Steered),
+                    SessionStatus::Starting
+                    | SessionStatus::Streaming
+                    | SessionStatus::NeedsApproval => {
+                        delivery = delivery.or(Some(Delivery::Queued));
+                    }
+                    _ => {}
+                }
+            }
             let tm = TeamMessage {
                 id: Uuid::new_v4(),
                 multi_session_id: multi_id,
                 seq: team.next_team_seq,
                 kind: TeamMessageKind::User {
                     target: target.clone(),
+                    delivery,
                 },
                 content_text: body.clone(),
                 created_at: OffsetDateTime::now_utc(),

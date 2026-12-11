@@ -8,8 +8,8 @@ use tempfile::TempDir;
 use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
 use xade_core::{
-    Effort, Message, ProviderId, QuotaKind, QuotaWindow, Role, Session, SessionId, SessionOrigin,
-    UsageTotals, Workspace, WorkspaceId,
+    Delivery, Effort, Message, ProviderId, QuotaKind, QuotaWindow, Role, Session, SessionId,
+    SessionOrigin, UsageTotals, Workspace, WorkspaceId,
 };
 use xade_store::{StoreReader, StoreWriter, WriteOp, WriterHandle, SCHEMA_VERSION};
 
@@ -1450,7 +1450,10 @@ fn multi_session_roundtrip_order_search_and_cascade_delete() {
         id: Uuid::new_v4(),
         multi_session_id: mid,
         seq: 1,
-        kind: TeamMessageKind::User { target: None },
+        kind: TeamMessageKind::User {
+            target: None,
+            delivery: None,
+        },
         content_text: "Plan Feature X".into(),
         created_at: now,
     };
@@ -1465,8 +1468,32 @@ fn multi_session_roundtrip_order_search_and_cascade_delete() {
         content_text: "please investigate the flaky telemetry reconnect".into(),
         created_at: now,
     };
+    let tm3 = TeamMessage {
+        id: Uuid::new_v4(),
+        multi_session_id: mid,
+        seq: 3,
+        kind: TeamMessageKind::User {
+            target: Some("opus-1".into()),
+            delivery: Some(Delivery::Queued),
+        },
+        content_text: "queued while busy".into(),
+        created_at: now,
+    };
+    let tm4 = TeamMessage {
+        id: Uuid::new_v4(),
+        multi_session_id: mid,
+        seq: 4,
+        kind: TeamMessageKind::User {
+            target: None,
+            delivery: Some(Delivery::Steered),
+        },
+        content_text: "steered mid-turn".into(),
+        created_at: now,
+    };
     f.writer.send(WriteOp::InsertTeamMessage(tm1)).unwrap();
     f.writer.send(WriteOp::InsertTeamMessage(tm2)).unwrap();
+    f.writer.send(WriteOp::InsertTeamMessage(tm3)).unwrap();
+    f.writer.send(WriteOp::InsertTeamMessage(tm4)).unwrap();
     f.writer.flush().unwrap();
 
     // Load multi-session: member order and sender_handle preserved.
@@ -1483,8 +1510,20 @@ fn multi_session_roundtrip_order_search_and_cascade_delete() {
     assert_eq!(members[0].0.agent_handle.as_deref(), Some("opus-1"));
     assert_eq!(members[1].0.id, m2_id);
     assert_eq!(members[1].1[0].sender_handle.as_deref(), Some("opus-1"));
-    assert_eq!(team_msgs.len(), 2);
-    assert_eq!(block_on(f.reader.max_team_seq(mid)).unwrap(), 2);
+    assert_eq!(team_msgs.len(), 4);
+    assert_eq!(block_on(f.reader.max_team_seq(mid)).unwrap(), 4);
+    // How a prompt reached busy members is stored with it; older rows carry none.
+    let deliveries: Vec<Option<Delivery>> = team_msgs
+        .iter()
+        .filter_map(|m| match &m.kind {
+            TeamMessageKind::User { delivery, .. } => Some(*delivery),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        deliveries,
+        [None, Some(Delivery::Queued), Some(Delivery::Steered)]
+    );
 
     // Home lists ONE card (not the 2 child sessions), hydrated with member badges.
     let listed = block_on(f.reader.list_sessions(Some(f.ws), None, 0, 10)).unwrap();
@@ -1629,7 +1668,10 @@ fn insert_multi_session_with_history_stores_seeded_messages_and_preview() {
         id: Uuid::new_v4(),
         multi_session_id: mid,
         seq: 1,
-        kind: TeamMessageKind::User { target: None },
+        kind: TeamMessageKind::User {
+            target: None,
+            delivery: None,
+        },
         content_text: "initial question".into(),
         created_at: earlier,
     };
@@ -1715,7 +1757,10 @@ fn backup_source() -> (Fixture, xade_store::StoreBackup) {
         id: Uuid::new_v4(),
         multi_session_id: mid,
         seq: 1,
-        kind: TeamMessageKind::User { target: None },
+        kind: TeamMessageKind::User {
+            target: None,
+            delivery: None,
+        },
         content_text: "kickoff the quokka work".into(),
         created_at: now,
     };
