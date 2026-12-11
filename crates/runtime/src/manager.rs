@@ -21,15 +21,17 @@ use xade_core::{
 };
 use xade_store::{throwaway, StoreReader, WriteOp, WriterHandle};
 
-use crate::fork::{ForkJob, Throwaways};
+use crate::fork::ForkJob;
 use crate::handoff;
 use crate::memory::{Memory, MemorySource, Place, TeamRef};
 use crate::multi::{
     team_preamble, MemberSignal, PendingBroadcast, PendingUserMsg, TeamMember, TeamState,
     MAX_BROADCAST_HOPS,
 };
+use crate::review::{guest_message, split_suggested_prompt, GuestReview, ReviewDone, ReviewJob};
 use crate::session_actor::{Actor, ActorCmd};
 use crate::team::{TeamStore, TeamStoreError};
+use crate::throwaway::Throwaways;
 use crate::transcript::{transcript, transcript_sections};
 use crate::{flush, AppEvent, AppEventKind, ManagerCmd};
 
@@ -65,6 +67,11 @@ pub struct SessionManager {
     throwaways: Throwaways,
     /// Set to true on shutdown so a running fork snapshot stops and cleans up.
     fork_cancel: watch::Sender<bool>,
+    /// Diff reviews running, by the session they review; an entry stays until its task reports.
+    reviews: HashMap<SessionId, ActiveReview>,
+    /// Where review tasks report back to the manager loop.
+    review_tx: UnboundedSender<ReviewDone>,
+    next_review_run: u64,
     /// See `ManagerCmd::SetPreamble`.
     preamble: Option<String>,
     /// Shared memory; `None` when the manager was given no folder for it.
@@ -81,6 +88,12 @@ struct LiveActor {
     status: watch::Receiver<SessionStatus>,
 }
 
+/// A running diff review: which one (`run`), by whom, and how to stop it.
+struct ActiveReview {
+    run: u64,
+    cancel: watch::Sender<bool>,
+}
+
 /// An opened session with no provider process yet: resuming one is how the CLI touches the
 /// transcript, so it waits for the user to send something.
 struct Dormant {
@@ -94,6 +107,9 @@ struct Dormant {
     computer_use: Option<ComputerMcpSpec>,
     /// Set for members of a multi-session so waking attaches coordinator signals + generation.
     team: Option<(UnboundedSender<MemberSignal>, u64)>,
+    /// Diff reviews stored while it was dormant, `(reviewer name, text)`: given to the provider
+    /// with the first prompt after waking.
+    guest_reviews: Vec<(String, String)>,
 }
 
 impl SessionManager {
@@ -145,6 +161,7 @@ impl SessionManager {
         let (events, event_rx) = mpsc::unbounded_channel();
         let (import_tx, import_rx) = mpsc::unbounded_channel();
         let (team_tx, team_rx) = mpsc::unbounded_channel();
+        let (review_tx, review_rx) = mpsc::unbounded_channel();
         let supervisor_events = events.clone();
         // Snapshot conversations an earlier run left: hidden from imports until deleted.
         let leftovers = forks_dir.as_deref().map(handoff::read_markers);
@@ -177,12 +194,15 @@ impl SessionManager {
             forks_dir,
             throwaways,
             fork_cancel: watch::channel(false).0,
+            reviews: HashMap::new(),
+            review_tx,
+            next_review_run: 1,
             preamble: None,
             teams_on_disk: memory_dir.clone().map(TeamStore::beside),
             memory: memory_dir.map(Memory::new),
             places: HashMap::new(),
         };
-        let task = tokio::spawn(manager.run(cmd_rx, import_rx, team_rx));
+        let task = tokio::spawn(manager.run(cmd_rx, import_rx, team_rx, review_rx));
         tokio::spawn(supervise(
             task,
             "The session manager",
@@ -198,6 +218,7 @@ impl SessionManager {
         mut rx: UnboundedReceiver<ManagerCmd>,
         mut imports: UnboundedReceiver<Vec<(ProviderId, Vec<ImportedSession>)>>,
         mut team_signals: UnboundedReceiver<MemberSignal>,
+        mut review_done: UnboundedReceiver<ReviewDone>,
     ) {
         loop {
             let cmd = tokio::select! {
@@ -212,6 +233,10 @@ impl SessionManager {
                 }
                 Some(sig) = team_signals.recv() => {
                     self.on_member_signal(sig);
+                    continue;
+                }
+                Some(done) = review_done.recv() => {
+                    self.finish_review(done);
                     continue;
                 }
             };
@@ -350,6 +375,7 @@ impl SessionManager {
                     if let Some(actor) = self.live.remove(&session_id) {
                         let _ = actor.tx.send(ActorCmd::Close);
                     }
+                    self.cancel_review(session_id);
                     self.places.remove(&session_id);
                 }
                 ManagerCmd::DeleteSession { session_id } => self.delete(session_id).await,
@@ -359,6 +385,11 @@ impl SessionManager {
                     handoff_prompt,
                     resume_prompt,
                 } => self.fork(session_id, provider, handoff_prompt, resume_prompt),
+                ManagerCmd::ReviewDiff {
+                    session_id,
+                    provider,
+                } => self.review_diff(session_id, provider),
+                ManagerCmd::CancelReviewDiff { session_id } => self.cancel_review(session_id),
                 ManagerCmd::Import => self.start_import(None),
                 ManagerCmd::ImportProvider(id) => self.start_import(Some(id)),
                 ManagerCmd::SetPreamble(preamble) => self.preamble = preamble,
@@ -461,6 +492,9 @@ impl SessionManager {
                 ManagerCmd::DeleteMulti { multi_id } => self.delete_multi(multi_id).await,
                 ManagerCmd::ShutdownAll(done) => {
                     let _ = self.fork_cancel.send(true);
+                    for review in self.reviews.values() {
+                        let _ = review.cancel.send(true);
+                    }
                     self.teams.clear();
                     self.member_to_team.clear();
                     self.dormant.clear();
@@ -510,6 +544,7 @@ impl SessionManager {
                 ActorCmd::Interrupt
                 | ActorCmd::Respond { .. }
                 | ActorCmd::LinkTeam(_)
+                | ActorCmd::AppendGuestReview(_)
                 | ActorCmd::Close => return,
             }
         }
@@ -550,6 +585,7 @@ impl SessionManager {
                 )
                 .with_handoff(handoff)
                 .with_computer_use(d.computer_use)
+                .with_guest_reviews(d.guest_reviews)
                 .with_team(d.team)
                 .with_memory(self.memory.clone())
                 .with_saved_team(
@@ -950,6 +986,7 @@ impl SessionManager {
                 "Delete the multi-session instead of an individual team member.".into(),
             );
         }
+        self.cancel_review(id);
         self.dormant.remove(&id);
         if let Some(actor) = self.live.remove(&id) {
             let _ = actor.tx.send(ActorCmd::Close);
@@ -1024,6 +1061,134 @@ impl SessionManager {
             self.events.clone(),
             None,
         )));
+    }
+
+    /// Replies `DiffReviewStarted` at once, then `DiffReviewReady` or `DiffReviewFailed`, from a
+    /// task of its own: the reviewing turn can take minutes.
+    fn review_diff(&mut self, session_id: SessionId, reviewer: ProviderId) {
+        let reject = |this: &Self, message: &str| {
+            this.emit(
+                Some(session_id),
+                AppEventKind::DiffReviewFailed {
+                    reviewer,
+                    message: message.into(),
+                },
+            );
+        };
+        if self.member_to_team.contains_key(&session_id) {
+            return reject(
+                self,
+                "Multi-session members cannot be reviewed individually.",
+            );
+        }
+        if self.reviews.contains_key(&session_id) {
+            return reject(self, "A review is already running for this session.");
+        }
+        if self.provider(reviewer).is_none() {
+            return reject(self, "That provider is not available.");
+        }
+        let Some(cwd) = self.places.get(&session_id).map(|p| p.cwd.clone()) else {
+            return reject(self, "The session is not open.");
+        };
+        let run = self.next_review_run;
+        self.next_review_run += 1;
+        let (cancel, cancel_rx) = watch::channel(false);
+        self.reviews
+            .insert(session_id, ActiveReview { run, cancel });
+        self.emit(
+            Some(session_id),
+            AppEventKind::DiffReviewStarted { reviewer },
+        );
+        let job = ReviewJob {
+            providers: self.providers.clone(),
+            writer: self.writer.clone(),
+            reader: self.reader.clone(),
+            dir: self.forks_dir.clone(),
+            events: self.events.clone(),
+            throwaways: self.throwaways.clone(),
+            cwd,
+            cancel: cancel_rx,
+            done: self.review_tx.clone(),
+        };
+        let task = tokio::spawn(job.run_and_report(session_id, run, reviewer));
+        self.tasks.retain(|t| !t.is_finished());
+        self.tasks.push(tokio::spawn(supervise(
+            task,
+            "A review",
+            None,
+            self.events.clone(),
+            None,
+        )));
+    }
+
+    /// Stops the session's review, if any. Its entry stays until the task reports, so a new review
+    /// never overlaps the old one's throwaway conversation.
+    fn cancel_review(&self, session_id: SessionId) {
+        if let Some(review) = self.reviews.get(&session_id) {
+            let _ = review.cancel.send(true);
+        }
+    }
+
+    /// A review task reported: stores its text in the session, or reports the failure.
+    fn finish_review(&mut self, done: ReviewDone) {
+        let ReviewDone {
+            session_id,
+            run,
+            reviewer,
+            result,
+        } = done;
+        if self.reviews.get(&session_id).map(|r| r.run) != Some(run) {
+            return;
+        }
+        self.reviews.remove(&session_id);
+        let failed = |this: &Self, message: String| {
+            this.emit(
+                Some(session_id),
+                AppEventKind::DiffReviewFailed { reviewer, message },
+            );
+        };
+        let raw = match result {
+            Ok(text) => text,
+            Err(message) => return failed(self, message),
+        };
+        let (text, suggested_prompt) = split_suggested_prompt(&raw);
+        let reviewer_name = self
+            .provider(reviewer)
+            .map_or("another provider", |p| p.display_name())
+            .to_string();
+        if let Some(actor) = self.live.get(&session_id).filter(|a| !a.tx.is_closed()) {
+            // The actor stores it once idle and then says `DiffReviewReady`.
+            let review = GuestReview {
+                reviewer,
+                reviewer_name,
+                text,
+                suggested_prompt,
+            };
+            if actor.tx.send(ActorCmd::AppendGuestReview(review)).is_ok() {
+                return;
+            }
+            return failed(self, "The session ended before the review finished.".into());
+        }
+        let Some(dormant) = self.dormant.get_mut(&session_id) else {
+            return failed(
+                self,
+                "The session was closed before the review finished.".into(),
+            );
+        };
+        // No actor to allocate the number: a dormant session's next one is kept here.
+        let seq = dormant.next_seq;
+        dormant.next_seq += 1;
+        dormant.guest_reviews.push((reviewer_name, text.clone()));
+        let message = guest_message(session_id, seq, reviewer, text);
+        self.write(WriteOp::InsertMessage(message.clone()));
+        self.emit(
+            Some(session_id),
+            AppEventKind::DiffReviewReady {
+                reviewer,
+                message,
+                suggested_prompt,
+            },
+        );
     }
 
     async fn open(&mut self, id: SessionId) {
@@ -1102,6 +1267,7 @@ impl SessionManager {
                         handoff,
                         team: None,
                         computer_use: None,
+                        guest_reviews: Vec::new(),
                     },
                 );
                 self.emit(Some(id), AppEventKind::Status(SessionStatus::Idle));
@@ -1412,6 +1578,7 @@ impl SessionManager {
                     handoff: Some(team_preamble(handle, &roster)),
                     team: Some((self.team_tx.clone(), generation)),
                     computer_use: None,
+                    guest_reviews: Vec::new(),
                 },
             );
         }
@@ -1685,6 +1852,7 @@ impl SessionManager {
                     handoff,
                     team: Some((self.team_tx.clone(), generation)),
                     computer_use: None,
+                    guest_reviews: Vec::new(),
                 },
             );
         }
@@ -1855,6 +2023,7 @@ impl SessionManager {
                             handoff,
                             team: Some((self.team_tx.clone(), generation)),
                             computer_use: None,
+                            guest_reviews: Vec::new(),
                         },
                     );
                     SessionStatus::Idle

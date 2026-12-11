@@ -64,6 +64,16 @@ pub struct SessionVm {
     pub view_subagents: bool,
     /// A fork of this session is being prepared; its fork button stays off until it ends.
     pub fork_preparing: bool,
+    /// A diff review by this provider is running: the header shows it and offers to stop it.
+    pub review_running: Option<ProviderId>,
+    /// The running review was stopped by the user, so its end is not an error to show.
+    pub review_cancelling: bool,
+    /// A review button in the transcript was used; the window sends it.
+    pub review_pick: Option<ProviderId>,
+    /// Providers that can review this session, with their names; kept up to date by its window.
+    pub reviewers: Vec<(ProviderId, &'static str)>,
+    /// The names of every provider, available or not, for the author of a stored review.
+    pub provider_names: Vec<(ProviderId, &'static str)>,
     /// The header title is being edited; holds the text so far.
     pub renaming: Option<String>,
     /// The user just sent a message: the conversation jumps to the bottom and sticks there.

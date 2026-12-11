@@ -1,34 +1,25 @@
 //! Fork: copies a session's history into a new session of another provider and prepares its
 //! hand-off files. Runs in its own task so the manager loop never waits on a provider.
 
-use std::collections::HashSet;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex, PoisonError};
-use std::time::Duration;
+use std::sync::Arc;
 
 use time::OffsetDateTime;
 use tokio::sync::mpsc::UnboundedSender;
 use tokio::sync::watch;
-use tokio::time::timeout;
 use uuid::Uuid;
 use xade_core::{
-    AgentProvider, Effort, Message, ProviderEvent, ProviderId, Role, Session, SessionCommand,
-    SessionHandle, SessionId, SessionOrigin, SpawnConfig, UsageTotals,
+    AgentProvider, Effort, Message, ProviderId, Role, Session, SessionId, SessionOrigin,
+    SpawnConfig, UsageTotals,
 };
 use xade_store::{StoreReader, WriteOp, WriterHandle};
 
 use crate::handoff::{
-    mention, remove_all, remove_marker, resume_path, snapshot_path, transcript_path, write_marker,
-    write_private,
+    mention, remove_all, resume_path, snapshot_path, transcript_path, write_private,
 };
+use crate::throwaway::{extract, supported_effort, Throwaway, Throwaways};
 use crate::transcript::transcript;
 use crate::{flush, AppEvent, AppEventKind};
-
-/// The whole snapshot extraction, start to finish.
-const EXTRACT_TIMEOUT: Duration = Duration::from_secs(300);
-
-/// Provider session ids of snapshot turns that may still exist: an import must not take them.
-pub(crate) type Throwaways = Arc<Mutex<HashSet<String>>>;
 
 pub(crate) struct ForkJob {
     pub providers: Vec<Arc<dyn AgentProvider>>,
@@ -71,57 +62,6 @@ impl Drop for EndGuard {
                 },
             );
         }
-    }
-}
-
-/// The snapshot turn's conversation: tracked from `Started` until the provider deleted it.
-struct Throwaway {
-    provider: ProviderId,
-    /// The fork it serves.
-    fork: SessionId,
-    dir: PathBuf,
-    throwaways: Throwaways,
-    events: UnboundedSender<AppEvent>,
-}
-
-impl Throwaway {
-    fn set(&self) -> std::sync::MutexGuard<'_, HashSet<String>> {
-        self.throwaways
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-    }
-
-    fn notify(&self, psid: &str, active: bool) {
-        let _ = self.events.send(AppEvent {
-            session_id: None,
-            kind: AppEventKind::Throwaway {
-                provider_session_id: psid.to_string(),
-                active,
-            },
-        });
-    }
-
-    /// Hides the conversation from imports and leaves a marker for a later start to clean up.
-    async fn started(&self, psid: &str) {
-        self.set().insert(psid.to_string());
-        let (dir, id, provider, owned) =
-            (self.dir.clone(), self.fork, self.provider, psid.to_string());
-        match tokio::task::spawn_blocking(move || write_marker(&dir, id, provider, &owned)).await {
-            Ok(Ok(())) => {}
-            Ok(Err(e)) => tracing::warn!(error = %e, "could not write the throwaway marker"),
-            Err(e) => tracing::warn!(error = %e, "throwaway marker task failed"),
-        }
-        self.notify(psid, true);
-    }
-
-    /// The provider deleted the conversation.
-    async fn deleted(&self, psid: &str) {
-        let (dir, id) = (self.dir.clone(), self.fork);
-        if let Err(e) = tokio::task::spawn_blocking(move || remove_marker(&dir, id)).await {
-            tracing::warn!(error = %e, "throwaway marker task failed");
-        }
-        self.set().remove(psid);
-        self.notify(psid, false);
     }
 }
 
@@ -354,14 +294,19 @@ impl ForkJob {
         let prompt = format!("{}\n\n{handoff_prompt}", mention(&path));
         let throwaway = Throwaway {
             provider: src.provider_id,
-            fork: id,
-            dir: dir.clone(),
+            owner: id,
+            dir: Some(dir.clone()),
             throwaways: self.throwaways.clone(),
             events: self.events.clone(),
         };
-        let Some(snapshot) = extract(provider, cfg, prompt, self.cancel.clone(), throwaway).await
-        else {
-            return;
+        let snapshot = match extract(provider, cfg, prompt, self.cancel.clone(), throwaway).await {
+            Ok(snapshot) => snapshot,
+            Err(e) => {
+                return tracing::warn!(
+                    error = %e,
+                    "fork snapshot: none, the first send will use the transcript"
+                );
+            }
         };
         let file = snapshot_path(dir, id);
         match tokio::task::spawn_blocking(move || write_private(&file, &snapshot)).await {
@@ -369,135 +314,5 @@ impl ForkJob {
             Ok(Err(e)) => tracing::warn!(error = %e, "could not write the fork snapshot"),
             Err(e) => tracing::warn!(error = %e, "fork snapshot task failed"),
         }
-    }
-}
-
-/// Runs one throwaway turn on `provider` (no actor, no stored rows): asks `prompt`, denies
-/// every permission request (a denial fails the turn: the answer would not be from the file) and
-/// returns the assistant's text. The conversation it created is deleted at the end, whatever the
-/// outcome. `None` on any failure or an empty answer.
-async fn extract(
-    provider: Arc<dyn AgentProvider>,
-    cfg: SpawnConfig,
-    prompt: String,
-    mut cancel: watch::Receiver<bool>,
-    throwaway: Throwaway,
-) -> Option<String> {
-    let mut handle = match provider.spawn(cfg) {
-        Ok(h) => h,
-        Err(e) => {
-            tracing::warn!(error = %e, "fork snapshot: could not start the provider");
-            return None;
-        }
-    };
-    let (mut psid, mut exited) = (None, false);
-    let answer = if handle
-        .commands
-        .send(SessionCommand::SendPrompt(prompt))
-        .is_ok()
-    {
-        let run = collect(&mut handle, &mut psid, &mut exited, &mut cancel, &throwaway);
-        match timeout(EXTRACT_TIMEOUT, run).await {
-            Ok(a) => a,
-            Err(_) => {
-                tracing::warn!("fork snapshot: timed out");
-                None
-            }
-        }
-    } else {
-        None
-    };
-    let _ = handle.commands.send(SessionCommand::Shutdown);
-    if !exited {
-        let events = &mut handle.events;
-        let _ = timeout(Duration::from_secs(8), async {
-            while let Some(ev) = events.recv().await {
-                if matches!(ev, ProviderEvent::Exited { .. }) {
-                    break;
-                }
-            }
-        })
-        .await;
-    }
-    if let Some(psid) = psid {
-        let id = psid.clone();
-        match tokio::task::spawn_blocking(move || provider.delete_session(&id)).await {
-            Ok(Ok(())) => throwaway.deleted(&psid).await,
-            // The marker stays: the next start retries.
-            Ok(Err(e)) => tracing::warn!(error = %e, "fork snapshot: could not delete its chat"),
-            Err(e) => tracing::warn!(error = %e, "fork snapshot: delete task failed"),
-        }
-    }
-    if answer.is_none() {
-        tracing::warn!("fork snapshot: none, the first send will use the transcript");
-    }
-    answer
-}
-
-/// The assistant text of the turn, or `None` when it failed, was cancelled, was denied a
-/// permission or said nothing.
-async fn collect(
-    handle: &mut SessionHandle,
-    psid: &mut Option<String>,
-    exited: &mut bool,
-    cancel: &mut watch::Receiver<bool>,
-    throwaway: &Throwaway,
-) -> Option<String> {
-    let mut blocks: Vec<String> = Vec::new();
-    let mut denied = false;
-    loop {
-        if *cancel.borrow() {
-            return None;
-        }
-        let ev = tokio::select! {
-            ev = handle.events.recv() => ev,
-            _ = cancel.changed() => return None,
-        };
-        match ev? {
-            ProviderEvent::Started {
-                provider_session_id,
-                ..
-            } => {
-                *psid = Some(provider_session_id.clone());
-                throwaway.started(&provider_session_id).await;
-            }
-            ProviderEvent::PermissionRequest { request_id, .. } => {
-                denied = true;
-                let _ = handle.commands.send(SessionCommand::RespondPermission {
-                    request_id,
-                    allow: false,
-                });
-            }
-            ProviderEvent::AssistantText { text } => blocks.push(text),
-            ProviderEvent::TurnComplete {
-                is_error,
-                interrupted,
-                ..
-            } => {
-                if is_error || interrupted || denied {
-                    return None;
-                }
-                let text = blocks.join("\n\n");
-                return (!text.trim().is_empty()).then_some(text);
-            }
-            ProviderEvent::Exited { .. } => {
-                *exited = true;
-                return None;
-            }
-            _ => {}
-        }
-    }
-}
-
-/// `effort` when the model lists it (or the provider does, for an unknown model), else `Default`.
-fn supported_effort(provider: &dyn AgentProvider, model_id: &str, effort: Effort) -> Effort {
-    let levels = match provider.models().into_iter().find(|m| m.id == model_id) {
-        Some(m) => m.effort_levels,
-        None => provider.effort_levels(),
-    };
-    if effort == Effort::Default || levels.contains(&effort) {
-        effort
-    } else {
-        Effort::Default
     }
 }

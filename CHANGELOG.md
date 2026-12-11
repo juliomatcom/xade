@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.27.0
+
+- **One-click guest diff review**: ask any available agent to review all uncommitted changes in the workspace at any point from a session's header button, right-click menu, or a turn's changes card. The reviewer runs in an isolated read-only turn, posts its findings into the chat under its own avatar with a **DIFF REVIEW** badge, and leaves immediately.
+- **Automatic review handoff and suggested prompt**: when a guest review finishes, your session's agent automatically receives the findings on your next message, and any suggested follow-up prompt pre-fills an empty message box so you can review and press Enter.
+
 ## 0.26.0
 
 - **Team message status**: messages in a team chat now say whether they were Queued or are Steering a running turn, and the label is kept after a restart.

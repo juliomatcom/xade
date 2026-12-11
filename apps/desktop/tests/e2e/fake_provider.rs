@@ -24,6 +24,13 @@ pub const REMEMBER_PROMPT: &str = "REMEMBER_TABS";
 /// A prompt with this is answered by suggesting a global memory.
 pub const SUGGEST_PROMPT: &str = "SUGGEST_LINT";
 
+/// A review prompt (the start of what a diff review asks) is answered with `REVIEW_REPLY`.
+pub const REVIEW_PROMPT: &str = "You are reviewing uncommitted code changes";
+pub const REVIEW_REPLY: &str =
+    "Found a bug in the greeting.\n\n<suggested_prompt>Fix the greeting.</suggested_prompt>";
+/// A prompt that carries the review given to the session's own model is answered with this.
+pub const REVIEW_SEEN: &str = "Saw the review.";
+
 /// A prompt with this is answered by streaming `RICH_CHUNKS`, waiting at the gate after each.
 pub const RICH_PROMPT: &str = "DRAW_RICH";
 pub const RICH_CHUNKS: [&str; 3] = [
@@ -153,6 +160,10 @@ impl AgentProvider for FakeProvider {
                                 gate.notified().await;
                             }
                             RICH_CHUNKS.concat()
+                        } else if text.contains(REVIEW_PROMPT) {
+                            REVIEW_REPLY.to_string()
+                        } else if text.contains("<guest_diff_review") {
+                            REVIEW_SEEN.to_string()
                         } else if text.contains(REMEMBER_PROMPT) {
                             "<memory key=\"indent\" scope=\"workspace\" mode=\"save\">use tabs\
                              </memory>"

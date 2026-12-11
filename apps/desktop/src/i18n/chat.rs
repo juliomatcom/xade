@@ -30,6 +30,10 @@ pub struct Strings {
     pub canvas_write_failed: fn(&str) -> String,
     /// Title of the changed-files card from edit tool calls (file count).
     pub changes_edits: fn(usize) -> String,
+    /// Tooltip of the card's review button.
+    pub changes_review_tip: &'static str,
+    /// Tag on a review a provider wrote about the working tree.
+    pub review_badge: &'static str,
     /// Title of the changed-files card from the working tree (file count).
     pub changes_tree: fn(usize) -> String,
     /// Hover text of the provider mark when the provider is unknown.
@@ -197,6 +201,8 @@ pub const EN: Strings = Strings {
     canvas_start_failed: |program, e| format!("could not start {program} ({e})"),
     canvas_write_failed: |e| format!("could not write the canvas ({e})"),
     changes_edits: |n| format!("{n} {} changed", if n == 1 { "file" } else { "files" }),
+    changes_review_tip: "Have another provider review the uncommitted changes",
+    review_badge: "DIFF REVIEW",
     changes_tree: |n| {
         format!(
             "{n} {} changed in the working tree",

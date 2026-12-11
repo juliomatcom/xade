@@ -125,6 +125,11 @@ fn vm(messages: Vec<Message>) -> SessionVm {
         subagent_msgs: Vec::new(),
         view_subagents: false,
         fork_preparing: false,
+        review_running: None,
+        review_cancelling: false,
+        review_pick: None,
+        reviewers: Vec::new(),
+        provider_names: Vec::new(),
         renaming: None,
         scroll_to_end: false,
         transcript: Default::default(),
@@ -998,4 +1003,171 @@ fn multiline_error_starts_collapsed_in_conversation() {
         !texts.iter().any(|t| t.contains("hidden stderr line")),
         "details must start collapsed: {texts:?}"
     );
+}
+
+/// A guest's review: an assistant message tagged `diff_review`, written by `by`.
+fn guest_review(text: &str, by: ProviderId) -> Message {
+    let mut m = msg(
+        Role::Assistant,
+        text,
+        Some((xade_runtime::DIFF_REVIEW_TOOL, "")),
+        None,
+    );
+    m.tool_name = Some(xade_runtime::DIFF_REVIEW_TOOL.into());
+    m.tool_use_id = None;
+    m.provider_id = Some(by);
+    m
+}
+
+/// (text, rect) of every text drawn over a few frames of the transcript.
+fn drawn_texts(v: &mut SessionVm) -> Vec<(String, egui::Rect)> {
+    fn collect(s: &egui::Shape, out: &mut Vec<(String, egui::Rect)>) {
+        match s {
+            egui::Shape::Text(t) => out.push((
+                t.galley.text().to_string(),
+                egui::Rect::from_min_size(t.pos, t.galley.size()),
+            )),
+            egui::Shape::Vec(v) => v.iter().for_each(|c| collect(c, out)),
+            _ => {}
+        }
+    }
+    let ctx = egui::Context::default();
+    crate::settings::theme::apply(&ctx);
+    let mut cache = CommonMarkCache::default();
+    let input = egui::RawInput {
+        screen_rect: Some(egui::Rect::from_min_size(
+            egui::Pos2::ZERO,
+            egui::vec2(600.0, 800.0),
+        )),
+        ..Default::default()
+    };
+    let mut shapes = Vec::new();
+    for _ in 0..3 {
+        let out = ctx.run_ui(input.clone(), |ui| {
+            show(ui, v, &mut cache, &Default::default());
+        });
+        shapes.clear();
+        out.shapes
+            .iter()
+            .for_each(|c| collect(&c.shape, &mut shapes));
+        out.drop_without_applying_deltas();
+    }
+    shapes
+}
+
+#[test]
+fn a_guest_review_is_named_and_tagged_and_the_turns_changes_card_stays_above_it() {
+    let reply = msg(Role::Assistant, "the model's reply", None, None);
+    let mut v = vm(vec![
+        msg(Role::User, "add it", None, None),
+        reply.clone(),
+        guest_review("Bug at a.rs:3.", ProviderId::Antigravity),
+    ]);
+    // Not among the providers a review can be asked of now, but still named.
+    v.provider_names = vec![(ProviderId::Antigravity, "Agy")];
+    v.turn_files.insert(
+        reply.id,
+        crate::chat::turn_files::TurnChanges {
+            files: vec![crate::chat::turn_files::TurnFile {
+                path: "/tmp/a.rs".into(),
+                added: 1,
+                removed: 0,
+                old: String::new(),
+                new: "x\n".into(),
+            }],
+        },
+    );
+    let shapes = drawn_texts(&mut v);
+    let find = |needle: &str| {
+        shapes
+            .iter()
+            .find(|(t, _)| t.contains(needle))
+            .unwrap_or_else(|| panic!("{needle} not drawn: {shapes:?}"))
+            .1
+    };
+    let badge = find(crate::i18n::EN.chat.review_badge);
+    let name = find("Agy");
+    let card = find("1 file changed in the working tree");
+    let body = find("Bug at a.rs:3.");
+    assert!(name.top() < body.top() && badge.top() < body.top());
+    assert!(
+        card.top() < name.top(),
+        "the card ends the turn, above the review"
+    );
+    assert_eq!(
+        shapes
+            .iter()
+            .filter(|(t, _)| t.contains("file changed in the working tree"))
+            .count(),
+        1
+    );
+}
+
+#[test]
+fn a_review_is_not_the_models_last_reply_and_does_not_split_the_turn() {
+    let review = guest_review("r", ProviderId::Codex);
+    assert!(is_diff_review(&review));
+    assert!(!is_diff_review(&msg(Role::Assistant, "r", None, None)));
+    let mut tool = review.clone();
+    tool.role = Role::ToolCall;
+    assert!(!is_diff_review(&tool));
+    let mut cache = TranscriptCache::default();
+    let messages = vec![
+        msg(Role::User, "u", None, None),
+        msg(Role::Assistant, "a", None, None),
+        review,
+    ];
+    cache.sync(&messages);
+    assert_eq!(cache.last_reply, Some(1));
+}
+
+#[test]
+fn the_card_review_button_is_offered_only_with_reviewers() {
+    let reply = msg(Role::Assistant, "done", None, None);
+    let changes = crate::chat::turn_files::TurnChanges {
+        files: vec![crate::chat::turn_files::TurnFile {
+            path: "/tmp/a.rs".into(),
+            added: 1,
+            removed: 0,
+            old: String::new(),
+            new: "x\n".into(),
+        }],
+    };
+    let buttons = |reviewers: Vec<(ProviderId, &'static str)>, running: Option<ProviderId>| {
+        let mut v = vm(vec![msg(Role::User, "go", None, None), reply.clone()]);
+        v.turn_files.insert(reply.id, changes.clone());
+        v.reviewers = reviewers;
+        v.review_running = running;
+        let ctx = egui::Context::default();
+        crate::settings::theme::apply(&ctx);
+        let mut cache = CommonMarkCache::default();
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(600.0, 800.0),
+            )),
+            ..Default::default()
+        };
+        let mut glyphs = 0;
+        for _ in 0..3 {
+            let out = ctx.run_ui(input.clone(), |ui| {
+                show(ui, &mut v, &mut cache, &Default::default());
+            });
+            glyphs = 0;
+            fn count(s: &egui::Shape, n: &mut usize) {
+                match s {
+                    egui::Shape::Text(t) if t.galley.text() == crate::ui::icons::REVIEW => *n += 1,
+                    egui::Shape::Vec(v) => v.iter().for_each(|c| count(c, n)),
+                    _ => {}
+                }
+            }
+            out.shapes.iter().for_each(|c| count(&c.shape, &mut glyphs));
+            out.drop_without_applying_deltas();
+        }
+        glyphs
+    };
+    let with = vec![(ProviderId::Codex, "Codex")];
+    assert_eq!(buttons(with.clone(), None), 1);
+    assert_eq!(buttons(Vec::new(), None), 0, "no provider to ask");
+    assert_eq!(buttons(with, Some(ProviderId::Codex)), 0, "one is running");
 }

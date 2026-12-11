@@ -95,6 +95,188 @@ pub async fn toplevel(dir: &Path) -> Option<PathBuf> {
     (out.status.success() && !line.is_empty()).then(|| PathBuf::from(line))
 }
 
+/// Why the working-tree diff could not be produced.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum DiffError {
+    #[error("git is not installed")]
+    GitMissing,
+    #[error("this folder is not a git repository")]
+    NotARepo,
+    #[error("there are no uncommitted changes")]
+    Empty,
+    #[error("could not read the changes: {0}")]
+    Failed(String),
+}
+
+/// How long the whole diff may take.
+const DIFF_TIMEOUT: Duration = Duration::from_secs(5);
+/// An untracked file larger than this is left out of the diff.
+const UNTRACKED_MAX_BYTES: u64 = 64 * 1024;
+/// A file with a NUL byte in its first bytes is binary.
+const BINARY_SNIFF_BYTES: usize = 8 * 1024;
+const TRUNCATED: &str = "\n\n... [diff truncated]\n";
+
+/// All uncommitted changes under `dir` as one unified diff, paths relative to `dir`: tracked
+/// files (staged and unstaged) against `HEAD`, plus untracked files that are text and small, as
+/// new files. Read-only, never takes the index lock; at most `max_bytes`, cut on a character
+/// boundary with a note.
+pub async fn git_working_tree_diff(dir: &Path, max_bytes: usize) -> Result<String, DiffError> {
+    match timeout(DIFF_TIMEOUT, working_tree_diff(dir, max_bytes)).await {
+        Ok(result) => result,
+        Err(_) => Err(DiffError::Failed("git took too long".into())),
+    }
+}
+
+fn git_cmd(dir: &Path, args: &[&str]) -> Command {
+    let mut cmd = Command::new("git");
+    cmd.arg("-C")
+        .arg(dir)
+        .args(["-c", "core.quotepath=false"])
+        .args(args)
+        .env("GIT_OPTIONAL_LOCKS", "0")
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .kill_on_drop(true)
+        .no_window();
+    cmd
+}
+
+/// stdout of a git run when it succeeded; `Ok(None)` when git exited with an error.
+async fn git_stdout(dir: &Path, args: &[&str]) -> Result<Option<Vec<u8>>, DiffError> {
+    match git_cmd(dir, args).output().await {
+        Ok(out) if out.status.success() => Ok(Some(out.stdout)),
+        Ok(_) => Ok(None),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Err(DiffError::GitMissing),
+        Err(e) => Err(DiffError::Failed(e.to_string())),
+    }
+}
+
+async fn working_tree_diff(dir: &Path, max_bytes: usize) -> Result<String, DiffError> {
+    let inside = git_stdout(dir, &["rev-parse", "--is-inside-work-tree"]).await?;
+    if !inside.is_some_and(|o| String::from_utf8_lossy(&o).trim() == "true") {
+        return Err(DiffError::NotARepo);
+    }
+    // A repository with no commit has no `HEAD` to compare against: the index stands in.
+    let born = git_stdout(dir, &["rev-parse", "--verify", "--quiet", "HEAD"])
+        .await?
+        .is_some();
+    let base = if born { "HEAD" } else { "--cached" };
+    let tracked = git_stdout(
+        dir,
+        &[
+            "diff",
+            "--no-ext-diff",
+            "--no-color",
+            // The user's config may ask for `c/` and `w/` or no prefixes at all.
+            "--src-prefix=a/",
+            "--dst-prefix=b/",
+            "--relative",
+            base,
+            "--",
+            ".",
+        ],
+    )
+    .await?
+    .ok_or_else(|| DiffError::Failed("git diff failed".into()))?;
+    let mut text = String::from_utf8_lossy(&tracked).into_owned();
+    let untracked = git_stdout(
+        dir,
+        &[
+            "ls-files",
+            "--others",
+            "--exclude-standard",
+            "-z",
+            "--",
+            ".",
+        ],
+    )
+    .await?
+    .ok_or_else(|| DiffError::Failed("git ls-files failed".into()))?;
+    let paths: Vec<String> = String::from_utf8_lossy(&untracked)
+        .split('\0')
+        .filter(|p| !p.is_empty())
+        .map(String::from)
+        .collect();
+    if !paths.is_empty() {
+        let (dir, room) = (dir.to_path_buf(), max_bytes.saturating_sub(text.len()));
+        let added = tokio::task::spawn_blocking(move || untracked_diffs(&dir, &paths, room))
+            .await
+            .map_err(|e| DiffError::Failed(e.to_string()))?;
+        if !text.is_empty() && !added.is_empty() && !text.ends_with('\n') {
+            text.push('\n');
+        }
+        text.push_str(&added);
+    }
+    if text.trim().is_empty() {
+        return Err(DiffError::Empty);
+    }
+    Ok(truncate(text, max_bytes))
+}
+
+/// Cuts `text` to `max` bytes on a character boundary and says so.
+fn truncate(mut text: String, max: usize) -> String {
+    if text.len() <= max {
+        return text;
+    }
+    let mut end = max;
+    while !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    text.truncate(end);
+    text.push_str(TRUNCATED);
+    text
+}
+
+/// New-file diffs for the untracked `paths` (relative to `dir`) that are small regular text
+/// files, until about `room` bytes are collected; links, binaries and large files are skipped.
+fn untracked_diffs(dir: &Path, paths: &[String], room: usize) -> String {
+    let mut out = String::new();
+    for rel in paths {
+        if out.len() > room {
+            break;
+        }
+        let path = dir.join(rel);
+        let Ok(meta) = std::fs::symlink_metadata(&path) else {
+            continue;
+        };
+        if !meta.is_file() || meta.len() > UNTRACKED_MAX_BYTES {
+            continue;
+        }
+        let Ok(bytes) = std::fs::read(&path) else {
+            continue;
+        };
+        if bytes.iter().take(BINARY_SNIFF_BYTES).any(|b| *b == 0) {
+            continue;
+        }
+        let Ok(content) = String::from_utf8(bytes) else {
+            continue;
+        };
+        out.push_str(&new_file_diff(rel, &content));
+    }
+    out
+}
+
+/// `content` as the unified diff of a file added at `rel`.
+fn new_file_diff(rel: &str, content: &str) -> String {
+    let mut out = format!("diff --git a/{rel} b/{rel}\nnew file mode 100644\n");
+    if content.is_empty() {
+        return out;
+    }
+    let lines: Vec<&str> = content.split_inclusive('\n').collect();
+    out.push_str(&format!(
+        "--- /dev/null\n+++ b/{rel}\n@@ -0,0 +1,{} @@\n",
+        lines.len()
+    ));
+    for line in &lines {
+        out.push('+');
+        out.push_str(line);
+        if !line.ends_with('\n') {
+            out.push_str("\n\\ No newline at end of file\n");
+        }
+    }
+    out
+}
+
 /// The path of a porcelain v2 entry line; renames keep the new path.
 fn entry_path(line: &str) -> Option<&str> {
     let (fields, tab) = match line.as_bytes().first()? {
@@ -312,5 +494,148 @@ mod tests {
             }
         }
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    fn run_git(dir: &Path, args: &[&str]) -> bool {
+        std::process::Command::new("git")
+            .arg("-C")
+            .arg(dir)
+            .args(["-c", "user.name=t", "-c", "user.email=t@t"])
+            .args([
+                "-c",
+                "commit.gpgsign=false",
+                "-c",
+                "init.defaultBranch=main",
+            ])
+            .args(args)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .is_ok_and(|s| s.success())
+    }
+
+    /// A fresh repository; `None` when git is not available, which skips the test.
+    fn fresh_repo() -> Option<tempfile::TempDir> {
+        let dir = tempfile::tempdir().expect("temp dir");
+        run_git(dir.path(), &["init", "-q"]).then_some(dir)
+    }
+
+    fn commit_all(dir: &Path) {
+        assert!(run_git(dir, &["add", "-A"]));
+        assert!(run_git(dir, &["commit", "-q", "-m", "init"]));
+    }
+
+    #[tokio::test]
+    async fn diff_has_tracked_unstaged_staged_and_untracked_text() {
+        let Some(dir) = fresh_repo() else { return };
+        let p = dir.path();
+        std::fs::write(p.join("a.txt"), "one\n").expect("write");
+        std::fs::write(p.join("gone.txt"), "bye\n").expect("write");
+        commit_all(p);
+        std::fs::write(p.join("a.txt"), "one\nchanged\n").expect("write");
+        std::fs::remove_file(p.join("gone.txt")).expect("remove");
+        std::fs::write(p.join("staged.txt"), "staged\n").expect("write");
+        assert!(run_git(p, &["add", "staged.txt"]));
+        std::fs::write(p.join("new.txt"), "hello\nno newline").expect("write");
+        let diff = git_working_tree_diff(p, 100_000).await.expect("diff");
+        assert!(diff.contains("diff --git a/a.txt b/a.txt") && diff.contains("+changed"));
+        assert!(diff.contains("-bye"), "{diff}");
+        assert!(diff.contains("+staged"), "{diff}");
+        assert!(diff.contains("diff --git a/new.txt b/new.txt"), "{diff}");
+        assert!(diff.contains(
+            "--- /dev/null\n+++ b/new.txt\n@@ -0,0 +1,2 @@\n+hello\n+no newline\n\\ No newline"
+        ));
+    }
+
+    #[tokio::test]
+    async fn untracked_binary_large_ignored_and_linked_files_are_skipped() {
+        let Some(dir) = fresh_repo() else { return };
+        let p = dir.path();
+        std::fs::write(p.join(".gitignore"), "ignored.txt\n").expect("write");
+        commit_all(p);
+        std::fs::write(p.join("bin.dat"), b"abc\0def").expect("write");
+        std::fs::write(p.join("big.txt"), "x".repeat(70 * 1024)).expect("write");
+        std::fs::write(p.join("ignored.txt"), "secret\n").expect("write");
+        std::fs::write(p.join("ok.txt"), "fine\n").expect("write");
+        #[cfg(unix)]
+        std::os::unix::fs::symlink("ok.txt", p.join("link.txt")).expect("symlink");
+        let diff = git_working_tree_diff(p, 100_000).await.expect("diff");
+        assert!(diff.contains("b/ok.txt"), "{diff}");
+        for skipped in ["bin.dat", "big.txt", "ignored.txt", "link.txt"] {
+            assert!(!diff.contains(skipped), "{skipped} in {diff}");
+        }
+    }
+
+    #[tokio::test]
+    async fn clean_repo_is_empty_and_an_empty_unborn_repo_too() {
+        let Some(dir) = fresh_repo() else { return };
+        assert_eq!(
+            git_working_tree_diff(dir.path(), 1000).await,
+            Err(DiffError::Empty)
+        );
+        std::fs::write(dir.path().join("a"), "a\n").expect("write");
+        commit_all(dir.path());
+        assert_eq!(
+            git_working_tree_diff(dir.path(), 1000).await,
+            Err(DiffError::Empty)
+        );
+    }
+
+    #[tokio::test]
+    async fn a_repo_with_no_commit_shows_staged_and_untracked_files() {
+        let Some(dir) = fresh_repo() else { return };
+        let p = dir.path();
+        std::fs::write(p.join("staged.txt"), "s\n").expect("write");
+        assert!(run_git(p, &["add", "staged.txt"]));
+        std::fs::write(p.join("loose.txt"), "l\n").expect("write");
+        let diff = git_working_tree_diff(p, 100_000).await.expect("diff");
+        assert!(
+            diff.contains("b/staged.txt") && diff.contains("b/loose.txt"),
+            "{diff}"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_long_diff_is_cut_on_a_char_boundary_with_a_note() {
+        let Some(dir) = fresh_repo() else { return };
+        let p = dir.path();
+        std::fs::write(p.join("a.txt"), "é".repeat(500)).expect("write");
+        let diff = git_working_tree_diff(p, 101).await.expect("diff");
+        assert!(diff.ends_with(TRUNCATED), "{diff}");
+        assert!(diff.len() <= 101 + TRUNCATED.len());
+    }
+
+    #[tokio::test]
+    async fn paths_are_relative_to_the_folder_asked_about() {
+        let Some(dir) = fresh_repo() else { return };
+        let p = dir.path();
+        std::fs::create_dir_all(p.join("sub")).expect("dir");
+        std::fs::write(p.join("sub/a.txt"), "1\n").expect("write");
+        std::fs::write(p.join("top.txt"), "1\n").expect("write");
+        commit_all(p);
+        std::fs::write(p.join("sub/a.txt"), "2\n").expect("write");
+        std::fs::write(p.join("top.txt"), "2\n").expect("write");
+        std::fs::write(p.join("sub/n.txt"), "n\n").expect("write");
+        let diff = git_working_tree_diff(&p.join("sub"), 100_000)
+            .await
+            .expect("diff");
+        assert!(diff.contains("diff --git a/a.txt b/a.txt"), "{diff}");
+        assert!(
+            diff.contains("b/n.txt") && !diff.contains("top.txt"),
+            "{diff}"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_folder_that_is_not_a_repo_is_reported() {
+        if fresh_repo().is_none() {
+            return;
+        }
+        let dir = tempfile::tempdir().expect("temp dir");
+        assert_eq!(
+            git_working_tree_diff(dir.path(), 1000).await,
+            Err(DiffError::NotARepo)
+        );
     }
 }

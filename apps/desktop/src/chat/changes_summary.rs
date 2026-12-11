@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use egui::{Align, Layout, RichText, Stroke};
 use uuid::Uuid;
-use xade_core::{Message, Role};
+use xade_core::{Message, ProviderId, Role};
 
 use crate::settings::theme;
 use crate::workspace::diff::model::{is_code_change, DiffData};
@@ -112,17 +112,28 @@ pub enum Source {
     Tree,
 }
 
-/// Draws the card, collapsed to its summary line until clicked (`id` keeps that per turn);
-/// returns the index of the file row clicked.
-pub fn show(
+/// What the user did on a card.
+#[derive(Default)]
+pub struct CardOut {
+    /// The index of the file row clicked.
+    pub file: Option<usize>,
+    /// The provider chosen in the review menu.
+    pub review: Option<ProviderId>,
+}
+
+/// Draws the card, collapsed to its summary line until clicked (`id` keeps that per turn), with a
+/// review menu at the end of the summary line offering `reviewers` (none: no button).
+pub fn show_with_review(
     ui: &mut egui::Ui,
     id: Uuid,
     cwd: &Path,
     files: &[FileChange],
     source: Source,
-) -> Option<usize> {
+    reviewers: &[(ProviderId, &'static str)],
+) -> CardOut {
     let t = &crate::i18n::t().chat;
     let mut clicked = None;
+    let mut review = None;
     egui::Frame::new()
         .fill(theme::bg_raised())
         .stroke(Stroke::new(1.0, theme::border()))
@@ -154,6 +165,11 @@ pub fn show(
                     .fold((0, 0), |(a, r), f| (a + f.added, r + f.removed));
                 ui.label(RichText::new(format!("+{added}")).color(theme::ok()));
                 ui.label(RichText::new(format!("\u{2212}{removed}")).color(theme::danger()));
+                if !reviewers.is_empty() {
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        review = review_menu(ui, reviewers);
+                    });
+                }
             });
             state.show_body_unindented(ui, |ui| {
                 for (i, f) in files.iter().enumerate() {
@@ -175,7 +191,24 @@ pub fn show(
             });
             state.store(ui.ctx());
         });
-    clicked
+    CardOut {
+        file: clicked,
+        review,
+    }
+}
+
+/// The card's review button: a menu of the providers that can review the changes.
+fn review_menu(ui: &mut egui::Ui, reviewers: &[(ProviderId, &'static str)]) -> Option<ProviderId> {
+    let mut chosen = None;
+    let button = crate::ui::controls::secondary_icon_button(ui, crate::ui::icons::REVIEW);
+    let resp = egui::containers::menu::MenuButton::from_button(button)
+        .ui(ui, |ui| {
+            chosen = crate::windows::session::review_targets_menu(ui, reviewers.iter().copied());
+        })
+        .0;
+    crate::ui::controls::paint_button_glyph(ui, &resp, crate::ui::icons::REVIEW);
+    resp.on_hover_text(crate::i18n::t().chat.changes_review_tip);
+    chosen
 }
 
 #[cfg(test)]
@@ -306,7 +339,7 @@ mod tests {
         let ctx = egui::Context::default();
         crate::settings::theme::apply(&ctx);
         let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
-            show(ui, Uuid::nil(), Path::new("/w"), &files, source);
+            show_with_review(ui, Uuid::nil(), Path::new("/w"), &files, source, &[]);
         });
         out.textures_delta.clear();
         fn walk(s: &egui::Shape, t: &mut Vec<String>) {

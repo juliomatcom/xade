@@ -30,6 +30,18 @@ pub struct Strings {
     pub session_fork_to: fn(&str) -> String,
     /// Tooltip of the fork button.
     pub session_fork_tip: &'static str,
+    /// Tooltip of the header's review button.
+    pub session_review_tip: &'static str,
+    /// Why the review button is off: no provider to review with.
+    pub session_review_no_provider: &'static str,
+    /// Review menu entry for a provider.
+    pub session_review_to: fn(&str) -> String,
+    /// Shown while a provider reviews the changes.
+    pub session_review_running: fn(&str) -> String,
+    /// Tooltip of the button that stops a review.
+    pub session_review_cancel_tip: &'static str,
+    /// Accessible name of the header's review button, and the header menu's submenu.
+    pub menu_review_changes: &'static str,
     /// Why a session cannot become a multi-session: it is busy.
     pub session_multi_busy: &'static str,
     /// Why a session cannot become a multi-session: no provider.
@@ -545,6 +557,12 @@ pub const EN: Strings = Strings {
     session_fork_no_provider: "No provider available to fork to",
     session_fork_to: |name| format!("Fork to {name}"),
     session_fork_tip: "Fork this session to a provider",
+    session_review_tip: "Have another provider review the uncommitted changes",
+    session_review_no_provider: "No provider available to review",
+    session_review_to: |name| format!("Review with {name}"),
+    session_review_running: |name| format!("{name} reviewing\u{2026}"),
+    session_review_cancel_tip: "Stop the review",
+    menu_review_changes: "Review diff",
     session_multi_busy: "Add models when the session is idle",
     session_multi_no_provider: "No provider available",
     session_multi_tip: "Add models to continue as a Multi-Session",

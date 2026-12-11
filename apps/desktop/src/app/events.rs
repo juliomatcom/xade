@@ -271,6 +271,41 @@ impl App {
             (_, AppEventKind::ForkFailed { message, .. }) => {
                 self.report(ErrorReport::new(crate::i18n::t().app.err_generic, message))
             }
+            (Some(id), AppEventKind::DiffReviewStarted { reviewer }) => {
+                if let Some(vm) = self.sessions.get_mut(&id) {
+                    vm.review_running = Some(reviewer);
+                    vm.review_cancelling = false;
+                }
+            }
+            (
+                Some(id),
+                AppEventKind::DiffReviewReady {
+                    message,
+                    suggested_prompt,
+                    ..
+                },
+            ) => {
+                if let Some(vm) = self.sessions.get_mut(&id) {
+                    vm.review_running = None;
+                    vm.review_cancelling = false;
+                    vm.messages.push(message);
+                    // Never over a draft the user is writing.
+                    if let Some(prompt) = suggested_prompt.filter(|_| vm.input.trim().is_empty()) {
+                        vm.input = prompt;
+                    }
+                }
+            }
+            (Some(id), AppEventKind::DiffReviewFailed { message, .. }) => {
+                // A window that is gone (the session closed) has nobody to tell; stopping a review
+                // is not an error either.
+                let report = self.sessions.get_mut(&id).is_some_and(|vm| {
+                    vm.review_running = None;
+                    !std::mem::take(&mut vm.review_cancelling)
+                });
+                if report {
+                    self.report(ErrorReport::new(crate::i18n::t().app.err_generic, message));
+                }
+            }
             (_, AppEventKind::Quota(q)) => {
                 self.quota.retain(|(_, x)| x.kind != q.kind);
                 self.quota.push((QUOTA_PROVIDER, q));

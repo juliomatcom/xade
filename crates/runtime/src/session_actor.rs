@@ -20,6 +20,7 @@ use xade_store::{WriteOp, WriterHandle};
 
 use crate::memory::{Memory, MemorySource, Place, TeamRef};
 use crate::multi::{format_broadcast_prompt, MemberSignal, PendingBroadcast, PendingUserMsg};
+use crate::review::{guest_message, guest_review_context, GuestReview};
 use crate::team::{TeamStore, TeamStoreError};
 use crate::{AppEvent, AppEventKind};
 
@@ -55,6 +56,9 @@ pub(crate) enum ActorCmd {
     Rename(String),
     /// The saved team the session belongs to from now on.
     LinkTeam(Option<TeamRef>),
+    /// A guest provider's diff review: stored as an assistant message once the session is idle,
+    /// and given to the provider with the next user message.
+    AppendGuestReview(GuestReview),
     Close,
 }
 
@@ -109,6 +113,15 @@ pub(crate) struct Actor {
     human_turn: bool,
     /// Mirrors `self.status` so `SessionManager` can inspect live actor status without blocking.
     status_tx: Option<watch::Sender<SessionStatus>>,
+    /// Diff reviews that arrived mid-turn: stored when the turn ends, so they never land between
+    /// a turn's own messages.
+    guest_reviews: VecDeque<GuestReview>,
+    /// Stored reviews (reviewer name, text) the provider has not been given yet: prepended to the
+    /// next user prompt, never stored with it.
+    pending_guest_reviews: Vec<(String, String)>,
+    /// The reviews sent with the running prompt and not yet seen processed (no output since): put
+    /// back when the turn ends first, like `handoff_sent`.
+    guest_reviews_sent: Vec<(String, String)>,
 }
 
 impl Actor {
@@ -151,6 +164,9 @@ impl Actor {
             saved_team: None,
             human_turn: false,
             status_tx: None,
+            guest_reviews: VecDeque::new(),
+            pending_guest_reviews: Vec::new(),
+            guest_reviews_sent: Vec::new(),
         }
     }
 
@@ -163,6 +179,12 @@ impl Actor {
     /// Text the provider gets in front of the first prompt (see `handoff`).
     pub(crate) fn with_handoff(mut self, handoff: Option<String>) -> Self {
         self.handoff = handoff;
+        self
+    }
+
+    /// Reviews that arrived while the session was dormant, for the first prompt.
+    pub(crate) fn with_guest_reviews(mut self, reviews: Vec<(String, String)>) -> Self {
+        self.pending_guest_reviews = reviews;
         self
     }
 
@@ -234,6 +256,19 @@ impl Actor {
             if !keep_going {
                 break;
             }
+        }
+        // Whatever ended the session (close, the provider exiting or failing to restart): a
+        // review still waiting for the turn to end has nowhere to go.
+        self.fail_guest_reviews("The session ended before the review could be added.");
+    }
+
+    /// Reports every waiting diff review as failed, so the window never waits for one.
+    fn fail_guest_reviews(&mut self, message: &str) {
+        for review in std::mem::take(&mut self.guest_reviews) {
+            self.emit(AppEventKind::DiffReviewFailed {
+                reviewer: review.reviewer,
+                message: message.into(),
+            });
         }
     }
 
@@ -533,6 +568,10 @@ impl Actor {
                 self.write(op);
             }
             ActorCmd::LinkTeam(team) => self.saved_team = team,
+            ActorCmd::AppendGuestReview(review) => {
+                self.guest_reviews.push_back(review);
+                self.store_guest_reviews();
+            }
             ActorCmd::Close => {
                 self.shutdown_child().await;
                 self.set_status(SessionStatus::Closed);
@@ -584,6 +623,26 @@ impl Actor {
         self.command(SessionCommand::SendPrompt(prompt));
     }
 
+    /// Stores the waiting diff reviews, if the session is idle.
+    fn store_guest_reviews(&mut self) {
+        while self.status == SessionStatus::Idle {
+            let Some(review) = self.guest_reviews.pop_front() else {
+                return;
+            };
+            let seq = self.next_seq;
+            self.next_seq += 1;
+            let m = guest_message(self.session.id, seq, review.reviewer, review.text.clone());
+            self.store_message(m.clone());
+            self.pending_guest_reviews
+                .push((review.reviewer_name, review.text));
+            self.emit(AppEventKind::DiffReviewReady {
+                reviewer: review.reviewer,
+                message: m,
+                suggested_prompt: review.suggested_prompt,
+            });
+        }
+    }
+
     fn mark_sent_if_changed(&mut self) {
         if self.session.sent_model_id != self.session.model_id
             || self.session.sent_effort != self.session.effort
@@ -610,9 +669,13 @@ impl Actor {
         if handoff.is_some() {
             self.handoff_sent.clone_from(&handoff);
         }
-        match (handoff, context) {
-            (None, None) => text,
-            (handoff, context) => [handoff, context, Some(text)]
+        // Reviews the user has seen since the last prompt: the provider gets them now, once.
+        let taken = std::mem::take(&mut self.pending_guest_reviews);
+        let reviews = guest_review_context(&taken);
+        self.guest_reviews_sent.extend(taken);
+        match (handoff, reviews, context) {
+            (None, None, None) => text,
+            (handoff, reviews, context) => [handoff, reviews, context, Some(text)]
                 .into_iter()
                 .flatten()
                 .collect::<Vec<_>>()
@@ -660,6 +723,7 @@ impl Actor {
                 | ProviderEvent::ToolUse { .. }
         ) {
             self.handoff_sent = None;
+            self.guest_reviews_sent.clear();
         }
         match &ev {
             ProviderEvent::Quota(q) => {
@@ -755,6 +819,12 @@ impl Actor {
             ProviderEvent::TurnComplete { usage, .. } => {
                 self.has_live_text = false;
                 self.pre_steer_slots.clear();
+                if !self.guest_reviews_sent.is_empty() {
+                    // The turn ended without any output: the provider may never have seen them.
+                    let mut back = std::mem::take(&mut self.guest_reviews_sent);
+                    back.append(&mut self.pending_guest_reviews);
+                    self.pending_guest_reviews = back;
+                }
                 if let Some(h) = self.handoff_sent.take() {
                     // The turn ended without any output: the provider may never have seen it.
                     self.handoff = Some(h);
@@ -772,6 +842,7 @@ impl Actor {
                     return false;
                 }
                 self.set_status(SessionStatus::Idle);
+                self.store_guest_reviews();
                 return true;
             }
             ProviderEvent::Error(msg) => {

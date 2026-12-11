@@ -2,6 +2,7 @@
 
 use egui::RichText;
 use egui_commonmark::CommonMarkCache;
+use xade_core::SessionId;
 use xade_core::{ProviderId, SessionOrigin, SessionStatus};
 use xade_runtime::ManagerCmd;
 
@@ -57,6 +58,7 @@ pub fn show(
     env: &Env,
 ) -> ViewOut {
     let mut out = ViewOut::default();
+    sync_reviewers(vm, env);
     header(ui, vm, env, &mut out);
     if vm.collapsed {
         return out;
@@ -93,6 +95,9 @@ pub fn show(
                 out.open_file = conversation::show(ui, vm, md_cache, env.media)
             }
         });
+    if let Some(reviewer) = vm.review_pick.take() {
+        send_review(env, vm.session.id, reviewer);
+    }
     subagent_window(ui.ctx(), vm, md_cache, env.media);
     out
 }
@@ -121,11 +126,14 @@ fn header(ui: &mut egui::Ui, vm: &mut SessionVm, env: &Env, out: &mut ViewOut) {
     let badge = |ui: &mut egui::Ui| controls::header_badge(ui, home::origin_label(origin));
     let fork = std::cell::Cell::new(None);
     let promote_multi = std::cell::Cell::new(false);
+    let review = std::cell::Cell::new(None);
+    let stop_review = std::cell::Cell::new(false);
     let mut renamed = None;
     // Computed before the closures: both menus and the buttons read them, and the title takes
     // the session mutably.
     let fork_why = fork_blocker(vm, env.fork_targets);
     let multi_why = multi_blocker(vm, env.fork_targets);
+    let review_why = review_blocker(vm, env.fork_targets);
     header::header_with_menu(
         ui,
         header::HeaderState {
@@ -145,6 +153,12 @@ fn header(ui: &mut egui::Ui, vm: &mut SessionVm, env: &Env, out: &mut ViewOut) {
             // Before the truncating labels, which take all the width left.
             if let Some(target) = fork_button(ui, vm, env) {
                 fork.set(Some(target));
+            }
+            if let Some(target) = review_button(ui, vm, env) {
+                review.set(Some(target));
+            }
+            if review_indicator(ui, vm, env) {
+                stop_review.set(true);
             }
             if multi_button(ui, vm, env) {
                 promote_multi.set(true);
@@ -168,12 +182,24 @@ fn header(ui: &mut egui::Ui, vm: &mut SessionVm, env: &Env, out: &mut ViewOut) {
             if let Some(target) = fork_menu_item(ui, env, fork_why) {
                 fork.set(Some(target));
             }
+            if let Some(target) = review_menu_item(ui, env, review_why) {
+                review.set(Some(target));
+            }
             if multi_menu_item(ui, multi_why) {
                 promote_multi.set(true);
             }
             ui.separator();
         },
     );
+    if let Some(reviewer) = review.get() {
+        send_review(env, vm.session.id, reviewer);
+    }
+    if stop_review.get() {
+        vm.review_cancelling = true;
+        let _ = env.cmd_tx.send(ManagerCmd::CancelReviewDiff {
+            session_id: vm.session.id,
+        });
+    }
     out.fork = fork.get();
     out.promote_multi = promote_multi.get();
     out.rename = renamed;
@@ -307,6 +333,169 @@ fn fork_menu_item(
         .add_enabled_ui(why_not.is_none(), |ui| {
             ui.menu_button(icons::with(icons::FORK, t.menu_fork_session), |ui| {
                 chosen = fork_targets_menu(ui, env.providers, env.fork_targets);
+            })
+            .response
+        })
+        .inner;
+    if let Some(tip) = why_not {
+        resp.on_disabled_hover_text(tip);
+    }
+    chosen
+}
+
+/// Keeps `vm.reviewers` equal to the providers a review can be asked of, and `vm.provider_names`
+/// to the names of all providers, with the same cheap check each frame.
+fn sync_reviewers(vm: &mut SessionVm, env: &Env) {
+    let all_same = vm.provider_names.len() == env.providers.len()
+        && vm
+            .provider_names
+            .iter()
+            .zip(env.providers)
+            .all(|((id, _), p)| *id == p.id());
+    if !all_same {
+        vm.provider_names = env
+            .providers
+            .iter()
+            .map(|p| (p.id(), p.display_name()))
+            .collect();
+    }
+    let same = vm.reviewers.len() == env.fork_targets.len()
+        && vm
+            .reviewers
+            .iter()
+            .zip(env.fork_targets)
+            .all(|((id, _), target)| id == target);
+    if same {
+        return;
+    }
+    let fallback = crate::i18n::t().windows.session_agent_fallback;
+    vm.reviewers = env
+        .fork_targets
+        .iter()
+        .map(|id| {
+            let name = env.providers.iter().find(|p| p.id() == *id);
+            (*id, name.map_or(fallback, |p| p.display_name()))
+        })
+        .collect();
+}
+
+fn send_review(env: &Env, session_id: SessionId, provider: ProviderId) {
+    let _ = env.cmd_tx.send(ManagerCmd::ReviewDiff {
+        session_id,
+        provider,
+    });
+}
+
+/// Why a review cannot be asked for now, or `None` when it can. It works at any point: the
+/// changes it reads are the working tree's, not the conversation's.
+pub(crate) fn review_blocker(vm: &SessionVm, targets: &[ProviderId]) -> Option<&'static str> {
+    if vm.review_running.is_some() {
+        Some(crate::i18n::t().windows.session_review_tip)
+    } else if targets.is_empty() {
+        Some(crate::i18n::t().windows.session_review_no_provider)
+    } else {
+        None
+    }
+}
+
+/// One entry per provider a review can be asked of: `(id, name)`; returns the one clicked.
+pub(crate) fn review_targets_menu(
+    ui: &mut egui::Ui,
+    targets: impl IntoIterator<Item = (ProviderId, &'static str)>,
+) -> Option<ProviderId> {
+    let t = &crate::i18n::t().windows;
+    let mut chosen = None;
+    for (id, name) in targets {
+        if ui.button((t.session_review_to)(name)).clicked() {
+            chosen = Some(id);
+            ui.close();
+        }
+    }
+    chosen
+}
+
+/// The header's Review menu: any available provider reads the uncommitted changes. Gone while a
+/// review runs, which `review_indicator` shows instead.
+fn review_button(ui: &mut egui::Ui, vm: &SessionVm, env: &Env) -> Option<ProviderId> {
+    if vm.review_running.is_some() {
+        return None;
+    }
+    let t = &crate::i18n::t().windows;
+    let why_not = review_blocker(vm, env.fork_targets);
+    let mut chosen = None;
+    let resp = ui
+        .add_enabled_ui(why_not.is_none(), |ui| {
+            let button = controls::secondary_icon_button(ui, icons::REVIEW);
+            let resp = egui::containers::menu::MenuButton::from_button(button)
+                .ui(ui, |ui| {
+                    let names = env.fork_targets.iter().map(|id| {
+                        let found = env.providers.iter().find(|p| p.id() == *id);
+                        (
+                            *id,
+                            found.map_or(t.session_agent_fallback, |p| p.display_name()),
+                        )
+                    });
+                    chosen = review_targets_menu(ui, names);
+                })
+                .0;
+            controls::paint_button_glyph(ui, &resp, icons::REVIEW);
+            resp
+        })
+        .inner;
+    let enabled = why_not.is_none();
+    resp.widget_info(|| {
+        egui::WidgetInfo::labeled(egui::Role::Button, enabled, t.menu_review_changes)
+    });
+    match why_not {
+        Some(tip) => resp.on_disabled_hover_text(tip),
+        None => resp.on_hover_text(t.session_review_tip),
+    };
+    chosen
+}
+
+/// While a review runs: who is reviewing and a button to stop it (returns true when clicked).
+fn review_indicator(ui: &mut egui::Ui, vm: &SessionVm, env: &Env) -> bool {
+    let Some(reviewer) = vm.review_running else {
+        return false;
+    };
+    let t = &crate::i18n::t().windows;
+    let name = env
+        .providers
+        .iter()
+        .find(|p| p.id() == reviewer)
+        .map_or(t.session_agent_fallback, |p| p.display_name());
+    ui.label(
+        RichText::new((t.session_review_running)(name))
+            .small()
+            .color(theme::text_muted()),
+    );
+    if vm.review_cancelling {
+        return false;
+    }
+    ui.small_button(icons::CANCEL)
+        .on_hover_text(t.session_review_cancel_tip)
+        .clicked()
+}
+
+/// The header menu's Review changes submenu, disabled with `why_not` as its tip.
+fn review_menu_item(
+    ui: &mut egui::Ui,
+    env: &Env,
+    why_not: Option<&'static str>,
+) -> Option<ProviderId> {
+    let t = &crate::i18n::t().windows;
+    let mut chosen = None;
+    let resp = ui
+        .add_enabled_ui(why_not.is_none(), |ui| {
+            ui.menu_button(icons::with(icons::REVIEW, t.menu_review_changes), |ui| {
+                let names = env.fork_targets.iter().map(|id| {
+                    let found = env.providers.iter().find(|p| p.id() == *id);
+                    (
+                        *id,
+                        found.map_or(t.session_agent_fallback, |p| p.display_name()),
+                    )
+                });
+                chosen = review_targets_menu(ui, names);
             })
             .response
         })

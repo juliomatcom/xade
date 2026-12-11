@@ -249,6 +249,19 @@ pub(super) fn avatar_provider(m: &Message, session: ProviderId) -> ProviderId {
     m.provider_id.unwrap_or(session)
 }
 
+/// Above a guest's review: who wrote it, tagged so it reads as a review of the changes.
+pub(super) fn review_header(ui: &mut egui::Ui, m: &Message, names: &[(ProviderId, &'static str)]) {
+    let fallback = crate::i18n::t().windows.session_agent_fallback;
+    let name = m
+        .provider_id
+        .and_then(|id| names.iter().find(|(p, _)| *p == id))
+        .map_or(fallback, |(_, name)| *name);
+    ui.horizontal(|ui| {
+        ui.label(RichText::new(name).strong());
+        crate::ui::controls::badge(ui, crate::i18n::t().chat.review_badge, theme::text_muted());
+    });
+}
+
 /// Side of the CLI mark beside a message.
 pub(crate) const AVATAR: f32 = 20.0;
 

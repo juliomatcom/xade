@@ -402,6 +402,26 @@ impl Xade {
         std::fs::write(self.dir.join("data").join(name), text).unwrap();
     }
 
+    /// Runs `git` in the workspace; false when it failed or is not installed.
+    pub fn git(&self, args: &[&str]) -> bool {
+        std::process::Command::new("git")
+            .arg("-C")
+            .arg(self.dir.join("workspace"))
+            .args(["-c", "user.name=t", "-c", "user.email=t@t"])
+            .args([
+                "-c",
+                "commit.gpgsign=false",
+                "-c",
+                "init.defaultBranch=main",
+            ])
+            .args(args)
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status()
+            .is_ok_and(|s| s.success())
+    }
+
     /// The text of the workspace file called `name`, if it exists.
     pub fn read_file(&self, name: &str) -> Option<String> {
         std::fs::read_to_string(self.dir.join("workspace").join(name)).ok()

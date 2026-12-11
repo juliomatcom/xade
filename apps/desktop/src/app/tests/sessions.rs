@@ -307,3 +307,89 @@ fn a_pasted_image_counts_while_in_flight_and_never_underflows() {
     assert!(app.multi_sessions[&multi_id].input.contains("pasted2.png"));
     let _ = std::fs::remove_dir_all(dir);
 }
+
+#[test]
+fn a_review_shows_while_it_runs_lands_in_the_chat_and_never_overwrites_a_draft() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let (mut app, dir) = test_app(&rt);
+    let session = new_session_row();
+    let id = session.id;
+    app.insert_vm(session, Vec::new());
+    let event = |kind| AppEvent {
+        session_id: Some(id),
+        kind,
+    };
+    let review = |text: &str| xade_core::Message {
+        id: uuid::Uuid::new_v4(),
+        session_id: id,
+        seq: 0,
+        role: xade_core::Role::Assistant,
+        content_text: text.into(),
+        thinking_text: None,
+        tool_name: Some(xade_runtime::DIFF_REVIEW_TOOL.into()),
+        tool_use_id: None,
+        tool_payload_json: None,
+        is_error: false,
+        created_at: OffsetDateTime::now_utc(),
+        provider_id: Some(ProviderId::Codex),
+        sender_handle: None,
+    };
+
+    app.on_app_event(event(AppEventKind::DiffReviewStarted {
+        reviewer: ProviderId::Codex,
+    }));
+    assert_eq!(app.sessions[&id].review_running, Some(ProviderId::Codex));
+
+    // Ready: the review joins the chat and the suggestion fills an empty box.
+    app.on_app_event(event(AppEventKind::DiffReviewReady {
+        reviewer: ProviderId::Codex,
+        message: review("Bug."),
+        suggested_prompt: Some("Fix the bug.".into()),
+    }));
+    let vm = &app.sessions[&id];
+    assert_eq!(vm.review_running, None);
+    assert_eq!(vm.messages.last().unwrap().content_text, "Bug.");
+    assert_eq!(vm.input, "Fix the bug.");
+
+    // A draft is never replaced.
+    app.sessions.get_mut(&id).unwrap().input = "my own words".into();
+    app.on_app_event(event(AppEventKind::DiffReviewReady {
+        reviewer: ProviderId::Codex,
+        message: review("Another."),
+        suggested_prompt: Some("Do other.".into()),
+    }));
+    assert_eq!(app.sessions[&id].input, "my own words");
+    assert_eq!(app.sessions[&id].messages.len(), 2);
+
+    // A failure ends it and says why; one the user asked for (Stop) is silent.
+    app.on_app_event(event(AppEventKind::DiffReviewStarted {
+        reviewer: ProviderId::Codex,
+    }));
+    app.on_app_event(event(AppEventKind::DiffReviewFailed {
+        reviewer: ProviderId::Codex,
+        message: "Could not review the changes: x.".into(),
+    }));
+    assert_eq!(app.sessions[&id].review_running, None);
+    assert_eq!(app.errors.pending(), 1);
+    app.on_app_event(event(AppEventKind::DiffReviewStarted {
+        reviewer: ProviderId::Codex,
+    }));
+    app.sessions.get_mut(&id).unwrap().review_cancelling = true;
+    app.on_app_event(event(AppEventKind::DiffReviewFailed {
+        reviewer: ProviderId::Codex,
+        message: "The review was cancelled.".into(),
+    }));
+    assert_eq!(app.sessions[&id].review_running, None);
+    assert!(!app.sessions[&id].review_cancelling);
+    assert_eq!(app.errors.pending(), 1, "no new error");
+    // The session's window is gone: nobody to tell.
+    app.on_app_event(AppEvent {
+        session_id: Some(SessionId::new()),
+        kind: AppEventKind::DiffReviewFailed {
+            reviewer: ProviderId::Codex,
+            message: "The session ended before the review could be added.".into(),
+        },
+    });
+    assert_eq!(app.errors.pending(), 1, "still no new error");
+    let _ = std::fs::remove_dir_all(dir);
+}

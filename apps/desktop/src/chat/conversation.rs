@@ -61,6 +61,7 @@ pub fn show(
     let mut open = None;
     let mut changes_review = None;
     let mut turn_review: Option<(uuid::Uuid, usize)> = None;
+    let mut review_pick = None;
     let SessionVm {
         cwd,
         messages,
@@ -77,8 +78,16 @@ pub fn show(
         scroll_to_end,
         transcript,
         row_heights,
+        reviewers,
+        provider_names,
+        review_running,
         ..
     } = &mut *vm;
+    // The card's review button: any provider while none is reviewing.
+    let review_with: &[(ProviderId, &'static str)] = match review_running {
+        None => reviewers,
+        Some(_) => &[],
+    };
     transcript.sync(messages);
     let transcript = &*transcript;
     let busy = matches!(
@@ -184,6 +193,9 @@ pub fn show(
                                     let is_multi = vm_multi;
                                     let clicked = with_time(ui, m.created_at, |ui| {
                                         assistant(ui, avatar_provider(m, provider), |ui| {
+                                            if is_diff_review(m) {
+                                                review_header(ui, m, provider_names);
+                                            }
                                             let mut view = RichView {
                                                 md_cache,
                                                 links: path_links,
@@ -253,7 +265,12 @@ pub fn show(
                         });
                     }
                     // A finished turn ends before the next user message, or at the last one once idle.
-                    let ends = messages.get(i + 1).map_or(!busy, |n| n.role == Role::User);
+                    // A guest's review follows its turn without ending or splitting it.
+                    let ends = !is_diff_review(m)
+                        && messages[i + 1..]
+                            .iter()
+                            .find(|n| !is_diff_review(n))
+                            .map_or(!busy, |n| n.role == Role::User);
                     if ends {
                         // What the working tree shows (Bash edits included) beats what the
                         // edit tools reported; the latter is all a reopened session has.
@@ -272,9 +289,16 @@ pub fn show(
                                         .map(changes_summary::FileChange::from)
                                         .collect();
                                     let source = changes_summary::Source::Tree;
-                                    if let Some(n) =
-                                        changes_summary::show(ui, m.id, cwd, &list, source)
-                                    {
+                                    let card = changes_summary::show_with_review(
+                                        ui,
+                                        m.id,
+                                        cwd,
+                                        &list,
+                                        source,
+                                        review_with,
+                                    );
+                                    review_pick = review_pick.take().or(card.review);
+                                    if let Some(n) = card.file {
                                         turn_review = Some((m.id, n));
                                     }
                                 })
@@ -285,13 +309,16 @@ pub fn show(
                             if !files.is_empty() {
                                 rows.row(ui, spec, |ui| {
                                     row(ui, |ui| {
-                                        if let Some(n) = changes_summary::show(
+                                        let card = changes_summary::show_with_review(
                                             ui,
                                             m.id,
                                             cwd,
                                             files,
                                             changes_summary::Source::Edits,
-                                        ) {
+                                            review_with,
+                                        );
+                                        review_pick = review_pick.take().or(card.review);
+                                        if let Some(n) = card.file {
                                             changes_review = Some(files[n].calls.clone());
                                         }
                                     })
@@ -358,6 +385,9 @@ pub fn show(
     vm.row_heights.after(&out);
     selection_menu::transcript(ui, out.inner_rect);
     scroll_nav::show(ui, &out, nav_id);
+    if review_pick.is_some() {
+        vm.review_pick = review_pick;
+    }
     if let Some(id) = review {
         vm.open_diff(&id);
     }

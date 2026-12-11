@@ -1,0 +1,88 @@
+//! Asking another provider to review the uncommitted changes: the review lands in the chat, its
+//! suggested prompt fills the empty message box, and the session's own model is given the review
+//! with the next message, which stays the user's own words.
+
+use egui::{Key, Modifiers};
+use egui_kittest::kittest::{NodeT, Queryable};
+
+use crate::fake_provider::{REVIEW_PROMPT, REVIEW_SEEN};
+use crate::support::Xade;
+
+#[test]
+fn a_review_lands_in_the_chat_and_reaches_the_sessions_model_with_the_next_message() {
+    let mut x = Xade::start(&[("a.txt", "one\n")], [1280.0, 800.0]);
+    assert!(
+        x.git(&["init", "-q"]) && x.git(&["add", "-A"]) && x.git(&["commit", "-q", "-m", "init"]),
+        "git is needed for this flow"
+    );
+    x.write_file("a.txt", b"one\nchanged\n");
+
+    x.write("add a greeting");
+    x.press(Modifiers::COMMAND, Key::Enter);
+    x.wait_for("the model's reply", |ui| {
+        ui.query_by_label("Echo with rich output note: add a greeting")
+            .is_some()
+    });
+
+    // The header's Review button asks a provider, from the menu it opens.
+    x.ui.get_by_label(xade::i18n::EN.windows.menu_review_changes)
+        .click();
+    x.settle();
+    x.ui.get_by_label("Review with Fake").click();
+    x.ui.run_ok();
+
+    // The review is in the chat, tagged, without its suggested prompt, and that prompt is in the
+    // message box, which was empty.
+    x.wait_for("the review", |ui| {
+        ui.query_by_label(xade::i18n::EN.chat.review_badge)
+            .is_some()
+            && ui
+                .query_by_label_contains("Found a bug in the greeting.")
+                .is_some()
+    });
+    assert!(
+        x.ui.query_by_label_contains("suggested_prompt").is_none(),
+        "the tags are not shown"
+    );
+    x.wait_for("the suggested prompt in the box", |ui| {
+        ui.get_by_role(egui::accesskit::Role::MultilineTextInput)
+            .accesskit_node()
+            .value()
+            .as_deref()
+            == Some("Fix the greeting.")
+    });
+
+    // Sending it (a click in the box first, as the box is not focused by the review): the user's
+    // own words are in the chat; the model got the review before them.
+    x.ui.get_by_role(egui::accesskit::Role::MultilineTextInput)
+        .click();
+    x.settle();
+    x.press(Modifiers::COMMAND, Key::Enter);
+    x.wait_for("the model's reply to the follow-up", |ui| {
+        ui.query_by_label(REVIEW_SEEN).is_some()
+    });
+    assert!(
+        x.ui.query_by_label("Fix the greeting.").is_some(),
+        "the message is shown as typed"
+    );
+    assert!(
+        x.ui.query_by_label_contains("guest_diff_review").is_none(),
+        "the review block is for the model only"
+    );
+    let prompts = x.prompts();
+    let review = prompts
+        .iter()
+        .find(|p| p.contains(REVIEW_PROMPT))
+        .expect("the reviewer was asked");
+    assert!(review.contains("add a greeting"), "{review}");
+    assert!(review.contains("diff --git a/a.txt b/a.txt"), "{review}");
+    assert!(review.contains("+changed"), "{review}");
+    let follow_up = prompts.last().unwrap();
+    assert!(
+        follow_up.contains(
+            "<guest_diff_review reviewer=\"Fake\">\nFound a bug in the greeting.\n</guest_diff_review>"
+        ),
+        "{follow_up}"
+    );
+    assert!(follow_up.ends_with("Fix the greeting."), "{follow_up}");
+}

@@ -7,8 +7,10 @@ mod handoff;
 mod manager;
 mod memory;
 mod multi;
+mod review;
 mod session_actor;
 mod team;
+mod throwaway;
 mod transcript;
 
 use std::path::PathBuf;
@@ -28,6 +30,7 @@ pub use memory::{
     MemoryMutation, MemoryRefusal, MemorySnapshot, MemorySource, MemoryStore, MemoryStoreError,
     MemoryUpdate, Place as MemoryPlace, TeamRef,
 };
+pub use review::DIFF_REVIEW_TOOL;
 pub use team::{TeamStore, TeamStoreError};
 pub use transcript::transcript;
 
@@ -107,6 +110,18 @@ pub enum ManagerCmd {
         /// Tells the new provider to continue the conversation, not discuss the hand-off; stored
         /// beside the hand-off files and added after the `@` line of the first send. Empty: none.
         resume_prompt: String,
+    },
+    /// `provider` reads the session's uncommitted changes (and its latest prompts) in a throwaway
+    /// turn, and its answer is posted into the session as an assistant message tagged
+    /// `DIFF_REVIEW_TOOL`. Replies `DiffReviewStarted`, then exactly one `DiffReviewReady` or
+    /// `DiffReviewFailed`. Single sessions only, one review at a time per session.
+    ReviewDiff {
+        session_id: SessionId,
+        provider: ProviderId,
+    },
+    /// Stops the session's running review; it ends with `DiffReviewFailed`.
+    CancelReviewDiff {
+        session_id: SessionId,
     },
     /// Reads every provider's own history and imports what is new or newer (idempotent).
     /// Replies with `AppEventKind::ImportDone`.
@@ -277,6 +292,24 @@ pub enum AppEventKind {
     Throwaway {
         provider_session_id: String,
         active: bool,
+    },
+    /// A `ReviewDiff` was accepted; the session id is the reviewed one. It always ends with
+    /// `DiffReviewReady` or `DiffReviewFailed` for that session.
+    DiffReviewStarted {
+        reviewer: ProviderId,
+    },
+    /// The review is stored in the session as `message` (an assistant message of `reviewer`, with
+    /// no suggested prompt in its text). The session's own provider gets it with the user's next
+    /// message. `suggested_prompt` is what the reviewer proposes the user tells the coding agent.
+    DiffReviewReady {
+        reviewer: ProviderId,
+        message: Message,
+        suggested_prompt: Option<String>,
+    },
+    /// The review ended with nothing stored; `message` is ready to show.
+    DiffReviewFailed {
+        reviewer: ProviderId,
+        message: String,
     },
     /// Reply to `Fork`: the stored copy, not yet opened.
     SessionForked {

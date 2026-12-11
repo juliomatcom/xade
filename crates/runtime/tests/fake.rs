@@ -39,6 +39,8 @@ struct FakeProvider {
     respawns_on_auto: AtomicBool,
     /// What `computer_use_follows_auto` answers.
     computer_follows_auto: AtomicBool,
+    /// The scripted turn's answer text instead of "pong".
+    answer: Arc<Mutex<Option<String>>>,
 }
 
 #[derive(Clone, Copy)]
@@ -94,6 +96,7 @@ impl FakeProvider {
             import: Mutex::default(),
             respawns_on_auto: AtomicBool::new(false),
             computer_follows_auto: AtomicBool::new(false),
+            answer: Arc::default(),
         }
     }
 
@@ -152,6 +155,7 @@ impl AgentProvider for FakeProvider {
         let prompts = self.prompts.clone();
         let next_turn = self.next_turn.clone();
         let responses = self.responses.clone();
+        let answer = self.answer.clone();
         self.spawns.lock().unwrap().push(cfg);
         let (commands, mut cmd_rx) = mpsc::unbounded_channel();
         let (ev_tx, events) = mpsc::unbounded_channel();
@@ -275,7 +279,11 @@ impl AgentProvider for FakeProvider {
                                 structured_json: Some(r#"{"x":1}"#.into()),
                             },
                             ProviderEvent::AssistantText {
-                                text: "pong".into(),
+                                text: answer
+                                    .lock()
+                                    .unwrap()
+                                    .clone()
+                                    .unwrap_or_else(|| "pong".into()),
                             },
                             ProviderEvent::Quota(QuotaWindow {
                                 kind: QuotaKind::FiveHour,
@@ -1956,4 +1964,469 @@ async fn an_auto_change_respawns_a_process_built_for_it_only_while_it_has_the_to
     set_auto(&h, id, true);
     assert_eq!(attached(&provider, 3).await, [false, true, true]);
     assert!(provider.spawns.lock().unwrap()[2].auto_mode);
+}
+
+// ---- Diff review ----
+
+fn run_git(dir: &std::path::Path, args: &[&str]) -> bool {
+    std::process::Command::new("git")
+        .arg("-C")
+        .arg(dir)
+        .args(["-c", "user.name=t", "-c", "user.email=t@t"])
+        .args([
+            "-c",
+            "commit.gpgsign=false",
+            "-c",
+            "init.defaultBranch=main",
+        ])
+        .args(args)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status()
+        .is_ok_and(|s| s.success())
+}
+
+/// A repository in `dir` with one commit; false when git is not available (the test is skipped).
+fn committed_repo(dir: &std::path::Path) -> bool {
+    std::fs::write(dir.join("f.txt"), "one\n").unwrap();
+    run_git(dir, &["init", "-q"])
+        && run_git(dir, &["add", "-A"])
+        && run_git(dir, &["commit", "-q", "-m", "init"])
+}
+
+/// Like `committed_repo`, then an uncommitted change.
+fn dirty_repo(dir: &std::path::Path) -> bool {
+    let ok = committed_repo(dir);
+    std::fs::write(dir.join("f.txt"), "one\nchanged\n").unwrap();
+    ok
+}
+
+fn review(h: &Harness, id: SessionId, by: ProviderId) {
+    h.tx.send(ManagerCmd::ReviewDiff {
+        session_id: id,
+        provider: by,
+    })
+    .unwrap();
+}
+
+fn review_ended(e: &xade_runtime::AppEvent) -> bool {
+    matches!(
+        e.kind,
+        AppEventKind::DiffReviewReady { .. } | AppEventKind::DiffReviewFailed { .. }
+    )
+}
+
+/// The reason of a review that failed; panics on any other end.
+fn failure(events: &[xade_runtime::AppEvent]) -> String {
+    match &events.last().unwrap().kind {
+        AppEventKind::DiffReviewFailed { message, .. } => message.clone(),
+        other => panic!("the review did not fail: {other:?}"),
+    }
+}
+
+fn markers_left(h: &Harness) -> usize {
+    std::fs::read_dir(&h.forks).map_or(0, |d| {
+        d.filter_map(Result::ok)
+            .filter(|e| e.path().extension().is_some_and(|x| x == "throwaway"))
+            .count()
+    })
+}
+
+#[tokio::test]
+async fn a_review_is_stored_in_a_live_session_as_the_guests_message() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut h, claude, agy) = both(dir.path()).await;
+    if !dirty_repo(&h.cwd) {
+        return;
+    }
+    let id = create(&mut h, ProviderId::Claude).await;
+    send(&mut h, id, "add the greeting").await;
+
+    review(&h, id, ProviderId::Antigravity);
+    let ev = h.until(10, review_ended).await;
+    assert!(ev.iter().any(|e| e.session_id == Some(id)
+        && matches!(&e.kind, AppEventKind::DiffReviewStarted { reviewer }
+            if *reviewer == ProviderId::Antigravity)));
+    let AppEventKind::DiffReviewReady {
+        reviewer,
+        message,
+        suggested_prompt,
+    } = &ev.last().unwrap().kind
+    else {
+        panic!("the review did not finish: {:?}", ev.last());
+    };
+    assert_eq!(*reviewer, ProviderId::Antigravity);
+    assert_eq!(ev.last().unwrap().session_id, Some(id));
+    assert_eq!(message.role, Role::Assistant);
+    assert_eq!(message.provider_id, Some(ProviderId::Antigravity));
+    assert_eq!(message.tool_name.as_deref(), Some("diff_review"));
+    assert_eq!(message.content_text, "pong");
+    assert_eq!(*suggested_prompt, None);
+    assert_eq!(message.seq, 5, "after the four messages of the first turn");
+
+    // Stored, once, after the conversation.
+    xade_runtime::flush(&h.writer).await;
+    let (_, stored) = h.reader.load_session(id).await.unwrap();
+    assert_eq!(stored.len(), 5);
+    assert_eq!(stored.last().unwrap().id, message.id);
+
+    // The guest got the intent and the diff, on its own throwaway turn; the host saw nothing.
+    let prompts = agy.prompts();
+    assert_eq!(prompts.len(), 1);
+    assert!(prompts[0].contains("add the greeting"), "{}", prompts[0]);
+    assert!(
+        prompts[0].contains("diff --git a/f.txt b/f.txt"),
+        "{}",
+        prompts[0]
+    );
+    assert!(prompts[0].contains("+changed"), "{}", prompts[0]);
+    assert!(
+        !prompts[0].starts_with('@'),
+        "no file mention to ask permission for"
+    );
+    assert_eq!(claude.prompts(), ["add the greeting"]);
+    let cfg = agy.spawns.lock().unwrap()[0].clone();
+    assert!(!cfg.auto_mode && cfg.resume.is_none() && cfg.computer_use.is_none());
+    assert_eq!(cfg.cwd, h.cwd);
+    // Its conversation and marker are gone.
+    assert_eq!(*agy.deleted.lock().unwrap(), ["fake-session"]);
+    assert_eq!(markers_left(&h), 0);
+
+    // The session carries on; numbers never repeat.
+    send(&mut h, id, "thanks").await;
+    xade_runtime::flush(&h.writer).await;
+    let (_, stored) = h.reader.load_session(id).await.unwrap();
+    let seqs: Vec<i64> = stored.iter().map(|m| m.seq).collect();
+    assert_eq!(seqs, (1..=stored.len() as i64).collect::<Vec<_>>());
+}
+
+#[tokio::test]
+async fn a_review_is_stored_in_a_dormant_session_without_waking_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut h, claude, _agy) = both(dir.path()).await;
+    if !dirty_repo(&h.cwd) {
+        return;
+    }
+    let id = create(&mut h, ProviderId::Claude).await;
+    send(&mut h, id, "first").await;
+    close(&mut h, id).await;
+    open(&mut h, id).await;
+    assert_eq!(
+        claude.spawns.lock().unwrap().len(),
+        1,
+        "dormant: nothing spawned"
+    );
+
+    review(&h, id, ProviderId::Antigravity);
+    let ev = h.until(10, review_ended).await;
+    let AppEventKind::DiffReviewReady { message, .. } = &ev.last().unwrap().kind else {
+        panic!("the review did not finish: {:?}", ev.last());
+    };
+    assert_eq!(message.seq, 5);
+    assert_eq!(claude.spawns.lock().unwrap().len(), 1, "still dormant");
+    xade_runtime::flush(&h.writer).await;
+    let (_, stored) = h.reader.load_session(id).await.unwrap();
+    assert_eq!(stored.last().unwrap().id, message.id);
+
+    // Waking it later continues the numbering, and its provider is given the review.
+    send(&mut h, id, "second").await;
+    assert_eq!(
+        claude.prompts().last().unwrap(),
+        "<guest_diff_review reviewer=\"Fake\">\npong\n</guest_diff_review>\nsecond"
+    );
+    xade_runtime::flush(&h.writer).await;
+    let (_, stored) = h.reader.load_session(id).await.unwrap();
+    let seqs: Vec<i64> = stored.iter().map(|m| m.seq).collect();
+    assert_eq!(seqs, (1..=stored.len() as i64).collect::<Vec<_>>());
+}
+
+#[tokio::test]
+async fn nothing_to_review_fails_before_any_provider_starts() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut h, _claude, agy) = both(dir.path()).await;
+    // Not a repository.
+    let id = create(&mut h, ProviderId::Claude).await;
+    send(&mut h, id, "hi").await;
+    review(&h, id, ProviderId::Antigravity);
+    let ev = h.until(10, review_ended).await;
+    assert!(
+        failure(&ev).contains("not a git repository"),
+        "{}",
+        failure(&ev)
+    );
+
+    // A clean tree.
+    if !committed_repo(&h.cwd) {
+        return;
+    }
+    review(&h, id, ProviderId::Antigravity);
+    let ev = h.until(10, review_ended).await;
+    assert!(
+        failure(&ev).contains("no uncommitted changes"),
+        "{}",
+        failure(&ev)
+    );
+    assert!(agy.spawns.lock().unwrap().is_empty());
+    xade_runtime::flush(&h.writer).await;
+    assert_eq!(h.reader.load_session(id).await.unwrap().1.len(), 4);
+}
+
+#[tokio::test]
+async fn a_second_review_is_refused_and_cancel_ends_the_first_cleanly() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut h, _claude, agy) = both(dir.path()).await;
+    if !dirty_repo(&h.cwd) {
+        return;
+    }
+    let id = create(&mut h, ProviderId::Claude).await;
+    send(&mut h, id, "hi").await;
+
+    *agy.next_turn.lock().unwrap() = Some(Turn::StartedThenHold);
+    review(&h, id, ProviderId::Antigravity);
+    h.until(10, |e| {
+        matches!(&e.kind, AppEventKind::Throwaway { active: true, .. })
+    })
+    .await;
+    assert_eq!(
+        markers_left(&h),
+        1,
+        "a crash now would leave a marker to sweep"
+    );
+
+    review(&h, id, ProviderId::Antigravity);
+    let ev = h.until(10, review_ended).await;
+    assert!(failure(&ev).contains("already running"), "{}", failure(&ev));
+
+    h.tx.send(ManagerCmd::CancelReviewDiff { session_id: id })
+        .unwrap();
+    let ev = h.until(10, review_ended).await;
+    assert!(failure(&ev).contains("cancelled"), "{}", failure(&ev));
+    assert_eq!(ev.last().unwrap().session_id, Some(id));
+    assert_eq!(*agy.deleted.lock().unwrap(), ["fake-session"]);
+    assert_eq!(markers_left(&h), 0);
+    xade_runtime::flush(&h.writer).await;
+    let (_, stored) = h.reader.load_session(id).await.unwrap();
+    assert!(stored
+        .iter()
+        .all(|m| m.tool_name.as_deref() != Some("diff_review")));
+
+    // A new review can start once the first one ended.
+    review(&h, id, ProviderId::Antigravity);
+    let ev = h.until(10, review_ended).await;
+    assert!(matches!(
+        &ev.last().unwrap().kind,
+        AppEventKind::DiffReviewReady { .. }
+    ));
+}
+
+#[tokio::test]
+async fn closing_the_session_cancels_its_review_and_stores_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut h, _claude, agy) = both(dir.path()).await;
+    if !dirty_repo(&h.cwd) {
+        return;
+    }
+    let id = create(&mut h, ProviderId::Claude).await;
+    send(&mut h, id, "hi").await;
+    *agy.next_turn.lock().unwrap() = Some(Turn::StartedThenHold);
+    review(&h, id, ProviderId::Antigravity);
+    h.until(10, |e| {
+        matches!(&e.kind, AppEventKind::Throwaway { active: true, .. })
+    })
+    .await;
+    h.tx.send(ManagerCmd::Close { session_id: id }).unwrap();
+    let ev = h.until(10, review_ended).await;
+    assert!(failure(&ev).contains("cancelled"), "{}", failure(&ev));
+    xade_runtime::flush(&h.writer).await;
+    let (_, stored) = h.reader.load_session(id).await.unwrap();
+    assert_eq!(stored.len(), 4);
+    assert_eq!(*agy.deleted.lock().unwrap(), ["fake-session"]);
+}
+
+#[tokio::test]
+async fn a_guest_that_asks_for_a_permission_is_denied_and_the_review_fails() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut h, _claude, agy) = both(dir.path()).await;
+    if !dirty_repo(&h.cwd) {
+        return;
+    }
+    let id = create(&mut h, ProviderId::Claude).await;
+    send(&mut h, id, "hi").await;
+    *agy.next_turn.lock().unwrap() = Some(Turn::AskPermission);
+    review(&h, id, ProviderId::Antigravity);
+    let ev = h.until(10, review_ended).await;
+    assert!(failure(&ev).contains("permission"), "{}", failure(&ev));
+    assert_eq!(*agy.responses.lock().unwrap(), [("r1".to_string(), false)]);
+    assert_eq!(*agy.deleted.lock().unwrap(), ["fake-session"]);
+}
+
+#[tokio::test]
+async fn a_review_by_a_missing_provider_or_of_a_closed_session_is_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut h, _claude, _agy) = both(dir.path()).await;
+    let id = create(&mut h, ProviderId::Claude).await;
+    send(&mut h, id, "hi").await;
+    review(&h, id, ProviderId::Codex);
+    let ev = h.until(10, review_ended).await;
+    assert!(failure(&ev).contains("not available"), "{}", failure(&ev));
+    close(&mut h, id).await;
+    review(&h, id, ProviderId::Antigravity);
+    let ev = h.until(10, review_ended).await;
+    assert!(failure(&ev).contains("not open"), "{}", failure(&ev));
+}
+
+/// The user messages stored in `id`, oldest first.
+async fn user_texts(h: &Harness, id: SessionId) -> Vec<String> {
+    xade_runtime::flush(&h.writer).await;
+    let (_, stored) = h.reader.load_session(id).await.unwrap();
+    stored
+        .into_iter()
+        .filter(|m| m.role == Role::User)
+        .map(|m| m.content_text)
+        .collect()
+}
+
+#[tokio::test]
+async fn the_sessions_provider_gets_the_review_with_the_next_message_only() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut h, claude, _agy) = both(dir.path()).await;
+    if !dirty_repo(&h.cwd) {
+        return;
+    }
+    let id = create(&mut h, ProviderId::Claude).await;
+    send(&mut h, id, "add the greeting").await;
+    review(&h, id, ProviderId::Antigravity);
+    h.until(10, review_ended).await;
+
+    send(&mut h, id, "thanks").await;
+    assert_eq!(
+        claude.prompts().last().unwrap(),
+        "<guest_diff_review reviewer=\"Fake\">\npong\n</guest_diff_review>\nthanks"
+    );
+    // The stored message is the user's own words; the next prompt carries no review again.
+    assert_eq!(user_texts(&h, id).await, ["add the greeting", "thanks"]);
+    send(&mut h, id, "and again").await;
+    assert_eq!(claude.prompts().last().unwrap(), "and again");
+}
+
+#[tokio::test]
+async fn a_slash_command_keeps_the_review_for_the_next_message() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut h, claude, _agy) = both(dir.path()).await;
+    if !dirty_repo(&h.cwd) {
+        return;
+    }
+    let id = create(&mut h, ProviderId::Claude).await;
+    send(&mut h, id, "hi").await;
+    review(&h, id, ProviderId::Antigravity);
+    h.until(10, review_ended).await;
+    send(&mut h, id, "/compact").await;
+    assert_eq!(claude.prompts().last().unwrap(), "/compact");
+    send(&mut h, id, "go on").await;
+    assert!(claude
+        .prompts()
+        .last()
+        .unwrap()
+        .starts_with("<guest_diff_review reviewer=\"Fake\">"));
+}
+
+#[tokio::test]
+async fn a_suggested_prompt_is_split_off_and_never_stored_or_sent_to_the_provider() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut h, claude, agy) = both(dir.path()).await;
+    if !dirty_repo(&h.cwd) {
+        return;
+    }
+    *agy.answer.lock().unwrap() = Some(
+        "Bug at f.txt:2.\n\n<suggested_prompt>\nFix f.txt line 2.\n</suggested_prompt>".into(),
+    );
+    let id = create(&mut h, ProviderId::Claude).await;
+    send(&mut h, id, "hi").await;
+    review(&h, id, ProviderId::Antigravity);
+    let ev = h.until(10, review_ended).await;
+    let AppEventKind::DiffReviewReady {
+        message,
+        suggested_prompt,
+        ..
+    } = &ev.last().unwrap().kind
+    else {
+        panic!("the review did not finish: {:?}", ev.last());
+    };
+    assert_eq!(suggested_prompt.as_deref(), Some("Fix f.txt line 2."));
+    assert_eq!(message.content_text, "Bug at f.txt:2.");
+    xade_runtime::flush(&h.writer).await;
+    let (_, stored) = h.reader.load_session(id).await.unwrap();
+    assert_eq!(stored.last().unwrap().content_text, "Bug at f.txt:2.");
+
+    send(&mut h, id, "Fix f.txt line 2.").await;
+    let prompt = claude.prompts().last().unwrap().clone();
+    assert!(prompt.contains("Bug at f.txt:2."), "{prompt}");
+    assert!(!prompt.contains("suggested_prompt"), "{prompt}");
+}
+
+#[tokio::test]
+async fn a_review_waiting_for_the_turn_to_end_fails_when_the_session_ends_first() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut h, claude, _agy) = both(dir.path()).await;
+    if !dirty_repo(&h.cwd) {
+        return;
+    }
+    let id = create(&mut h, ProviderId::Claude).await;
+    send(&mut h, id, "hi").await;
+    // A turn that does not end: the review that arrives meanwhile waits for it.
+    *claude.next_turn.lock().unwrap() = Some(Turn::Hold);
+    h.tx.send(ManagerCmd::Send {
+        session_id: id,
+        text: "again".into(),
+        delivery: None,
+        context: None,
+    })
+    .unwrap();
+    h.until_status(5, SessionStatus::Streaming).await;
+    review(&h, id, ProviderId::Antigravity);
+    h.until(10, |e| {
+        matches!(&e.kind, AppEventKind::Throwaway { active: false, .. })
+    })
+    .await;
+    // The manager hands it to the actor right after; give it the moment it needs.
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    h.tx.send(ManagerCmd::Close { session_id: id }).unwrap();
+    let ev = h.until(10, review_ended).await;
+    assert_eq!(
+        failure(&ev),
+        "The session ended before the review could be added."
+    );
+    assert_eq!(ev.last().unwrap().session_id, Some(id));
+    xade_runtime::flush(&h.writer).await;
+    let (_, stored) = h.reader.load_session(id).await.unwrap();
+    assert!(stored
+        .iter()
+        .all(|m| m.tool_name.as_deref() != Some("diff_review")));
+}
+
+#[tokio::test]
+async fn a_turn_that_ends_with_no_output_keeps_the_review_for_the_next_send() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut h, claude, _agy) = both(dir.path()).await;
+    if !dirty_repo(&h.cwd) {
+        return;
+    }
+    let id = create(&mut h, ProviderId::Claude).await;
+    send(&mut h, id, "hi").await;
+    review(&h, id, ProviderId::Antigravity);
+    h.until(10, review_ended).await;
+
+    let block = "<guest_diff_review reviewer=\"Fake\">\npong\n</guest_diff_review>";
+    *claude.next_turn.lock().unwrap() = Some(Turn::ErrorNoOutput);
+    send(&mut h, id, "second").await;
+    assert_eq!(
+        claude.prompts().last().unwrap(),
+        &format!("{block}\nsecond")
+    );
+    // The provider never answered: the next message carries the review again, once.
+    send(&mut h, id, "third").await;
+    assert_eq!(claude.prompts().last().unwrap(), &format!("{block}\nthird"));
+    send(&mut h, id, "fourth").await;
+    assert_eq!(claude.prompts().last().unwrap(), "fourth");
 }

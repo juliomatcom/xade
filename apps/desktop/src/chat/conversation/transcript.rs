@@ -44,7 +44,10 @@ impl TranscriptCache {
                 next = m.role == Role::ToolCall;
             }
         }
-        self.last_reply = messages.iter().rposition(|m| m.role == Role::Assistant);
+        // A guest's review is not the model's reply.
+        self.last_reply = messages
+            .iter()
+            .rposition(|m| m.role == Role::Assistant && !is_diff_review(m));
         self.newest = messages.iter().map(|m| m.created_at).max();
         self.open_subagents = messages
             .iter()
@@ -170,4 +173,10 @@ pub(crate) fn with_time<R>(
         });
     }
     body(ui)
+}
+
+/// A review a guest provider wrote about the session's uncommitted changes: it sits between
+/// turns, outside their changes cards and not among the model's own replies.
+pub fn is_diff_review(m: &Message) -> bool {
+    m.role == Role::Assistant && m.tool_name.as_deref() == Some(xade_runtime::DIFF_REVIEW_TOOL)
 }
