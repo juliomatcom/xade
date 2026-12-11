@@ -406,6 +406,16 @@ pub(super) fn edit(ui: &mut egui::Ui, vm: &mut EditorVm, options: TextOptions) {
                 if output.response.dragged() {
                     crate::ui::selection_menu::mark_code_drag(ui.ctx());
                 }
+                // A right click on an address in the text offers to open it.
+                if ui.input(|i| i.pointer.secondary_clicked()) {
+                    if let Some(pos) = ui.input(|i| i.pointer.interact_pos()).filter(|p| {
+                        output.response.rect.contains(*p)
+                            && ui.ctx().layer_id_at(*p) == Some(ui.layer_id())
+                    }) {
+                        let at = output.galley.cursor_from_pos(pos - output.galley_pos);
+                        crate::ui::selection_menu::note_text_link(ui, text, at.index.into());
+                    }
+                }
                 if output.response.changed() {
                     *dirty = true;
                     *revision += 1;

@@ -1084,6 +1084,7 @@ impl SessionManager {
                 AppEventKind::DiffReviewFailed {
                     reviewer,
                     message: message.into(),
+                    is_warning: false,
                 },
             );
         };
@@ -1157,15 +1158,19 @@ impl SessionManager {
             return;
         }
         self.reviews.remove(&session_id);
-        let failed = |this: &Self, message: String| {
+        let failed = |this: &Self, message: String, is_warning: bool| {
             this.emit(
                 Some(session_id),
-                AppEventKind::DiffReviewFailed { reviewer, message },
+                AppEventKind::DiffReviewFailed {
+                    reviewer,
+                    message,
+                    is_warning,
+                },
             );
         };
         let (raw, usage) = match result {
             Ok(out) => (out.text, out.usage),
-            Err(message) => return failed(self, message),
+            Err(err) => return failed(self, err.message, err.is_warning),
         };
         let (text, suggested_prompt) = split_suggested_prompt(&raw);
         let reviewer_name = self
@@ -1184,12 +1189,17 @@ impl SessionManager {
             if actor.tx.send(ActorCmd::AppendGuestReview(review)).is_ok() {
                 return;
             }
-            return failed(self, "The session ended before the review finished.".into());
+            return failed(
+                self,
+                "The session ended before the review finished.".into(),
+                false,
+            );
         }
         let Some(dormant) = self.dormant.get_mut(&session_id) else {
             return failed(
                 self,
                 "The session was closed before the review finished.".into(),
+                false,
             );
         };
         // No actor to allocate the number: a dormant session's next one is kept here.

@@ -24,6 +24,8 @@ const READING: &str = "xade_reading_selection";
 const SELECTED: &str = "xade_label_selected";
 /// A right click waiting for its menu.
 const ASKED: &str = "xade_message_menu";
+/// The web address under the right click of this frame, found by the view that drew it.
+const LINK: &str = "xade_link_under_click";
 
 /// The right-click menu while it is open.
 pub struct Pending {
@@ -38,12 +40,17 @@ pub struct Pending {
     source: Option<WindowKind>,
     /// Text currently on the system clipboard when right-clicking an editable file.
     paste: Option<String>,
+    /// The web address "Open link in browser" opens: the selection when it is one, else the link
+    /// under the click. Never a file or a script.
+    link: Option<String>,
 }
 
 #[derive(Clone, Default)]
 struct Asked {
     text: Option<String>,
     pos: Pos2,
+    /// The web link under the click, when nothing was selected.
+    link: Option<String>,
 }
 
 fn has_label_selection(ctx: &egui::Context) -> bool {
@@ -71,9 +78,21 @@ pub fn transcript(ui: &egui::Ui, rect: Rect) {
             .push(area);
     });
     // One that got here had nothing selected: the others are taken before egui.
-    let clicked = ui.input(|i| i.pointer.secondary_clicked()) && ui.rect_contains_pointer(rect);
+    let clicked = ui.input(|i| i.pointer.secondary_clicked())
+        && ui.rect_contains_pointer(rect)
+        && ui
+            .input(|i| i.pointer.interact_pos())
+            .is_some_and(|p| ui.ctx().layer_id_at(p) == Some(ui.layer_id()));
     if let Some(pos) = ui.input(|i| i.pointer.interact_pos()).filter(|_| clicked) {
-        let asked = Asked { text: None, pos };
+        let link = ui
+            .data_mut(|d| d.remove_temp::<Option<(LayerId, String)>>(Id::unique(LINK)))
+            .flatten()
+            .and_then(|(layer, url)| (layer == ui.layer_id()).then_some(url));
+        let asked = Asked {
+            text: None,
+            pos,
+            link,
+        };
         ui.data_mut(|d| d.insert_temp(Id::unique(ASKED), asked));
     }
 }
@@ -99,6 +118,7 @@ impl egui::Plugin for SelectionWatcher {
 
     fn input_hook(&mut self, ctx: &egui::Context, input: &mut egui::RawInput) {
         let (chats, code) = ctx.data_mut(|d| {
+            d.remove_temp::<Option<(LayerId, String)>>(Id::unique(LINK));
             (
                 d.remove_temp::<Vec<(LayerId, Rect)>>(Id::unique(CHATS))
                     .unwrap_or_default(),
@@ -212,7 +232,11 @@ impl egui::Plugin for SelectionWatcher {
             text = Some(copied.clone());
             false
         });
-        let asked = Asked { text, pos };
+        let asked = Asked {
+            text,
+            pos,
+            link: None,
+        };
         ctx.data_mut(|d| d.insert_temp(Id::unique(ASKED), asked));
         // egui repaints only on input, so without this the menu would wait for a mouse move.
         ctx.request_repaint();
@@ -268,6 +292,183 @@ pub fn append_quote(input: &mut String, text: &str) {
         input.push_str(if input.ends_with('\n') { "\n" } else { "\n\n" });
     }
     input.push_str(&quoted(text));
+}
+
+/// `text` as a web address to open: one `http://` or `https://` URL with a host and no white
+/// space inside (around it is trimmed). Any other scheme, `javascript:` and `file:` included, and
+/// any text holding more than a URL, is not one.
+pub fn web_url(text: &str) -> Option<String> {
+    let url = text.trim();
+    let rest = ["https://", "http://"].iter().find_map(|scheme| {
+        let head = url.get(..scheme.len())?;
+        head.eq_ignore_ascii_case(scheme)
+            .then(|| &url[scheme.len()..])
+    })?;
+    let host = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    let host = host.rsplit('@').next().unwrap_or_default();
+    let host = host.split(':').next().unwrap_or_default();
+    let ok = !host.is_empty()
+        && !url.chars().any(|c| c.is_whitespace() || c.is_control())
+        && host.chars().any(|c| c.is_alphanumeric());
+    ok.then(|| url.to_owned())
+}
+
+/// The web address `text` has at its char `index`, for a click in a file: the URL the character
+/// belongs to, without the punctuation that closes a sentence or a bracket around it.
+pub fn url_at(text: &str, index: usize) -> Option<String> {
+    let chars: Vec<char> = text.chars().collect();
+    let at = index.min(chars.len().checked_sub(1)?);
+    let stops = |c: char| c.is_whitespace() || matches!(c, '<' | '"' | '\'' | '`');
+    // A click just past the last char of a URL (the caret's side) still means the char before.
+    let at = if stops(chars[at]) && at > 0 && !stops(chars[at - 1]) {
+        at - 1
+    } else {
+        at
+    };
+    if stops(chars[at]) {
+        return None;
+    }
+    let mut start = at;
+    while start > 0 && !stops(chars[start - 1]) {
+        start -= 1;
+    }
+    let mut end = at + 1;
+    while end < chars.len() && !stops(chars[end]) {
+        end += 1;
+    }
+    let token: String = chars[start..end].iter().collect();
+    // Several addresses may share a token (`[a](https://x)`, `a,https://b`): the one that holds
+    // the click, up to where the next one starts.
+    let starts: Vec<usize> = ["https://", "http://"]
+        .iter()
+        .flat_map(|scheme| {
+            token
+                .to_ascii_lowercase()
+                .match_indices(scheme)
+                .map(|(i, _)| token[..i].chars().count())
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    let rel = at - start;
+    let from = starts.iter().copied().filter(|&s| s <= rel).max()?;
+    let to = starts
+        .iter()
+        .copied()
+        .filter(|&s| s > from)
+        .min()
+        .unwrap_or(usize::MAX);
+    let mut url: Vec<char> = token.chars().skip(from).take(to - from).collect();
+    // `)` closes a bracket the address is not part of; `]` and the sentence's marks never end one.
+    while let Some(&last) = url.last() {
+        let open = url.iter().filter(|&&c| c == '(').count();
+        let close = url.iter().filter(|&&c| c == ')').count();
+        let trailing = matches!(
+            last,
+            '.' | ',' | ';' | ':' | '!' | '?' | ']' | '>' | '\'' | '"'
+        ) || (last == ')' && close > open);
+        if !trailing {
+            break;
+        }
+        url.pop();
+    }
+    if from + url.len() <= rel {
+        return None;
+    }
+    web_url(&url.into_iter().collect::<String>())
+}
+
+/// Every web link of the markdown `text` as `(full label, individual styled spans, where it goes)`.
+fn markdown_web_links(text: &str) -> Vec<(String, Vec<String>, String)> {
+    use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd};
+    let opts = Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS;
+    let mut links = Vec::new();
+    let mut open: Option<(String, Vec<String>, String)> = None;
+    for event in Parser::new_ext(text, opts) {
+        match event {
+            Event::Start(Tag::Link { dest_url, .. }) => {
+                open = web_url(&dest_url).map(|url| (String::new(), Vec::new(), url));
+            }
+            Event::Text(t) | Event::Code(t) => {
+                if let Some((label, spans, _)) = &mut open {
+                    label.push_str(&t);
+                    let trimmed = t.trim();
+                    if !trimmed.is_empty() {
+                        spans.push(trimmed.to_owned());
+                    }
+                }
+            }
+            Event::End(TagEnd::Link) => links.extend(open.take()),
+            _ => {}
+        }
+    }
+    links
+}
+
+/// Called by a markdown view right after drawing `text` (shapes since `from`): when this frame's
+/// right click landed on one of its web links (or a bare web URL in a Markdown preview), remembers
+/// where it goes. Costs nothing but on that click.
+pub fn note_markdown_link(ui: &egui::Ui, text: &str, from: usize) {
+    let pos = ui.input(|i| {
+        i.pointer
+            .secondary_clicked()
+            .then(|| i.pointer.interact_pos())
+            .flatten()
+    });
+    let Some(pos) = pos
+        .filter(|p| ui.min_rect().contains(*p) && ui.ctx().layer_id_at(*p) == Some(ui.layer_id()))
+    else {
+        return;
+    };
+    let links = markdown_web_links(text);
+    for (galley, at, _) in crate::workspace::find::text_shapes(ui, from) {
+        // A link is one of the viewer's labels; a row's box is where its text is.
+        let hit = galley.rows.iter().any(|row| {
+            row.rect_without_leading_space()
+                .translate(at.to_vec2())
+                .contains(pos)
+        });
+        if !hit {
+            continue;
+        }
+        let shown = galley.text();
+        let trimmed = shown.trim();
+        let matched = links
+            .iter()
+            .find(|(label, spans, _)| label.trim() == trimmed || spans.iter().any(|s| s == trimmed))
+            .map(|(_, _, url)| url.clone())
+            .or_else(|| {
+                let cursor = galley.cursor_from_pos(pos - at);
+                url_at(shown, cursor.index.into())
+            });
+        if let Some(url) = matched {
+            ui.data_mut(|d| d.insert_temp(Id::unique(LINK), Some((ui.layer_id(), url))));
+            return;
+        }
+    }
+}
+
+/// The address the menu opens: with text `selected` only that, if it is one (a link under the
+/// click is not what is selected); with none, the link `under` the click.
+fn menu_link(selected: Option<&str>, under: Option<&str>) -> Option<String> {
+    match selected {
+        Some(text) => web_url(text),
+        None => under.and_then(web_url),
+    }
+}
+
+/// The web link the right click of this frame asked the menu about, for views' tests.
+#[cfg(test)]
+pub(crate) fn asked_link(ctx: &egui::Context) -> Option<String> {
+    ctx.data(|d| d.get_temp::<Asked>(Id::unique(ASKED)))
+        .and_then(|asked| asked.link)
+}
+
+/// Called by a text view when this frame's right click landed on its char `index`: remembers the
+/// web address there, if there is one in `text`.
+pub fn note_text_link(ui: &egui::Ui, text: &str, index: usize) {
+    if let Some(url) = url_at(text, index) {
+        ui.data_mut(|d| d.insert_temp(Id::unique(LINK), Some((ui.layer_id(), url))));
+    }
 }
 
 /// Characters of a selection that go into a search, which keeps the address a sane length.
@@ -362,6 +563,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
         app.selection_menu = Some(Pending {
             chat: quote_target(app, source),
             source,
+            link: menu_link(asked.text.as_deref(), asked.link.as_deref()),
             text: asked.text,
             pos: asked.pos,
             rect: None,
@@ -382,8 +584,8 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
         app.selection_menu = None;
         return;
     }
-    let (mut cut, mut copy, mut paste, mut find, mut quote, mut search) =
-        (false, false, false, false, false, false);
+    let (mut cut, mut copy, mut paste, mut find, mut quote, mut search, mut open_link) =
+        (false, false, false, false, false, false, false);
     const MENU_WIDTH: f32 = 240.0;
     let at = (pending.pos + egui::vec2(2.0, 2.0))
         .min(ctx.content_rect().max - egui::vec2(MENU_WIDTH + 20.0, 160.0));
@@ -393,6 +595,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
         pending.text.is_some(),
         pending.paste.is_some(),
     );
+    let link = pending.link.clone();
     let editable_editor = match source {
         Some(WindowKind::Editor(id))
             if app.editors.map.get(&id).is_some_and(|vm| vm.is_editable()) =>
@@ -410,6 +613,14 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                 ui.allocate_ui_with_layout(egui::vec2(MENU_WIDTH, 0.0), layout, |ui| {
                     ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
                     let t = &crate::i18n::t().ui;
+                    if link.is_some() {
+                        let button = menu_item(icons::with(
+                            icons::EXTERNAL_LINK,
+                            t.menu_open_link_in_browser,
+                        ));
+                        open_link = ui.add(button).clicked();
+                        ui.separator();
+                    }
                     if editable_editor.is_some() {
                         let button = menu_item(t.selection_cut)
                             .shortcut_text(crate::settings::keymap::command_text(egui::Key::X));
@@ -436,7 +647,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
             });
         });
     pending.rect = Some(area.response.rect);
-    if cut || copy || paste || find || quote || search {
+    if cut || copy || paste || find || quote || search || open_link {
         let text = pending.text.take().unwrap_or_default();
         let to_paste = pending.paste.take();
         app.selection_menu = None;
@@ -460,6 +671,11 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
         } else if find {
             if let Some(kind) = source {
                 find_selected(app, kind, &text);
+            }
+        } else if open_link {
+            // `link` is checked to be a web address already, whatever it came from.
+            if let Some(url) = link.as_deref().and_then(web_url) {
+                ctx.open_url(egui::OpenUrl::new_tab(url));
             }
         } else if search {
             ctx.open_url(egui::OpenUrl::new_tab(search_url(&text)));
@@ -502,6 +718,112 @@ mod tests {
         );
         let long = "x".repeat(2 * SEARCH_LIMIT);
         assert!(search_url(&long).ends_with(&format!("q={}", "x".repeat(SEARCH_LIMIT))));
+    }
+
+    #[test]
+    fn only_a_single_web_address_is_a_link_to_open() {
+        for ok in [
+            "https://example.com",
+            "  http://example.com/a?b=c#d \n",
+            "HTTPS://Example.com:8080/x",
+            "https://user@example.com",
+            "http://localhost:3000",
+        ] {
+            assert_eq!(web_url(ok).as_deref(), Some(ok.trim()), "{ok:?}");
+        }
+        for bad in [
+            "",
+            "example.com",
+            "javascript:alert(1)",
+            "file:///etc/passwd",
+            "data:text/html,<b>x</b>",
+            "ftp://example.com",
+            "cmd://calc",
+            "https://",
+            "https:///path",
+            "https://:80/x",
+            "see https://example.com",
+            "https://example.com and more",
+            "https://exa mple.com",
+            "https://example.com\nhttps://other.com",
+            "https://example.com\u{0}",
+        ] {
+            assert_eq!(web_url(bad), None, "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn a_selection_alone_decides_the_link_to_open() {
+        let under = Some("https://under.com");
+        assert_eq!(menu_link(None, under).as_deref(), under);
+        assert_eq!(menu_link(None, Some("file:///etc/passwd")), None);
+        assert_eq!(menu_link(None, None), None);
+        assert_eq!(
+            menu_link(Some(" https://selected.org "), under).as_deref(),
+            Some("https://selected.org")
+        );
+        // Selected text that is no address: the link under the click is not offered.
+        assert_eq!(menu_link(Some("the docs"), under), None);
+        assert_eq!(menu_link(Some("javascript:alert(1)"), under), None);
+        assert_eq!(menu_link(Some("see https://a.org"), under), None);
+    }
+
+    #[test]
+    fn a_click_in_text_finds_the_address_it_is_on() {
+        let text = "see https://example.com/docs. Then (http://a.org/x_(y)), [b](https://b.io/p), \
+                    https://x.com;\n<https://c.dev/z> \"https://d.io\" end";
+        let at = |needle: &str, offset: usize| {
+            let byte = text.find(needle).unwrap() + offset;
+            url_at(text, text[..byte].chars().count())
+        };
+        // The start, the middle and the last char of an address.
+        assert_eq!(
+            at("https://example", 0).as_deref(),
+            Some("https://example.com/docs")
+        );
+        assert_eq!(
+            at("https://example", 9).as_deref(),
+            Some("https://example.com/docs")
+        );
+        assert_eq!(at("/docs", 4).as_deref(), Some("https://example.com/docs"));
+        // Closing punctuation is not part of it; balanced brackets are.
+        assert_eq!(at("http://a.org", 5).as_deref(), Some("http://a.org/x_(y)"));
+        assert_eq!(at("https://b.io", 3).as_deref(), Some("https://b.io/p"));
+        assert_eq!(at("https://x.com", 3).as_deref(), Some("https://x.com"));
+        assert_eq!(at("https://c.dev", 3).as_deref(), Some("https://c.dev/z"));
+        assert_eq!(at("https://d.io", 3).as_deref(), Some("https://d.io"));
+        // Outside any address.
+        assert_eq!(at("see", 1), None);
+        assert_eq!(at("Then", 2), None);
+        assert_eq!(at("end", 1), None);
+        assert_eq!(
+            at("[b]", 1),
+            None,
+            "the label of a markdown link is not the address"
+        );
+        assert_eq!(url_at("", 0), None);
+        assert_eq!(url_at("https://a.io", 999).as_deref(), Some("https://a.io"));
+        assert_eq!(url_at("javascript:alert(1)", 3), None);
+        assert_eq!(url_at("https://", 3), None);
+    }
+
+    #[test]
+    fn markdown_links_keep_only_web_addresses() {
+        let links: Vec<(String, String)> = markdown_web_links(
+            "[docs](https://example.com) [a **b**](http://b.io/x) [f](file:///etc/passwd) \
+             [j](javascript:alert(1)) [local](src/a.rs) <https://auto.dev> `https://code.io`",
+        )
+        .into_iter()
+        .map(|(label, _, url)| (label, url))
+        .collect();
+        assert_eq!(
+            links,
+            vec![
+                ("docs".to_owned(), "https://example.com".to_owned()),
+                ("a b".to_owned(), "http://b.io/x".to_owned()),
+                ("https://auto.dev".to_owned(), "https://auto.dev".to_owned()),
+            ]
+        );
     }
 
     #[test]

@@ -223,7 +223,10 @@ pub fn next_shape(ui: &egui::Ui) -> usize {
 }
 
 /// Every text shape drawn on the ui's layer since `from`: galley, position, clip rect.
-fn text_shapes(ui: &egui::Ui, from: usize) -> Vec<(Arc<egui::Galley>, egui::Pos2, egui::Rect)> {
+pub(crate) fn text_shapes(
+    ui: &egui::Ui,
+    from: usize,
+) -> Vec<(Arc<egui::Galley>, egui::Pos2, egui::Rect)> {
     ui.ctx().graphics(|g| {
         g.get(ui.layer_id()).map_or_else(Vec::new, |list| {
             list.all_entries()

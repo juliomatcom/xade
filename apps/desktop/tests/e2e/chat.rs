@@ -344,3 +344,106 @@ fn text_is_quoted_into_its_chat_while_a_file_has_focus() {
             .value()
             .is_some_and(|v| v.contains(quoted))));
 }
+
+/// Sends `prompt` and waits for the reply, which echoes it as markdown.
+fn reply_with(x: &mut Xade, prompt: &str, shows: &str) {
+    x.write(prompt);
+    x.press(Modifiers::COMMAND, Key::Enter);
+    // The prompt and its echo both show it.
+    x.wait_for("the model's reply", |ui| {
+        ui.query_all_by_label(shows).count() == 2
+    });
+    x.settle();
+}
+
+/// Where the reply (the lower of the two) shows `label`.
+#[allow(clippy::expect_used)]
+fn reply_rect(x: &Xade, label: &str) -> egui::Rect {
+    x.ui.query_all_by_label(label)
+        .last()
+        .expect("the reply")
+        .rect()
+}
+
+/// Right-clicking any part of a link, with nothing selected, offers to open its address.
+#[test]
+fn right_click_opens_a_link_in_the_browser() {
+    let mut x = Xade::start(&[], [1280.0, 800.0]);
+    reply_with(
+        &mut x,
+        "read [the docs](https://example.com/docs) now",
+        "the docs",
+    );
+    let open = icons::with(
+        icons::EXTERNAL_LINK,
+        xade::i18n::EN.ui.menu_open_link_in_browser,
+    );
+    let rect = reply_rect(&x, "the docs");
+
+    // Another place in the reply offers nothing.
+    x.right_click(rect.left_center() - vec2(60.0, 0.0));
+    assert!(x.ui.query_by_label_contains(&open).is_none());
+    x.press(Modifiers::NONE, Key::Escape);
+
+    // The start, the middle and the end of the link.
+    for at in [
+        rect.left_center() + vec2(2.0, 0.0),
+        rect.center(),
+        rect.right_center() - vec2(2.0, 0.0),
+    ] {
+        x.right_click(at);
+        assert_eq!(
+            x.click_opening(&open).as_deref(),
+            Some("https://example.com/docs"),
+            "{at:?}"
+        );
+        x.settle();
+    }
+}
+
+/// With text selected only the selection counts, never a link under the click.
+#[test]
+fn a_selection_decides_whether_a_link_can_be_opened() {
+    let mut x = Xade::start(&[], [1280.0, 800.0]);
+    reply_with(
+        &mut x,
+        "read [the docs](https://example.com/docs) now",
+        "the docs",
+    );
+    let open = icons::with(
+        icons::EXTERNAL_LINK,
+        xade::i18n::EN.ui.menu_open_link_in_browser,
+    );
+    let link = reply_rect(&x, "the docs");
+
+    // Some other words are selected: a right click on the link offers no link.
+    let words =
+        x.ui.get_by_label_contains("Echo with rich output note")
+            .rect();
+    let from = words.left_center() + vec2(2.0, 0.0);
+    x.drag(from, from + vec2(60.0, 0.0));
+    x.right_click(link.center());
+    assert!(x.ui.query_by_label_contains(&open).is_none());
+    x.press(Modifiers::NONE, Key::Escape);
+}
+
+/// A selected web address is offered too, wherever the click is.
+#[test]
+fn a_selected_address_can_be_opened() {
+    let mut x = Xade::start(&[], [1280.0, 800.0]);
+    reply_with(&mut x, "https://example.org/a", "https://example.org/a");
+    let open = icons::with(
+        icons::EXTERNAL_LINK,
+        xade::i18n::EN.ui.menu_open_link_in_browser,
+    );
+    let rect = reply_rect(&x, "https://example.org/a");
+    x.drag(
+        rect.left_center() + vec2(1.0, 0.0),
+        rect.right_center() + vec2(30.0, 0.0),
+    );
+    x.right_click(rect.center());
+    assert_eq!(
+        x.click_opening(&open).as_deref(),
+        Some("https://example.org/a")
+    );
+}

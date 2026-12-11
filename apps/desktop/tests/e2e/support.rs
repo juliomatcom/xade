@@ -316,6 +316,21 @@ impl Xade {
         None
     }
 
+    /// Clicks the control labelled `label` and returns the address it asked the system to open (the
+    /// harness never opens a browser), if any.
+    pub fn click_opening(&mut self, label: &str) -> Option<String> {
+        self.ui.get_by_label_contains(label).click();
+        for _ in 0..6 {
+            self.ui.step();
+            for command in &self.ui.output().platform_output.commands {
+                if let egui::OutputCommand::OpenUrl(open) = command {
+                    return Some(open.url.clone());
+                }
+            }
+        }
+        None
+    }
+
     /// What the chat box holds.
     pub fn draft(&self) -> String {
         self.ui

@@ -15,7 +15,7 @@ use xade_core::{
 };
 use xade_store::{StoreReader, WriterHandle};
 
-use crate::git::git_working_tree_diff_for;
+use crate::git::{git_working_tree_diff_for, DiffError};
 use crate::throwaway::{
     extract, supported_effort, ExtractError, ExtractOutput, PermissionPolicy, Throwaway, Throwaways,
 };
@@ -104,14 +104,37 @@ pub fn parse_review_suggested_prompt(payload: Option<&str>) -> Option<String> {
     payload.suggested_prompt.filter(|p| !p.trim().is_empty())
 }
 
+/// Why a review ended without output; `is_warning` marks expected non-errors (such as no
+/// uncommitted changes) that should surface as a quiet warning rather than an error report.
+pub(crate) struct ReviewError {
+    pub message: String,
+    pub is_warning: bool,
+}
+
+impl ReviewError {
+    fn error(message: impl Into<String>) -> Self {
+        Self {
+            message: message.into(),
+            is_warning: false,
+        }
+    }
+
+    fn warning(message: impl Into<String>) -> Self {
+        Self {
+            message: message.into(),
+            is_warning: true,
+        }
+    }
+}
+
 /// What a review task reports to the manager: `run` is the manager's id for this review, so the
 /// report of a cancelled one is never taken for a newer one's.
 pub(crate) struct ReviewDone {
     pub session_id: SessionId,
     pub run: u64,
     pub reviewer: ProviderId,
-    /// The review text, or a message ready to show.
-    pub result: Result<ExtractOutput, String>,
+    /// The review text, or why there is none.
+    pub result: Result<ExtractOutput, ReviewError>,
 }
 
 pub(crate) struct ReviewJob {
@@ -148,7 +171,7 @@ struct EndGuard {
 }
 
 impl EndGuard {
-    fn send(&mut self, result: Result<ExtractOutput, String>) {
+    fn send(&mut self, result: Result<ExtractOutput, ReviewError>) {
         self.sent = true;
         let _ = self.done.send(ReviewDone {
             session_id: self.session_id,
@@ -162,9 +185,9 @@ impl EndGuard {
 impl Drop for EndGuard {
     fn drop(&mut self) {
         if !self.sent {
-            self.send(Err(
-                "Could not review the changes: the review stopped unexpectedly".into(),
-            ));
+            self.send(Err(ReviewError::error(
+                "Could not review the changes: the review stopped unexpectedly",
+            )));
         }
     }
 }
@@ -192,13 +215,13 @@ impl ReviewJob {
         self,
         session_id: SessionId,
         reviewer: ProviderId,
-    ) -> Result<ExtractOutput, String> {
+    ) -> Result<ExtractOutput, ReviewError> {
         let provider = self
             .providers
             .iter()
             .find(|p| p.id() == reviewer)
             .cloned()
-            .ok_or("That provider is not available.")?;
+            .ok_or_else(|| ReviewError::error("That provider is not available."))?;
         // A live actor's latest messages may still be queued in the writer.
         flush(&self.writer).await;
         let messages = match self.reader.load_session(session_id).await {
@@ -214,7 +237,12 @@ impl ReviewJob {
         // Before any provider starts: nothing to review is not worth a conversation.
         let diff = git_working_tree_diff_for(&self.cwd, &edited, MAX_DIFF_BYTES)
             .await
-            .map_err(|e| format!("Could not review the changes: {e}."))?;
+            .map_err(|e| match e {
+                DiffError::Empty | DiffError::NotARepo => {
+                    ReviewError::warning(format!("Could not review the changes: {e}."))
+                }
+                e => ReviewError::error(format!("Could not review the changes: {e}.")),
+            })?;
         let (model_id, effort) = match self.model_id.clone() {
             Some(model) => (model, self.effort.unwrap_or(Effort::Default)),
             None => match self.reader.last_model_choice(reviewer).await {
@@ -263,8 +291,8 @@ impl ReviewJob {
         )
         .await
         .map_err(|e| match e {
-            ExtractError::Cancelled => "The review was cancelled.".to_string(),
-            e => format!("Could not review the changes: {e}."),
+            ExtractError::Cancelled => ReviewError::error("The review was cancelled."),
+            e => ReviewError::error(format!("Could not review the changes: {e}.")),
         })
     }
 }

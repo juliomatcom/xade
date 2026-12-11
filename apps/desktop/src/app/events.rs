@@ -285,7 +285,14 @@ impl App {
                     vm.messages.push(message);
                 }
             }
-            (Some(id), AppEventKind::DiffReviewFailed { message, .. }) => {
+            (
+                Some(id),
+                AppEventKind::DiffReviewFailed {
+                    message,
+                    is_warning,
+                    ..
+                },
+            ) => {
                 // A window that is gone (the session closed) has nobody to tell; stopping a review
                 // is not an error either.
                 let report = self.sessions.get_mut(&id).is_some_and(|vm| {
@@ -293,7 +300,11 @@ impl App {
                     !std::mem::take(&mut vm.review_cancelling)
                 });
                 if report {
-                    self.report(ErrorReport::new(crate::i18n::t().app.err_generic, message));
+                    if is_warning {
+                        self.warn(message);
+                    } else {
+                        self.report(ErrorReport::new(crate::i18n::t().app.err_generic, message));
+                    }
                 }
             }
             (_, AppEventKind::Quota(q)) => {

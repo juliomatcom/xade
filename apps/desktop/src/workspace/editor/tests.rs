@@ -1373,3 +1373,77 @@ fn the_band_covers_every_row_of_a_wrapped_line() {
     let band = bands.first().expect("a band");
     assert!(band.height() > 60.0, "several rows tall: {band:?}");
 }
+
+/// Right-clicks (without a selection) at `x`, the marker's row in the editor and returns the web
+/// link the menu is asked about.
+fn link_under_right_click(text: &str, marker: &str, nth_char: usize) -> Option<String> {
+    let mut ed = Editors::default();
+    let id = ed.create(Some(PathBuf::from("/tmp/xade-nope/u.txt")), text.into());
+    let vm = ed.map.get_mut(&id).unwrap();
+    let ctx = egui::Context::default();
+    theme::apply(&ctx);
+    let mut cache = CommonMarkCache::default();
+    let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(900.0, 700.0));
+    let mut spot = None;
+    let mut asked = None;
+    for i in 0..6 {
+        let mut events = Vec::new();
+        if let (5, Some(pos)) = (i, spot) {
+            for pressed in [true, false] {
+                events.push(egui::Event::PointerButton {
+                    pos,
+                    button: egui::PointerButton::Secondary,
+                    pressed,
+                    modifiers: egui::Modifiers::NONE,
+                });
+            }
+        }
+        let input = egui::RawInput {
+            screen_rect: Some(screen),
+            time: Some(i as f64 * 0.016),
+            events,
+            ..Default::default()
+        };
+        let out = ctx.run_ui(input, |ui| {
+            show(ui, vm, &mut cache, false, false, MARKED);
+            if spot.is_none() {
+                spot = ui.ctx().graphics(|g| {
+                    g.get(ui.layer_id())?.all_entries().find_map(|c| {
+                        let egui::Shape::Text(t) = &c.shape else {
+                            return None;
+                        };
+                        if t.galley.text() != vm.text {
+                            return None;
+                        }
+                        let at = vm.text.find(marker)? + nth_char;
+                        let r = t.galley.pos_from_cursor(egui::text::CCursor::new(at));
+                        Some(t.pos + r.center().to_vec2() + egui::vec2(2.0, 0.0))
+                    })
+                });
+            }
+        });
+        if i == 5 {
+            asked = crate::ui::selection_menu::asked_link(&ctx);
+        }
+        out.drop_without_applying_deltas();
+    }
+    asked
+}
+
+#[test]
+fn right_clicking_an_address_in_a_file_offers_to_open_it() {
+    let text = "see https://example.com/docs. and (https://b.org/x), then plain words";
+    for nth in [0, 5, 20] {
+        assert_eq!(
+            link_under_right_click(text, "https://example", nth).as_deref(),
+            Some("https://example.com/docs"),
+            "{nth}"
+        );
+    }
+    assert_eq!(
+        link_under_right_click(text, "https://b.org", 4).as_deref(),
+        Some("https://b.org/x")
+    );
+    assert_eq!(link_under_right_click(text, "plain", 1), None);
+    assert_eq!(link_under_right_click(text, "see", 1), None);
+}

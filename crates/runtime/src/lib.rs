@@ -326,10 +326,13 @@ pub enum AppEventKind {
         message: Message,
         suggested_prompt: Option<String>,
     },
-    /// The review ended with nothing stored; `message` is ready to show.
+    /// The review ended with nothing stored; `message` is ready to show. `is_warning` is true
+    /// for expected non-errors (e.g. no uncommitted changes) so the UI shows a quiet warning
+    /// instead of opening the error report dialog.
     DiffReviewFailed {
         reviewer: ProviderId,
         message: String,
+        is_warning: bool,
     },
     /// Reply to `Fork`: the stored copy, not yet opened.
     SessionForked {

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.28.1
+
+- **Open link in browser from right-click menu**: right-clicking any part of a web link—or selecting a URL and right-clicking—in chats, Markdown previews, or text editors now offers **Open link in browser**.
+- **Calmer empty-diff notice**: asking for a guest diff review when there are no uncommitted changes (or outside a git repo) now shows a quiet status-bar warning instead of opening the error report dialog.
+
 ## 0.28.0
 
 - **Session-scoped diff reviews & custom prompt**: guest diff reviews now default to only the files changed in the current session (with an option in the review dialog to review all uncommitted changes, and the git changes dialog defaulting to the whole tree). The review instructions are now editable via `diff_review_prompt` (`prompts/diff-review.md`) in `settings.json`, and reviewers can read surrounding repository files for context while staying read-only.

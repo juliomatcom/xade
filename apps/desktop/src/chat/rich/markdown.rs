@@ -486,6 +486,7 @@ fn search_viewer(ui: &mut egui::Ui, cache: &mut CommonMarkCache, id: egui::Id, t
         .show_with_id(id, ui, cache, text);
     tidy_selection(ui, from);
     crate::ui::image_placeholder::explain_on_hover(ui, from);
+    crate::ui::selection_menu::note_markdown_link(ui, text, from);
 }
 
 fn viewer(ui: &mut egui::Ui, cache: &mut CommonMarkCache, id: impl Hash + Debug, text: &str) {
@@ -504,6 +505,7 @@ fn viewer(ui: &mut egui::Ui, cache: &mut CommonMarkCache, id: impl Hash + Debug,
     });
     tidy_selection(ui, from);
     crate::ui::image_placeholder::explain_on_hover(ui, from);
+    crate::ui::selection_menu::note_markdown_link(ui, text, from);
 }
 
 /// Makes a selection read as one even highlight over the text alone. The viewer draws a line as

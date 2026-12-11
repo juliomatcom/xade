@@ -38,6 +38,9 @@ pub struct Strings {
     pub selection_quote: &'static str,
     /// Searches the web for the selected text, in a chat's right-click menu.
     pub selection_search: &'static str,
+    /// Opens the link under the click (or the selected address) in the browser, in the right-click
+    /// menu.
+    pub menu_open_link_in_browser: &'static str,
 }
 
 pub const EN: Strings = Strings {
@@ -71,6 +74,7 @@ pub const EN: Strings = Strings {
     selection_find: "Find selected text",
     selection_quote: "Quote",
     selection_search: "Search with Google",
+    menu_open_link_in_browser: "Open link in browser",
 };
 
 /// `1 file`, `2 files`: the English plural rule.

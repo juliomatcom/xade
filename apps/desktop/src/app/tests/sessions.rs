@@ -368,9 +368,21 @@ fn a_review_shows_while_it_runs_lands_in_the_chat_and_never_touches_the_draft() 
     app.on_app_event(event(AppEventKind::DiffReviewFailed {
         reviewer: ProviderId::Codex,
         message: "Could not review the changes: x.".into(),
+        is_warning: false,
     }));
     assert_eq!(app.sessions[&id].review_running, None);
     assert_eq!(app.errors.pending(), 1);
+    // An expected non-error (e.g. no uncommitted changes) warns quietly instead of reporting an error.
+    app.on_app_event(event(AppEventKind::DiffReviewStarted {
+        reviewer: ProviderId::Codex,
+    }));
+    app.on_app_event(event(AppEventKind::DiffReviewFailed {
+        reviewer: ProviderId::Codex,
+        message: "Could not review the changes: there are no uncommitted changes.".into(),
+        is_warning: true,
+    }));
+    assert_eq!(app.sessions[&id].review_running, None);
+    assert_eq!(app.errors.pending(), 1, "warning does not open an error");
     app.on_app_event(event(AppEventKind::DiffReviewStarted {
         reviewer: ProviderId::Codex,
     }));
@@ -378,6 +390,7 @@ fn a_review_shows_while_it_runs_lands_in_the_chat_and_never_touches_the_draft() 
     app.on_app_event(event(AppEventKind::DiffReviewFailed {
         reviewer: ProviderId::Codex,
         message: "The review was cancelled.".into(),
+        is_warning: false,
     }));
     assert_eq!(app.sessions[&id].review_running, None);
     assert!(!app.sessions[&id].review_cancelling);
@@ -388,6 +401,7 @@ fn a_review_shows_while_it_runs_lands_in_the_chat_and_never_touches_the_draft() 
         kind: AppEventKind::DiffReviewFailed {
             reviewer: ProviderId::Codex,
             message: "The session ended before the review could be added.".into(),
+            is_warning: false,
         },
     });
     assert_eq!(app.errors.pending(), 1, "still no new error");

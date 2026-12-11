@@ -268,6 +268,7 @@ impl Actor {
             self.emit(AppEventKind::DiffReviewFailed {
                 reviewer: review.reviewer,
                 message: message.into(),
+                is_warning: false,
             });
         }
     }
