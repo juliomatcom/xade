@@ -202,7 +202,7 @@
       },
       "review": {
         "title": "Przegląd przed wprowadzeniem",
-        "desc": "Każda zmiana pojawia się w porównaniu obok siebie (diff). Automatyczne zatwierdzanie włączasz lub wyłączasz osobno dla każdej sesji."
+        "desc": "Każda zmiana pojawia się w porównaniu obok siebie (diff), a jednym kliknięciem możesz zaprosić dowolnego innego agenta do przeglądu diffa tylko do odczytu — jego uwagi trafią na czat i przejdą prosto do Twojej sesji przy następnym prompcie."
       },
       "search": {
         "title": "Przeszukiwalne sesje",
@@ -319,7 +319,7 @@
         },
         "review": {
           "q": "Czy mogę przejrzeć zmiany, które wprowadza agent?",
-          "a": "Tak. Każda zmiana pojawia się w porównaniu obok siebie, zanim zostanie zastosowana. Automatyczne zatwierdzanie możesz włączać lub wyłączać osobno dla każdej sesji, a zmiany i tak pojawią się później do przeglądu."
+          "a": "Tak. Każda zmiana pojawia się w porównaniu obok siebie, zanim zostanie zastosowana. Automatyczne zatwierdzanie możesz włączać lub wyłączać osobno dla każdej sesji, a w dowolnym momencie możesz zaprosić innego dostępnego agenta do izolowanego przeglądu diffa tylko do odczytu bez zakładania stałego zespołu."
         }
       }
     },
@@ -362,7 +362,7 @@
       },
       "diff": {
         "title": "Przejrzyj diff, zanim wejdzie",
-        "text": "Przy wyłączonym Auto każda zmiana kodu pojawia się jako porównanie obok siebie. Zaakceptuj lub odrzuć ją, zanim zostanie wprowadzona. Przy włączonym Auto przejrzysz ją później."
+        "text": "Przy wyłączonym Auto każda zmiana kodu pojawia się jako porównanie obok siebie. Przy włączonym Auto przejrzysz ją później albo jednym kliknięciem zaprosisz dowolnego innego agenta do przeglądu drzewa roboczego tylko do odczytu — jego uwagi trafią prosto do następnego promptu."
       },
       "switch": {
         "title": "Zmień dostawcę po osiągnięciu limitu",

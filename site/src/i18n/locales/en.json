@@ -202,7 +202,7 @@
       },
       "review": {
         "title": "Review before it lands",
-        "desc": "Every change shows up in a side-by-side diff. Turn auto-approve on or off per session."
+        "desc": "Every change shows up in a side-by-side diff, and you can bring in any other agent for a one-click read-only diff review—its findings land in chat and pass straight to your session on your next prompt."
       },
       "search": {
         "title": "Searchable sessions",
@@ -319,7 +319,7 @@
         },
         "review": {
           "q": "Can I review the changes an agent makes?",
-          "a": "Yes. Every change appears in a side-by-side diff before it is applied. You can turn auto-approve on or off per session, and changes still show up for review afterwards."
+          "a": "Yes. Every change appears in a side-by-side diff before it is applied. You can turn auto-approve on or off per session, and at any point you can bring in another available agent for an isolated read-only diff review without starting a permanent team."
         }
       }
     },
@@ -362,7 +362,7 @@
       },
       "diff": {
         "title": "Review the diff before it lands",
-        "text": "With Auto off, each code change appears as a side-by-side diff. Accept or reject it before it lands. With Auto on, review it afterwards."
+        "text": "With Auto off, each code change appears as a side-by-side diff. With Auto on, review it afterwards—or pull in any other agent for a one-click read-only review of your working tree whose findings pass straight into your next prompt."
       },
       "switch": {
         "title": "Switch providers on a limit",

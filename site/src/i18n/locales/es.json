@@ -202,7 +202,7 @@
       },
       "review": {
         "title": "Revisa antes de que se aplique",
-        "desc": "Cada cambio aparece en un diff lado a lado. Activa o desactiva la aprobación automática por sesión."
+        "desc": "Cada cambio aparece en un diff lado a lado, y puedes traer a cualquier otro agente en un clic para una revisión de diff de solo lectura: sus hallazgos llegan al chat y pasan directo a tu sesión en el siguiente prompt."
       },
       "search": {
         "title": "Sesiones con búsqueda",
@@ -319,7 +319,7 @@
         },
         "review": {
           "q": "¿Puedo revisar los cambios que hace un agente?",
-          "a": "Sí. Cada cambio aparece en un diff lado a lado antes de aplicarse. Puedes activar o desactivar la aprobación automática por sesión, y los cambios siguen apareciendo para revisarlos después."
+          "a": "Sí. Cada cambio aparece en un diff lado a lado antes de aplicarse. Puedes activar o desactivar la aprobación automática por sesión, y en cualquier momento puedes traer a otro agente disponible para una revisión de diff aislada y de solo lectura sin crear un equipo permanente."
         }
       }
     },
@@ -362,7 +362,7 @@
       },
       "diff": {
         "title": "Revisa el diff antes de que se aplique",
-        "text": "Con Auto desactivado, cada cambio de código aparece en un diff lado a lado. Acéptalo o recházalo antes de que se aplique. Con Auto activado, revísalo después."
+        "text": "Con Auto desactivado, cada cambio de código aparece en un diff lado a lado. Con Auto activado, revísalo después, o trae a cualquier otro agente en un clic para una revisión de solo lectura de tu árbol de trabajo cuyos hallazgos pasan directo a tu siguiente prompt."
       },
       "switch": {
         "title": "Cambia de proveedor al llegar a un límite",
