@@ -291,7 +291,7 @@ fn reconcile_effort(current: Effort, supported: &[Effort]) -> Effort {
     }
 }
 
-pub(super) fn effort_label(e: Effort) -> &'static str {
+pub(crate) fn effort_label(e: Effort) -> &'static str {
     let t = &crate::i18n::t().chat;
     match e {
         Effort::Default => t.effort_default,

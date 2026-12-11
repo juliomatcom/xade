@@ -29,7 +29,50 @@ fn a_review_lands_in_the_chat_and_reaches_the_sessions_model_with_the_next_messa
         .click();
     x.settle();
     x.ui.get_by_label("Review with Fake").click();
-    x.ui.run_ok();
+    x.settle();
+
+    // Picking a provider asks for the model first; Cancel starts nothing.
+    let title = (xade::i18n::EN.app.review_modal_title)("Fake");
+    x.wait_for("the review dialog", |ui| {
+        ui.query_by_label(title.as_str()).is_some()
+    });
+    assert!(
+        x.ui.query_by_label("Fake model").is_some(),
+        "the default model"
+    );
+    assert!(
+        x.ui.query_by_label(xade::i18n::EN.app.review_modal_effort)
+            .is_none(),
+        "this model has no effort to pick"
+    );
+    x.ui.get_by_label(xade::i18n::EN.app.dialog_cancel).click();
+    x.settle();
+    assert!(
+        x.ui.query_by_label(title.as_str()).is_none(),
+        "Cancel closes it"
+    );
+    assert!(
+        x.ui.query_by_label(xade::i18n::EN.chat.review_badge)
+            .is_none(),
+        "and starts no review"
+    );
+    assert!(
+        x.read_data("review_prefs.json").is_none(),
+        "nothing is remembered"
+    );
+
+    x.ui.get_by_label(xade::i18n::EN.windows.menu_review_changes)
+        .click();
+    x.settle();
+    x.ui.get_by_label("Review with Fake").click();
+    x.settle();
+    x.ui.get_by_label(xade::i18n::EN.app.review_modal_start)
+        .click();
+    x.settle();
+    assert!(
+        x.ui.query_by_label(title.as_str()).is_none(),
+        "Start closes it"
+    );
 
     // The review is in the chat, tagged, without its suggested prompt, and that prompt is in the
     // message box, which was empty.
@@ -85,4 +128,88 @@ fn a_review_lands_in_the_chat_and_reaches_the_sessions_model_with_the_next_messa
         "{follow_up}"
     );
     assert!(follow_up.ends_with("Fix the greeting."), "{follow_up}");
+
+    // The choice is remembered, in a file and in the dialog the next time; Esc closes it.
+    let saved = x
+        .read_data("review_prefs.json")
+        .expect("the choice is saved");
+    assert!(
+        saved.contains("claude") && saved.contains("fake-model"),
+        "{saved}"
+    );
+    x.ui.get_by_label(xade::i18n::EN.windows.menu_review_changes)
+        .click();
+    x.settle();
+    x.ui.get_by_label("Review with Fake").click();
+    x.settle();
+    assert!(x.ui.query_by_label(title.as_str()).is_some());
+    assert!(x.ui.query_by_label("Fake model").is_some());
+    x.press(Modifiers::NONE, Key::Escape);
+    x.settle();
+    assert!(
+        x.ui.query_by_label(title.as_str()).is_none(),
+        "Esc closes it"
+    );
+}
+
+#[test]
+fn the_git_changes_dialog_asks_for_a_review_of_the_open_session() {
+    let mut x = Xade::start(&[("a.txt", "one\n")], [1280.0, 800.0]);
+    assert!(
+        x.git(&["init", "-q"]) && x.git(&["add", "-A"]) && x.git(&["commit", "-q", "-m", "init"]),
+        "git is needed for this flow"
+    );
+    x.write_file("a.txt", b"one\nchanged\n");
+    x.write("add a greeting");
+    x.press(Modifiers::COMMAND, Key::Enter);
+    x.wait_for("the model's reply", |ui| {
+        ui.query_by_label("Echo with rich output note: add a greeting")
+            .is_some()
+    });
+
+    let dir =
+        x.ui.state()
+            .sessions
+            .values()
+            .next()
+            .expect("a session")
+            .cwd
+            .clone();
+    x.ui.state_mut().open_git_changes_in(dir);
+    let git_title = (xade::i18n::EN.workspace.git_title)(
+        &x.ui
+            .state()
+            .sessions
+            .values()
+            .next()
+            .unwrap()
+            .cwd
+            .file_name()
+            .unwrap()
+            .to_string_lossy(),
+    );
+    x.wait_for("the git changes dialog", |ui| {
+        ui.query_by_label(git_title.as_str()).is_some()
+    });
+    // The dialog's labeled button, not the session header's icon behind it.
+    x.ui.query_all_by_label_contains(xade::i18n::EN.windows.menu_review_changes)
+        .max_by(|a, b| a.rect().width().total_cmp(&b.rect().width()))
+        .expect("the dialog's Review diff button")
+        .click();
+    x.wait_for("the reviewers", |ui| {
+        ui.query_by_label("Review with Fake").is_some()
+    });
+    x.ui.get_by_label("Review with Fake").click();
+    x.settle();
+
+    // The git dialog gives way to the review dialog for the session.
+    let title = (xade::i18n::EN.app.review_modal_title)("Fake");
+    x.wait_for("the review dialog", |ui| {
+        ui.query_by_label(title.as_str()).is_some()
+    });
+    assert!(x.ui.query_by_label(git_title.as_str()).is_none());
+    assert!(x
+        .ui
+        .query_by_label(xade::i18n::EN.workspace.diff_open_in_xade)
+        .is_none());
 }

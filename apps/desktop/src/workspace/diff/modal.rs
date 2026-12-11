@@ -1,12 +1,12 @@
 //! The diff review modal and the VS Code launcher.
 
 use std::ops::Range;
-use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use egui::text::LayoutJob;
 use egui::{Align, Color32, Layout, RichText, TextStyle};
 use egui_extras::syntax_highlighting::{highlight_with, CodeTheme};
+use xade_core::ProviderId;
 
 use crate::settings::theme;
 use crate::ui::controls;
@@ -26,26 +26,8 @@ pub enum ModalAction {
     Close,
     /// Hide the modal and open the file in Xade's editor.
     OpenInXade,
-}
-
-/// `code` binary: `$PATH`, then the usual macOS locations (GUI apps lack the shell PATH).
-pub fn find_code() -> Option<PathBuf> {
-    let mut dirs: Vec<PathBuf> = std::env::var_os("PATH")
-        .map(|p| std::env::split_paths(&p).collect())
-        .unwrap_or_default();
-    dirs.push(PathBuf::from("/usr/local/bin"));
-    dirs.push(PathBuf::from("/opt/homebrew/bin"));
-    dirs.push(PathBuf::from(
-        "/Applications/Visual Studio Code.app/Contents/Resources/app/bin",
-    ));
-    xade_core::proc::find_program(dirs, "code")
-}
-
-/// Runs `code --goto <file>:<line>` without waiting for it.
-pub fn open_in_vscode(code: &Path, file: &Path, line: usize) {
-    let mut cmd = Command::new(code);
-    cmd.arg("--goto").arg(format!("{}:{line}", file.display()));
-    spawn_detached(cmd);
+    /// Hide the modal and ask which model this provider reviews the uncommitted changes with.
+    Review(ProviderId),
 }
 
 /// Starts `cmd` with no stdio and reaps it in the background.
@@ -77,7 +59,7 @@ pub fn show(
     data: &DiffData,
     rel_path: &str,
     can_decide: bool,
-    vscode: Option<&Path>,
+    reviewers: &[(ProviderId, &'static str)],
 ) -> ModalAction {
     let t = &crate::i18n::t().workspace;
     let mut action = ModalAction::None;
@@ -95,12 +77,9 @@ pub fn show(
             {
                 action = ModalAction::OpenInXade;
             }
-            if let Some(code) = vscode {
-                if ui
-                    .button(icons::with(icons::VSCODE, t.diff_open_in_vscode))
-                    .clicked()
-                {
-                    open_in_vscode(code, &data.path, data.first_changed_line);
+            if !reviewers.is_empty() {
+                if let Some(by) = crate::windows::session::review_menu_button(ui, reviewers) {
+                    action = ModalAction::Review(by);
                 }
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {

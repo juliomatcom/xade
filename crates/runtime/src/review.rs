@@ -57,6 +57,10 @@ pub(crate) struct ReviewJob {
     pub throwaways: Throwaways,
     /// The session's folder: what is reviewed, and where the reviewer runs.
     pub cwd: PathBuf,
+    /// The reviewer's model and effort as the user picked them; `None` falls back to the
+    /// reviewer's last choice, then its default.
+    pub model_id: Option<String>,
+    pub effort: Option<Effort>,
     /// Turns true when this review is cancelled or the app shuts down.
     pub cancel: watch::Receiver<bool>,
     pub done: UnboundedSender<ReviewDone>,
@@ -134,13 +138,22 @@ impl ReviewJob {
                 Vec::new()
             }
         };
-        let (model_id, effort) = match self.reader.last_model_choice(reviewer).await {
-            Ok(Some((model, effort, _))) => (model, effort),
-            Ok(None) => (provider.default_model(), Effort::Default),
-            Err(e) => {
-                tracing::warn!(error = %e, "diff review: could not read the model choice");
-                (provider.default_model(), Effort::Default)
-            }
+        let (model_id, effort) = match self.model_id.clone() {
+            Some(model) => (model, self.effort.unwrap_or(Effort::Default)),
+            None => match self.reader.last_model_choice(reviewer).await {
+                Ok(Some((model, effort, _))) => (model, self.effort.unwrap_or(effort)),
+                Ok(None) => (
+                    provider.default_model(),
+                    self.effort.unwrap_or(Effort::Default),
+                ),
+                Err(e) => {
+                    tracing::warn!(error = %e, "diff review: could not read the model choice");
+                    (
+                        provider.default_model(),
+                        self.effort.unwrap_or(Effort::Default),
+                    )
+                }
+            },
         };
         let cfg = SpawnConfig {
             cwd: self.cwd.clone(),

@@ -388,7 +388,9 @@ impl SessionManager {
                 ManagerCmd::ReviewDiff {
                     session_id,
                     provider,
-                } => self.review_diff(session_id, provider),
+                    model_id,
+                    effort,
+                } => self.review_diff(session_id, provider, model_id, effort),
                 ManagerCmd::CancelReviewDiff { session_id } => self.cancel_review(session_id),
                 ManagerCmd::Import => self.start_import(None),
                 ManagerCmd::ImportProvider(id) => self.start_import(Some(id)),
@@ -1065,7 +1067,13 @@ impl SessionManager {
 
     /// Replies `DiffReviewStarted` at once, then `DiffReviewReady` or `DiffReviewFailed`, from a
     /// task of its own: the reviewing turn can take minutes.
-    fn review_diff(&mut self, session_id: SessionId, reviewer: ProviderId) {
+    fn review_diff(
+        &mut self,
+        session_id: SessionId,
+        reviewer: ProviderId,
+        model_id: Option<String>,
+        effort: Option<Effort>,
+    ) {
         let reject = |this: &Self, message: &str| {
             this.emit(
                 Some(session_id),
@@ -1107,6 +1115,8 @@ impl SessionManager {
             events: self.events.clone(),
             throwaways: self.throwaways.clone(),
             cwd,
+            model_id,
+            effort,
             cancel: cancel_rx,
             done: self.review_tx.clone(),
         };

@@ -10,7 +10,7 @@ pub(crate) mod test_support;
 #[cfg(test)]
 mod typing_tests;
 
-pub(crate) use controls::{attach_button, effort_choices};
+pub(crate) use controls::{attach_button, effort_choices, effort_label};
 pub use mention_popup::{append_mentions, insert_mentions};
 pub(crate) use mention_popup::{
     show_for as mention_popup_show_for, start_for as mention_popup_start_for,
@@ -439,7 +439,6 @@ mod tests {
             cmd_tx: &tx,
             providers: &[],
             fork_targets: &[],
-            vscode: None,
             maximized: None,
             send_mode: crate::settings::config::SendMode::Queue,
             send_on_enter: true,
@@ -500,7 +499,6 @@ mod tests {
             cmd_tx: &tx,
             providers: &[],
             fork_targets: &[],
-            vscode: None,
             maximized: None,
             send_mode: crate::settings::config::SendMode::Queue,
             send_on_enter: false,
@@ -662,7 +660,6 @@ mod tests {
                 cmd_tx: &tx,
                 providers: &[],
                 fork_targets: &[],
-                vscode: None,
                 maximized: None,
                 send_mode,
                 send_on_enter: true,

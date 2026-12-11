@@ -190,7 +190,6 @@ pub struct App {
     pub maximized: Option<WindowKind>,
     /// Window to bring to the front on the next frame.
     pub raise: Option<WindowKind>,
-    pub vscode: Option<PathBuf>,
     pub config: Config,
     /// Live-reload watcher of `settings.json`; absent in headless tests.
     config_watch: Option<config::Watch>,
@@ -233,6 +232,12 @@ pub struct App {
     pub pending_open: Option<PendingOpen>,
     /// Awaiting confirmation to delete a session forever.
     pub pending_delete: Option<PendingDelete>,
+    /// The dialog asking which model and effort a diff review runs on, when open.
+    pub review_modal: Option<crate::app::dialogs::review::ReviewModal>,
+    /// The model and effort last used for a review, by reviewing provider.
+    pub review_prefs: crate::app::dialogs::review::ReviewPrefs,
+    /// Where `review_prefs` is kept, beside `settings.json`.
+    pub(crate) review_prefs_path: PathBuf,
     /// The chat focused last, kept while a file or terminal has focus.
     pub last_chat: Option<WindowKind>,
     /// The file tree entry waiting to be moved by Paste.
@@ -386,7 +391,6 @@ impl App {
             tiling: Tiling::default(),
             maximized: None,
             raise: None,
-            vscode: crate::workspace::diff::modal::find_code(),
             // Holds the family `theme::apply` installed; `apply_config` rebuilds for another.
             config: Config::default(),
             config_watch: Some(config::Watch::new(config_path.clone())),
@@ -416,6 +420,11 @@ impl App {
             running: HashMap::new(),
             pending_open: None,
             pending_delete: None,
+            review_modal: None,
+            review_prefs: crate::app::dialogs::review::load_prefs(
+                &config_path.with_file_name("review_prefs.json"),
+            ),
+            review_prefs_path: config_path.with_file_name("review_prefs.json"),
             pending_file: None,
             last_chat: None,
             cut: None,
@@ -525,7 +534,6 @@ impl App {
             tiling: Tiling::default(),
             maximized: None,
             raise: None,
-            vscode: None,
             config: Config::default(),
             config_watch: None,
             chord: Chord::default(),
@@ -558,6 +566,9 @@ impl App {
             running: HashMap::new(),
             pending_open: None,
             pending_delete: None,
+            review_modal: None,
+            review_prefs: Default::default(),
+            review_prefs_path: db.with_file_name("review_prefs.json"),
             pending_file: None,
             last_chat: None,
             cut: None,

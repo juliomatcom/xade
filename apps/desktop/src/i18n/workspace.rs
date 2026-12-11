@@ -14,8 +14,6 @@ pub struct Strings {
     pub diff_edit_of: fn(usize, usize) -> String,
     /// Separator of one hunk among several (index from 1, total).
     pub diff_hunk_of: fn(usize, usize) -> String,
-    /// Opens a file in VS Code.
-    pub diff_open_in_vscode: &'static str,
     /// Opens a file in Xade's editor.
     pub diff_open_in_xade: &'static str,
     /// Title of the diff review window (relative path).
@@ -177,7 +175,6 @@ pub const EN: Strings = Strings {
     diff_close: "Close",
     diff_edit_of: |i, total| format!("Edit {i} of {total}"),
     diff_hunk_of: |i, total| format!("Hunk {i} of {total}"),
-    diff_open_in_vscode: "Open in VS Code",
     diff_open_in_xade: "Open in Xade",
     diff_review_title: |path| format!("Review File Changes: {path}"),
     diff_too_large: "File too large to diff",

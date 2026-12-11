@@ -373,7 +373,9 @@ pub fn show(
                     error_block(ui, session_id, e);
                 }
                 let session = (provider, &*status, live_text.as_str());
-                working::show(ui, &working::clis([session]));
+                // The reviewer's CLI works too while its review runs.
+                let reviewer = review_running.map(|r| (r, &SessionStatus::Streaming, ""));
+                working::show(ui, &working::clis(std::iter::once(session).chain(reviewer)));
                 rows.end(ui, jump || nav.top || nav.bottom || *scroll_to_end);
             });
         // After a send: land on the end, which also re-arms `stick_to_bottom`.

@@ -746,7 +746,6 @@ pub const ZH_TW: Strings = Strings {
         diff_close: "關閉",
         diff_edit_of: |i, total| format!("編輯 {i}／{total}"),
         diff_hunk_of: |i, total| format!("區塊 {i}／{total}"),
-        diff_open_in_vscode: "在 VS Code 中開啟",
         diff_open_in_xade: "在 Xade 中開啟",
         diff_review_title: |path| format!("檢閱檔案變更：{path}"),
         diff_too_large: "檔案過大，無法比對",

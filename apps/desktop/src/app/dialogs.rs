@@ -1,10 +1,11 @@
-//! The app's own dialogs: about, update, support, help, quit, what's new, status and delete.
+//! The app's own dialogs: about, update, support, help, quit, what's new, status, delete and review.
 
 pub mod about;
 pub mod delete;
 pub mod file_action;
 pub mod help;
 pub mod quit;
+pub mod review;
 pub mod status;
 pub mod support;
 pub mod update;

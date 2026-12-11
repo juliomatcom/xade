@@ -114,10 +114,13 @@ pub enum ManagerCmd {
     /// `provider` reads the session's uncommitted changes (and its latest prompts) in a throwaway
     /// turn, and its answer is posted into the session as an assistant message tagged
     /// `DIFF_REVIEW_TOOL`. Replies `DiffReviewStarted`, then exactly one `DiffReviewReady` or
-    /// `DiffReviewFailed`. Single sessions only, one review at a time per session.
+    /// `DiffReviewFailed`. Single sessions only, one review at a time per session. `model_id` and
+    /// `effort` pick the reviewer's model; `None` falls back to its last choice, then its default.
     ReviewDiff {
         session_id: SessionId,
         provider: ProviderId,
+        model_id: Option<String>,
+        effort: Option<Effort>,
     },
     /// Stops the session's running review; it ends with `DiffReviewFailed`.
     CancelReviewDiff {

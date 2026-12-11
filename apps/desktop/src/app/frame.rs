@@ -264,6 +264,7 @@ impl App {
         running::confirm_modal(self, &ctx);
         modal::show(self, &ctx);
         multi_modal::show(self, &ctx);
+        crate::app::dialogs::review::show(self, &ctx);
         // Last, so its question is on top of the dialog that asked it.
         delete::show(self, &ctx);
         crate::app::dialogs::file_action::show(self, &ctx);

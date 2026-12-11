@@ -179,7 +179,6 @@ mod tests {
             cmd_tx: &tx,
             providers: &[],
             fork_targets: &[],
-            vscode: None,
             maximized: None,
             send_mode: crate::settings::config::SendMode::Queue,
             send_on_enter: false,

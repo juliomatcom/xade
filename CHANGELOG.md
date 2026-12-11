@@ -2,8 +2,9 @@
 
 ## 0.27.0
 
-- **One-click guest diff review**: ask any available agent to review all uncommitted changes in the workspace at any point from a session's header button, right-click menu, or a turn's changes card. The reviewer runs in an isolated read-only turn, posts its findings into the chat under its own avatar with a **DIFF REVIEW** badge, and leaves immediately.
+- **One-click guest diff review**: ask any available agent to review all uncommitted changes in the workspace at any point from a session's header button, right-click menu, a turn's changes card, or the git diff dialogs. Pick the model and thinking effort in a quick modal (remembered per provider); the reviewer runs in an isolated read-only turn with its hopping CLI icon, posts its findings under its own avatar with a **DIFF REVIEW** badge, and leaves immediately.
 - **Automatic review handoff and suggested prompt**: when a guest review finishes, your session's agent automatically receives the findings on your next message, and any suggested follow-up prompt pre-fills an empty message box so you can review and press Enter.
+- **Cleaner diff modals**: removed the **Open in VS Code** button from the file diff and git changes modals.
 
 ## 0.26.0
 

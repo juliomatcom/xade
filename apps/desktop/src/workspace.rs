@@ -11,7 +11,7 @@ pub mod terminal;
 
 use std::collections::HashMap;
 use std::panic::{catch_unwind, resume_unwind, AssertUnwindSafe};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -138,7 +138,6 @@ pub struct Env<'a> {
     pub providers: &'a [Arc<dyn AgentProvider>],
     /// Providers a session can be forked to: every available one.
     pub fork_targets: &'a [ProviderId],
-    pub vscode: Option<&'a Path>,
     pub maximized: Option<SessionId>,
     pub send_mode: SendMode,
     /// When true, plain Enter sends the prompt and Shift+Enter inserts a newline.
@@ -257,6 +256,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     let mut guide_action = None;
     let mut edit_team = None;
     let mut promote_multi = None;
+    let mut review = None;
     for (i, kind) in kinds.iter().enumerate() {
         let taken = match *kind {
             WindowKind::Session(id) => app
@@ -300,7 +300,6 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             cmd_tx: &app.cmd_tx,
             providers: &app.providers,
             fork_targets: &fork_targets,
-            vscode: app.vscode.as_deref(),
             maximized: app.maximized.and_then(WindowKind::session),
             send_mode: app.config.send_while_running,
             send_on_enter: app.config.send_on_enter,
@@ -448,6 +447,9 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         if let (true, WindowKind::Session(id)) = (out.promote_multi, *kind) {
             promote_multi = Some(id);
         }
+        if let (Some(by), WindowKind::Session(id)) = (out.review, *kind) {
+            review = Some((id, by));
+        }
         if let (Some(title), WindowKind::Session(id)) = (out.rename.as_deref(), *kind) {
             renames.push((id, title.to_string()));
         }
@@ -487,7 +489,6 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                             cmd_tx: &app.cmd_tx,
                             providers: &app.providers,
                             fork_targets: &fork_targets,
-                            vscode: app.vscode.as_deref(),
                             maximized: app.maximized.and_then(WindowKind::session),
                             send_mode: app.config.send_while_running,
                             send_on_enter: app.config.send_on_enter,
@@ -515,7 +516,6 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                                         cmd_tx: &app.cmd_tx,
                                         providers: &app.providers,
                                         fork_targets: &fork_targets,
-                                        vscode: app.vscode.as_deref(),
                                         maximized: app.maximized.and_then(WindowKind::session),
                                         send_mode: app.config.send_while_running,
                                         send_on_enter: app.config.send_on_enter,
@@ -612,6 +612,9 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     }
     if let Some(id) = promote_multi {
         app.open_promote_multi(id);
+    }
+    if let Some((id, by)) = review {
+        app.open_review_modal(id, by);
     }
     for (id, title) in renames {
         app.rename_session(id, title);

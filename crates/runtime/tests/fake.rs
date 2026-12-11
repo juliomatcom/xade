@@ -2003,9 +2003,21 @@ fn dirty_repo(dir: &std::path::Path) -> bool {
 }
 
 fn review(h: &Harness, id: SessionId, by: ProviderId) {
+    review_with(h, id, by, None, None);
+}
+
+fn review_with(
+    h: &Harness,
+    id: SessionId,
+    by: ProviderId,
+    model_id: Option<&str>,
+    effort: Option<Effort>,
+) {
     h.tx.send(ManagerCmd::ReviewDiff {
         session_id: id,
         provider: by,
+        model_id: model_id.map(Into::into),
+        effort,
     })
     .unwrap();
 }
@@ -2099,6 +2111,61 @@ async fn a_review_is_stored_in_a_live_session_as_the_guests_message() {
     let (_, stored) = h.reader.load_session(id).await.unwrap();
     let seqs: Vec<i64> = stored.iter().map(|m| m.seq).collect();
     assert_eq!(seqs, (1..=stored.len() as i64).collect::<Vec<_>>());
+}
+
+#[tokio::test]
+async fn a_review_runs_on_the_chosen_model_and_a_supported_effort() {
+    let dir = tempfile::tempdir().unwrap();
+    let claude = Arc::new(FakeProvider::new(ProviderId::Claude));
+    let mut agy = FakeProvider::new(ProviderId::Antigravity);
+    agy.models = vec![ModelOption {
+        id: "gem".into(),
+        label: "Gem".into(),
+        description: String::new(),
+        effort_levels: vec![Effort::Low],
+    }];
+    let agy = Arc::new(agy);
+    let mut h = common::start_with(dir.path(), vec![claude.clone(), agy.clone()]).await;
+    if !dirty_repo(&h.cwd) {
+        return;
+    }
+    let id = create(&mut h, ProviderId::Claude).await;
+    send(&mut h, id, "add the greeting").await;
+
+    // What the user picked reaches the reviewer's spawn.
+    review_with(
+        &h,
+        id,
+        ProviderId::Antigravity,
+        Some("gem"),
+        Some(Effort::Low),
+    );
+    h.until(10, review_ended).await;
+    // An effort the model does not take falls back to the default; no model: the provider's own.
+    review_with(
+        &h,
+        id,
+        ProviderId::Antigravity,
+        Some("gem"),
+        Some(Effort::Max),
+    );
+    h.until(10, review_ended).await;
+    review_with(&h, id, ProviderId::Antigravity, None, None);
+    h.until(10, review_ended).await;
+
+    let spawns = agy.spawns.lock().unwrap();
+    let picked: Vec<_> = spawns
+        .iter()
+        .map(|c| (c.model_id.as_str(), c.effort))
+        .collect();
+    assert_eq!(
+        picked,
+        [
+            ("gem", Effort::Low),
+            ("gem", Effort::Default),
+            ("fake", Effort::Default)
+        ]
+    );
 }
 
 #[tokio::test]

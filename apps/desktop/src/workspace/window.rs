@@ -96,13 +96,19 @@ pub(super) fn diff_modal_for(
         .unwrap_or(&diff.data.path)
         .display()
         .to_string();
+    // Not while a review of this session runs: one at a time.
+    let reviewers = if vm.review_running.is_some() {
+        Vec::new()
+    } else {
+        vm.reviewers.clone()
+    };
     let action = modal::show(
         ctx,
         Id::unique(("diff", id)),
         &diff.data,
         &rel,
         pending.is_some(),
-        env.vscode,
+        &reviewers,
     );
     let mut open = None;
     let decision = match action {
@@ -115,6 +121,12 @@ pub(super) fn diff_modal_for(
         }
         ModalAction::OpenInXade => {
             open = vm.diff.take().map(|d| d.data.path);
+            None
+        }
+        ModalAction::Review(by) => {
+            // The window picks it up with its own header's choice.
+            vm.diff = None;
+            vm.review_pick = Some(by);
             None
         }
         ModalAction::None => None,

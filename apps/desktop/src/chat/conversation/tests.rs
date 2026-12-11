@@ -1156,7 +1156,9 @@ fn the_card_review_button_is_offered_only_with_reviewers() {
             glyphs = 0;
             fn count(s: &egui::Shape, n: &mut usize) {
                 match s {
-                    egui::Shape::Text(t) if t.galley.text() == crate::ui::icons::REVIEW => *n += 1,
+                    egui::Shape::Text(t) if t.galley.text() == crate::ui::icons::DIFF_REVIEW => {
+                        *n += 1
+                    }
                     egui::Shape::Vec(v) => v.iter().for_each(|c| count(c, n)),
                     _ => {}
                 }

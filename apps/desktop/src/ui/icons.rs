@@ -43,6 +43,7 @@ pub const BUG: &str = "\u{10E5F4}"; // bug
 pub const TRASH: &str = "\u{10E4A6}"; // trash
 pub const EXIT: &str = CLOSE;
 pub const FORK: &str = "\u{10E27E}"; // git-fork
+pub const DIFF_REVIEW: &str = "\u{10E27C}"; // git-diff
 pub const MULTI: &str = "\u{10E4D6}"; // users
 pub const WHATS_NEW: &str = "\u{10E6A2}"; // sparkle
 pub const FOLDER: &str = "\u{10E24A}"; // folder
@@ -105,6 +106,7 @@ mod tests {
             GUIDE,
             HELP,
             FORK,
+            DIFF_REVIEW,
             MULTI,
             EXIT,
             WHATS_NEW,

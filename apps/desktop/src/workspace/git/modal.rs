@@ -2,7 +2,7 @@
 //! the right. Opened from the status bar, View menu, or sidebar context menus.
 
 use std::collections::{BTreeMap, HashSet};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use egui::{Align, Layout, RichText};
 
@@ -15,6 +15,7 @@ use crate::workspace::diff::modal;
 use crate::workspace::diff::model::DiffData;
 use crate::workspace::file_tree::{self, TreeAction};
 use crate::workspace::git::changes::{ChangedFile, Changes, ListError, Scope, Status};
+use xade_core::{ProviderId, SessionId};
 
 const TREE_WIDTH: f32 = 280.0;
 
@@ -139,6 +140,8 @@ enum Action {
     Select(String),
     Toggle(String),
     OpenInXade(PathBuf),
+    /// Review the uncommitted changes of this session with this provider.
+    Review(SessionId, ProviderId),
 }
 
 /// Draws the modal while `app.git_modal` is set.
@@ -146,14 +149,14 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
     let Some(modal) = app.git_modal.as_ref() else {
         return;
     };
-    let vscode = app.vscode.clone();
     let mut action = Action::None;
+    let review = app.review_target().map(|id| (id, app.review_targets()));
     let size = ctx.content_rect().size() * 0.8
         - egui::Vec2::splat(2.0 * f32::from(crate::ui::MODAL_MARGIN));
     let resp = crate::ui::modal(ctx, egui::Id::unique("git_modal")).show(ctx, |ui| {
         ui.set_min_size(size);
         ui.set_max_size(size);
-        header(ui, modal, &mut action);
+        header(ui, modal, review.as_ref(), &mut action);
         ui.separator();
         ui.horizontal_top(|ui| {
             let height = ui.available_height();
@@ -169,7 +172,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                 },
             );
             ui.separator();
-            ui.vertical(|ui| detail(ui, modal, vscode.as_deref(), &mut action));
+            ui.vertical(|ui| detail(ui, modal, &mut action));
         });
     });
     if matches!(action, Action::None) && resp.should_close() {
@@ -187,6 +190,10 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                 }
             }
         }
+        Action::Review(session, by) => {
+            app.git_modal = None;
+            app.open_review_for(session, by);
+        }
         Action::OpenInXade(path) => {
             app.git_modal = None;
             app.tree_action(TreeAction::Open(path));
@@ -194,7 +201,9 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
     }
 }
 
-fn header(ui: &mut egui::Ui, modal: &GitModal, action: &mut Action) {
+type ReviewTarget = (SessionId, Vec<(ProviderId, &'static str)>);
+
+fn header(ui: &mut egui::Ui, modal: &GitModal, review: Option<&ReviewTarget>, action: &mut Action) {
     let t = &crate::i18n::t().workspace;
     ui.horizontal(|ui| {
         let name = modal.dir.file_name().map_or_else(
@@ -222,6 +231,11 @@ fn header(ui: &mut egui::Ui, modal: &GitModal, action: &mut Action) {
                 .clicked()
             {
                 *action = Action::Refresh;
+            }
+            if let Some((session, providers)) = review.filter(|(_, p)| !p.is_empty()) {
+                if let Some(by) = crate::windows::session::review_menu_button(ui, providers) {
+                    *action = Action::Review(*session, by);
+                }
             }
         });
     });
@@ -424,7 +438,7 @@ fn draw_dir(
     }
 }
 
-fn detail(ui: &mut egui::Ui, modal: &GitModal, vscode: Option<&Path>, action: &mut Action) {
+fn detail(ui: &mut egui::Ui, modal: &GitModal, action: &mut Action) {
     let t = &crate::i18n::t().workspace;
     let Some(rel) = modal.selected.as_deref() else {
         if matches!(&modal.state, LoadState::Ready { files, .. } if !files.is_empty()) {
@@ -444,21 +458,12 @@ fn detail(ui: &mut egui::Ui, modal: &GitModal, vscode: Option<&Path>, action: &m
                 RichText::new(format!("+{}  \u{2212}{}", data.added, data.removed))
                     .color(theme::text_muted()),
             );
-            if !deleted {
-                if let Some(code) = vscode {
-                    if ui
-                        .button(icons::with(icons::VSCODE, t.diff_open_in_vscode))
-                        .clicked()
-                    {
-                        modal::open_in_vscode(code, &data.path, data.first_changed_line);
-                    }
-                }
-                if ui
+            if !deleted
+                && ui
                     .button(icons::with(icons::FILE, t.diff_open_in_xade))
                     .clicked()
-                {
-                    *action = Action::OpenInXade(data.path.clone());
-                }
+            {
+                *action = Action::OpenInXade(data.path.clone());
             }
         }
         ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
@@ -655,7 +660,7 @@ mod tests {
             "detail header must sit at the top, not vertically centered: {detail_title:?} vs {src:?}"
         );
 
-        // Deleted file hides Open in Xade / Open in VS Code.
+        // Deleted file hides Open in Xade.
         {
             let m = app.git_modal.as_mut().unwrap();
             m.selected = Some("gone.rs".into());

@@ -402,6 +402,11 @@ impl Xade {
         std::fs::write(self.dir.join("data").join(name), text).unwrap();
     }
 
+    /// The text of Xade's data folder file `name`, if it exists.
+    pub fn read_data(&self, name: &str) -> Option<String> {
+        std::fs::read_to_string(self.dir.join("data").join(name)).ok()
+    }
+
     /// Runs `git` in the workspace; false when it failed or is not installed.
     pub fn git(&self, args: &[&str]) -> bool {
         std::process::Command::new("git")

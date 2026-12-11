@@ -1,0 +1,416 @@
+//! The dialog that asks which model and thinking effort a diff review runs on, and remembers the
+//! choice per provider in `review_prefs.json`.
+
+use std::collections::HashMap;
+use std::path::Path;
+
+use egui::RichText;
+use xade_core::{Effort, ModelOption, ProviderId, SessionId};
+use xade_runtime::ManagerCmd;
+
+use crate::app::App;
+use crate::chat::composer::{effort_choices, effort_label};
+use crate::chat::conversation;
+use crate::settings::theme;
+use crate::workspace::WindowKind;
+
+/// Minimum width of the dialog's content.
+const MIN_WIDTH: f32 = 380.0;
+const COMBO_WIDTH: f32 = 240.0;
+
+/// The model and effort last used for a review, by reviewing provider.
+pub type ReviewPrefs = HashMap<ProviderId, (String, Effort)>;
+
+/// The open dialog: a review of `session_id` by `provider`, with the choice made so far.
+pub struct ReviewModal {
+    pub session_id: SessionId,
+    pub provider: ProviderId,
+    pub model_id: String,
+    pub effort: Effort,
+}
+
+/// One provider's entry in `review_prefs.json`.
+#[derive(serde::Serialize, serde::Deserialize)]
+struct Pref {
+    model: String,
+    effort: Effort,
+}
+
+/// The saved choices; a missing or unreadable file is an empty set, never an error: it only
+/// pre-fills a dialog.
+pub fn load_prefs(path: &Path) -> ReviewPrefs {
+    let Ok(text) = std::fs::read_to_string(path) else {
+        return ReviewPrefs::new();
+    };
+    match serde_json::from_str::<HashMap<ProviderId, Pref>>(&text) {
+        Ok(map) => map
+            .into_iter()
+            .map(|(k, p)| (k, (p.model, p.effort)))
+            .collect(),
+        Err(e) => {
+            tracing::warn!(error = %e, "review_prefs.json ignored");
+            ReviewPrefs::new()
+        }
+    }
+}
+
+/// Writes the choices whole, through a temp file so a crash never leaves half of them.
+pub fn save_prefs(path: &Path, prefs: &ReviewPrefs) -> std::io::Result<()> {
+    let map: HashMap<ProviderId, Pref> = prefs
+        .iter()
+        .map(|(k, (model, effort))| {
+            (
+                *k,
+                Pref {
+                    model: model.clone(),
+                    effort: *effort,
+                },
+            )
+        })
+        .collect();
+    let text = serde_json::to_string_pretty(&map).map_err(std::io::Error::other)?;
+    let tmp = path.with_extension("json.tmp");
+    std::fs::write(&tmp, text)?;
+    std::fs::rename(&tmp, path)
+}
+
+/// What the dialog starts on: the saved choice while the provider still offers that model and
+/// effort, else the provider's default model with `Effort::Default`.
+pub fn initial_choice(
+    models: &[ModelOption],
+    fallback_levels: &[Effort],
+    default_model: String,
+    saved: Option<&(String, Effort)>,
+) -> (String, Effort) {
+    if let Some((model, effort)) = saved {
+        let known = models.is_empty() || models.iter().any(|m| m.id == *model);
+        if known && effort_choices(models, model, fallback_levels).contains(effort) {
+            return (model.clone(), *effort);
+        }
+    }
+    (default_model, Effort::Default)
+}
+
+impl App {
+    /// Opens the dialog for a review of `session_id` by `provider`, on the saved choice.
+    pub fn open_review_modal(&mut self, session_id: SessionId, provider: ProviderId) {
+        let Some(p) = self.provider(provider) else {
+            return;
+        };
+        let (model_id, effort) = initial_choice(
+            &p.models(),
+            &p.effort_levels(),
+            p.default_model(),
+            self.review_prefs.get(&provider),
+        );
+        self.review_modal = Some(ReviewModal {
+            session_id,
+            provider,
+            model_id,
+            effort,
+        });
+    }
+
+    /// The single session a review from a dialog is of: the focused one, else the one focused
+    /// last; none while it already has a review running.
+    pub fn review_target(&self) -> Option<SessionId> {
+        let open = |k: &WindowKind| match k {
+            WindowKind::Session(id) => {
+                self.open_windows.contains(k)
+                    && self
+                        .sessions
+                        .get(id)
+                        .is_some_and(|vm| vm.review_running.is_none())
+            }
+            _ => false,
+        };
+        self.focused
+            .filter(open)
+            .or(self.last_chat.filter(open))
+            .and_then(WindowKind::session)
+    }
+
+    /// The providers a review can be asked of, with their names.
+    pub fn review_targets(&self) -> Vec<(ProviderId, &'static str)> {
+        self.selectable_providers()
+            .into_iter()
+            .filter_map(|id| Some((id, self.provider(id)?.display_name())))
+            .collect()
+    }
+
+    /// Brings the session's window forward, then asks for the model to review it with.
+    pub fn open_review_for(&mut self, session_id: SessionId, provider: ProviderId) {
+        let kind = WindowKind::Session(session_id);
+        self.focused = Some(kind);
+        self.raise = Some(kind);
+        self.view = crate::app::View::Workspace;
+        self.open_review_modal(session_id, provider);
+    }
+
+    /// Remembers the choice and writes the file off the UI thread.
+    fn remember_review_choice(&mut self, provider: ProviderId, model_id: String, effort: Effort) {
+        self.review_prefs.insert(provider, (model_id, effort));
+        let (path, prefs) = (self.review_prefs_path.clone(), self.review_prefs.clone());
+        self.rt.spawn_blocking(move || {
+            if let Err(e) = save_prefs(&path, &prefs) {
+                tracing::warn!(error = %e, "could not save review_prefs.json");
+            }
+        });
+    }
+}
+
+/// Draws the dialog when open. Start review sends the review and saves the choice; Cancel, Esc
+/// or a click outside drops it.
+pub fn show(app: &mut App, ctx: &egui::Context) {
+    let Some(modal) = app.review_modal.as_ref() else {
+        return;
+    };
+    // The window went away while the dialog was open.
+    if !app.sessions.contains_key(&modal.session_id) {
+        app.review_modal = None;
+        return;
+    }
+    let provider = modal.provider;
+    let Some(p) = app.provider(provider).cloned() else {
+        app.review_modal = None;
+        return;
+    };
+    let models = p.models();
+    let name = p.display_name();
+    let t = &crate::i18n::t().app;
+    let Some(modal) = app.review_modal.as_mut() else {
+        return;
+    };
+    let session_id = modal.session_id;
+    let selected = models
+        .iter()
+        .find(|m| m.id == modal.model_id)
+        .map_or_else(|| modal.model_id.clone(), |m| m.label.clone());
+    let fallback = p.effort_levels();
+    let (mut start, mut cancel) = (false, false);
+    let resp = crate::ui::modal(ctx, egui::Id::unique("review_diff_modal")).show(ctx, |ui| {
+        ui.set_min_width(MIN_WIDTH);
+        ui.horizontal(|ui| {
+            if let Some(tex) = conversation::cli_symbol(ui.ctx(), provider) {
+                ui.add(
+                    egui::Image::new(&tex)
+                        .tint(conversation::symbol_tint(provider))
+                        .fit_to_exact_size(egui::vec2(18.0, 18.0)),
+                );
+            }
+            ui.label(theme::title((t.review_modal_title)(name), 18.0));
+        });
+        ui.add_space(10.0);
+        if !models.is_empty() {
+            ui.label(RichText::new(t.review_modal_model).color(theme::text_muted()));
+            egui::ComboBox::from_id_salt("review_model")
+                .selected_text(selected)
+                .width(COMBO_WIDTH)
+                .show_ui(ui, |ui| {
+                    for m in &models {
+                        let picked = ui
+                            .selectable_label(modal.model_id == m.id, &m.label)
+                            .clicked();
+                        if picked && modal.model_id != m.id {
+                            modal.model_id = m.id.clone();
+                            if !effort_choices(&models, &m.id, &fallback).contains(&modal.effort) {
+                                modal.effort = Effort::Default;
+                            }
+                        }
+                    }
+                });
+            ui.add_space(6.0);
+        }
+        let efforts = effort_choices(&models, &modal.model_id, &fallback);
+        if efforts.iter().any(|e| *e != Effort::Default) {
+            ui.label(RichText::new(t.review_modal_effort).color(theme::text_muted()));
+            egui::ComboBox::from_id_salt("review_effort")
+                .selected_text(effort_label(modal.effort))
+                .width(COMBO_WIDTH)
+                .show_ui(ui, |ui| {
+                    for e in &efforts {
+                        if ui
+                            .selectable_label(modal.effort == *e, effort_label(*e))
+                            .clicked()
+                        {
+                            modal.effort = *e;
+                        }
+                    }
+                });
+        }
+        ui.add_space(12.0);
+        crate::ui::modal_actions(ui, |ui| {
+            start = ui
+                .add(
+                    egui::Button::new(RichText::new(t.review_modal_start).color(theme::bg_app()))
+                        .fill(theme::accent()),
+                )
+                .clicked();
+            cancel = ui.button(t.dialog_cancel).clicked();
+        });
+    });
+    // Enter submits, unless a picker is open: there it belongs to the picker.
+    let enter = ctx.input(|i| i.key_pressed(egui::Key::Enter)) && !egui::Popup::is_any_open(ctx);
+    if start || enter {
+        if let Some(m) = app.review_modal.take() {
+            let _ = app.cmd_tx.send(ManagerCmd::ReviewDiff {
+                session_id,
+                provider,
+                model_id: Some(m.model_id.clone()),
+                effort: Some(m.effort),
+            });
+            app.remember_review_choice(provider, m.model_id, m.effort);
+        }
+    } else if cancel || resp.should_close() {
+        app.review_modal = None;
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+
+    fn model(id: &str, efforts: &[Effort]) -> ModelOption {
+        ModelOption {
+            id: id.into(),
+            label: id.into(),
+            description: String::new(),
+            effort_levels: efforts.to_vec(),
+        }
+    }
+
+    fn dir() -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("xade-rp-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn prefs_survive_a_round_trip() {
+        let path = dir().join("review_prefs.json");
+        let mut prefs = ReviewPrefs::new();
+        prefs.insert(ProviderId::Claude, ("opus".into(), Effort::High));
+        prefs.insert(ProviderId::Codex, ("gpt".into(), Effort::Default));
+        save_prefs(&path, &prefs).unwrap();
+        assert_eq!(load_prefs(&path), prefs);
+        assert!(!path.with_extension("json.tmp").exists());
+    }
+
+    #[test]
+    fn a_missing_or_invalid_file_starts_empty() {
+        let d = dir();
+        assert!(load_prefs(&d.join("review_prefs.json")).is_empty());
+        let bad = d.join("bad.json");
+        std::fs::write(&bad, "{ not json").unwrap();
+        assert!(load_prefs(&bad).is_empty());
+        let wrong = d.join("wrong.json");
+        std::fs::write(&wrong, r#"{"claude": {"model": 3}}"#).unwrap();
+        assert!(load_prefs(&wrong).is_empty());
+    }
+
+    #[test]
+    fn the_saved_choice_is_used_only_while_the_provider_still_offers_it() {
+        let models = [model("a", &[Effort::High]), model("b", &[])];
+        let saved = |m: &str, e| Some((m.to_string(), e));
+        let pick = |s: Option<&(String, Effort)>| initial_choice(&models, &[], "a".into(), s);
+        assert_eq!(pick(None), ("a".into(), Effort::Default));
+        assert_eq!(
+            pick(saved("a", Effort::High).as_ref()),
+            ("a".into(), Effort::High)
+        );
+        assert_eq!(
+            pick(saved("b", Effort::Default).as_ref()),
+            ("b".into(), Effort::Default)
+        );
+        // The model no longer exists, or no longer takes that effort.
+        assert_eq!(
+            pick(saved("gone", Effort::High).as_ref()),
+            ("a".into(), Effort::Default)
+        );
+        assert_eq!(
+            pick(saved("b", Effort::High).as_ref()),
+            ("a".into(), Effort::Default)
+        );
+    }
+
+    #[test]
+    fn the_dialog_opens_on_the_saved_choice_and_start_sends_and_saves_it() {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap();
+        let dir = dir();
+        let ctx = egui::Context::default();
+        crate::settings::theme::apply(&ctx);
+        let mut app = App::for_test(&ctx, rt.handle().clone(), &dir.join("workspace.db"));
+        let (tx, mut cmds) = tokio::sync::mpsc::unbounded_channel();
+        app.cmd_tx = tx;
+        let vm = crate::chat::composer::test_support::vm(String::new());
+        let id = vm.session.id;
+        app.sessions.insert(id, vm);
+        let models = app.provider(ProviderId::Claude).unwrap().models();
+        let first = models[0].id.clone();
+        app.review_prefs
+            .insert(ProviderId::Claude, (first.clone(), Effort::High));
+        app.open_review_modal(id, ProviderId::Claude);
+        let m = app.review_modal.as_ref().unwrap();
+        assert_eq!(
+            (m.model_id.as_str(), m.effort),
+            (first.as_str(), Effort::High)
+        );
+
+        // A saved model the provider dropped starts on its default.
+        app.review_prefs
+            .insert(ProviderId::Claude, ("gone".into(), Effort::High));
+        app.open_review_modal(id, ProviderId::Claude);
+        let m = app.review_modal.as_ref().unwrap();
+        assert_eq!(
+            (m.model_id.as_str(), m.effort),
+            (first.as_str(), Effort::Default)
+        );
+
+        // Enter starts the review with what the dialog holds, and remembers it.
+        app.review_modal.as_mut().unwrap().effort = Effort::Low;
+        let enter = egui::Event::Key {
+            key: egui::Key::Enter,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        };
+        let frame = |app: &mut App, events: Vec<egui::Event>| {
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(1000.0, 700.0),
+                )),
+                events,
+                ..Default::default()
+            };
+            ctx.run_pass(input, |ctx| show(app, ctx))
+                .textures_delta
+                .clear();
+        };
+        frame(&mut app, vec![]);
+        assert!(cmds.try_recv().is_err(), "nothing starts by itself");
+        frame(&mut app, vec![enter]);
+        assert!(app.review_modal.is_none());
+        match cmds.try_recv().unwrap() {
+            ManagerCmd::ReviewDiff {
+                session_id,
+                provider,
+                model_id,
+                effort,
+            } => {
+                assert_eq!((session_id, provider), (id, ProviderId::Claude));
+                assert_eq!((model_id, effort), (Some(first.clone()), Some(Effort::Low)));
+            }
+            _ => panic!("not a review"),
+        }
+        assert_eq!(
+            app.review_prefs.get(&ProviderId::Claude),
+            Some(&(first, Effort::Low))
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

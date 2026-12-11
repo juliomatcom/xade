@@ -786,7 +786,6 @@ pub const PL: Strings = Strings {
         diff_close: "Zamknij",
         diff_edit_of: |i, total| format!("Edycja {i} z {total}"),
         diff_hunk_of: |i, total| format!("Fragment {i} z {total}"),
-        diff_open_in_vscode: "Otwórz w VS Code",
         diff_open_in_xade: "Otwórz w Xade",
         diff_review_title: |path| format!("Przegląd zmian w pliku: {path}"),
         diff_too_large: "Plik zbyt duży do porównania",

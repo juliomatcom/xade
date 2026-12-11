@@ -4,6 +4,7 @@ use super::*;
 use crate::app::{DiffState, PendingPermission, SessionVm};
 use crate::workspace::diff::model::DiffData;
 use egui_commonmark::CommonMarkCache;
+use std::path::Path;
 use time::OffsetDateTime;
 use xade_core::{
     Effort, Message, ProviderId, Role, Session, SessionStatus, UsageTotals, WorkspaceId,
@@ -235,7 +236,6 @@ fn tiled_windows_land_on_their_tiles_and_stay_there() {
         cmd_tx: &tx,
         providers: &[],
         fork_targets: &[],
-        vscode: None,
         maximized: None,
         send_mode: SendMode::Queue,
         send_on_enter: false,
@@ -286,7 +286,6 @@ fn session_view_renders_banner_modal_and_collapsed_header() {
         cmd_tx: &tx,
         providers: &[],
         fork_targets: &[],
-        vscode: None,
         maximized: None,
         send_mode: SendMode::Queue,
         send_on_enter: false,
@@ -414,7 +413,6 @@ fn header_badges_share_one_muted_color_and_sit_right_of_the_title() {
             cmd_tx: &tx,
             providers: &[],
             fork_targets: &[],
-            vscode: None,
             maximized: None,
             send_mode: SendMode::Queue,
             send_on_enter: false,
@@ -486,7 +484,6 @@ fn rename_run(
         cmd_tx: &tx,
         providers: &[],
         fork_targets: &[],
-        vscode: None,
         maximized: None,
         send_mode: SendMode::Queue,
         send_on_enter: false,

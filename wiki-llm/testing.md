@@ -18,7 +18,7 @@
   6. Quit, relaunch, search an old reply word: the session opens with history and resumes on a new prompt.
   7. A typo in a title (`refactr`) still finds the session.
   8. After quitting, `pgrep -f "claude -p"` is empty; after `kill -9` of the app, children exit within 2 s.
-  9. Auto OFF: Edit/Write opens the diff modal (Accept applies, Cancel denies); Auto ON: "Review changes" opens it read-only; "Open in VS Code" jumps to the first changed line.
+  9. Auto OFF: Edit/Write opens the diff modal (Accept applies, Cancel denies); Auto ON: "Review changes" opens it read-only.
   10. The status bar shows branch and dirty state; the modified count rises within about 1 s of a tool result.
   11. Claude and Antigravity sessions stream side by side; their pickers show each provider's own models.
   12. Antigravity: Auto OFF gates a shell command; Stop keeps the pid; relaunch + resume keeps context.

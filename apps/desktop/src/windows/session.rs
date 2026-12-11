@@ -2,7 +2,6 @@
 
 use egui::RichText;
 use egui_commonmark::CommonMarkCache;
-use xade_core::SessionId;
 use xade_core::{ProviderId, SessionOrigin, SessionStatus};
 use xade_runtime::ManagerCmd;
 
@@ -43,6 +42,8 @@ pub struct ViewOut {
     pub fork: Option<ProviderId>,
     /// Open the dialog to continue this single session as a multi-session with more models.
     pub promote_multi: bool,
+    /// Ask which model and effort this provider reviews the uncommitted changes with.
+    pub review: Option<ProviderId>,
     /// The title the user committed in the header.
     pub rename: Option<String>,
     /// The header asked to edit this saved team.
@@ -96,7 +97,7 @@ pub fn show(
             }
         });
     if let Some(reviewer) = vm.review_pick.take() {
-        send_review(env, vm.session.id, reviewer);
+        out.review = Some(reviewer);
     }
     subagent_window(ui.ctx(), vm, md_cache, env.media);
     out
@@ -192,7 +193,7 @@ fn header(ui: &mut egui::Ui, vm: &mut SessionVm, env: &Env, out: &mut ViewOut) {
         },
     );
     if let Some(reviewer) = review.get() {
-        send_review(env, vm.session.id, reviewer);
+        out.review = Some(reviewer);
     }
     if stop_review.get() {
         vm.review_cancelling = true;
@@ -379,13 +380,6 @@ fn sync_reviewers(vm: &mut SessionVm, env: &Env) {
         .collect();
 }
 
-fn send_review(env: &Env, session_id: SessionId, provider: ProviderId) {
-    let _ = env.cmd_tx.send(ManagerCmd::ReviewDiff {
-        session_id,
-        provider,
-    });
-}
-
 /// Why a review cannot be asked for now, or `None` when it can. It works at any point: the
 /// changes it reads are the working tree's, not the conversation's.
 pub(crate) fn review_blocker(vm: &SessionVm, targets: &[ProviderId]) -> Option<&'static str> {
@@ -406,11 +400,36 @@ pub(crate) fn review_targets_menu(
     let t = &crate::i18n::t().windows;
     let mut chosen = None;
     for (id, name) in targets {
-        if ui.button((t.session_review_to)(name)).clicked() {
+        let icon = conversation::cli_symbol(ui.ctx(), id).map(|tex| {
+            egui::Image::new(&tex)
+                .tint(conversation::symbol_tint(id))
+                .fit_to_exact_size(egui::vec2(14.0, 14.0))
+        });
+        let button =
+            egui::Button::opt_image_and_text(icon, Some((t.session_review_to)(name).into()));
+        if ui.add(button).clicked() {
             chosen = Some(id);
             ui.close();
         }
     }
+    chosen
+}
+
+/// A labeled Review diff button that opens the providers to ask, for dialogs' headers; returns
+/// the one clicked.
+pub(crate) fn review_menu_button(
+    ui: &mut egui::Ui,
+    targets: &[(ProviderId, &'static str)],
+) -> Option<ProviderId> {
+    let t = &crate::i18n::t().windows;
+    let mut chosen = None;
+    let button = egui::Button::new(icons::with(icons::DIFF_REVIEW, t.menu_review_changes));
+    let resp = egui::containers::menu::MenuButton::from_button(button)
+        .ui(ui, |ui| {
+            chosen = review_targets_menu(ui, targets.iter().copied());
+        })
+        .0;
+    resp.on_hover_text(t.session_review_tip);
     chosen
 }
 
@@ -425,7 +444,7 @@ fn review_button(ui: &mut egui::Ui, vm: &SessionVm, env: &Env) -> Option<Provide
     let mut chosen = None;
     let resp = ui
         .add_enabled_ui(why_not.is_none(), |ui| {
-            let button = controls::secondary_icon_button(ui, icons::REVIEW);
+            let button = controls::secondary_icon_button(ui, icons::DIFF_REVIEW);
             let resp = egui::containers::menu::MenuButton::from_button(button)
                 .ui(ui, |ui| {
                     let names = env.fork_targets.iter().map(|id| {
@@ -438,7 +457,7 @@ fn review_button(ui: &mut egui::Ui, vm: &SessionVm, env: &Env) -> Option<Provide
                     chosen = review_targets_menu(ui, names);
                 })
                 .0;
-            controls::paint_button_glyph(ui, &resp, icons::REVIEW);
+            controls::paint_button_glyph(ui, &resp, icons::DIFF_REVIEW);
             resp
         })
         .inner;
@@ -487,16 +506,19 @@ fn review_menu_item(
     let mut chosen = None;
     let resp = ui
         .add_enabled_ui(why_not.is_none(), |ui| {
-            ui.menu_button(icons::with(icons::REVIEW, t.menu_review_changes), |ui| {
-                let names = env.fork_targets.iter().map(|id| {
-                    let found = env.providers.iter().find(|p| p.id() == *id);
-                    (
-                        *id,
-                        found.map_or(t.session_agent_fallback, |p| p.display_name()),
-                    )
-                });
-                chosen = review_targets_menu(ui, names);
-            })
+            ui.menu_button(
+                icons::with(icons::DIFF_REVIEW, t.menu_review_changes),
+                |ui| {
+                    let names = env.fork_targets.iter().map(|id| {
+                        let found = env.providers.iter().find(|p| p.id() == *id);
+                        (
+                            *id,
+                            found.map_or(t.session_agent_fallback, |p| p.display_name()),
+                        )
+                    });
+                    chosen = review_targets_menu(ui, names);
+                },
+            )
             .response
         })
         .inner;
