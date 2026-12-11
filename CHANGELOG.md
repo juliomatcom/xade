@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.25.0
+
+- **One X section in Support**: the Support dialog now has a single section for X, with **Connect on X**, **Copy link** and **Share on X** side by side under one short note, instead of two separate sections.
+
 ## 0.24.7
 
 - **Add folder button**: the sidebar has a new row above **Workspaces** with a button that adds a folder as a workspace, next to the collapse-all button. The hide-sidebar arrow sits at the far end of the row, centered in its button.

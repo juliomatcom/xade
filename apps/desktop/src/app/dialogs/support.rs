@@ -1,4 +1,4 @@
-//! Support dialog (star, follow on X, share, feedback) and the project's outbound links.
+//! Support dialog (star, X: say hi and share, feedback) and the project's outbound links.
 
 use egui::RichText;
 
@@ -52,13 +52,10 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
         ui.add_space(8.0);
         ui.separator();
         ui.label(RichText::new(t.support_follow_note).color(theme::text_muted()));
-        let follow = egui::Button::new(icons::with(icons::EXTERNAL_LINK, t.support_follow_x));
-        link_button(ui, follow, FOLLOW_X_URL);
-
-        ui.add_space(8.0);
-        ui.separator();
-        ui.label(RichText::new(t.support_share_note).color(theme::text_muted()));
-        ui.horizontal(|ui| {
+        // One X section: say hi, copy the link, or share it; wraps when a language runs long.
+        ui.horizontal_wrapped(|ui| {
+            let follow = egui::Button::new(icons::with(icons::EXTERNAL_LINK, t.support_follow_x));
+            link_button(ui, follow, FOLLOW_X_URL);
             let done = ui.data(|d| d.get_temp::<bool>(copied)).unwrap_or(false);
             let label = if done {
                 icons::with(icons::APPROVE, t.support_copied)
