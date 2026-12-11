@@ -1232,3 +1232,43 @@ fn card_cli_providers_deduplicates_multi_members_in_roster_order() {
         vec![ProviderId::Claude, ProviderId::Antigravity]
     );
 }
+
+#[test]
+fn sidebar_action_buttons_sit_apart_inside_the_narrowest_sidebar() {
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .unwrap();
+    let dir = std::env::temp_dir().join(format!("xade-ui-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let ctx = egui::Context::default();
+    crate::settings::theme::apply(&ctx);
+    let mut app = App::for_test(&ctx, rt.handle().clone(), &dir.join("workspace.db"));
+    // The sidebar's inner width at its minimum: the panel minus its 12 pt margin on each side.
+    let inner = SIDEBAR_MIN - 24.0;
+    let mut rects = None;
+    let input = egui::RawInput {
+        screen_rect: Some(egui::Rect::from_min_size(
+            egui::Pos2::ZERO,
+            egui::vec2(inner, 200.0),
+        )),
+        ..Default::default()
+    };
+    let mut out = ctx.run_ui(input, |ui| rects = Some(sidebar::actions_row(&mut app, ui)));
+    out.textures_delta.clear();
+    let _ = std::fs::remove_dir_all(&dir);
+    let [add, collapse, hide] = rects.unwrap();
+    for r in [add, collapse, hide] {
+        assert_eq!(r.size(), egui::Vec2::splat(26.0), "buttons stay square");
+        assert!(r.min.x >= 0.0 && r.max.x <= inner, "{r:?} leaves the row");
+    }
+    assert!(
+        add.max.x <= collapse.min.x,
+        "add folder overlaps collapse tree"
+    );
+    assert!(
+        collapse.max.x <= hide.min.x,
+        "collapse tree overlaps the hide arrow"
+    );
+    assert_eq!(hide.max.x, inner, "the hide arrow ends the row");
+    assert_eq!(add.min.y, hide.min.y, "the buttons share one row");
+}

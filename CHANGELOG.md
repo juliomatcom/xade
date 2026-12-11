@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.24.7
+
+- **Add folder button**: the sidebar has a new row above **Workspaces** with a button that adds a folder as a workspace, next to the collapse-all button. The hide-sidebar arrow sits at the far end of the row, centered in its button.
+- **Sharper icons**: icons at the normal text size, such as the folders in the file tree, are drawn crisper on high-resolution screens.
+
 ## 0.24.6
 
 - **Fresher light theme**: surfaces now step clearly from the sidebar to the chat, and the message box and cards are white so they stand out. Selected rows are softer, ignored files are easier to read, and Send and other primary buttons stay readable when hovered.

@@ -17,7 +17,7 @@ pub fn chat_family() -> FontFamily {
 /// so a family that cannot be loaded still leaves a usable set, returned with the reason.
 pub fn font_definitions(family: Option<&str>, code: &str) -> (FontDefinitions, Option<String>) {
     let mut defs = FontDefinitions::default();
-    add_font(&mut defs, ICON_FONT, FontData::from_static(ICON_FONT_DATA));
+    add_text_font(&mut defs, ICON_FONT, FontData::from_static(ICON_FONT_DATA));
     add_text_font(&mut defs, MONO_FONT, FontData::from_static(MONO_FONT_DATA));
     // The installed fonts, scanned only when a family is not bundled.
     let mut installed = None;

@@ -570,3 +570,77 @@ fn terminal_shell_is_the_systems_unless_a_program_is_named() {
     );
     assert!(shell(r#"{"terminal_shell":1}"#).is_err());
 }
+
+/// The share of the glyph atlas's inked pixels that are only partly covered, after drawing
+/// `glyph` once at `size` points on a display of `ppp` pixels per point. Whole pixels are crisp;
+/// a high share is a blurry stroke.
+fn partial_share(glyph: &str, size: f32, ppp: f32) -> f32 {
+    // The atlas starts with other pixels in it; only what the glyph adds counts.
+    let (ink, partial) = atlas_ink(glyph, size, ppp);
+    let (base_ink, base_partial) = atlas_ink(" ", size, ppp);
+    (partial - base_partial) as f32 / (ink - base_ink).max(1) as f32
+}
+
+/// `(inked, partly covered)` pixel counts of the atlas after drawing `text`.
+fn atlas_ink(glyph: &str, size: f32, ppp: f32) -> (i64, i64) {
+    let ctx = egui::Context::default();
+    // The app's own setup: its fonts and its text options (glyphs snap to whole pixels).
+    crate::settings::theme::apply(&ctx);
+    ctx.set_pixels_per_point(ppp);
+    let input = egui::RawInput {
+        screen_rect: Some(egui::Rect::from_min_size(
+            egui::Pos2::ZERO,
+            egui::vec2(200.0, 100.0),
+        )),
+        ..Default::default()
+    };
+    let (mut ink, mut partial) = (0i64, 0i64);
+    for _ in 0..2 {
+        let mut out = ctx.run_ui(input.clone(), |ui| {
+            ui.painter().text(
+                egui::pos2(10.0, 10.0),
+                egui::Align2::LEFT_TOP,
+                glyph,
+                egui::FontId::proportional(size),
+                egui::Color32::WHITE,
+            );
+        });
+        for (id, deltas) in &out.textures_delta.set {
+            if *id != egui::TextureId::Managed(0) {
+                continue;
+            }
+            for delta in deltas {
+                let egui::ImageData::Color(image) = &delta.image;
+                for px in &image.pixels {
+                    // Faint fringe pixels do not read as blur; a half-lit stroke edge does.
+                    match px.a() {
+                        0..16 => {}
+                        224.. => ink += 1,
+                        _ => {
+                            ink += 1;
+                            partial += 1;
+                        }
+                    }
+                }
+            }
+        }
+        out.textures_delta.clear();
+    }
+    (ink, partial)
+}
+
+#[test]
+fn icons_are_drawn_with_whole_pixel_strokes_where_their_grid_fits() {
+    // The tree's folder at body size and the header buttons' glyphs, on a 2x display (27 and 32
+    // pixels per em), and the buttons' size on a 1x one. Unhinted, the first two blur to 30%+.
+    for glyph in ["\u{10E24A}", "\u{10E258}", "\u{10ED4C}"] {
+        for (size, ppp) in [(13.5, 2.0), (16.0, 2.0), (16.0, 1.0)] {
+            let share = partial_share(glyph, size, ppp);
+            assert!(
+                share < 0.25,
+                "{glyph:?} at {size} pt on {ppp}x is {:.0}% blurry",
+                100.0 * share
+            );
+        }
+    }
+}

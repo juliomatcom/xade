@@ -21,13 +21,9 @@ pub fn sidebar(app: &mut App, ui: &mut egui::Ui) {
                 ui.add_space(8.0);
                 ui.separator();
                 ui.with_layout(Layout::top_down(Align::Min), |ui| {
-                    ui.horizontal(|ui| {
-                        heading(ui, t.sidebar_workspaces);
-                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                            sidebar_toggle(app, ui, icons::PREV, t.sidebar_hide);
-                            collapse_tree_button(app, ui);
-                        });
-                    });
+                    // Actions on their own row, the hide arrow at the far end.
+                    actions_row(app, ui);
+                    heading(ui, t.sidebar_workspaces);
                     let rows: Vec<(WorkspaceId, PathBuf, String, usize)> = app
                         .home
                         .workspaces
@@ -160,13 +156,87 @@ pub fn sidebar(app: &mut App, ui: &mut egui::Ui) {
         });
 }
 
+/// Side of the icon buttons.
+const ICON_BUTTON: f32 = 26.0;
+
+/// A square icon button of the sidebar actions row. Painted by hand so the glyph's ink, not its
+/// advance box, is centered (carets and arrows sit off-center in their font box).
+fn icon_button(ui: &mut egui::Ui, glyph: &str) -> egui::Response {
+    use egui::emath::GuiRounding as _;
+    let (rect, resp) = ui.allocate_exact_size(egui::Vec2::splat(ICON_BUTTON), egui::Sense::click());
+    if ui.is_rect_visible(rect) {
+        let enabled = ui.is_enabled();
+        // A flat ghost button: a soft fill on hover, a firmer one while pressed (never the
+        // accent fill other buttons use), and an accent outline for keyboard focus.
+        if enabled && (resp.is_pointer_button_down_on() || resp.hovered() || resp.has_focus()) {
+            let fill = if resp.is_pointer_button_down_on() {
+                theme::bg_selected()
+            } else {
+                theme::bg_hover()
+            };
+            ui.painter()
+                .rect_filled(rect, egui::CornerRadius::same(theme::BUTTON_RADIUS), fill);
+        }
+        if enabled && resp.has_focus() {
+            ui.painter().rect_stroke(
+                rect,
+                egui::CornerRadius::same(theme::BUTTON_RADIUS),
+                egui::Stroke::new(1.0, theme::accent()),
+                egui::StrokeKind::Inside,
+            );
+        }
+        let color = if enabled {
+            theme::text()
+        } else {
+            theme::text_muted().gamma_multiply(0.65)
+        };
+        let galley =
+            ui.painter()
+                .layout_no_wrap(glyph.to_owned(), egui::FontId::proportional(16.0), color);
+        // Center the glyph's ink, then land on a whole physical pixel so strokes stay sharp.
+        let ink = galley.mesh_bounds;
+        let pos = (rect.center() - ink.center().to_vec2()).round_to_pixels(ui.pixels_per_point());
+        ui.painter().galley(pos, galley, color);
+    }
+    resp
+}
+
+/// The row above the workspaces: add folder and collapse tree at the start, the hide arrow at
+/// the far end. Returns the three buttons' rects, in that order.
+pub(super) fn actions_row(app: &mut App, ui: &mut egui::Ui) -> [egui::Rect; 3] {
+    let t = &crate::i18n::t().windows;
+    ui.horizontal(|ui| {
+        let add = add_folder_button(app, ui).rect;
+        let collapse = collapse_tree_button(app, ui).rect;
+        let hide = ui
+            .with_layout(Layout::right_to_left(Align::Center), |ui| {
+                sidebar_toggle(app, ui, icons::PREV, t.sidebar_hide).rect
+            })
+            .inner;
+        [add, collapse, hide]
+    })
+    .inner
+}
+
+/// The header button that adds a folder as a workspace, like the menu's Add directory.
+pub(super) fn add_folder_button(app: &mut App, ui: &mut egui::Ui) -> egui::Response {
+    let t = &crate::i18n::t().windows;
+    let resp = icon_button(ui, icons::ADD_DIR).on_hover_text(t.menu_add_directory);
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, t.menu_add_directory));
+    if resp.clicked() {
+        app.add_directory();
+    }
+    resp
+}
+
 /// The button that collapses every expanded folder in the sidebar file tree.
-pub(super) fn collapse_tree_button(app: &mut App, ui: &mut egui::Ui) {
+pub(super) fn collapse_tree_button(app: &mut App, ui: &mut egui::Ui) -> egui::Response {
     let t = &crate::i18n::t().windows;
     let enabled = app.tree.has_expanded();
     let tip = (t.sidebar_collapse_tree_tip)(&keymap::shortcut_text(Action::CollapseTree));
     let resp = ui
-        .add_enabled(enabled, egui::Button::new(icons::COLLAPSE_TREE).small())
+        .add_enabled_ui(enabled, |ui| icon_button(ui, icons::COLLAPSE_TREE))
+        .inner
         .on_hover_text(&tip)
         .on_disabled_hover_text(&tip);
     resp.widget_info(|| {
@@ -175,6 +245,7 @@ pub(super) fn collapse_tree_button(app: &mut App, ui: &mut egui::Ui) {
     if resp.clicked() {
         app.collapse_file_tree();
     }
+    resp
 }
 
 /// The focused window's file, as the sidebar tree spells it: the one row it marks. Other open
@@ -191,15 +262,19 @@ pub(super) fn focused_file(app: &App) -> Option<PathBuf> {
 }
 
 /// The arrow that hides the sidebar, or shows it again from the collapsed strip.
-pub(super) fn sidebar_toggle(app: &mut App, ui: &mut egui::Ui, arrow: &str, tip: &str) {
+pub(super) fn sidebar_toggle(
+    app: &mut App,
+    ui: &mut egui::Ui,
+    arrow: &str,
+    tip: &str,
+) -> egui::Response {
     let tip = format!("{tip} ({})", keymap::shortcut_text(Action::ToggleSidebar));
-    if ui
-        .add(egui::Button::new(arrow).small())
-        .on_hover_text(tip)
-        .clicked()
-    {
+    let resp = icon_button(ui, arrow).on_hover_text(&tip);
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &tip));
+    if resp.clicked() {
         app.sidebar_visible = !app.sidebar_visible;
     }
+    resp
 }
 
 /// The thin strip left of the central area while the sidebar is hidden, holding the arrow
@@ -208,13 +283,13 @@ pub fn sidebar_collapsed(app: &mut App, ui: &mut egui::Ui) {
     let frame = egui::Frame::new()
         .fill(theme::bg_sidebar())
         .stroke(egui::Stroke::new(1.0, theme::border()))
-        .inner_margin(egui::Margin::same(8));
+        .inner_margin(egui::Margin::same(9));
     egui::Panel::left("sidebar_collapsed")
         .frame(frame)
         .resizable(false)
         .exact_size(44.0)
         .show(ui, |ui| {
-            sidebar_toggle(app, ui, icons::NEXT, crate::i18n::t().windows.sidebar_show)
+            sidebar_toggle(app, ui, icons::NEXT, crate::i18n::t().windows.sidebar_show);
         });
 }
 
