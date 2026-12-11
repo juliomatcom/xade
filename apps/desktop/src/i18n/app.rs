@@ -317,6 +317,12 @@ pub struct Strings {
     pub review_modal_effort: &'static str,
     /// Its primary button, which starts the review.
     pub review_modal_start: &'static str,
+    /// Its scope line while the review covers the session's own files; the argument is how many.
+    pub review_modal_scope_session: fn(usize) -> String,
+    /// Its scope line while the review covers the whole working tree.
+    pub review_modal_scope_all: &'static str,
+    /// Its toggle for the whole working tree.
+    pub review_modal_all: &'static str,
 }
 
 pub const EN: Strings = Strings {
@@ -484,4 +490,13 @@ pub const EN: Strings = Strings {
     review_modal_model: "Model",
     review_modal_effort: "Thinking effort",
     review_modal_start: "Start review",
+    review_modal_scope_session: |n| {
+        if n == 1 {
+            "Scope: 1 file from this session".to_string()
+        } else {
+            format!("Scope: {n} files from this session")
+        }
+    },
+    review_modal_scope_all: "Scope: all uncommitted changes",
+    review_modal_all: "Review all uncommitted changes",
 };

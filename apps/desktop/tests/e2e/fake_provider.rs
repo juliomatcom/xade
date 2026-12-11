@@ -31,6 +31,9 @@ pub const REVIEW_REPLY: &str =
 /// A prompt that carries the review given to the session's own model is answered with this.
 pub const REVIEW_SEEN: &str = "Saw the review.";
 
+/// A prompt with this makes the model edit `a.txt` (a real write plus an `Edit` call).
+pub const EDIT_PROMPT: &str = "EDIT_A_FILE";
+
 /// A prompt with this is answered by streaming `RICH_CHUNKS`, waiting at the gate after each.
 pub const RICH_PROMPT: &str = "DRAW_RICH";
 pub const RICH_CHUNKS: [&str; 3] = [
@@ -138,6 +141,7 @@ impl AgentProvider for FakeProvider {
             format!("fake-session-{n}")
         });
         let model_id = cfg.model_id.clone();
+        let cwd = cfg.cwd.clone();
         let gate = self.gate.clone();
         let prompts = self.prompts.clone();
         let (commands, mut cmd_rx) = mpsc::unbounded_channel();
@@ -154,6 +158,26 @@ impl AgentProvider for FakeProvider {
                             provider_session_id: psid.clone(),
                             model_id: model_id.clone(),
                         });
+                        if text.contains(EDIT_PROMPT) {
+                            let path = cwd.join("a.txt");
+                            let _ = std::fs::write(&path, "one\nchanged\n");
+                            let _ = ev_tx.send(ProviderEvent::ToolUse {
+                                tool_use_id: "edit-1".into(),
+                                name: "Edit".into(),
+                                input_json: serde_json::json!({
+                                    "file_path": path,
+                                    "old_string": "one\n",
+                                    "new_string": "one\nchanged\n",
+                                })
+                                .to_string(),
+                            });
+                            let _ = ev_tx.send(ProviderEvent::ToolResult {
+                                tool_use_id: "edit-1".into(),
+                                output: "ok".into(),
+                                is_error: false,
+                                structured_json: None,
+                            });
+                        }
                         let reply = if text.contains(RICH_PROMPT) {
                             for chunk in RICH_CHUNKS {
                                 let _ = ev_tx.send(ProviderEvent::TextDelta(chunk.into()));

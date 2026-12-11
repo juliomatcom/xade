@@ -619,8 +619,8 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     for (id, title) in renames {
         app.rename_session(id, title);
     }
-    for path in chat_links {
-        app.open_chat_link(path);
+    for link in chat_links {
+        app.open_chat_link(link);
     }
     for path in reveals {
         app.reveal_file_in_sidebar(&path);

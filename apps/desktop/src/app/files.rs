@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::app::dialogs::file_action::{Naming, PendingFile};
+use crate::chat::rich::path_links::ChatLink;
 use crate::workspace::file_ops;
 
 /// What the file tree's menu did on disk.
@@ -165,12 +166,13 @@ impl App {
         }
     }
 
-    /// A file link clicked in chat: web pages go to the browser, anything else to the editor.
-    pub fn open_chat_link(&mut self, path: PathBuf) {
-        if canvas::is_html(&path) {
-            self.media.canvases.open_file(path);
+    /// A file link clicked in chat: web pages go to the browser, anything else to the editor, at
+    /// the line the link names.
+    pub fn open_chat_link(&mut self, link: ChatLink) {
+        if canvas::is_html(&link.path) {
+            self.media.canvases.open_file(link.path);
         } else {
-            self.open_path(path);
+            self.open_path_at(link.path, link.line);
         }
     }
 
@@ -186,15 +188,27 @@ impl App {
     /// Opens a file in Xade's editor: focuses the window when it is already open, else shows its
     /// window at once, under a loading overlay, while the file is read off the UI thread.
     pub fn open_path(&mut self, path: PathBuf) {
+        self.open_path_at(path, None);
+    }
+
+    /// Like `open_path`, then scrolls the text to the 1-based `line` once it is on screen: now
+    /// for a window already open, after the read for one still loading.
+    pub fn open_path_at(&mut self, path: PathBuf, line: Option<usize>) {
         let path = self
             .resolve_in_open_workspace(&path)
             .map(|(_, target)| target)
             .unwrap_or_else(|| file_tree::normalize_path(&path));
         if let Some(id) = self.editors.find_path(&path) {
             self.focus(WindowKind::Editor(id));
+            if let Some(vm) = self.editors.map.get_mut(&id) {
+                vm.go_to_line(line);
+            }
             return;
         }
         let id = self.editors.create_loading(path.clone());
+        if let Some(vm) = self.editors.map.get_mut(&id) {
+            vm.go_to_line(line);
+        }
         self.focus(WindowKind::Editor(id));
         let (bridge, style) = (self.bridge.clone(), self.bridge.ctx.global_style());
         self.rt.spawn_blocking(move || {

@@ -420,27 +420,7 @@ fn recommended(
     if shown == 0 {
         ui.label(RichText::new(t.local_none_fit).color(theme::text_muted()));
     }
-    ui.scope(|ui| {
-        // `theme.rs` sets `widgets.inactive.bg_fill = accent()` for scrollbar handles; override it
-        // locally so an unchecked box is empty instead of solid accent.
-        let w = &mut ui.visuals_mut().widgets;
-        w.inactive.bg_fill = if vm.show_too_large {
-            theme::accent()
-        } else {
-            theme::bg_panel()
-        };
-        w.hovered.bg_fill = if vm.show_too_large {
-            theme::accent_hover()
-        } else {
-            theme::bg_hover()
-        };
-        w.active.bg_fill = theme::bg_hover();
-        if vm.show_too_large {
-            w.inactive.fg_stroke.color = theme::on_accent();
-            w.hovered.fg_stroke.color = theme::on_accent();
-        }
-        ui.checkbox(&mut vm.show_too_large, t.local_show_too_large);
-    });
+    crate::ui::controls::checkbox(ui, &mut vm.show_too_large, t.local_show_too_large);
 }
 
 fn huggingface(

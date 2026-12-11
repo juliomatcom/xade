@@ -399,7 +399,9 @@ impl Xade {
 
     /// Writes a file into Xade's data folder, such as `settings.json`.
     pub fn write_data(&self, name: &str, text: &str) {
-        std::fs::write(self.dir.join("data").join(name), text).unwrap();
+        let path = self.dir.join("data").join(name);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
     }
 
     /// The text of Xade's data folder file `name`, if it exists.

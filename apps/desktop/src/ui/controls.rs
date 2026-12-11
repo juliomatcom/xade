@@ -211,11 +211,12 @@ struct WindowButtonLook {
 
 /// A neutral window-control button (collapse, maximize): a quiet square with a muted outline
 /// under the pointer.
-pub fn window_button(ui: &mut egui::Ui, glyph: &str, tip: &str) -> egui::Response {
+pub fn window_button(ui: &mut egui::Ui, glyph: &str, tip: &str, shortcut: &str) -> egui::Response {
     window_button_with(
         ui,
         glyph,
         tip,
+        shortcut,
         WindowButtonLook {
             bg: theme::bg_button(),
             hover: theme::bg_hover(),
@@ -227,13 +228,19 @@ pub fn window_button(ui: &mut egui::Ui, glyph: &str, tip: &str) -> egui::Respons
 }
 
 /// The window's close button: the same square, tinted red.
-pub fn close_window_button(ui: &mut egui::Ui, glyph: &str, tip: &str) -> egui::Response {
+pub fn close_window_button(
+    ui: &mut egui::Ui,
+    glyph: &str,
+    tip: &str,
+    shortcut: &str,
+) -> egui::Response {
     let bg = theme::diff_del_bg();
     let fg = theme::danger();
     window_button_with(
         ui,
         glyph,
         tip,
+        shortcut,
         WindowButtonLook {
             bg,
             hover: bg,
@@ -250,6 +257,7 @@ fn window_button_with(
     ui: &mut egui::Ui,
     glyph: &str,
     tip: &str,
+    shortcut: &str,
     look: WindowButtonLook,
 ) -> egui::Response {
     const SIDE: f32 = 22.0;
@@ -290,7 +298,16 @@ fn window_button_with(
         );
     }
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tip));
-    resp.on_hover_text(tip)
+    resp.on_hover_text(hover_text(tip, shortcut))
+}
+
+/// The tooltip of a window button: `tip`, then its `shortcut` when it has one.
+fn hover_text(tip: &str, shortcut: &str) -> String {
+    if shortcut.is_empty() {
+        tip.to_owned()
+    } else {
+        format!("{tip} ({shortcut})")
+    }
 }
 
 /// A secondary action button: a jade tint and outline with `ok` text.
@@ -339,6 +356,25 @@ pub fn toggle(ui: &mut egui::Ui, on: bool, label: &str) -> egui::Response {
         egui::Button::new(label)
     };
     ui.add(button)
+}
+
+/// A checkbox that matches the secondary buttons: an outlined, light box (never a solid accent
+/// fill, which `theme.rs` gives every widget for scrollbars and sliders) with the check in `ok`.
+pub fn checkbox(ui: &mut egui::Ui, on: &mut bool, label: &str) -> egui::Response {
+    ui.scope(|ui| {
+        let w = &mut ui.visuals_mut().widgets;
+        w.inactive.bg_fill = theme::bg_panel();
+        w.inactive.bg_stroke = egui::Stroke::new(1.0, theme::ok().gamma_multiply(0.45));
+        w.inactive.fg_stroke.color = theme::ok();
+        w.hovered.bg_fill = theme::bg_hover();
+        w.hovered.bg_stroke = egui::Stroke::new(1.0, theme::accent());
+        w.hovered.fg_stroke.color = theme::ok();
+        w.active.bg_fill = theme::bg_selected();
+        w.active.bg_stroke = egui::Stroke::new(1.0, theme::accent());
+        w.active.fg_stroke.color = theme::ok();
+        ui.checkbox(on, label)
+    })
+    .inner
 }
 
 /// Corner radius of every badge: the square UI keeps them as pills.
@@ -548,6 +584,12 @@ mod tests {
     }
 
     #[test]
+    fn a_window_button_tooltip_names_its_shortcut_when_it_has_one() {
+        assert_eq!(hover_text("Close", "Ctrl+W"), "Close (Ctrl+W)");
+        assert_eq!(hover_text("Collapse", ""), "Collapse");
+    }
+
+    #[test]
     fn window_buttons_are_square_with_the_glyph_ink_centered() {
         let ctx = egui::Context::default();
         crate::settings::theme::apply(&ctx);
@@ -560,7 +602,7 @@ mod tests {
         };
         let mut rect = None;
         let mut out = ctx.run_ui(raw, |ui| {
-            let resp = close_window_button(ui, crate::ui::icons::CLOSE, "Close");
+            let resp = close_window_button(ui, crate::ui::icons::CLOSE, "Close", "");
             rect = Some(resp.rect);
         });
         let rect = rect.unwrap();

@@ -1,4 +1,4 @@
-//! The fork and rich-output prompt files.
+//! The fork, diff review and rich-output prompt files.
 
 use super::*;
 
@@ -9,6 +9,7 @@ pub fn ensure_default_prompts(data_dir: &Path) {
         (DEFAULT_FORK_PROMPT_FILE, BUNDLED_FORK_PROMPT),
         (DEFAULT_FORK_RESUME_PROMPT_FILE, BUNDLED_FORK_RESUME_PROMPT),
         (DEFAULT_RICH_OUTPUT_PROMPT_FILE, BUNDLED_RICH_OUTPUT_PROMPT),
+        (DEFAULT_DIFF_REVIEW_PROMPT_FILE, BUNDLED_DIFF_REVIEW_PROMPT),
     ] {
         let path = data_dir.join(file);
         let made = path
@@ -38,6 +39,12 @@ pub fn read_fork_prompt(path: Option<&Path>) -> (String, Option<String>) {
 /// The fork resume preamble in `path`, with the same fallback as `read_fork_prompt`. Blocking.
 pub fn read_fork_resume_prompt(path: Option<&Path>) -> (String, Option<String>) {
     read_prompt(path, BUNDLED_FORK_RESUME_PROMPT, "Fork resume prompt")
+}
+
+/// The diff review instructions in `path`, with the same fallback as `read_fork_prompt`.
+/// Blocking.
+pub fn read_diff_review_prompt(path: Option<&Path>) -> (String, Option<String>) {
+    read_prompt(path, BUNDLED_DIFF_REVIEW_PROMPT, "Diff review prompt")
 }
 
 /// The rich output note in `path`, `None` when the file is blank. A missing or unreadable one

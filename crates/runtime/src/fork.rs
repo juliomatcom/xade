@@ -17,7 +17,7 @@ use xade_store::{StoreReader, WriteOp, WriterHandle};
 use crate::handoff::{
     mention, remove_all, resume_path, snapshot_path, transcript_path, write_private,
 };
-use crate::throwaway::{extract, supported_effort, Throwaway, Throwaways};
+use crate::throwaway::{extract, supported_effort, PermissionPolicy, Throwaway, Throwaways};
 use crate::transcript::transcript;
 use crate::{flush, AppEvent, AppEventKind};
 
@@ -299,8 +299,17 @@ impl ForkJob {
             throwaways: self.throwaways.clone(),
             events: self.events.clone(),
         };
-        let snapshot = match extract(provider, cfg, prompt, self.cancel.clone(), throwaway).await {
-            Ok(snapshot) => snapshot,
+        let snapshot = match extract(
+            provider,
+            cfg,
+            prompt,
+            PermissionPolicy::DenyAll,
+            self.cancel.clone(),
+            throwaway,
+        )
+        .await
+        {
+            Ok(out) => out.text,
             Err(e) => {
                 return tracing::warn!(
                     error = %e,

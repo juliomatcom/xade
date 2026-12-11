@@ -121,19 +121,30 @@ const TRUNCATED: &str = "\n\n... [diff truncated]\n";
 /// new files. Read-only, never takes the index lock; at most `max_bytes`, cut on a character
 /// boundary with a note.
 pub async fn git_working_tree_diff(dir: &Path, max_bytes: usize) -> Result<String, DiffError> {
-    match timeout(DIFF_TIMEOUT, working_tree_diff(dir, max_bytes)).await {
+    git_working_tree_diff_for(dir, &[], max_bytes).await
+}
+
+/// Like `git_working_tree_diff`, scoped to `only_paths` (relative to `dir`) when non-empty.
+pub async fn git_working_tree_diff_for(
+    dir: &Path,
+    only_paths: &[PathBuf],
+    max_bytes: usize,
+) -> Result<String, DiffError> {
+    match timeout(DIFF_TIMEOUT, working_tree_diff(dir, only_paths, max_bytes)).await {
         Ok(result) => result,
         Err(_) => Err(DiffError::Failed("git took too long".into())),
     }
 }
 
-fn git_cmd(dir: &Path, args: &[&str]) -> Command {
+fn git_cmd<S: AsRef<std::ffi::OsStr>>(dir: &Path, args: &[S]) -> Command {
     let mut cmd = Command::new("git");
     cmd.arg("-C")
         .arg(dir)
         .args(["-c", "core.quotepath=false"])
         .args(args)
         .env("GIT_OPTIONAL_LOCKS", "0")
+        // Paths are file names, not patterns: `[id].tsx` is that file, not a character class.
+        .env("GIT_LITERAL_PATHSPECS", "1")
         .stdin(Stdio::null())
         .stderr(Stdio::null())
         .kill_on_drop(true)
@@ -142,7 +153,10 @@ fn git_cmd(dir: &Path, args: &[&str]) -> Command {
 }
 
 /// stdout of a git run when it succeeded; `Ok(None)` when git exited with an error.
-async fn git_stdout(dir: &Path, args: &[&str]) -> Result<Option<Vec<u8>>, DiffError> {
+async fn git_stdout<S: AsRef<std::ffi::OsStr>>(
+    dir: &Path,
+    args: &[S],
+) -> Result<Option<Vec<u8>>, DiffError> {
     match git_cmd(dir, args).output().await {
         Ok(out) if out.status.success() => Ok(Some(out.stdout)),
         Ok(_) => Ok(None),
@@ -151,7 +165,11 @@ async fn git_stdout(dir: &Path, args: &[&str]) -> Result<Option<Vec<u8>>, DiffEr
     }
 }
 
-async fn working_tree_diff(dir: &Path, max_bytes: usize) -> Result<String, DiffError> {
+async fn working_tree_diff(
+    dir: &Path,
+    only_paths: &[PathBuf],
+    max_bytes: usize,
+) -> Result<String, DiffError> {
     let inside = git_stdout(dir, &["rev-parse", "--is-inside-work-tree"]).await?;
     if !inside.is_some_and(|o| String::from_utf8_lossy(&o).trim() == "true") {
         return Err(DiffError::NotARepo);
@@ -161,37 +179,42 @@ async fn working_tree_diff(dir: &Path, max_bytes: usize) -> Result<String, DiffE
         .await?
         .is_some();
     let base = if born { "HEAD" } else { "--cached" };
-    let tracked = git_stdout(
-        dir,
-        &[
-            "diff",
-            "--no-ext-diff",
-            "--no-color",
-            // The user's config may ask for `c/` and `w/` or no prefixes at all.
-            "--src-prefix=a/",
-            "--dst-prefix=b/",
-            "--relative",
-            base,
-            "--",
-            ".",
-        ],
-    )
-    .await?
-    .ok_or_else(|| DiffError::Failed("git diff failed".into()))?;
+    let mut diff_args: Vec<std::ffi::OsString> = [
+        "diff",
+        "--no-ext-diff",
+        "--no-color",
+        // The user's config may ask for `c/` and `w/` or no prefixes at all.
+        "--src-prefix=a/",
+        "--dst-prefix=b/",
+        "--relative",
+        base,
+        "--",
+    ]
+    .into_iter()
+    .map(std::ffi::OsString::from)
+    .collect();
+    if only_paths.is_empty() {
+        diff_args.push(std::ffi::OsString::from("."));
+    } else {
+        diff_args.extend(only_paths.iter().map(|p| p.as_os_str().to_os_string()));
+    }
+    let tracked = git_stdout(dir, &diff_args)
+        .await?
+        .ok_or_else(|| DiffError::Failed("git diff failed".into()))?;
     let mut text = String::from_utf8_lossy(&tracked).into_owned();
-    let untracked = git_stdout(
-        dir,
-        &[
-            "ls-files",
-            "--others",
-            "--exclude-standard",
-            "-z",
-            "--",
-            ".",
-        ],
-    )
-    .await?
-    .ok_or_else(|| DiffError::Failed("git ls-files failed".into()))?;
+    let mut ls_args: Vec<std::ffi::OsString> =
+        ["ls-files", "--others", "--exclude-standard", "-z", "--"]
+            .into_iter()
+            .map(std::ffi::OsString::from)
+            .collect();
+    if only_paths.is_empty() {
+        ls_args.push(std::ffi::OsString::from("."));
+    } else {
+        ls_args.extend(only_paths.iter().map(|p| p.as_os_str().to_os_string()));
+    }
+    let untracked = git_stdout(dir, &ls_args)
+        .await?
+        .ok_or_else(|| DiffError::Failed("git ls-files failed".into()))?;
     let paths: Vec<String> = String::from_utf8_lossy(&untracked)
         .split('\0')
         .filter(|p| !p.is_empty())
@@ -625,6 +648,39 @@ mod tests {
             diff.contains("b/n.txt") && !diff.contains("top.txt"),
             "{diff}"
         );
+    }
+
+    #[tokio::test]
+    async fn scoped_paths_are_literal_names_not_patterns() {
+        let Some(dir) = fresh_repo() else { return };
+        let p = dir.path();
+        // `[id].tsx` as a pattern would also match `i.tsx` and `d.tsx`.
+        for name in ["[id].tsx", "i.tsx", "d.tsx", ":(top)x.txt"] {
+            std::fs::write(p.join(name), "1\n").expect("write");
+        }
+        commit_all(p);
+        for name in ["[id].tsx", "i.tsx", "d.tsx", ":(top)x.txt"] {
+            std::fs::write(p.join(name), "2\n").expect("write");
+        }
+        std::fs::write(p.join("[new].tsx"), "fresh\n").expect("write");
+        std::fs::write(p.join("n.tsx"), "unrelated\n").expect("write");
+        let only = [
+            PathBuf::from("[id].tsx"),
+            PathBuf::from("[new].tsx"),
+            PathBuf::from(":(top)x.txt"),
+        ];
+        let diff = git_working_tree_diff_for(p, &only, 100_000)
+            .await
+            .expect("diff");
+        assert!(diff.contains("diff --git a/[id].tsx b/[id].tsx"), "{diff}");
+        assert!(
+            diff.contains("b/[new].tsx") && diff.contains("+fresh"),
+            "{diff}"
+        );
+        assert!(diff.contains("b/:(top)x.txt"), "{diff}");
+        for other in ["i.tsx", "d.tsx", "n.tsx"] {
+            assert!(!diff.contains(&format!("b/{other}")), "{other} in {diff}");
+        }
     }
 
     #[tokio::test]

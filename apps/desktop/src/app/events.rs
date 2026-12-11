@@ -277,22 +277,12 @@ impl App {
                     vm.review_cancelling = false;
                 }
             }
-            (
-                Some(id),
-                AppEventKind::DiffReviewReady {
-                    message,
-                    suggested_prompt,
-                    ..
-                },
-            ) => {
+            (Some(id), AppEventKind::DiffReviewReady { message, .. }) => {
                 if let Some(vm) = self.sessions.get_mut(&id) {
                     vm.review_running = None;
                     vm.review_cancelling = false;
+                    // The suggested prompt waits in the chat, under the review, for a click.
                     vm.messages.push(message);
-                    // Never over a draft the user is writing.
-                    if let Some(prompt) = suggested_prompt.filter(|_| vm.input.trim().is_empty()) {
-                        vm.input = prompt;
-                    }
                 }
             }
             (Some(id), AppEventKind::DiffReviewFailed { message, .. }) => {

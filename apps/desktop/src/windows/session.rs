@@ -27,7 +27,7 @@ pub struct ViewOut {
     /// Close the session and reopen it with what other processes wrote.
     pub reload: bool,
     /// A file path clicked in the transcript, to open in Xade's editor.
-    pub open_file: Option<std::path::PathBuf>,
+    pub open_file: Option<crate::chat::rich::path_links::ChatLink>,
     /// Reveal this file in the sidebar file tree.
     pub reveal_in_sidebar: Option<std::path::PathBuf>,
     /// Show this directory in the system file manager.
@@ -371,13 +371,15 @@ fn sync_reviewers(vm: &mut SessionVm, env: &Env) {
         .collect();
 }
 
-/// Why a review cannot be asked for now, or `None` when it can. It works at any point: the
-/// changes it reads are the working tree's, not the conversation's.
+/// Why a review cannot be asked for now, or `None` when it can. It works at any point, but only
+/// once the session has changed a file: the review reads the files the session changed.
 pub(crate) fn review_blocker(vm: &SessionVm, targets: &[ProviderId]) -> Option<&'static str> {
     if vm.review_running.is_some() {
         Some(crate::i18n::t().windows.session_review_tip)
     } else if targets.is_empty() {
         Some(crate::i18n::t().windows.session_review_no_provider)
+    } else if !vm.has_session_changes() {
+        Some(crate::i18n::t().windows.session_review_no_changes)
     } else {
         None
     }

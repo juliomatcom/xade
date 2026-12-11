@@ -4,6 +4,7 @@
 
 use super::*;
 use egui::collapsing_header::CollapsingState;
+use std::path::PathBuf;
 use time::OffsetDateTime;
 use xade_core::{Effort, ProviderId, Session, SessionId, UsageTotals, WorkspaceId};
 
@@ -1101,6 +1102,125 @@ fn a_guest_review_is_named_and_tagged_and_the_turns_changes_card_stays_above_it(
             .count(),
         1
     );
+}
+
+#[test]
+fn a_review_shows_what_it_spent_only_when_it_is_known() {
+    let spent = xade_runtime::ReviewUsage {
+        input_tokens: 1_000,
+        output_tokens: 300,
+        cache_read_tokens: 11_100,
+    };
+    let mut with = guest_review("Bug at a.rs:3.", ProviderId::Antigravity);
+    with.tool_payload_json = Some(serde_json::to_string(&spent).unwrap());
+    let mut v = vm(vec![with]);
+    let shown: Vec<String> = drawn_texts(&mut v).into_iter().map(|(t, _)| t).collect();
+    assert!(
+        shown.iter().any(|t| t == "12.4k tokens"),
+        "the total is shown: {shown:?}"
+    );
+
+    // No usage, an unreadable payload and an all-zero one show nothing.
+    for payload in [
+        None,
+        Some("not json".to_string()),
+        Some(r#"{"input_tokens":0,"output_tokens":0,"cache_read_tokens":0}"#.to_string()),
+    ] {
+        let mut without = guest_review("Bug at a.rs:3.", ProviderId::Antigravity);
+        without.tool_payload_json = payload.clone();
+        let shown: Vec<String> = drawn_texts(&mut vm(vec![without]))
+            .into_iter()
+            .map(|(t, _)| t)
+            .collect();
+        assert!(
+            shown.iter().all(|t| !t.contains("tokens")),
+            "{payload:?}: {shown:?}"
+        );
+        assert!(shown.iter().any(|t| t.contains("Bug at a.rs:3.")));
+    }
+}
+
+#[test]
+fn a_suggested_prompt_shows_below_its_review_only_when_it_has_one() {
+    let t = &crate::i18n::t().chat;
+    let texts = |payload: Option<&str>| -> Vec<String> {
+        let mut review = guest_review("Bug at a.rs:3.", ProviderId::Antigravity);
+        review.tool_payload_json = payload.map(String::from);
+        drawn_texts(&mut vm(vec![review]))
+            .into_iter()
+            .map(|(t, _)| t)
+            .collect()
+    };
+    let with = texts(Some(r#"{"suggested_prompt":"Fix a.rs line 3."}"#));
+    for want in [
+        t.suggested_prompt_title,
+        "Fix a.rs line 3.",
+        t.suggested_prompt_use,
+    ] {
+        assert!(with.iter().any(|s| s == want), "{want}: {with:?}");
+    }
+    // The review text is still there, above it, and the order is review, then the block.
+    assert!(with.iter().any(|s| s.contains("Bug at a.rs:3.")));
+    // Tokens alone, a blank prompt and unreadable payloads leave the block out.
+    for payload in [
+        None,
+        Some(r#"{"input_tokens":5}"#),
+        Some(r#"{"suggested_prompt":" "}"#),
+        Some("not json"),
+    ] {
+        let shown = texts(payload);
+        assert!(
+            shown
+                .iter()
+                .all(|s| s != t.suggested_prompt_title && s != t.suggested_prompt_use),
+            "{payload:?}: {shown:?}"
+        );
+    }
+}
+
+#[test]
+fn a_review_is_offered_only_once_the_session_changed_a_file() {
+    use crate::windows::session::review_blocker;
+    let t = &crate::i18n::t().windows;
+    let targets = [ProviderId::Codex];
+    let blocker = |v: &SessionVm| review_blocker(v, &targets);
+
+    // Nothing yet, or only reads and talk: nothing to review.
+    let mut v = vm(vec![msg(Role::User, "hi", None, None)]);
+    assert_eq!(blocker(&v), Some(t.session_review_no_changes));
+    v.messages
+        .push(msg(Role::ToolCall, "", Some(("Read", "t1")), Some("{}")));
+    assert_eq!(blocker(&v), Some(t.session_review_no_changes));
+
+    // A code-change call opens it.
+    v.messages
+        .push(msg(Role::ToolCall, "", Some(("Edit", "t2")), Some("{}")));
+    assert_eq!(blocker(&v), None);
+
+    // So does a turn whose working tree differs after it (a Bash edit has no such call).
+    let mut v = vm(vec![msg(Role::User, "hi", None, None)]);
+    let empty = crate::chat::turn_files::TurnChanges::default();
+    v.turn_files.insert(uuid::Uuid::new_v4(), empty);
+    assert_eq!(blocker(&v), Some(t.session_review_no_changes), "no files");
+    v.turn_files.insert(
+        uuid::Uuid::new_v4(),
+        crate::chat::turn_files::TurnChanges {
+            files: vec![crate::chat::turn_files::TurnFile {
+                path: "a.rs".into(),
+                added: 1,
+                removed: 0,
+                old: String::new(),
+                new: "x".into(),
+            }],
+        },
+    );
+    assert_eq!(blocker(&v), None);
+
+    // A running review and a missing provider still come first.
+    v.review_running = Some(ProviderId::Codex);
+    assert_eq!(blocker(&v), Some(t.session_review_tip));
+    v.review_running = None;
+    assert_eq!(review_blocker(&v, &[]), Some(t.session_review_no_provider));
 }
 
 #[test]

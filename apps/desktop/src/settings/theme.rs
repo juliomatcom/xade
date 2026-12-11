@@ -216,6 +216,8 @@ palette! {
     find_block = "#cdf3e02a", "#05966924";
     /// Markers for spaces and tabs in file windows (when `show_whitespace` is on): barely there.
     whitespace = "#3a3838", "#bcc1ca";
+    /// The line the cursor is on in file windows: a faint band across the text.
+    current_line = "#ffffff0d", "#0000000b";
     diff_add_bg = "#1a3d2a", "#c9e9d2";
     diff_del_bg = "#4b1d22", "#f2d1ce";
     /// Model-to-model broadcast container fill and border in Multi-Session views.

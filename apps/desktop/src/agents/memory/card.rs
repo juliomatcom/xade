@@ -1,7 +1,6 @@
 //! The square cards memory tags are drawn as in a chat, and the answer to `/remember` and
 //! `/forget` above the message box.
 
-use std::path::PathBuf;
 use std::sync::Arc;
 
 use egui::{Color32, RichText};
@@ -12,6 +11,7 @@ use crate::agents::memory::{
     parts, CardId, CardState, Outcome, Part, Place, SharedMemory, NOTICE_TTL,
 };
 use crate::chat::rich::message::RichView;
+use crate::chat::rich::path_links::ChatLink;
 use crate::settings::theme;
 use crate::ui::controls;
 use crate::workspace::WindowKind;
@@ -42,7 +42,7 @@ pub fn message(
     chat: &Chat<'_>,
     id: Uuid,
     text: &str,
-) -> Option<PathBuf> {
+) -> Option<ChatLink> {
     let Some(memory) = SharedMemory::active(ui.ctx()) else {
         return view.message(ui, id, text);
     };

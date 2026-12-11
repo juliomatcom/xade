@@ -1,20 +1,82 @@
 use super::*;
+use crate::chat::rich::path_links::ChatLink;
 
 #[test]
 fn a_chat_link_to_a_web_page_goes_to_the_browser_and_others_to_the_editor() {
     let rt = tokio::runtime::Runtime::new().unwrap();
     let (mut app, dir) = test_app(&rt);
-    app.open_chat_link(dir.join("page.HTML"));
+    app.open_chat_link(ChatLink {
+        path: dir.join("page.HTML"),
+        line: Some(3),
+    });
     assert_eq!(app.media.canvases.take_jobs().len(), 1);
     assert!(
         app.events_rx.try_recv().is_err(),
         "not read into the editor"
     );
-    app.open_chat_link(dir.join("notes.md"));
+    app.open_chat_link(ChatLink {
+        path: dir.join("notes.md"),
+        line: None,
+    });
     assert!(app.media.canvases.take_jobs().is_empty());
     let msg = app.events_rx.recv_timeout(Duration::from_secs(5)).unwrap();
     assert!(matches!(msg, UiMsg::FileOpened { .. }));
     let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn a_chat_link_with_a_line_arms_it_on_a_window_still_loading_and_on_one_already_open() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let (mut app, dir) = test_app(&rt);
+    let file = dir.join("big.rs");
+    std::fs::write(&file, "fn a() {}\n".repeat(100)).unwrap();
+    let link = |line| ChatLink {
+        path: file.clone(),
+        line,
+    };
+
+    // A new window loads off the UI thread: the line waits there, and survives the read.
+    app.open_chat_link(link(Some(40)));
+    let id = app.editors.find_path(&file).expect("a window");
+    assert!(app.editors.map[&id].loading);
+    assert_eq!(app.editors.map[&id].pending_line, Some(40));
+    let msg = app.events_rx.recv_timeout(Duration::from_secs(5)).unwrap();
+    app.on_msg(msg);
+    let vm = &app.editors.map[&id];
+    assert!(!vm.loading && vm.pending_line == Some(40));
+
+    // The window is open: another link moves the line, and a plain one leaves it alone.
+    app.open_chat_link(link(Some(7)));
+    assert_eq!(app.editors.map[&id].pending_line, Some(7));
+    app.editors.map.get_mut(&id).unwrap().pending_line = None;
+    app.open_chat_link(link(None));
+    assert_eq!(app.editors.map[&id].pending_line, None);
+    assert!(app.events_rx.try_recv().is_err(), "no second window read");
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn a_line_takes_a_markdown_preview_back_to_its_source_and_a_picture_has_none() {
+    let mut eds = editor::Editors::default();
+    let md = eds.create(Some(PathBuf::from("/w/a.md")), "# T\n".into());
+    let vm = eds.map.get_mut(&md).unwrap();
+    vm.preview = true;
+    vm.go_to_line(None);
+    assert!(
+        vm.preview && vm.pending_line.is_none(),
+        "no line, no change"
+    );
+    vm.go_to_line(Some(3));
+    assert!(!vm.preview, "lines exist in the source");
+    assert_eq!(vm.pending_line, Some(3));
+
+    let img = eds.create_image(
+        PathBuf::from("/w/a.png"),
+        egui::ColorImage::filled([2, 2], egui::Color32::WHITE),
+    );
+    let vm = eds.map.get_mut(&img).unwrap();
+    vm.go_to_line(Some(3));
+    assert_eq!(vm.pending_line, None);
 }
 
 #[test]

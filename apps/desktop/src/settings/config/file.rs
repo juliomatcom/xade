@@ -38,6 +38,7 @@ pub(super) fn defaults_json() -> String {
         ("rich_output_prompt", value(DEFAULT_RICH_OUTPUT_PROMPT_FILE)),
         ("fork_handoff_prompt", value(DEFAULT_FORK_PROMPT_FILE)),
         ("fork_resume_prompt", value(DEFAULT_FORK_RESUME_PROMPT_FILE)),
+        ("diff_review_prompt", value(DEFAULT_DIFF_REVIEW_PROMPT_FILE)),
         ("language", value(language_key(None))),
         ("theme_mode", value(Mode::default().key())),
         (

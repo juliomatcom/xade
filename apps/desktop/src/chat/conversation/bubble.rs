@@ -117,7 +117,7 @@ pub(super) fn user_bubble(
     cwd: &Path,
     m: &Message,
     find: Option<&mut crate::workspace::find::ChatFind>,
-) -> Option<PathBuf> {
+) -> Option<ChatLink> {
     let t = &crate::i18n::t().chat;
     let total = m.content_text.lines().count();
     let long = total > USER_PREVIEW_LINES;
@@ -200,7 +200,7 @@ pub(super) fn render_multi_assistant(
     chat: &Chat<'_>,
     id: uuid::Uuid,
     text: &str,
-) -> Option<PathBuf> {
+) -> Option<ChatLink> {
     let segs = ui.memory_mut(|m| {
         m.caches
             .cache::<egui::cache::FrameCache<std::sync::Arc<Vec<xade_core::TextSegment>>, Broadcasts>>()
@@ -259,7 +259,53 @@ pub(super) fn review_header(ui: &mut egui::Ui, m: &Message, names: &[(ProviderId
     ui.horizontal(|ui| {
         ui.label(RichText::new(name).strong());
         crate::ui::controls::badge(ui, crate::i18n::t().chat.review_badge, theme::text_muted());
+        // What the review spent; absent for old reviews and providers that report none.
+        if let Some(u) = xade_runtime::parse_review_usage(m.tool_payload_json.as_deref()) {
+            let tokens = crate::chat::composer::fmt_tokens(u.total());
+            ui.label(
+                RichText::new((crate::i18n::t().chat.review_tokens)(&tokens))
+                    .small()
+                    .color(theme::text_muted()),
+            )
+            .on_hover_text(crate::chat::composer::breakdown(
+                u.input_tokens,
+                u.output_tokens,
+                u.cache_read_tokens,
+            ));
+        }
     });
+}
+
+/// Below a guest's review: the prompt its reviewer suggests, if it kept one, in a square block
+/// with a button; returns the prompt when the button was clicked.
+pub(super) fn suggested_prompt_card(ui: &mut egui::Ui, m: &Message) -> Option<String> {
+    let prompt = xade_runtime::parse_review_suggested_prompt(m.tool_payload_json.as_deref())?;
+    let t = &crate::i18n::t().chat;
+    let mut used = false;
+    ui.add_space(6.0);
+    egui::Frame::new()
+        .fill(theme::bg_raised())
+        .stroke(egui::Stroke::new(1.0, theme::border()))
+        .corner_radius(egui::CornerRadius::ZERO)
+        .inner_margin(egui::Margin::same(8))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.label(
+                RichText::new(t.suggested_prompt_title)
+                    .small()
+                    .strong()
+                    .color(theme::text_muted()),
+            );
+            ui.add_space(2.0);
+            ui.label(&prompt);
+            ui.add_space(4.0);
+            used = ui
+                .add(crate::ui::controls::secondary_button(
+                    t.suggested_prompt_use,
+                ))
+                .clicked();
+        });
+    used.then_some(prompt)
 }
 
 /// Side of the CLI mark beside a message.
@@ -269,8 +315,8 @@ pub(crate) const AVATAR: f32 = 20.0;
 pub(super) fn assistant(
     ui: &mut egui::Ui,
     provider: ProviderId,
-    body: impl FnOnce(&mut egui::Ui) -> Option<PathBuf>,
-) -> Option<PathBuf> {
+    body: impl FnOnce(&mut egui::Ui) -> Option<ChatLink>,
+) -> Option<ChatLink> {
     ui.horizontal_top(|ui| {
         let (rect, _) = ui.allocate_exact_size(egui::Vec2::splat(AVATAR), egui::Sense::hover());
         if let Some(tex) = cli_symbol(ui.ctx(), provider) {

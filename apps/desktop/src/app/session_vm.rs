@@ -108,6 +108,18 @@ impl SessionVm {
         });
     }
 
+    /// Whether this session changed a file: a code-change tool call, or a turn whose working tree
+    /// differs after it (which also sees Bash edits).
+    pub fn has_session_changes(&self) -> bool {
+        self.turn_files.values().any(|c| !c.files.is_empty())
+            || self.messages.iter().any(|m| {
+                m.role == xade_core::Role::ToolCall
+                    && m.tool_name
+                        .as_deref()
+                        .is_some_and(crate::workspace::diff::model::is_code_change)
+            })
+    }
+
     /// Opens one read-only modal over several finished calls to the same file.
     pub fn open_changes(&mut self, tool_use_ids: &[String]) {
         let parts = tool_use_ids.iter().filter_map(|id| self.diff_of(id));

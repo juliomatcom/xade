@@ -33,7 +33,7 @@ use crate::session_actor::{Actor, ActorCmd};
 use crate::team::{TeamStore, TeamStoreError};
 use crate::throwaway::Throwaways;
 use crate::transcript::{transcript, transcript_sections};
-use crate::{flush, AppEvent, AppEventKind, ManagerCmd};
+use crate::{flush, AppEvent, AppEventKind, ManagerCmd, ReviewScope};
 
 pub struct SessionManager {
     providers: Vec<Arc<dyn AgentProvider>>,
@@ -390,7 +390,9 @@ impl SessionManager {
                     provider,
                     model_id,
                     effort,
-                } => self.review_diff(session_id, provider, model_id, effort),
+                    instructions,
+                    scope,
+                } => self.review_diff(session_id, provider, model_id, effort, instructions, scope),
                 ManagerCmd::CancelReviewDiff { session_id } => self.cancel_review(session_id),
                 ManagerCmd::Import => self.start_import(None),
                 ManagerCmd::ImportProvider(id) => self.start_import(Some(id)),
@@ -1073,6 +1075,8 @@ impl SessionManager {
         reviewer: ProviderId,
         model_id: Option<String>,
         effort: Option<Effort>,
+        instructions: Option<String>,
+        scope: ReviewScope,
     ) {
         let reject = |this: &Self, message: &str| {
             this.emit(
@@ -1117,6 +1121,8 @@ impl SessionManager {
             cwd,
             model_id,
             effort,
+            instructions,
+            scope,
             cancel: cancel_rx,
             done: self.review_tx.clone(),
         };
@@ -1157,8 +1163,8 @@ impl SessionManager {
                 AppEventKind::DiffReviewFailed { reviewer, message },
             );
         };
-        let raw = match result {
-            Ok(text) => text,
+        let (raw, usage) = match result {
+            Ok(out) => (out.text, out.usage),
             Err(message) => return failed(self, message),
         };
         let (text, suggested_prompt) = split_suggested_prompt(&raw);
@@ -1173,6 +1179,7 @@ impl SessionManager {
                 reviewer_name,
                 text,
                 suggested_prompt,
+                usage,
             };
             if actor.tx.send(ActorCmd::AppendGuestReview(review)).is_ok() {
                 return;
@@ -1189,7 +1196,14 @@ impl SessionManager {
         let seq = dormant.next_seq;
         dormant.next_seq += 1;
         dormant.guest_reviews.push((reviewer_name, text.clone()));
-        let message = guest_message(session_id, seq, reviewer, text);
+        let message = guest_message(
+            session_id,
+            seq,
+            reviewer,
+            text,
+            &usage,
+            suggested_prompt.as_deref(),
+        );
         self.write(WriteOp::InsertMessage(message.clone()));
         self.emit(
             Some(session_id),

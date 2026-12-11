@@ -34,6 +34,12 @@ pub struct Strings {
     pub changes_review_tip: &'static str,
     /// Tag on a review a provider wrote about the working tree.
     pub review_badge: &'static str,
+    /// Beside that tag: what the review spent, the argument being the formatted token count.
+    pub review_tokens: fn(&str) -> String,
+    /// Title of the block below a review that holds the prompt its reviewer suggests.
+    pub suggested_prompt_title: &'static str,
+    /// Its button, which puts that prompt in the message box.
+    pub suggested_prompt_use: &'static str,
     /// Title of the changed-files card from the working tree (file count).
     pub changes_tree: fn(usize) -> String,
     /// Hover text of the provider mark when the provider is unknown.
@@ -204,6 +210,9 @@ pub const EN: Strings = Strings {
     changes_edits: |n| format!("{n} {} changed", if n == 1 { "file" } else { "files" }),
     changes_review_tip: "Have another provider review the uncommitted changes",
     review_badge: "DIFF REVIEW",
+    review_tokens: |n| format!("{n} tokens"),
+    suggested_prompt_title: "Suggested prompt",
+    suggested_prompt_use: "Use prompt",
     changes_tree: |n| {
         format!(
             "{n} {} changed in the working tree",

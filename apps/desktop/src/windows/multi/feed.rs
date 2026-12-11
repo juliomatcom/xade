@@ -1,6 +1,7 @@
 //! The combined team feed.
 
 use super::*;
+use crate::chat::rich::path_links::ChatLink;
 use crate::ui::selection_menu;
 use crate::workspace::find::ChatFind;
 
@@ -174,7 +175,7 @@ pub(super) fn team_feed(
     members: &HashMap<SessionId, SessionVm>,
     md_cache: &mut CommonMarkCache,
     media: &MediaCache,
-) -> Option<PathBuf> {
+) -> Option<ChatLink> {
     let tw = &crate::i18n::t().windows;
     let entries = combined_feed(vm, members);
     let place = Place {
@@ -349,7 +350,7 @@ pub(super) fn combined_entry_row(
     view: &mut RichView<'_>,
     (place, multi_id): (&Place, MultiSessionId),
     entry: &CombinedEntry,
-) -> Option<PathBuf> {
+) -> Option<ChatLink> {
     let tw = &crate::i18n::t().windows;
     conversation::with_time(ui, entry.created_at, |ui| match &entry.kind {
         CombinedKind::User { target, delivery } => conversation::bubble(

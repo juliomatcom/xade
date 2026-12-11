@@ -130,7 +130,7 @@ fn context_donut(ui: &mut egui::Ui, u: &UsageTotals, working: bool) {
     resp.on_hover_text(context_text(u, working));
 }
 
-pub(super) fn fmt_tokens(n: u64) -> String {
+pub(crate) fn fmt_tokens(n: u64) -> String {
     match n {
         0..=999 => n.to_string(),
         1_000..=999_999 => format!("{:.1}k", n as f64 / 1e3),
@@ -162,10 +162,15 @@ fn context_text(u: &UsageTotals, working: bool) -> String {
 }
 
 fn usage_text(u: &UsageTotals) -> String {
+    breakdown(u.input_tokens, u.output_tokens, u.cache_read_tokens)
+}
+
+/// "in X · out Y · cache Z", the wording of the session's usage tooltip.
+pub(crate) fn breakdown(input: u64, output: u64, cache: u64) -> String {
     (crate::i18n::t().chat.meters_usage)(
-        &fmt_tokens(u.input_tokens),
-        &fmt_tokens(u.output_tokens),
-        &fmt_tokens(u.cache_read_tokens),
+        &fmt_tokens(input),
+        &fmt_tokens(output),
+        &fmt_tokens(cache),
     )
 }
 

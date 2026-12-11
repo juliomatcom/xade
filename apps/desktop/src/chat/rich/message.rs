@@ -3,7 +3,7 @@
 
 use std::fmt::Debug;
 use std::hash::Hash;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use egui::{RichText, Stroke, Vec2};
 use egui_commonmark::CommonMarkCache;
@@ -13,7 +13,7 @@ use super::blocks::{
     format_bytes, parse_streaming, streaming_card, CachedBlock, RichBlock, RichBlocksCache,
 };
 use super::markdown::markdown;
-use super::path_links::PathLinks;
+use super::path_links::{ChatLink, PathLinks};
 use crate::chat::canvas::{Canvases, Status, OPENED_FOR};
 use crate::chat::media::{self, MediaCache, MediaKey, MediaState, Zoom};
 use crate::settings::theme;
@@ -51,8 +51,8 @@ pub struct RichView<'a> {
 }
 
 impl RichView<'_> {
-    /// A finished message (`id` names its text); returns a clicked file path.
-    pub fn message(&mut self, ui: &mut egui::Ui, id: Uuid, text: &str) -> Option<PathBuf> {
+    /// A finished message (`id` names its text); returns a clicked file link.
+    pub fn message(&mut self, ui: &mut egui::Ui, id: Uuid, text: &str) -> Option<ChatLink> {
         let mut clicked = None;
         let blocks = self.blocks.blocks(id, text);
         let mut i = 0;

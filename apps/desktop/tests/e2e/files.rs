@@ -312,3 +312,44 @@ fn right_click_in_a_file_offers_copy_find_and_quote() {
     let copied = x.click_copying(&copy).expect("something copied");
     assert!("needle in text".starts_with(&copied) && !copied.is_empty());
 }
+
+/// A `file:line` in the model's reply opens the file scrolled to that line, not at its top.
+#[test]
+fn a_file_link_with_a_line_opens_the_file_at_that_line() {
+    let lines: String = (1..=300).map(|n| format!("line {n}\n")).collect();
+    let mut x = Xade::start(&[("long.txt", &lines)], [1280.0, 800.0]);
+
+    x.write("look at long.txt:250");
+    x.press(Modifiers::COMMAND, Key::Enter);
+    x.wait_for("the reply with the link", |ui| {
+        ui.query_all_by_label_contains("long.txt:250").count() >= 2
+    });
+    // The user's message and the reply both carry it; either opens the file.
+    let link =
+        x.ui.query_all_by_label_contains("long.txt:250")
+            .last()
+            .expect("the link");
+    link.click();
+    // The composer is a text input too: the file's is the one that holds its lines.
+    let in_file = |n: &egui_kittest::Node<'_>| {
+        n.accesskit_node()
+            .value()
+            .is_some_and(|v| v.contains("line 250"))
+    };
+    x.wait_up_to(Duration::from_secs(10), "the file window", |ui| {
+        ui.query_all_by_role(egui::accesskit::Role::MultilineTextInput)
+            .any(|n| in_file(&n))
+    });
+    x.settle();
+    // The text starts far above the window: line 250 is the one in view.
+    let top =
+        x.ui.query_all_by_role(egui::accesskit::Role::MultilineTextInput)
+            .find(|n| in_file(n))
+            .expect("the file's text")
+            .rect()
+            .top();
+    assert!(
+        (-6000.0..-1500.0).contains(&top),
+        "the text was not scrolled to line 250: its top is at {top}"
+    );
+}

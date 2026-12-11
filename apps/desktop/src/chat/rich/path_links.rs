@@ -15,10 +15,23 @@ use crate::workspace::find::ChatFind;
 /// Link destinations with this prefix are link hooks, never URLs.
 const SCHEME: &str = "xade-file:";
 
+/// A file link clicked in chat: the file, and the line it names (`a.rs:12`, `#L12`), 1-based.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ChatLink {
+    pub path: PathBuf,
+    pub line: Option<usize>,
+}
+
+impl ChatLink {
+    fn new(path: PathBuf, line: Option<usize>) -> Self {
+        Self { path, line }
+    }
+}
+
 struct Linked {
     text: String,
-    /// `(link destination in markdown, resolved file path)` for every hooked file link.
-    hooks: Vec<(String, PathBuf)>,
+    /// `(link destination in markdown, what it opens)` for every hooked file link.
+    hooks: Vec<(String, ChatLink)>,
 }
 
 /// Linked markdown per message, so paths are checked on disk once, not every frame.
@@ -28,7 +41,7 @@ pub struct PathLinks {
 }
 
 impl PathLinks {
-    /// Renders `text` (message `id`) with existing file paths as links; returns a clicked path.
+    /// Renders `text` (message `id`) with existing file paths as links; returns a clicked link.
     pub fn markdown(
         &mut self,
         ui: &mut egui::Ui,
@@ -37,7 +50,7 @@ impl PathLinks {
         id: Uuid,
         text: &str,
         find: Option<&mut ChatFind>,
-    ) -> Option<PathBuf> {
+    ) -> Option<ChatLink> {
         self.markdown_block(ui, cache, cwd, (id, 0), text, find)
     }
 
@@ -51,7 +64,7 @@ impl PathLinks {
         (id, block): (Uuid, usize),
         text: &str,
         find: Option<&mut ChatFind>,
-    ) -> Option<PathBuf> {
+    ) -> Option<ChatLink> {
         let key = (id, block, text.len());
         let linked = self.linked.entry(key).or_insert_with(|| {
             let (text, hooks) = linkify(text, cwd, |p| {
@@ -66,9 +79,9 @@ impl PathLinks {
         }
         markdown_with_find(ui, cache, (id, block), &linked.text, find);
         let mut clicked = None;
-        for (dest, path) in &linked.hooks {
+        for (dest, link) in &linked.hooks {
             if cache.remove_link_hook(dest) == Some(true) {
-                clicked = Some(path.clone());
+                clicked = Some(link.clone());
             }
         }
         clicked
@@ -82,7 +95,7 @@ fn linkify(
     text: &str,
     cwd: &Path,
     exists: impl Fn(&Path) -> bool,
-) -> (String, Vec<(String, PathBuf)>) {
+) -> (String, Vec<(String, ChatLink)>) {
     let opts = Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS;
     let mut seen: HashMap<String, Option<PathBuf>> = HashMap::new();
     let mut resolve = |token: &str| -> Option<PathBuf> {
@@ -93,12 +106,12 @@ fn linkify(
             })
             .clone()
     };
-    // (source range, link text, destination, resolved file path when hooked)
-    let mut edits: Vec<(Range<usize>, String, String, Option<PathBuf>)> = Vec::new();
-    let mut hooks: Vec<(String, PathBuf)> = Vec::new();
-    let mut push_hook = |dest: String, path: PathBuf| {
+    // (source range, link text, destination, what it opens when hooked)
+    let mut edits: Vec<(Range<usize>, String, String, Option<ChatLink>)> = Vec::new();
+    let mut hooks: Vec<(String, ChatLink)> = Vec::new();
+    let mut push_hook = |dest: String, link: ChatLink| {
         if !hooks.iter().any(|(d, _)| d == &dest) {
-            hooks.push((dest, path));
+            hooks.push((dest, link));
         }
     };
     let mut skip = 0usize;
@@ -106,8 +119,8 @@ fn linkify(
         match event {
             Event::Start(Tag::Link { dest_url, .. }) => {
                 if skip == 0 {
-                    if let Some(path) = link_dest_path(&dest_url, cwd).filter(|p| exists(p)) {
-                        push_hook(dest_url.into_string(), path);
+                    if let Some(link) = link_dest(&dest_url, cwd).filter(|l| exists(&l.path)) {
+                        push_hook(dest_url.into_string(), link);
                     }
                 }
                 skip += 1;
@@ -119,14 +132,14 @@ fn linkify(
                 skip = skip.saturating_sub(1);
             }
             Event::Code(code) if skip == 0 => {
-                let token = strip_line_suffix(code.trim());
+                let (token, line) = split_line_suffix(code.trim());
                 if token.contains(char::is_whitespace) {
                     continue;
                 }
                 if let Some(path) = resolve(token) {
                     let label = text[range.clone()].to_string();
-                    let d = dest(&path);
-                    edits.push((range, label, d, Some(path)));
+                    let d = dest(&path, line);
+                    edits.push((range, label, d, Some(ChatLink::new(path, line))));
                 }
             }
             // Only text that is its own source, so byte offsets map 1:1.
@@ -138,11 +151,17 @@ fn linkify(
                         edits.push((at..at + core.len(), escape(core), core.to_string(), None));
                         continue;
                     }
-                    let token = strip_line_suffix(core);
+                    let (token, line) = split_line_suffix(core);
                     if let Some(path) = resolve(token) {
                         let at = range.start + start + lead;
-                        let d = dest(&path);
-                        edits.push((at..at + token.len(), escape(token), d, Some(path)));
+                        let d = dest(&path, line);
+                        // The whole `a.rs:12` is the link, so a click anywhere on it counts.
+                        edits.push((
+                            at..at + core.len(),
+                            escape(core),
+                            d,
+                            Some(ChatLink::new(path, line)),
+                        ));
                     }
                 }
             }
@@ -151,15 +170,15 @@ fn linkify(
     }
     let mut out = String::with_capacity(text.len());
     let mut at = 0;
-    for (range, label, dest, path) in edits {
+    for (range, label, dest, link) in edits {
         if range.start < at {
             continue;
         }
         out.push_str(&text[at..range.start]);
         out.push_str(&format!("[{label}](<{dest}>)"));
         // Web links open in the browser by themselves; only file links are hooks.
-        if let Some(path) = path {
-            push_hook(dest, path);
+        if let Some(link) = link {
+            push_hook(dest, link);
         }
         at = range.end;
     }
@@ -168,38 +187,56 @@ fn linkify(
 }
 
 /// Resolves an existing markdown link destination (`file://` URL or relative/absolute local path,
-/// with optional `#L...` fragment or `:line` suffix) to a filesystem path. Returns `None` for
-/// web URLs or any other scheme.
-fn link_dest_path(dest_url: &str, cwd: &Path) -> Option<PathBuf> {
-    let raw = dest_url.split('#').next().unwrap_or(dest_url).trim();
+/// with optional `#L...` fragment or `:line` suffix) to the file and line it names. Returns
+/// `None` for web URLs or any other scheme.
+fn link_dest(dest_url: &str, cwd: &Path) -> Option<ChatLink> {
+    let (raw, fragment) = match dest_url.split_once('#') {
+        Some((raw, fragment)) => (raw.trim(), Some(fragment)),
+        None => (dest_url.trim(), None),
+    };
     if raw.is_empty() {
         return None;
     }
+    let fragment_line = fragment.and_then(fragment_line);
     if let Some(rest) = raw
         .strip_prefix("file://localhost")
         .or_else(|| raw.strip_prefix("file://"))
     {
         let decoded = percent_decode(rest);
-        let stripped = strip_line_suffix(&decoded);
+        let (stripped, line) = split_line_suffix(&decoded);
         let path_str = match stripped.as_bytes() {
             // Windows file URL: `file:///C:/...` -> `C:/...`
             [b'/', drive, b':', ..] if drive.is_ascii_alphabetic() => &stripped[1..],
             _ => stripped,
         };
-        return (!path_str.is_empty()).then(|| PathBuf::from(path_str));
+        return (!path_str.is_empty())
+            .then(|| ChatLink::new(PathBuf::from(path_str), line.or(fragment_line)));
     }
     if raw.contains("://") || raw.starts_with("mailto:") {
         return None;
     }
     let decoded = percent_decode(raw);
-    let token = strip_line_suffix(&decoded);
+    let (token, line) = split_line_suffix(&decoded);
     if token.is_empty() {
         return None;
     }
+    let line = line.or(fragment_line);
     if let Some(rest) = token.strip_prefix("~/") {
-        return dirs::home_dir().map(|h| h.join(rest));
+        return dirs::home_dir().map(|h| ChatLink::new(h.join(rest), line));
     }
-    Some(cwd.join(token))
+    Some(ChatLink::new(cwd.join(token), line))
+}
+
+/// The line a `#L12`, `#L12-L20` or `#L12C3` fragment names; `None` for any other fragment.
+fn fragment_line(fragment: &str) -> Option<usize> {
+    let digits = fragment.strip_prefix('L')?;
+    line_number(digits)
+}
+
+/// The leading number of `s` as a 1-based line; `0` and non-numbers are no line.
+fn line_number(s: &str) -> Option<usize> {
+    let end = s.find(|c: char| !c.is_ascii_digit()).unwrap_or(s.len());
+    s[..end].parse().ok().filter(|&n| n > 0)
 }
 
 fn percent_decode(s: &str) -> String {
@@ -254,8 +291,13 @@ fn candidate(token: &str, cwd: &Path) -> Option<PathBuf> {
     Some(cwd.join(token))
 }
 
-fn dest(path: &Path) -> String {
-    format!("{SCHEME}{}", path.display())
+/// The hook of a link: the line is part of it, so `a.rs:10` and `a.rs:200` in one message are two
+/// hooks and a click on one never opens the other.
+fn dest(path: &Path, line: Option<usize>) -> String {
+    match line {
+        Some(n) => format!("{SCHEME}{}#L{n}", path.display()),
+        None => format!("{SCHEME}{}", path.display()),
+    }
 }
 
 /// Backslash-escapes markdown punctuation so link text renders as typed.
@@ -291,16 +333,30 @@ fn trim_punct(word: &str) -> (usize, &str) {
     (cut, core.trim_end_matches(trail))
 }
 
-/// `src/a.rs:12` and `src/a.rs:12:4` name `src/a.rs`.
-fn strip_line_suffix(token: &str) -> &str {
+/// `src/a.rs:12`, `src/a.rs:12:4` and `src/a.rs:12-20` name `src/a.rs` and line 12 (`:0` is no
+/// line).
+fn split_line_suffix(token: &str) -> (&str, Option<usize>) {
     let mut t = token;
+    let mut line = None;
     for _ in 0..2 {
         match t.rsplit_once(':') {
-            Some((head, n)) if !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()) => t = head,
+            Some((head, n)) if is_line_segment(n) => {
+                line = line_number(n);
+                t = head;
+            }
             _ => break,
         }
     }
-    t
+    (t, line)
+}
+
+/// `12` or a range `12-20`.
+fn is_line_segment(s: &str) -> bool {
+    let digits = |p: &str| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit());
+    match s.split_once('-') {
+        Some((a, b)) => digits(a) && digits(b),
+        None => digits(s),
+    }
 }
 
 #[cfg(test)]
@@ -308,7 +364,7 @@ fn strip_line_suffix(token: &str) -> &str {
 mod tests {
     use super::*;
 
-    fn run(text: &str) -> (String, Vec<(String, PathBuf)>) {
+    fn run(text: &str) -> (String, Vec<(String, ChatLink)>) {
         let files = [
             "/w/src/main.rs",
             "/w/Cargo.toml",
@@ -319,6 +375,10 @@ mod tests {
         linkify(text, Path::new("/w"), |p| {
             files.iter().any(|f| Path::new(f) == p)
         })
+    }
+
+    fn link(path: &str, line: Option<usize>) -> ChatLink {
+        ChatLink::new(PathBuf::from(path), line)
     }
 
     #[test]
@@ -332,7 +392,7 @@ mod tests {
             hooks,
             vec![(
                 "xade-file:/w/src/main.rs".to_string(),
-                PathBuf::from("/w/src/main.rs")
+                link("/w/src/main.rs", None)
             )]
         );
     }
@@ -342,11 +402,78 @@ mod tests {
         let (out, hooks) = run("See src/main.rs:12, `Cargo.toml` and (/abs/x.md).");
         assert_eq!(
             out,
-            "See [src/main.rs](<xade-file:/w/src/main.rs>):12, [`Cargo.toml`](<xade-file:/w/Cargo.toml>) and ([/abs/x.md](<xade-file:/abs/x.md>))."
+            "See [src/main.rs:12](<xade-file:/w/src/main.rs#L12>), [`Cargo.toml`](<xade-file:/w/Cargo.toml>) and ([/abs/x.md](<xade-file:/abs/x.md>))."
         );
         assert_eq!(hooks.len(), 3);
-        assert_eq!(hooks[0].0, "xade-file:/w/src/main.rs");
-        assert_eq!(hooks[0].1, PathBuf::from("/w/src/main.rs"));
+        assert_eq!(hooks[0].0, "xade-file:/w/src/main.rs#L12");
+        assert_eq!(hooks[0].1, link("/w/src/main.rs", Some(12)));
+    }
+
+    #[test]
+    fn a_line_comes_from_a_colon_suffix_a_range_or_an_l_fragment() {
+        let cases = [
+            ("src/main.rs:137", Some(137)),
+            ("src/main.rs:42:10", Some(42)),
+            ("src/main.rs:10-20", Some(10)),
+            ("src/main.rs:0", None),
+            ("src/main.rs", None),
+        ];
+        for (token, line) in cases {
+            // Plain text and inline code read the same.
+            for text in [format!("see {token} now"), format!("see `{token}` now")] {
+                let (_, hooks) = run(&text);
+                assert_eq!(hooks.len(), 1, "{text}");
+                assert_eq!(hooks[0].1, link("/w/src/main.rs", line), "{text}");
+            }
+        }
+        let md = [
+            ("file:///w/src/main.rs#L137", Some(137)),
+            ("file:///w/src/main.rs#L137-L145", Some(137)),
+            ("file:///w/src/main.rs#L12C3", Some(12)),
+            ("file:///w/src/main.rs#L0", None),
+            ("file:///w/src/main.rs#top", None),
+            ("file:///w/src/main.rs:88", Some(88)),
+            ("src/main.rs:137", Some(137)),
+            ("src/main.rs#L7", Some(7)),
+        ];
+        for (dest, line) in md {
+            let (out, hooks) = run(&format!("[x]({dest})"));
+            assert_eq!(out, format!("[x]({dest})"), "left as written");
+            assert_eq!(
+                hooks,
+                vec![(dest.to_string(), link("/w/src/main.rs", line))]
+            );
+        }
+    }
+
+    #[test]
+    fn two_links_to_one_file_at_different_lines_are_two_hooks() {
+        let (out, mut hooks) =
+            run("a src/main.rs:10, b src/main.rs:200, c src/main.rs and [d](src/main.rs:10)");
+        hooks.sort_by(|a, b| a.0.cmp(&b.0));
+        // Four destinations, each opening its own line: none shares a hook with another.
+        assert_eq!(
+            hooks,
+            vec![
+                (
+                    "src/main.rs:10".to_string(),
+                    link("/w/src/main.rs", Some(10))
+                ),
+                (
+                    "xade-file:/w/src/main.rs".to_string(),
+                    link("/w/src/main.rs", None)
+                ),
+                (
+                    "xade-file:/w/src/main.rs#L10".to_string(),
+                    link("/w/src/main.rs", Some(10))
+                ),
+                (
+                    "xade-file:/w/src/main.rs#L200".to_string(),
+                    link("/w/src/main.rs", Some(200))
+                ),
+            ]
+        );
+        assert!(out.contains("(<xade-file:/w/src/main.rs#L200>)"), "{out}");
     }
 
     #[test]
@@ -359,20 +486,14 @@ mod tests {
         assert_eq!(
             hooks,
             vec![
-                (
-                    "file:///w/Cargo.toml".into(),
-                    PathBuf::from("/w/Cargo.toml")
-                ),
+                ("file:///w/Cargo.toml".into(), link("/w/Cargo.toml", None)),
                 (
                     "file:///w/src/main.rs#L10-L20".into(),
-                    PathBuf::from("/w/src/main.rs")
+                    link("/w/src/main.rs", Some(10))
                 ),
-                (
-                    "file:///w/my%20file.md".into(),
-                    PathBuf::from("/w/my file.md")
-                ),
-                ("src/main.rs:12".into(), PathBuf::from("/w/src/main.rs")),
-                ("/abs/x.md#top".into(), PathBuf::from("/abs/x.md")),
+                ("file:///w/my%20file.md".into(), link("/w/my file.md", None)),
+                ("src/main.rs:12".into(), link("/w/src/main.rs", Some(12))),
+                ("/abs/x.md#top".into(), link("/abs/x.md", None)),
             ]
         );
     }
@@ -380,11 +501,11 @@ mod tests {
     #[test]
     fn parses_windows_file_urls() {
         assert_eq!(
-            link_dest_path("file:///C:/Users/me/notes.md#L5", Path::new("/w")),
-            Some(PathBuf::from("C:/Users/me/notes.md"))
+            link_dest("file:///C:/Users/me/notes.md#L5", Path::new("/w")),
+            Some(link("C:/Users/me/notes.md", Some(5)))
         );
-        assert_eq!(link_dest_path("mailto:a@b.com", Path::new("/w")), None);
-        assert_eq!(link_dest_path("conversation://abc", Path::new("/w")), None);
+        assert_eq!(link_dest("mailto:a@b.com", Path::new("/w")), None);
+        assert_eq!(link_dest("conversation://abc", Path::new("/w")), None);
     }
 
     #[test]

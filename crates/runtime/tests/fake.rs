@@ -2018,6 +2018,8 @@ fn review_with(
         provider: by,
         model_id: model_id.map(Into::into),
         effort,
+        instructions: None,
+        scope: xade_runtime::ReviewScope::Session(Vec::new()),
     })
     .unwrap();
 }
@@ -2076,12 +2078,20 @@ async fn a_review_is_stored_in_a_live_session_as_the_guests_message() {
     assert_eq!(message.content_text, "pong");
     assert_eq!(*suggested_prompt, None);
     assert_eq!(message.seq, 5, "after the four messages of the first turn");
+    // What the reviewing turn spent is kept with the message, and survives storage.
+    let spent = xade_runtime::parse_review_usage(message.tool_payload_json.as_deref())
+        .expect("the turn reported usage");
+    assert!(spent.output_tokens == 5 && spent.total() >= 5, "{spent:?}");
 
     // Stored, once, after the conversation.
     xade_runtime::flush(&h.writer).await;
     let (_, stored) = h.reader.load_session(id).await.unwrap();
     assert_eq!(stored.len(), 5);
     assert_eq!(stored.last().unwrap().id, message.id);
+    assert_eq!(
+        stored.last().unwrap().tool_payload_json,
+        message.tool_payload_json
+    );
 
     // The guest got the intent and the diff, on its own throwaway turn; the host saw nothing.
     let prompts = agy.prompts();
@@ -2165,6 +2175,39 @@ async fn a_review_runs_on_the_chosen_model_and_a_supported_effort() {
             ("gem", Effort::Default),
             ("fake", Effort::Default)
         ]
+    );
+}
+
+#[tokio::test]
+async fn a_review_follows_the_instructions_it_is_given() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut h, _claude, agy) = both(dir.path()).await;
+    if !dirty_repo(&h.cwd) {
+        return;
+    }
+    let id = create(&mut h, ProviderId::Claude).await;
+    send(&mut h, id, "add the greeting").await;
+
+    h.tx.send(ManagerCmd::ReviewDiff {
+        session_id: id,
+        provider: ProviderId::Antigravity,
+        model_id: None,
+        effort: None,
+        instructions: Some("Only check naming.".into()),
+        scope: xade_runtime::ReviewScope::Session(Vec::new()),
+    })
+    .unwrap();
+    h.until(10, review_ended).await;
+    let prompts = agy.prompts();
+    assert!(
+        prompts[0].starts_with("Only check naming.\n\n"),
+        "{}",
+        prompts[0]
+    );
+    assert!(prompts[0].contains("+changed") && prompts[0].contains("add the greeting"));
+    assert!(
+        !prompts[0].contains("Verdict"),
+        "the bundled text is replaced"
     );
 }
 
@@ -2312,7 +2355,7 @@ async fn closing_the_session_cancels_its_review_and_stores_nothing() {
 }
 
 #[tokio::test]
-async fn a_guest_that_asks_for_a_permission_is_denied_and_the_review_fails() {
+async fn a_guest_that_asks_for_a_permission_is_denied_but_may_still_answer() {
     let dir = tempfile::tempdir().unwrap();
     let (mut h, _claude, agy) = both(dir.path()).await;
     if !dirty_repo(&h.cwd) {
@@ -2323,8 +2366,13 @@ async fn a_guest_that_asks_for_a_permission_is_denied_and_the_review_fails() {
     *agy.next_turn.lock().unwrap() = Some(Turn::AskPermission);
     review(&h, id, ProviderId::Antigravity);
     let ev = h.until(10, review_ended).await;
-    assert!(failure(&ev).contains("permission"), "{}", failure(&ev));
+    // The request was refused, yet the review it gave afterwards is kept.
     assert_eq!(*agy.responses.lock().unwrap(), [("r1".to_string(), false)]);
+    assert!(
+        ev.iter().any(|e| matches!(&e.kind,
+            AppEventKind::DiffReviewReady { message, .. } if message.content_text == "after the denial")),
+        "{ev:?}"
+    );
     assert_eq!(*agy.deleted.lock().unwrap(), ["fake-session"]);
 }
 
@@ -2399,7 +2447,7 @@ async fn a_slash_command_keeps_the_review_for_the_next_message() {
 }
 
 #[tokio::test]
-async fn a_suggested_prompt_is_split_off_and_never_stored_or_sent_to_the_provider() {
+async fn a_suggested_prompt_is_split_off_kept_beside_the_review_and_never_sent_to_the_provider() {
     let dir = tempfile::tempdir().unwrap();
     let (mut h, claude, agy) = both(dir.path()).await;
     if !dirty_repo(&h.cwd) {
@@ -2425,6 +2473,18 @@ async fn a_suggested_prompt_is_split_off_and_never_stored_or_sent_to_the_provide
     xade_runtime::flush(&h.writer).await;
     let (_, stored) = h.reader.load_session(id).await.unwrap();
     assert_eq!(stored.last().unwrap().content_text, "Bug at f.txt:2.");
+    // The suggestion is not in the text but in the message's payload, so it outlives the event.
+    assert_eq!(
+        xade_runtime::parse_review_suggested_prompt(
+            stored.last().unwrap().tool_payload_json.as_deref()
+        )
+        .as_deref(),
+        Some("Fix f.txt line 2.")
+    );
+    assert_eq!(
+        stored.last().unwrap().tool_payload_json,
+        message.tool_payload_json
+    );
 
     send(&mut h, id, "Fix f.txt line 2.").await;
     let prompt = claude.prompts().last().unwrap().clone();

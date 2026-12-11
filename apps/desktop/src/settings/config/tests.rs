@@ -29,7 +29,8 @@ fn first_written_file_keeps_related_keys_together_and_blocks_last() {
     assert!(at("font_family") < at("code_font_family"));
     assert!(at("code_font_family") < at("font_size"));
     assert!(at("send_on_enter") < at("send_while_running"));
-    assert!(at("fork_resume_prompt") < at("shortcuts"));
+    assert!(at("fork_resume_prompt") < at("diff_review_prompt"));
+    assert!(at("diff_review_prompt") < at("shortcuts"));
     assert!(at("shortcuts") < at("theme"));
     let nested = |key: &str| text.find(&format!("\n    \"{key}\":")).unwrap();
     assert!(nested("new_session") < nested("new_file"));
@@ -276,6 +277,40 @@ fn the_fork_resume_prompt_has_its_own_key_file_and_fallback() {
     assert_eq!(text, BUNDLED_FORK_RESUME_PROMPT);
     assert!(warning.unwrap().starts_with("Fork resume prompt"));
     assert!(BUNDLED_FORK_RESUME_PROMPT.starts_with("The attached file is the state"));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn the_diff_review_prompt_has_its_own_key_file_and_fallback() {
+    assert_eq!(
+        Config::default().diff_review_prompt,
+        PathBuf::from("prompts/diff-review.md")
+    );
+    let cfg = Config::parse(r#"{"diff_review_prompt":"/tmp/d.md"}"#).unwrap();
+    assert_eq!(cfg.diff_review_prompt, PathBuf::from("/tmp/d.md"));
+    for bad in [
+        r#"{"diff_review_prompt":""}"#,
+        r#"{"diff_review_prompt":3}"#,
+    ] {
+        assert!(Config::parse(bad).is_err(), "{bad}");
+    }
+    let dir = temp_dir();
+    ensure_default_prompts(&dir);
+    let file = dir.join(DEFAULT_DIFF_REVIEW_PROMPT_FILE);
+    assert_eq!(
+        std::fs::read_to_string(&file).unwrap(),
+        BUNDLED_DIFF_REVIEW_PROMPT
+    );
+    std::fs::write(&file, "mine").unwrap();
+    ensure_default_prompts(&dir);
+    assert_eq!(
+        read_diff_review_prompt(Some(&file)),
+        ("mine".to_string(), None)
+    );
+    let (text, warning) = read_diff_review_prompt(Some(&dir.join("none.md")));
+    assert_eq!(text, BUNDLED_DIFF_REVIEW_PROMPT);
+    assert!(warning.unwrap().starts_with("Diff review prompt"));
+    assert!(BUNDLED_DIFF_REVIEW_PROMPT.starts_with("You are reviewing uncommitted code changes"));
     let _ = std::fs::remove_dir_all(&dir);
 }
 

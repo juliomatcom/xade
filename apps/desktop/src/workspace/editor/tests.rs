@@ -1105,3 +1105,271 @@ fn right_click_paste_inserts_text_and_ctrl_z_undoes_it() {
     vm.preview = true;
     assert!(!vm.paste_text(&ctx, "ignored"));
 }
+
+/// Draws `vm` for `n` frames of 16 ms in a window `width` x 700 and returns the on-screen y
+/// (the middle) of the row of the editor text that holds `marker`, from the last frame.
+fn row_y_of(
+    vm: &mut EditorVm,
+    width: f32,
+    options: TextOptions,
+    n: usize,
+    marker: &str,
+) -> Option<f32> {
+    let ctx = egui::Context::default();
+    theme::apply(&ctx);
+    let mut cache = CommonMarkCache::default();
+    let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width, 700.0));
+    let mut found = None;
+    for i in 0..n {
+        let input = egui::RawInput {
+            screen_rect: Some(screen),
+            time: Some(i as f64 * 0.016),
+            ..Default::default()
+        };
+        let mut out = ctx.run_ui(input, |ui| {
+            show(ui, vm, &mut cache, false, false, options);
+            found = ui.ctx().graphics(|g| {
+                let mut found = None;
+                for c in g
+                    .get(ui.layer_id())
+                    .into_iter()
+                    .flat_map(|l| l.all_entries())
+                {
+                    let egui::Shape::Text(t) = &c.shape else {
+                        continue;
+                    };
+                    if t.galley.text() != vm.text {
+                        continue;
+                    }
+                    for placed in &t.galley.rows {
+                        let row: String = placed.glyphs.iter().map(|g| g.chr).collect();
+                        if row.contains(marker) {
+                            found = Some(t.pos.y + placed.rect().center().y);
+                        }
+                    }
+                }
+                found
+            });
+        });
+        out.textures_delta.clear();
+    }
+    found
+}
+
+/// A file of `lines` short lines, line `at` holding `TARGET`.
+fn lines_with_target(lines: usize, at: usize) -> String {
+    (1..=lines)
+        .map(|n| {
+            if n == at {
+                "TARGET".to_string()
+            } else {
+                format!("line {n}")
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+#[test]
+fn line_start_counts_chars_and_clamps_to_the_text() {
+    let text = "ab\n\u{e9}\u{e9}\nlast";
+    assert_eq!(view::line_start(text, 1), (0, 1));
+    assert_eq!(view::line_start(text, 2), (3, 2));
+    assert_eq!(view::line_start(text, 3), (6, 3), "chars, not bytes");
+    assert_eq!(view::line_start(text, 0), (0, 1), "0 is the first line");
+    assert_eq!(
+        view::line_start(text, 999_999),
+        (6, 3),
+        "past the end is the last"
+    );
+    assert_eq!(view::line_start("", 5), (0, 1), "an empty file");
+    assert_eq!(
+        view::line_start("a\n", 2),
+        (2, 2),
+        "after a trailing newline"
+    );
+}
+
+#[test]
+fn a_pending_line_is_scrolled_to_once_and_then_left_to_the_user() {
+    let mut ed = Editors::default();
+    let id = ed.create(
+        Some(PathBuf::from("/tmp/xade-nope/a.txt")),
+        lines_with_target(400, 250),
+    );
+    let vm = ed.map.get_mut(&id).unwrap();
+    vm.pending_line = Some(250);
+    let y = row_y_of(vm, 900.0, MARKED, 60, "TARGET").expect("the row is on screen");
+    assert!(
+        (150.0..550.0).contains(&y),
+        "line 250 is in view, near the middle: y = {y}"
+    );
+    assert_eq!(vm.pending_line, None, "taken once");
+
+    // Without a request the top of the file stays where it was.
+    let mut other = Editors::default();
+    let id = other.create(
+        Some(PathBuf::from("/tmp/xade-nope/b.txt")),
+        lines_with_target(400, 250),
+    );
+    let vm = other.map.get_mut(&id).unwrap();
+    let y = row_y_of(vm, 900.0, MARKED, 60, "TARGET").unwrap();
+    assert!(y > 700.0, "still below the window: y = {y}");
+}
+
+#[test]
+fn wrapped_lines_above_do_not_throw_the_scroll_off() {
+    let wrapped = TextOptions {
+        word_wrap: true,
+        ..MARKED
+    };
+    // 12 lines of ~7 rows each above the target (kept under the inline highlighting size):
+    // `line * row_height` would be far off.
+    let long = "word ".repeat(100);
+    let mut lines: Vec<String> = (1..=12).map(|_| long.clone()).collect();
+    lines.push("TARGET".into());
+    lines.extend((0..40).map(|n| format!("after {n}")));
+    let mut ed = Editors::default();
+    let id = ed.create(
+        Some(PathBuf::from("/tmp/xade-nope/w.txt")),
+        lines.join("\n"),
+    );
+    let vm = ed.map.get_mut(&id).unwrap();
+    vm.pending_line = Some(13);
+    let y = row_y_of(vm, 600.0, wrapped, 80, "TARGET").expect("the row is on screen");
+    assert!((150.0..550.0).contains(&y), "y = {y}");
+}
+
+#[test]
+fn a_line_past_the_end_or_in_an_empty_file_is_clamped_without_a_panic() {
+    let mut ed = Editors::default();
+    let short = ed.create(
+        Some(PathBuf::from("/tmp/xade-nope/s.txt")),
+        lines_with_target(300, 300),
+    );
+    let vm = ed.map.get_mut(&short).unwrap();
+    vm.pending_line = Some(999_999);
+    let y = row_y_of(vm, 900.0, MARKED, 60, "TARGET").expect("the last line is shown");
+    assert!((0.0..700.0).contains(&y), "y = {y}");
+    assert_eq!(vm.pending_line, None);
+
+    let empty = ed.create(Some(PathBuf::from("/tmp/xade-nope/e.txt")), String::new());
+    let vm = ed.map.get_mut(&empty).unwrap();
+    vm.pending_line = Some(999_999);
+    frames(vm, 5);
+    assert_eq!(vm.pending_line, None, "consumed even with nothing to show");
+    vm.pending_line = Some(0);
+    frames(vm, 5);
+    assert_eq!(vm.pending_line, None);
+}
+
+#[test]
+fn a_line_waits_while_the_file_loads_and_for_the_source_view() {
+    let mut ed = Editors::default();
+    let id = ed.create_loading(PathBuf::from("/tmp/xade-nope/l.txt"));
+    let vm = ed.map.get_mut(&id).unwrap();
+    vm.go_to_line(Some(250));
+    frames(vm, 5);
+    assert_eq!(
+        vm.pending_line,
+        Some(250),
+        "nothing to scroll while loading"
+    );
+    vm.loading = false;
+    vm.text = lines_with_target(400, 250);
+    vm.revision += 1;
+    let y = row_y_of(vm, 900.0, MARKED, 60, "TARGET").expect("shown after the load");
+    assert!((150.0..550.0).contains(&y), "y = {y}");
+    assert_eq!(vm.pending_line, None);
+
+    // A Markdown file in preview goes to its source, where the line is.
+    let md = ed.create(
+        Some(PathBuf::from("/tmp/xade-nope/m.md")),
+        lines_with_target(400, 250),
+    );
+    let vm = ed.map.get_mut(&md).unwrap();
+    vm.preview = true;
+    vm.go_to_line(Some(250));
+    assert!(!vm.preview);
+    let y = row_y_of(vm, 900.0, MARKED, 60, "TARGET").expect("the source is shown");
+    assert!((150.0..550.0).contains(&y), "y = {y}");
+}
+
+/// Runs `n` frames of `vm` and returns the context and the faint bands of the current line that
+/// the last frame painted.
+fn current_line_bands(
+    vm: &mut EditorVm,
+    options: TextOptions,
+    n: usize,
+) -> (egui::Context, Vec<egui::Rect>) {
+    let ctx = egui::Context::default();
+    theme::apply(&ctx);
+    let mut cache = CommonMarkCache::default();
+    let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(600.0, 700.0));
+    let mut bands = Vec::new();
+    for i in 0..n {
+        let input = egui::RawInput {
+            screen_rect: Some(screen),
+            time: Some(i as f64 * 0.016),
+            ..Default::default()
+        };
+        let out = ctx.run_ui(input, |ui| {
+            show(ui, vm, &mut cache, false, false, options);
+        });
+        bands = out
+            .shapes
+            .iter()
+            .filter_map(|c| match &c.shape {
+                egui::Shape::Rect(r) if r.fill == theme::current_line() => Some(r.rect),
+                _ => None,
+            })
+            .collect();
+        out.drop_without_applying_deltas();
+    }
+    (ctx, bands)
+}
+
+#[test]
+fn going_to_a_line_focuses_the_text_and_bands_that_line() {
+    let mut ed = Editors::default();
+    let id = ed.create(
+        Some(PathBuf::from("/tmp/xade-nope/c.txt")),
+        lines_with_target(40, 5),
+    );
+    let vm = ed.map.get_mut(&id).unwrap();
+    let (_, none) = current_line_bands(vm, MARKED, 5);
+    assert!(none.is_empty(), "no band while the text has no focus");
+
+    vm.go_to_line(Some(5));
+    let (ctx, bands) = current_line_bands(vm, MARKED, 8);
+    let edit_id = editor_text_id(id);
+    assert!(ctx.memory(|m| m.has_focus(edit_id)), "the text is focused");
+    let state = egui::TextEdit::load_state(&ctx, edit_id).expect("a text state");
+    let at = state.cursor.char_range().expect("a cursor").primary.index;
+    assert_eq!(usize::from(at), view::line_start(&vm.text, 5).0);
+    let band = bands.first().expect("the line has a band");
+    assert_eq!(bands.len(), 1);
+    let row_y = row_y_of(vm, 600.0, MARKED, 8, "TARGET").expect("the target row");
+    assert!(
+        band.top() < row_y && row_y < band.bottom(),
+        "the band {band:?} holds the row at {row_y}"
+    );
+    assert!(band.height() < 40.0, "one row tall: {band:?}");
+    assert!(band.width() > 300.0, "across the text: {band:?}");
+}
+
+#[test]
+fn the_band_covers_every_row_of_a_wrapped_line() {
+    let wrapped = TextOptions {
+        word_wrap: true,
+        ..MARKED
+    };
+    let text = format!("first\n{}\nlast", "word ".repeat(100));
+    let mut ed = Editors::default();
+    let id = ed.create(Some(PathBuf::from("/tmp/xade-nope/cw.txt")), text);
+    let vm = ed.map.get_mut(&id).unwrap();
+    vm.go_to_line(Some(2));
+    let (_, bands) = current_line_bands(vm, wrapped, 8);
+    let band = bands.first().expect("a band");
+    assert!(band.height() > 60.0, "several rows tall: {band:?}");
+}

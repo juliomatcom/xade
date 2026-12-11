@@ -29,11 +29,11 @@ Works with Claude Code, Codex, Antigravity, OpenCode, Grok and GitHub Copilot, a
 - Attach files and screenshots (`+`, clipboard paste, or `@` mentions) in solo and team chats.
 - Import and resume your existing Claude Code and Codex sessions.
 - Search saved sessions. Typos are fine in titles.
-- Review code changes in a side-by-side diff before they are applied, and open any file in VS Code.
+- Review code changes in a side-by-side diff before they are applied, or bring in any other available agent for a one-click read-only diff review of the session's changes (with customizable review instructions, token usage, and a one-click suggested follow-up prompt).
 - Turn auto-approve on or off per session. With it on, changes still show up for review afterwards.
 - See usage quota in the top bar for providers that report it, with reset times on hover.
 - Pick the model and effort level, and see context and token meters.
-- Select message text to copy or quote it into the prompt. Links in chat open in your default browser.
+- Select message text to copy or quote it into the prompt. Local file links (including `file:line`) open directly at that line in Xade's editor; web links open in your default browser.
 - The git branch and changed-file count stay visible in the bottom bar.
 - Auto mode and the model choice carry over to new sessions.
 - **Computer Use.** Let a session see and control other apps on your computer, with a Stop shortcut and approvals as usual. macOS first; Windows and Linux X11 are a preview. [How it works](docs/computer-use.md).
@@ -82,7 +82,6 @@ Linux needs a Vulkan-capable GPU driver and, for file dialogs, xdg-desktop-porta
 
 - At least one agent CLI, installed and logged in: Claude Code (check with `claude auth status`), Codex (`codex login`), Antigravity (`agy`), OpenCode 2.0 or newer (`opencode auth login`), the unified Grok Build CLI (`grok login`) or GitHub Copilot CLI (`copilot login`)
 - git
-- VS Code with the `code` command (optional, for opening files from the diff view)
 
 ## Build and run
 

@@ -34,6 +34,8 @@ pub struct Strings {
     pub session_review_tip: &'static str,
     /// Why the review button is off: no provider to review with.
     pub session_review_no_provider: &'static str,
+    /// Tip of the disabled Review button while this session has changed no file.
+    pub session_review_no_changes: &'static str,
     /// Review menu entry for a provider.
     pub session_review_to: fn(&str) -> String,
     /// Shown while a provider reviews the changes.
@@ -557,6 +559,7 @@ pub const EN: Strings = Strings {
     session_fork_tip: "Fork this session to a provider",
     session_review_tip: "Have another provider review the uncommitted changes",
     session_review_no_provider: "No provider available to review",
+    session_review_no_changes: "This session has not changed any file yet",
     session_review_to: |name| format!("Review with {name}"),
     session_review_running: |name| format!("{name} reviewing\u{2026}"),
     menu_review_changes: "Review diff",

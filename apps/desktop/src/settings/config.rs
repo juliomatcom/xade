@@ -53,6 +53,9 @@ pub const DEFAULT_FORK_PROMPT_FILE: &str = "prompts/fork-handoff.md";
 pub const BUNDLED_FORK_RESUME_PROMPT: &str =
     include_str!("../../../../assets/prompts/fork-resume.md");
 pub const DEFAULT_FORK_RESUME_PROMPT_FILE: &str = "prompts/fork-resume.md";
+/// What a diff review's reviewer is told to do (same handling as the fork prompt).
+pub const BUNDLED_DIFF_REVIEW_PROMPT: &str = xade_runtime::BUNDLED_DIFF_REVIEW_PROMPT;
+pub const DEFAULT_DIFF_REVIEW_PROMPT_FILE: &str = "prompts/diff-review.md";
 /// The note a new provider conversation starts with, so models know chat renders visuals (same
 /// handling as the fork prompt).
 pub const BUNDLED_RICH_OUTPUT_PROMPT: &str =
@@ -121,6 +124,8 @@ pub struct Config {
     pub fork_handoff_prompt: PathBuf,
     /// File with the preamble a fork's first prompt ends its hand-off with; same path rules.
     pub fork_resume_prompt: PathBuf,
+    /// File with the instructions a diff review's reviewer gets; same path rules.
+    pub diff_review_prompt: PathBuf,
     /// File with the rich output note; same path rules, `None` sends none.
     pub rich_output_prompt: Option<PathBuf>,
     pub shortcuts: Arc<Keymap>,
@@ -172,6 +177,7 @@ impl Default for Config {
                 .collect(),
             fork_handoff_prompt: PathBuf::from(DEFAULT_FORK_PROMPT_FILE),
             fork_resume_prompt: PathBuf::from(DEFAULT_FORK_RESUME_PROMPT_FILE),
+            diff_review_prompt: PathBuf::from(DEFAULT_DIFF_REVIEW_PROMPT_FILE),
             rich_output_prompt: Some(PathBuf::from(DEFAULT_RICH_OUTPUT_PROMPT_FILE)),
             shortcuts: Arc::default(),
             language: None,
@@ -318,6 +324,13 @@ impl Config {
                 cfg.fork_resume_prompt = PathBuf::from(s.trim());
             }
             Some(_) => return Err("fork_resume_prompt must be a file path".into()),
+        }
+        match obj.get("diff_review_prompt") {
+            None => {}
+            Some(Value::String(s)) if !s.trim().is_empty() => {
+                cfg.diff_review_prompt = PathBuf::from(s.trim());
+            }
+            Some(_) => return Err("diff_review_prompt must be a file path".into()),
         }
         match obj.get("rich_output_prompt") {
             None => {}

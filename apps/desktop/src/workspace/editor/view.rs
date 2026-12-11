@@ -333,6 +333,7 @@ pub(super) fn edit(ui: &mut egui::Ui, vm: &mut EditorVm, options: TextOptions) {
         gutter,
         text_galley,
         last_cursor,
+        pending_line,
         ..
     } = vm;
     let id = *id;
@@ -372,6 +373,23 @@ pub(super) fn edit(ui: &mut egui::Ui, vm: &mut EditorVm, options: TextOptions) {
                 if focused && options.insert_spaces {
                     tab_to_spaces(ui, options.tab_size);
                 }
+                // A link asked for a line: the cursor goes to its start and the text takes focus,
+                // before the edit is laid out, so the band and the caret land there this frame.
+                if let Some(line) = *pending_line {
+                    let (start, _) = line_start(text, line);
+                    let mut state =
+                        egui::TextEdit::load_state(ui.ctx(), edit_id).unwrap_or_default();
+                    state
+                        .cursor
+                        .set_char_range(Some(egui::text::CCursorRange::one(
+                            egui::text::CCursor::new(start),
+                        )));
+                    state.store(ui.ctx(), edit_id);
+                    ui.memory_mut(|m| m.request_focus(edit_id));
+                }
+                // The band under the cursor's line goes beneath the text: its slot is taken now
+                // and filled once the rows are known.
+                let band = ui.painter().add(egui::Shape::Noop);
                 let output = egui::TextEdit::multiline(text)
                     .id(edit_id)
                     .code_editor()
@@ -399,6 +417,20 @@ pub(super) fn edit(ui: &mut egui::Ui, vm: &mut EditorVm, options: TextOptions) {
                     let pos = egui::pos2(numbers.left(), output.galley_pos.y);
                     ui.painter().galley(pos, numbers_galley, color);
                 }
+                if output.response.has_focus() {
+                    if let Some(range) = output.cursor_range {
+                        let rect = cursor_line_rect(
+                            &output.galley,
+                            output.galley_pos,
+                            range.primary.index.into(),
+                            output.response.rect,
+                        );
+                        ui.painter().set(
+                            band,
+                            egui::Shape::rect_filled(rect, 0.0, theme::current_line()),
+                        );
+                    }
+                }
                 if let Some(mark) =
                     crate::workspace::find::mark(ui.ctx(), crate::workspace::WindowKind::Editor(id))
                 {
@@ -411,6 +443,11 @@ pub(super) fn edit(ui: &mut egui::Ui, vm: &mut EditorVm, options: TextOptions) {
                 }
                 if options.show_whitespace {
                     paint_whitespace(ui, &output.galley, output.galley_pos);
+                }
+                // A link asked for a line: scrolled to once, now that the rows exist.
+                if let Some(line) = pending_line.take() {
+                    let rect = line_rect(&output.galley, output.galley_pos, text, line);
+                    ui.scroll_to_rect(rect, Some(egui::Align::Center));
                 }
                 // Follows the cursor only while the text has focus: clicking into a session's
                 // composer must not forget what was selected here.
@@ -427,6 +464,52 @@ pub(super) fn edit(ui: &mut egui::Ui, vm: &mut EditorVm, options: TextOptions) {
             });
         });
     crate::ui::selection_menu::transcript(ui, scrolled.inner_rect);
+}
+
+/// The band across the whole line (every row of it, when it wraps) that holds the char `index`,
+/// as wide as `bounds`, `pos` being the galley's own position.
+pub(super) fn cursor_line_rect(
+    galley: &egui::Galley,
+    pos: egui::Pos2,
+    index: usize,
+    bounds: egui::Rect,
+) -> egui::Rect {
+    let at = egui::text::CCursor::new(index);
+    let first = galley.pos_from_cursor(galley.cursor_begin_of_paragraph(&at));
+    let last = galley.pos_from_cursor(galley.cursor_end_of_paragraph(&at));
+    egui::Rect::from_min_max(
+        egui::pos2(bounds.left(), pos.y + first.min.y),
+        egui::pos2(bounds.right(), pos.y + last.max.y),
+    )
+}
+
+/// The char index where the 1-based `line` of `text` starts, with the line it really is: a line
+/// past the end is the last one, and `0` the first.
+pub(super) fn line_start(text: &str, line: usize) -> (usize, usize) {
+    let last = text.split('\n').count();
+    let line = line.clamp(1, last);
+    let start = text
+        .split('\n')
+        .take(line - 1)
+        .map(|l| l.chars().count() + 1)
+        .sum();
+    (start, line)
+}
+
+/// Where the 1-based `line` of `text` is on screen, from the galley it was laid out in (a line
+/// that wraps starts on its first row), `pos` being the galley's own position.
+pub(super) fn line_rect(
+    galley: &egui::Galley,
+    pos: egui::Pos2,
+    text: &str,
+    line: usize,
+) -> egui::Rect {
+    let (start, _) = line_start(text, line);
+    let row = galley.pos_from_cursor(egui::text::CCursor::new(start));
+    egui::Rect::from_min_max(
+        egui::pos2(pos.x + row.min.x, pos.y + row.min.y),
+        egui::pos2(pos.x + row.min.x + 1.0, pos.y + row.max.y),
+    )
 }
 
 /// Turns this frame's plain Tab presses into `tab_size` spaces of typed text; Shift+Tab and any

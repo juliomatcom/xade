@@ -309,7 +309,7 @@ fn a_pasted_image_counts_while_in_flight_and_never_underflows() {
 }
 
 #[test]
-fn a_review_shows_while_it_runs_lands_in_the_chat_and_never_overwrites_a_draft() {
+fn a_review_shows_while_it_runs_lands_in_the_chat_and_never_touches_the_draft() {
     let rt = tokio::runtime::Runtime::new().unwrap();
     let (mut app, dir) = test_app(&rt);
     let session = new_session_row();
@@ -340,7 +340,7 @@ fn a_review_shows_while_it_runs_lands_in_the_chat_and_never_overwrites_a_draft()
     }));
     assert_eq!(app.sessions[&id].review_running, Some(ProviderId::Codex));
 
-    // Ready: the review joins the chat and the suggestion fills an empty box.
+    // Ready: the review joins the chat; its suggested prompt waits there, not in the box.
     app.on_app_event(event(AppEventKind::DiffReviewReady {
         reviewer: ProviderId::Codex,
         message: review("Bug."),
@@ -349,9 +349,9 @@ fn a_review_shows_while_it_runs_lands_in_the_chat_and_never_overwrites_a_draft()
     let vm = &app.sessions[&id];
     assert_eq!(vm.review_running, None);
     assert_eq!(vm.messages.last().unwrap().content_text, "Bug.");
-    assert_eq!(vm.input, "Fix the bug.");
+    assert_eq!(vm.input, "");
 
-    // A draft is never replaced.
+    // A draft is never touched.
     app.sessions.get_mut(&id).unwrap().input = "my own words".into();
     app.on_app_event(event(AppEventKind::DiffReviewReady {
         reviewer: ProviderId::Codex,

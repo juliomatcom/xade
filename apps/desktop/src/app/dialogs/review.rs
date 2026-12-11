@@ -6,11 +6,13 @@ use std::path::Path;
 
 use egui::RichText;
 use xade_core::{Effort, ModelOption, ProviderId, SessionId};
-use xade_runtime::ManagerCmd;
+use xade_runtime::{ManagerCmd, ReviewScope};
 
+use crate::app::msg::UiMsg;
 use crate::app::App;
 use crate::chat::composer::{effort_choices, effort_label};
 use crate::chat::conversation;
+use crate::settings::config;
 use crate::settings::theme;
 use crate::workspace::WindowKind;
 
@@ -27,6 +29,11 @@ pub struct ReviewModal {
     pub provider: ProviderId,
     pub model_id: String,
     pub effort: Effort,
+    /// How many files this session is known to have changed; the scope toggle shows only when
+    /// there are some.
+    pub session_files: usize,
+    /// Review every uncommitted change instead of the session's files.
+    pub whole_tree: bool,
 }
 
 /// One provider's entry in `review_prefs.json`.
@@ -92,7 +99,25 @@ pub fn initial_choice(
 }
 
 impl App {
-    /// Opens the dialog for a review of `session_id` by `provider`, on the saved choice.
+    /// The files the session is known to have changed, sorted, without repeats.
+    fn session_files(&self, session_id: SessionId) -> Vec<std::path::PathBuf> {
+        let mut files: Vec<std::path::PathBuf> = self
+            .sessions
+            .get(&session_id)
+            .map(|vm| {
+                vm.turn_files
+                    .values()
+                    .flat_map(|c| c.files.iter().map(|f| f.path.clone()))
+                    .collect()
+            })
+            .unwrap_or_default();
+        files.sort();
+        files.dedup();
+        files
+    }
+
+    /// Opens the dialog for a review of `session_id` by `provider`, on the saved choice and
+    /// scoped to the session's own files.
     pub fn open_review_modal(&mut self, session_id: SessionId, provider: ProviderId) {
         let Some(p) = self.provider(provider) else {
             return;
@@ -108,6 +133,8 @@ impl App {
             provider,
             model_id,
             effort,
+            session_files: self.session_files(session_id).len(),
+            whole_tree: false,
         });
     }
 
@@ -138,13 +165,54 @@ impl App {
             .collect()
     }
 
-    /// Brings the session's window forward, then asks for the model to review it with.
+    /// Brings the session's window forward, then asks for the model to review it with. From the
+    /// Git Changes list, which shows every uncommitted change, the review covers all of them.
     pub fn open_review_for(&mut self, session_id: SessionId, provider: ProviderId) {
         let kind = WindowKind::Session(session_id);
         self.focused = Some(kind);
         self.raise = Some(kind);
         self.view = crate::app::View::Workspace;
         self.open_review_modal(session_id, provider);
+        if let Some(m) = self.review_modal.as_mut() {
+            m.whole_tree = true;
+        }
+    }
+
+    /// Reads the reviewer's instructions off the UI thread (the bundled ones on any failure, with
+    /// a warning), then sends the review.
+    fn start_review(
+        &self,
+        session_id: SessionId,
+        provider: ProviderId,
+        model_id: String,
+        effort: Effort,
+        whole_tree: bool,
+    ) {
+        let path = self
+            .config_watch
+            .as_ref()
+            .and_then(|w| w.path().parent())
+            .map(|dir| dir.join(&self.config.diff_review_prompt));
+        let scope = if whole_tree {
+            ReviewScope::WorkingTree
+        } else {
+            ReviewScope::Session(self.session_files(session_id))
+        };
+        let (cmd_tx, bridge) = (self.cmd_tx.clone(), self.bridge.clone());
+        self.rt.spawn_blocking(move || {
+            let (text, warning) = config::read_diff_review_prompt(path.as_deref());
+            if let Some(w) = warning {
+                bridge.send(UiMsg::Warn(w));
+            }
+            let _ = cmd_tx.send(ManagerCmd::ReviewDiff {
+                session_id,
+                provider,
+                model_id: Some(model_id),
+                effort: Some(effort),
+                instructions: Some(text),
+                scope,
+            });
+        });
     }
 
     /// Remembers the choice and writes the file off the UI thread.
@@ -238,6 +306,16 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                     }
                 });
         }
+        if modal.session_files > 0 {
+            ui.add_space(10.0);
+            let line = if modal.whole_tree {
+                t.review_modal_scope_all.to_string()
+            } else {
+                (t.review_modal_scope_session)(modal.session_files)
+            };
+            ui.label(RichText::new(line).color(theme::text_muted()));
+            crate::ui::controls::checkbox(ui, &mut modal.whole_tree, t.review_modal_all);
+        }
         ui.add_space(12.0);
         crate::ui::modal_actions(ui, |ui| {
             start = ui
@@ -253,12 +331,13 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
     let enter = ctx.input(|i| i.key_pressed(egui::Key::Enter)) && !egui::Popup::is_any_open(ctx);
     if start || enter {
         if let Some(m) = app.review_modal.take() {
-            let _ = app.cmd_tx.send(ManagerCmd::ReviewDiff {
+            app.start_review(
                 session_id,
                 provider,
-                model_id: Some(m.model_id.clone()),
-                effort: Some(m.effort),
-            });
+                m.model_id.clone(),
+                m.effort,
+                m.whole_tree,
+            );
             app.remember_review_choice(provider, m.model_id, m.effort);
         }
     } else if cancel || resp.should_close() {
@@ -395,21 +474,143 @@ mod tests {
         assert!(cmds.try_recv().is_err(), "nothing starts by itself");
         frame(&mut app, vec![enter]);
         assert!(app.review_modal.is_none());
-        match cmds.try_recv().unwrap() {
+        // Sent once the instructions are read, off the UI thread.
+        let sent = std::time::Instant::now();
+        let cmd = loop {
+            match cmds.try_recv() {
+                Ok(cmd) => break cmd,
+                Err(_) if sent.elapsed() < std::time::Duration::from_secs(5) => {
+                    std::thread::sleep(std::time::Duration::from_millis(5));
+                }
+                Err(e) => panic!("the review was not sent: {e}"),
+            }
+        };
+        match cmd {
             ManagerCmd::ReviewDiff {
                 session_id,
                 provider,
                 model_id,
                 effort,
+                instructions,
+                ..
             } => {
                 assert_eq!((session_id, provider), (id, ProviderId::Claude));
                 assert_eq!((model_id, effort), (Some(first.clone()), Some(Effort::Low)));
+                // No settings file here: the bundled instructions.
+                assert_eq!(
+                    instructions.as_deref(),
+                    Some(config::BUNDLED_DIFF_REVIEW_PROMPT)
+                );
             }
             _ => panic!("not a review"),
         }
         assert_eq!(
             app.review_prefs.get(&ProviderId::Claude),
             Some(&(first, Effort::Low))
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Presses Enter in the dialog and returns the review it sent.
+    fn start_with_enter(
+        app: &mut App,
+        ctx: &egui::Context,
+        cmds: &mut tokio::sync::mpsc::UnboundedReceiver<ManagerCmd>,
+    ) -> ReviewScope {
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(1000.0, 700.0),
+            )),
+            events: vec![egui::Event::Key {
+                key: egui::Key::Enter,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers::NONE,
+            }],
+            ..Default::default()
+        };
+        ctx.run_pass(input, |ctx| show(app, ctx))
+            .textures_delta
+            .clear();
+        let sent = std::time::Instant::now();
+        loop {
+            match cmds.try_recv() {
+                Ok(ManagerCmd::ReviewDiff { scope, .. }) => return scope,
+                Ok(_) => {}
+                Err(_) if sent.elapsed() < std::time::Duration::from_secs(5) => {
+                    std::thread::sleep(std::time::Duration::from_millis(5));
+                }
+                Err(e) => panic!("the review was not sent: {e}"),
+            }
+        }
+    }
+
+    #[test]
+    fn a_review_covers_the_sessions_files_unless_the_whole_tree_is_chosen() {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap();
+        let dir = dir();
+        let ctx = egui::Context::default();
+        crate::settings::theme::apply(&ctx);
+        let mut app = App::for_test(&ctx, rt.handle().clone(), &dir.join("workspace.db"));
+        let (tx, mut cmds) = tokio::sync::mpsc::unbounded_channel();
+        app.cmd_tx = tx;
+        let mut vm = crate::chat::composer::test_support::vm(String::new());
+        let id = vm.session.id;
+        let file = |name: &str| crate::chat::turn_files::TurnFile {
+            path: name.into(),
+            added: 1,
+            removed: 0,
+            old: String::new(),
+            new: "x".into(),
+        };
+        // Two turns, one file in both: it counts once, and the list is sorted.
+        for files in [vec![file("b.rs"), file("a.rs")], vec![file("b.rs")]] {
+            vm.turn_files.insert(
+                uuid::Uuid::new_v4(),
+                crate::chat::turn_files::TurnChanges { files },
+            );
+        }
+        app.sessions.insert(id, vm);
+
+        // From the header or a turn card: the session's files.
+        app.open_review_modal(id, ProviderId::Claude);
+        let m = app.review_modal.as_ref().unwrap();
+        assert_eq!((m.session_files, m.whole_tree), (2, false));
+        let scope = start_with_enter(&mut app, &ctx, &mut cmds);
+        assert_eq!(
+            scope,
+            ReviewScope::Session(vec!["a.rs".into(), "b.rs".into()])
+        );
+
+        // From the Git Changes list, which shows everything: the whole tree.
+        app.open_review_for(id, ProviderId::Claude);
+        assert!(app.review_modal.as_ref().unwrap().whole_tree);
+        assert_eq!(
+            start_with_enter(&mut app, &ctx, &mut cmds),
+            ReviewScope::WorkingTree
+        );
+
+        // The toggle is the user's: turning it on from the session's own dialog works too.
+        app.open_review_modal(id, ProviderId::Claude);
+        app.review_modal.as_mut().unwrap().whole_tree = true;
+        assert_eq!(
+            start_with_enter(&mut app, &ctx, &mut cmds),
+            ReviewScope::WorkingTree
+        );
+
+        // A session with no known file has nothing to scope by, and no toggle to show.
+        let bare = crate::chat::composer::test_support::vm(String::new());
+        let bare_id = bare.session.id;
+        app.sessions.insert(bare_id, bare);
+        app.open_review_modal(bare_id, ProviderId::Claude);
+        assert_eq!(app.review_modal.as_ref().unwrap().session_files, 0);
+        assert_eq!(
+            start_with_enter(&mut app, &ctx, &mut cmds),
+            ReviewScope::Session(Vec::new())
         );
         let _ = std::fs::remove_dir_all(&dir);
     }

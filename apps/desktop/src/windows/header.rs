@@ -56,7 +56,14 @@ pub fn header_with_menu(
             ui.style_mut().interaction.selectable_labels = false;
             ui.set_height(HEADER_HEIGHT - 14.0);
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if controls::close_window_button(ui, icons::CLOSE, close_tip).clicked() {
+                if controls::close_window_button(
+                    ui,
+                    icons::CLOSE,
+                    close_tip,
+                    &keymap::shortcut_text(Action::CloseWindow),
+                )
+                .clicked()
+                {
                     out.close = true;
                 }
                 let (glyph, tip) = if collapsed {
@@ -64,7 +71,7 @@ pub fn header_with_menu(
                 } else {
                     (icons::COLLAPSE, t.win_collapse)
                 };
-                if controls::window_button(ui, glyph, tip).clicked() {
+                if controls::window_button(ui, glyph, tip, "").clicked() {
                     out.collapse = true;
                 }
                 let (glyph, tip) = if maximized {
@@ -72,7 +79,9 @@ pub fn header_with_menu(
                 } else {
                     (icons::MAXIMIZE, t.win_maximize)
                 };
-                if controls::window_button(ui, glyph, tip).clicked() {
+                if controls::window_button(ui, glyph, tip, &keymap::shortcut_text(Action::Maximize))
+                    .clicked()
+                {
                     out.maximize = true;
                 }
                 badge(ui);

@@ -631,7 +631,14 @@ impl Actor {
             };
             let seq = self.next_seq;
             self.next_seq += 1;
-            let m = guest_message(self.session.id, seq, review.reviewer, review.text.clone());
+            let m = guest_message(
+                self.session.id,
+                seq,
+                review.reviewer,
+                review.text.clone(),
+                &review.usage,
+                review.suggested_prompt.as_deref(),
+            );
             self.store_message(m.clone());
             self.pending_guest_reviews
                 .push((review.reviewer_name, review.text));

@@ -640,7 +640,8 @@ fn body(
 
             ui.label(theme::title(t.computer_vision_heading, 14.0));
             ui.add_space(4.0);
-            ui.checkbox(
+            crate::ui::controls::checkbox(
+                ui,
                 &mut dialog.settings.allow_screenshots,
                 t.computer_screenshots,
             );

@@ -2,7 +2,7 @@
 
 use std::borrow::Cow;
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use egui::{Color32, RichText};
 use egui_commonmark::CommonMarkCache;
@@ -14,7 +14,7 @@ use crate::app::SessionVm;
 use crate::chat::changes_summary;
 use crate::chat::media::MediaCache;
 use crate::chat::rich::message::RichView;
-use crate::chat::rich::path_links::PathLinks;
+use crate::chat::rich::path_links::{ChatLink, PathLinks};
 use crate::chat::rich::tool_card::{self, CardStatus};
 use crate::settings::theme;
 use crate::ui::scroll_list::{self, RowSpec};
@@ -35,13 +35,13 @@ pub(crate) use errors::*;
 pub(crate) use symbols::*;
 pub use transcript::*;
 
-/// Draws the transcript; returns a file path the user clicked.
+/// Draws the transcript; returns a file link the user clicked.
 pub fn show(
     ui: &mut egui::Ui,
     vm: &mut SessionVm,
     md_cache: &mut CommonMarkCache,
     media: &MediaCache,
-) -> Option<PathBuf> {
+) -> Option<ChatLink> {
     let t = &crate::i18n::t().chat;
     let mark_target = match vm.session.multi_session_id {
         Some(mid) => crate::workspace::WindowKind::MultiSession(mid),
@@ -62,6 +62,7 @@ pub fn show(
     let mut changes_review = None;
     let mut turn_review: Option<(uuid::Uuid, usize)> = None;
     let mut review_pick = None;
+    let mut use_prompt: Option<String> = None;
     let SessionVm {
         cwd,
         messages,
@@ -209,13 +210,19 @@ pub fn show(
                                                 session_id: Some(session_id),
                                                 multi_id,
                                             };
-                                            if is_multi {
+                                            let opened = if is_multi {
                                                 render_multi_assistant(
                                                     ui, &mut view, &chat, id, text,
                                                 )
                                             } else {
                                                 card::message(ui, &mut view, &chat, id, text)
+                                            };
+                                            if is_diff_review(m) {
+                                                use_prompt = use_prompt
+                                                    .take()
+                                                    .or(suggested_prompt_card(ui, m));
                                             }
+                                            opened
                                         })
                                     });
                                     open = open.take().or(clicked);
@@ -389,6 +396,10 @@ pub fn show(
     scroll_nav::show(ui, &out, nav_id);
     if review_pick.is_some() {
         vm.review_pick = review_pick;
+    }
+    if let Some(prompt) = use_prompt {
+        vm.input = prompt;
+        vm.focus_input = true;
     }
     if let Some(id) = review {
         vm.open_diff(&id);

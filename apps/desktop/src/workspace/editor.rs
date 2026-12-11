@@ -139,6 +139,9 @@ pub struct EditorVm {
     pub loading: bool,
     /// The frame a switch between preview and source was asked in, until it is made.
     switching: Option<u64>,
+    /// A 1-based line to scroll the source to as soon as it is laid out, asked for by a link; the
+    /// view takes it once, so later frames never fight the user's own scrolling.
+    pub pending_line: Option<usize>,
     pub disk_mtime: Option<SystemTime>,
     /// The file changed on disk while this editor had unsaved edits.
     pub disk_changed: bool,
@@ -401,7 +404,11 @@ impl EditorVm {
         self.revision += 1;
         match loaded.content {
             FileContent::Text(text) => self.text = text,
-            FileContent::Image(pixels) => self.set_image(pixels),
+            FileContent::Image(pixels) => {
+                // No lines to go to in a picture.
+                self.pending_line = None;
+                self.set_image(pixels);
+            }
         }
         if let Some(mut highlighted) = loaded.highlighted {
             highlighted.set_revision(self.revision);
@@ -449,6 +456,17 @@ impl EditorVm {
 
     pub fn is_image(&self) -> bool {
         self.image.is_some()
+    }
+
+    /// Asks the view to scroll to the 1-based `line` (`None` asks nothing). Lines exist in the
+    /// source, so a Markdown file shown as a preview, or about to be, goes back to source first.
+    pub fn go_to_line(&mut self, line: Option<usize>) {
+        let Some(line) = line.filter(|_| !self.is_image()) else {
+            return;
+        };
+        self.pending_line = Some(line);
+        self.preview = false;
+        self.switching = None;
     }
 
     /// Replaces the displayed image after an off-thread reload, keeping the zoom choice. The
@@ -522,6 +540,7 @@ impl Editors {
                 preview: false,
                 loading: false,
                 switching: None,
+                pending_line: None,
                 disk_mtime,
                 disk_changed: false,
                 collapsed: false,
@@ -556,6 +575,7 @@ impl Editors {
                 preview: false,
                 loading: false,
                 switching: None,
+                pending_line: None,
                 disk_mtime,
                 disk_changed: false,
                 collapsed: false,

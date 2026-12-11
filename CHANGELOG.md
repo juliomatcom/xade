@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.28.0
+
+- **Session-scoped diff reviews & custom prompt**: guest diff reviews now default to only the files changed in the current session (with an option in the review dialog to review all uncommitted changes, and the git changes dialog defaulting to the whole tree). The review instructions are now editable via `diff_review_prompt` (`prompts/diff-review.md`) in `settings.json`, and reviewers can read surrounding repository files for context while staying read-only.
+- **Suggested prompt card & review token usage**: guest reviews now display how many tokens they spent (with an In/Out/Cached breakdown on hover) beside the **DIFF REVIEW** badge, and any suggested follow-up prompt appears in a **Suggested prompt** card below the review with a **Use prompt** button instead of overwriting your message box.
+- **Jump to `file:line` & editor current-line highlight**: clicking a local file link with a line number (such as `README.md:137` or `#L137`) opens the file, focuses the editor, places the cursor on that line, and scrolls it into view. Text editors now paint a subtle `current_line` highlight band behind the active line (customizable in `settings.json`).
+- **Shortcut hints on window controls**: hovering Close and Maximize/Restore buttons now shows their configured keyboard shortcuts.
+
 ## 0.27.0
 
 - **One-click guest diff review**: ask any available agent to review all uncommitted changes in the workspace at any point from a session's header button, right-click menu, a turn's changes card, or the git diff dialogs. Pick the model and thinking effort in a quick modal (remembered per provider); the reviewer runs in an isolated read-only turn with its hopping CLI icon, posts its findings under its own avatar with a **DIFF REVIEW** badge, and leaves immediately.

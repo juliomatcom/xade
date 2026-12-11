@@ -30,9 +30,23 @@ pub use memory::{
     MemoryMutation, MemoryRefusal, MemorySnapshot, MemorySource, MemoryStore, MemoryStoreError,
     MemoryUpdate, Place as MemoryPlace, TeamRef,
 };
-pub use review::DIFF_REVIEW_TOOL;
+pub use review::{
+    parse_review_suggested_prompt, parse_review_usage, ReviewUsage, BUNDLED_DIFF_REVIEW_PROMPT,
+    DIFF_REVIEW_TOOL,
+};
 pub use team::{TeamStore, TeamStoreError};
 pub use transcript::transcript;
+
+/// Which uncommitted changes a diff review looks at.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ReviewScope {
+    /// The files this session changed: these (e.g. the window's `turn_files`, which also sees
+    /// Bash edits) plus those of its edit tool calls. With none known, or more than a pathspec
+    /// list can carry, the whole working tree is reviewed.
+    Session(Vec<PathBuf>),
+    /// Every uncommitted change under the session's folder.
+    WorkingTree,
+}
 
 pub enum ManagerCmd {
     Create {
@@ -121,6 +135,9 @@ pub enum ManagerCmd {
         provider: ProviderId,
         model_id: Option<String>,
         effort: Option<Effort>,
+        /// What the reviewer is told to do; `None` is `BUNDLED_DIFF_REVIEW_PROMPT`.
+        instructions: Option<String>,
+        scope: ReviewScope,
     },
     /// Stops the session's running review; it ends with `DiffReviewFailed`.
     CancelReviewDiff {
