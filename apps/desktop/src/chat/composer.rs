@@ -71,7 +71,11 @@ pub fn show(ui: &mut egui::Ui, vm: &mut SessionVm, env: &Env) -> ComposerOut {
     let id = vm.session.id;
     let idle = vm.status == SessionStatus::Idle;
     let streaming = vm.status == SessionStatus::Streaming;
-    let running = streaming || vm.status == SessionStatus::NeedsApproval;
+    // A prompt waiting for its snapshot, or a rewind under way, holds later messages back.
+    let running = streaming
+        || vm.status == SessionStatus::NeedsApproval
+        || vm.rewind.sending
+        || vm.rewind.busy;
 
     // `Some(other)`: send requested, `other` = the opposite of the setting while running.
     let mut send: Option<bool> = None;
@@ -230,6 +234,7 @@ pub fn show(ui: &mut egui::Ui, vm: &mut SessionVm, env: &Env) -> ComposerOut {
     if send.is_some() && memory::is_command(ui.ctx(), &vm.input) {
         send = None;
         let _ = env.cmd_tx.send(ManagerCmd::Send {
+            message_id: None,
             session_id: id,
             text: std::mem::take(&mut vm.input),
             delivery: None,
@@ -397,15 +402,25 @@ pub(crate) fn controls_row<R>(
 
 /// Shows the user's message and hands it to the session.
 pub fn send_now(vm: &mut SessionVm, env_cmd: &Env, text: String, delivery: Option<Delivery>) {
-    push_user_message(vm, text.clone(), delivery);
+    let message_id = push_user_message(vm, text.clone(), delivery);
     vm.error = None;
     vm.attach_note = None;
-    let _ = env_cmd.cmd_tx.send(ManagerCmd::Send {
+    let cmd = ManagerCmd::Send {
+        message_id: Some(message_id),
         session_id: vm.session.id,
         text,
         delivery,
         context: env_cmd.ide_context.map(str::to_owned),
-    });
+    };
+    match env_cmd.presnap {
+        // A message that starts a turn waits for the working tree's snapshot.
+        Some(pre) if delivery.is_none() => {
+            crate::app::send_after_snapshot(pre, env_cmd.cmd_tx, vm, cmd);
+        }
+        _ => {
+            let _ = env_cmd.cmd_tx.send(cmd);
+        }
+    }
 }
 
 /// When the prompt cache was last written: the latest of the Claude transcript's mtime (only
@@ -463,6 +478,7 @@ mod tests {
         crate::settings::theme::apply(&ctx);
         let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
         let env = Env {
+            presnap: None,
             cmd_tx: &tx,
             providers: &[],
             fork_targets: &[],
@@ -523,6 +539,7 @@ mod tests {
     fn sending_clears_the_note() {
         let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
         let env = Env {
+            presnap: None,
             cmd_tx: &tx,
             providers: &[],
             fork_targets: &[],
@@ -684,6 +701,7 @@ mod tests {
             crate::settings::theme::apply(&ctx);
             let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
             let env = Env {
+                presnap: None,
                 cmd_tx: &tx,
                 providers: &[],
                 fork_targets: &[],
@@ -738,6 +756,7 @@ mod tests {
         assert!(matches!(
             sent,
             Some(ManagerCmd::Send {
+                message_id: Some(_),
                 delivery: Some(Delivery::Steered),
                 ..
             })
@@ -749,6 +768,7 @@ mod tests {
         assert!(matches!(
             sent,
             Some(ManagerCmd::Send {
+                message_id: Some(_),
                 delivery: Some(Delivery::Steered),
                 ..
             })

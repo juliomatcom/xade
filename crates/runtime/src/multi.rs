@@ -4,8 +4,9 @@ use std::collections::VecDeque;
 
 use xade_core::{MultiSession, MultiSessionId, ProviderId, SessionId, SessionStatus};
 
-/// Consecutive agent-to-agent broadcast hops allowed before auto-delivery pauses for user review.
-pub(crate) const MAX_BROADCAST_HOPS: u32 = 12;
+/// Consecutive agent-to-agent broadcast hops allowed before auto-delivery pauses for user review,
+/// until `ManagerCmd::SetMaxBroadcastHops` says otherwise.
+pub(crate) const MAX_BROADCAST_HOPS: u32 = 20;
 
 /// Signal sent from a multi-session member's `SessionActor` back to `SessionManager`.
 pub(crate) enum MemberSignal {
@@ -45,6 +46,8 @@ pub(crate) enum MemberSignal {
 #[derive(Debug, Clone)]
 pub(crate) struct PendingBroadcast {
     pub sender_handle: String,
+    /// Canonical handles it was addressed to; empty for the whole team.
+    pub targets: Vec<String>,
     pub content: String,
 }
 
@@ -141,7 +144,7 @@ pub(crate) fn team_preamble(my_handle: &str, roster: &[(String, ProviderId, Stri
          \n\
          Communication rules:\n\
          1. Normal text is shown ONLY to the user. Teammates never see normal text.\n\
-         2. To send a message to all teammates, wrap it in <broadcast>...</broadcast>.\n\
+         2. To send a message to all teammates, wrap it in <broadcast>...</broadcast>. To send it only to specific teammates, add their handles: <broadcast to=\"#handle\">...</broadcast> (several: to=\"#a, #b\").\n\
          3. Only use <broadcast> when teammates need to act on or know something (e.g. a plan hand-off, completed deliverable, API contract, blocking question, or review findings).\n\
          This holds even when the user asked you directly: when you review a teammate's work or find something they must fix, broadcast the findings, because they cannot read your reply.\n\
          4. NEVER use <broadcast> for acknowledgments (\"Got it\", \"Starting\"), status chatter, or messages meant only for the user.\n\
@@ -174,11 +177,28 @@ pub(crate) fn format_broadcast_prompt(
     };
     let body = batch
         .iter()
-        .map(|b| format!("From #{}:\n{}", b.sender_handle, b.content))
+        .map(|b| {
+            let from = &b.sender_handle;
+            match b.targets.as_slice() {
+                [] => format!("Broadcast from #{from} (whole team):\n{}", b.content),
+                [_] => format!(
+                    "Direct message from #{from} (only you see this):\n{}",
+                    b.content
+                ),
+                many => {
+                    let to = many
+                        .iter()
+                        .map(|h| format!("#{h}"))
+                        .collect::<Vec<_>>()
+                        .join(", ");
+                    format!("Direct message from #{from} (to {to}):\n{}", b.content)
+                }
+            }
+        })
         .collect::<Vec<_>>()
         .join("\n\n");
     let prompt_text = format!(
-        "[Team broadcast | status: {status_summary} | normal text is for the user only; wrap messages for teammates in <broadcast>...</broadcast>]\n\n{body}"
+        "[Team broadcast | status: {status_summary} | normal text is for the user only; wrap messages for all teammates in <broadcast>...</broadcast>, or for specific ones in <broadcast to=\"#handle\">...</broadcast>]\n\n{body}"
     );
     (sender_handle, display_text, prompt_text)
 }

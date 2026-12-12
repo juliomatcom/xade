@@ -18,6 +18,8 @@ pub(crate) enum CombinedKind {
     Broadcast {
         sender_handle: String,
         sender_provider: ProviderId,
+        /// Empty for the whole team.
+        targets: Vec<String>,
     },
 }
 
@@ -101,11 +103,13 @@ pub(super) fn collect_combined_feed(
             TeamMessageKind::Broadcast {
                 sender_handle,
                 sender_provider,
+                targets,
             } => (
                 2,
                 CombinedKind::Broadcast {
                     sender_handle: sender_handle.clone(),
                     sender_provider: *sender_provider,
+                    targets: targets.clone(),
                 },
             ),
         };
@@ -413,6 +417,7 @@ pub(super) fn combined_entry_row(
         CombinedKind::Broadcast {
             sender_handle,
             sender_provider,
+            targets,
         } => {
             // Subtle bluish bubble on the left, so model-to-model messages stand out from the
             // user's (right) while blending with the window background.
@@ -431,10 +436,14 @@ pub(super) fn combined_entry_row(
                             );
                         }
                         ui.label(
-                            RichText::new((tw.multi_to_team)(sender_handle))
-                                .small()
-                                .strong()
-                                .color(theme::text()),
+                            RichText::new(if targets.is_empty() {
+                                (tw.multi_to_team)(sender_handle)
+                            } else {
+                                (tw.multi_to_members)(sender_handle, &handles_label(targets))
+                            })
+                            .small()
+                            .strong()
+                            .color(theme::text()),
                         );
                         egui::Frame::new()
                             .fill(theme::bg_app())
@@ -455,4 +464,13 @@ pub(super) fn combined_entry_row(
             )
         }
     })
+}
+
+/// `#a, #b` for a directed broadcast's targets.
+pub(crate) fn handles_label(targets: &[String]) -> String {
+    targets
+        .iter()
+        .map(|h| format!("#{h}"))
+        .collect::<Vec<_>>()
+        .join(", ")
 }

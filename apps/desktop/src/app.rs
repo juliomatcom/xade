@@ -9,6 +9,7 @@ mod frame;
 mod git;
 mod msg;
 mod providers;
+mod rewind;
 mod session_vm;
 mod sessions;
 mod settings;
@@ -80,6 +81,7 @@ pub use files::{CutFile, FileChange};
 #[cfg(test)]
 use frame::drop_target;
 pub use msg::{Bridge, UiMsg};
+pub use rewind::{finish_turn, send_after_snapshot, PendingRewind, PreSnap, RewindState};
 pub(crate) use session_vm::new_message;
 use session_vm::{flush_live_before_steer, live_status, mark_sent};
 pub use session_vm::{push_user_message, DiffState, PendingPermission, SessionVm};
@@ -232,6 +234,10 @@ pub struct App {
     pub pending_open: Option<PendingOpen>,
     /// Awaiting confirmation to delete a session forever.
     pub pending_delete: Option<PendingDelete>,
+    /// The rewind dialog's content, while it is open.
+    pub pending_rewind: Option<PendingRewind>,
+    /// Sessions being rewound: their runtime actor closing is not the session going away.
+    pub(crate) rewinding: HashSet<SessionId>,
     /// The dialog asking which model and effort a diff review runs on, when open.
     pub review_modal: Option<crate::app::dialogs::review::ReviewModal>,
     /// The model and effort last used for a review, by reviewing provider.
@@ -420,6 +426,8 @@ impl App {
             running: HashMap::new(),
             pending_open: None,
             pending_delete: None,
+            pending_rewind: None,
+            rewinding: HashSet::new(),
             review_modal: None,
             review_prefs: crate::app::dialogs::review::load_prefs(
                 &config_path.with_file_name("review_prefs.json"),
@@ -466,6 +474,7 @@ impl App {
         app.apply_config(&cc.egui_ctx, config);
         app.watch_computer(&cc.egui_ctx);
         app.load_preamble(true);
+        app.send_max_broadcast_hops();
         for id in pending {
             app.retry_preflight(id);
         }
@@ -566,6 +575,8 @@ impl App {
             running: HashMap::new(),
             pending_open: None,
             pending_delete: None,
+            pending_rewind: None,
+            rewinding: HashSet::new(),
             review_modal: None,
             review_prefs: Default::default(),
             review_prefs_path: db.with_file_name("review_prefs.json"),
@@ -829,22 +840,65 @@ impl App {
                 }
             }
             UiMsg::Running { list, transcripts } => self.on_running(list, transcripts),
-            UiMsg::TurnBase { session, base } => {
+            UiMsg::TurnBase {
+                session,
+                base,
+                before_send,
+            } => {
                 if let Some(vm) = self.sessions.get_mut(&session) {
-                    // A turn too short to outlive its snapshot has no use for it.
-                    if vm.turn_snapshotting {
+                    if before_send {
+                        vm.turn_base = base;
+                        vm.turn_snapshotting = true;
+                    } else if vm.turn_snapshotting {
+                        // A turn too short to outlive its snapshot has no use for it.
                         vm.turn_base = base;
                     }
                 }
             }
+            UiMsg::RewindPlanned {
+                session,
+                message_id,
+                erased,
+                plan,
+                replanned,
+            } => self.on_rewind_planned(PendingRewind {
+                session,
+                message_id,
+                erased,
+                plan,
+                replanned,
+            }),
+            UiMsg::RewindApplied {
+                session,
+                message_id,
+                report,
+            } => self.on_rewind_applied(session, message_id, report),
             UiMsg::TurnFiles {
                 session,
                 anchor,
                 changes,
+                next_base,
             } => {
+                let ide = self.editors.ide_context();
                 if let Some(vm) = self.sessions.get_mut(&session) {
+                    vm.rewind.settling = false;
+                    if changes.prompt_id.is_some() {
+                        vm.rewind.log.push(changes.clone());
+                    } else if !changes.files.is_empty() {
+                        // A turn the UI did not send changed files: rewinding what came before
+                        // it would not undo those edits, so it blocks that like any gap.
+                        vm.rewind.log.push(crate::chat::turn_files::TurnChanges {
+                            untracked: true,
+                            ..Default::default()
+                        });
+                    }
                     if !changes.files.is_empty() {
                         vm.turn_files.insert(anchor, changes);
+                    }
+                    // Messages queued during the turn waited for this comparison.
+                    if vm.status == SessionStatus::Idle {
+                        let ctx = (&self.rt, &self.bridge, &self.cmd_tx);
+                        rewind::send_queued(vm, next_base, ctx, ide);
                     }
                 }
             }

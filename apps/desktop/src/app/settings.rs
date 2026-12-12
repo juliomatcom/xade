@@ -55,6 +55,14 @@ impl App {
         }
         self.change_config(next);
         self.load_preamble(false);
+        self.send_max_broadcast_hops();
+    }
+
+    /// Tells the manager how many broadcast hops a team may chain before it pauses.
+    pub(super) fn send_max_broadcast_hops(&self) {
+        let _ = self.cmd_tx.send(ManagerCmd::SetMaxBroadcastHops(
+            self.config.max_broadcast_hops,
+        ));
     }
 
     /// Reads the rich output note off the UI thread and sends it to the manager, `None` when

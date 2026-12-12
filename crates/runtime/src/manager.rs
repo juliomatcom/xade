@@ -14,10 +14,10 @@ use uuid::Uuid;
 use xade_core::computer::{is_computer_tool, stored_input, stored_output};
 use xade_core::{
     assign_handles, extract_broadcasts, panic_message, parse_memory_slash_cmd, parse_user_target,
-    AgentProvider, ComputerMcpSpec, Delivery, Effort, ImportedSession, MemorySlashCmd, Message,
-    MultiMemberSpec, MultiSession, MultiSessionId, ProviderId, Role, SavedTeam, Session, SessionId,
-    SessionOrigin, SessionStatus, SpawnConfig, TeamId, TeamMessage, TeamMessageKind, UsageTotals,
-    WorkspaceId,
+    resolve_targets, AgentProvider, ComputerMcpSpec, Delivery, Effort, ImportedSession,
+    MemorySlashCmd, Message, MultiMemberSpec, MultiSession, MultiSessionId, ProviderId, Role,
+    SavedTeam, Session, SessionId, SessionOrigin, SessionStatus, SpawnConfig, TeamId, TeamMessage,
+    TeamMessageKind, UsageTotals, WorkspaceId,
 };
 use xade_store::{throwaway, StoreReader, WriteOp, WriterHandle};
 
@@ -74,6 +74,8 @@ pub struct SessionManager {
     next_review_run: u64,
     /// See `ManagerCmd::SetPreamble`.
     preamble: Option<String>,
+    /// See `ManagerCmd::SetMaxBroadcastHops`.
+    max_broadcast_hops: u32,
     /// Shared memory; `None` when the manager was given no folder for it.
     memory: Option<Memory>,
     /// Where each opened or created session works, for its `/remember` and `/forget`.
@@ -198,6 +200,7 @@ impl SessionManager {
             review_tx,
             next_review_run: 1,
             preamble: None,
+            max_broadcast_hops: MAX_BROADCAST_HOPS,
             teams_on_disk: memory_dir.clone().map(TeamStore::beside),
             memory: memory_dir.map(Memory::new),
             places: HashMap::new(),
@@ -275,6 +278,7 @@ impl SessionManager {
                 ManagerCmd::Send {
                     session_id,
                     text,
+                    message_id,
                     delivery,
                     context,
                 } => {
@@ -300,8 +304,15 @@ impl SessionManager {
                         }
                         continue;
                     }
-                    self.forward(session_id, ActorCmd::Send(text, delivery, context));
+                    self.forward(
+                        session_id,
+                        ActorCmd::Send(text, delivery, context, message_id),
+                    );
                 }
+                ManagerCmd::RewindSession {
+                    session_id,
+                    from_message_id,
+                } => self.rewind_session(session_id, from_message_id).await,
                 ManagerCmd::Interrupt { session_id } => {
                     let mut should_forward = true;
                     if let Some(&multi_id) = self.member_to_team.get(&session_id) {
@@ -397,6 +408,7 @@ impl SessionManager {
                 ManagerCmd::Import => self.start_import(None),
                 ManagerCmd::ImportProvider(id) => self.start_import(Some(id)),
                 ManagerCmd::SetPreamble(preamble) => self.preamble = preamble,
+                ManagerCmd::SetMaxBroadcastHops(n) => self.max_broadcast_hops = n.max(1),
                 ManagerCmd::SetMemoryEnabled(on) => {
                     if let Some(memory) = &self.memory {
                         memory.set_enabled(on);
@@ -1037,6 +1049,114 @@ impl SessionManager {
         self.emit(Some(id), AppEventKind::SessionDeleted { session_id: id });
     }
 
+    /// Erases message `from_message_id` and all after it, like `delete` for the part of the
+    /// session after it: the provider's transcript goes first (if that fails nothing is erased,
+    /// and an import could otherwise bring the turns back), then the rows, then the session wakes
+    /// dormant from what remains. Replies `SessionRewound` or `RewindFailed`.
+    async fn rewind_session(&mut self, id: SessionId, from_message_id: Uuid) {
+        let fail = |this: &Self, error: String| {
+            this.emit(
+                Some(id),
+                AppEventKind::RewindFailed {
+                    session_id: id,
+                    error,
+                },
+            )
+        };
+        if self.member_to_team.contains_key(&id) {
+            return fail(self, "Team members cannot be rewound.".into());
+        }
+        if self.live.get(&id).is_some_and(|a| {
+            !a.tx.is_closed() && !matches!(*a.status.borrow(), SessionStatus::Idle)
+        }) {
+            return fail(
+                self,
+                "Wait for the session to finish before rewinding.".into(),
+            );
+        }
+        flush(&self.writer).await;
+        let (mut session, messages) = match self.reader.load_session(id).await {
+            Ok(x) => x,
+            Err(e) => return fail(self, format!("Could not rewind the session: {e}")),
+        };
+        if session.origin != SessionOrigin::Xade || session.multi_session_id.is_some() {
+            return fail(self, "Only sessions created in Xade can be rewound.".into());
+        }
+        let Some(from_seq) = messages
+            .iter()
+            .find(|m| m.id == from_message_id && m.role == Role::User)
+            .map(|m| m.seq)
+        else {
+            return fail(self, "That message is no longer in the session.".into());
+        };
+        self.cancel_review(id);
+        self.dormant.remove(&id);
+        if let Some(actor) = self.live.remove(&id) {
+            let _ = actor.tx.send(ActorCmd::Close);
+            if timeout(Duration::from_secs(10), actor.tx.closed())
+                .await
+                .is_err()
+            {
+                self.live.insert(id, actor);
+                return fail(
+                    self,
+                    "Could not rewind the session: it did not stop in time.".into(),
+                );
+            }
+            // The actor may have stored the provider id while it ran.
+            flush(&self.writer).await;
+            session = match self.reader.load_session(id).await {
+                Ok((s, _)) => s,
+                Err(e) => {
+                    self.open_inner(id, false).await;
+                    return fail(self, format!("Could not rewind the session: {e}"));
+                }
+            };
+        }
+        if let (Some(psid), Some(provider)) = (
+            session.provider_session_id.clone(),
+            self.provider(session.provider_id),
+        ) {
+            let done = tokio::task::spawn_blocking(move || provider.delete_session(&psid)).await;
+            let error = match done {
+                Ok(Ok(())) => None,
+                Ok(Err(e)) => Some(e.to_string()),
+                Err(e) => Some(e.to_string()),
+            };
+            if let Some(e) = error {
+                self.open_inner(id, false).await;
+                return fail(self, format!("Could not erase the transcript: {e}"));
+            }
+        }
+        if let Err(e) = self.writer.send(WriteOp::TruncateSessionMessages {
+            session_id: id,
+            from_seq,
+        }) {
+            // The provider's copy is gone already: wake from the row, which resumes from a
+            // transcript that no longer exists, rather than leave the session unopened.
+            self.open_inner(id, false).await;
+            return fail(self, format!("Could not erase the messages: {e}"));
+        }
+        flush(&self.writer).await;
+        if let Some(dir) = self.forks_dir.clone() {
+            if let Err(e) = tokio::task::spawn_blocking(move || handoff::remove_all(&dir, id)).await
+            {
+                tracing::warn!(error = %e, "fork file cleanup failed");
+            }
+        }
+        self.open_inner(id, false).await;
+        match self.reader.load_session(id).await {
+            Ok((_, messages)) => self.emit(
+                Some(id),
+                AppEventKind::SessionRewound {
+                    session_id: id,
+                    messages,
+                },
+            ),
+            Err(e) => fail(self, format!("Could not reload the session: {e}")),
+        }
+    }
+
     /// Replies `ForkPreparing` at once, then `SessionForked` or `ForkFailed` (nothing written),
     /// from a task of its own: the snapshot turn can take minutes.
     fn fork(
@@ -1222,6 +1342,11 @@ impl SessionManager {
     }
 
     async fn open(&mut self, id: SessionId) {
+        self.open_inner(id, true).await;
+    }
+
+    /// `announce` is false when the window already shows the session (after a rewind).
+    async fn open_inner(&mut self, id: SessionId, announce: bool) {
         if self.dormant.contains_key(&id) || self.live.get(&id).is_some_and(|a| !a.tx.is_closed()) {
             return;
         }
@@ -1272,13 +1397,15 @@ impl SessionManager {
         let _ = self
             .writer
             .send(WriteOp::TouchWorkspace(session.workspace_id));
-        self.emit(
-            Some(id),
-            AppEventKind::SessionOpened {
-                session: session.clone(),
-                messages,
-            },
-        );
+        if announce {
+            self.emit(
+                Some(id),
+                AppEventKind::SessionOpened {
+                    session: session.clone(),
+                    messages,
+                },
+            );
+        }
         match (cwd, self.provider(session.provider_id)) {
             (Some(cwd), Some(provider)) => {
                 self.settle(id, session.workspace_id, &cwd, None);
@@ -2358,7 +2485,21 @@ impl SessionManager {
                 let mut recipients = Vec::new();
                 let mut hit_cap = None;
                 if let Some(team) = self.teams.get_mut(&multi_id) {
-                    for content in &broadcasts {
+                    let handles = team.handles();
+                    let resolved: Vec<(Vec<String>, &str)> = broadcasts
+                        .iter()
+                        .map(|b| {
+                            let targets = resolve_targets(&b.targets, &handles, &sender_handle);
+                            if !b.targets.is_empty() && targets.is_empty() {
+                                tracing::warn!(
+                                    sender = %sender_handle,
+                                    "directed broadcast has no valid target; sending to the whole team"
+                                );
+                            }
+                            (targets, b.content.as_str())
+                        })
+                        .collect();
+                    for (targets, content) in &resolved {
                         let tm = TeamMessage {
                             id: Uuid::new_v4(),
                             multi_session_id: multi_id,
@@ -2366,8 +2507,9 @@ impl SessionManager {
                             kind: TeamMessageKind::Broadcast {
                                 sender_handle: sender_handle.clone(),
                                 sender_provider,
+                                targets: targets.clone(),
                             },
-                            content_text: content.clone(),
+                            content_text: (*content).to_string(),
                             created_at: OffsetDateTime::now_utc(),
                         };
                         team.next_team_seq += 1;
@@ -2380,19 +2522,27 @@ impl SessionManager {
                         {
                             continue;
                         }
-                        queued_any = true;
-                        for content in &broadcasts {
+                        let mut queued_here = false;
+                        for (targets, content) in &resolved {
+                            if !targets.is_empty() && !targets.contains(&m.handle) {
+                                continue;
+                            }
+                            queued_here = true;
                             m.queued_broadcasts.push_back(PendingBroadcast {
                                 sender_handle: sender_handle.clone(),
-                                content: content.clone(),
+                                targets: targets.clone(),
+                                content: (*content).to_string(),
                             });
                         }
-                        if m.status == SessionStatus::Idle {
-                            recipients.push(m.session_id);
+                        if queued_here {
+                            queued_any = true;
+                            if m.status == SessionStatus::Idle {
+                                recipients.push(m.session_id);
+                            }
                         }
                     }
                     if queued_any && !team.broadcasts_paused {
-                        if team.consecutive_hops >= MAX_BROADCAST_HOPS {
+                        if team.consecutive_hops >= self.max_broadcast_hops {
                             team.broadcasts_paused = true;
                             hit_cap = Some(team.consecutive_hops);
                         } else {

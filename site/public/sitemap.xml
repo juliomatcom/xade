@@ -37,6 +37,18 @@
     <image:image><image:loc>https://xade.pro/og.png</image:loc></image:image>
   </url>
   <url>
+    <loc>https://xade.pro/rewind/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://xade.pro/rewind/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://xade.pro/es/rewind/"/>
+    <xhtml:link rel="alternate" hreflang="pl" href="https://xade.pro/pl/rewind/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://xade.pro/zh-tw/rewind/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://xade.pro/rewind/"/>
+    <lastmod>2026-12-12</lastmod>
+    <changefreq>daily</changefreq>
+    <priority>0.8</priority>
+    <image:image><image:loc>https://xade.pro/og.png</image:loc></image:image>
+  </url>
+  <url>
     <loc>https://xade.pro/teams/</loc>
     <xhtml:link rel="alternate" hreflang="en" href="https://xade.pro/teams/"/>
     <xhtml:link rel="alternate" hreflang="es" href="https://xade.pro/es/teams/"/>
@@ -114,6 +126,18 @@
     <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://xade.pro/zh-tw/shared-memory/"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://xade.pro/shared-memory/"/>
     <lastmod>2026-12-06</lastmod>
+    <changefreq>daily</changefreq>
+    <priority>0.8</priority>
+    <image:image><image:loc>https://xade.pro/og.png</image:loc></image:image>
+  </url>
+  <url>
+    <loc>https://xade.pro/es/rewind/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://xade.pro/rewind/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://xade.pro/es/rewind/"/>
+    <xhtml:link rel="alternate" hreflang="pl" href="https://xade.pro/pl/rewind/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://xade.pro/zh-tw/rewind/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://xade.pro/rewind/"/>
+    <lastmod>2026-12-12</lastmod>
     <changefreq>daily</changefreq>
     <priority>0.8</priority>
     <image:image><image:loc>https://xade.pro/og.png</image:loc></image:image>
@@ -201,6 +225,18 @@
     <image:image><image:loc>https://xade.pro/og.png</image:loc></image:image>
   </url>
   <url>
+    <loc>https://xade.pro/pl/rewind/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://xade.pro/rewind/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://xade.pro/es/rewind/"/>
+    <xhtml:link rel="alternate" hreflang="pl" href="https://xade.pro/pl/rewind/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://xade.pro/zh-tw/rewind/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://xade.pro/rewind/"/>
+    <lastmod>2026-12-12</lastmod>
+    <changefreq>daily</changefreq>
+    <priority>0.8</priority>
+    <image:image><image:loc>https://xade.pro/og.png</image:loc></image:image>
+  </url>
+  <url>
     <loc>https://xade.pro/pl/teams/</loc>
     <xhtml:link rel="alternate" hreflang="en" href="https://xade.pro/teams/"/>
     <xhtml:link rel="alternate" hreflang="es" href="https://xade.pro/es/teams/"/>
@@ -278,6 +314,18 @@
     <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://xade.pro/zh-tw/shared-memory/"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://xade.pro/shared-memory/"/>
     <lastmod>2026-12-06</lastmod>
+    <changefreq>daily</changefreq>
+    <priority>0.8</priority>
+    <image:image><image:loc>https://xade.pro/og.png</image:loc></image:image>
+  </url>
+  <url>
+    <loc>https://xade.pro/zh-tw/rewind/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://xade.pro/rewind/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://xade.pro/es/rewind/"/>
+    <xhtml:link rel="alternate" hreflang="pl" href="https://xade.pro/pl/rewind/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://xade.pro/zh-tw/rewind/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://xade.pro/rewind/"/>
+    <lastmod>2026-12-12</lastmod>
     <changefreq>daily</changefreq>
     <priority>0.8</priority>
     <image:image><image:loc>https://xade.pro/og.png</image:loc></image:image>

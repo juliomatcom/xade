@@ -67,6 +67,10 @@ export default function T3Alternative() {
               );
             })}
           </div>
+          <p className="mx-auto mt-10 max-w-3xl text-center text-sm leading-relaxed text-slate-400">
+            {t("t3.rewindLink.text")}{" "}
+            <a href={href("/rewind/")} className="font-medium text-jade underline decoration-jade/40 underline-offset-4 hover:text-emerald-300">{t("t3.rewindLink.link")} →</a>
+          </p>
           <figure className="mt-14">
             <img src="/app.webp" alt={t("t3.appAlt")} width={2960} height={1620} loading="lazy" className="w-full rounded-2xl border border-emerald-500/40 shadow-[0_30px_120px_-30px_#10b981]" />
           </figure>

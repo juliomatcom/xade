@@ -6,6 +6,7 @@ pub mod file_action;
 pub mod help;
 pub mod quit;
 pub mod review;
+pub mod rewind;
 pub mod status;
 pub mod support;
 pub mod update;

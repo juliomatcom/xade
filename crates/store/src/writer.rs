@@ -42,6 +42,14 @@ pub enum WriteOp {
         usage: Option<UsageTotals>,
     },
     InsertMessage(Message),
+    /// Erases a session's messages from `from_seq` on (a rewind), as if they were never sent: the
+    /// search rows go with them (triggers), the preview follows the last message left, and the
+    /// provider session id is cleared so the next send starts a fresh conversation from the
+    /// remaining history. With nothing left, the model and effort sent are reset too.
+    TruncateSessionMessages {
+        session_id: SessionId,
+        from_seq: i64,
+    },
     /// Records the model and effort a message was sent with.
     MarkSent {
         id: SessionId,
@@ -332,6 +340,56 @@ fn apply(conn: &mut Connection, op: WriteOp) -> rusqlite::Result<()> {
                     u.map(|u| to_i64(u.cache_read_tokens)),
                     u.map(|u| u.cost_usd),
                     now,
+                ],
+            )?;
+        }
+        WriteOp::TruncateSessionMessages {
+            session_id,
+            from_seq,
+        } => {
+            let id = session_id.0.to_string();
+            tx.execute(
+                "DELETE FROM messages WHERE session_id = ?1 AND seq >= ?2",
+                params![id, from_seq],
+            )?;
+            // No delete trigger on messages: rebuild their search rows from what is left.
+            tx.execute(
+                "DELETE FROM search_index WHERE session_id = ?1 AND source = 'msg'",
+                [&id],
+            )?;
+            tx.execute(
+                "INSERT INTO search_index(text, session_id, source)
+                 SELECT content_text, session_id, 'msg' FROM messages
+                 WHERE session_id = ?1 AND role IN ('user', 'assistant') AND content_text <> ''
+                 ORDER BY seq",
+                [&id],
+            )?;
+            let last: Option<String> = tx
+                .query_row(
+                    "SELECT content_text FROM messages
+                     WHERE session_id = ?1 AND role IN ('user', 'assistant')
+                     ORDER BY seq DESC LIMIT 1",
+                    params![id],
+                    |r| r.get(0),
+                )
+                .optional()?;
+            let left: i64 = tx.query_row(
+                "SELECT COUNT(*) FROM messages WHERE session_id = ?1",
+                params![id],
+                |r| r.get(0),
+            )?;
+            tx.execute(
+                "UPDATE sessions SET provider_session_id = NULL, preview_snippet = ?2,
+                    updated_at = ?3,
+                    sent_model_id = CASE WHEN ?4 = 0 THEN '' ELSE sent_model_id END,
+                    sent_effort = CASE WHEN ?4 = 0 THEN 'default' ELSE sent_effort END
+                 WHERE id = ?1 AND multi_session_id IS NULL",
+                params![
+                    id,
+                    last.map(|t| tail_chars(&t, PREVIEW_CHARS))
+                        .unwrap_or_default(),
+                    now,
+                    left
                 ],
             )?;
         }
@@ -939,29 +997,32 @@ fn insert_multi_session(
 }
 
 fn insert_team_message(tx: &Transaction<'_>, tm: &TeamMessage) -> Result<(), rusqlite::Error> {
-    let (kind, target_handle, sender_handle, sender_provider, delivery) = match &tm.kind {
+    let (kind, target_handle, sender_handle, sender_provider, delivery, targets) = match &tm.kind {
         TeamMessageKind::User { target, delivery } => (
             "user",
             target.as_deref(),
             None,
             None,
             delivery.map(Delivery::tag),
+            None,
         ),
         TeamMessageKind::Broadcast {
             sender_handle,
             sender_provider,
+            targets,
         } => (
             "broadcast",
             None,
             Some(sender_handle.as_str()),
             Some(schema::provider_str(*sender_provider)),
             None,
+            (!targets.is_empty()).then(|| targets.join(",")),
         ),
     };
     tx.execute(
         "INSERT INTO team_messages (id, multi_session_id, seq, kind, target_handle,
-            sender_handle, sender_provider, content_text, created_at, delivery)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+            sender_handle, sender_provider, content_text, created_at, delivery, targets)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
         params![
             tm.id.to_string(),
             tm.multi_session_id.0.to_string(),
@@ -973,6 +1034,7 @@ fn insert_team_message(tx: &Transaction<'_>, tm: &TeamMessage) -> Result<(), rus
             tm.content_text,
             fmt_ts(tm.created_at),
             delivery,
+            targets,
         ],
     )?;
     Ok(())

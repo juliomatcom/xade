@@ -297,6 +297,7 @@ async fn xade_sessions_and_live_sessions_are_never_overwritten() {
         .find_map(|e| e.session_id)
         .expect("session id in events");
     h.tx.send(ManagerCmd::Send {
+        message_id: None,
         session_id: xade_id,
         text: "hello".into(),
         delivery: None,
@@ -402,6 +403,7 @@ async fn delete_closes_live_session_aborts_on_provider_error_and_stays_deleted()
     let ev = h.until_status(5, SessionStatus::Idle).await;
     let id = ev.iter().find_map(|e| e.session_id).unwrap();
     h.tx.send(ManagerCmd::Send {
+        message_id: None,
         session_id: id,
         text: "hello".into(),
         delivery: None,

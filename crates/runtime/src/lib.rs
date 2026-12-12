@@ -64,6 +64,9 @@ pub enum ManagerCmd {
     Send {
         session_id: SessionId,
         text: String,
+        /// The id the user's message already has in the window, stored under it so a rewind can
+        /// name the message; `None` gets a fresh one.
+        message_id: Option<uuid::Uuid>,
         /// `Some` when sent while a turn was running.
         delivery: Option<Delivery>,
         /// Prepended to the prompt the provider sees; never stored or shown as the user's text.
@@ -112,6 +115,14 @@ pub enum ManagerCmd {
     DeleteSession {
         session_id: SessionId,
     },
+    /// Xade-origin, single sessions only, while idle: erases the user message `from_message_id`
+    /// and everything after it, from the store and the provider's own transcript, so the next
+    /// send continues from what remains. Replies `SessionRewound`, or `RewindFailed` (nothing
+    /// erased) on any failure.
+    RewindSession {
+        session_id: SessionId,
+        from_message_id: uuid::Uuid,
+    },
     /// Copies the session's history into a new Xade session for `provider`, which continues
     /// there with a one-time hand-off: a state snapshot the source provider writes from
     /// `handoff_prompt`, else the history transcript, followed by `resume_prompt`. Replies `ForkPreparing`, then
@@ -152,6 +163,9 @@ pub enum ManagerCmd {
     /// prompt, after any hand-off: sessions created or woken from now on, never stored. `None`
     /// (the start value) adds nothing.
     SetPreamble(Option<String>),
+    /// How many consecutive agent-to-agent broadcast hops a Multi-Session chains before it
+    /// pauses (at least 1; 20 until set). A team already past a lowered cap pauses at its next hop.
+    SetMaxBroadcastHops(u32),
     /// Shared memory on or off, from now on: the note new provider conversations get, the memory
     /// tags in replies and `/remember`/`/forget`. On at start; nothing without a memory folder.
     SetMemoryEnabled(bool),
@@ -295,6 +309,16 @@ pub enum AppEventKind {
     },
     SessionDeleted {
         session_id: SessionId,
+    },
+    /// Reply to `RewindSession`: the messages that remain.
+    SessionRewound {
+        session_id: SessionId,
+        messages: Vec<Message>,
+    },
+    /// A `RewindSession` ended with nothing erased; `error` is ready to show.
+    RewindFailed {
+        session_id: SessionId,
+        error: String,
     },
     /// A `Fork` started (the session id is the source); it always ends with `SessionForked` or
     /// `ForkFailed` for that source.

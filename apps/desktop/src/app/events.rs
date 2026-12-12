@@ -377,6 +377,12 @@ impl App {
                 }
                 self.report(ErrorReport::new(crate::i18n::t().app.err_generic, msg));
             }
+            (Some(id), AppEventKind::SessionRewound { messages, .. }) => {
+                self.on_session_rewound(id, messages);
+            }
+            (Some(id), AppEventKind::RewindFailed { error, .. }) => {
+                self.on_rewind_failed(id, error);
+            }
             (Some(id), AppEventKind::SessionDeleted { .. }) => {
                 self.drop_session(id);
                 self.background.remove(&id);
@@ -428,14 +434,41 @@ impl App {
                         self.computer.forget(id);
                         return;
                     }
+                    // A rewind closes the runtime's actor; the window stays.
+                    if self.rewinding.contains(&id) {
+                        return;
+                    }
                     return self.drop_session(id);
                 }
                 if let Some(vm) = self.sessions.get_mut(&id) {
                     if status != SessionStatus::NeedsApproval {
                         vm.pending_permission = None;
                     }
+                    // The prompt that waited for its snapshot has reached the session (a stray
+                    // Idle says nothing about it).
+                    if matches!(
+                        status,
+                        SessionStatus::Starting
+                            | SessionStatus::Streaming
+                            | SessionStatus::Error(_)
+                    ) {
+                        vm.rewind.sending = false;
+                    }
+                    let was_busy = matches!(
+                        vm.status,
+                        SessionStatus::Starting
+                            | SessionStatus::Streaming
+                            | SessionStatus::NeedsApproval
+                    );
                     vm.status = status;
-                    if matches!(vm.status, SessionStatus::Error(_)) {
+                    // A turn that ends in failure, or without its `TurnComplete`, still changed
+                    // files: compare them like any other.
+                    if (matches!(vm.status, SessionStatus::Error(_))
+                        || (vm.status == SessionStatus::Idle && was_busy))
+                        && vm.rewind.turn_prompt.is_some()
+                    {
+                        crate::app::finish_turn(vm, &self.rt, &self.bridge);
+                    } else if matches!(vm.status, SessionStatus::Error(_)) {
                         vm.turn_snapshotting = false;
                         vm.turn_base = None;
                     }
@@ -444,21 +477,17 @@ impl App {
                         let (dir, bridge) = (vm.cwd.clone(), self.bridge.clone());
                         self.rt.spawn(async move {
                             let base = crate::chat::turn_files::snapshot(&dir).await;
-                            bridge.send(UiMsg::TurnBase { session: id, base });
+                            bridge.send(UiMsg::TurnBase {
+                                session: id,
+                                base,
+                                before_send: false,
+                            });
                         });
                     }
-                    if vm.status == SessionStatus::Idle {
-                        if let Some(text) = vm.queued.pop_front() {
-                            let delivery = Some(Delivery::Queued);
-                            push_user_message(vm, text.clone(), delivery);
-                            vm.error = None;
-                            let _ = self.cmd_tx.send(ManagerCmd::Send {
-                                session_id: id,
-                                text,
-                                delivery,
-                                context: self.editors.ide_context(),
-                            });
-                        }
+                    // While the turn's snapshot comparison runs, the queue waits for it.
+                    if vm.status == SessionStatus::Idle && !vm.rewind.settling {
+                        let ctx = (&self.rt, &self.bridge, &self.cmd_tx);
+                        crate::app::rewind::send_queued(vm, None, ctx, self.editors.ide_context());
                     }
                 }
             }
@@ -758,21 +787,8 @@ impl App {
             ProviderEvent::TurnComplete { usage, .. } => {
                 // The turn may have redrawn a picture the chat shows.
                 self.media.refresh_files();
-                vm.turn_snapshotting = false;
                 quota_stale = true;
-                if let (Some(base), Some(anchor)) =
-                    (vm.turn_base.take(), vm.messages.last().map(|m| m.id))
-                {
-                    let (dir, bridge) = (vm.cwd.clone(), self.bridge.clone());
-                    self.rt.spawn(async move {
-                        let files = crate::chat::turn_files::since(&base, &dir).await;
-                        bridge.send(UiMsg::TurnFiles {
-                            session: id,
-                            anchor,
-                            changes: crate::chat::turn_files::TurnChanges { files },
-                        });
-                    });
-                }
+                crate::app::finish_turn(vm, &self.rt, &self.bridge);
                 vm.subagent_msgs.clear();
                 vm.view_subagents = false;
                 vm.sync.transcript.own_write = std::time::SystemTime::now();

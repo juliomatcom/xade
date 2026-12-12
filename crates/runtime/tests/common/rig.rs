@@ -197,6 +197,7 @@ impl Rig {
         self.h
             .tx
             .send(ManagerCmd::Send {
+                message_id: None,
                 session_id,
                 text: text.into(),
                 delivery: None,

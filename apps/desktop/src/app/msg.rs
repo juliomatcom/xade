@@ -68,12 +68,31 @@ pub enum UiMsg {
     TurnBase {
         session: SessionId,
         base: Option<crate::chat::turn_files::Snapshot>,
+        /// Taken before the prompt went out, so the turn needs no snapshot of its own.
+        before_send: bool,
+    },
+    /// What rewinding would do, for the dialog.
+    RewindPlanned {
+        session: SessionId,
+        message_id: uuid::Uuid,
+        erased: usize,
+        plan: crate::chat::turn_files::RewindPlan,
+        /// The plan changed since the dialog was first shown.
+        replanned: bool,
+    },
+    /// The files of a rewind were written back (some may have failed).
+    RewindApplied {
+        session: SessionId,
+        message_id: uuid::Uuid,
+        report: crate::chat::turn_files::RewindReport,
     },
     /// What a finished turn changed, for the card after message `anchor`.
     TurnFiles {
         session: SessionId,
         anchor: uuid::Uuid,
         changes: crate::chat::turn_files::TurnChanges,
+        /// The tree as the turn ended: where the next turn starts.
+        next_base: Option<crate::chat::turn_files::Snapshot>,
     },
     /// The git modal's changed files for `dir`.
     GitChanges {

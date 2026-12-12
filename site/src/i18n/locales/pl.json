@@ -47,6 +47,12 @@
       "description": "Pozwól agentowi kodującemu w Xade widzieć i sterować aplikacjami na własnym pulpicie: bez VM i bez Docker. Dla każdej sesji osobno, domyślnie wyłączone, z zatwierdzeniami i skrótem Stop. Najpierw macOS; Windows i Linux z X11 w wersji podglądowej.",
       "ogTitle": "Computer Use: Twój agent, Twój pulpit",
       "ogDescription": "Włącz na jedną sesję, a agent kodujący odczyta okna, kliknie i wpisze tekst w Twoich aplikacjach, a Ty zachowasz przycisk Zatrzymaj."
+    },
+    "rewind": {
+      "title": "Xade Rewind: cofnij czat do dowolnej wiadomości",
+      "description": "Xade Rewind cofa czat do jednej z Twoich wiadomości: tury po niej są usuwane, a wracają tylko pliki, które one zmieniły. Działa w folderach git, z ostrzeżeniem o plikach edytowanych od tego czasu.",
+      "ogTitle": "Xade Rewind: cofnij czat do dowolnej wiadomości",
+      "ogDescription": "Usuń wiadomość i wszystko po niej, a przywróć tylko pliki, które te tury zmieniły. Model zaczyna od tego punktu od nowa."
     }
   },
   "layout": {
@@ -90,7 +96,8 @@
       "rights": "© {{year}} {{owner}}. Wszelkie prawa zastrzeżone.",
       "licenseNote": "Kod źródłowy Xade udostępniono na <license>licencji MIT</license>. Xade oraz logo Xade są znakami towarowymi: {{owner}}; licencja nie przyznaje praw do nazwy ani logo.",
       "computerUse": "Computer Use",
-      "x": "X"
+      "x": "X",
+      "rewind": "Rewind"
     }
   },
   "home": {
@@ -219,6 +226,14 @@
       "computerUse": {
         "title": "Computer Use",
         "desc": "Pozwól sesji czytać, klikać i pisać w innych aplikacjach na pulpicie, z zatwierdzeniami i skrótem Zatrzymaj. Najpierw macOS."
+      },
+      "rewind": {
+        "title": "Rewind",
+        "desc": "Cofnij czat do dowolnej Twojej wiadomości. Tury po niej są usuwane, a wracają tylko pliki, które zmieniły – w folderach git."
+      },
+      "direct": {
+        "title": "Bezpośrednie wiadomości zespołu",
+        "desc": "W Multi-Session modele mogą napisać do całego zespołu albo do jednego członka po jego #uchwycie."
       }
     },
     "accountSafety": {
@@ -346,7 +361,7 @@
     "reasons": {
       "team": {
         "title": "Zbuduj zespół modeli",
-        "text": "Claude, Codex, Antigravity, OpenCode, Grok i GitHub Copilot pracują w jednym czacie i jednym folderze. Pisz do wszystkich naraz albo wyślij zadanie jednemu, wskazując go przez #uchwyt. Przekazują sobie plany, kod i wyniki testów, a jeden kanał pokazuje każdą odpowiedź."
+        "text": "Claude, Codex, Antigravity, OpenCode, Grok i GitHub Copilot pracują w jednym czacie i jednym folderze. Pisz do wszystkich naraz albo wyślij zadanie jednemu, wskazując go przez #uchwyt. Przekazują sobie plany, kod i wyniki testów – całemu zespołowi lub prosto jednemu #uchwytowi – a jeden kanał pokazuje każdą odpowiedź."
       },
       "small": {
         "title": "Mała, natywna aplikacja",
@@ -362,7 +377,7 @@
       },
       "diff": {
         "title": "Przejrzyj diff, zanim wejdzie",
-        "text": "Przy wyłączonym Auto każda zmiana kodu pojawia się jako porównanie obok siebie. Przy włączonym Auto przejrzysz ją później albo jednym kliknięciem zaprosisz dowolnego innego agenta do przeglądu drzewa roboczego tylko do odczytu — jego uwagi trafią prosto do następnego promptu."
+        "text": "Przy wyłączonym Auto każda zmiana kodu pojawia się jako porównanie obok siebie. Przy włączonym Auto przejrzysz ją później, możesz zaprosić dowolnego innego agenta do jednokliknięciowego przeglądu drzewa roboczego tylko do odczytu albo cofnąć czat do wcześniejszej wiadomości i przywrócić tylko pliki, które ona zmieniła."
       },
       "switch": {
         "title": "Zmień dostawcę po osiągnięciu limitu",
@@ -433,6 +448,10 @@
       "architecture": "Dokumentacja architektury T3 Code",
       "telemetry": "Dokumentacja telemetrii T3 Code",
       "subagents": "Dokumentacja subagentów i wątków T3 Code"
+    },
+    "rewindLink": {
+      "text": "Poszło w złą stronę? Rewind usuwa wiadomość i wszystko po niej, a przywraca tylko pliki zmienione przez te tury.",
+      "link": "Jak działa Rewind"
     }
   },
   "privacy": {
@@ -786,6 +805,14 @@
       "copy": {
         "title": "Aktualizuj lub kopiuj",
         "text": "Aktualizuj zespół zapisuje członków i poziomy myślenia tej sesji w zespole. Kopiuj jako nowy zespół tworzy drugi zespół ze składu tej sesji, z instrukcjami i pamięcią zespołu, a sesja pozostaje powiązana z oryginałem."
+      },
+      "direct": {
+        "title": "Rozmowa z jednym członkiem zespołu",
+        "text": "Poza informowaniem całego zespołu członek może napisać <broadcast to=\"#sonnet-1\">, aby dotrzeć do jednego członka lub kilku (#sonnet-1, #neon-1). Tylko oni to otrzymują, a kanał zespołu pokazuje, kto komu to wysłał. Uchwyty zapisujemy z #, nigdy z @."
+      },
+      "hops": {
+        "title": "Limit dla niekontrolowanych czatów",
+        "text": "Po 20 rundach broadcastu z rzędu bez wiadomości od Ciebie dostarczanie wstrzymuje się, aż wznowisz lub napiszesz. Zmień liczbę przez max_broadcast_hops w settings.json."
       }
     },
     "table": {
@@ -1178,6 +1205,137 @@
       "guarantees": "Ochrona",
       "network": "Sieć",
       "verify": "Weryfikacja"
+    },
+    "rewind": {
+      "hero": "Rewind",
+      "how": "Jak to działa",
+      "files": "Pliki",
+      "limits": "Zakres",
+      "questions": "FAQ"
+    }
+  },
+  "rewind": {
+    "hero": {
+      "eyebrow": "Rewind",
+      "heading": "Cofnij czat",
+      "headingAccent": "do dowolnej wiadomości",
+      "intro": "Kliknij Rewind przy jednej ze swoich wiadomości. Ta wiadomość i wszystko po niej zostaną usunięte, a pliki zmienione w tych turach wrócą do poprzedniego stanu. Model kontynuuje od tego punktu, jakby usunięte tury nigdy nie miały miejsca.",
+      "button": "Rewind",
+      "cta": "Wypróbuj",
+      "github": "Zobacz na GitHub"
+    },
+    "how": {
+      "title": "Jak to działa",
+      "steps": {
+        "button": {
+          "title": "Jeden przycisk przy każdej wiadomości",
+          "text": "Każda Twoja wiadomość w pojedynczej sesji Xade pokazuje Rewind obok czasu, gdy sesja jest bezczynna, a Xade ma zapis tego, co tury zmieniły."
+        },
+        "files": {
+          "title": "Tylko pliki zmienione przez tury",
+          "text": "Edytowane pliki wracają do wcześniejszej treści, pliki utworzone w turach są usuwane, a usunięte – odtwarzane. Pozostałe niezacommitowane zmiany w folderze zostają nienaruszone."
+        },
+        "chat": {
+          "title": "Czat i jego historia też znikają",
+          "text": "Wiadomość, jej odpowiedzi i wszystko po niej znikają z okna oraz z lokalnej bazy danych, więc nie pojawiają się już w wyszukiwaniu. Wiadomość, której tury nie zmieniły żadnych plików, też można cofnąć; wtedy znika tylko historia."
+        },
+        "model": {
+          "title": "Model o nich zapomina",
+          "text": "Transkrypcja sesji u dostawcy również zostaje usunięta. Twoja następna wiadomość zaczyna nową rozmowę u dostawcy od historii, która pozostała, a nie od tego, co wymazano."
+        },
+        "order": {
+          "title": "Najpierw pliki, potem czat",
+          "text": "Jeśli pliku nie da się przywrócić, czat zostaje, a Xade nazywa pliki, które zostały przywrócone. Ponowne cofnięcie wskazuje je jako zmienione."
+        },
+        "warn": {
+          "title": "Ostrzeżenie przed nadpisaniem",
+          "text": "Okno wymienia każdy plik, którego dotknie. Plik zmieniony przez Ciebie lub inny program od tych tur zostaje oznaczony, a jeśli w trakcie otwartego okna pojawią się kolejne, okno zapyta ponownie."
+        }
+      }
+    },
+    "table": {
+      "title": "Co dzieje się z każdym plikiem",
+      "situation": "Co zrobiły tury",
+      "result": "Co robi Rewind",
+      "rows": {
+        "edited": {
+          "situation": "Edytowano plik",
+          "result": "Plik otrzymuje tekst sprzed tur."
+        },
+        "created": {
+          "situation": "Utworzono plik",
+          "result": "Plik zostaje usunięty."
+        },
+        "deleted": {
+          "situation": "Usunięto plik lub folder",
+          "result": "Plik zostaje przywrócony."
+        },
+        "yours": {
+          "situation": "Plik, którego tury nie dotknęły, nawet z Twoimi niezacommitowanymi zmianami",
+          "result": "Zostaje dokładnie tak, jak jest."
+        },
+        "binary": {
+          "situation": "Binarny, nieczytelny lub większy niż 512 KB",
+          "result": "Nie da się go przywrócić. Okno wymienia go i zostawia bez zmian."
+        },
+        "external": {
+          "situation": "Zmieniony też przez Ciebie lub inny program od tego czasu",
+          "result": "Oznaczony w oknie jako nadpisany, więc decydujesz przed potwierdzeniem. Zmiana wprowadzona przez Ciebie przed edycją pliku przez model nie jest oznaczana: plik wraca do Twojej wersji."
+        }
+      }
+    },
+    "limits": {
+      "title": "Zakres pierwszej wersji",
+      "intro": "Rewind jest celowo wąski, dzięki czemu to, co obiecuje, jest prawdą.",
+      "items": {
+        "memory": {
+          "title": "Pamiętany, dopóki Xade jest otwarte",
+          "text": "Zapis plików zmienianych przez każdą turę znajduje się w pamięci. Po ponownym uruchomieniu wcześniejsze wiadomości nie pokazują już przycisku cofnięcia."
+        },
+        "single": {
+          "title": "Pojedyncze sesje rozpoczęte w Xade",
+          "text": "Nie jest dostępny w Multi-Session, w sesji zaimportowanej z historii Claude Code lub Codex ani wtedy, gdy tura jest w toku."
+        },
+        "git": {
+          "title": "Tylko foldery git",
+          "text": "Xade porównuje pliki przy pomocy git. Rewind nigdy nie zmienia commitów, gałęzi ani indeksu."
+        },
+        "text": {
+          "title": "Pliki tekstowe",
+          "text": "Pliki są zapisywane jako tekst do 512 KB. Binarne i większe są wymienione w oknie i nie są przywracane."
+        },
+        "gap": {
+          "title": "Tury, których Xade nie zdołało zapisać",
+          "text": "Jeśli zmian tury nie dało się zapisać (folder, który nie jest repozytorium git, migawka trwała zbyt długo albo tury nie uruchomiło Xade), wcześniejszych wiadomości sprzed tej tury nie da się cofnąć."
+        }
+      }
+    },
+    "docsLink": "Przeczytaj przewodnik po Rewind",
+    "teamsLink": "Zobacz Zespoły",
+    "faq": {
+      "title": "FAQ",
+      "items": {
+        "git": {
+          "q": "Czy Rewind zmienia historię git?",
+          "a": "Nie. Zapisuje tylko pliki zmienione przez cofnięte tury i nigdy nie rusza commitów, gałęzi ani indeksu."
+        },
+        "dirty": {
+          "q": "A moje niezacommitowane zmiany?",
+          "a": "Pliki, których cofnięte tury nie dotknęły, zostają w spokoju. Jeśli zmieniłeś plik przed edycją przez model, Rewind przywraca Twoją wersję. Jeśli zmienisz go potem, okno oznacza go przed nadpisaniem."
+        },
+        "restart": {
+          "q": "Czy mogę cofnąć po ponownym uruchomieniu Xade?",
+          "a": "Jeszcze nie. Zapis zmian każdej tury jest trzymany w pamięci na potrzeby bieżącego uruchomienia, więc wcześniejsze wiadomości po restarcie nie mają przycisku cofnięcia."
+        },
+        "multi": {
+          "q": "Czy działa w Multi-Session?",
+          "a": "Nie w tej wersji. Rewind jest przeznaczony dla pojedynczych sesji rozpoczętych w Xade."
+        },
+        "model": {
+          "q": "Czy model zapamięta usunięte tury?",
+          "a": "Nie. Xade usuwa transkrypcję sesji u dostawcy w ramach cofnięcia, więc model kontynuuje od wcześniejszego punktu."
+        }
+      }
     }
   }
 }

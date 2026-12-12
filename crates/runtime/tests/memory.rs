@@ -247,6 +247,7 @@ async fn idle_created_session_reads_memory_saved_before_its_first_prompt() {
     rig.h
         .tx
         .send(ManagerCmd::Send {
+            message_id: None,
             session_id: id,
             text: "/remember build-cmd: use just test".into(),
             delivery: None,

@@ -109,6 +109,7 @@ fn vm() -> SessionVm {
         changes: Default::default(),
         turn_base: None,
         turn_snapshotting: false,
+        rewind: Default::default(),
         computer_on: false,
         computer_waits: false,
         turn_files: Default::default(),
@@ -233,6 +234,7 @@ fn tiled_windows_land_on_their_tiles_and_stay_there() {
     crate::settings::theme::apply(&ctx);
     let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
     let env = Env {
+        presnap: None,
         cmd_tx: &tx,
         providers: &[],
         fork_targets: &[],
@@ -283,6 +285,7 @@ fn session_view_renders_banner_modal_and_collapsed_header() {
     crate::settings::theme::apply(&ctx);
     let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
     let env = Env {
+        presnap: None,
         cmd_tx: &tx,
         providers: &[],
         fork_targets: &[],
@@ -410,6 +413,7 @@ fn header_badges_share_one_muted_color_and_sit_right_of_the_title() {
         v.session.origin = origin;
         v.collapsed = true;
         let env = Env {
+            presnap: None,
             cmd_tx: &tx,
             providers: &[],
             fork_targets: &[],
@@ -481,6 +485,7 @@ fn rename_run(
     v.session.origin = origin;
     v.collapsed = true;
     let env = Env {
+        presnap: None,
         cmd_tx: &tx,
         providers: &[],
         fork_targets: &[],

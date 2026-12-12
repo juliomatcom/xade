@@ -7,7 +7,9 @@ use std::path::{Component, Path, PathBuf};
 /// action asking for it. Never touches the disk.
 pub fn may_read(path: &Path, cwd: &Path) -> bool {
     !path.components().any(|c| c == Component::ParentDir)
-        && (path.starts_with(cwd) || temp_roots().iter().any(|t| path.starts_with(t)))
+        && (path.starts_with(cwd)
+            || temp_roots().iter().any(|t| path.starts_with(t))
+            || agent_artifact_roots().iter().any(|r| path.starts_with(r)))
 }
 
 /// Whether `path` lies inside `cwd`: never touches the disk, and rejects `..` traversal.
@@ -30,6 +32,17 @@ fn temp_roots() -> Vec<PathBuf> {
         ]);
     }
     roots
+}
+
+/// Agent-managed artifact/scratch directories (never credentials or macOS TCC-protected folders).
+fn agent_artifact_roots() -> Vec<PathBuf> {
+    let Some(home) = dirs::home_dir() else {
+        return Vec::new();
+    };
+    vec![
+        home.join(".gemini/antigravity-cli/brain"),
+        home.join(".gemini/antigravity/brain"),
+    ]
 }
 
 #[cfg(test)]
@@ -58,5 +71,16 @@ mod tests {
         assert!(!may_read(Path::new("/w/../Users/me/Downloads/x"), w));
         assert!(!may_read(Path::new("/Users/me/Downloads/x"), w));
         assert!(!may_read(Path::new("/Users/me/Projects/other/x"), w));
+        if let Some(home) = dirs::home_dir() {
+            assert!(may_read(
+                &home.join(".gemini/antigravity-cli/brain/conv-1/scratch/shot.png"),
+                w
+            ));
+            assert!(may_read(
+                &home.join(".gemini/antigravity/brain/conv-1/shot.png"),
+                w
+            ));
+            assert!(!may_read(&home.join(".gemini/oauth_creds.json"), w));
+        }
     }
 }

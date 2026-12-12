@@ -392,7 +392,7 @@ fn find_messages(
                             TextSegment::Plain(body) => {
                                 reply_matches(rich, cache, segment_id(m.id, k), body, query, memory)
                             }
-                            TextSegment::Broadcast(body) => {
+                            TextSegment::Broadcast { content: body, .. } => {
                                 markdown_matches(rich, cache, segment_id(m.id, k), body, query)
                             }
                         });
@@ -1332,6 +1332,7 @@ mod tests {
                 kind: xade_core::TeamMessageKind::Broadcast {
                     sender_handle: "opus-1".into(),
                     sender_provider: xade_core::ProviderId::Claude,
+                    targets: vec![],
                 },
                 content_text: "needle in broadcast".into(),
                 created_at: now + time::Duration::seconds(3),

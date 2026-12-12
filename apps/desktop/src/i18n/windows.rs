@@ -510,6 +510,8 @@ pub struct Strings {
     pub multi_to_handle: fn(&str) -> String,
     /// Feed label of a member's broadcast.
     pub multi_to_team: fn(&str) -> String,
+    /// Feed label of a member's broadcast to specific teammates (sender, `#a, #b`).
+    pub multi_to_members: fn(&str, &str) -> String,
     /// Badge of a broadcast between models.
     pub multi_model_to_model: &'static str,
     /// Composer hint while the target is busy.
@@ -799,6 +801,7 @@ pub const EN: Strings = Strings {
     multi_to_all: "To: All",
     multi_to_handle: |handle| format!("To: #{handle}"),
     multi_to_team: |handle| format!("#{handle} \u{2192} Team"),
+    multi_to_members: |sender, targets| format!("#{sender} \u{2192} {targets}"),
     multi_model_to_model: "Model-to-model",
     multi_hint_busy: |keys| format!("Message all models or #handle: ({keys})"),
     multi_hint_send: |key| format!("Message all models or #handle: ({key} to send)"),

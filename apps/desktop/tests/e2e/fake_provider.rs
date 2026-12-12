@@ -31,6 +31,12 @@ pub const REVIEW_REPLY: &str =
 /// A prompt that carries the review given to the session's own model is answered with this.
 pub const REVIEW_SEEN: &str = "Saw the review.";
 
+/// A prompt with `CALC[text]` makes the model write `text` to `calc.txt` and say so.
+pub const CALC_PROMPT: &str = "CALC[";
+
+/// A prompt with this is answered with a `<broadcast>` to the second teammate only.
+pub const DIRECT_PROMPT: &str = "TRIGGER_DIRECT";
+
 /// A prompt with this makes the model edit `a.txt` (a real write plus an `Edit` call).
 pub const EDIT_PROMPT: &str = "EDIT_A_FILE";
 
@@ -178,7 +184,14 @@ impl AgentProvider for FakeProvider {
                                 structured_json: None,
                             });
                         }
-                        let reply = if text.contains(RICH_PROMPT) {
+                        let calc = text.split_once(CALC_PROMPT).and_then(|(_, rest)| {
+                            let (value, _) = rest.split_once(']')?;
+                            let _ = std::fs::write(cwd.join("calc.txt"), format!("{value}\n"));
+                            Some(value.to_string())
+                        });
+                        let reply = if let Some(value) = calc {
+                            format!("calc written: {value}")
+                        } else if text.contains(RICH_PROMPT) {
                             for chunk in RICH_CHUNKS {
                                 let _ = ev_tx.send(ProviderEvent::TextDelta(chunk.into()));
                                 gate.notified().await;
@@ -194,8 +207,13 @@ impl AgentProvider for FakeProvider {
                                 .to_string()
                         } else if text.contains(SUGGEST_PROMPT) {
                             "<memory key=\"lint\" scope=\"global\">run clippy</memory>".to_string()
+                        } else if text.contains("Direct message from #") {
+                            "Received direct message!".to_string()
                         } else if text.contains("[Team broadcast |") {
                             "Received team broadcast!".to_string()
+                        } else if text.contains(DIRECT_PROMPT) {
+                            "Private note to user.\n<broadcast to=\"#fake-model-2\">Direct plan for two</broadcast>"
+                                .to_string()
                         } else if text.contains("TRIGGER_BROADCAST") {
                             "Private note to user.\n<broadcast>Plan ready from teammate</broadcast>"
                                 .to_string()

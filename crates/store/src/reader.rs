@@ -455,7 +455,7 @@ fn multi_from_row(r: &Row) -> rusqlite::Result<MultiSession> {
 }
 
 const TEAM_MESSAGE_COLS: &str = "id, multi_session_id, seq, kind, target_handle, sender_handle,
-    sender_provider, content_text, created_at, delivery";
+    sender_provider, content_text, created_at, delivery, targets";
 
 fn team_message_from_row(r: &Row) -> rusqlite::Result<TeamMessage> {
     let kind_str: String = r.get(3)?;
@@ -469,6 +469,15 @@ fn team_message_from_row(r: &Row) -> rusqlite::Result<TeamMessage> {
         "broadcast" => TeamMessageKind::Broadcast {
             sender_handle: r.get::<_, String>(5)?,
             sender_provider: schema::parse_provider(6, &r.get::<_, String>(6)?)?,
+            targets: r
+                .get::<_, Option<String>>(10)?
+                .map(|t| {
+                    t.split(',')
+                        .filter(|h| !h.is_empty())
+                        .map(str::to_string)
+                        .collect()
+                })
+                .unwrap_or_default(),
         },
         other => return Err(schema::unknown_value(3, other.to_string())),
     };

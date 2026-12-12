@@ -1464,8 +1464,21 @@ fn multi_session_roundtrip_order_search_and_cascade_delete() {
         kind: TeamMessageKind::Broadcast {
             sender_handle: "opus-1".into(),
             sender_provider: ProviderId::Claude,
+            targets: vec![],
         },
         content_text: "please investigate the flaky telemetry reconnect".into(),
+        created_at: now,
+    };
+    let tm5 = TeamMessage {
+        id: Uuid::new_v4(),
+        multi_session_id: mid,
+        seq: 5,
+        kind: TeamMessageKind::Broadcast {
+            sender_handle: "neon-1".into(),
+            sender_provider: ProviderId::Antigravity,
+            targets: vec!["opus-1".into(), "sonnet-1".into()],
+        },
+        content_text: "directed note".into(),
         created_at: now,
     };
     let tm3 = TeamMessage {
@@ -1494,6 +1507,7 @@ fn multi_session_roundtrip_order_search_and_cascade_delete() {
     f.writer.send(WriteOp::InsertTeamMessage(tm2)).unwrap();
     f.writer.send(WriteOp::InsertTeamMessage(tm3)).unwrap();
     f.writer.send(WriteOp::InsertTeamMessage(tm4)).unwrap();
+    f.writer.send(WriteOp::InsertTeamMessage(tm5)).unwrap();
     f.writer.flush().unwrap();
 
     // Load multi-session: member order and sender_handle preserved.
@@ -1510,8 +1524,20 @@ fn multi_session_roundtrip_order_search_and_cascade_delete() {
     assert_eq!(members[0].0.agent_handle.as_deref(), Some("opus-1"));
     assert_eq!(members[1].0.id, m2_id);
     assert_eq!(members[1].1[0].sender_handle.as_deref(), Some("opus-1"));
-    assert_eq!(team_msgs.len(), 4);
-    assert_eq!(block_on(f.reader.max_team_seq(mid)).unwrap(), 4);
+    assert_eq!(team_msgs.len(), 5);
+    assert_eq!(block_on(f.reader.max_team_seq(mid)).unwrap(), 5);
+    // Directed broadcasts keep their targets; whole-team ones (and older rows) have none.
+    let broadcast_targets: Vec<Vec<String>> = team_msgs
+        .iter()
+        .filter_map(|m| match &m.kind {
+            TeamMessageKind::Broadcast { targets, .. } => Some(targets.clone()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        broadcast_targets,
+        [vec![], vec!["opus-1".to_string(), "sonnet-1".to_string()]]
+    );
     // How a prompt reached busy members is stored with it; older rows carry none.
     let deliveries: Vec<Option<Delivery>> = team_msgs
         .iter()
@@ -1764,6 +1790,18 @@ fn backup_source() -> (Fixture, xade_store::StoreBackup) {
         content_text: "kickoff the quokka work".into(),
         created_at: now,
     };
+    let directed = TeamMessage {
+        id: Uuid::new_v4(),
+        multi_session_id: mid,
+        seq: 2,
+        kind: TeamMessageKind::Broadcast {
+            sender_handle: "opus-1".into(),
+            sender_provider: ProviderId::Claude,
+            targets: vec!["neon-1".into()],
+        },
+        content_text: "directed quokka note".into(),
+        created_at: now,
+    };
     f.writer
         .send(WriteOp::InsertMultiSessionWithHistory {
             multi,
@@ -1771,7 +1809,7 @@ fn backup_source() -> (Fixture, xade_store::StoreBackup) {
                 (m1, vec![message(m1_id, 1, Role::User, "member prompt")]),
                 (m2, Vec::new()),
             ],
-            team_messages: vec![tm],
+            team_messages: vec![tm, directed],
         })
         .unwrap();
     f.writer.flush().unwrap();
@@ -1795,7 +1833,7 @@ fn export_backup_holds_every_table() {
     assert_eq!(handles, ["opus-1", "neon-1"]);
     assert_eq!(backup.messages.len(), 4);
     assert_eq!(backup.multi_sessions.len(), 1);
-    assert_eq!(backup.team_messages.len(), 1);
+    assert_eq!(backup.team_messages.len(), 2);
 }
 
 #[test]
@@ -1816,7 +1854,11 @@ fn import_backup_restores_history_with_search_into_an_empty_store() {
     let got = block_on(dest.reader.export_backup()).unwrap();
     assert_eq!(got.sessions.len(), 4);
     assert_eq!(got.messages.len(), 4);
-    assert_eq!(got.team_messages.len(), 1);
+    assert_eq!(got.team_messages.len(), 2);
+    assert!(got.team_messages.iter().any(|m| matches!(
+        &m.kind,
+        xade_core::TeamMessageKind::Broadcast { targets, .. } if targets == &["neon-1".to_string()]
+    )));
     let handles: Vec<_> = got.sessions[2..]
         .iter()
         .map(|s| s.agent_handle.as_deref().unwrap())
@@ -1988,4 +2030,68 @@ fn a_failed_import_backup_changes_nothing() {
     assert_eq!(got.sessions.len(), 0);
     assert_eq!(got.multi_sessions.len(), 0);
     assert_eq!(got.workspaces.len(), 1, "only the fixture's own workspace");
+}
+
+#[test]
+fn truncating_messages_erases_them_search_rows_and_the_provider_session() {
+    let f = Fixture::new();
+    let sid = f.add_session("Rewind me", 10);
+    f.add_message(sid, 1, Role::User, "first quokka prompt");
+    f.add_message(sid, 2, Role::Assistant, "first quokka answer");
+    f.add_message(sid, 3, Role::User, "second zebra prompt");
+    f.add_message(sid, 4, Role::Assistant, "second zebra answer");
+    f.writer
+        .send(WriteOp::MarkSent {
+            id: sid,
+            model_id: "claude-opus-4-6".into(),
+            effort: Effort::High,
+        })
+        .unwrap();
+    f.writer
+        .send(WriteOp::UpdateSession {
+            id: sid,
+            title: None,
+            provider_session_id: Some("psid-1".into()),
+            model_id: None,
+            effort: None,
+            auto_mode: None,
+            preview_snippet: None,
+            usage: None,
+        })
+        .unwrap();
+    f.writer.flush().unwrap();
+    assert_eq!(f.titles("zebra"), ["Rewind me"]);
+    let (before, _) = block_on(f.reader.load_session(sid)).unwrap();
+    assert_eq!(before.provider_session_id.as_deref(), Some("psid-1"));
+
+    f.writer
+        .send(WriteOp::TruncateSessionMessages {
+            session_id: sid,
+            from_seq: 3,
+        })
+        .unwrap();
+    f.writer.flush().unwrap();
+    let (session, messages) = block_on(f.reader.load_session(sid)).unwrap();
+    assert_eq!(messages.len(), 2);
+    assert_eq!(session.provider_session_id, None);
+    assert_eq!(session.preview_snippet, "first quokka answer");
+    assert_eq!(session.sent_model_id, "claude-opus-4-6");
+    assert!(f.titles("zebra").is_empty());
+    assert_eq!(f.titles("quokka"), ["Rewind me"]);
+
+    // Nothing left: the title stays, the model and effort sent are forgotten.
+    f.writer
+        .send(WriteOp::TruncateSessionMessages {
+            session_id: sid,
+            from_seq: 1,
+        })
+        .unwrap();
+    f.writer.flush().unwrap();
+    let (session, messages) = block_on(f.reader.load_session(sid)).unwrap();
+    assert!(messages.is_empty());
+    assert_eq!(session.title, "Rewind me");
+    assert_eq!(session.preview_snippet, "");
+    assert_eq!(session.sent_model_id, "");
+    assert_eq!(session.sent_effort, Effort::Default);
+    assert!(f.titles("quokka").is_empty());
 }

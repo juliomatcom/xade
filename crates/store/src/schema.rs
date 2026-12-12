@@ -15,7 +15,7 @@ use xade_core::{
 use crate::StoreError;
 
 /// Migrations in order; `PRAGMA user_version` is the count already applied.
-const MIGRATIONS: &[&str] = &[V1, V2, V3, V4, V5, V6, V7, V8];
+const MIGRATIONS: &[&str] = &[V1, V2, V3, V4, V5, V6, V7, V8, V9];
 
 pub const SCHEMA_VERSION: u32 = MIGRATIONS.len() as u32;
 
@@ -37,6 +37,12 @@ UPDATE sessions SET sent_model_id = model_id, sent_effort = effort;
 /// The provider that wrote a message when it is not its session's (a fork's copied history).
 const V5: &str = "
 ALTER TABLE messages ADD COLUMN provider_id TEXT;
+";
+
+/// The members a directed broadcast reached: comma-separated handles, `NULL` for the whole team
+/// (and for every older row).
+const V9: &str = "
+ALTER TABLE team_messages ADD COLUMN targets TEXT;
 ";
 
 /// How a user's Team prompt reached members that were mid-turn: `queued` or `steered`, `NULL`
@@ -517,6 +523,32 @@ mod tests {
             )
             .unwrap();
         assert_eq!(delivery, None);
+    }
+
+    #[test]
+    fn v9_team_messages_upgrade_without_targets() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        for sql in &MIGRATIONS[..8] {
+            conn.execute_batch(sql).unwrap();
+        }
+        conn.pragma_update(None, "user_version", 8).unwrap();
+        conn.execute_batch(
+            "INSERT INTO workspaces VALUES ('w', '/p', 'p', 't', 0);
+             INSERT INTO multi_sessions (id, workspace_id, title, created_at, updated_at)
+             VALUES ('m', 'w', 'team', 't', 't');
+             INSERT INTO team_messages (id, multi_session_id, seq, kind, content_text, created_at)
+             VALUES ('t1', 'm', 1, 'broadcast', 'hi', 't');",
+        )
+        .unwrap();
+        migrate(&mut conn).unwrap();
+        let targets: Option<String> = conn
+            .query_row(
+                "SELECT targets FROM team_messages WHERE id = 't1'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(targets, None);
     }
 
     #[test]

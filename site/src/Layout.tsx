@@ -355,6 +355,7 @@ export function Footer() {
               <li><a href={href("/teams/")} className="hover:text-white">{t("layout.footer.teams")}</a></li>
               <li><a href={href("/local-ai/")} className="hover:text-white">{t("layout.footer.localAi")}</a></li>
               <li><a href={href("/computer-use/")} className="hover:text-white">{t("layout.footer.computerUse")}</a></li>
+              <li><a href={href("/rewind/")} className="hover:text-white">{t("layout.footer.rewind")}</a></li>
               <li><a href={href("/shared-memory/")} className="hover:text-white">{t("layout.footer.sharedMemory")}</a></li>
               <li><a href={href("/#why")} className="hover:text-white">{t("layout.footer.why")}</a></li>
               <li><a href={href("/#install")} className="hover:text-white">{t("layout.footer.install")}</a></li>

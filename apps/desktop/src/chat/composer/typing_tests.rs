@@ -17,6 +17,7 @@ fn type_lines(width: f32, lines: &[String]) -> Vec<Seen> {
     crate::settings::theme::apply(&ctx);
     let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
     let env = Env {
+        presnap: None,
         cmd_tx: &tx,
         providers: &[],
         fork_targets: &[],

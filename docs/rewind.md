@@ -1,0 +1,31 @@
+# Rewind
+
+Rewind takes a single chat back to one of your messages. The message and everything after it are erased, and the files those turns changed go back to how they were before it. The model then continues from that point, with no memory of what was erased.
+
+## Use it
+
+- Click **[ rewind ]**, shown next to the time of one of your messages. A confirmation dialog lists what will happen; click **Rewind** to go ahead.
+- The button appears only when the session is idle and Xade has a record of the files that message and the later ones changed.
+- Rewind works in single sessions started in Xade, in a folder that is a git repository. It is not offered in a Multi-Session, in a session imported from Claude Code or Codex history, or while a turn is running.
+- A message whose turns changed no files can be rewound too; then only the history is erased.
+
+## What changes
+
+- **Files.** Only the files those turns changed are touched. A file the turns edited goes back to its earlier text, a file they created is removed, and a file they deleted is brought back. Every other file in the folder, including uncommitted work of your own, is left alone.
+- **Chat.** The erased messages disappear from the window and from Xade's database, so they no longer show in search.
+- **Model.** The provider's own transcript of the session is deleted too, so your next message starts a fresh provider conversation from the history that remains, not from the erased turns. Rewind never changes git history, branches or the index.
+
+A change you made to a file before the model edited it is part of the starting point: rewind returns the file to your version and does not flag it.
+
+Files are restored first, then the chat is erased. If a file cannot be restored, the chat is kept and Xade says which files were restored; rewinding again lists them as changed.
+
+## What the dialog warns about
+
+- **Edited by something else.** If a file was changed after those turns by you, an editor or another program, the dialog lists it and says it will be overwritten. If more such files appear while the dialog is open, it asks again before restoring anything.
+- **Cannot be put back.** Binary files, unreadable files and files over 512 KB are not kept, so they are listed and left as they are. A binary file that was already modified before a turn is not tracked at all, so it is not listed.
+
+## Limits in this version
+
+- The record of changed files is kept in memory for the current run. After Xade restarts, earlier messages have no **[ rewind ]** button.
+- A turn whose changes could not be recorded (a folder that is not a git repository, a snapshot that took too long, or a turn Xade did not start) stops the messages before it from being rewound.
+- Files are compared as text with git's help, so a repository without git, or one git cannot read, has no rewind.

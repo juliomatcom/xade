@@ -349,6 +349,7 @@ async fn create_send_close_open_resume() {
     let id = session.id;
 
     h.tx.send(ManagerCmd::Send {
+        message_id: None,
         session_id: id,
         text: "Say pong\nsecond line".into(),
         delivery: None,
@@ -418,6 +419,7 @@ async fn create_send_close_open_resume() {
     assert_eq!(provider.spawns.lock().unwrap().len(), spawned_before);
 
     h.tx.send(ManagerCmd::Send {
+        message_id: None,
         session_id: id,
         text: "again".into(),
         delivery: None,
@@ -482,6 +484,7 @@ async fn context_goes_to_the_provider_but_not_into_the_transcript() {
         .expect("SessionCreated");
 
     h.tx.send(ManagerCmd::Send {
+        message_id: None,
         session_id: id,
         text: "fix it".into(),
         delivery: None,
@@ -534,6 +537,7 @@ async fn a_session_is_stored_only_once_a_message_is_sent() {
     })
     .unwrap();
     h.tx.send(ManagerCmd::Send {
+        message_id: None,
         session_id: id,
         text: "hello".into(),
         delivery: None,
@@ -586,6 +590,7 @@ async fn create(h: &mut Harness, provider: ProviderId) -> SessionId {
 
 async fn send(h: &mut Harness, id: SessionId, text: &str) {
     h.tx.send(ManagerCmd::Send {
+        message_id: None,
         session_id: id,
         text: text.into(),
         delivery: None,
@@ -1414,6 +1419,7 @@ async fn a_steer_before_the_provider_answers_does_not_drop_the_handoff() {
     let (mut h, agy, new) = fresh_fork(dir.path()).await;
     *agy.next_turn.lock().unwrap() = Some(Turn::Hold);
     h.tx.send(ManagerCmd::Send {
+        message_id: None,
         session_id: new,
         text: "first".into(),
         delivery: None,
@@ -1423,6 +1429,7 @@ async fn a_steer_before_the_provider_answers_does_not_drop_the_handoff() {
     h.until_status(5, SessionStatus::Streaming).await;
     // The steer carries no hand-off, and must not erase the one in flight.
     h.tx.send(ManagerCmd::Send {
+        message_id: None,
         session_id: new,
         text: "steer".into(),
         delivery: None,
@@ -1484,6 +1491,7 @@ async fn the_handoff_survives_closing_the_fork_before_its_first_send() {
     open(&mut h, new).await;
     // Context is prepended after the hand-off.
     h.tx.send(ManagerCmd::Send {
+        message_id: None,
         session_id: new,
         text: "go on".into(),
         delivery: None,
@@ -1785,6 +1793,7 @@ async fn a_mid_turn_auto_change_respawns_only_after_the_turn() {
     send(&mut h, id, "hello").await;
     *provider.next_turn.lock().unwrap() = Some(Turn::Hold);
     h.tx.send(ManagerCmd::Send {
+        message_id: None,
         session_id: id,
         text: "long".into(),
         delivery: None,
@@ -1810,6 +1819,7 @@ async fn approve_and_enable_auto_answers_first_and_respawns_after_the_turn() {
     spawned(&provider, 2).await;
     *provider.next_turn.lock().unwrap() = Some(Turn::AskPermission);
     h.tx.send(ManagerCmd::Send {
+        message_id: None,
         session_id: id,
         text: "run it".into(),
         delivery: None,
@@ -1895,6 +1905,7 @@ async fn computer_use_enabled_mid_turn_attaches_after_it() {
     let id = create(&mut h, ProviderId::Claude).await;
     *provider.next_turn.lock().unwrap() = Some(Turn::Hold);
     h.tx.send(ManagerCmd::Send {
+        message_id: None,
         session_id: id,
         text: "long".into(),
         delivery: None,
@@ -2504,6 +2515,7 @@ async fn a_review_waiting_for_the_turn_to_end_fails_when_the_session_ends_first(
     // A turn that does not end: the review that arrives meanwhile waits for it.
     *claude.next_turn.lock().unwrap() = Some(Turn::Hold);
     h.tx.send(ManagerCmd::Send {
+        message_id: None,
         session_id: id,
         text: "again".into(),
         delivery: None,
@@ -2556,4 +2568,145 @@ async fn a_turn_that_ends_with_no_output_keeps_the_review_for_the_next_send() {
     assert_eq!(claude.prompts().last().unwrap(), &format!("{block}\nthird"));
     send(&mut h, id, "fourth").await;
     assert_eq!(claude.prompts().last().unwrap(), "fourth");
+}
+
+async fn send_as(h: &mut Harness, id: SessionId, text: &str) -> uuid::Uuid {
+    let message_id = uuid::Uuid::new_v4();
+    h.tx.send(ManagerCmd::Send {
+        message_id: Some(message_id),
+        session_id: id,
+        text: text.into(),
+        delivery: None,
+        context: None,
+    })
+    .unwrap();
+    h.until_status(5, SessionStatus::Idle).await;
+    message_id
+}
+
+/// Sends `RewindSession` and returns its reply: the messages left, or the failure.
+async fn rewind(
+    h: &mut Harness,
+    id: SessionId,
+    from: uuid::Uuid,
+) -> Result<Vec<xade_core::Message>, String> {
+    h.tx.send(ManagerCmd::RewindSession {
+        session_id: id,
+        from_message_id: from,
+    })
+    .unwrap();
+    let evs = h
+        .until(5, |e| {
+            matches!(
+                e.kind,
+                AppEventKind::SessionRewound { .. } | AppEventKind::RewindFailed { .. }
+            )
+        })
+        .await;
+    match evs.into_iter().last().map(|e| e.kind) {
+        Some(AppEventKind::SessionRewound { messages, .. }) => Ok(messages),
+        Some(AppEventKind::RewindFailed { error, .. }) => Err(error),
+        _ => unreachable!(),
+    }
+}
+
+#[tokio::test]
+async fn a_rewind_erases_the_turns_and_the_next_send_continues_from_what_is_left() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut h, claude, _agy) = both(dir.path()).await;
+    let id = create(&mut h, ProviderId::Claude).await;
+    let _first = send_as(&mut h, id, "remember the word apple").await;
+    let second = send_as(&mut h, id, "now the word pear").await;
+    xade_runtime::flush(&h.writer).await;
+    let (_, before) = h.reader.load_session(id).await.unwrap();
+    // The window's id is the stored id.
+    assert!(before.iter().any(|m| m.id == second));
+
+    let left = rewind(&mut h, id, second).await.expect("rewound");
+    assert_eq!(left.len(), before.len() / 2);
+    assert!(left.iter().all(|m| !m.content_text.contains("pear")));
+    // The provider's copy went first, then the row's reference to it.
+    assert_eq!(claude.delete_calls.load(Ordering::SeqCst), 1);
+    assert_eq!(claude.deleted.lock().unwrap().as_slice(), ["fake-session"]);
+    let (row, stored) = h.reader.load_session(id).await.unwrap();
+    assert_eq!(row.provider_session_id, None);
+    assert_eq!(stored.len(), left.len());
+
+    // The next send starts a fresh conversation with only what remains as its history.
+    send(&mut h, id, "what was the word?").await;
+    let prompt = claude.prompts().last().cloned().unwrap();
+    assert!(prompt.starts_with(&transcript_line(&h, id)), "{prompt}");
+    assert!(prompt.ends_with("what was the word?"), "{prompt}");
+    let history = std::fs::read_to_string(transcript_file(&h, id)).unwrap();
+    assert!(
+        history.contains("[user] remember the word apple"),
+        "{history}"
+    );
+    assert!(!history.contains("pear"), "{history}");
+}
+
+#[tokio::test]
+async fn rewinding_the_first_message_leaves_an_empty_session_that_starts_fresh() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut h, claude, _agy) = both(dir.path()).await;
+    let id = create(&mut h, ProviderId::Claude).await;
+    let first = send_as(&mut h, id, "remember the word apple").await;
+    let title = title_of(&h, id).await;
+
+    let left = rewind(&mut h, id, first).await.expect("rewound");
+    assert!(left.is_empty());
+    let (row, _) = h.reader.load_session(id).await.unwrap();
+    assert_eq!((row.title, row.sent_model_id), (title, String::new()));
+
+    send(&mut h, id, "hello again").await;
+    assert_eq!(
+        claude.prompts().last().map(String::as_str),
+        Some("hello again")
+    );
+}
+
+#[tokio::test]
+async fn a_rewind_that_cannot_erase_the_transcript_changes_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut h, claude, _agy) = both(dir.path()).await;
+    let id = create(&mut h, ProviderId::Claude).await;
+    let first = send_as(&mut h, id, "remember the word apple").await;
+    claude.delete_fails.store(true, Ordering::SeqCst);
+
+    let err = rewind(&mut h, id, first).await.expect_err("fails");
+    assert!(err.contains("disk on fire"), "{err}");
+    xade_runtime::flush(&h.writer).await;
+    let (row, stored) = h.reader.load_session(id).await.unwrap();
+    assert_eq!(row.provider_session_id.as_deref(), Some("fake-session"));
+    assert_eq!(stored.len(), 4);
+    // Still usable: it wakes and resumes the same provider conversation.
+    claude.delete_fails.store(false, Ordering::SeqCst);
+    send(&mut h, id, "still there?").await;
+    assert_eq!(
+        claude
+            .spawns
+            .lock()
+            .unwrap()
+            .last()
+            .unwrap()
+            .resume
+            .as_deref(),
+        Some("fake-session")
+    );
+}
+
+#[tokio::test]
+async fn a_rewind_refuses_unknown_non_user_and_busy_targets() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut h, _claude, _agy) = both(dir.path()).await;
+    let id = create(&mut h, ProviderId::Claude).await;
+    send_as(&mut h, id, "remember the word apple").await;
+    xade_runtime::flush(&h.writer).await;
+    let (_, stored) = h.reader.load_session(id).await.unwrap();
+
+    assert!(rewind(&mut h, id, uuid::Uuid::new_v4()).await.is_err());
+    let assistant = stored.iter().find(|m| m.role == Role::Assistant).unwrap();
+    assert!(rewind(&mut h, id, assistant.id).await.is_err());
+    let (_, still) = h.reader.load_session(id).await.unwrap();
+    assert_eq!(still.len(), stored.len());
 }

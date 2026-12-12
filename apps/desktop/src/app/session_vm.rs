@@ -39,6 +39,8 @@ pub struct SessionVm {
     pub computer_waits: bool,
     /// Files each finished turn changed, keyed by the turn's last message; memory only.
     pub turn_files: std::collections::HashMap<uuid::Uuid, crate::chat::turn_files::TurnChanges>,
+    /// Rewind bookkeeping: finished turns and the dialog's inputs.
+    pub rewind: RewindState,
     /// Model and thinking effort the last message went out with; a different choice now costs
     /// the next message its prompt cache.
     pub sent_model: String,
@@ -212,7 +214,11 @@ pub(super) fn flush_live_before_steer(vm: &mut SessionVm) {
 }
 
 /// Appends the user's prompt to the local transcript.
-pub fn push_user_message(vm: &mut SessionVm, text: String, delivery: Option<Delivery>) {
+pub fn push_user_message(
+    vm: &mut SessionVm,
+    text: String,
+    delivery: Option<Delivery>,
+) -> uuid::Uuid {
     // The runtime titles the stored row the same way; this keeps the window in step.
     if vm.session.title.is_empty() {
         vm.session.title = xade_core::Session::derive_title(&text);
@@ -224,5 +230,11 @@ pub fn push_user_message(vm: &mut SessionVm, text: String, delivery: Option<Deli
     }
     let mut m = new_message(vm, Role::User, text, None);
     m.tool_name = delivery.map(|d| d.tag().to_string());
+    let id = m.id;
+    // A steered prompt joins the running turn, which the first prompt started.
+    if delivery != Some(Delivery::Steered) {
+        vm.rewind.turn_prompt = Some(id);
+    }
     vm.messages.push(m);
+    id
 }

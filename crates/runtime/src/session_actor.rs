@@ -26,7 +26,7 @@ use crate::{AppEvent, AppEventKind};
 
 pub(crate) enum ActorCmd {
     /// Text, delivery, and context the provider gets in front of the text.
-    Send(String, Option<Delivery>, Option<String>),
+    Send(String, Option<Delivery>, Option<String>, Option<Uuid>),
     /// Team user prompt tagged with manager dispatch sequence and interrupt epoch so races with
     /// `NeedsApproval` or stale `Idle` signals never drop or reorder prompts.
     SendTeamUser {
@@ -441,14 +441,15 @@ impl Actor {
     /// Returns false when the actor should end.
     async fn on_cmd(&mut self, cmd: ActorCmd) -> bool {
         match cmd {
-            ActorCmd::Send(text, delivery, context) => {
+            ActorCmd::Send(text, delivery, context, message_id) => {
                 // A prompt sent mid-turn steers the running turn: the CLI folds it in at the
                 // next tool boundary and ends both with one result.
                 if !matches!(self.status, SessionStatus::Idle | SessionStatus::Streaming) {
                     self.emit(AppEventKind::Error("session is busy".into()));
                     return true;
                 }
-                self.dispatch_user_send(text, delivery, context).await;
+                self.dispatch_user_send(text, delivery, context, message_id)
+                    .await;
             }
             ActorCmd::SendTeamUser {
                 text,
@@ -476,7 +477,7 @@ impl Actor {
                     }
                     return true;
                 }
-                self.dispatch_user_send(text, delivery, context).await;
+                self.dispatch_user_send(text, delivery, context, None).await;
             }
             ActorCmd::SendBroadcast {
                 batch,
@@ -587,6 +588,7 @@ impl Actor {
         text: String,
         delivery: Option<Delivery>,
         context: Option<String>,
+        message_id: Option<Uuid>,
     ) {
         if self.session.title.is_empty() && self.session.multi_session_id.is_none() {
             let title = Session::derive_title(&text);
@@ -609,6 +611,9 @@ impl Actor {
             self.has_live_text = false;
         }
         let mut msg = self.insert_message(Role::User, text.clone());
+        if let Some(id) = message_id {
+            msg.id = id;
+        }
         msg.tool_name = delivery.map(|d| d.tag().to_string());
         if self.session.multi_session_id.is_some() {
             self.emit(AppEventKind::MemberMessage(msg.clone()));
@@ -1046,7 +1051,7 @@ mod tests {
 
         // 1. User sends initial prompt; assistant streams partial text via TextDelta.
         actor
-            .on_cmd(ActorCmd::Send("initial".into(), None, None))
+            .on_cmd(ActorCmd::Send("initial".into(), None, None, None))
             .await;
         actor
             .on_event(ProviderEvent::TextDelta("before steer".into()))
@@ -1056,6 +1061,7 @@ mod tests {
             .on_cmd(ActorCmd::Send(
                 "steered".into(),
                 Some(Delivery::Steered),
+                None,
                 None,
             ))
             .await;

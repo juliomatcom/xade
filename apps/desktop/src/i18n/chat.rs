@@ -10,8 +10,14 @@ pub struct Strings {
     pub attach_save_failed: fn(&str) -> String,
     /// Label over a user message broadcast from another session (sender handle).
     pub bubble_broadcast_from: fn(&str) -> String,
+    /// Button on a sent message that rewinds the session to it.
+    pub bubble_rewind: &'static str,
+    /// Tooltip of the rewind button.
+    pub bubble_rewind_tip: &'static str,
     /// Label over a broadcast segment of an assistant message.
     pub bubble_broadcast_to: &'static str,
+    /// Label over a broadcast segment addressed to specific teammates (`#a, #b`).
+    pub bubble_broadcast_to_members: fn(&str) -> String,
     /// Delivery badge of a message waiting for the turn to end.
     pub bubble_queued: &'static str,
     /// Delivery badge of a message sent into the running turn.
@@ -198,7 +204,10 @@ pub const EN: Strings = Strings {
     attachment_image_missing: |name| format!("{name} \u{2014} image no longer available"),
     attach_save_failed: |e| format!("Could not save the image: {e}"),
     bubble_broadcast_from: |sender| format!("Broadcast from #{sender}"),
+    bubble_rewind: "Rewind",
+    bubble_rewind_tip: "Erase this message and everything after it, and put the files this session changed back. Kept only while Xade stays open.",
     bubble_broadcast_to: "Broadcast to team",
+    bubble_broadcast_to_members: |targets| format!("Direct message to {targets}"),
     bubble_queued: "Queued",
     bubble_steering: "Steering",
     bubble_show_less: "Show less",

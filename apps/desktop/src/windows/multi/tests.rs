@@ -36,6 +36,7 @@ fn painted_with(
     crate::settings::theme::apply(&ctx);
     let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
     let env = Env {
+        presnap: None,
         cmd_tx: &tx,
         providers: &[],
         fork_targets: &[],
@@ -139,6 +140,7 @@ fn team_feed_autoscrolls_after_send_for_all_and_individual_targets() {
     crate::settings::theme::apply(&ctx);
     let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
     let env = Env {
+        presnap: None,
         cmd_tx: &tx,
         providers: &[],
         fork_targets: &[],
@@ -289,6 +291,7 @@ fn team_feed_autoscrolls_after_send_for_all_and_individual_targets() {
         TeamMessageKind::Broadcast {
             sender_handle: "opus-1".into(),
             sender_provider: ProviderId::Claude,
+            targets: vec![],
         },
         "zzbroadcast_ignore",
     ));
@@ -399,6 +402,7 @@ fn bench_team_feed_3_members_150_messages() {
     let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
     let media = Default::default();
     let env = Env {
+        presnap: None,
         cmd_tx: &tx,
         providers: &[],
         fork_targets: &[],

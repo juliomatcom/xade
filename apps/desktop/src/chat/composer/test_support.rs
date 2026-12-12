@@ -46,6 +46,7 @@ pub(crate) fn vm(input: String) -> SessionVm {
         changes: Default::default(),
         turn_base: None,
         turn_snapshotting: false,
+        rewind: Default::default(),
         computer_on: false,
         computer_waits: false,
         turn_files: Default::default(),
@@ -81,6 +82,7 @@ pub(super) fn height_with_note(note: Option<(String, std::time::Instant)>) -> f3
     crate::settings::theme::apply(&ctx);
     let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
     let env = Env {
+        presnap: None,
         cmd_tx: &tx,
         providers: &[],
         fork_targets: &[],
@@ -121,6 +123,7 @@ pub(super) fn render(input: String) -> egui::Rect {
     crate::settings::theme::apply(&ctx);
     let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
     let env = Env {
+        presnap: None,
         cmd_tx: &tx,
         providers: &[],
         fork_targets: &[],
@@ -156,6 +159,7 @@ pub(super) fn box_rect(status: SessionStatus) -> egui::Rect {
     crate::settings::theme::apply(&ctx);
     let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
     let env = Env {
+        presnap: None,
         cmd_tx: &tx,
         providers: &[],
         fork_targets: &[],
@@ -212,6 +216,7 @@ pub(super) fn frame(
 ) -> ComposerOut {
     let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
     let env = Env {
+        presnap: None,
         cmd_tx: &tx,
         providers: &[],
         fork_targets: &[],

@@ -150,6 +150,8 @@ pub struct Env<'a> {
     pub focused: bool,
     /// The pictures chat shows.
     pub media: &'a MediaCache,
+    /// Takes the working tree's snapshot before a turn's prompt goes out; `None` sends at once.
+    pub presnap: Option<&'a crate::app::PreSnap>,
 }
 
 pub fn show(app: &mut App, ui: &mut egui::Ui) {
@@ -207,6 +209,10 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         app.editors.last_focused = Some(id);
     }
     let ide_context = app.editors.ide_context();
+    let presnap = crate::app::PreSnap {
+        rt: app.rt.clone(),
+        bridge: app.bridge.clone(),
+    };
     let mut closes = Vec::new();
     let mut reloads = Vec::new();
     let mut forks = Vec::new();
@@ -307,6 +313,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             ide_context: ide_context.as_deref(),
             focused,
             media: &app.media,
+            presnap: Some(&presnap),
         };
         let is_maximized = app.maximized == Some(*kind);
         let collapsed = *taken.geom().0;
@@ -496,6 +503,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                             ide_context: ide_context.as_deref(),
                             focused,
                             media: &app.media,
+                            presnap: Some(&presnap),
                         };
                         opens.extend(diff_modal_for(&ctx, id, vm, &env));
                     }
@@ -523,6 +531,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                                         ide_context: ide_context.as_deref(),
                                         focused,
                                         media: &app.media,
+                                        presnap: Some(&presnap),
                                     };
                                     opens.extend(diff_modal_for(&ctx, sid, m, &env));
                                 }

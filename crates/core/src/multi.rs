@@ -49,9 +49,12 @@ pub enum TeamMessageKind {
         delivery: Option<Delivery>,
     },
     /// Broadcast emitted by a team member.
+    /// `targets` is empty for the whole team, else the canonical handles that received it.
     Broadcast {
         sender_handle: String,
         sender_provider: ProviderId,
+        #[serde(default)]
+        targets: Vec<String>,
     },
 }
 
@@ -149,7 +152,79 @@ fn collapse_dashes(s: &str) -> String {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TextSegment {
     Plain(String),
-    Broadcast(String),
+    /// `targets` is empty for the whole team.
+    Broadcast {
+        targets: Vec<String>,
+        content: String,
+    },
+}
+
+/// One `<broadcast>` message; `targets` is empty for the whole team.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BroadcastPayload {
+    pub targets: Vec<String>,
+    pub content: String,
+}
+
+const OPEN_TAG: &str = "<broadcast";
+
+/// Parses an opening `<broadcast>` / `<broadcast to="#a, #b">` tag at the start of `s`.
+/// Returns the tag's byte length and its lenient `to` handles (empty = everyone). The tag must
+/// close with `>` on the same line.
+fn parse_open_tag(s: &str) -> Option<(usize, Vec<String>)> {
+    if !starts_with_ci(s, OPEN_TAG) {
+        return None;
+    }
+    let rest = &s[OPEN_TAG.len()..];
+    if rest.starts_with('>') {
+        return Some((OPEN_TAG.len() + 1, Vec::new()));
+    }
+    if !rest.starts_with([' ', '\t']) {
+        return None;
+    }
+    let gt = rest.find(['>', '\n'])?;
+    if !rest[gt..].starts_with('>') {
+        return None;
+    }
+    Some((OPEN_TAG.len() + gt + 1, parse_to_attr(&rest[..gt])))
+}
+
+fn parse_to_attr(attrs: &str) -> Vec<String> {
+    let lower = attrs.to_ascii_lowercase();
+    let bytes = lower.as_bytes();
+    let mut from = 0;
+    let value_start = loop {
+        let Some(found) = lower[from..].find("to") else {
+            return Vec::new();
+        };
+        let at = from + found;
+        from = at + 2;
+        if at > 0 && !bytes[at - 1].is_ascii_whitespace() {
+            continue;
+        }
+        let after = attrs[at + 2..].trim_start();
+        if let Some(value) = after.strip_prefix('=') {
+            break value.trim_start();
+        }
+    };
+    let raw = match value_start.chars().next() {
+        Some(q @ ('"' | '\'')) => {
+            let inner = &value_start[1..];
+            &inner[..inner.find(q).unwrap_or(inner.len())]
+        }
+        _ => value_start,
+    };
+    let mut out: Vec<String> = Vec::new();
+    for h in raw.split(|c: char| c == ',' || c.is_whitespace()) {
+        let h = h
+            .trim()
+            .trim_start_matches(['@', '#'])
+            .trim_end_matches([':', ';', '.']);
+        if !h.is_empty() && !out.iter().any(|o| o.eq_ignore_ascii_case(h)) {
+            out.push(h.to_string());
+        }
+    }
+    out
 }
 
 /// Splits assistant text into plain (user-only) and `<broadcast>...</broadcast>` segments,
@@ -160,6 +235,8 @@ pub fn split_broadcast_segments(text: &str) -> Vec<TextSegment> {
     let mut plain = String::new();
     let mut broadcast = String::new();
     let mut in_broadcast = false;
+    let mut open_raw = String::new();
+    let mut open_targets: Vec<String> = Vec::new();
     let mut fence: Option<(char, usize)> = None;
 
     for raw_line in text.split_inclusive('\n') {
@@ -212,16 +289,19 @@ pub fn split_broadcast_segments(text: &str) -> Vec<TextSegment> {
                         let content = broadcast.trim().to_string();
                         broadcast.clear();
                         if !content.is_empty() {
-                            segments.push(TextSegment::Broadcast(content));
+                            segments.push(TextSegment::Broadcast {
+                                targets: std::mem::take(&mut open_targets),
+                                content,
+                            });
                         }
                         in_broadcast = false;
                         i += "</broadcast>".len();
                         continue;
                     }
-                    if starts_with_ci(&raw_line[i..], "<broadcast>") {
+                    if let Some((len, targets)) = parse_open_tag(&raw_line[i..]) {
                         // Malformed unclosed outer `<broadcast>`: flush it as plain text and
                         // start a fresh broadcast from this opening tag.
-                        plain.push_str("<broadcast>");
+                        plain.push_str(&open_raw);
                         plain.push_str(&broadcast);
                         broadcast.clear();
                         let p = plain.trim().to_string();
@@ -229,17 +309,21 @@ pub fn split_broadcast_segments(text: &str) -> Vec<TextSegment> {
                         if !p.is_empty() {
                             segments.push(TextSegment::Plain(p));
                         }
-                        i += "<broadcast>".len();
+                        open_raw = raw_line[i..i + len].to_string();
+                        open_targets = targets;
+                        i += len;
                         continue;
                     }
-                } else if starts_with_ci(&raw_line[i..], "<broadcast>") {
+                } else if let Some((len, targets)) = parse_open_tag(&raw_line[i..]) {
                     let p = plain.trim().to_string();
                     plain.clear();
                     if !p.is_empty() {
                         segments.push(TextSegment::Plain(p));
                     }
                     in_broadcast = true;
-                    i += "<broadcast>".len();
+                    open_raw = raw_line[i..i + len].to_string();
+                    open_targets = targets;
+                    i += len;
                     continue;
                 }
             }
@@ -256,7 +340,7 @@ pub fn split_broadcast_segments(text: &str) -> Vec<TextSegment> {
 
     if in_broadcast {
         // Unclosed `<broadcast>` tag: treat as plain text so nothing is silently lost.
-        plain.push_str("<broadcast>");
+        plain.push_str(&open_raw);
         plain.push_str(&broadcast);
     }
     let p = plain.trim().to_string();
@@ -266,13 +350,31 @@ pub fn split_broadcast_segments(text: &str) -> Vec<TextSegment> {
     segments
 }
 
+/// Resolves a message's requested `to` handles against the team's `handles`: canonical casing,
+/// no sender, no unknown names, no duplicates. Empty `requested` means the whole team (empty
+/// result); so does a request with nothing valid left, so a typo never drops a message its
+/// sender believes was delivered.
+pub fn resolve_targets(requested: &[String], handles: &[String], sender: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for want in requested {
+        if let Some(h) = handles.iter().find(|h| h.eq_ignore_ascii_case(want)) {
+            if !h.eq_ignore_ascii_case(sender) && !out.contains(h) {
+                out.push(h.clone());
+            }
+        }
+    }
+    out
+}
+
 /// Extracts non-empty `<broadcast>...</broadcast>` payloads, ignoring fenced markdown code blocks
 /// and inline backtick code spans.
-pub fn extract_broadcasts(text: &str) -> Vec<String> {
+pub fn extract_broadcasts(text: &str) -> Vec<BroadcastPayload> {
     split_broadcast_segments(text)
         .into_iter()
         .filter_map(|seg| match seg {
-            TextSegment::Broadcast(body) => Some(body),
+            TextSegment::Broadcast { targets, content } => {
+                Some(BroadcastPayload { targets, content })
+            }
             TextSegment::Plain(_) => None,
         })
         .collect()
@@ -379,14 +481,20 @@ mod tests {
             "<broadcast>   </broadcast>"
         );
         let broadcasts = extract_broadcasts(text);
-        assert_eq!(broadcasts, ["Plan ready:\n- #sonnet-1: API", "Second note"]);
+        let bodies: Vec<&str> = broadcasts.iter().map(|b| b.content.as_str()).collect();
+        assert_eq!(bodies, ["Plan ready:\n- #sonnet-1: API", "Second note"]);
+        assert!(broadcasts.iter().all(|b| b.targets.is_empty()));
         let segs = split_broadcast_segments(text);
         assert!(
             matches!(&segs[0], TextSegment::Plain(p) if p.contains("example inside code block"))
         );
-        assert!(matches!(&segs[1], TextSegment::Broadcast(b) if b.starts_with("Plan ready:")));
+        assert!(
+            matches!(&segs[1], TextSegment::Broadcast { content: b, .. } if b.starts_with("Plan ready:"))
+        );
         assert!(matches!(&segs[2], TextSegment::Plain(p) if p == "User note after."));
-        assert!(matches!(&segs[3], TextSegment::Broadcast(b) if b == "Second note"));
+        assert!(
+            matches!(&segs[3], TextSegment::Broadcast { content: b, .. } if b == "Second note")
+        );
     }
 
     #[test]
@@ -398,7 +506,10 @@ mod tests {
             split_broadcast_segments(&text),
             [
                 TextSegment::Plain(canvas.into()),
-                TextSegment::Broadcast("real".into()),
+                TextSegment::Broadcast {
+                    targets: vec![],
+                    content: "real".into()
+                },
             ]
         );
     }
@@ -410,6 +521,18 @@ mod tests {
         let segs = split_broadcast_segments(text);
         assert_eq!(segs.len(), 2);
         assert!(matches!(&segs[1], TextSegment::Plain(p) if p.contains("unfinished message")));
+    }
+
+    #[test]
+    fn resolve_targets_canonicalizes_and_falls_back_to_everyone() {
+        let handles: Vec<String> = ["opus-1", "sonnet-1", "neon-1"].map(String::from).to_vec();
+        let req = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert_eq!(
+            resolve_targets(&req(&["NEON-1", "sonnet-1", "neon-1"]), &handles, "opus-1"),
+            ["neon-1", "sonnet-1"]
+        );
+        assert!(resolve_targets(&[], &handles, "opus-1").is_empty());
+        assert!(resolve_targets(&req(&["opus-1", "ghost"]), &handles, "opus-1").is_empty());
     }
 
     #[test]
@@ -460,10 +583,86 @@ mod tests {
         );
         let got = extract_broadcasts(fenced_inside);
         assert_eq!(got.len(), 1);
-        assert!(got[0].contains("Still part of the broadcast."));
+        assert!(got[0].content.contains("Still part of the broadcast."));
 
         // Malformed unclosed outer tag followed by a real tag keeps only the real broadcast.
         let nested = "oops <broadcast>unclosed <broadcast>real café</broadcast>";
-        assert_eq!(extract_broadcasts(nested), ["real café"]);
+        let got = extract_broadcasts(nested);
+        assert_eq!(got.len(), 1);
+        assert_eq!(got[0].content, "real café");
+    }
+
+    fn targets_of(text: &str) -> Vec<Vec<String>> {
+        extract_broadcasts(text)
+            .into_iter()
+            .map(|b| b.targets)
+            .collect()
+    }
+
+    #[test]
+    fn broadcast_to_attribute_is_parsed_leniently() {
+        let one = vec![vec!["opus-1".to_string()]];
+        for tag in [
+            r#"<broadcast to="opus-1">x</broadcast>"#,
+            r##"<broadcast to="#opus-1">x</broadcast>"##,
+            "<broadcast to='#opus-1'>x</broadcast>",
+            "<broadcast to=#opus-1>x</broadcast>",
+            "<broadcast to=opus-1>x</broadcast>",
+            r##"<BROADCAST TO = "#opus-1" >x</BROADCAST>"##,
+        ] {
+            assert_eq!(targets_of(tag), one, "{tag}");
+        }
+        let two = vec![vec!["opus-1".to_string(), "sonnet-1".to_string()]];
+        for tag in [
+            r##"<broadcast to="#opus-1, #sonnet-1">x</broadcast>"##,
+            r##"<broadcast to="#opus-1 #sonnet-1">x</broadcast>"##,
+            r##"<broadcast to="opus-1,sonnet-1,OPUS-1">x</broadcast>"##,
+            "<broadcast to=#opus-1, #sonnet-1>x</broadcast>",
+        ] {
+            assert_eq!(targets_of(tag), two, "{tag}");
+        }
+        for tag in [
+            r##"<broadcast to="@#opus-1">x</broadcast>"##,
+            r#"<broadcast to="@opus-1">x</broadcast>"#,
+            r##"<broadcast to="#opus-1:">x</broadcast>"##,
+            r#"<broadcast to="opus-1.">x</broadcast>"#,
+        ] {
+            assert_eq!(targets_of(tag), one, "{tag}");
+        }
+        assert_eq!(
+            targets_of("<broadcast>x</broadcast>"),
+            [Vec::<String>::new()]
+        );
+        assert_eq!(
+            targets_of(r#"<broadcast to="">x</broadcast>"#),
+            [Vec::<String>::new()]
+        );
+        assert_eq!(
+            targets_of("<broadcast foo=1>x</broadcast>"),
+            [Vec::<String>::new()]
+        );
+        // A word merely ending in `to` is not the attribute.
+        assert_eq!(
+            targets_of("<broadcast onto=a>x</broadcast>"),
+            [Vec::<String>::new()]
+        );
+    }
+
+    #[test]
+    fn directed_broadcast_tags_respect_code_and_unclosed_rules() {
+        assert!(extract_broadcasts(r#"Use `<broadcast to="a">x</broadcast>`."#).is_empty());
+        let fenced = "```\n<broadcast to=\"a\">x</broadcast>\n```";
+        assert!(extract_broadcasts(fenced).is_empty());
+        let unclosed = r#"Hi <broadcast to="opus-1">never closed"#;
+        assert!(extract_broadcasts(unclosed).is_empty());
+        let segs = split_broadcast_segments(unclosed);
+        assert!(matches!(&segs[1], TextSegment::Plain(p)
+            if p.contains(r#"<broadcast to="opus-1">never closed"#)));
+        // A tag split across lines is not a tag.
+        assert!(extract_broadcasts("<broadcast to=\"a\"\n>x</broadcast>").is_empty());
+        let nested = r#"<broadcast to="a">oops <broadcast to="b">real</broadcast>"#;
+        let got = extract_broadcasts(nested);
+        assert_eq!(got.len(), 1);
+        assert_eq!(got[0].targets, ["b"]);
     }
 }

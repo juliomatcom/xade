@@ -137,3 +137,62 @@ fn create_multi_session_send_targeted_broadcast_and_persist_card() {
             .is_some()
     });
 }
+
+/// A broadcast addressed to one teammate reaches that member only: the Team feed names both
+/// ends, the target answers, and the third member is never prompted.
+#[test]
+fn a_directed_broadcast_reaches_only_its_target() {
+    let mut x = Xade::start(&[("README.md", "hi")], [1280.0, 800.0]);
+    x.ui.get_by_label(xade::i18n::EN.windows.top_multi).click();
+    x.settle();
+    x.wait_for("the New Multi-Session modal", |ui| {
+        ui.query_by_label(xade::i18n::EN.windows.mm_title_new)
+            .is_some()
+    });
+    // The default team has two members; a third makes "only the target" mean something.
+    // The button's label also appears inside a longer hint; the button is the later match.
+    x.ui.get_all_by_label_contains(xade::i18n::EN.windows.mm_add_model)
+        .last()
+        .expect("the add-model button")
+        .click();
+    x.settle();
+    x.ui.get_by_label(xade::i18n::EN.windows.mm_start).click();
+    x.settle();
+    x.wait_for("the three-member Team window", |ui| {
+        ui.query_by_label(xade::i18n::EN.windows.multi_tab_team)
+            .is_some()
+            && ui.get_all_by_label("#fake-model-3").next().is_some()
+    });
+
+    x.write_where(
+        xade::i18n::EN.windows.multi_tab_team,
+        "#fake-model-1: TRIGGER_DIRECT",
+    );
+    x.press(Modifiers::COMMAND, Key::Enter);
+    let label = (xade::i18n::EN.windows.multi_to_members)("fake-model-1", "#fake-model-2");
+    x.wait_for("the directed message on the Team feed", |ui| {
+        ui.query_by_label(label.as_str()).is_some()
+            && ui.query_by_label_contains("Direct plan for two").is_some()
+            && ui
+                .query_by_label_contains("Received direct message!")
+                .is_some()
+    });
+
+    // The target was told it was a direct message; the third member was never prompted at all.
+    let prompts = x.prompts();
+    assert_eq!(
+        prompts
+            .iter()
+            .filter(|p| p.contains("Direct message from #fake-model-1 (only you see this)"))
+            .count(),
+        1
+    );
+    assert!(
+        !prompts.iter().any(|p| p.contains("You are #fake-model-3")),
+        "an unaddressed member is not woken"
+    );
+    assert!(x
+        .ui
+        .query_by_label((xade::i18n::EN.windows.multi_to_team)("fake-model-1").as_str())
+        .is_none());
+}

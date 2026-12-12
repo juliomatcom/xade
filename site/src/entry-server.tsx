@@ -4,6 +4,7 @@ import { I18nextProvider } from "react-i18next";
 import App from "./App";
 import ComputerUse from "./ComputerUse";
 import Privacy from "./Privacy";
+import Rewind from "./Rewind";
 import SharedMemory from "./SharedMemory";
 import T3Alternative from "./T3Alternative";
 import LocalAI from "./LocalAI";
@@ -18,6 +19,7 @@ const PAGES: Record<string, [keyof Messages["meta"], () => ReactNode]> = {
   "index.html": ["home", () => <App />],
   "t3-code-alternative/index.html": ["t3", () => <T3Alternative />],
   "shared-memory/index.html": ["memory", () => <SharedMemory />],
+  "rewind/index.html": ["rewind", () => <Rewind />],
   "teams/index.html": ["teams", () => <Teams />],
   "local-ai/index.html": ["localAi", () => <LocalAI />],
   "computer-use/index.html": ["computerUse", () => <ComputerUse />],

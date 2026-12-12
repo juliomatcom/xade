@@ -27,6 +27,7 @@ async fn create_send_close_resume() {
         .expect("session id in events");
 
     h.tx.send(ManagerCmd::Send {
+        message_id: None,
         session_id: id,
         text: "Reply with exactly: pong".into(),
         delivery: None,
@@ -58,6 +59,7 @@ async fn create_send_close_resume() {
         AppEventKind::SessionOpened { messages, .. } if messages.len() == before
     )));
     h.tx.send(ManagerCmd::Send {
+        message_id: None,
         session_id: id,
         text: "Reply with exactly: pong again".into(),
         delivery: None,

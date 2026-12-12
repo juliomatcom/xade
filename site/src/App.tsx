@@ -105,6 +105,15 @@ function SlidersIcon({ className = "size-4 shrink-0" }: { className?: string } =
   );
 }
 
+function RewindIcon({ className = "size-4 shrink-0" }: { className?: string } = {}) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M3 12a9 9 0 1 0 3-6.7" />
+      <polyline points="3 4 3 9 8 9" />
+    </svg>
+  );
+}
+
 function GitBranchIcon({ className = "size-4 shrink-0" }: { className?: string } = {}) {
   return (
     <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -125,6 +134,8 @@ const getFeatures = (t: TFunction): [string, string, () => ReactNode, string?][]
   [t("home.features.search.title"), t("home.features.search.desc"), () => <SearchIcon />],
   [t("home.features.model.title"), t("home.features.model.desc"), () => <SlidersIcon />],
   [t("home.features.git.title"), t("home.features.git.desc"), () => <GitBranchIcon />],
+  [t("home.features.rewind.title"), t("home.features.rewind.desc"), () => <RewindIcon />, "/rewind/"],
+  [t("home.features.direct.title"), t("home.features.direct.desc"), () => <GridIcon />, "/teams/"],
   [t("home.features.computerUse.title"), t("home.features.computerUse.desc"), () => <CursorIcon className="size-4 shrink-0" />, "/computer-use/"],
 ];
 

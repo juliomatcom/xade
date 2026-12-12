@@ -27,9 +27,9 @@ pub use model::{
     SpawnConfig, UsageTotals, Workspace,
 };
 pub use multi::{
-    assign_handles, extract_broadcasts, parse_user_target, short_model_slug,
-    split_broadcast_segments, MultiMemberBadge, MultiMemberSpec, MultiSession, TeamMessage,
-    TeamMessageKind, TextSegment,
+    assign_handles, extract_broadcasts, parse_user_target, resolve_targets, short_model_slug,
+    split_broadcast_segments, BroadcastPayload, MultiMemberBadge, MultiMemberSpec, MultiSession,
+    TeamMessage, TeamMessageKind, TextSegment,
 };
 pub use provider::{AgentProvider, SessionHandle};
 pub use team::{

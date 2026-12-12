@@ -17,6 +17,7 @@ mod local_ai;
 mod memory;
 mod multi_session;
 mod review;
+mod rewind;
 mod rich_output;
 mod support;
 mod teams;

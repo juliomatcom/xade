@@ -551,6 +551,7 @@ impl App {
             changes: Default::default(),
             turn_base: None,
             turn_snapshotting: false,
+            rewind: Default::default(),
             computer_on: false,
             computer_waits: false,
             turn_files: Default::default(),

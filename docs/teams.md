@@ -24,7 +24,7 @@ A member whose provider or model is no longer available is kept as saved and mar
 
 ## Handles
 
-Each member gets a handle made from its model and its place in the saved order, such as `#opus-1`, `#sonnet-1` or `#opus-2`. The dialogs show each member's handle. Use it to address a member in a message (`#opus-1: plan this`), and in instructions (`#opus-1 leads`).
+Each member gets a handle made from its model and its place in the saved order, such as `#opus-1`, `#sonnet-1` or `#opus-2`. The dialogs show each member's handle. Use it to address a member in a message (`#opus-1: plan this`), and in instructions (`#opus-1 leads`). Members can also message each other directly with `<broadcast to="#handle">`, so instructions can say who talks to whom; see [Multi-Session](multi-session.md#how-the-models-talk).
 
 ## The Teams dialog
 

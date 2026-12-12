@@ -365,6 +365,11 @@ impl Xade {
     }
 
     /// Every prompt the mocked model received.
+    /// A shared handle on the prompts, for closures that cannot borrow `self`.
+    pub fn prompts_handle(&self) -> Arc<Mutex<Vec<String>>> {
+        self.prompts.clone()
+    }
+
     pub fn prompts(&self) -> Vec<String> {
         self.prompts.lock().unwrap().clone()
     }

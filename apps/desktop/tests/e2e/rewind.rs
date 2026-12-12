@@ -1,0 +1,99 @@
+//! Rewinding a session to one of its messages: the files the later turns changed go back (and
+//! nothing else), the messages are erased, and a file edited by hand since is flagged first.
+
+use egui::{Key, Modifiers};
+use egui_kittest::kittest::Queryable;
+
+use crate::support::Xade;
+
+/// Sends `text` and waits for the model's answer and for the turn to be rewindable.
+fn turn(x: &mut Xade, text: &str, answer: &str, buttons: usize) {
+    let label = xade::i18n::EN.chat.bubble_rewind;
+    x.write(text);
+    x.press(Modifiers::COMMAND, Key::Enter);
+    x.wait_for(answer, |ui| ui.query_by_label(answer).is_some());
+    x.wait_for("the turn to be rewindable", |ui| {
+        ui.query_all_by_label_contains(label).count() == buttons
+    });
+}
+
+/// Clicks the Rewind button of the `n`th message (0 = the first) and waits for the dialog.
+fn open_dialog(x: &mut Xade, n: usize) {
+    let label = xade::i18n::EN.chat.bubble_rewind;
+    let mut buttons: Vec<_> = x.ui.query_all_by_label_contains(label).collect();
+    buttons.sort_by(|a, b| a.rect().top().total_cmp(&b.rect().top()));
+    buttons[n].click();
+    x.settle();
+    x.wait_for("the rewind dialog", |ui| {
+        ui.query_by_label(xade::i18n::EN.app.rewind_title).is_some()
+    });
+}
+
+#[test]
+fn rewinding_restores_only_the_files_the_turns_changed_and_erases_the_messages() {
+    let mut x = Xade::start(
+        &[("keep.txt", "mine\n"), ("calc.txt", "0\n")],
+        [1280.0, 800.0],
+    );
+    assert!(
+        x.git(&["init", "-q"]) && x.git(&["add", "-A"]) && x.git(&["commit", "-q", "-m", "init"]),
+        "git is needed for this flow"
+    );
+    // A file the user changed on their own, before any turn.
+    x.write_file("keep.txt", b"dirty by me\n");
+
+    turn(&mut x, "CALC[1 + 1]", "calc written: 1 + 1", 1);
+    turn(&mut x, "CALC[2 + 2]", "calc written: 2 + 2", 2);
+    turn(&mut x, "CALC[3 + 3]", "calc written: 3 + 3", 3);
+    assert_eq!(x.read_file("calc.txt").as_deref(), Some("3 + 3\n"));
+
+    // Rewind the last message: the dialog lists the file it will restore.
+    open_dialog(&mut x, 2);
+    assert!(x.ui.query_by_label_contains("Restore calc.txt").is_some());
+    assert!(
+        x.ui.query_by_label_contains("keep.txt").is_none(),
+        "a file no turn touched is not listed"
+    );
+    x.ui.get_by_label(xade::i18n::EN.app.rewind_button).click();
+    x.settle();
+    let label = xade::i18n::EN.chat.bubble_rewind;
+    x.wait_for("the last turn erased from the chat", |ui| {
+        ui.query_by_label("calc written: 3 + 3").is_none()
+            && ui.query_all_by_label_contains(label).count() == 2
+    });
+    assert_eq!(x.read_file("calc.txt").as_deref(), Some("2 + 2\n"));
+    assert_eq!(x.read_file("keep.txt").as_deref(), Some("dirty by me\n"));
+    assert!(x.ui.query_by_label("calc written: 3 + 3").is_none());
+    assert!(x.ui.query_by_label("calc written: 2 + 2").is_some());
+
+    // Now someone edits the file by hand, and the second message is rewound: the dialog warns
+    // that the hand edit is overwritten.
+    x.write_file("calc.txt", b"by hand\n");
+    open_dialog(&mut x, 1);
+    assert!(x
+        .ui
+        .query_by_label_contains("were also changed by something else")
+        .is_some());
+    x.ui.get_by_label(xade::i18n::EN.app.rewind_button).click();
+    x.settle();
+    let label = xade::i18n::EN.chat.bubble_rewind;
+    x.wait_for("the second turn erased from the chat", |ui| {
+        ui.query_by_label("calc written: 2 + 2").is_none()
+            && ui.query_all_by_label_contains(label).count() == 1
+    });
+    assert_eq!(x.read_file("calc.txt").as_deref(), Some("1 + 1\n"));
+    assert_eq!(x.read_file("keep.txt").as_deref(), Some("dirty by me\n"));
+    assert!(x.ui.query_by_label("calc written: 1 + 1").is_some());
+
+    // The rebuilt session still takes prompts.
+    x.write("what is left?");
+    x.press(Modifiers::COMMAND, Key::Enter);
+    let prompts = x.prompts_handle();
+    x.wait_for("the provider to get the next prompt", |_| {
+        prompts
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|p| p.contains("what is left?"))
+    });
+}

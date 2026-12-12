@@ -11,7 +11,7 @@ use xade_core::{
     AgentProvider, Effort, MultiMemberSpec, ProviderError, ProviderEvent, ProviderId,
     SessionCommand, SessionHandle, SessionStatus, SpawnConfig, TeamMessageKind, UsageTotals,
 };
-use xade_runtime::{AppEventKind, ManagerCmd};
+use xade_runtime::{AppEvent, AppEventKind, ManagerCmd};
 
 /// Programmable fake provider that records every spawned config & prompt per model and can
 /// optionally hold turns behind a per-model gate to deterministically test busy queuing/steering.
@@ -332,6 +332,7 @@ async fn lazy_spawn_targeted_send_and_broadcast_routing() {
         TeamMessageKind::Broadcast {
             sender_handle: "opus-1".into(),
             sender_provider: ProviderId::Claude,
+            targets: vec![],
         }
     );
     assert_eq!(
@@ -565,6 +566,80 @@ async fn hop_cap_pauses_broadcast_loops_and_interrupt_clears_queues() {
 }
 
 #[tokio::test]
+async fn the_hop_cap_is_settable_and_a_lowered_cap_pauses_at_the_next_hop() {
+    let dir = tempfile::tempdir().unwrap();
+    let claude = SharedProvider::new(ProviderId::Claude);
+    claude
+        .inner
+        .set_replies("claude-opus-4-6", vec!["<broadcast>ping</broadcast>"; 30]);
+    claude
+        .inner
+        .set_replies("claude-sonnet-4-6", vec!["<broadcast>pong</broadcast>"; 30]);
+    let mut h = common::start(dir.path(), Arc::new(claude.clone())).await;
+    h.tx.send(ManagerCmd::CreateMulti {
+        workspace_id: h.workspace_id,
+        cwd: h.cwd.clone(),
+        title: "Settable Cap".into(),
+        members: vec![
+            spec(ProviderId::Claude, "claude-opus-4-6"),
+            spec(ProviderId::Claude, "claude-sonnet-4-6"),
+        ],
+        team_id: None,
+    })
+    .unwrap();
+    let evs = h
+        .until(5, |e| matches!(e.kind, AppEventKind::MultiCreated { .. }))
+        .await;
+    let multi_id = evs
+        .iter()
+        .find_map(|e| match &e.kind {
+            AppEventKind::MultiCreated { multi, .. } => Some(multi.id),
+            _ => None,
+        })
+        .unwrap();
+    let paused_hops = |evs: &[AppEvent]| {
+        evs.iter().find_map(|e| match e.kind {
+            AppEventKind::MultiBroadcastPaused {
+                paused: true, hops, ..
+            } => Some(hops),
+            _ => None,
+        })
+    };
+
+    h.tx.send(ManagerCmd::SetMaxBroadcastHops(3)).unwrap();
+    h.tx.send(ManagerCmd::SendMulti {
+        multi_id,
+        text: "#opus-1: start ping pong".into(),
+        steer: false,
+        context: None,
+    })
+    .unwrap();
+    let evs = h
+        .until(5, |e| {
+            matches!(
+                e.kind,
+                AppEventKind::MultiBroadcastPaused { paused: true, .. }
+            )
+        })
+        .await;
+    assert_eq!(paused_hops(&evs), Some(3));
+
+    // Lowered below what the chain has already counted (0 clamps to 1): it pauses at its next hop.
+    h.tx.send(ManagerCmd::SetMaxBroadcastHops(0)).unwrap();
+    h.tx.send(ManagerCmd::ResumeMultiBroadcasts { multi_id })
+        .unwrap();
+    let evs = h
+        .until(5, |e| {
+            matches!(
+                e.kind,
+                AppEventKind::MultiBroadcastPaused { paused: true, .. }
+            )
+        })
+        .await;
+    assert_eq!(paused_hops(&evs), Some(1));
+}
+
+#[tokio::test]
 async fn close_reopen_model_lock_and_delete_multi() {
     let dir = tempfile::tempdir().unwrap();
     let claude = SharedProvider::new(ProviderId::Claude);
@@ -736,6 +811,7 @@ async fn queued_user_beats_broadcasts_and_member_guards_reject_bypass() {
 
     // Direct Send / DeleteSession / Fork on a member must be rejected.
     h.tx.send(ManagerCmd::Send {
+        message_id: None,
         session_id: opus_id,
         text: "bypass".into(),
         delivery: None,
@@ -1177,6 +1253,7 @@ async fn promote_to_multi_rejects_busy_live_source_session() {
         .unwrap();
 
     h.tx.send(ManagerCmd::Send {
+        message_id: None,
         session_id: source_id,
         text: "working".into(),
         delivery: None,
@@ -1429,4 +1506,223 @@ async fn team_prompts_to_busy_members_are_marked_queued_or_steered() {
         .unwrap()
         .remove("claude-sonnet-4-6");
     sonnet_gate.notify_one();
+}
+
+async fn create_team(
+    h: &mut common::Harness,
+    members: Vec<MultiMemberSpec>,
+) -> xade_core::MultiSessionId {
+    h.tx.send(ManagerCmd::CreateMulti {
+        workspace_id: h.workspace_id,
+        cwd: h.cwd.clone(),
+        title: "Direct".into(),
+        members,
+        team_id: None,
+    })
+    .unwrap();
+    let evs = h
+        .until(5, |e| matches!(e.kind, AppEventKind::MultiCreated { .. }))
+        .await;
+    evs.iter()
+        .find_map(|e| match &e.kind {
+            AppEventKind::MultiCreated { multi, .. } => Some(multi.id),
+            _ => None,
+        })
+        .unwrap()
+}
+
+async fn wait_turns(h: &mut common::Harness, n: usize) {
+    let mut completed = std::collections::HashSet::new();
+    while completed.len() < n {
+        let evs = h
+            .until(5, |e| {
+                matches!(
+                    e.kind,
+                    AppEventKind::Provider(ProviderEvent::TurnComplete { .. })
+                )
+            })
+            .await;
+        completed.extend(evs.into_iter().filter_map(|e| e.session_id));
+    }
+}
+
+fn broadcast_kinds(loaded: &xade_store::LoadedMultiSession) -> Vec<Vec<String>> {
+    loaded
+        .team_messages
+        .iter()
+        .filter_map(|m| match &m.kind {
+            TeamMessageKind::Broadcast { targets, .. } => Some(targets.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn directed_broadcast_wakes_only_the_named_members() {
+    let dir = tempfile::tempdir().unwrap();
+    let claude = SharedProvider::new(ProviderId::Claude);
+    let agy = SharedProvider::new(ProviderId::Antigravity);
+    claude.inner.set_replies(
+        "claude-opus-4-6",
+        vec![r##"<broadcast to="#sonnet-1, #neon-1">Do B</broadcast>"##],
+    );
+    let mut h = common::start_with(
+        dir.path(),
+        vec![Arc::new(claude.clone()), Arc::new(agy.clone())],
+    )
+    .await;
+    let multi_id = create_team(
+        &mut h,
+        vec![
+            spec(ProviderId::Claude, "claude-opus-4-6"),
+            spec(ProviderId::Claude, "claude-sonnet-4-6"),
+            spec(ProviderId::Claude, "claude-haiku-4-5"),
+            spec(ProviderId::Antigravity, "gemini-4-neon"),
+        ],
+    )
+    .await;
+    h.tx.send(ManagerCmd::SendMulti {
+        multi_id,
+        text: "#opus-1: go".into(),
+        steer: false,
+        context: None,
+    })
+    .unwrap();
+    wait_turns(&mut h, 3).await;
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    xade_runtime::flush(&h.writer).await;
+
+    let sonnet = claude.inner.prompts_for("claude-sonnet-4-6");
+    assert_eq!(sonnet.len(), 1);
+    assert!(sonnet[0].contains("Direct message from #opus-1 (to #sonnet-1, #neon-1):\nDo B"));
+    let neon = agy.inner.prompts_for("gemini-4-neon");
+    assert_eq!(neon.len(), 1);
+    assert!(neon[0].contains("Direct message from #opus-1 (to #sonnet-1, #neon-1)"));
+    // The unaddressed member never woke: no prompt and no spawn.
+    assert!(claude.inner.prompts_for("claude-haiku-4-5").is_empty());
+    assert!(!claude
+        .inner
+        .spawns
+        .lock()
+        .unwrap()
+        .iter()
+        .any(|c| c.model_id == "claude-haiku-4-5"));
+
+    let loaded = h.reader.load_multi_session(multi_id).await.unwrap();
+    assert_eq!(
+        broadcast_kinds(&loaded),
+        [vec!["sonnet-1".to_string(), "neon-1".to_string()]]
+    );
+}
+
+#[tokio::test]
+async fn single_target_is_a_private_direct_message() {
+    let dir = tempfile::tempdir().unwrap();
+    let claude = SharedProvider::new(ProviderId::Claude);
+    claude.inner.set_replies(
+        "claude-opus-4-6",
+        vec![r#"<broadcast to="SONNET-1">just you</broadcast>"#],
+    );
+    let mut h = common::start(dir.path(), Arc::new(claude.clone())).await;
+    let multi_id = create_team(
+        &mut h,
+        vec![
+            spec(ProviderId::Claude, "claude-opus-4-6"),
+            spec(ProviderId::Claude, "claude-sonnet-4-6"),
+            spec(ProviderId::Claude, "claude-haiku-4-5"),
+        ],
+    )
+    .await;
+    h.tx.send(ManagerCmd::SendMulti {
+        multi_id,
+        text: "#opus-1: go".into(),
+        steer: false,
+        context: None,
+    })
+    .unwrap();
+    wait_turns(&mut h, 2).await;
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    xade_runtime::flush(&h.writer).await;
+
+    let sonnet = claude.inner.prompts_for("claude-sonnet-4-6");
+    assert!(sonnet[0].contains("Direct message from #opus-1 (only you see this):\njust you"));
+    assert!(claude.inner.prompts_for("claude-haiku-4-5").is_empty());
+    let loaded = h.reader.load_multi_session(multi_id).await.unwrap();
+    assert_eq!(broadcast_kinds(&loaded), [vec!["sonnet-1".to_string()]]);
+}
+
+#[tokio::test]
+async fn unknown_or_self_targets_fall_back_to_the_whole_team() {
+    let dir = tempfile::tempdir().unwrap();
+    let claude = SharedProvider::new(ProviderId::Claude);
+    claude.inner.set_replies(
+        "claude-opus-4-6",
+        vec![r##"<broadcast to="ghost-9, #opus-1">everyone</broadcast>"##],
+    );
+    let mut h = common::start(dir.path(), Arc::new(claude.clone())).await;
+    let multi_id = create_team(
+        &mut h,
+        vec![
+            spec(ProviderId::Claude, "claude-opus-4-6"),
+            spec(ProviderId::Claude, "claude-sonnet-4-6"),
+            spec(ProviderId::Claude, "claude-haiku-4-5"),
+        ],
+    )
+    .await;
+    h.tx.send(ManagerCmd::SendMulti {
+        multi_id,
+        text: "#opus-1: go".into(),
+        steer: false,
+        context: None,
+    })
+    .unwrap();
+    wait_turns(&mut h, 3).await;
+    xade_runtime::flush(&h.writer).await;
+
+    for model in ["claude-sonnet-4-6", "claude-haiku-4-5"] {
+        let prompts = claude.inner.prompts_for(model);
+        assert!(
+            prompts[0].contains("Broadcast from #opus-1 (whole team):\neveryone"),
+            "{model}"
+        );
+    }
+    let loaded = h.reader.load_multi_session(multi_id).await.unwrap();
+    assert_eq!(broadcast_kinds(&loaded), [Vec::<String>::new()]);
+}
+
+#[tokio::test]
+async fn direct_message_ping_pong_still_hits_the_hop_cap() {
+    let dir = tempfile::tempdir().unwrap();
+    let claude = SharedProvider::new(ProviderId::Claude);
+    claude.inner.set_replies(
+        "claude-opus-4-6",
+        vec![r#"<broadcast to="sonnet-1">ping</broadcast>"#; 20],
+    );
+    claude.inner.set_replies(
+        "claude-sonnet-4-6",
+        vec![r#"<broadcast to="opus-1">pong</broadcast>"#; 20],
+    );
+    let mut h = common::start(dir.path(), Arc::new(claude.clone())).await;
+    let multi_id = create_team(
+        &mut h,
+        vec![
+            spec(ProviderId::Claude, "claude-opus-4-6"),
+            spec(ProviderId::Claude, "claude-sonnet-4-6"),
+        ],
+    )
+    .await;
+    h.tx.send(ManagerCmd::SendMulti {
+        multi_id,
+        text: "#opus-1: start".into(),
+        steer: false,
+        context: None,
+    })
+    .unwrap();
+    h.until(5, |e| {
+        matches!(
+            e.kind,
+            AppEventKind::MultiBroadcastPaused { paused: true, .. }
+        )
+    })
+    .await;
 }

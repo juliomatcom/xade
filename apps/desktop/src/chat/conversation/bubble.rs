@@ -200,6 +200,7 @@ pub(super) fn render_multi_assistant(
     chat: &Chat<'_>,
     id: uuid::Uuid,
     text: &str,
+    (sender, team_handles): (&str, &[String]),
 ) -> Option<ChatLink> {
     let segs = ui.memory_mut(|m| {
         m.caches
@@ -215,7 +216,12 @@ pub(super) fn render_multi_assistant(
         let seg_id = segment_id(id, idx);
         let seg_clicked = match seg {
             xade_core::TextSegment::Plain(body) => card::message(ui, view, chat, seg_id, body),
-            xade_core::TextSegment::Broadcast(body) => {
+            xade_core::TextSegment::Broadcast {
+                targets,
+                content: body,
+            } => {
+                // The label shows who actually received it: a typo or self-target reaches all.
+                let targets = xade_core::resolve_targets(targets, team_handles, sender);
                 egui::Frame::new()
                     .fill(theme::broadcast_bg())
                     .stroke(egui::Stroke::new(1.0, theme::broadcast_border()))
@@ -223,10 +229,16 @@ pub(super) fn render_multi_assistant(
                     .show(ui, |ui| {
                         ui.set_width(ui.available_width());
                         ui.label(
-                            RichText::new(crate::i18n::t().chat.bubble_broadcast_to)
-                                .small()
-                                .strong()
-                                .color(theme::text_muted()),
+                            RichText::new(if targets.is_empty() {
+                                crate::i18n::t().chat.bubble_broadcast_to.to_string()
+                            } else {
+                                (crate::i18n::t().chat.bubble_broadcast_to_members)(
+                                    &crate::windows::multi::handles_label(&targets),
+                                )
+                            })
+                            .small()
+                            .strong()
+                            .color(theme::text_muted()),
                         );
                         view.message(ui, seg_id, body)
                     })

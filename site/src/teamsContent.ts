@@ -1,7 +1,7 @@
 // Structure and non-prose data for the Saved Teams page (site/teams). Its copy lives under `teams.*` in en.json.
 
 // Ids of the entries whose text is `teams.<list>.<id>`.
-export const steps = ["save", "start", "handles", "instructions", "memory", "copy"] as const;
+export const steps = ["save", "start", "handles", "direct", "hops", "instructions", "memory", "copy"] as const;
 
 export const manage = ["save", "reuse", "update", "copy", "delete"] as const;
 

@@ -110,6 +110,7 @@ fn vm(messages: Vec<Message>) -> SessionVm {
         changes: Default::default(),
         turn_base: None,
         turn_snapshotting: false,
+        rewind: Default::default(),
         computer_on: false,
         computer_waits: false,
         turn_files: Default::default(),
@@ -198,7 +199,7 @@ fn render(vm: &mut SessionVm, cards: Cards) -> Vec<probe::Row> {
             egui::Window::new("w")
                 .title_bar(false)
                 .fixed_size([WIDTH - 20.0, HEIGHT - 1000.0])
-                .show(ctx, |ui| show(ui, vm, &mut cache, &Default::default()));
+                .show(ctx, |ui| show(ui, vm, &mut cache, &Default::default(), &[]));
         });
         out.drop_without_applying_deltas();
         rows = probe::take(&ctx);
@@ -371,7 +372,9 @@ fn a_long_user_message_shows_a_head_until_expanded() {
             egui::Window::new("w")
                 .title_bar(false)
                 .fixed_size([WIDTH - 20.0, HEIGHT - 1000.0])
-                .show(ctx, |ui| show(ui, &mut v, &mut cache, &Default::default()));
+                .show(ctx, |ui| {
+                    show(ui, &mut v, &mut cache, &Default::default(), &[])
+                });
         })
         .drop_without_applying_deltas();
     }
@@ -435,6 +438,7 @@ fn a_turn_that_edited_through_bash_still_ends_with_a_changes_summary() {
         removed: 1,
         old: "a\n".into(),
         new: "b\n".into(),
+        ..Default::default()
     };
     let mut v = vm(vec![
         msg(Role::User, "fix", None, None),
@@ -443,8 +447,13 @@ fn a_turn_that_edited_through_bash_still_ends_with_a_changes_summary() {
     let anchor = v.messages[1].id;
     assert_stacked(&render(&mut v, Cards::Collapsed), 2);
     let files = vec![tf("a.rs"), tf("b.rs")];
-    v.turn_files
-        .insert(anchor, crate::chat::turn_files::TurnChanges { files });
+    v.turn_files.insert(
+        anchor,
+        crate::chat::turn_files::TurnChanges {
+            files,
+            ..Default::default()
+        },
+    );
     let rows = render(&mut v, Cards::Collapsed);
     assert_stacked(&rows, 3);
     assert!(rows[2].allocated.height() > 30.0, "{:?}", rows[2]);
@@ -462,6 +471,7 @@ fn a_turn_that_edited_through_bash_still_ends_with_a_changes_summary() {
         anchor,
         crate::chat::turn_files::TurnChanges {
             files: vec![tf("a.rs")],
+            ..Default::default()
         },
     );
     assert_stacked(&render(&mut v, Cards::Collapsed), 3);
@@ -513,7 +523,7 @@ fn y_of(
             ..Default::default()
         };
         let out = ctx.run_ui(input, |ui| {
-            show(ui, vm, &mut cache, &Default::default());
+            show(ui, vm, &mut cache, &Default::default(), &[]);
         });
         found = out.shapes.iter().find_map(|c| find(&c.shape, needle));
         out.drop_without_applying_deltas();
@@ -701,7 +711,7 @@ fn current_match_tops(ctx: &egui::Context, vm: &mut SessionVm, frames: usize) ->
             ..Default::default()
         };
         let out = ctx.run_ui(input, |ui| {
-            show(ui, vm, &mut cache, &Default::default());
+            show(ui, vm, &mut cache, &Default::default(), &[]);
         });
         found.clear();
         out.shapes.iter().for_each(|c| tops(&c.shape, &mut found));
@@ -779,7 +789,7 @@ fn streaming_right_after_send_keeps_sticking_to_bottom() {
             ..Default::default()
         };
         let out = ctx.run_ui(input, |ui| {
-            show(ui, v, &mut cache, &Default::default());
+            show(ui, v, &mut cache, &Default::default(), &[]);
         });
         let found = out.shapes.iter().find_map(|c| find(&c.shape, needle));
         out.drop_without_applying_deltas();
@@ -877,7 +887,7 @@ fn user_and_assistant_messages_show_their_time_on_a_line_above_at_the_right() {
     let mut shapes = Vec::new();
     for _ in 0..2 {
         let out = ctx.run_ui(input.clone(), |ui| {
-            show(ui, &mut v, &mut cache, &Default::default());
+            show(ui, &mut v, &mut cache, &Default::default(), &[]);
         });
         shapes.clear();
         out.shapes.iter().for_each(|c| texts(&c.shape, &mut shapes));
@@ -922,7 +932,7 @@ fn bench_chat_500_messages() {
     let media = MediaCache::default();
     let size = egui::vec2(700.0, 900.0);
     crate::bench::frames("chat 500 messages", size, |ui| {
-        show(ui, &mut v, &mut cache, &media);
+        show(ui, &mut v, &mut cache, &media, &[]);
     });
     // Scrolling up through the history, after the warm-up frames settle at the bottom.
     crate::bench::frames_with(
@@ -930,7 +940,7 @@ fn bench_chat_500_messages() {
         size,
         |frame| crate::bench::wheel(size, if frame < 20 { 0.0 } else { 300.0 }),
         |ui| {
-            show(ui, &mut v, &mut cache, &media);
+            show(ui, &mut v, &mut cache, &media, &[]);
         },
     );
 }
@@ -985,7 +995,7 @@ fn multiline_error_starts_collapsed_in_conversation() {
     let mut texts = Vec::new();
     for _ in 0..2 {
         let out = ctx.run_ui(input.clone(), |ui| {
-            show(ui, &mut v, &mut cache, &Default::default());
+            show(ui, &mut v, &mut cache, &Default::default(), &[]);
         });
         texts.clear();
         out.shapes
@@ -1045,7 +1055,7 @@ fn drawn_texts(v: &mut SessionVm) -> Vec<(String, egui::Rect)> {
     let mut shapes = Vec::new();
     for _ in 0..3 {
         let out = ctx.run_ui(input.clone(), |ui| {
-            show(ui, v, &mut cache, &Default::default());
+            show(ui, v, &mut cache, &Default::default(), &[]);
         });
         shapes.clear();
         out.shapes
@@ -1075,7 +1085,9 @@ fn a_guest_review_is_named_and_tagged_and_the_turns_changes_card_stays_above_it(
                 removed: 0,
                 old: String::new(),
                 new: "x\n".into(),
+                ..Default::default()
             }],
+            ..Default::default()
         },
     );
     let shapes = drawn_texts(&mut v);
@@ -1211,7 +1223,9 @@ fn a_review_is_offered_only_once_the_session_changed_a_file() {
                 removed: 0,
                 old: String::new(),
                 new: "x".into(),
+                ..Default::default()
             }],
+            ..Default::default()
         },
     );
     assert_eq!(blocker(&v), None);
@@ -1251,7 +1265,9 @@ fn the_card_review_button_is_offered_only_with_reviewers() {
             removed: 0,
             old: String::new(),
             new: "x\n".into(),
+            ..Default::default()
         }],
+        ..Default::default()
     };
     let buttons = |reviewers: Vec<(ProviderId, &'static str)>, running: Option<ProviderId>| {
         let mut v = vm(vec![msg(Role::User, "go", None, None), reply.clone()]);
@@ -1271,7 +1287,7 @@ fn the_card_review_button_is_offered_only_with_reviewers() {
         let mut glyphs = 0;
         for _ in 0..3 {
             let out = ctx.run_ui(input.clone(), |ui| {
-                show(ui, &mut v, &mut cache, &Default::default());
+                show(ui, &mut v, &mut cache, &Default::default(), &[]);
             });
             glyphs = 0;
             fn count(s: &egui::Shape, n: &mut usize) {
@@ -1292,4 +1308,34 @@ fn the_card_review_button_is_offered_only_with_reviewers() {
     assert_eq!(buttons(with.clone(), None), 1);
     assert_eq!(buttons(Vec::new(), None), 0, "no provider to ask");
     assert_eq!(buttons(with, Some(ProviderId::Codex)), 0, "one is running");
+}
+
+#[test]
+fn only_messages_of_tracked_turns_get_a_rewind_button_while_idle() {
+    let label =
+        crate::ui::icons::with(crate::ui::icons::REWIND, crate::i18n::EN.chat.bubble_rewind);
+    let drawn = |v: &mut SessionVm| drawn_texts(v).iter().filter(|(t, _)| *t == label).count();
+    let mut v = vm(vec![
+        msg(Role::User, "first", None, None),
+        msg(Role::Assistant, "ok", None, None),
+        msg(Role::User, "second", None, None),
+        msg(Role::Assistant, "done", None, None),
+    ]);
+    assert_eq!(drawn(&mut v), 0, "nothing tracked yet");
+
+    // Only the first turn was tracked (the second ran before a snapshot existed).
+    v.rewind.log.push(crate::chat::turn_files::TurnChanges {
+        prompt_id: Some(v.messages[0].id),
+        ..Default::default()
+    });
+    assert_eq!(drawn(&mut v), 1);
+
+    v.status = SessionStatus::Streaming;
+    assert_eq!(drawn(&mut v), 0, "not while a turn runs");
+    v.status = SessionStatus::Idle;
+    v.rewind.busy = true;
+    assert_eq!(drawn(&mut v), 0, "not while a rewind runs");
+    v.rewind.busy = false;
+    v.session.origin = xade_core::SessionOrigin::ClaudeCode;
+    assert_eq!(drawn(&mut v), 0, "only Xade's own sessions");
 }

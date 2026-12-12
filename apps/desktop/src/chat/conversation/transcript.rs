@@ -157,6 +157,17 @@ pub(crate) fn with_time<R>(
     at: time::OffsetDateTime,
     body: impl FnOnce(&mut egui::Ui) -> R,
 ) -> R {
+    with_time_and(ui, at, None, body)
+}
+
+/// Like `with_time`, with a Rewind button left of the time when `rewind` is given; it
+/// is set when the button is clicked. It shares the time's line, so the message never moves.
+pub(crate) fn with_time_and<R>(
+    ui: &mut egui::Ui,
+    at: time::OffsetDateTime,
+    rewind: Option<&mut bool>,
+    body: impl FnOnce(&mut egui::Ui) -> R,
+) -> R {
     // Formatted once while the message is drawn, not every frame.
     let labels = ui.memory_mut(|mem| {
         mem.caches
@@ -170,6 +181,24 @@ pub(crate) fn with_time<R>(
                 RichText::new(clock).small().color(theme::text_muted()),
             ))
             .on_hover_text(full);
+            if let Some(rewind) = rewind {
+                let t = &crate::i18n::t().chat;
+                let label = RichText::new(crate::ui::icons::with(
+                    crate::ui::icons::REWIND,
+                    t.bubble_rewind,
+                ))
+                .small()
+                .color(theme::text_muted());
+                let button = ui
+                    .scope(|ui| {
+                        ui.spacing_mut().button_padding = egui::vec2(6.0, 1.0);
+                        ui.add(egui::Button::new(label).min_size(egui::Vec2::ZERO))
+                            .on_hover_text(t.bubble_rewind_tip)
+                            .on_hover_cursor(egui::CursorIcon::PointingHand)
+                    })
+                    .inner;
+                *rewind |= button.clicked();
+            }
         });
     }
     body(ui)

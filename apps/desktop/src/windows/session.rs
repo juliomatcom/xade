@@ -93,7 +93,7 @@ pub fn show(
                 let clis = [vm.session.provider_id];
                 crate::chat::welcome::show(ui, &clis, &(t.welcome_single)(name));
             } else {
-                out.open_file = conversation::show(ui, vm, md_cache, env.media)
+                out.open_file = conversation::show(ui, vm, md_cache, env.media, &[])
             }
         });
     if let Some(reviewer) = vm.review_pick.take() {
@@ -740,7 +740,7 @@ fn subagent_window(
             );
             ui.separator();
             std::mem::swap(&mut vm.messages, &mut vm.subagent_msgs);
-            conversation::show(ui, vm, md_cache, media);
+            conversation::show(ui, vm, md_cache, media, &[]);
             std::mem::swap(&mut vm.messages, &mut vm.subagent_msgs);
         });
     vm.view_subagents = open && vm.view_subagents;

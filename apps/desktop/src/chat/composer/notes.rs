@@ -176,6 +176,7 @@ mod tests {
     fn a_changed_effort_is_named_with_the_previous_one_and_clears_on_send() {
         let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
         let env = Env {
+            presnap: None,
             cmd_tx: &tx,
             providers: &[],
             fork_targets: &[],

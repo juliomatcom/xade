@@ -66,6 +66,7 @@ impl Ctx {
         self.h
             .tx
             .send(ManagerCmd::Send {
+                message_id: None,
                 session_id: id,
                 text: text.into(),
                 delivery: None,

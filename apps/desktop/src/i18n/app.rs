@@ -2,6 +2,34 @@
 
 /// One field per text: `&'static str` when fixed, `fn` when built from values.
 pub struct Strings {
+    /// Title of the rewind dialog.
+    pub rewind_title: &'static str,
+    /// Rewind dialog: how many of the user's messages (with their replies) are erased.
+    pub rewind_body: fn(usize) -> String,
+    /// Rewind dialog: the working-tree changes are undone too.
+    pub rewind_files_intro: &'static str,
+    /// Rewind dialog: nothing in the working tree changes.
+    pub rewind_no_files: &'static str,
+    /// Rewind dialog: a file the turns created, which is removed.
+    pub rewind_file_delete: fn(&str) -> String,
+    /// Rewind dialog: a file the turns deleted, which comes back.
+    pub rewind_file_recreate: fn(&str) -> String,
+    /// Rewind dialog: a file the turns edited, which is restored.
+    pub rewind_file_restore: fn(&str) -> String,
+    /// Rewind dialog: files changed since by something else, which are overwritten.
+    pub rewind_external_warning: fn(usize) -> String,
+    /// Rewind dialog: the plan changed while the dialog was open.
+    pub rewind_replanned: &'static str,
+    /// Rewind dialog: files that cannot be put back.
+    pub rewind_unreadable: fn(usize) -> String,
+    /// Rewind dialog: what the rewind does not do.
+    pub rewind_note: &'static str,
+    /// Button confirming the rewind.
+    pub rewind_button: &'static str,
+    /// Error: some files could not be restored (restored count, failures).
+    pub rewind_apply_failed: fn(usize, &str) -> String,
+    /// Error: files were restored but the history was not erased.
+    pub rewind_history_failed: fn(&str) -> String,
     /// Button cancelling a dialog.
     pub dialog_cancel: &'static str,
     /// Button closing a dialog.
@@ -328,6 +356,34 @@ pub struct Strings {
 }
 
 pub const EN: Strings = Strings {
+    rewind_title: "Rewind to this message?",
+    rewind_body: |n| {
+        if n == 1 {
+            "This message and everything after it will be erased from the chat, as if it was never sent.".to_string()
+        } else {
+            format!("This message, the {} after it and all their replies will be erased from the chat, as if they were never sent.", n - 1)
+        }
+    },
+    rewind_files_intro: "Files go back to how they were before it:",
+    rewind_no_files: "No files changed since, so only the chat is erased.",
+    rewind_file_delete: |p| format!("Remove {p}"),
+    rewind_file_recreate: |p| format!("Bring back {p}"),
+    rewind_file_restore: |p| format!("Restore {p}"),
+    rewind_external_warning: |n| {
+        format!("{n} file(s) were also changed by something else since, and will be overwritten:")
+    },
+    rewind_replanned: "Files changed while this was open. Check the list and confirm again.",
+    rewind_unreadable: |n| {
+        format!("{n} file(s) were binary or too big to keep, and cannot be put back:")
+    },
+    rewind_note: "Files are restored first, then the chat is erased.",
+    rewind_button: "Rewind",
+    rewind_apply_failed: |done, failed| {
+        format!("Restored {done} file(s) but could not restore: {failed}. The chat was kept; rewinding again will list the restored files as changed.")
+    },
+    rewind_history_failed: |e| {
+        format!("Files were restored, but the chat could not be erased: {e}")
+    },
     dialog_cancel: "Cancel",
     dialog_close: "Close",
     quit_none_running: "No session is running any more.",

@@ -47,6 +47,12 @@
       "description": "Let a coding agent in Xade see and control apps on your own desktop: no VM, no Docker. Per session, off by default, with approvals and a Stop shortcut. macOS first; Windows and Linux X11 in preview.",
       "ogTitle": "Computer Use: your agent, your desktop",
       "ogDescription": "Turn it on for one session and your coding agent can read windows, click and type in your apps, while you keep the Stop button."
+    },
+    "rewind": {
+      "title": "Xade Rewind: take a chat back to any message",
+      "description": "Xade Rewind takes a chat back to one of your messages: the turns after it are erased and only the files they changed go back. Works in git folders, with a warning for files you edited since.",
+      "ogTitle": "Xade Rewind: take a chat back to any message",
+      "ogDescription": "Erase a message and everything after it, and put back only the files those turns changed. The model starts fresh from that point."
     }
   },
   "layout": {
@@ -90,7 +96,8 @@
       "rights": "© {{year}} {{owner}}. All rights reserved.",
       "licenseNote": "The Xade source code is released under the <license>MIT License</license>. Xade and the Xade logo are trademarks of {{owner}}; the license does not grant rights to the name or logo.",
       "computerUse": "Computer Use",
-      "x": "X"
+      "x": "X",
+      "rewind": "Rewind"
     }
   },
   "home": {
@@ -219,6 +226,14 @@
       "computerUse": {
         "title": "Computer Use",
         "desc": "Let a session read, click and type in other apps on your desktop, with approvals and a Stop shortcut. macOS first."
+      },
+      "rewind": {
+        "title": "Rewind",
+        "desc": "Take a chat back to any of your messages. The turns after it are erased and only the files they changed go back, in git folders."
+      },
+      "direct": {
+        "title": "Direct team messages",
+        "desc": "In a Multi-Session, models can message the whole team or just one teammate by its #handle."
       }
     },
     "accountSafety": {
@@ -346,7 +361,7 @@
     "reasons": {
       "team": {
         "title": "Build a team of models",
-        "text": "Claude, Codex, Antigravity, OpenCode, Grok and GitHub Copilot work in one chat and one folder. Message them all at once, or send a task to one by its #handle. They hand plans, code and test results to each other, and one feed shows every reply."
+        "text": "Claude, Codex, Antigravity, OpenCode, Grok and GitHub Copilot work in one chat and one folder. Message them all at once, or send a task to one by its #handle. They hand plans, code and test results to each other, to the whole team or straight to one #handle, and one feed shows every reply."
       },
       "small": {
         "title": "A small native app",
@@ -362,7 +377,7 @@
       },
       "diff": {
         "title": "Review the diff before it lands",
-        "text": "With Auto off, each code change appears as a side-by-side diff. With Auto on, review it afterwards—or pull in any other agent for a one-click read-only review of your working tree whose findings pass straight into your next prompt."
+        "text": "With Auto off, each code change appears as a side-by-side diff. With Auto on, review it afterwards, pull in any other agent for a one-click read-only review of your working tree, or rewind a chat to an earlier message and put back just the files it changed."
       },
       "switch": {
         "title": "Switch providers on a limit",
@@ -433,6 +448,10 @@
       "architecture": "T3 Code architecture docs",
       "telemetry": "T3 Code telemetry docs",
       "subagents": "T3 Code subagent and thread docs"
+    },
+    "rewindLink": {
+      "text": "Went the wrong way? Rewind erases a message and everything after it and restores only the files those turns changed.",
+      "link": "How Rewind works"
     }
   },
   "privacy": {
@@ -786,6 +805,14 @@
       "copy": {
         "title": "Update or copy",
         "text": "Update team saves this session's members and thinking levels to the team. Copy as new team makes a second team from this session's roster, with the team's instructions and memory, and the session stays linked to the original."
+      },
+      "direct": {
+        "title": "Talk to one teammate",
+        "text": "Besides telling the whole team, a member can write <broadcast to=\"#sonnet-1\"> to reach one teammate or several (#sonnet-1, #neon-1). Only those members receive it, and the Team feed shows who sent it to whom. Handles use #, never @."
+      },
+      "hops": {
+        "title": "A cap on runaway chats",
+        "text": "After 20 broadcast rounds in a row without a message from you, delivery pauses until you resume or write. Change the number with max_broadcast_hops in settings.json."
       }
     },
     "table": {
@@ -1178,6 +1205,137 @@
       "guarantees": "Protections",
       "network": "Network",
       "verify": "Verify"
+    },
+    "rewind": {
+      "hero": "Rewind",
+      "how": "How it works",
+      "files": "Files",
+      "limits": "Limits",
+      "questions": "FAQ"
+    }
+  },
+  "rewind": {
+    "hero": {
+      "eyebrow": "Rewind",
+      "heading": "Take a chat back",
+      "headingAccent": "to any message",
+      "intro": "Click rewind on one of your messages. That message and everything after it are erased, and the files those turns changed go back to how they were. The model carries on from that point as if the erased turns never happened.",
+      "button": "Rewind",
+      "cta": "Try it",
+      "github": "View on GitHub"
+    },
+    "how": {
+      "title": "How it works",
+      "steps": {
+        "button": {
+          "title": "One button per message",
+          "text": "Each of your messages in a single Xade session shows Rewind next to its time, once the session is idle and Xade has a record of what the turns changed."
+        },
+        "files": {
+          "title": "Only the files the turns changed",
+          "text": "Edited files get their earlier text back, files the turns created are removed and files they deleted are recreated. Your other uncommitted work in the folder is left alone."
+        },
+        "chat": {
+          "title": "The chat and its history go too",
+          "text": "The message, its replies and everything after it disappear from the window and from the local database, so they no longer turn up in search. A message whose turns changed no files can be rewound too; then only the history goes."
+        },
+        "model": {
+          "title": "The model forgets them",
+          "text": "The provider's own transcript of the session is deleted as well. Your next message starts a fresh provider conversation from the history that remains, not from what you erased."
+        },
+        "order": {
+          "title": "Files first, then the chat",
+          "text": "If a file cannot be restored, the chat is kept and Xade names the files that were restored. Rewinding again lists those as changed."
+        },
+        "warn": {
+          "title": "A warning before anything is overwritten",
+          "text": "The dialog lists every file it will touch. A file you or another program changed since those turns is flagged, and if more appear while the dialog is open it asks again."
+        }
+      }
+    },
+    "table": {
+      "title": "What happens to each file",
+      "situation": "What the turns did",
+      "result": "What Rewind does",
+      "rows": {
+        "edited": {
+          "situation": "Edited a file",
+          "result": "The file gets the text it had before the turns."
+        },
+        "created": {
+          "situation": "Created a file",
+          "result": "The file is removed."
+        },
+        "deleted": {
+          "situation": "Deleted a file or folder",
+          "result": "The file is brought back."
+        },
+        "yours": {
+          "situation": "A file the turns never touched, even with uncommitted changes of yours",
+          "result": "Left exactly as it is."
+        },
+        "binary": {
+          "situation": "Binary, unreadable or over 512 KB",
+          "result": "Cannot be put back. The dialog lists it and leaves it as it is."
+        },
+        "external": {
+          "situation": "Also changed by you or another program since",
+          "result": "Flagged in the dialog as overwritten, so you decide before confirming. A change you made before the model edited the file is not flagged: the file returns to your version."
+        }
+      }
+    },
+    "limits": {
+      "title": "The scope of this first version",
+      "intro": "Rewind is deliberately narrow, so what it promises is true.",
+      "items": {
+        "memory": {
+          "title": "Kept while Xade is open",
+          "text": "The record of the files each turn changed lives in memory. After a restart, earlier messages no longer show a rewind button."
+        },
+        "single": {
+          "title": "Single sessions started in Xade",
+          "text": "Not offered in a Multi-Session, in a session imported from Claude Code or Codex history, or while a turn is running."
+        },
+        "git": {
+          "title": "Git folders only",
+          "text": "Xade compares files with the help of git. Rewind never changes commits, branches or the index."
+        },
+        "text": {
+          "title": "Text files",
+          "text": "Files are kept as text up to 512 KB. Binary and larger files are listed in the dialog and not restored."
+        },
+        "gap": {
+          "title": "Turns Xade could not record",
+          "text": "If a turn's changes could not be recorded (a folder that is not a git repository, a snapshot that took too long, or a turn Xade did not start), the messages before that turn cannot be rewound."
+        }
+      }
+    },
+    "docsLink": "Read the Rewind guide",
+    "teamsLink": "See Teams",
+    "faq": {
+      "title": "FAQ",
+      "items": {
+        "git": {
+          "q": "Does Rewind change my git history?",
+          "a": "No. It writes only the files the rewound turns changed and never touches commits, branches or the index."
+        },
+        "dirty": {
+          "q": "What about my own uncommitted work?",
+          "a": "Files the rewound turns did not touch are left alone. If you had changed a file before the model edited it, rewind returns it to your version. If you change it afterwards, the dialog flags it before overwriting."
+        },
+        "restart": {
+          "q": "Can I rewind after restarting Xade?",
+          "a": "Not yet. The record of what each turn changed is kept in memory for the current run, so earlier messages have no rewind button after a restart."
+        },
+        "multi": {
+          "q": "Does it work in a Multi-Session?",
+          "a": "Not in this version. Rewind is for single sessions started in Xade."
+        },
+        "model": {
+          "q": "Will the model remember the erased turns?",
+          "a": "No. Xade deletes the provider's transcript of the session as part of the rewind, so the model continues from the earlier point."
+        }
+      }
     }
   }
 }

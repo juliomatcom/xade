@@ -65,6 +65,7 @@ fn multi_events_only_scroll_to_end_on_user_prompts() {
                 kind: TeamMessageKind::Broadcast {
                     sender_handle: "opus-1".into(),
                     sender_provider: ProviderId::Claude,
+                    targets: vec![],
                 },
                 content_text: "status update".into(),
                 created_at: now,
@@ -405,5 +406,298 @@ fn a_review_shows_while_it_runs_lands_in_the_chat_and_never_touches_the_draft() 
         },
     });
     assert_eq!(app.errors.pending(), 1, "still no new error");
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn a_rewound_session_keeps_its_window_and_drops_the_erased_turns() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let (mut app, dir) = test_app(&rt);
+    let mut session = crate::chat::composer::test_support::vm(String::new()).session;
+    let sid = session.id;
+    session.origin = xade_core::SessionOrigin::Xade;
+    let mut vm = app.build_session_vm(session, Vec::new(), SessionStatus::Idle);
+    let first = push_user_message(&mut vm, "one".into(), None);
+    let second = push_user_message(&mut vm, "two".into(), None);
+    let turn = |prompt| crate::chat::turn_files::TurnChanges {
+        prompt_id: Some(prompt),
+        ..Default::default()
+    };
+    vm.rewind.log = vec![turn(first), turn(second)];
+    vm.turn_files.insert(second, turn(second));
+    let kept = vm.messages[..1].to_vec();
+    app.sessions.insert(sid, vm);
+
+    // The button of the second message plans a rewind over just its turn.
+    assert!(app.sessions[&sid].rewindable().contains(&second));
+    app.sessions.get_mut(&sid).unwrap().rewind.clicked = Some(second);
+    app.start_clicked_rewinds();
+    assert!(app.sessions[&sid].rewind.busy);
+
+    // Closing the runtime's actor for the rewind is not the session going away.
+    app.rewinding.insert(sid);
+    app.on_app_event(AppEvent {
+        session_id: Some(sid),
+        kind: AppEventKind::Status(SessionStatus::Closed),
+    });
+    assert!(app.sessions.contains_key(&sid));
+
+    app.on_app_event(AppEvent {
+        session_id: Some(sid),
+        kind: AppEventKind::SessionRewound {
+            session_id: sid,
+            messages: kept,
+        },
+    });
+    let vm = &app.sessions[&sid];
+    assert_eq!(vm.messages.len(), 1);
+    assert_eq!(vm.rewind.log.len(), 1);
+    assert_eq!(vm.rewind.log[0].prompt_id, Some(first));
+    assert!(vm.turn_files.is_empty() && !vm.rewind.busy);
+    assert!(app.rewinding.is_empty());
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn confirming_starts_the_rewind_and_a_replanned_dialog_cancelled_leaves_the_button_usable() {
+    use crate::app::rewind::PendingRewind;
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let (mut app, dir) = test_app(&rt);
+    let (mut vm, ids) = rewind_vm(&app, 2);
+    let sid = vm.session.id;
+    vm.rewind.log = ids
+        .iter()
+        .map(|&id| crate::chat::turn_files::TurnChanges {
+            prompt_id: Some(id),
+            ..Default::default()
+        })
+        .collect();
+    app.sessions.insert(sid, vm);
+    let pending = |replanned| PendingRewind {
+        session: sid,
+        message_id: ids[1],
+        erased: 1,
+        plan: Default::default(),
+        replanned,
+    };
+
+    // The dialog opens with the session free; confirming (which must pass the same check) starts it.
+    app.sessions.get_mut(&sid).unwrap().rewind.busy = true;
+    app.on_rewind_planned(pending(false));
+    assert!(!app.sessions[&sid].rewind.busy && app.pending_rewind.is_some());
+    app.confirm_rewind();
+    assert!(app.pending_rewind.is_none());
+    assert!(
+        app.sessions[&sid].rewind.busy,
+        "the confirmed rewind is running"
+    );
+
+    // Confirming found something new and asks again: cancelling leaves the button usable.
+    app.on_rewind_planned(pending(true));
+    assert!(!app.sessions[&sid].rewind.busy);
+    app.cancel_rewind();
+    assert!(app.pending_rewind.is_none());
+    assert!(app.sessions[&sid].rewindable().contains(&ids[1]));
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn a_turn_the_ui_did_not_send_blocks_rewinding_what_came_before_only_if_it_changed_files() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let (mut app, dir) = test_app(&rt);
+    let (vm, ids) = rewind_vm(&app, 1);
+    let sid = vm.session.id;
+    app.sessions.insert(sid, vm);
+    app.sessions.get_mut(&sid).unwrap().rewind.log = vec![crate::chat::turn_files::TurnChanges {
+        prompt_id: Some(ids[0]),
+        ..Default::default()
+    }];
+    let send = |app: &mut App, files| {
+        app.on_msg(crate::app::msg::UiMsg::TurnFiles {
+            session: sid,
+            anchor: ids[0],
+            changes: crate::chat::turn_files::TurnChanges {
+                files,
+                ..Default::default()
+            },
+            next_base: None,
+        })
+    };
+    // No prompt and no edits (a duplicate end-of-turn): nothing to record.
+    send(&mut app, Vec::new());
+    assert_eq!(app.sessions[&sid].rewind.log.len(), 1);
+    assert!(app.sessions[&sid].rewindable().contains(&ids[0]));
+    // No prompt but edits: a gap, so nothing before it can be rewound.
+    send(
+        &mut app,
+        vec![crate::chat::turn_files::TurnFile {
+            path: "a.txt".into(),
+            added: 1,
+            removed: 0,
+            old: String::new(),
+            new: "x\n".into(),
+            old_state: crate::chat::turn_files::FileState::Missing,
+            new_state: crate::chat::turn_files::FileState::Text("x\n".into()),
+        }],
+    );
+    assert!(app.sessions[&sid]
+        .rewind
+        .log
+        .last()
+        .is_some_and(|t| t.untracked));
+    assert!(app.sessions[&sid].rewindable().is_empty());
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+fn rewind_vm(app: &App, messages: usize) -> (SessionVm, Vec<uuid::Uuid>) {
+    let mut session = crate::chat::composer::test_support::vm(String::new()).session;
+    session.origin = xade_core::SessionOrigin::Xade;
+    let mut vm = app.build_session_vm(session, Vec::new(), SessionStatus::Idle);
+    let ids = (0..messages)
+        .map(|i| push_user_message(&mut vm, format!("m{i}"), None))
+        .collect();
+    (vm, ids)
+}
+
+fn git_in(dir: &std::path::Path, args: &[&str]) {
+    let ok = std::process::Command::new("git")
+        .arg("-C")
+        .arg(dir)
+        .args(["-c", "user.name=t", "-c", "user.email=t@t"])
+        .args(args)
+        .stdout(std::process::Stdio::null())
+        .status()
+        .unwrap()
+        .success();
+    assert!(ok, "git {args:?}");
+}
+
+#[test]
+fn a_turn_with_no_record_of_its_edits_blocks_rewinding_what_came_before() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let (mut app, dir) = test_app(&rt);
+    let (mut vm, ids) = rewind_vm(&app, 3);
+    let turn = |prompt, untracked| crate::chat::turn_files::TurnChanges {
+        prompt_id: Some(prompt),
+        untracked,
+        ..Default::default()
+    };
+    vm.rewind.log = vec![turn(ids[0], false), turn(ids[1], true), turn(ids[2], false)];
+    // Rewinding to the first message would erase the second turn and keep its edits.
+    assert_eq!(vm.rewindable(), HashSet::from([ids[2]]));
+
+    // A turn that fails before its snapshot arrived is logged as such, not skipped.
+    let sid = vm.session.id;
+    vm.rewind.log = vec![turn(ids[0], false)];
+    vm.status = SessionStatus::Streaming;
+    vm.rewind.turn_prompt = Some(ids[1]);
+    app.sessions.insert(sid, vm);
+    app.on_app_event(AppEvent {
+        session_id: Some(sid),
+        kind: AppEventKind::Status(SessionStatus::Error("boom".into())),
+    });
+    let vm = &app.sessions[&sid];
+    assert_eq!(vm.rewind.log.len(), 2);
+    assert!(vm.rewind.log[1].untracked);
+    assert!(vm.rewindable().is_empty());
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn a_failed_turn_still_records_the_files_it_changed() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let (mut app, dir) = test_app(&rt);
+    let repo = dir.join("repo");
+    std::fs::create_dir_all(&repo).unwrap();
+    let repo = repo.canonicalize().unwrap();
+    git_in(&repo, &["init", "-q"]);
+    std::fs::write(repo.join("a.txt"), "base\n").unwrap();
+    git_in(&repo, &["add", "."]);
+    git_in(&repo, &["commit", "-qm", "init"]);
+
+    let (mut vm, ids) = rewind_vm(&app, 1);
+    vm.cwd = repo.clone();
+    vm.status = SessionStatus::Streaming;
+    vm.rewind.turn_prompt = Some(ids[0]);
+    vm.turn_base = rt.block_on(crate::chat::turn_files::snapshot(&repo));
+    assert!(vm.turn_base.is_some());
+    let sid = vm.session.id;
+    app.sessions.insert(sid, vm);
+
+    // The turn edits a file and then the provider dies.
+    std::fs::write(repo.join("a.txt"), "edited\n").unwrap();
+    app.on_app_event(AppEvent {
+        session_id: Some(sid),
+        kind: AppEventKind::Status(SessionStatus::Error("boom".into())),
+    });
+    while app.sessions[&sid].rewind.log.is_empty() {
+        pump(&mut app);
+    }
+    let log = &app.sessions[&sid].rewind.log;
+    assert_eq!(log.len(), 1);
+    assert!(!log[0].untracked);
+    assert_eq!(log[0].files.len(), 1);
+    assert_eq!(
+        log[0].files[0].new_state,
+        crate::chat::turn_files::FileState::Text("edited\n".into())
+    );
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn a_queued_message_waits_for_the_ended_turns_comparison_and_starts_from_its_snapshot() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let (mut app, dir) = test_app(&rt);
+    let repo = dir.join("repo");
+    std::fs::create_dir_all(&repo).unwrap();
+    let repo = repo.canonicalize().unwrap();
+    git_in(&repo, &["init", "-q"]);
+    std::fs::write(repo.join("a.txt"), "base\n").unwrap();
+    git_in(&repo, &["add", "."]);
+    git_in(&repo, &["commit", "-qm", "init"]);
+    let (cmd_tx, mut cmd_rx) = tokio::sync::mpsc::unbounded_channel();
+    app.cmd_tx = cmd_tx;
+
+    let (mut vm, ids) = rewind_vm(&app, 1);
+    vm.cwd = repo.clone();
+    vm.status = SessionStatus::Streaming;
+    vm.rewind.turn_prompt = Some(ids[0]);
+    vm.turn_snapshotting = true;
+    vm.turn_base = rt.block_on(crate::chat::turn_files::snapshot(&repo));
+    vm.queued.push_back("next".into());
+    let sid = vm.session.id;
+    app.sessions.insert(sid, vm);
+
+    std::fs::write(repo.join("a.txt"), "turn one\n").unwrap();
+    app.on_provider_event(
+        sid,
+        ProviderEvent::TurnComplete {
+            usage: Default::default(),
+            is_error: false,
+            interrupted: false,
+        },
+    );
+    app.on_app_event(AppEvent {
+        session_id: Some(sid),
+        kind: AppEventKind::Status(SessionStatus::Idle),
+    });
+    // Idle alone does not release the queue: the comparison is still running.
+    assert!(cmd_rx.try_recv().is_err());
+    assert_eq!(app.sessions[&sid].queued.len(), 1);
+
+    while app.sessions[&sid].rewind.log.is_empty() {
+        pump(&mut app);
+    }
+    let sent = cmd_rx.try_recv().expect("the queued message goes out");
+    assert!(matches!(
+        sent,
+        ManagerCmd::Send { text, delivery: Some(Delivery::Queued), message_id: Some(_), .. }
+            if text == "next"
+    ));
+    let vm = &app.sessions[&sid];
+    // The comparison's own snapshot is the next turn's start, so no second one is awaited.
+    assert!(vm.turn_base.is_some() && vm.turn_snapshotting);
+    assert_eq!(vm.rewind.log.len(), 1);
+    assert_eq!(vm.rewind.turn_prompt, vm.messages.last().map(|m| m.id));
     let _ = std::fs::remove_dir_all(dir);
 }

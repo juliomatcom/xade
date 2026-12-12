@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.29.0
+
+- **Per-message turn rewind**: click **Rewind** on any tracked user message in a single Xade session inside a git repository to restore only the files changed from that turn onward (leaving unrelated working-tree edits untouched), erase those turns from chat and history, and reset the provider session so you can start fresh from that point. A confirmation dialog lists every file to restore, delete, or recreate and warns if any file was also edited outside those turns.
+- **Direct member-to-member team messaging**: teammates in a Multi-Session can now message specific members (`<broadcast to="#handle">`) instead of waking the whole team. Directed messages appear as `#sender → #target` in the Team feed while unaddressed teammates stay idle.
+- **Configurable broadcast hop limit**: increased the default team broadcast auto-delivery limit from 12 to 20 rounds and made it configurable via `max_broadcast_hops` in `settings.json`.
+- **Preview agent scratch images**: images written under Antigravity's artifact/scratch folders now render inline in chat without triggering macOS privacy prompts.
+
 ## 0.28.3
 
 - **Review dialog shows the repository**: the diff review dialog now names the repository being reviewed, with its branch (or short commit on a detached HEAD) and the parent project when it is a submodule.

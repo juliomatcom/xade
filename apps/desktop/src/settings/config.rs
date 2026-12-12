@@ -128,6 +128,8 @@ pub struct Config {
     pub diff_review_prompt: PathBuf,
     /// File with the rich output note; same path rules, `None` sends none.
     pub rich_output_prompt: Option<PathBuf>,
+    /// Consecutive agent-to-agent broadcast hops a Multi-Session allows before it pauses.
+    pub max_broadcast_hops: u32,
     pub shortcuts: Arc<Keymap>,
     /// The interface language; `None` is `"auto"`, the system's (`i18n::system_locale`).
     pub language: Option<Locale>,
@@ -154,6 +156,9 @@ impl Config {
     }
 }
 
+/// `max_broadcast_hops` when `settings.json` does not set it.
+pub const DEFAULT_MAX_BROADCAST_HOPS: u32 = 20;
+
 impl Default for Config {
     fn default() -> Self {
         Config {
@@ -179,6 +184,7 @@ impl Default for Config {
             fork_resume_prompt: PathBuf::from(DEFAULT_FORK_RESUME_PROMPT_FILE),
             diff_review_prompt: PathBuf::from(DEFAULT_DIFF_REVIEW_PROMPT_FILE),
             rich_output_prompt: Some(PathBuf::from(DEFAULT_RICH_OUTPUT_PROMPT_FILE)),
+            max_broadcast_hops: DEFAULT_MAX_BROADCAST_HOPS,
             shortcuts: Arc::default(),
             language: None,
             theme_mode: Mode::default(),
@@ -340,6 +346,15 @@ impl Config {
                 cfg.rich_output_prompt = (!file.is_empty()).then(|| PathBuf::from(file));
             }
             Some(_) => return Err("rich_output_prompt must be null or a file path".into()),
+        }
+        match obj.get("max_broadcast_hops") {
+            None => {}
+            Some(v) => match v.as_u64().filter(|n| (1..=1000).contains(n)) {
+                Some(n) => cfg.max_broadcast_hops = n as u32,
+                None => {
+                    return Err("max_broadcast_hops must be a whole number from 1 to 1000".into())
+                }
+            },
         }
         match obj.get("shortcuts") {
             None => {}

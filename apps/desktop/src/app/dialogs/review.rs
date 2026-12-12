@@ -678,12 +678,16 @@ mod tests {
             removed: 0,
             old: String::new(),
             new: "x".into(),
+            ..Default::default()
         };
         // Two turns, one file in both: it counts once, and the list is sorted.
         for files in [vec![file("b.rs"), file("a.rs")], vec![file("b.rs")]] {
             vm.turn_files.insert(
                 uuid::Uuid::new_v4(),
-                crate::chat::turn_files::TurnChanges { files },
+                crate::chat::turn_files::TurnChanges {
+                    files,
+                    ..Default::default()
+                },
             );
         }
         app.sessions.insert(id, vm);

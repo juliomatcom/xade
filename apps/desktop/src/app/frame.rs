@@ -265,6 +265,8 @@ impl App {
         modal::show(self, &ctx);
         multi_modal::show(self, &ctx);
         crate::app::dialogs::review::show(self, &ctx);
+        self.start_clicked_rewinds();
+        crate::app::dialogs::rewind::show(self, &ctx);
         // Last, so its question is on top of the dialog that asked it.
         delete::show(self, &ctx);
         crate::app::dialogs::file_action::show(self, &ctx);

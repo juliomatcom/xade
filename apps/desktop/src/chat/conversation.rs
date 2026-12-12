@@ -41,6 +41,7 @@ pub fn show(
     vm: &mut SessionVm,
     md_cache: &mut CommonMarkCache,
     media: &MediaCache,
+    team_handles: &[String],
 ) -> Option<ChatLink> {
     let t = &crate::i18n::t().chat;
     let mark_target = match vm.session.multi_session_id {
@@ -52,6 +53,7 @@ pub fn show(
     let provider = vm.session.provider_id;
     let vm_multi = vm.session.multi_session_id.is_some();
     let multi_id = vm.session.multi_session_id;
+    let my_handle = vm.session.agent_handle.clone().unwrap_or_default();
     let place = Place {
         workspace_id: vm.session.workspace_id,
         cwd: vm.cwd.clone(),
@@ -63,6 +65,8 @@ pub fn show(
     let mut turn_review: Option<(uuid::Uuid, usize)> = None;
     let mut review_pick = None;
     let mut use_prompt: Option<String> = None;
+    let rewindable = vm.rewindable();
+    let mut rewind_click: Option<uuid::Uuid> = None;
     let SessionVm {
         cwd,
         messages,
@@ -175,17 +179,24 @@ pub fn show(
                                     tool_card::group(ui, md_cache, &calls);
                                 }
                                 Role::User => {
-                                    let clicked = with_time(ui, m.created_at, |ui| {
-                                        user_bubble(
-                                            ui,
-                                            md_cache,
-                                            path_links,
-                                            media,
-                                            cwd,
-                                            m,
-                                            chat_find.as_mut(),
-                                        )
-                                    });
+                                    let mut rewind = false;
+                                    let can_rewind = rewindable.contains(&m.id);
+                                    let rewind_btn = can_rewind.then_some(&mut rewind);
+                                    let clicked =
+                                        with_time_and(ui, m.created_at, rewind_btn, |ui| {
+                                            user_bubble(
+                                                ui,
+                                                md_cache,
+                                                path_links,
+                                                media,
+                                                cwd,
+                                                m,
+                                                chat_find.as_mut(),
+                                            )
+                                        });
+                                    if rewind {
+                                        rewind_click = Some(m.id);
+                                    }
                                     open = open.take().or(clicked);
                                 }
                                 Role::Assistant => {
@@ -212,7 +223,12 @@ pub fn show(
                                             };
                                             let opened = if is_multi {
                                                 render_multi_assistant(
-                                                    ui, &mut view, &chat, id, text,
+                                                    ui,
+                                                    &mut view,
+                                                    &chat,
+                                                    id,
+                                                    text,
+                                                    (&my_handle, team_handles),
                                                 )
                                             } else {
                                                 card::message(ui, &mut view, &chat, id, text)
@@ -403,6 +419,9 @@ pub fn show(
     }
     if let Some(id) = review {
         vm.open_diff(&id);
+    }
+    if rewind_click.is_some() {
+        vm.rewind.clicked = rewind_click;
     }
     if let Some((anchor, n)) = turn_review {
         vm.open_turn_file(anchor, n);
