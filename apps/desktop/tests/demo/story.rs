@@ -526,7 +526,7 @@ fn home(cam: &mut Camera, out: &Path) {
 
 /// `SIZE`'s shape, a little larger: a half-height tile then holds the whole turn without
 /// scrolling.
-const TERMINALS_SIZE: [f32; 2] = [1720.0, 942.0];
+const TERMINALS_SIZE: [f32; 2] = [2120.0, 1160.0];
 
 const TERMINALS_PROMPT: &str = "Answer 429 when a customer checks out too often.";
 

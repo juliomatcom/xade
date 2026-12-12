@@ -20,10 +20,10 @@ use crate::{cursor, lens};
 pub const FPS: u32 = 30;
 /// Logical window size, wide enough for the top bar to show all three quotas. Frames are
 /// rendered at `SCALE` times this, which leaves the lens real pixels to zoom into.
-pub const SIZE: [f32; 2] = [1560.0, 854.0];
+pub const SIZE: [f32; 2] = [1920.0, 1050.0];
 pub const SCALE: f32 = 3.0;
 /// The video's size in pixels.
-pub const VIDEO: [usize; 2] = [1920, 1050];
+pub const VIDEO: [usize; 2] = [2560, 1400];
 /// Video frames per story frame: stretches the story to a pace a viewer can follow. The app's own
 /// animations keep their speed.
 const PACE: f32 = 1.6;

@@ -2,3 +2,5 @@
 .env
 /dist
 /plans
+
+.DS_Store
