@@ -103,6 +103,9 @@ pub fn show(
     out
 }
 
+/// Width kept free after the model name for the multi button and its gap.
+const MULTI_BUTTON_ROOM: f32 = 36.0;
+
 fn header(ui: &mut egui::Ui, vm: &mut SessionVm, env: &Env, out: &mut ViewOut) {
     let t = &crate::i18n::t().windows;
     let found = env
@@ -145,36 +148,48 @@ fn header(ui: &mut egui::Ui, vm: &mut SessionVm, env: &Env, out: &mut ViewOut) {
         out,
         &badge,
         |ui| {
-            status_dot(ui, &vm.status);
-            if !cwd.is_empty() {
-                ui.label(RichText::new(cwd).small().color(theme::text_muted()))
-                    .on_hover_text(vm.cwd.display().to_string());
-            }
-            // Before the truncating labels, which take all the width left.
-            if let Some(target) = review_button(ui, vm, env) {
-                review.set(Some(target));
-            }
-            review_indicator(ui, vm, env);
-            if let Some(target) = fork_button(ui, vm, env) {
-                fork.set(Some(target));
-            }
-            if multi_button(ui, vm, env) {
-                promote_multi.set(true);
-            }
-            if let Some(tex) = conversation::cli_symbol(ui.ctx(), vm.session.provider_id) {
-                ui.add(
-                    egui::Image::new(&tex)
-                        .tint(conversation::symbol_tint(vm.session.provider_id))
-                        .fit_to_exact_size(egui::vec2(14.0, 14.0)),
-                );
-            }
-            ui.add(
-                egui::Label::new(RichText::new(model).strong())
-                    .truncate()
-                    .sense(egui::Sense::hover()),
-            )
-            .on_hover_text(provider);
-            renamed = title_label(ui, vm, &title);
+            // Actions sit at the right edge (visual order: review, fork); added first so
+            // the identity block on the left takes the width left.
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if let Some(target) = fork_button(ui, vm, env) {
+                    fork.set(Some(target));
+                }
+                review_indicator(ui, vm, env);
+                if let Some(target) = review_button(ui, vm, env) {
+                    review.set(Some(target));
+                }
+                ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                    status_dot(ui, &vm.status);
+                    if !cwd.is_empty() {
+                        ui.label(RichText::new(cwd).small().color(theme::text_muted()))
+                            .on_hover_text(vm.cwd.display().to_string());
+                    }
+                    if let Some(tex) = conversation::cli_symbol(ui.ctx(), vm.session.provider_id) {
+                        ui.add(
+                            egui::Image::new(&tex)
+                                .tint(conversation::symbol_tint(vm.session.provider_id))
+                                .fit_to_exact_size(egui::vec2(14.0, 14.0)),
+                        );
+                    }
+                    // Leaves room for the button after it: a long model name truncates instead
+                    // of pushing the button out of the header.
+                    let room = (ui.available_width() - MULTI_BUTTON_ROOM).max(0.0);
+                    ui.scope(|ui| {
+                        ui.set_max_width(room);
+                        ui.add(
+                            egui::Label::new(RichText::new(model).strong())
+                                .truncate()
+                                .sense(egui::Sense::hover()),
+                        )
+                        .on_hover_text(provider);
+                    });
+                    // Adding models belongs beside the model it extends.
+                    if multi_button(ui, vm, env) {
+                        promote_multi.set(true);
+                    }
+                    renamed = title_label(ui, vm, &title);
+                });
+            });
         },
         |ui| {
             if let Some(target) = review_menu_item(ui, env, review_why) {

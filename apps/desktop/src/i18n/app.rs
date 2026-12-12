@@ -323,6 +323,8 @@ pub struct Strings {
     pub review_modal_scope_all: &'static str,
     /// Its toggle for the whole working tree.
     pub review_modal_all: &'static str,
+    /// The repository a review reads: name, branch, and the superproject when a submodule.
+    pub review_modal_repo: fn(&str, Option<&str>, Option<&str>) -> String,
 }
 
 pub const EN: Strings = Strings {
@@ -499,4 +501,14 @@ pub const EN: Strings = Strings {
     },
     review_modal_scope_all: "Scope: all uncommitted changes",
     review_modal_all: "Review all uncommitted changes",
+    review_modal_repo: |name, branch, parent| {
+        let mut line = format!("Repository: {name}");
+        if let Some(p) = parent {
+            line.push_str(&format!(" (submodule of {p})"));
+        }
+        if let Some(b) = branch {
+            line.push_str(&format!(" · {b}"));
+        }
+        line
+    },
 };

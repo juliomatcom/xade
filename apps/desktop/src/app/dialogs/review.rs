@@ -17,8 +17,7 @@ use crate::settings::theme;
 use crate::workspace::WindowKind;
 
 /// Minimum width of the dialog's content.
-const MIN_WIDTH: f32 = 380.0;
-const COMBO_WIDTH: f32 = 240.0;
+const MIN_WIDTH: f32 = 520.0;
 
 /// The model and effort last used for a review, by reviewing provider.
 pub type ReviewPrefs = HashMap<ProviderId, (String, Effort)>;
@@ -38,6 +37,64 @@ pub struct ReviewModal {
     pub starting: bool,
     /// Inline warning (e.g. no uncommitted changes) kept inside the modal instead of closing it.
     pub warning: Option<String>,
+    /// The repository the review diffs (the one holding the session's folder), filled off the UI
+    /// thread; empty while git answers.
+    pub repo: std::sync::Arc<std::sync::OnceLock<Option<RepoInfo>>>,
+}
+
+/// Which repository a review reads: with submodules the session's folder may sit in a nested
+/// one, so the dialog names it.
+pub struct RepoInfo {
+    pub name: String,
+    pub branch: Option<String>,
+    /// The superproject's folder name when the repository is a submodule.
+    pub parent: Option<String>,
+}
+
+/// First line of a successful `git` run in `dir`: read-only, no console window, killed when
+/// dropped, and gone after two seconds.
+async fn git_line(dir: &Path, args: &[&str]) -> Option<String> {
+    let mut cmd = tokio::process::Command::new("git");
+    cmd.arg("-C")
+        .arg(dir)
+        .args(args)
+        .env("GIT_OPTIONAL_LOCKS", "0")
+        .stdin(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .kill_on_drop(true);
+    xade_core::proc::LeadGroup::no_window(&mut cmd);
+    let out = tokio::time::timeout(std::time::Duration::from_secs(2), cmd.output())
+        .await
+        .ok()?
+        .ok()?;
+    let line = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    (out.status.success() && !line.is_empty()).then_some(line)
+}
+
+fn folder_name(path: &str) -> String {
+    Path::new(path)
+        .file_name()
+        .map_or_else(|| path.to_string(), |n| n.to_string_lossy().into_owned())
+}
+
+/// Reads the repository holding `dir`; `None` when it is not in one. A detached HEAD (common in
+/// submodules) shows the short commit instead of a branch.
+async fn read_repo(dir: &Path) -> Option<RepoInfo> {
+    let (top, branch, parent) = tokio::join!(
+        git_line(dir, &["rev-parse", "--show-toplevel"]),
+        git_line(dir, &["branch", "--show-current"]),
+        git_line(dir, &["rev-parse", "--show-superproject-working-tree"]),
+    );
+    let top = top?;
+    let branch = match branch {
+        Some(b) => Some(b),
+        None => git_line(dir, &["rev-parse", "--short", "HEAD"]).await,
+    };
+    Some(RepoInfo {
+        name: folder_name(&top),
+        branch,
+        parent: parent.map(|p| folder_name(&p)),
+    })
 }
 
 /// One provider's entry in `review_prefs.json`.
@@ -132,6 +189,14 @@ impl App {
             p.default_model(),
             self.review_prefs.get(&provider),
         );
+        let repo = std::sync::Arc::new(std::sync::OnceLock::new());
+        if let Some(vm) = self.sessions.get(&session_id) {
+            let (dir, slot, ctx) = (vm.cwd.clone(), repo.clone(), self.bridge.ctx.clone());
+            self.rt.spawn(async move {
+                let _ = slot.set(read_repo(&dir).await);
+                ctx.request_repaint();
+            });
+        }
         self.review_modal = Some(ReviewModal {
             session_id,
             provider,
@@ -141,6 +206,7 @@ impl App {
             whole_tree: false,
             starting: false,
             warning: None,
+            repo,
         });
     }
 
@@ -274,44 +340,62 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
             }
             ui.label(theme::title((t.review_modal_title)(name), 18.0));
         });
+        ui.add_space(6.0);
+        // The row always takes its height, so the layout does not jump when git answers.
+        let line = match modal.repo.get() {
+            Some(Some(r)) => {
+                (t.review_modal_repo)(&r.name, r.branch.as_deref(), r.parent.as_deref())
+            }
+            _ => " ".to_string(),
+        };
+        ui.label(RichText::new(line).color(theme::text_muted()));
         ui.add_space(10.0);
-        if !models.is_empty() {
-            ui.label(RichText::new(t.review_modal_model).color(theme::text_muted()));
-            egui::ComboBox::from_id_salt("review_model")
-                .selected_text(selected)
-                .width(COMBO_WIDTH)
-                .show_ui(ui, |ui| {
-                    for m in &models {
-                        let picked = ui
-                            .selectable_label(modal.model_id == m.id, &m.label)
-                            .clicked();
-                        if picked && modal.model_id != m.id {
-                            modal.model_id = m.id.clone();
-                            if !effort_choices(&models, &m.id, &fallback).contains(&modal.effort) {
-                                modal.effort = Effort::Default;
+        // Model and effort side by side, each taking half the dialog's content width.
+        let combo_width = (MIN_WIDTH - ui.spacing().item_spacing.x) / 2.0;
+        ui.horizontal_top(|ui| {
+            if !models.is_empty() {
+                ui.vertical(|ui| {
+                    ui.label(RichText::new(t.review_modal_model).color(theme::text_muted()));
+                    egui::ComboBox::from_id_salt("review_model")
+                        .selected_text(selected)
+                        .width(combo_width)
+                        .show_ui(ui, |ui| {
+                            for m in &models {
+                                let picked = ui
+                                    .selectable_label(modal.model_id == m.id, &m.label)
+                                    .clicked();
+                                if picked && modal.model_id != m.id {
+                                    modal.model_id = m.id.clone();
+                                    if !effort_choices(&models, &m.id, &fallback)
+                                        .contains(&modal.effort)
+                                    {
+                                        modal.effort = Effort::Default;
+                                    }
+                                }
                             }
-                        }
-                    }
+                        });
                 });
-            ui.add_space(6.0);
-        }
-        let efforts = effort_choices(&models, &modal.model_id, &fallback);
-        if efforts.iter().any(|e| *e != Effort::Default) {
-            ui.label(RichText::new(t.review_modal_effort).color(theme::text_muted()));
-            egui::ComboBox::from_id_salt("review_effort")
-                .selected_text(effort_label(modal.effort))
-                .width(COMBO_WIDTH)
-                .show_ui(ui, |ui| {
-                    for e in &efforts {
-                        if ui
-                            .selectable_label(modal.effort == *e, effort_label(*e))
-                            .clicked()
-                        {
-                            modal.effort = *e;
-                        }
-                    }
+            }
+            let efforts = effort_choices(&models, &modal.model_id, &fallback);
+            if efforts.iter().any(|e| *e != Effort::Default) {
+                ui.vertical(|ui| {
+                    ui.label(RichText::new(t.review_modal_effort).color(theme::text_muted()));
+                    egui::ComboBox::from_id_salt("review_effort")
+                        .selected_text(effort_label(modal.effort))
+                        .width(combo_width)
+                        .show_ui(ui, |ui| {
+                            for e in &efforts {
+                                if ui
+                                    .selectable_label(modal.effort == *e, effort_label(*e))
+                                    .clicked()
+                                {
+                                    modal.effort = *e;
+                                }
+                            }
+                        });
                 });
-        }
+            }
+        });
         if modal.session_files > 0 {
             ui.add_space(10.0);
             let line = if modal.whole_tree {

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.28.3
+
+- **Review dialog shows the repository**: the diff review dialog now names the repository being reviewed, with its branch (or short commit on a detached HEAD) and the parent project when it is a submodule.
+- **Roomier review dialog**: the dialog is wider, with Model and Thinking effort side by side, so the empty-diff warning fits on one line.
+- **Centered dialog buttons**: the action buttons at the bottom of dialogs (review, quit, delete, update, backup, file actions and more) are now centered.
+- **Session header actions on the right**: Review and Fork moved to the right of the session header; the multi-session button now sits beside the model name.
+
 ## 0.28.2
 
 - **Inline warning in the diff review dialog**: starting a guest diff review when there are no uncommitted changes (or outside a git repo) now keeps the review dialog open with an inline warning banner instead of closing silently.

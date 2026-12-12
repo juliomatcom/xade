@@ -92,12 +92,26 @@ pub fn modal_header(ui: &mut egui::Ui, title: impl Into<egui::WidgetText>) -> bo
     close
 }
 
-/// A modal's bottom CTA row: gives primary and secondary action buttons extra breathing room
-/// without changing inputs, pickers, or inline row buttons elsewhere in the dialog.
+/// A modal's bottom CTA row, centered: gives primary and secondary action buttons extra
+/// breathing room without changing inputs, pickers, or inline row buttons elsewhere in the
+/// dialog. The row's width is measured and remembered, so the next frame pads by half the free
+/// space (the first frame draws it at the left).
 pub fn modal_actions(ui: &mut egui::Ui, add_contents: impl FnOnce(&mut egui::Ui)) {
+    let width_id = ui
+        .scope_id()
+        .with(ui.next_auto_id())
+        .with("modal_actions_width");
+    let row_width = ui.data(|d| d.get_temp::<f32>(width_id)).unwrap_or(0.0);
     ui.horizontal(|ui| {
         ui.spacing_mut().button_padding += egui::vec2(3.0, 2.0);
+        ui.add_space(((ui.available_width() - row_width) / 2.0).max(0.0));
+        let left = ui.next_widget_position().x;
         add_contents(ui);
+        let measured = ui.min_rect().right() - left;
+        if (measured - row_width).abs() > 0.5 {
+            ui.data_mut(|d| d.insert_temp(width_id, measured));
+            ui.ctx().request_repaint();
+        }
     });
 }
 
