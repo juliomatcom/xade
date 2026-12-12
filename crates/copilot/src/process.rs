@@ -3,7 +3,7 @@
 
 use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::{Arc, RwLock};
 
 use serde_json::{json, Value};
 use tokio::io::AsyncWriteExt;
@@ -14,11 +14,11 @@ use tracing::debug;
 use xade_core::computer::SERVER_NAME;
 use xade_core::proc::LeadGroup;
 use xade_core::{
-    ComputerMcpSpec, ProviderError, ProviderEvent, SessionCommand, SessionHandle, SpawnConfig,
-    UsageTotals,
+    ComputerMcpSpec, Effort, ProviderError, ProviderEvent, SessionCommand, SessionHandle,
+    SpawnConfig, UsageTotals,
 };
 
-use crate::models::AUTO;
+use crate::models::{effort_option, model_option, option_id, select_values, Catalog, AUTO};
 use crate::translate::Translator;
 use xade_acp::config::config_option;
 use xade_acp::io::{killpg, lock, read_stderr, read_stdout, shutdown, StderrTail, SIGTERM_WAIT};
@@ -28,7 +28,7 @@ use xade_acp::rpc::{self, Incoming, RpcError};
 const NOT_SIGNED_IN: &str = "Copilot is not signed in. Run `copilot login` in a terminal.";
 /// Environment variables that make Copilot run tools without asking, even after `allow_all=off`.
 /// Removed from the child so Xade's own Auto setting is the only gate.
-const APPROVAL_ENV: [&str; 2] = ["COPILOT_ALLOW_ALL", "COPILOT_ASSISTED_APPROVAL"];
+pub(crate) const APPROVAL_ENV: [&str; 2] = ["COPILOT_ALLOW_ALL", "COPILOT_ASSISTED_APPROVAL"];
 /// The `allow_all` value that asks for every tool call (`auto` is Assisted, `on` is Allow All).
 const ALLOW_ALL_OFF: &str = "off";
 /// The `mode` value of the plain agent (not plan or autopilot).
@@ -38,8 +38,12 @@ type Events = UnboundedSender<ProviderEvent>;
 
 /// Spawns the child and its tasks. Must be called inside a tokio runtime. Nothing is sent to copilot
 /// but `initialize` until the first prompt: `session/new` already creates a session folder on disk,
-/// so the conversation is created lazily.
-pub fn spawn_session(binary: &Path, cfg: SpawnConfig) -> Result<SessionHandle, ProviderError> {
+/// so the conversation is created lazily. The `configOptions` the session sees refresh `catalog`.
+pub fn spawn_session(
+    binary: &Path,
+    cfg: SpawnConfig,
+    catalog: Arc<RwLock<Catalog>>,
+) -> Result<SessionHandle, ProviderError> {
     // The environment is left as it is, except the variables that skip permission requests.
     let mut command = Command::new(binary);
     command
@@ -77,7 +81,7 @@ pub fn spawn_session(binary: &Path, cfg: SpawnConfig) -> Result<SessionHandle, P
     let reader = tokio::spawn(read_stdout(stdout, line_tx, "copilot"));
     let err_reader = tokio::spawn(read_stderr(stderr, stderr_tail.clone(), "copilot"));
     tokio::spawn(run(
-        Agent::new(cfg, stdin, ev_tx),
+        Agent::new(cfg, stdin, ev_tx, catalog),
         Process {
             child,
             pid,
@@ -119,31 +123,53 @@ fn mcp_config(spec: &ComputerMcpSpec) -> String {
 }
 
 /// The next `session/set_config_option` a fresh or loaded session needs, as `(configId, value)`:
-/// first the two permission pins (`allow_all` off, plain agent `mode`), then the model, which is
-/// only set when Copilot advertises it and it differs from the current one (a Free plan advertises
-/// none, and `auto` is then the CLI's own routing). An id already in `sent` is never asked twice.
+/// first the two permission pins (`allow_all` off, plain agent `mode`), then the model, then the
+/// effort (its levels depend on the model). Model and effort are only set when Copilot advertises
+/// them and the wish differs from the current value (a Free plan advertises neither, and `auto` is
+/// then the CLI's own routing). An id already in `sent` is never asked twice.
 fn wanted_option(
     options: &Value,
     model: &str,
-    sent: &HashSet<&'static str>,
-) -> Option<(&'static str, String)> {
+    effort: Effort,
+    sent: &HashSet<String>,
+) -> Option<(String, String)> {
     let (allow_all, _) = config_option(options, "allow_all");
     if allow_all.is_some_and(|v| v != ALLOW_ALL_OFF) && !sent.contains("allow_all") {
-        return Some(("allow_all", ALLOW_ALL_OFF.into()));
+        return Some(("allow_all".into(), ALLOW_ALL_OFF.into()));
     }
     let (mode, _) = config_option(options, "mode");
     if mode.is_some_and(|v| v != MODE_AGENT) && !sent.contains("mode") {
-        return Some(("mode", MODE_AGENT.into()));
+        return Some(("mode".into(), MODE_AGENT.into()));
     }
-    let (current, values) = config_option(options, "model");
-    if !model.is_empty()
-        && current != Some(model)
-        && values.contains(&model)
-        && !sent.contains("model")
-    {
-        return Some(("model", model.into()));
+    let wanted = [
+        (model_option(options), (!model.is_empty()).then_some(model)),
+        (effort_option(options), effort.cli_value()),
+    ];
+    for (opt, value) in wanted {
+        let (Some(opt), Some(value)) = (opt, value) else {
+            continue;
+        };
+        let Some(id) = option_id(opt) else { continue };
+        let current = opt.get("currentValue").and_then(Value::as_str);
+        if current != Some(value)
+            && select_values(opt).iter().any(|v| v.0 == value)
+            && !sent.contains(id)
+        {
+            return Some((id.to_string(), value.to_string()));
+        }
     }
     None
+}
+
+/// Whether `config` is the model or effort select, whose refusal is not a permission problem.
+fn is_choice(options: &Value, config: &str) -> Option<&'static str> {
+    if model_option(options).and_then(option_id) == Some(config) {
+        Some("model")
+    } else if effort_option(options).and_then(option_id) == Some(config) {
+        Some("effort")
+    } else {
+        None
+    }
 }
 
 /// User-facing text for a failed `session/new` or `session/load`.
@@ -162,7 +188,7 @@ fn session_error(err: &RpcError, loading: bool) -> String {
 enum Pending {
     Initialize,
     Session,
-    SetConfig { id: &'static str, value: String },
+    SetConfig { id: String, value: String },
     Prompt,
 }
 
@@ -199,11 +225,18 @@ struct Agent {
     /// Latest `configOptions` from copilot.
     options: Value,
     /// Config options already sent, so a rejected one is not asked for again.
-    sent: HashSet<&'static str>,
+    sent: HashSet<String>,
+    /// The provider's catalog, refreshed from what this session is offered.
+    catalog: Arc<RwLock<Catalog>>,
 }
 
 impl Agent {
-    fn new(cfg: SpawnConfig, stdin: ChildStdin, events: Events) -> Self {
+    fn new(
+        cfg: SpawnConfig,
+        stdin: ChildStdin,
+        events: Events,
+        catalog: Arc<RwLock<Catalog>>,
+    ) -> Self {
         Self {
             auto: cfg.auto_mode,
             cfg,
@@ -221,7 +254,17 @@ impl Agent {
             translator: Translator::new(),
             options: Value::Null,
             sent: HashSet::new(),
+            catalog,
         }
+    }
+
+    /// Takes the latest `configOptions` and lets the provider catalog learn from them.
+    fn set_options(&mut self, options: Value) {
+        self.catalog
+            .write()
+            .unwrap_or_else(|e| e.into_inner())
+            .absorb(&options);
+        self.options = options;
     }
 
     fn emit(&self, ev: ProviderEvent) {
@@ -475,24 +518,26 @@ impl Agent {
                 }
             }
             Pending::SetConfig { id: config, value } => {
+                let choice = is_choice(&self.options, &config);
                 match result {
                     Ok(r) => {
                         if let Some(opts) = r.get("configOptions").filter(|o| o.is_array()) {
-                            self.options = opts.clone();
+                            self.set_options(opts.clone());
                         }
                     }
                     // A permission pin that did not stick would let tools run unasked while Xade
                     // shows Manual: only Auto ON may go on without it.
-                    Err(e) if config != "model" && !self.auto => {
+                    Err(e) if choice.is_none() && !self.auto => {
                         self.fail(format!(
                             "Copilot would not set {config} to {value}, so its tool calls could not be gated: {}",
                             e.message
                         ));
                         return;
                     }
-                    Err(e) if config == "model" => {
+                    Err(e) if choice.is_some() => {
                         self.emit(ProviderEvent::Error(format!(
-                            "Copilot rejected model {value}: {}",
+                            "Copilot rejected {} {value}: {}",
+                            choice.unwrap_or("model"),
                             e.message
                         )));
                     }
@@ -528,12 +573,13 @@ impl Agent {
             self.fail("Copilot returned no session id".into());
             return;
         };
-        self.options = result.get("configOptions").cloned().unwrap_or(Value::Null);
+        self.set_options(result.get("configOptions").cloned().unwrap_or(Value::Null));
         let model_id = if !self.cfg.model_id.is_empty() {
             self.cfg.model_id.clone()
         } else {
-            config_option(&self.options, "model")
-                .0
+            model_option(&self.options)
+                .and_then(|o| o.get("currentValue"))
+                .and_then(Value::as_str)
                 .unwrap_or(AUTO)
                 .to_string()
         };
@@ -548,9 +594,14 @@ impl Agent {
     /// Sends the next config option the session needs, then finishes setup: the queued prompts
     /// go out only once the permission pins are in place.
     async fn next_config(&mut self) {
-        let wanted = wanted_option(&self.options, &self.cfg.model_id, &self.sent);
+        let wanted = wanted_option(
+            &self.options,
+            &self.cfg.model_id,
+            self.cfg.effort,
+            &self.sent,
+        );
         if let (Some((config, value)), Some(sid)) = (wanted, self.session_id.clone()) {
-            self.sent.insert(config);
+            self.sent.insert(config.clone());
             let params = json!({"sessionId": sid, "configId": config, "value": value});
             self.request(
                 "session/set_config_option",
@@ -667,52 +718,89 @@ mod tests {
         ])
     }
 
+    fn want(o: &Value, model: &str, effort: Effort, sent: &[&str]) -> Option<(String, String)> {
+        let sent: HashSet<String> = sent.iter().map(|s| s.to_string()).collect();
+        wanted_option(o, model, effort, &sent)
+    }
+
+    fn pair(id: &str, value: &str) -> Option<(String, String)> {
+        Some((id.into(), value.into()))
+    }
+
+    const D: Effort = Effort::Default;
+
     #[test]
     fn the_pins_come_first_in_order_and_each_is_asked_once() {
-        let mut sent = HashSet::new();
         let o = free_options("on", "x#autopilot");
+        assert_eq!(want(&o, "auto", D, &[]), pair("allow_all", "off"));
         assert_eq!(
-            wanted_option(&o, "auto", &sent),
-            Some(("allow_all", "off".into()))
+            want(&o, "auto", D, &["allow_all"]),
+            pair("mode", MODE_AGENT)
         );
-        sent.insert("allow_all");
-        assert_eq!(
-            wanted_option(&o, "auto", &sent),
-            Some(("mode", MODE_AGENT.into()))
-        );
-        sent.insert("mode");
-        assert_eq!(wanted_option(&o, "auto", &sent), None);
+        assert_eq!(want(&o, "auto", D, &["allow_all", "mode"]), None);
     }
 
     #[test]
     fn an_already_pinned_session_needs_nothing() {
-        let sent = HashSet::new();
         let o = free_options("off", MODE_AGENT);
-        assert_eq!(wanted_option(&o, "auto", &sent), None);
+        assert_eq!(want(&o, "auto", D, &[]), None);
         // Assisted is not Manual either.
         assert_eq!(
-            wanted_option(&free_options("auto", MODE_AGENT), "", &sent),
-            Some(("allow_all", "off".into()))
+            want(&free_options("auto", MODE_AGENT), "", D, &[]),
+            pair("allow_all", "off")
         );
-        assert_eq!(wanted_option(&Value::Null, "auto", &sent), None);
+        assert_eq!(want(&Value::Null, "auto", Effort::High, &[]), None);
     }
 
     #[test]
     fn the_model_is_set_only_when_advertised_and_different() {
-        let sent = HashSet::new();
         let mut o = free_options("off", MODE_AGENT);
         // A Free plan advertises no model option: nothing to set, whatever the wish.
-        assert_eq!(wanted_option(&o, "gpt-5", &sent), None);
+        assert_eq!(want(&o, "gpt-5", Effort::High, &[]), None);
         o.as_array_mut().expect("array").push(json!(
             {"id": "model", "currentValue": "m1", "options": [{"value": "m1"}, {"value": "m2"}]}
         ));
-        assert_eq!(wanted_option(&o, "m2", &sent), Some(("model", "m2".into())));
-        assert_eq!(wanted_option(&o, "m1", &sent), None, "already current");
-        assert_eq!(wanted_option(&o, "m9", &sent), None, "not advertised");
-        assert_eq!(wanted_option(&o, "", &sent), None);
-        let mut sent = HashSet::new();
-        sent.insert("model");
-        assert_eq!(wanted_option(&o, "m2", &sent), None, "asked once");
+        assert_eq!(want(&o, "m2", D, &[]), pair("model", "m2"));
+        assert_eq!(want(&o, "m1", D, &[]), None, "already current");
+        assert_eq!(want(&o, "m9", D, &[]), None, "not advertised");
+        assert_eq!(want(&o, "", D, &[]), None);
+        assert_eq!(want(&o, "m2", D, &["model"]), None, "asked once");
+    }
+
+    #[test]
+    fn a_grouped_model_found_by_category_is_set_by_its_own_id() {
+        let mut o = free_options("off", MODE_AGENT);
+        o.as_array_mut().expect("array").push(json!(
+            {"id": "copilot_model", "category": "model", "currentValue": "a",
+             "options": [{"group": "g", "name": "G", "options": [{"value": "a"}, {"value": "b"}]}]}
+        ));
+        assert_eq!(want(&o, "b", D, &[]), pair("copilot_model", "b"));
+    }
+
+    #[test]
+    fn the_effort_follows_the_model_and_is_set_only_when_offered() {
+        let mut o = free_options("off", MODE_AGENT);
+        o.as_array_mut().expect("array").extend([
+            json!({"id": "model", "currentValue": "m1", "options": [{"value": "m1"}, {"value": "m2"}]}),
+            json!({"id": "reasoning_effort", "category": "thought_level", "currentValue": "medium",
+                   "options": [{"value": "low"}, {"value": "medium"}, {"value": "high"}]}),
+        ]);
+        assert_eq!(
+            want(&o, "m2", Effort::High, &[]),
+            pair("model", "m2"),
+            "model first"
+        );
+        assert_eq!(
+            want(&o, "m2", Effort::High, &["model"]),
+            pair("reasoning_effort", "high")
+        );
+        assert_eq!(want(&o, "m1", Effort::Medium, &[]), None, "already current");
+        assert_eq!(want(&o, "m1", Effort::Max, &[]), None, "not offered");
+        assert_eq!(want(&o, "m1", D, &[]), None, "Default keeps Copilot's own");
+        assert_eq!(want(&o, "m1", Effort::Low, &["reasoning_effort"]), None);
+        assert_eq!(is_choice(&o, "reasoning_effort"), Some("effort"));
+        assert_eq!(is_choice(&o, "model"), Some("model"));
+        assert_eq!(is_choice(&o, "allow_all"), None);
     }
 
     #[test]

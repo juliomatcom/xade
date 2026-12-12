@@ -1,5 +1,6 @@
-//! End-to-end tests against the real `copilot`. Each spends a premium request of the user's
-//! monthly quota, so each is `#[ignore]` and also skips unless `XADE_E2E_COPILOT=1`:
+//! End-to-end tests against the real `copilot`. Each turn test spends a premium request of the
+//! user's monthly quota (the probe test spends none), so each is `#[ignore]` and also skips unless
+//! `XADE_E2E_COPILOT=1`:
 //!
 //! `XADE_E2E_COPILOT=1 cargo test -p xade-copilot --test e2e -- --ignored --test-threads=1`
 //!
@@ -149,4 +150,89 @@ async fn manual_mode_asks_before_a_shell_command_even_with_allow_all_in_the_envi
         "the rejected command ran"
     );
     shutdown(&mut h).await;
+}
+
+/// The preflight catalog probe against the real CLI. It sends no prompt, so it spends no premium
+/// request, and it runs under a temp `COPILOT_HOME`, so `~/.copilot/session-state` must not grow.
+/// A Free account reads as `NoModels`; a paid one must list models.
+#[test]
+#[ignore = "runs the real copilot (no quota); set XADE_E2E_COPILOT=1"]
+fn the_probe_reads_the_real_catalog_and_leaves_no_session_behind() {
+    e2e!();
+    let provider = CopilotProvider::new();
+    let binary = provider.binary().expect("copilot installed").to_path_buf();
+    let state = xade_core::proc::home_dir()
+        .expect("home")
+        .join(".copilot/session-state");
+    let count = || std::fs::read_dir(&state).map_or(0, |d| d.count());
+    let before = count();
+    let got = xade_copilot::probe::probe(&binary, Duration::from_secs(60));
+    eprintln!("probe: {got:?}");
+    assert_eq!(count(), before, "no session folder in the user's home");
+    match got {
+        xade_copilot::probe::Probe::Catalog(c) => {
+            assert!(!c.models.is_empty());
+            assert!(c
+                .models
+                .iter()
+                .all(|m| !m.id.is_empty() && !m.label.is_empty()));
+        }
+        xade_copilot::probe::Probe::NoModels => {
+            eprintln!("signed in without a model option (Free)")
+        }
+        other => panic!("probe failed: {other:?}"),
+    }
+    // Preflight runs the same probe and still succeeds.
+    assert_eq!(provider.preflight(), Ok(()));
+    assert!(!provider.models().is_empty());
+}
+
+/// A chosen model and effort are applied before the prompt, and the session teaches the provider
+/// the catalog even without a preflight. Spends one premium request on a paid plan.
+#[tokio::test]
+#[ignore = "spends Copilot quota; set XADE_E2E_COPILOT=1"]
+async fn a_chosen_model_and_effort_are_set_before_the_prompt() {
+    e2e!();
+    let provider = CopilotProvider::new();
+    let dir = tempfile::tempdir().expect("tempdir");
+    let mut h = provider
+        .spawn(SpawnConfig {
+            cwd: dir.path().to_path_buf(),
+            model_id: "claude-haiku-5.5".into(),
+            effort: Effort::High,
+            auto_mode: false,
+            resume: None,
+            computer_use: None,
+        })
+        .expect("spawn");
+    send(
+        &h,
+        SessionCommand::SendPrompt("Reply with exactly: ok".into()),
+    );
+    let evs = until(&mut h, is_turn).await;
+    eprintln!("events: {evs:?}");
+    let errors: Vec<_> = evs
+        .iter()
+        .filter(|e| matches!(e, ProviderEvent::Error(_)))
+        .collect();
+    assert!(errors.is_empty(), "{errors:?}");
+    assert!(matches!(
+        &evs[0],
+        ProviderEvent::Started { model_id, .. } if model_id == "claude-haiku-5.5"
+    ));
+    assert!(matches!(
+        evs.last(),
+        Some(ProviderEvent::TurnComplete {
+            is_error: false,
+            ..
+        })
+    ));
+    shutdown(&mut h).await;
+    let models = provider.models();
+    eprintln!("catalog after the session: {} models", models.len());
+    let haiku = models
+        .iter()
+        .find(|m| m.id == "claude-haiku-5.5")
+        .expect("learned from the live session");
+    assert!(haiku.effort_levels.contains(&Effort::High), "{haiku:?}");
 }

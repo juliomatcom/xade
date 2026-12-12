@@ -1,0 +1,9 @@
+{"dir": "meta", "frame": {"synthetic": true}}
+{"dir":"in","frame":{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}}
+{"dir":"out","frame":{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1,"agentCapabilities":{"loadSession":true,"sessionCapabilities":{"close":{},"list":{}}}}}}
+{"dir":"in","frame":{"jsonrpc":"2.0","id":2,"method":"session/new","params":{}}}
+{"dir":"out","frame":{"jsonrpc":"2.0","id":2,"result":{"sessionId":"s1","configOptions":[{"type":"select","id":"mode","name":"Mode","category":"mode","currentValue":"https://agentclientprotocol.com/protocol/session-modes#agent","options":[{"value":"https://agentclientprotocol.com/protocol/session-modes#agent","name":"Agent"},{"value":"https://agentclientprotocol.com/protocol/session-modes#plan","name":"Plan"}]},{"type":"select","id":"allow_all","name":"Permissions","category":"permissions","currentValue":"off","options":[{"value":"off","name":"Manual"},{"value":"auto","name":"Assisted"},{"value":"on","name":"Allow All"}]},{"type":"select","id":"model","name":"Model","category":"model","currentValue":"gpt-6-luna","options":[{"value":"auto","name":"Auto","description":"Copilot picks the model"},{"value":"claude-sonnet-5.5","name":"Claude Sonnet 5.5"},{"value":"gpt-6-luna","name":"GPT-6 Luna"}]},{"type":"select","id":"reasoning_effort","name":"Reasoning effort","category":"thought_level","currentValue":"low","options":[{"value":"low","name":"low"},{"value":"high","name":"high"}]}]}}}
+{"dir":"in","frame":{"jsonrpc":"2.0","id":3,"method":"session/set_config_option","params":{}}}
+{"dir":"out","frame":{"jsonrpc":"2.0","id":3,"error":{"code":-32602,"message":"locked by your organization"}}}
+{"dir":"in","frame":{"jsonrpc":"2.0","id":4,"method":"session/prompt","params":{}}}
+{"dir":"out","frame":{"jsonrpc":"2.0","id":4,"result":{"stopReason":"end_turn"}}}

@@ -3,7 +3,7 @@ Verified against `copilot` 1.0.121 with fixtures in `crates/copilot/fixtures/` (
 
 ## Binary
 - Install `curl -fsSL https://gh.io/copilot-install | bash`, sign in with `copilot login`; `--version` prints `GitHub Copilot CLI 1.0.121.` (`parse_version` trims the trailing dot).
-- Lookup: `$PATH`, `~/.local/bin`, `/opt/homebrew/bin`, `/usr/local/bin`. Preflight runs only `copilot --version` (cwd `/`): any ACP call would create a session folder (below).
+- Lookup: `$PATH`, `~/.local/bin`, `/opt/homebrew/bin`, `/usr/local/bin`. Preflight runs `copilot --version` (cwd `/`), then the catalog probe (`probe.rs`) under a temp `COPILOT_HOME` and cwd removed afterwards; the probe never fails preflight; a token only inside `~/.copilot` reads as signed out there and the catalog comes from the first live session.
 - Sign-in is the CLI's own (it falls back to `gh auth token`); Xade never reads a token. The recorder fakes signed-out with a stub `gh` first on `PATH`, `COPILOT_HOME=<tmp>` and `COPILOT_GITHUB_TOKEN`/`GH_TOKEN`/`GITHUB_TOKEN` cleared.
 
 ## Spawn
@@ -12,7 +12,7 @@ Verified against `copilot` 1.0.121 with fixtures in `crates/copilot/fixtures/` (
 
 ## Handshake
 - `initialize` needs `clientCapabilities._meta["github.com/copilot"].interactive = true` plus `clientInfo` → `protocolVersion:1`, `agentCapabilities` (`loadSession`, `sessionCapabilities {close,list}`), `authMethods` (`copilot-login`), `agentInfo.version`.
-- `session/new` `{cwd, mcpServers:[]}` → `sessionId` (UUID), `configOptions` (`mode`, `allow_all`, and `model` when advertised). It creates `~/.copilot/session-state/<id>/` even with no prompt (set_config), so Xade calls it lazily with the first prompt.
+- `session/new` `{cwd, mcpServers:[]}` → `sessionId` (UUID), `configOptions` (`mode`, `allow_all`, and `model` when advertised). It creates `~/.copilot/session-state/<id>/` even with no prompt (set_config), so live sessions call it lazily with the first prompt; the probe's session lives in its temp home.
 - Signed out, `session/new` is `-32000 "Authentication required"` (signed_out) → "Copilot is not signed in. Run `copilot login` in a terminal."
 - `session/load` `{sessionId, cwd, mcpServers:[]}` replays the whole history as `session/update`s BEFORE its response (load_replay): Xade mutes updates while a load is in flight and takes `sessionId` from the response. Unknown id → `-32002 "Resource not found"` (bad_load). There is no `session/resume`.
 - `session/set_config_option` `{sessionId, configId, value}` answers `{configOptions}` and emits `config_option_update` (ignored); `mode` also emits `current_mode_update` (ignored).
@@ -21,8 +21,8 @@ Verified against `copilot` 1.0.121 with fixtures in `crates/copilot/fixtures/` (
 - Copilot rejects stdio servers in ACP `mcpServers`; it takes `--additional-mcp-config <json>` (`type:"local"`, `${VAR}` expanded from its environment), names the tool `xade_computer-computer` and asks permission for it (computer, recorded on 1.0.109 with a fake model).
 
 ## Permissions
-- Xade pins every new and loaded session with `allow_all` → `off`, `mode` → `…/session-modes#agent` and, only when the option is advertised, differs from `currentValue` and the stored model is non-empty, `model` (never `session/set_model`). Queued prompts wait for the pins.
-- A refused `allow_all`/`mode` pin with Auto OFF is fatal (Error, session ends); with Auto ON it is only logged. A rejected `model` is a non-fatal Error.
+- Xade pins every new and loaded session: `allow_all` → `off`, `mode` → `…/session-modes#agent`, then `model` (`model` select by id or category), then effort (`thought_level` select), each only when advertised, different from `currentValue` and wished (non-empty model, non-Default effort). Never `session/set_model`. Queued prompts wait for the pins.
+- A refused `allow_all`/`mode` pin with Auto OFF is fatal (Error, session ends); with Auto ON it is only logged. A rejected `model` or effort is a non-fatal Error.
 - `COPILOT_ALLOW_ALL=1` in the child environment runs a shell command with no `session/request_permission` while `session/new` and `set_config_option` still report `allow_all: off` (env_allow_all_bypass): hence the removal; the config option alone cannot be trusted.
 - Request `session/request_permission`, **integer** id from 0, `params.toolCall`, options `allow_once`, `allow_always`, `reject_once` ("Allow once", "Always allow", "Deny"). Auto ON answers `allow_once`; Auto OFF emits `PermissionRequest`.
 - Reject: the tool ends `failed` with `rawOutput {message:"The user rejected this tool call.", code:"rejected"}` and the turn still ends `end_turn` (edit_shell_gate).
@@ -36,9 +36,12 @@ Verified against `copilot` 1.0.121 with fixtures in `crates/copilot/fixtures/` (
 - Steer: a second `session/prompt` mid-turn; after a cancel the steered prompt is answered `cancelled` BEFORE the first, neither with usage; one `TurnComplete(interrupted)` (steer_cancel).
 
 ## Models and history
-- Free tier: `models()` is a static `[Auto]` (`auto`) and effort is empty; the paid-tier `model`, effort and context-tier options are unverified. A prompt-time auth failure is not yet told apart from other errors.
+- Catalog: `model` select in `configOptions` (id or category `model`, grouped options flattened); effort from the `thought_level` select (or id `thought_level`, `reasoning_effort`, `effortLevel`, `effort`), keeping low/medium/high/xhigh/max (none/minimal dropped).
+- Default model is the `currentValue` of a fresh session. No `model` option (Free) falls back to `[Auto]`. Only a probe that finds models changes the catalog (merged: a model whose levels it could not read keeps the known ones), since its temp home lacks BYOK models; live sessions refresh it from every `configOptions` they receive.
+- Paid plan, recorded on 1.0.125 (`fixtures/paid_config_options.json`): `model` select (`category:"model"`, 17 values, `auto` first, `_meta.copilotUsage`/`copilotEnablement`) and `reasoning_effort` select (`category:"thought_level"`, low…max); levels differ per model (some have none). Probe with 17 models ≈ 3 s.
+- A prompt-time auth failure is not yet told apart from other errors.
 - No delete: Copilot keeps `~/.copilot/session-state` and `session-store.db` with no command to remove them, so `delete_session` does nothing and the UI says Copilot keeps its copy. No import.
 - No quota readout (the premium-request allowance is not exposed over ACP).
 
 ## Tests
-- `crates/copilot/tests/`: `fixtures.rs` replays the real fixtures through `Translator`; `fake.rs` drives `fake_copilot.py` (replays NDJSON from `tests/fake/`, all `"synthetic": true`); `approval_env.rs` is its own binary because it sets process env; `e2e.rs` is `#[ignore]` behind `XADE_E2E_COPILOT=1`.
+- `crates/copilot/tests/`: `fixtures.rs` replays the real fixtures through `Translator`; `fake.rs` drives `fake_copilot.py` (replays NDJSON from `tests/fake/`, all `"synthetic": true`); `approval_env.rs` is its own binary because it sets process env; `probe.rs` drives the probe through `fake_copilot.py`; `e2e.rs` is `#[ignore]` behind `XADE_E2E_COPILOT=1`, and its probe test spends no quota.

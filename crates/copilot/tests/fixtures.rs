@@ -691,3 +691,46 @@ fn a_computer_call_names_the_server_and_asks_permission() {
         .iter()
         .any(|e| matches!(e, ProviderEvent::PermissionRequest { .. })));
 }
+
+#[test]
+fn a_paid_plan_advertises_a_model_select_and_a_thought_level_select() {
+    // Verbatim `configOptions` of a paid-plan `session/new` on 1.0.125.
+    use xade_copilot::models::{effort_option, model_option, Catalog};
+    use xade_core::Effort;
+    let raw = include_str!("../fixtures/paid_config_options.json");
+    let v: Value = serde_json::from_str(raw).expect("json");
+    let o = &v["configOptions"];
+    let model = model_option(o).expect("model select");
+    assert_eq!(
+        (model["id"].as_str(), model["category"].as_str()),
+        (Some("model"), Some("model"))
+    );
+    let effort = effort_option(o).expect("effort select");
+    assert_eq!(
+        (effort["id"].as_str(), effort["category"].as_str()),
+        (Some("reasoning_effort"), Some("thought_level"))
+    );
+    let c = Catalog::from_options(o).expect("catalog");
+    assert_eq!(c.models.len(), 17);
+    assert_eq!(c.models[0].id, "auto", "Auto is advertised, first");
+    assert_eq!(c.default_model.as_deref(), Some("claude-sonnet-5.5"));
+    let current = c
+        .models
+        .iter()
+        .find(|m| m.id == "claude-sonnet-5.5")
+        .expect("current");
+    assert_eq!(
+        current.effort_levels,
+        [
+            Effort::Low,
+            Effort::Medium,
+            Effort::High,
+            Effort::XHigh,
+            Effort::Max
+        ]
+    );
+    assert!(c
+        .models
+        .iter()
+        .all(|m| !m.label.is_empty() && !m.description.is_empty()));
+}

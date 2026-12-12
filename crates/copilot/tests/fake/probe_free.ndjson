@@ -1,0 +1,5 @@
+{"dir": "meta", "frame": {"synthetic": true}}
+{"dir":"in","frame":{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}}
+{"dir":"out","frame":{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1,"agentCapabilities":{"loadSession":true,"sessionCapabilities":{"close":{},"list":{}}}}}}
+{"dir":"in","frame":{"jsonrpc":"2.0","id":2,"method":"session/new","params":{}}}
+{"dir":"out","frame":{"jsonrpc":"2.0","id":2,"result":{"sessionId":"p1","configOptions":[{"type":"select","id":"mode","name":"Mode","category":"mode","currentValue":"https://agentclientprotocol.com/protocol/session-modes#agent","options":[{"value":"https://agentclientprotocol.com/protocol/session-modes#agent","name":"Agent"},{"value":"https://agentclientprotocol.com/protocol/session-modes#plan","name":"Plan"}]},{"type":"select","id":"allow_all","name":"Permissions","category":"permissions","currentValue":"off","options":[{"value":"off","name":"Manual"},{"value":"auto","name":"Assisted"},{"value":"on","name":"Allow All"}]}]}}}

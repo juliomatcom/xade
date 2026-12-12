@@ -632,3 +632,66 @@ async fn an_unexpected_exit_kills_what_the_child_left_in_its_group() {
     until(&mut h, is_exit).await;
     assert_reaped_soon(pid).await;
 }
+
+#[tokio::test]
+async fn the_model_then_its_effort_are_set_and_the_catalog_learns_them() {
+    use xade_core::{AgentProvider, Effort};
+    let f = fake("fake/model_effort");
+    assert_eq!(
+        f.provider.models().len(),
+        1,
+        "Auto until something is advertised"
+    );
+    let mut h = f.spawn_effort("gpt-6-luna", Effort::High, false, None);
+    prompt(&h, "hi");
+    let mut evs = until(&mut h, is_turn).await;
+    evs.extend(shutdown(&mut h).await);
+    assert!(errors(&evs).is_empty(), "{evs:?}");
+    assert_eq!(
+        f.methods(),
+        [
+            "initialize",
+            "session/new",
+            "session/set_config_option",
+            "session/set_config_option",
+            "session/prompt"
+        ]
+    );
+    let sent = f.sent();
+    assert_eq!(
+        (&sent[2]["params"]["configId"], &sent[2]["params"]["value"]),
+        (&json!("model"), &json!("gpt-6-luna"))
+    );
+    // The effort select only appeared once Luna was current.
+    assert_eq!(
+        (&sent[3]["params"]["configId"], &sent[3]["params"]["value"]),
+        (&json!("reasoning_effort"), &json!("high"))
+    );
+    let models = f.provider.models();
+    let ids: Vec<_> = models.iter().map(|m| m.id.as_str()).collect();
+    assert_eq!(ids, ["auto", "claude-sonnet-5.5", "gpt-6-luna"]);
+    assert_eq!(
+        models[2].effort_levels,
+        [Effort::Low, Effort::Medium, Effort::High]
+    );
+    assert_eq!(
+        f.provider.default_model(),
+        "auto",
+        "what a fresh session opened on"
+    );
+}
+
+#[tokio::test]
+async fn a_refused_effort_is_reported_and_the_prompt_still_runs() {
+    use xade_core::Effort;
+    let f = fake("fake/effort_rejected");
+    let mut h = f.spawn_effort("gpt-6-luna", Effort::High, false, None);
+    prompt(&h, "hi");
+    let mut evs = until(&mut h, is_turn).await;
+    evs.extend(shutdown(&mut h).await);
+    assert_eq!(
+        errors(&evs),
+        ["Copilot rejected effort high: locked by your organization"]
+    );
+    assert_eq!(turns(&evs), [(false, false)]);
+}

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Copilot model picker**: Xade now lists every model your Copilot plan offers, with each model's thinking levels, read when Xade starts without spending a premium request; Copilot Free still shows Auto.
+
 ## 0.29.1
 
 - **Disk-backed rewind checkpoints**: rewind checkpoints are now stored on disk per session (`<data dir>/rewind/<session>/`, deduplicated by content hash with owner-only permissions) instead of holding full file text in memory. Rewind now survives closing a window or restarting Xade, automatically cleans up unreferenced blobs on rewind, and removes session checkpoints when a session is deleted.

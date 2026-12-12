@@ -2,6 +2,7 @@
 //! `CopilotProvider` implements `xade_core::AgentProvider`.
 
 pub mod models;
+pub mod probe;
 pub mod process;
 pub mod provider;
 pub mod translate;

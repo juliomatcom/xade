@@ -1,23 +1,27 @@
 //! `CopilotProvider`: binary resolution, model catalog, preflight, spawn.
 //!
-//! Preflight only runs `copilot --version`: `session/new` creates a session folder in
-//! `~/.copilot/session-state` even with no prompt, so sign-in is only discovered by the first prompt
-//! (`process.rs` reports it). There is no `delete_session`: Copilot keeps each conversation in a
-//! folder and in `~/.copilot/session-store.db`, with no command to remove either.
+//! Preflight runs `copilot --version`, then the catalog probe (`probe.rs`), which opens a session
+//! under a temp `COPILOT_HOME` only to read the advertised models. Sign-in is reported by the
+//! first prompt (`process.rs`), never by the probe: its temp home may not see every sign-in. There
+//! is no `delete_session`: Copilot keeps each conversation in a folder and in
+//! `~/.copilot/session-store.db`, with no command to remove either.
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
-use std::sync::{OnceLock, RwLock};
+use std::sync::{Arc, OnceLock, RwLock};
 use std::time::Duration;
 
 use xade_core::{
     AgentProvider, Effort, ModelOption, ProviderError, ProviderId, SessionHandle, SpawnConfig,
 };
 
-use crate::models::{catalog, parse_version, run_copilot, Fetch, AUTO};
+use crate::models::{fallback, parse_version, run_copilot, Catalog, Fetch, AUTO};
+use crate::probe::{probe, Probe};
 use crate::process::spawn_session;
 
 const VERSION_TIMEOUT: Duration = Duration::from_secs(15);
+/// The whole catalog probe, effort reads included.
+const PROBE_BUDGET: Duration = Duration::from_secs(25);
 
 pub struct CopilotProvider {
     binary: OnceLock<PathBuf>,
@@ -25,6 +29,8 @@ pub struct CopilotProvider {
     lookup: Option<fn() -> Option<PathBuf>>,
     /// Installed CLI version from the last preflight.
     version: RwLock<Option<String>>,
+    /// What Copilot advertised, from the preflight probe and live sessions; empty means `[Auto]`.
+    catalog: Arc<RwLock<Catalog>>,
 }
 
 impl Default for CopilotProvider {
@@ -51,7 +57,37 @@ impl CopilotProvider {
             binary: binary.map(OnceLock::from).unwrap_or_default(),
             lookup: None,
             version: RwLock::new(None),
+            catalog: Arc::default(),
         }
+    }
+
+    fn catalog(&self) -> Catalog {
+        self.catalog
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
+    }
+
+    /// Reads the advertised models. Only a probe that found models changes the catalog: its temp
+    /// home lacks the user's `~/.copilot` (BYOK models, a token kept there), so "no models" there
+    /// must not wipe what a live session learned. Empty, the catalog reads as `[Auto]` anyway.
+    fn refresh_catalog(&self, binary: &Path) {
+        let found = match probe(binary, PROBE_BUDGET) {
+            Probe::Catalog(c) => c,
+            Probe::NoModels => return,
+            Probe::NotSignedIn => {
+                tracing::info!("copilot catalog probe: not signed in");
+                return;
+            }
+            Probe::Failed(why) => {
+                tracing::warn!(why, "copilot catalog probe failed");
+                return;
+            }
+        };
+        self.catalog
+            .write()
+            .unwrap_or_else(|e| e.into_inner())
+            .merge_probe(found);
     }
 
     pub fn binary(&self) -> Option<&Path> {
@@ -118,14 +154,23 @@ impl AgentProvider for CopilotProvider {
     }
 
     fn models(&self) -> Vec<ModelOption> {
-        catalog()
+        let c = self.catalog();
+        if c.models.is_empty() {
+            fallback()
+        } else {
+            c.models
+        }
     }
 
     fn default_model(&self) -> String {
-        AUTO.to_string()
+        let c = self.catalog();
+        c.default_model
+            .filter(|d| c.models.iter().any(|m| &m.id == d))
+            .or_else(|| c.models.first().map(|m| m.id.clone()))
+            .unwrap_or_else(|| AUTO.to_string())
     }
 
-    /// Effort options exist only on paid plans and are not verified yet.
+    /// Effort levels are per model (`ModelOption::effort_levels`); an unknown model has none.
     fn effort_levels(&self) -> Vec<Effort> {
         Vec::new()
     }
@@ -165,6 +210,7 @@ impl AgentProvider for CopilotProvider {
             ))),
             Fetch::Done { stdout, .. } => {
                 *self.version.write().unwrap_or_else(|e| e.into_inner()) = parse_version(&stdout);
+                self.refresh_catalog(binary);
                 Ok(())
             }
         }
@@ -176,7 +222,7 @@ impl AgentProvider for CopilotProvider {
 
     fn spawn(&self, cfg: SpawnConfig) -> Result<SessionHandle, ProviderError> {
         let binary = self.binary().ok_or(ProviderError::NotInstalled)?;
-        spawn_session(binary, cfg)
+        spawn_session(binary, cfg, self.catalog.clone())
     }
 }
 
@@ -283,26 +329,40 @@ mod tests {
 
     #[cfg(unix)]
     #[test]
-    fn preflight_reads_the_version_and_never_talks_acp() {
+    fn preflight_reads_the_version_then_probes_in_a_temp_home() {
         let _exec = EXEC.lock().unwrap_or_else(|e| e.into_inner());
         let root = tempfile::tempdir().unwrap();
         let log = root.path().join("args.log");
+        // Answers `--acp` with the banner too: not ACP, so the probe fails and Auto stays.
         let bin = fake_copilot(
             root.path(),
             &format!(
-                "echo \"$@\" >> '{}'; printf 'GitHub Copilot CLI 1.0.121.\\n'",
+                "echo \"$@ home=${{COPILOT_HOME:-unset}}\" >> '{}'; printf 'GitHub Copilot CLI 1.0.121.\\n'",
                 log.display()
             ),
         );
         let p = CopilotProvider::with_binary(bin);
         assert_eq!(p.cli_version(), None);
-        assert_eq!(p.preflight(), Ok(()));
-        assert_eq!(p.cli_version().as_deref(), Some("1.0.121"));
         assert_eq!(
-            std::fs::read_to_string(log).unwrap().trim(),
-            "--version",
-            "no --acp, so no session is created"
+            p.preflight(),
+            Ok(()),
+            "a failed probe does not fail preflight"
         );
+        assert_eq!(p.cli_version().as_deref(), Some("1.0.121"));
+        let log = std::fs::read_to_string(log).unwrap();
+        let lines: Vec<&str> = log.lines().collect();
+        assert_eq!(lines.len(), 2, "{log}");
+        assert_eq!(lines[0], "--version home=unset");
+        let home = lines[1]
+            .strip_prefix("--acp home=")
+            .expect("the probe runs --acp");
+        assert!(
+            home.contains("xade-copilot-probe"),
+            "a temp COPILOT_HOME: {home}"
+        );
+        assert!(!Path::new(home).exists(), "and it is removed afterwards");
+        let ids: Vec<_> = p.models().into_iter().map(|m| m.id).collect();
+        assert_eq!(ids, ["auto"]);
     }
 
     #[cfg(unix)]

@@ -42,11 +42,21 @@ pub fn fake(fixture: &str) -> Fake {
 
 impl Fake {
     pub fn spawn(&self, model: &str, auto: bool, resume: Option<&str>) -> SessionHandle {
+        self.spawn_effort(model, Effort::Default, auto, resume)
+    }
+
+    pub fn spawn_effort(
+        &self,
+        model: &str,
+        effort: Effort,
+        auto: bool,
+        resume: Option<&str>,
+    ) -> SessionHandle {
         self.provider
             .spawn(SpawnConfig {
                 cwd: std::env::temp_dir(),
                 model_id: model.into(),
-                effort: Effort::Default,
+                effort,
                 auto_mode: auto,
                 resume: resume.map(String::from),
                 computer_use: None,

@@ -4,7 +4,7 @@ Xade can run sessions on the GitHub Copilot CLI (`copilot`) next to Claude Code,
 
 - Install with `curl -fsSL https://gh.io/copilot-install | bash` and sign in with `copilot login`. Xade talks to `copilot --acp` and never reads Copilot's credentials.
 - The picker on Home offers Copilot when installed; if it is not installed, it is hidden. Xade finds `copilot` on your `PATH`, then in `~/.local/bin`, `/opt/homebrew/bin` and `/usr/local/bin`.
-- The model picker offers Auto, which lets Copilot choose. Xade offers no other model and no thinking-level setting for Copilot in this version.
+- The model picker lists the models your Copilot plan offers, with the thinking levels each model supports. Xade reads them when it starts, without sending a prompt, so no premium request is used. A plan that offers no model choice (such as Copilot Free) shows only Auto, which lets Copilot choose.
 - Every prompt counts against your Copilot premium-request allowance. Check it on github.com.
 - Auto off: Xade makes Copilot ask before edits and shell commands. Edits open in the diff viewer for review. Denying a request ends the turn normally.
 - Auto off holds even if your environment sets `COPILOT_ALLOW_ALL` or `COPILOT_ASSISTED_APPROVAL`: Xade removes both variables from the Copilot process it starts. A terminal `copilot` keeps using them.
@@ -12,4 +12,4 @@ Xade can run sessions on the GitHub Copilot CLI (`copilot`) next to Claude Code,
 - A message sent while Copilot is working steers the running turn.
 - Copilot has no way to delete a session. Deleting one in Xade removes it from Xade only; Copilot keeps its own copy in `~/.copilot`.
 - You can fork between Copilot and the other providers, and add Copilot members to a Multi-Session team.
-- Not in this version: importing Copilot sessions made outside Xade, other models and a usage readout.
+- Not in this version: importing Copilot sessions made outside Xade and a usage readout.
