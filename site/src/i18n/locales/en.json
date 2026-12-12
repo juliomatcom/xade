@@ -49,10 +49,10 @@
       "ogDescription": "Turn it on for one session and your coding agent can read windows, click and type in your apps, while you keep the Stop button."
     },
     "rewind": {
-      "title": "Xade Rewind: take a chat back to any message",
-      "description": "Xade Rewind takes a chat back to one of your messages: the turns after it are erased and only the files they changed go back. Works in git folders, with a warning for files you edited since.",
-      "ogTitle": "Xade Rewind: take a chat back to any message",
-      "ogDescription": "Erase a message and everything after it, and put back only the files those turns changed. The model starts fresh from that point."
+      "title": "Xade Rewind: time travel your code to any turn",
+      "description": "Time travel your working tree back to before any agent turn. Rewind restores only the files changed after that checkpoint—leaving unrelated work untouched—and resets the agent cleanly.",
+      "ogTitle": "Xade Rewind: time travel your code to any turn",
+      "ogDescription": "Surgical working-tree rollback for coding agents. Restore only the files changed by later turns without losing your own uncommitted work."
     }
   },
   "layout": {
@@ -67,6 +67,7 @@
     },
     "header": {
       "teams": "Teams",
+      "rewind": "Rewind",
       "localAi": "Local AI",
       "why": "Why Xade",
       "install": "Install",
@@ -81,6 +82,7 @@
       "tagline": "Agentic Development Environment. A team of coding agents in one window. Native Rust, open, free and independent.",
       "viewOnGithub": "View on GitHub",
       "teams": "Teams",
+      "rewind": "Rewind",
       "localAi": "Local AI",
       "sharedMemory": "Shared Memory",
       "why": "Why Xade",
@@ -228,8 +230,8 @@
         "desc": "Let a session read, click and type in other apps on your desktop, with approvals and a Stop shortcut. macOS first."
       },
       "rewind": {
-        "title": "Rewind",
-        "desc": "Take a chat back to any of your messages. The turns after it are erased and only the files they changed go back, in git folders."
+        "title": "Rewind (Time Travel)",
+        "desc": "Roll your working tree back to before any turn. Only the files changed by those turns revert—your other uncommitted edits stay intact."
       },
       "direct": {
         "title": "Direct team messages",
@@ -1216,10 +1218,10 @@
   },
   "rewind": {
     "hero": {
-      "eyebrow": "Rewind",
-      "heading": "Take a chat back",
-      "headingAccent": "to any message",
-      "intro": "Click rewind on one of your messages. That message and everything after it are erased, and the files those turns changed go back to how they were. The model carries on from that point as if the erased turns never happened.",
+      "eyebrow": "Time Travel · Rewind",
+      "heading": "Time travel your code",
+      "headingAccent": "to any turn",
+      "intro": "When an agent heads down the wrong path and edits 20 files, roll your working tree back to the exact state before that turn—without touching your other uncommitted work or rewriting git history.",
       "button": "Rewind",
       "cta": "Try it",
       "github": "View on GitHub"
@@ -1228,28 +1230,28 @@
       "title": "How it works",
       "steps": {
         "button": {
-          "title": "One button per message",
-          "text": "Each of your messages in a single Xade session shows Rewind next to its time, once the session is idle and Xade has a record of what the turns changed."
+          "title": "Automatic checkpoint per turn",
+          "text": "Every turn snapshots the exact before-and-after state of the files it modifies, giving you a one-click Rewind button right beside that turn."
         },
         "files": {
-          "title": "Only the files the turns changed",
-          "text": "Edited files get their earlier text back, files the turns created are removed and files they deleted are recreated. Your other uncommitted work in the folder is left alone."
+          "title": "Surgical working-tree rollback",
+          "text": "Edited files return to their exact prior text, created files are deleted, and deleted files are recreated. Unrelated uncommitted changes in your folder are never touched."
         },
         "chat": {
-          "title": "The chat and its history go too",
-          "text": "The message, its replies and everything after it disappear from the window and from the local database, so they no longer turn up in search. A message whose turns changed no files can be rewound too; then only the history goes."
+          "title": "Clean slate, zero dead-end context",
+          "text": "Rewound turns fade out of the timeline and local history so you can try a different approach right away instead of dragging failed attempts forward."
         },
         "model": {
-          "title": "The model forgets them",
-          "text": "The provider's own transcript of the session is deleted as well. Your next message starts a fresh provider conversation from the history that remains, not from what you erased."
+          "title": "The agent forgets the dead end",
+          "text": "Xade resets the provider session to the remaining timeline, so your next prompt starts fresh from that exact checkpoint without the model hallucinating reverted edits."
         },
         "order": {
-          "title": "Files first, then the chat",
-          "text": "If a file cannot be restored, the chat is kept and Xade names the files that were restored. Rewinding again lists those as changed."
+          "title": "Files first, verified before writing",
+          "text": "Xade restores your files first before updating the timeline. If a file cannot be restored, your timeline stays intact and Xade names every file that changed."
         },
         "warn": {
-          "title": "A warning before anything is overwritten",
-          "text": "The dialog lists every file it will touch. A file you or another program changed since those turns is flagged, and if more appear while the dialog is open it asks again."
+          "title": "No silent overwrites",
+          "text": "Before touching disk, the confirmation dialog lists every file to restore, remove, or recreate—and warns you if you or another tool modified any of them since that turn."
         }
       }
     },
@@ -1285,8 +1287,8 @@
       }
     },
     "limits": {
-      "title": "The scope of this first version",
-      "intro": "Rewind is deliberately narrow, so what it promises is true.",
+      "title": "Safe and predictable by design",
+      "intro": "Rewind focuses on exact, verifiable working-tree changes so you always know what will happen before confirming.",
       "items": {
         "memory": {
           "title": "Saved on disk",

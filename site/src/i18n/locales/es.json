@@ -49,10 +49,10 @@
       "ogDescription": "Actívalo para una sesión y tu agente de programación podrá leer ventanas, hacer clic y escribir en tus apps, mientras conservas el botón de detener."
     },
     "rewind": {
-      "title": "Xade Rewind: vuelve un chat a cualquier mensaje",
-      "description": "Xade Rewind lleva un chat a uno de tus mensajes: los turnos posteriores se borran y solo regresan los archivos que cambiaron. Funciona en carpetas de git, con una advertencia para los archivos que hayas editado desde entonces.",
-      "ogTitle": "Xade Rewind: vuelve un chat a cualquier mensaje",
-      "ogDescription": "Borra un mensaje y todo lo que vino después, y restaura solo los archivos que esos turnos cambiaron. El modelo empieza de nuevo desde ese punto."
+      "title": "Xade Rewind: viaja en el tiempo por tu código hasta cualquier turno",
+      "description": "Devuelve tu árbol de trabajo al estado exacto anterior a cualquier turno. Rewind restaura solo los archivos modificados después de ese punto —sin tocar tu propio trabajo pendiente— y reinicia el agente en limpio.",
+      "ogTitle": "Xade Rewind: viaja en el tiempo por tu código hasta cualquier turno",
+      "ogDescription": "Reversión quirúrgica del árbol de trabajo para agentes de código. Restaura solo los archivos cambiados por turnos posteriores sin perder tus propios cambios."
     }
   },
   "layout": {
@@ -75,7 +75,8 @@
       "downloadTitle": "Descargar Xade",
       "closeMenu": "Cerrar menú",
       "openMenu": "Abrir menú",
-      "computerUse": "Computer Use"
+      "computerUse": "Computer Use",
+      "rewind": "Rewind"
     },
     "footer": {
       "tagline": "Entorno de desarrollo agéntico. Un equipo de agentes de programación en una sola ventana. Nativo en Rust, abierto, gratuito e independiente.",
@@ -228,8 +229,8 @@
         "desc": "Permite que una sesión lea, haga clic y escriba en otras apps de tu escritorio, con aprobaciones y un atajo para detener. Primero macOS."
       },
       "rewind": {
-        "title": "Rewind",
-        "desc": "Lleva un chat a cualquiera de tus mensajes. Los turnos posteriores se borran y solo regresan los archivos que cambiaron, en carpetas de git."
+        "title": "Rewind (Viaje en el tiempo)",
+        "desc": "Devuelve tu árbol de trabajo al estado anterior a cualquier turno. Solo se revierten los archivos que esos turnos modificaron; tus demás cambios sin confirmar siguen intactos."
       },
       "direct": {
         "title": "Mensajes directos al equipo",
@@ -1216,10 +1217,10 @@
   },
   "rewind": {
     "hero": {
-      "eyebrow": "Rewind",
-      "heading": "Vuelve un chat",
-      "headingAccent": "a cualquier mensaje",
-      "intro": "Haz clic en rebobinar en uno de tus mensajes. Ese mensaje y todo lo que viene después se borran, y los archivos que cambiaron esos turnos vuelven a como estaban. El modelo sigue desde ese punto como si los turnos borrados nunca hubieran existido.",
+      "eyebrow": "Viaje en el tiempo · Rewind",
+      "heading": "Viaja en el tiempo por tu código",
+      "headingAccent": "hasta cualquier turno",
+      "intro": "Cuando un agente toma el camino equivocado y edita 20 archivos, devuelve tu árbol de trabajo al estado exacto anterior a ese turno, sin tocar tus otros cambios sin confirmar ni reescribir el historial de git.",
       "button": "Rewind",
       "cta": "Pruébalo",
       "github": "Ver en GitHub"
@@ -1228,28 +1229,28 @@
       "title": "Cómo funciona",
       "steps": {
         "button": {
-          "title": "Un botón por mensaje",
-          "text": "Cada uno de tus mensajes en una sesión única de Xade muestra Rewind junto a su hora, cuando la sesión está inactiva y Xade tiene registro de lo que cambiaron los turnos."
+          "title": "Punto de control automático por turno",
+          "text": "Cada turno guarda el estado exacto antes y después de los archivos que modifica, ofreciéndote un botón Rewind en un clic junto a ese turno."
         },
         "files": {
-          "title": "Solo los archivos que cambiaron los turnos",
-          "text": "Los archivos editados recuperan el texto anterior, los archivos creados por los turnos se eliminan y los que borraron se vuelven a crear. Tu otro trabajo sin confirmar en la carpeta no se toca."
+          "title": "Reversión quirúrgica del árbol de trabajo",
+          "text": "Los archivos editados recuperan su texto anterior, los archivos creados se eliminan y los eliminados se recrean. Los demás cambios sin confirmar de tu carpeta nunca se tocan."
         },
         "chat": {
-          "title": "El chat y su historial también se van",
-          "text": "El mensaje, sus respuestas y todo lo posterior desaparecen de la ventana y de la base de datos local, así que ya no aparecen en la búsqueda. Un mensaje cuyos turnos no cambiaron archivos también se puede rebobinar; en ese caso solo se borra el historial."
+          "title": "Borrón y cuenta nueva, sin callejones sin salida",
+          "text": "Los turnos revertidos se desvanecen de la línea de tiempo y del historial local para que pruebes otro enfoque al instante sin arrastrar intentos fallidos."
         },
         "model": {
-          "title": "El modelo los olvida",
-          "text": "La transcripción de la sesión que guarda el proveedor también se elimina. Tu siguiente mensaje inicia una conversación nueva con el proveedor a partir del historial que queda, no de lo que borraste."
+          "title": "El agente olvida el camino fallido",
+          "text": "Xade reinicia la sesión del proveedor sobre la línea de tiempo restante para que tu siguiente indicación arranque desde ese punto exacto sin alucinar ediciones revertidas."
         },
         "order": {
-          "title": "Primero los archivos, luego el chat",
-          "text": "Si un archivo no se puede restaurar, el chat se conserva y Xade indica qué archivos se restauraron. Al rebobinar otra vez, esos aparecen como modificados."
+          "title": "Archivos primero, verificado antes de escribir",
+          "text": "Xade restaura tus archivos antes de actualizar la línea de tiempo. Si algún archivo no puede restaurarse, la línea de tiempo se conserva y Xade indica qué cambió."
         },
         "warn": {
-          "title": "Una advertencia antes de sobrescribir nada",
-          "text": "El diálogo enumera cada archivo que tocará. Un archivo que tú u otro programa cambiaron desde esos turnos se marca, y si aparecen más mientras el diálogo está abierto, vuelve a preguntar."
+          "title": "Sin sobrescrituras silenciosas",
+          "text": "Antes de tocar el disco, el diálogo de confirmación enumera cada archivo que se restaurará, eliminará o recreará, y te avisa si tú u otra herramienta modificasteis alguno desde ese turno."
         }
       }
     },
@@ -1285,8 +1286,8 @@
       }
     },
     "limits": {
-      "title": "El alcance de esta primera versión",
-      "intro": "Rewind es deliberadamente acotado, para que lo que promete sea cierto.",
+      "title": "Seguro y predecible por diseño",
+      "intro": "Rewind se centra en cambios exactos y verificables del árbol de trabajo para que siempre sepas qué ocurrirá antes de confirmar.",
       "items": {
         "memory": {
           "title": "Guardado en disco",

@@ -49,10 +49,10 @@
       "ogDescription": "Włącz na jedną sesję, a agent kodujący odczyta okna, kliknie i wpisze tekst w Twoich aplikacjach, a Ty zachowasz przycisk Zatrzymaj."
     },
     "rewind": {
-      "title": "Xade Rewind: cofnij czat do dowolnej wiadomości",
-      "description": "Xade Rewind cofa czat do jednej z Twoich wiadomości: tury po niej są usuwane, a wracają tylko pliki, które one zmieniły. Działa w folderach git, z ostrzeżeniem o plikach edytowanych od tego czasu.",
-      "ogTitle": "Xade Rewind: cofnij czat do dowolnej wiadomości",
-      "ogDescription": "Usuń wiadomość i wszystko po niej, a przywróć tylko pliki, które te tury zmieniły. Model zaczyna od tego punktu od nowa."
+      "title": "Xade Rewind: podróż w czasie po kodzie do dowolnej tury",
+      "description": "Cofnij drzewo robocze do dokładnego stanu sprzed dowolnej tury agenta. Rewind przywraca tylko pliki zmienione po tym punkcie — nie ruszając Twoich pozostałych zmian — i czysto resetuje agenta.",
+      "ogTitle": "Xade Rewind: podróż w czasie po kodzie do dowolnej tury",
+      "ogDescription": "Precyzyjne cofanie drzewa roboczego dla agentów kodujących. Przywracaj wyłącznie pliki zmienione w późniejszych turach bez utraty własnych zmian."
     }
   },
   "layout": {
@@ -75,7 +75,8 @@
       "downloadTitle": "Pobierz Xade",
       "closeMenu": "Zamknij menu",
       "openMenu": "Otwórz menu",
-      "computerUse": "Computer Use"
+      "computerUse": "Computer Use",
+      "rewind": "Rewind"
     },
     "footer": {
       "tagline": "Agentowe środowisko programistyczne. Zespół agentów kodujących w jednym oknie. Natywne Rust, otwarte, darmowe i niezależne.",
@@ -228,8 +229,8 @@
         "desc": "Pozwól sesji czytać, klikać i pisać w innych aplikacjach na pulpicie, z zatwierdzeniami i skrótem Zatrzymaj. Najpierw macOS."
       },
       "rewind": {
-        "title": "Rewind",
-        "desc": "Cofnij czat do dowolnej Twojej wiadomości. Tury po niej są usuwane, a wracają tylko pliki, które zmieniły – w folderach git."
+        "title": "Rewind (Podróż w czasie)",
+        "desc": "Cofnij drzewo robocze do stanu sprzed dowolnej tury. Cofane są wyłącznie pliki zmienione w tych turach — Twoje inne niezatwierdzone zmiany pozostają nienaruszone."
       },
       "direct": {
         "title": "Bezpośrednie wiadomości zespołu",
@@ -1216,10 +1217,10 @@
   },
   "rewind": {
     "hero": {
-      "eyebrow": "Rewind",
-      "heading": "Cofnij czat",
-      "headingAccent": "do dowolnej wiadomości",
-      "intro": "Kliknij Rewind przy jednej ze swoich wiadomości. Ta wiadomość i wszystko po niej zostaną usunięte, a pliki zmienione w tych turach wrócą do poprzedniego stanu. Model kontynuuje od tego punktu, jakby usunięte tury nigdy nie miały miejsca.",
+      "eyebrow": "Podróż w czasie · Rewind",
+      "heading": "Cofnij swój kod w czasie",
+      "headingAccent": "do dowolnej tury",
+      "intro": "Gdy agent zboczy z kursu i zmodyfikuje 20 plików, cofnij drzewo robocze dokładnie do stanu sprzed tej tury — bez naruszania Twoich innych niezatwierdzonych zmian ani przepisywania historii git.",
       "button": "Rewind",
       "cta": "Wypróbuj",
       "github": "Zobacz na GitHub"
@@ -1228,28 +1229,28 @@
       "title": "Jak to działa",
       "steps": {
         "button": {
-          "title": "Jeden przycisk przy każdej wiadomości",
-          "text": "Każda Twoja wiadomość w pojedynczej sesji Xade pokazuje Rewind obok czasu, gdy sesja jest bezczynna, a Xade ma zapis tego, co tury zmieniły."
+          "title": "Automatyczny punkt kontrolny w każdej turze",
+          "text": "Każda tura zapisuje dokładny stan zmienianych plików przed i po, dając przycisk Rewind jednym kliknięciem obok danej tury."
         },
         "files": {
-          "title": "Tylko pliki zmienione przez tury",
-          "text": "Edytowane pliki wracają do wcześniejszej treści, pliki utworzone w turach są usuwane, a usunięte – odtwarzane. Pozostałe niezacommitowane zmiany w folderze zostają nienaruszone."
+          "title": "Precyzyjne cofanie drzewa roboczego",
+          "text": "Edytowane pliki wracają do wcześniejszej treści, utworzone są usuwane, a usunięte odtwarzane. Niezwiązane niezatwierdzone zmiany w katalogu pozostają nietknięte."
         },
         "chat": {
-          "title": "Czat i jego historia też znikają",
-          "text": "Wiadomość, jej odpowiedzi i wszystko po niej znikają z okna oraz z lokalnej bazy danych, więc nie pojawiają się już w wyszukiwaniu. Wiadomość, której tury nie zmieniły żadnych plików, też można cofnąć; wtedy znika tylko historia."
+          "title": "Czysta karta, zero ślepych zaułków",
+          "text": "Cofnięte tury płynnie znikają z osi czasu i lokalnej historii, więc od razu możesz spróbować innego podejścia bez ciągnięcia nieudanych prób."
         },
         "model": {
-          "title": "Model o nich zapomina",
-          "text": "Transkrypcja sesji u dostawcy również zostaje usunięta. Twoja następna wiadomość zaczyna nową rozmowę u dostawcy od historii, która pozostała, a nie od tego, co wymazano."
+          "title": "Agent zapomina ślepy zaułek",
+          "text": "Xade resetuje sesję dostawcy do pozostałej osi czasu, więc kolejny prompt startuje czysto z tego punktu bez halucynowania cofniętych zmian."
         },
         "order": {
-          "title": "Najpierw pliki, potem czat",
-          "text": "Jeśli pliku nie da się przywrócić, czat zostaje, a Xade nazywa pliki, które zostały przywrócone. Ponowne cofnięcie wskazuje je jako zmienione."
+          "title": "Najpierw pliki, weryfikacja przed zapisem",
+          "text": "Xade najpierw przywraca pliki, a dopiero potem aktualizuje oś czasu. Jeśli któregoś pliku nie da się przywrócić, oś czasu zostaje zachowana, a Xade wskazuje, co się zmieniło."
         },
         "warn": {
-          "title": "Ostrzeżenie przed nadpisaniem",
-          "text": "Okno wymienia każdy plik, którego dotknie. Plik zmieniony przez Ciebie lub inny program od tych tur zostaje oznaczony, a jeśli w trakcie otwartego okna pojawią się kolejne, okno zapyta ponownie."
+          "title": "Bez cichego nadpisywania",
+          "text": "Przed zapisem na dysk okno potwierdzenia pokazuje każdy plik do przywrócenia, usunięcia lub odtworzenia — i ostrzega, jeśli Ty lub inne narzędzie zmodyfikowaliście go od tamtej tury."
         }
       }
     },
@@ -1285,8 +1286,8 @@
       }
     },
     "limits": {
-      "title": "Zakres pierwszej wersji",
-      "intro": "Rewind jest celowo wąski, dzięki czemu to, co obiecuje, jest prawdą.",
+      "title": "Bezpieczne i przewidywalne z założenia",
+      "intro": "Rewind skupia się na dokładnych, weryfikowalnych zmianach w drzewie roboczym, aby przed potwierdzeniem zawsze było wiadomo, co się wydarzy.",
       "items": {
         "memory": {
           "title": "Zapisane na dysku",
