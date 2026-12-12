@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.29.2
 
 - **Copilot model picker**: Xade now lists every model your Copilot plan offers, with each model's thinking levels, read when Xade starts without spending a premium request; Copilot Free still shows Auto.
 
