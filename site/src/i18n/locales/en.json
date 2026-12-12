@@ -66,7 +66,7 @@
       "project": "Project"
     },
     "header": {
-      "teams": "Teams",
+      "teams": "Agent Teams",
       "rewind": "Rewind",
       "localAi": "Local AI",
       "why": "Why Xade",
@@ -76,7 +76,8 @@
       "downloadTitle": "Download Xade",
       "closeMenu": "Close menu",
       "openMenu": "Open menu",
-      "computerUse": "Computer Use"
+      "computerUse": "Computer Use",
+      "features": "Highlights"
     },
     "footer": {
       "tagline": "Agentic Development Environment. A team of coding agents in one window. Native Rust, open, free and independent.",
@@ -99,6 +100,12 @@
       "licenseNote": "The Xade source code is released under the <license>MIT License</license>. Xade and the Xade logo are trademarks of {{owner}}; the license does not grant rights to the name or logo.",
       "computerUse": "Computer Use",
       "x": "X"
+    },
+    "featuresMenu": {
+      "localAi": "Run open GGUF models locally, no API key",
+      "rewind": "Time travel your working tree to any turn",
+      "computerUse": "Let an agent see and control desktop apps",
+      "sharedMemory": "Persistent notes shared across every provider"
     }
   },
   "home": {

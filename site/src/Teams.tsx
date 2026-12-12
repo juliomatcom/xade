@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { Footer, GitHubIcon, Header, REPO } from "./Layout";
+import { Footer, GitHubIcon, Header, REPO, TeamsIcon } from "./Layout";
 import Backdrop from "./Backdrop";
 import MarkdownBlock from "./MarkdownBlock";
 import { docsUrl, example, manage, questions, rows, steps } from "./teamsContent";
@@ -60,7 +60,10 @@ export default function Teams() {
       <Header />
       <main className="relative mx-auto max-w-6xl px-3 sm:px-6">
         <section data-toc={t("toc.teams.hero")} className="relative pb-4 pt-8 text-center md:pb-4 md:pt-12">
-          <p className="mb-5 font-mono text-base font-medium uppercase tracking-[0.2em] text-jade sm:text-xl">{t("teams.hero.eyebrow")}</p>
+          <p className="mb-5 inline-flex items-center justify-center gap-2.5 font-mono text-base font-medium uppercase tracking-[0.2em] text-jade sm:text-xl">
+            <TeamsIcon className="size-5 sm:size-6" />
+            <span>{t("teams.hero.eyebrow")}</span>
+          </p>
           <h1 className="mx-auto max-w-2xl text-balance text-4xl font-semibold leading-[1.08] tracking-tight text-white sm:text-6xl">
             {t("teams.hero.heading")}{" "}
             <span className="bg-gradient-to-r from-emerald-300 to-jade-deep bg-clip-text text-transparent">{t("teams.hero.headingAccent")}</span>

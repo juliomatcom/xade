@@ -18,6 +18,17 @@ const MAX_PAGES = 5;
 // The count only shows once it is a number worth showing.
 const MIN_SHOWN_DOWNLOADS = 1000;
 
+export function TeamsIcon({ className = "size-4" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 16 16" className={className} fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <circle cx="6" cy="5.5" r="2.3" />
+      <path d="M1.8 13a4.2 4.2 0 0 1 8.4 0" />
+      <circle cx="11.2" cy="6.2" r="1.8" />
+      <path d="M11.6 9.5a3.3 3.3 0 0 1 2.7 3.5" />
+    </svg>
+  );
+}
+
 export function DownloadIcon({ className = "size-4" }: { className?: string }) {
   return (
     <svg viewBox="0 0 16 16" className={className} fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -237,10 +248,134 @@ function LanguageSwitcher({ className }: { className: string }) {
   );
 }
 
+function useFeatureMenuItems() {
+  const { t } = useTranslation();
+  return [
+    {
+      href: href("/local-ai/"),
+      title: t("layout.header.localAi"),
+      desc: t("layout.featuresMenu.localAi"),
+      icon: (
+        <svg viewBox="0 0 16 16" className="size-4 shrink-0 text-jade" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <rect x="4" y="4" width="8" height="8" rx="1.2" />
+          <path d="M6.5 2v2M9.5 2v2M6.5 12v2M9.5 12v2M2 6.5h2M2 9.5h2M12 6.5h2M12 9.5h2" />
+        </svg>
+      ),
+    },
+    {
+      href: href("/rewind/"),
+      title: t("layout.header.rewind"),
+      desc: t("layout.featuresMenu.rewind"),
+      icon: (
+        <svg viewBox="0 0 16 16" className="size-4 shrink-0 text-jade" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M3.2 5.2A5.5 5.5 0 1 1 2.5 8" />
+          <path d="M2.5 2.5v3h3" />
+          <path d="M8 5.2V8l2 1.2" />
+        </svg>
+      ),
+    },
+    {
+      href: href("/computer-use/"),
+      title: t("layout.header.computerUse"),
+      desc: t("layout.featuresMenu.computerUse"),
+      icon: (
+        <svg viewBox="0 0 16 16" className="size-4 shrink-0 text-jade" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M3.5 2.5l9 4.5-4 1.5-1.5 4-3.5-10z" />
+        </svg>
+      ),
+    },
+    {
+      href: href("/shared-memory/"),
+      title: t("layout.footer.sharedMemory"),
+      desc: t("layout.featuresMenu.sharedMemory"),
+      icon: (
+        <svg viewBox="0 0 16 16" className="size-4 shrink-0 text-jade" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M8 4.2C6.8 3.3 5.2 3 3 3v9.2c2.2 0 3.8.3 5 1.3 1.2-1 2.8-1.3 5-1.3V3c-2.2 0-3.8.3-5 1.2z" />
+          <path d="M8 4.2v9.3" />
+        </svg>
+      ),
+    },
+  ];
+}
+
+function FeaturesMenu({ className }: { className: string }) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  const items = useFeatureMenuItems();
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    const onDown = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    document.addEventListener("mousedown", onDown);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.removeEventListener("mousedown", onDown);
+    };
+  }, [open]);
+
+  return (
+    <div ref={ref} className={`relative ${className}`}>
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        className="flex items-center gap-1 whitespace-nowrap text-sm font-medium text-white transition hover:text-jade"
+      >
+        <span>{t("layout.header.features")}</span>
+        <svg viewBox="0 0 12 12" className={`size-3 text-slate-400 transition-transform ${open ? "rotate-180" : ""}`} fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M3 4.5 6 7.5 9 4.5" />
+        </svg>
+      </button>
+      {open && (
+        <div
+          role="menu"
+          aria-label={t("layout.header.features")}
+          className="absolute right-0 mt-2.5 w-72 rounded-xl border border-edge bg-ink/95 p-1.5 shadow-2xl backdrop-blur-md"
+        >
+          {items.map((item) => (
+            <a
+              key={item.href}
+              role="menuitem"
+              href={item.href}
+              onClick={() => setOpen(false)}
+              className="flex items-start gap-3 rounded-lg px-3 py-2.5 transition hover:bg-slab"
+            >
+              <span className="mt-0.5">{item.icon}</span>
+              <span className="min-w-0">
+                <span className="block text-xs font-semibold text-white">{item.title}</span>
+                <span className="mt-0.5 block text-[11px] leading-snug text-slate-400">{item.desc}</span>
+              </span>
+            </a>
+          ))}
+          <div className="my-1 border-t border-edge/80" />
+          <a
+            role="menuitem"
+            href={href("/t3-code-alternative/")}
+            onClick={() => setOpen(false)}
+            className="flex items-center justify-between rounded-lg px-3 py-2 text-xs font-medium text-slate-300 transition hover:bg-slab hover:text-white"
+          >
+            <span>{t("layout.footer.t3")}</span>
+            <span aria-hidden="true" className="text-slate-500">→</span>
+          </a>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function Header() {
   const { t } = useTranslation();
   const downloads = useReleaseDownloads();
   const [menuOpen, setMenuOpen] = useState(false);
+  const featureItems = useFeatureMenuItems();
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -265,13 +400,13 @@ export function Header() {
         </div>
 
         <nav aria-label={t("layout.nav.main")} className="flex items-center gap-3 text-sm font-medium text-white md:gap-5">
-          <a href={href("/teams/")} className="whitespace-nowrap transition hover:text-jade">{t("layout.header.teams")}</a>
-          <a href={href("/rewind/")} className="whitespace-nowrap transition hover:text-jade">{t("layout.header.rewind")}</a>
-          <a href={href("/local-ai/")} className="whitespace-nowrap transition hover:text-jade">{t("layout.header.localAi")}</a>
-          <a href={href("/computer-use/")} className="hidden whitespace-nowrap transition hover:text-jade md:inline">{t("layout.header.computerUse")}</a>
-          <a href={href("/#install")} className="hidden whitespace-nowrap transition hover:text-jade md:inline">{t("layout.header.install")}</a>
+          <a href={href("/teams/")} className="flex items-center gap-1.5 whitespace-nowrap transition hover:text-jade">
+            <TeamsIcon className="size-4 text-jade" />
+            <span>{t("layout.header.teams")}</span>
+          </a>
+          <FeaturesMenu className="hidden md:block" />
           <a
-            href={href("/#download")}
+            href={href("/#install")}
             title={downloadTitle}
             className="hidden items-center gap-2 whitespace-nowrap rounded-lg border border-edge px-3 py-1.5 text-white transition hover:border-slate-500 md:flex"
           >
@@ -304,13 +439,23 @@ export function Header() {
           className="border-t border-edge/60 bg-ink/95 px-3 py-4 backdrop-blur-md sm:px-6 md:hidden"
         >
           <div className="flex flex-col gap-1 text-sm font-medium text-white">
-            <a href={href("/teams/")} onClick={() => setMenuOpen(false)} className="rounded-lg px-3 py-2 transition hover:bg-slab hover:text-jade">{t("layout.header.teams")}</a>
-            <a href={href("/rewind/")} onClick={() => setMenuOpen(false)} className="rounded-lg px-3 py-2 transition hover:bg-slab hover:text-jade">{t("layout.header.rewind")}</a>
-            <a href={href("/local-ai/")} onClick={() => setMenuOpen(false)} className="rounded-lg px-3 py-2 transition hover:bg-slab hover:text-jade">{t("layout.header.localAi")}</a>
-            <a href={href("/computer-use/")} onClick={() => setMenuOpen(false)} className="rounded-lg px-3 py-2 transition hover:bg-slab hover:text-jade">{t("layout.header.computerUse")}</a>
-            <a href={href("/#install")} onClick={() => setMenuOpen(false)} className="rounded-lg px-3 py-2 transition hover:bg-slab hover:text-jade">{t("layout.header.install")}</a>
+            <a href={href("/teams/")} onClick={() => setMenuOpen(false)} className="flex items-center gap-2 rounded-lg px-3 py-2 transition hover:bg-slab hover:text-jade">
+              <TeamsIcon className="size-4 text-jade" />
+              <span>{t("layout.header.teams")}</span>
+            </a>
+            {featureItems.map((item) => (
+              <a
+                key={item.href}
+                href={item.href}
+                onClick={() => setMenuOpen(false)}
+                className="flex items-center gap-2 rounded-lg px-3 py-2 transition hover:bg-slab hover:text-jade"
+              >
+                {item.icon}
+                <span>{item.title}</span>
+              </a>
+            ))}
             <a
-              href={href("/#download")}
+              href={href("/#install")}
               title={downloadTitle}
               onClick={() => setMenuOpen(false)}
               className="mt-2 flex items-center justify-center gap-2 rounded-lg border border-edge px-3 py-2 text-white transition hover:border-slate-500"

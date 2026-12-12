@@ -66,7 +66,7 @@
       "project": "專案"
     },
     "header": {
-      "teams": "團隊",
+      "teams": "代理團隊",
       "localAi": "本機 AI",
       "why": "為何選擇 Xade",
       "install": "安裝",
@@ -76,7 +76,8 @@
       "closeMenu": "關閉選單",
       "openMenu": "開啟選單",
       "computerUse": "Computer Use",
-      "rewind": "Rewind"
+      "rewind": "Rewind",
+      "features": "亮點功能"
     },
     "footer": {
       "tagline": "代理式開發環境。在同一個視窗中統籌多個程式代理。原生 Rust、開源、免費且獨立。",
@@ -99,6 +100,12 @@
       "computerUse": "Computer Use",
       "x": "X",
       "rewind": "Rewind"
+    },
+    "featuresMenu": {
+      "localAi": "在本機執行開放 GGUF 模型，無需 API 金鑰",
+      "rewind": "將你的工作樹時光倒流至任意回合",
+      "computerUse": "讓代理檢視並操作桌面應用程式",
+      "sharedMemory": "跨所有供應商共用的持久化筆記"
     }
   },
   "home": {
