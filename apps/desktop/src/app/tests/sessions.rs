@@ -1,4 +1,5 @@
 use super::*;
+use crate::chat::rewind_store::StoredTurn;
 
 #[test]
 fn a_snapshot_turn_is_xades_own_until_it_is_deleted() {
@@ -419,12 +420,18 @@ fn a_rewound_session_keeps_its_window_and_drops_the_erased_turns() {
     let mut vm = app.build_session_vm(session, Vec::new(), SessionStatus::Idle);
     let first = push_user_message(&mut vm, "one".into(), None);
     let second = push_user_message(&mut vm, "two".into(), None);
-    let turn = |prompt| crate::chat::turn_files::TurnChanges {
+    let stored = |prompt| StoredTurn {
         prompt_id: Some(prompt),
         ..Default::default()
     };
-    vm.rewind.log = vec![turn(first), turn(second)];
-    vm.turn_files.insert(second, turn(second));
+    vm.rewind.log = vec![stored(first), stored(second)];
+    vm.turn_files.insert(
+        second,
+        crate::chat::turn_files::TurnChanges {
+            prompt_id: Some(second),
+            ..Default::default()
+        },
+    );
     let kept = vm.messages[..1].to_vec();
     app.sessions.insert(sid, vm);
 
@@ -455,6 +462,13 @@ fn a_rewound_session_keeps_its_window_and_drops_the_erased_turns() {
     assert_eq!(vm.rewind.log[0].prompt_id, Some(first));
     assert!(vm.turn_files.is_empty() && !vm.rewind.busy);
     assert!(app.rewinding.is_empty());
+    // The erased message fades out first; the view lands on the end only after that.
+    assert_eq!(vm.rewind.fading.items().len(), 1);
+    assert!(!vm.scroll_to_end);
+    // A new prompt ends the fade at once.
+    let vm = app.sessions.get_mut(&sid).unwrap();
+    push_user_message(vm, "next".into(), None);
+    assert!(!vm.rewind.fading.is_active() && vm.scroll_to_end);
     let _ = std::fs::remove_dir_all(dir);
 }
 
@@ -467,7 +481,7 @@ fn confirming_starts_the_rewind_and_a_replanned_dialog_cancelled_leaves_the_butt
     let sid = vm.session.id;
     vm.rewind.log = ids
         .iter()
-        .map(|&id| crate::chat::turn_files::TurnChanges {
+        .map(|&id| StoredTurn {
             prompt_id: Some(id),
             ..Default::default()
         })
@@ -508,18 +522,20 @@ fn a_turn_the_ui_did_not_send_blocks_rewinding_what_came_before_only_if_it_chang
     let (vm, ids) = rewind_vm(&app, 1);
     let sid = vm.session.id;
     app.sessions.insert(sid, vm);
-    app.sessions.get_mut(&sid).unwrap().rewind.log = vec![crate::chat::turn_files::TurnChanges {
+    app.sessions.get_mut(&sid).unwrap().rewind.log = vec![StoredTurn {
         prompt_id: Some(ids[0]),
         ..Default::default()
     }];
-    let send = |app: &mut App, files| {
+    let send = |app: &mut App, files: Vec<crate::chat::turn_files::TurnFile>| {
         app.on_msg(crate::app::msg::UiMsg::TurnFiles {
             session: sid,
             anchor: ids[0],
             changes: crate::chat::turn_files::TurnChanges {
-                files,
+                files: files.clone(),
                 ..Default::default()
             },
+            // What the finish_turn task would have sent for a turn with no prompt.
+            stored: (!files.is_empty()).then(|| StoredTurn::gap(None, 9)),
             next_base: None,
         })
     };
@@ -546,6 +562,56 @@ fn a_turn_the_ui_did_not_send_blocks_rewinding_what_came_before_only_if_it_chang
         .last()
         .is_some_and(|t| t.untracked));
     assert!(app.sessions[&sid].rewindable().is_empty());
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn a_reopened_session_gets_its_saved_turns_and_a_deleted_or_orphaned_one_loses_its_folder() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let (mut app, dir) = test_app(&rt);
+    let (vm, ids) = rewind_vm(&app, 2);
+    let sid = vm.session.id;
+    app.sessions.insert(sid, vm);
+    // What an earlier run of the app left on disk.
+    let store = app.rewind_store.clone();
+    store.record_turn(sid, Some(ids[0]), 1, &[]);
+    store.record_turn(sid, Some(ids[1]), 2, &[]);
+
+    app.load_rewind_log(sid);
+    for _ in 0..200 {
+        if app.sessions[&sid].rewind.log.len() == 2 {
+            break;
+        }
+        pump(&mut app);
+    }
+    assert_eq!(
+        app.sessions[&sid].rewindable(),
+        HashSet::from([ids[0], ids[1]]),
+        "both messages can be rewound after a restart"
+    );
+
+    // Deleting the session removes its folder.
+    let gone = |store: &crate::chat::rewind_store::RewindStore, id| !store.ids().contains(&id);
+    assert!(!gone(&store, sid));
+    app.on_app_event(AppEvent {
+        session_id: Some(sid),
+        kind: AppEventKind::SessionDeleted { session_id: sid },
+    });
+    let until = Instant::now() + Duration::from_secs(5);
+    while !gone(&store, sid) && Instant::now() < until {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(gone(&store, sid));
+    // A folder whose session is not in the store goes at the next start.
+    let orphan = SessionId(uuid::Uuid::new_v4());
+    store.record_turn(orphan, None, 1, &[]);
+    app.sweep_rewind_orphans();
+    let until = Instant::now() + Duration::from_secs(5);
+    while !gone(&store, orphan) && Instant::now() < until {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(gone(&store, orphan));
+
     let _ = std::fs::remove_dir_all(dir);
 }
 
@@ -577,7 +643,7 @@ fn a_turn_with_no_record_of_its_edits_blocks_rewinding_what_came_before() {
     let rt = tokio::runtime::Runtime::new().unwrap();
     let (mut app, dir) = test_app(&rt);
     let (mut vm, ids) = rewind_vm(&app, 3);
-    let turn = |prompt, untracked| crate::chat::turn_files::TurnChanges {
+    let turn = |prompt, untracked| StoredTurn {
         prompt_id: Some(prompt),
         untracked,
         ..Default::default()
@@ -638,8 +704,10 @@ fn a_failed_turn_still_records_the_files_it_changed() {
     assert!(!log[0].untracked);
     assert_eq!(log[0].files.len(), 1);
     assert_eq!(
-        log[0].files[0].new_state,
-        crate::chat::turn_files::FileState::Text("edited\n".into())
+        log[0].files[0].new,
+        crate::chat::rewind_store::StoredFileState::Blob(crate::chat::rewind_store::hash_text(
+            "edited\n"
+        ))
     );
     let _ = std::fs::remove_dir_all(dir);
 }

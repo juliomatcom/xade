@@ -1,6 +1,6 @@
 [package]
 name = "xade"
-version = "0.29.0"
+version = "0.29.1"
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
@@ -37,6 +37,8 @@ resvg = { version = "=0.45.1", default-features = false, features = ["text", "sy
 serde = { version = "=1.0.229", features = ["derive"] }
 serde_json = "=1.0.154"
 similar = "=3.2.1"
+# Content hashes of the files rewind keeps (`chat/rewind_store.rs`).
+sha2 = "=0.11.3"
 # The system language, for `language: "auto"` (`i18n.rs`).
 sys-locale = "=0.3.2"
 time = { version = "=0.3.55", features = ["formatting"] }

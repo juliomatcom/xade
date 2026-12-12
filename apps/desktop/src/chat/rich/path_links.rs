@@ -41,6 +41,11 @@ pub struct PathLinks {
 }
 
 impl PathLinks {
+    /// Forgets the messages `ids` (erased by a rewind).
+    pub fn forget(&mut self, ids: &std::collections::HashSet<Uuid>) {
+        self.linked.retain(|(id, _, _), _| !ids.contains(id));
+    }
+
     /// Renders `text` (message `id`) with existing file paths as links; returns a clicked link.
     pub fn markdown(
         &mut self,

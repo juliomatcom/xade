@@ -105,6 +105,11 @@ pub struct RichBlocksCache {
 }
 
 impl RichBlocksCache {
+    /// Forgets the messages `ids` (erased by a rewind).
+    pub fn forget(&mut self, ids: &std::collections::HashSet<Uuid>) {
+        self.split.retain(|(id, _), _| !ids.contains(id));
+    }
+
     /// The blocks of message `id`; view each over the same `text`.
     pub fn blocks(&mut self, id: Uuid, text: &str) -> &[CachedBlock] {
         self.split

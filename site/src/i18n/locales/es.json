@@ -1289,8 +1289,8 @@
       "intro": "Rewind es deliberadamente acotado, para que lo que promete sea cierto.",
       "items": {
         "memory": {
-          "title": "Se conserva mientras Xade está abierto",
-          "text": "El registro de los archivos que cambió cada turno vive en memoria. Tras un reinicio, los mensajes anteriores ya no muestran el botón de rebobinar."
+          "title": "Guardado en disco",
+          "text": "Los archivos que cambió cada turno se guardan por sesión en la carpeta de datos de Xade, así que Rewind sigue funcionando después de cerrar el chat o reiniciar Xade. Al eliminar la sesión, también se borran."
         },
         "single": {
           "title": "Sesiones únicas iniciadas en Xade",
@@ -1325,7 +1325,7 @@
         },
         "restart": {
           "q": "¿Puedo rebobinar después de reiniciar Xade?",
-          "a": "Todavía no. El registro de lo que cambió cada turno se guarda en memoria para la ejecución actual, así que los mensajes anteriores no tienen botón de rebobinar tras un reinicio."
+          "a": "Sí. Xade guarda una copia de cada archivo que cambió un turno, por sesión, en su carpeta de datos. Tras un reinicio, los mensajes enviados con una versión de Xade que guarda puntos de control siguen mostrando el botón de rebobinar; los anteriores no."
         },
         "multi": {
           "q": "¿Funciona en una Multisesión?",
@@ -1334,6 +1334,10 @@
         "model": {
           "q": "¿El modelo recordará los turnos borrados?",
           "a": "No. Xade elimina la transcripción de la sesión del proveedor como parte del rebobinado, así que el modelo continúa desde el punto anterior."
+        },
+        "stored": {
+          "q": "¿Qué guarda Rewind en mi computadora?",
+          "a": "Copias de los archivos de texto que cambió cada turno, de hasta 512 KB cada una, en una carpeta que solo tu usuario puede leer dentro de la carpeta de datos de Xade. Los archivos que ignora git, como .env, nunca se copian. Al eliminar una sesión, se borran sus copias."
         }
       }
     }

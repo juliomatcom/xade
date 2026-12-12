@@ -224,6 +224,11 @@ pub fn push_user_message(
         vm.session.title = xade_core::Session::derive_title(&text);
     }
     flush_live_before_steer(vm);
+    // A new prompt ends the fade of what a rewind erased.
+    if vm.rewind.fading.is_active() {
+        vm.rewind.fading.clear();
+        vm.finish_fade();
+    }
     // A steered prompt joins the running turn, which keeps the model and effort it started with.
     if delivery != Some(Delivery::Steered) {
         mark_sent(vm);

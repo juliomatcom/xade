@@ -7,6 +7,7 @@ pub mod composer;
 pub mod conversation;
 pub mod media;
 pub mod mention;
+pub mod rewind_store;
 pub mod rich;
 pub mod session_picker;
 pub mod turn_files;

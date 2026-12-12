@@ -1324,7 +1324,7 @@ fn only_messages_of_tracked_turns_get_a_rewind_button_while_idle() {
     assert_eq!(drawn(&mut v), 0, "nothing tracked yet");
 
     // Only the first turn was tracked (the second ran before a snapshot existed).
-    v.rewind.log.push(crate::chat::turn_files::TurnChanges {
+    v.rewind.log.push(crate::chat::rewind_store::StoredTurn {
         prompt_id: Some(v.messages[0].id),
         ..Default::default()
     });
@@ -1338,4 +1338,52 @@ fn only_messages_of_tracked_turns_get_a_rewind_button_while_idle() {
     v.rewind.busy = false;
     v.session.origin = xade_core::SessionOrigin::ClaudeCode;
     assert_eq!(drawn(&mut v), 0, "only Xade's own sessions");
+}
+
+#[test]
+fn erased_messages_stay_as_copies_while_they_fade_and_then_go() {
+    let mut v = vm(vec![msg(Role::User, "kept question", None, None)]);
+    v.rewind.fading.start(vec![
+        msg(Role::User, "erased question", None, None),
+        msg(Role::Assistant, "erased answer", None, None),
+    ]);
+    let ctx = egui::Context::default();
+    crate::settings::theme::apply(&ctx);
+    let mut cache = CommonMarkCache::default();
+    let mut shapes_at = |v: &mut SessionVm, time: f64| {
+        let mut texts = Vec::new();
+        let input = egui::RawInput {
+            time: Some(time),
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(600.0, 800.0),
+            )),
+            ..Default::default()
+        };
+        let out = ctx.run_ui(input, |ui| {
+            show(ui, v, &mut cache, &Default::default(), &[]);
+        });
+        fn walk(s: &egui::Shape, out: &mut Vec<String>) {
+            match s {
+                egui::Shape::Text(t) => out.push(t.galley.text().to_string()),
+                egui::Shape::Vec(c) => c.iter().for_each(|s| walk(s, out)),
+                _ => {}
+            }
+        }
+        out.shapes.iter().for_each(|s| walk(&s.shape, &mut texts));
+        out.drop_without_applying_deltas();
+        texts
+    };
+    let has = |texts: &[String], what: &str| texts.iter().any(|t| t.contains(what));
+
+    let first = shapes_at(&mut v, 1.0);
+    assert!(has(&first, "kept question") && has(&first, "erased answer"));
+    assert!(!v.scroll_to_end, "the view stays put until the fade ends");
+    let mid = shapes_at(&mut v, 1.15);
+    assert!(has(&mid, "erased answer"), "still fading");
+    let done = shapes_at(&mut v, 3.0);
+    assert!(has(&done, "kept question"));
+    assert!(!has(&done, "erased answer") && !has(&done, "erased question"));
+    // The landing on the end was asked for and used in that same frame.
+    assert!(!v.rewind.fading.is_active() && !v.scroll_to_end);
 }

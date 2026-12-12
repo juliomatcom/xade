@@ -187,7 +187,7 @@ pub const ES: Strings = Strings {
         help_q_logs: "¿Dónde están los registros?",
         help_a_logs: |data| format!("En {data}/logs, un archivo por día, conservando los últimos 7. Un fallo también escribe allí un archivo crash-*.txt."),
         help_q_data: "¿Dónde guarda Xade mis datos?",
-        help_a_data: |data| format!("Todo está en {data}: workspace.db (sesiones y mensajes), settings.json, windows.txt (ventanas para reabrir) y los prompts de bifurcación. Definir XADE_DATA_DIR para usar otra carpeta."),
+        help_a_data: |data| format!("Todo está en {data}: workspace.db (sesiones y mensajes), settings.json, windows.txt (ventanas para reabrir), rewind/ (copias de los archivos que cambió cada turno, para que Rewind pueda restaurarlos) y los prompts de bifurcación. Definir XADE_DATA_DIR para usar otra carpeta."),
         help_q_delete: "¿Cómo se elimina una sesión?",
         help_a_delete: "Usar el botón de papelera en la esquina inferior derecha de su tarjeta en Inicio. Elimina la sesión y la copia propia de la CLI, y no se puede deshacer. Solo tienen copia las sesiones iniciadas en Xade; las importadas de Claude Code o Codex se mantienen tal cual en su CLI.",
         help_q_remove_folder: "¿Cómo se quita una carpeta de la barra lateral?",

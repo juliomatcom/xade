@@ -8,6 +8,6 @@ export const rows = ["edited", "created", "deleted", "yours", "binary", "externa
 
 export const limits = ["memory", "single", "git", "text", "gap"] as const;
 
-export const questions = ["git", "dirty", "restart", "multi", "model"] as const;
+export const questions = ["git", "dirty", "restart", "stored", "multi", "model"] as const;
 
 export const docsUrl = "https://github.com/juliomatcom/xade/blob/main/docs/rewind.md";

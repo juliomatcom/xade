@@ -25,6 +25,7 @@ use crate::workspace::find::ChatFind;
 
 mod bubble;
 mod errors;
+mod ghost;
 mod symbols;
 #[cfg(test)]
 mod tests;
@@ -67,6 +68,18 @@ pub fn show(
     let mut use_prompt: Option<String> = None;
     let rewindable = vm.rewindable();
     let mut rewind_click: Option<uuid::Uuid> = None;
+    // Erased messages fade out on egui's clock; with animations off they go at once.
+    let now = ui.ctx().input(|i| i.time);
+    if vm.rewind.fading.is_active() {
+        if ui.style().animation_time <= 0.0 {
+            vm.rewind.fading.clear();
+        } else if vm.rewind.fading.tick(now) {
+            ui.ctx().request_repaint();
+        }
+        if !vm.rewind.fading.is_active() {
+            vm.finish_fade();
+        }
+    }
     let SessionVm {
         cwd,
         messages,
@@ -86,6 +99,7 @@ pub fn show(
         reviewers,
         provider_names,
         review_running,
+        rewind,
         ..
     } = &mut *vm;
     // The card's review button: any provider while none is reviewing.
@@ -351,6 +365,21 @@ pub fn show(
                         }
                     }
                 }
+                ghost::show(
+                    ui,
+                    &rewind.fading,
+                    now,
+                    ghost::Surroundings {
+                        md_cache,
+                        path_links,
+                        rich_blocks,
+                        media,
+                        cwd,
+                        place: &place,
+                        provider,
+                        session_id,
+                    },
+                );
                 if !live_text.is_empty() {
                     ui.scope(|ui| {
                         assistant(ui, provider, |ui| {

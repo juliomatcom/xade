@@ -198,7 +198,7 @@ pub const PL: Strings = Strings {
         help_q_logs: "Gdzie są logi?",
         help_a_logs: |data| format!("W {data}/logs, jeden plik dziennie; zachowywanych jest 7 ostatnich. Awaria zapisuje też tam plik crash-*.txt."),
         help_q_data: "Gdzie Xade przechowuje dane?",
-        help_a_data: |data| format!("Wszystko znajduje się w {data}: workspace.db (sesje i wiadomości), settings.json, windows.txt (okna do ponownego otwarcia) i prompty rozgałęzień. Aby użyć innego folderu, ustaw XADE_DATA_DIR."),
+        help_a_data: |data| format!("Wszystko znajduje się w {data}: workspace.db (sesje i wiadomości), settings.json, windows.txt (okna do ponownego otwarcia), rewind/ (kopie plików zmienionych w każdej turze, dzięki którym Rewind może je przywrócić) i prompty rozgałęzień. Aby użyć innego folderu, ustaw XADE_DATA_DIR."),
         help_q_delete: "Jak usunąć sesję?",
         help_a_delete: "Użyj przycisku kosza w prawym dolnym rogu jej karty na ekranie głównym. Usuwa sesję i własną kopię CLI; nie można tego cofnąć. Tylko sesje rozpoczęte w Xade mają taką kopię; sesje zaimportowane z Claude Code lub Codex pozostają w swoim CLI.",
         help_q_remove_folder: "Jak usunąć folder z paska bocznego?",

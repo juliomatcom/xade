@@ -1289,8 +1289,8 @@
       "intro": "Rewind is deliberately narrow, so what it promises is true.",
       "items": {
         "memory": {
-          "title": "Kept while Xade is open",
-          "text": "The record of the files each turn changed lives in memory. After a restart, earlier messages no longer show a rewind button."
+          "title": "Saved on disk",
+          "text": "Each turn's changed files are saved per session in Xade's data folder, so rewind still works after you close the chat or restart Xade. Deleting the session deletes them."
         },
         "single": {
           "title": "Single sessions started in Xade",
@@ -1325,7 +1325,7 @@
         },
         "restart": {
           "q": "Can I rewind after restarting Xade?",
-          "a": "Not yet. The record of what each turn changed is kept in memory for the current run, so earlier messages have no rewind button after a restart."
+          "a": "Yes. Xade saves a copy of each file a turn changed, per session, in its data folder. After a restart the messages sent with a version of Xade that saves checkpoints still show the rewind button; earlier ones do not."
         },
         "multi": {
           "q": "Does it work in a Multi-Session?",
@@ -1334,6 +1334,10 @@
         "model": {
           "q": "Will the model remember the erased turns?",
           "a": "No. Xade deletes the provider's transcript of the session as part of the rewind, so the model continues from the earlier point."
+        },
+        "stored": {
+          "q": "What does Rewind keep on my computer?",
+          "a": "Copies of the text files each turn changed, up to 512 KB each, in a folder only your user can read inside Xade's data folder. Files git ignores, such as .env, are never copied. Deleting a session removes its copies."
         }
       }
     }

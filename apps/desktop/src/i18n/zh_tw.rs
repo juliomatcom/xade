@@ -184,7 +184,7 @@ pub const ZH_TW: Strings = Strings {
         help_q_logs: "記錄檔在哪裡？",
         help_a_logs: |data| format!("位於 {data}/logs，每天一個檔案，保留最近 7 個。發生當機時，也會在該處寫入 crash-*.txt 檔案。"),
         help_q_data: "Xade 把我的資料存在哪裡？",
-        help_a_data: |data| format!("所有資料都在 {data}：workspace.db（工作階段與訊息）、settings.json、windows.txt（要重新開啟的視窗）以及分岔提示詞。若要使用其他資料夾，請設定 XADE_DATA_DIR。"),
+        help_a_data: |data| format!("所有資料都在 {data}：workspace.db（工作階段與訊息）、settings.json、windows.txt（要重新開啟的視窗）、rewind/（每個回合所變更檔案的副本，讓 Rewind 能將它們還原）以及分岔提示詞。若要使用其他資料夾，請設定 XADE_DATA_DIR。"),
         help_q_delete: "要如何刪除工作階段？",
         help_a_delete: "使用其在首頁卡片右下角的垃圾桶按鈕。它會刪除該工作階段及 CLI 自己的副本，且無法復原。只有在 Xade 中啟動的工作階段才有副本；從 Claude Code 或 Codex 匯入的工作階段，會維持其在 CLI 中的原樣。",
         help_q_remove_folder: "要如何從側邊欄移除資料夾？",

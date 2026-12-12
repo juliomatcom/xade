@@ -1289,8 +1289,8 @@
       "intro": "Rewind jest celowo wąski, dzięki czemu to, co obiecuje, jest prawdą.",
       "items": {
         "memory": {
-          "title": "Pamiętany, dopóki Xade jest otwarte",
-          "text": "Zapis plików zmienianych przez każdą turę znajduje się w pamięci. Po ponownym uruchomieniu wcześniejsze wiadomości nie pokazują już przycisku cofnięcia."
+          "title": "Zapisane na dysku",
+          "text": "Pliki zmienione w każdej turze są zapisywane osobno dla każdej sesji w folderze danych Xade, więc Rewind nadal działa po zamknięciu czatu lub ponownym uruchomieniu Xade. Usunięcie sesji usuwa też te pliki."
         },
         "single": {
           "title": "Pojedyncze sesje rozpoczęte w Xade",
@@ -1325,7 +1325,7 @@
         },
         "restart": {
           "q": "Czy mogę cofnąć po ponownym uruchomieniu Xade?",
-          "a": "Jeszcze nie. Zapis zmian każdej tury jest trzymany w pamięci na potrzeby bieżącego uruchomienia, więc wcześniejsze wiadomości po restarcie nie mają przycisku cofnięcia."
+          "a": "Tak. Xade zapisuje kopię każdego pliku zmienionego przez turę, osobno dla każdej sesji, w folderze danych. Po ponownym uruchomieniu wiadomości wysłane wersją Xade, która zapisuje punkty kontrolne, nadal pokazują przycisk Rewind; wcześniejsze – nie."
         },
         "multi": {
           "q": "Czy działa w Multi-Session?",
@@ -1334,6 +1334,10 @@
         "model": {
           "q": "Czy model zapamięta usunięte tury?",
           "a": "Nie. Xade usuwa transkrypcję sesji u dostawcy w ramach cofnięcia, więc model kontynuuje od wcześniejszego punktu."
+        },
+        "stored": {
+          "q": "Co Rewind przechowuje na moim komputerze?",
+          "a": "Kopie plików tekstowych zmienionych przez każdą turę, do 512 KB każda, w folderze dostępnym tylko dla Twojego konta użytkownika, wewnątrz folderu danych Xade. Pliki ignorowane przez git, takie jak .env, nigdy nie są kopiowane. Usunięcie sesji usuwa jej kopie."
         }
       }
     }

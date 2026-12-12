@@ -71,6 +71,11 @@ pub enum UiMsg {
         /// Taken before the prompt went out, so the turn needs no snapshot of its own.
         before_send: bool,
     },
+    /// A reopened session's saved turn log.
+    RewindLogLoaded {
+        session: SessionId,
+        log: Vec<crate::chat::rewind_store::StoredTurn>,
+    },
     /// What rewinding would do, for the dialog.
     RewindPlanned {
         session: SessionId,
@@ -91,6 +96,8 @@ pub enum UiMsg {
         session: SessionId,
         anchor: uuid::Uuid,
         changes: crate::chat::turn_files::TurnChanges,
+        /// The turn's record, already on disk; `None` when it leaves none.
+        stored: Option<crate::chat::rewind_store::StoredTurn>,
         /// The tree as the turn ended: where the next turn starts.
         next_base: Option<crate::chat::turn_files::Snapshot>,
     },

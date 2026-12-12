@@ -299,6 +299,8 @@ pub struct App {
     pub(crate) memory: SharedMemory,
     /// The folder of the memory files, beside `settings.json`.
     memory_dir: PathBuf,
+    /// The turn records rewind restores from, under `rewind/` beside `settings.json`.
+    pub(crate) rewind_store: Arc<crate::chat::rewind_store::RewindStore>,
     /// Computer Use.
     pub(crate) computer: Computer,
 }
@@ -466,6 +468,9 @@ impl App {
             teams_modal: None,
             memory,
             memory_dir: config_path.with_file_name("memory"),
+            rewind_store: Arc::new(crate::chat::rewind_store::RewindStore::new(
+                config_path.with_file_name("rewind"),
+            )),
             computer: Computer::new(config_path.parent().unwrap_or(Path::new("."))),
         };
         for e in [upgrade_warning, config_error].into_iter().flatten() {
@@ -491,6 +496,7 @@ impl App {
             app.restore_windows(crate::windows::saved::path(&config_path));
         }
         app.offer_guide();
+        app.sweep_rewind_orphans();
         if app.any_available() {
             app.start_import();
         }
@@ -616,6 +622,9 @@ impl App {
             teams_modal: None,
             memory: SharedMemory::default(),
             memory_dir: db.with_file_name("memory"),
+            rewind_store: Arc::new(crate::chat::rewind_store::RewindStore::new(
+                db.with_file_name("rewind"),
+            )),
             computer: Computer::new(db.parent().unwrap_or(Path::new("."))),
         }
     }
@@ -873,25 +882,18 @@ impl App {
                 message_id,
                 report,
             } => self.on_rewind_applied(session, message_id, report),
+            UiMsg::RewindLogLoaded { session, log } => self.on_rewind_log_loaded(session, log),
             UiMsg::TurnFiles {
                 session,
                 anchor,
                 changes,
+                stored,
                 next_base,
             } => {
                 let ide = self.editors.ide_context();
                 if let Some(vm) = self.sessions.get_mut(&session) {
                     vm.rewind.settling = false;
-                    if changes.prompt_id.is_some() {
-                        vm.rewind.log.push(changes.clone());
-                    } else if !changes.files.is_empty() {
-                        // A turn the UI did not send changed files: rewinding what came before
-                        // it would not undo those edits, so it blocks that like any gap.
-                        vm.rewind.log.push(crate::chat::turn_files::TurnChanges {
-                            untracked: true,
-                            ..Default::default()
-                        });
-                    }
+                    vm.rewind.log.extend(stored);
                     if !changes.files.is_empty() {
                         vm.turn_files.insert(anchor, changes);
                     }

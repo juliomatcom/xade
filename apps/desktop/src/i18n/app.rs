@@ -445,7 +445,7 @@ pub const EN: Strings = Strings {
     help_q_logs: "Where are the logs?",
     help_a_logs: |data| format!("In {data}/logs, one file per day, the last 7 kept. A crash also writes a crash-*.txt file there."),
     help_q_data: "Where does Xade keep my data?",
-    help_a_data: |data| format!("Everything lives in {data}: workspace.db (sessions and messages), settings.json, windows.txt (windows to reopen) and the fork prompts. Set XADE_DATA_DIR to use another folder."),
+    help_a_data: |data| format!("Everything lives in {data}: workspace.db (sessions and messages), settings.json, windows.txt (windows to reopen), rewind/ (copies of the files each turn changed, so Rewind can put them back) and the fork prompts. Set XADE_DATA_DIR to use another folder."),
     help_q_delete: "How do I delete a session?",
     help_a_delete: "Use the trash button at the bottom right of its card on Home. It deletes the session and the CLI's own copy of it, and can't be undone. Only sessions started in Xade have one; sessions imported from Claude Code or Codex stay as they are in their CLI.",
     help_q_remove_folder: "How do I remove a folder from the sidebar?",

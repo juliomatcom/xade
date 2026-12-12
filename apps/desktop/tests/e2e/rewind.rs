@@ -97,3 +97,64 @@ fn rewinding_restores_only_the_files_the_turns_changed_and_erases_the_messages()
             .any(|p| p.contains("what is left?"))
     });
 }
+
+/// The turn records are on disk, not in memory: closing the chat and opening it again from Home
+/// still offers every rewind button, and rewinding restores the files from the saved copies.
+#[test]
+fn a_reopened_chat_can_still_rewind_from_the_checkpoints_saved_on_disk() {
+    let mut x = Xade::start(&[("calc.txt", "0\n")], [1280.0, 800.0]);
+    assert!(
+        x.git(&["init", "-q"]) && x.git(&["add", "-A"]) && x.git(&["commit", "-q", "-m", "init"]),
+        "git is needed for this flow"
+    );
+    turn(&mut x, "CALC[1 + 1]", "calc written: 1 + 1", 1);
+    turn(&mut x, "CALC[2 + 2]", "calc written: 2 + 2", 2);
+
+    // One line per turn, naming copies of the file texts by hash.
+    let sessions = x.data_path("rewind");
+    let folder = std::fs::read_dir(&sessions)
+        .expect("a rewind folder")
+        .flatten()
+        .next()
+        .expect("one session folder")
+        .path();
+    let log = std::fs::read_to_string(folder.join("log.jsonl")).expect("a log");
+    assert_eq!(log.lines().count(), 2);
+    assert!(
+        !log.contains("1 + 1"),
+        "the log holds hashes, not file text"
+    );
+    assert_eq!(std::fs::read_dir(folder.join("blobs")).unwrap().count(), 3);
+
+    // Close the chat and open it again from Home.
+    x.ui.get_by_label("calc written: 2 + 2").click();
+    x.settle();
+    x.press(Modifiers::COMMAND, Key::W);
+    x.wait_for("the chat closed", |ui| {
+        ui.query_all_by_label_contains(xade::i18n::EN.chat.bubble_rewind)
+            .count()
+            == 0
+    });
+    x.wait_for("the session card on Home", |ui| {
+        ui.query_by_label_contains("calc written: 2 + 2").is_some()
+    });
+    x.ui.get_by_label_contains("calc written: 2 + 2").click();
+    x.settle();
+    x.wait_for("both turns rewindable again", |ui| {
+        ui.query_all_by_label_contains(xade::i18n::EN.chat.bubble_rewind)
+            .count()
+            == 2
+    });
+
+    open_dialog(&mut x, 1);
+    x.ui.get_by_label(xade::i18n::EN.app.rewind_button).click();
+    x.settle();
+    x.wait_for("the last turn erased", |ui| {
+        ui.query_by_label("calc written: 2 + 2").is_none()
+            && ui
+                .query_all_by_label_contains(xade::i18n::EN.chat.bubble_rewind)
+                .count()
+                == 1
+    });
+    assert_eq!(x.read_file("calc.txt").as_deref(), Some("1 + 1\n"));
+}

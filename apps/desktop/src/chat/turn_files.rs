@@ -233,52 +233,6 @@ impl RewindPlan {
     }
 }
 
-/// Plans putting every file the `turns` touched back as it was before the oldest of them.
-/// `turns` run newest first. Each file is stepped back one turn at a time: a state that is not
-/// what the turn left means something else edited the file in between, and it is flagged rather
-/// than silently kept. `current` reads the disk.
-pub fn plan_rewind(turns: &[&TurnChanges], current: impl Fn(&Path) -> FileState) -> RewindPlan {
-    let paths: BTreeSet<&Path> = turns
-        .iter()
-        .flat_map(|t| t.files.iter().map(|f| f.path.as_path()))
-        .collect();
-    let mut plan = RewindPlan::default();
-    for path in paths {
-        let now = current(path);
-        let mut expected = now.clone();
-        let mut external_edit = false;
-        for file in turns
-            .iter()
-            .filter_map(|t| t.files.iter().find(|f| f.path == path))
-        {
-            if expected != file.new_state {
-                external_edit = true;
-            }
-            expected = file.old_state.clone();
-        }
-        let target = expected;
-        if target == FileState::Unreadable {
-            plan.skipped_unreadable.push(path.to_path_buf());
-            continue;
-        }
-        if target == now {
-            continue;
-        }
-        let action = match (&target, &now) {
-            (FileState::Missing, _) => RewindAction::Delete,
-            (_, FileState::Missing) => RewindAction::Recreate,
-            _ => RewindAction::Restore,
-        };
-        plan.entries.push(RewindEntry {
-            path: path.to_path_buf(),
-            action,
-            target,
-            external_edit,
-        });
-    }
-    plan
-}
-
 /// What `apply_rewind` did: every file is tried, so a failure leaves the others restored.
 #[derive(Debug, Default)]
 pub struct RewindReport {
@@ -449,8 +403,25 @@ mod tests {
         std::fs::read_to_string(dir.join(name)).unwrap()
     }
 
+    /// The plan for rewinding `newest_first`, through a disk store like the app's.
+    fn plan_of(newest_first: &[&TurnChanges]) -> RewindPlan {
+        use crate::chat::rewind_store::{RewindStore, StoredTurn};
+        let root = std::env::temp_dir().join(format!("xade-rewind-{}", uuid::Uuid::new_v4()));
+        let store = RewindStore::new(root.clone());
+        let id = xade_core::SessionId(uuid::Uuid::new_v4());
+        let stored: Vec<StoredTurn> = newest_first
+            .iter()
+            .map(|t| store.record_turn(id, t.prompt_id, 0, &t.files))
+            .collect();
+        assert!(stored.iter().all(|t| !t.untracked), "the store failed");
+        let refs: Vec<&StoredTurn> = stored.iter().collect();
+        let plan = store.plan(id, &refs);
+        let _ = std::fs::remove_dir_all(root);
+        plan
+    }
+
     fn rewind_to(dir: &Path, newest_first: &[&TurnChanges]) -> RewindPlan {
-        let plan = plan_rewind(newest_first, read_state);
+        let plan = plan_of(newest_first);
         let report = apply_rewind(&plan);
         assert!(report.failed.is_empty(), "{:?}", report.failed);
         let _ = dir;
@@ -582,7 +553,7 @@ mod tests {
         // And after the last turn, b.txt.
         std::fs::write(dir.join("b.txt"), "also by hand\n").unwrap();
 
-        let plan = plan_rewind(&[&t2, &t1], read_state);
+        let plan = plan_of(&[&t2, &t1]);
         let flagged: Vec<_> = plan
             .entries
             .iter()

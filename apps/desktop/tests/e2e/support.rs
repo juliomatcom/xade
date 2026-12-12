@@ -425,6 +425,11 @@ impl Xade {
     }
 
     /// The text of Xade's data folder file `name`, if it exists.
+    /// A path inside the app's data folder.
+    pub fn data_path(&self, rel: &str) -> PathBuf {
+        self.dir.join("data").join(rel)
+    }
+
     pub fn read_data(&self, name: &str) -> Option<String> {
         std::fs::read_to_string(self.dir.join("data").join(name)).ok()
     }

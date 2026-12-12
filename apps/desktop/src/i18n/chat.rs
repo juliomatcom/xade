@@ -205,7 +205,8 @@ pub const EN: Strings = Strings {
     attach_save_failed: |e| format!("Could not save the image: {e}"),
     bubble_broadcast_from: |sender| format!("Broadcast from #{sender}"),
     bubble_rewind: "Rewind",
-    bubble_rewind_tip: "Erase this message and everything after it, and put the files this session changed back. Kept only while Xade stays open.",
+    bubble_rewind_tip:
+        "Erase this message and everything after it, and put the files this session changed back.",
     bubble_broadcast_to: "Broadcast to team",
     bubble_broadcast_to_members: |targets| format!("Direct message to {targets}"),
     bubble_queued: "Queued",

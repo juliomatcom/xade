@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.29.1
+
+- **Disk-backed rewind checkpoints**: rewind checkpoints are now stored on disk per session (`<data dir>/rewind/<session>/`, deduplicated by content hash with owner-only permissions) instead of holding full file text in memory. Rewind now survives closing a window or restarting Xade, automatically cleans up unreferenced blobs on rewind, and removes session checkpoints when a session is deleted.
+- **Smooth rewind fade-out animation**: erased messages now fade out smoothly from bottom to top instead of snapping away, respecting reduced-motion settings.
+- **Distinct top-bar icons**: updated **Home** (`stack`), **Open Session** (`chats`), and **Session** (`note-pencil`) so **Rewind** keeps its counter-clockwise icon exclusively.
+
 ## 0.29.0
 
 - **Per-message turn rewind**: click **Rewind** on any tracked user message in a single Xade session inside a git repository to restore only the files changed from that turn onward (leaving unrelated working-tree edits untouched), erase those turns from chat and history, and reset the provider session so you can start fresh from that point. A confirmation dialog lists every file to restore, delete, or recreate and warns if any file was also edited outside those turns.

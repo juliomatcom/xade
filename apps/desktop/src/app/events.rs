@@ -384,6 +384,8 @@ impl App {
                 self.on_rewind_failed(id, error);
             }
             (Some(id), AppEventKind::SessionDeleted { .. }) => {
+                let store = self.rewind_store.clone();
+                self.rt.spawn_blocking(move || store.delete(id));
                 self.drop_session(id);
                 self.background.remove(&id);
                 self.reloading.remove(&id);
@@ -406,7 +408,9 @@ impl App {
             (Some(_), AppEventKind::SessionStored) => self.refresh_cards(),
             (Some(_), AppEventKind::SessionOpened { session, messages }) => {
                 self.restoring.remove(&Saved::Session(session.id));
+                let id = session.id;
                 self.insert_vm(session, messages);
+                self.load_rewind_log(id);
                 self.media.refresh_files();
                 self.refresh_workspaces();
             }
@@ -467,7 +471,7 @@ impl App {
                         || (vm.status == SessionStatus::Idle && was_busy))
                         && vm.rewind.turn_prompt.is_some()
                     {
-                        crate::app::finish_turn(vm, &self.rt, &self.bridge);
+                        crate::app::finish_turn(vm, &self.rt, &self.bridge, &self.rewind_store);
                     } else if matches!(vm.status, SessionStatus::Error(_)) {
                         vm.turn_snapshotting = false;
                         vm.turn_base = None;
@@ -788,7 +792,7 @@ impl App {
                 // The turn may have redrawn a picture the chat shows.
                 self.media.refresh_files();
                 quota_stale = true;
-                crate::app::finish_turn(vm, &self.rt, &self.bridge);
+                crate::app::finish_turn(vm, &self.rt, &self.bridge, &self.rewind_store);
                 vm.subagent_msgs.clear();
                 vm.view_subagents = false;
                 vm.sync.transcript.own_write = std::time::SystemTime::now();
