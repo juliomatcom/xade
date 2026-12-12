@@ -568,7 +568,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
 
         ui.add_space(4.0);
         if ui
-            .button(icons::with(icons::NEW_SESSION, tw.mm_add_model))
+            .button(icons::with(icons::PLUS, tw.mm_add_model))
             .clicked()
         {
             add_row = true;

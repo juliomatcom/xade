@@ -2,10 +2,11 @@
 //! Phosphor's codepoints moved to U+10xxxx, which no text font uses. After adding one, rebuild the
 //! font with `scripts/subset-icons.py`.
 
-pub const NEW_SESSION: &str = "\u{10E3D4}"; // plus
+pub const PLUS: &str = "\u{10E3D4}"; // plus
+pub const NEW_SESSION: &str = "\u{10E34C}"; // note-pencil
 pub const ADD_DIR: &str = "\u{10E258}"; // folder-plus
 pub const TILE: &str = "\u{10E464}"; // squares-four
-pub const HOME: &str = "\u{10E2C2}"; // house
+pub const HOME: &str = "\u{10E466}"; // stack
 pub const WORKSPACE: &str = "\u{10E560}"; // desktop
 pub const STOP: &str = "\u{10E46C}"; // stop
 pub const CLOSE: &str = "\u{10E4F6}"; // x
@@ -32,8 +33,8 @@ pub const STATUS: &str = PROVIDERS;
 pub const TERMINAL: &str = PROVIDERS;
 pub const GUIDE: &str = "\u{10E0E6}"; // book-open
 pub const HELP: &str = "\u{10E3E8}"; // question
-pub const OPEN_SESSION: &str = "\u{10E1A0}"; // clock-counter-clockwise
-pub const REWIND: &str = OPEN_SESSION;
+pub const OPEN_SESSION: &str = "\u{10E17C}"; // chats
+pub const REWIND: &str = "\u{10E1A0}"; // clock-counter-clockwise
 pub const SHORTCUTS: &str = "\u{10E2D8}"; // keyboard
 pub const SETTINGS: &str = "\u{10E270}"; // gear
 pub const THEME: &str = "\u{10E6C8}"; // palette
@@ -72,7 +73,9 @@ mod tests {
     #[test]
     fn glyphs_exist() {
         let all = [
+            PLUS,
             NEW_SESSION,
+            REWIND,
             PROVIDERS,
             ADD_DIR,
             TILE,

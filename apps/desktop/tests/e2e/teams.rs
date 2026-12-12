@@ -20,11 +20,8 @@ fn a_team_is_composed_started_and_copied() {
     ))
     .click();
     x.settle();
-    x.ui.get_by_label(&icons::with(
-        icons::NEW_SESSION,
-        xade::i18n::EN.agents.teams_new,
-    ))
-    .click();
+    x.ui.get_by_label(&icons::with(icons::PLUS, xade::i18n::EN.agents.teams_new))
+        .click();
     x.settle();
     x.fill(xade::i18n::EN.agents.teams_name_field, "Crew");
     x.ui.get_by_label(xade::i18n::EN.agents.teams_save).click();

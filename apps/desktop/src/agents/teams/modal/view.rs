@@ -173,10 +173,7 @@ pub(super) fn list(
             }
         });
     ui.horizontal(|ui| {
-        if ui
-            .button(icons::with(icons::NEW_SESSION, t.teams_new))
-            .clicked()
-        {
+        if ui.button(icons::with(icons::PLUS, t.teams_new)).clicked() {
             actions.push(Action::Go(Leave::New));
         }
         let saved = modal.saved(&app.saved_teams).is_some();
@@ -331,7 +328,7 @@ pub(super) fn members(
     }
     ui.horizontal(|ui| {
         if ui
-            .button(icons::with(icons::NEW_SESSION, t.teams_add_model))
+            .button(icons::with(icons::PLUS, t.teams_add_model))
             .clicked()
         {
             if let Some(provider) = form

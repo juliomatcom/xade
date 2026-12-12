@@ -213,7 +213,7 @@ pub(super) fn team_controls(
     let Some(name) = vm.naming_team.as_mut() else {
         let resp = ui
             .add(crate::ui::controls::secondary_button(icons::with(
-                icons::NEW_SESSION,
+                icons::PLUS,
                 icons::MULTI,
             )))
             .on_hover_text(tw.multi_save_team);
