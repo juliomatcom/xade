@@ -98,8 +98,7 @@
       "rights": "© {{year}} {{owner}}. All rights reserved.",
       "licenseNote": "The Xade source code is released under the <license>MIT License</license>. Xade and the Xade logo are trademarks of {{owner}}; the license does not grant rights to the name or logo.",
       "computerUse": "Computer Use",
-      "x": "X",
-      "rewind": "Rewind"
+      "x": "X"
     }
   },
   "home": {
@@ -1224,7 +1223,8 @@
       "intro": "When an agent heads down the wrong path and edits 20 files, roll your working tree back to the exact state before that turn—without touching your other uncommitted work or rewriting git history.",
       "button": "Rewind",
       "cta": "Try it",
-      "github": "View on GitHub"
+      "github": "View on GitHub",
+      "imageAlt": "Illustration of Xade Rewind: an emerald rewind arc pulling a shattered red code layer back to a clean green checkpoint while a separate gold sheet of your own edits stays untouched."
     },
     "how": {
       "title": "How it works",

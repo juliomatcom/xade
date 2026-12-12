@@ -1223,7 +1223,8 @@
       "intro": "Cuando un agente toma el camino equivocado y edita 20 archivos, devuelve tu árbol de trabajo al estado exacto anterior a ese turno, sin tocar tus otros cambios sin confirmar ni reescribir el historial de git.",
       "button": "Rewind",
       "cta": "Pruébalo",
-      "github": "Ver en GitHub"
+      "github": "Ver en GitHub",
+      "imageAlt": "Ilustración de Xade Rewind: un arco esmeralda que devuelve una capa de código roja rota a un punto de control verde limpio mientras una hoja dorada con tus propios cambios permanece intacta."
     },
     "how": {
       "title": "Cómo funciona",

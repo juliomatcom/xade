@@ -1223,7 +1223,8 @@
       "intro": "Gdy agent zboczy z kursu i zmodyfikuje 20 plików, cofnij drzewo robocze dokładnie do stanu sprzed tej tury — bez naruszania Twoich innych niezatwierdzonych zmian ani przepisywania historii git.",
       "button": "Rewind",
       "cta": "Wypróbuj",
-      "github": "Zobacz na GitHub"
+      "github": "Zobacz na GitHub",
+      "imageAlt": "Ilustracja Xade Rewind: szmaragdowy łuk cofający rozbitą czerwoną warstwę kodu do czystego zielonego punktu kontrolnego, podczas gdy złota warstwa z Twoimi własnymi zmianami pozostaje nietknięta."
     },
     "how": {
       "title": "Jak to działa",
