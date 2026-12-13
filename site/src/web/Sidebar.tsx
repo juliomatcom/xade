@@ -62,7 +62,23 @@ export function Sidebar(props: {
               <h2>{t("recent")}</h2>
               <p className="side-empty">{t("nothing_yet")}</p>
             </section>
-            <p className="note">{t("side_note")}</p>
+            <div className="note">
+              <p>{t("side_note")}</p>
+              <div className="nets">
+                <span>
+                  <LanIcon />
+                  LAN
+                </span>
+                <span>
+                  <WifiIcon />
+                  WI-FI
+                </span>
+                <span>
+                  <MobileIcon />
+                  {t("net_mobile")}
+                </span>
+              </div>
+            </div>
           </>
         ) : (
           <>
@@ -73,5 +89,44 @@ export function Sidebar(props: {
         )}
       </aside>
     </>
+  );
+}
+
+const ICON = {
+  width: 18,
+  height: 18,
+  viewBox: "0 0 24 24",
+  fill: "none",
+  stroke: "currentColor",
+  strokeWidth: 1.6,
+  "aria-hidden": true,
+} as const;
+
+function LanIcon() {
+  return (
+    <svg {...ICON}>
+      <rect x="9" y="3" width="6" height="5" />
+      <rect x="3" y="16" width="6" height="5" />
+      <rect x="15" y="16" width="6" height="5" />
+      <path d="M12 8v4M6 16v-4h12v4" />
+    </svg>
+  );
+}
+
+function WifiIcon() {
+  return (
+    <svg {...ICON}>
+      <path d="M2 9a15 15 0 0 1 20 0M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0" />
+      <circle cx="12" cy="19.5" r="1" fill="currentColor" />
+    </svg>
+  );
+}
+
+function MobileIcon() {
+  return (
+    <svg {...ICON}>
+      <rect x="7" y="2" width="10" height="20" />
+      <path d="M11 18.5h2" />
+    </svg>
   );
 }
