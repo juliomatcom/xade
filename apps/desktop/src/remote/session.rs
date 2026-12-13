@@ -96,7 +96,11 @@ async fn go(r: &mut Run, bind: Option<Ipv4Addr>) -> Phase {
     // Held until this function returns: the computer stays awake while the phone is attached.
     let _awake = SleepGuard::acquire();
     let lost = connected(r, &mut host).await;
-    host.shutdown();
+    if lost {
+        host.shutdown();
+    } else {
+        farewell(&mut host).await;
+    }
     if lost {
         Phase::Disconnected
     } else {
@@ -170,6 +174,29 @@ async fn approval(r: &mut Run, host: &mut RemoteHost) -> Approval {
     }
 }
 
+/// How long the goodbye gets to reach the phone before the link is torn down.
+const FAREWELL_FLUSH: Duration = Duration::from_millis(100);
+const FAREWELL_WAIT: Duration = Duration::from_millis(200);
+/// Quiet links are pinged this often so the page can tell silence from a dead link.
+const PING_EVERY: Duration = Duration::from_secs(10);
+
+/// Tells the phone the user ended the link, lets that frame reach the wire, then closes.
+async fn farewell(host: &mut RemoteHost) {
+    let _ = host.send(&HostMsg::Disconnect {
+        reason: "disconnected".into(),
+    });
+    tokio::time::sleep(FAREWELL_FLUSH).await;
+    host.shutdown();
+    let _ = tokio::time::timeout(FAREWELL_WAIT, async {
+        while let Some(ev) = host.next_event().await {
+            if matches!(ev, HostEvent::Disconnected(_)) {
+                break;
+            }
+        }
+    })
+    .await;
+}
+
 /// True when the phone was lost; false when the user ended it.
 async fn connected(r: &mut Run, host: &mut RemoteHost) -> bool {
     let since = Instant::now();
@@ -183,6 +210,7 @@ async fn connected(r: &mut Run, host: &mut RemoteHost) -> bool {
         sessions: r.relay.open_count(),
     });
     let mut tick = tokio::time::interval(Duration::from_millis(250));
+    let mut ping = tokio::time::interval_at(tokio::time::Instant::now() + PING_EVERY, PING_EVERY);
     loop {
         tokio::select! {
             ev = host.next_event() => match ev {
@@ -196,6 +224,9 @@ async fn connected(r: &mut Run, host: &mut RemoteHost) -> bool {
             Some(ev) = r.tee_rx.recv() => {
                 let out = r.relay.on_event(ev);
                 if !push(host, out) { return true; }
+            }
+            _ = ping.tick() => {
+                if !push(host, vec![HostMsg::Ping]) { return true; }
             }
             _ = tick.tick() => {
                 if r.relay.take_dirty() {

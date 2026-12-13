@@ -186,6 +186,12 @@ pub enum RemoteDelta {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum HostMsg {
+    /// The desktop ended the link on purpose; the page closes at once instead of waiting.
+    Disconnect {
+        reason: String,
+    },
+    /// Sent every few seconds while connected so the page can tell a silent link from a quiet one.
+    Ping,
     Hello {
         xade_version: String,
         protocol_version: u32,
@@ -289,6 +295,10 @@ mod tests {
             updated_at: 5,
         };
         let msgs = vec![
+            HostMsg::Disconnect {
+                reason: "disconnected".into(),
+            },
+            HostMsg::Ping,
             HostMsg::Hello {
                 xade_version: "0.29.2".into(),
                 protocol_version: PROTOCOL_VERSION,
@@ -332,6 +342,14 @@ mod tests {
             let s = serde_json::to_string(&m).unwrap();
             assert_eq!(serde_json::from_str::<HostMsg>(&s).unwrap(), m);
         }
+        assert_eq!(
+            serde_json::to_string(&HostMsg::Ping).unwrap(),
+            r#"{"type":"ping"}"#
+        );
+        assert_eq!(
+            serde_json::to_string(&HostMsg::Disconnect { reason: "x".into() }).unwrap(),
+            r#"{"type":"disconnect","reason":"x"}"#
+        );
     }
 
     #[test]

@@ -78,6 +78,8 @@ export type RemoteDelta =
   | { type: "error"; member_id?: string; message: string };
 
 export type HostMsg =
+  | { type: "disconnect"; reason: string }
+  | { type: "ping" }
   | { type: "hello"; xade_version: string; protocol_version: number }
   | { type: "sessions"; items: RemoteSessionSummary[] }
   | {

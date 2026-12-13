@@ -12,6 +12,8 @@ const GATHER_CAP_MS = 1500;
 const BUFFER_HIGH = 1 << 20;
 /// How long the desktop has to answer before the pairing is given up.
 const OPEN_TIMEOUT_MS = 5 * 60 * 1000;
+/// The desktop pings every 10 s; this long without any traffic means the link is dead.
+export const LIVENESS_MS = 25_000;
 
 export interface Prepared {
   pc: RTCPeerConnection;
@@ -73,20 +75,34 @@ export class Link {
   private manuallyClosed = false;
   private opened = false;
   private giveUp: ReturnType<typeof setTimeout> | undefined;
+  private watchdog: ReturnType<typeof setTimeout> | undefined;
   private readonly p: Prepared;
+  private readonly end: () => void;
+
+  /** Re-arms the liveness timer: silence for `LIVENESS_MS` ends the link. */
+  private alive(): void {
+    clearTimeout(this.watchdog);
+    this.watchdog = setTimeout(() => {
+      this.end();
+      this.close();
+    }, LIVENESS_MS);
+  }
 
   constructor(p: Prepared, h: LinkHandlers) {
     this.p = p;
     const end = () => {
+      clearTimeout(this.watchdog);
       if (this.closed) return;
       this.closed = true;
       h.onClose();
     };
+    this.end = end;
     p.dc.onopen = () => {
       if (this.manuallyClosed) return;
       this.opened = true;
       this.closed = false;
       clearTimeout(this.giveUp);
+      this.alive();
       h.onOpen();
     };
     // Until the channel has opened, a failure is not final: pasting the answer by hand can take
@@ -101,9 +117,20 @@ export class Link {
     this.giveUp = setTimeout(() => this.opened || end(), OPEN_TIMEOUT_MS);
     p.dc.onmessage = (ev: MessageEvent) => {
       if (!(ev.data instanceof ArrayBuffer)) return;
+      // Any traffic, even half a large frame, shows the link is alive.
+      if (this.opened) this.alive();
       try {
         const frame = this.reasm.push(new Uint8Array(ev.data));
-        if (frame) h.onMessage(JSON.parse(new TextDecoder().decode(frame)) as HostMsg);
+        if (!frame) return;
+        const msg = JSON.parse(new TextDecoder().decode(frame)) as HostMsg;
+        if (msg.type === "ping") return;
+        if (msg.type === "disconnect") {
+          // The desktop ended it on purpose: no waiting for the transport to notice.
+          end();
+          this.close();
+          return;
+        }
+        h.onMessage(msg);
       } catch (e) {
         // A frame that does not parse is skipped, like an unknown field on the desktop.
         console.warn("remote rx error:", e);
@@ -129,6 +156,7 @@ export class Link {
     this.manuallyClosed = true;
     this.closed = true;
     clearTimeout(this.giveUp);
+    clearTimeout(this.watchdog);
     this.p.dc.close();
     this.p.pc.close();
   }

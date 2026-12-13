@@ -104,6 +104,9 @@ export function applyEvent(o: Opened, e: RemoteDelta): Opened {
 
 export function reduce(state: State, msg: HostMsg): State {
   switch (msg.type) {
+    case "disconnect":
+    case "ping":
+      return state;
     case "hello":
       return { ...state, hello: true };
     case "sessions": {

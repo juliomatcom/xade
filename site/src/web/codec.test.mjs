@@ -20,7 +20,7 @@ import {
   unpackOfferBytes,
 } from "./codec.ts";
 import { answerToSdp, offerToSdp, parseAnswerSdp } from "./sdp.ts";
-import { Link } from "./rtc.ts";
+import { LIVENESS_MS, Link } from "./rtc.ts";
 import { Chunker, MAX_CHUNK_PAYLOAD, MAX_MESSAGE, MAX_FRAME_SIZE, Reassembler, STALE_AFTER_MS } from "./chunk.ts";
 
 const fx = (name) => new Uint8Array(readFileSync(new URL(`./fixtures/${name}`, import.meta.url)));
@@ -259,7 +259,7 @@ function fakeLink() {
     pc.connectionState = s;
     pc.onconnectionstatechange();
   };
-  return { link, events, sent, open, state };
+  return { link, events, sent, open, state, dc };
 }
 
 test("ICE failing before the channel opens neither closes the link nor mutes it", () => {
@@ -277,6 +277,32 @@ test("the connection failing after the channel opened ends the link", () => {
   const { link, events, open, state } = fakeLink();
   open();
   state("failed");
+  assert.deepEqual(events, ["open", "close"]);
+  link.close();
+});
+
+function hostFrame(msg) {
+  const [chunk] = new Chunker().split(new TextEncoder().encode(JSON.stringify(msg)));
+  return { data: chunk.buffer };
+}
+
+test("a disconnect from the desktop closes the link at once", () => {
+  const { link, events, open, dc } = fakeLink();
+  open();
+  dc.onmessage(hostFrame({ type: "disconnect", reason: "disconnected" }));
+  assert.deepEqual(events, ["open", "close"]);
+  link.close();
+});
+
+test("pings keep a quiet link alive and silence past the watchdog closes it", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { link, events, open, dc } = fakeLink();
+  open();
+  t.mock.timers.tick(LIVENESS_MS - 1_000);
+  dc.onmessage(hostFrame({ type: "ping" }));
+  t.mock.timers.tick(LIVENESS_MS - 1_000);
+  assert.deepEqual(events, ["open"]);
+  t.mock.timers.tick(1_001);
   assert.deepEqual(events, ["open", "close"]);
   link.close();
 });
