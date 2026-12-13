@@ -444,3 +444,51 @@ async fn survives_a_rebound_phone_port_and_stray_datagrams() {
     host.send(&big_snapshot()).unwrap();
     assert!(recv_frame(&mut phone).await.len() > 100 * 1024);
 }
+
+/// The fingerprint in the offer must be the one the `Rtc` built later presents.
+#[tokio::test]
+async fn offer_fingerprint_matches_the_rtc_built_at_pairing() {
+    let pending = PendingHost::start(LO, vec![LO], Duration::from_secs(30))
+        .await
+        .unwrap();
+    let qr = pending.qr_url().to_string();
+    let pair_port = pending.pair_port();
+    let token = pending.offer().token_hex();
+    let waiter = tokio::spawn(pending.wait_for_answer());
+    let (answer, phone, runner) = phone_from_qr(&qr).await;
+    // The phone verifies the host's DTLS certificate against the offer's fingerprint, so a
+    // mismatch fails the handshake and the host never reaches the approval step.
+    let resp = http_get(
+        pair_port,
+        &format!("/pair?t={token}&ans={}", answer.pack().unwrap()),
+    )
+    .await;
+    assert!(resp.starts_with("HTTP/1.1 200"));
+    let mut host = waiter.await.unwrap().unwrap();
+    tokio::spawn(runner.run());
+    assert_eq!(host.sas_code(), phone.sas);
+    assert!(matches!(
+        next(&mut host).await,
+        HostEvent::AwaitingApproval { .. }
+    ));
+}
+
+/// A person pasting the answer by hand takes far longer than a DTLS handshake may. The host
+/// must not start that clock until the answer arrives. Slow: run with `--ignored`.
+#[tokio::test]
+#[ignore = "waits 50 s"]
+async fn a_slow_manual_paste_still_connects() {
+    let pending = PendingHost::start(LO, vec![LO], Duration::from_secs(120))
+        .await
+        .unwrap();
+    let qr = pending.qr_url().to_string();
+    tokio::time::sleep(Duration::from_secs(50)).await;
+    let (answer, phone, runner) = phone_from_qr(&qr).await;
+    let mut host = pending.submit_answer(answer).unwrap();
+    tokio::spawn(runner.run());
+    assert_eq!(host.sas_code(), phone.sas);
+    assert!(matches!(
+        next(&mut host).await,
+        HostEvent::AwaitingApproval { .. }
+    ));
+}

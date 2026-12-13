@@ -10,6 +10,8 @@ import type { ClientMsg, HostMsg } from "./types.ts";
 
 const GATHER_CAP_MS = 1500;
 const BUFFER_HIGH = 1 << 20;
+/// How long the desktop has to answer before the pairing is given up.
+const OPEN_TIMEOUT_MS = 5 * 60 * 1000;
 
 export interface Prepared {
   pc: RTCPeerConnection;
@@ -70,18 +72,27 @@ export class Link {
 
   constructor(p: Prepared, h: LinkHandlers) {
     this.p = p;
+    let opened = false;
     const close = () => {
       if (this.closed) return;
       this.closed = true;
       h.onClose();
     };
-    p.dc.onopen = () => h.onOpen();
-    p.dc.onclose = close;
-    p.dc.onerror = close;
+    p.dc.onopen = () => {
+      if (this.closed) return;
+      opened = true;
+      clearTimeout(giveUp);
+      h.onOpen();
+    };
+    // Until the channel has opened, a failure is not final: pasting the answer by hand can take
+    // longer than the browser's ICE checks last, and they resume once the desktop answers.
+    p.dc.onclose = () => opened && close();
+    p.dc.onerror = () => opened && close();
     p.pc.onconnectionstatechange = () => {
       // "disconnected" can heal (a Wi-Fi blip); only a final state ends the session.
-      if (["failed", "closed"].includes(p.pc.connectionState)) close();
+      if (["failed", "closed"].includes(p.pc.connectionState) && (opened || p.pc.connectionState === "closed")) close();
     };
+    const giveUp = setTimeout(() => opened || close(), OPEN_TIMEOUT_MS);
     p.dc.onmessage = (ev: MessageEvent) => {
       if (!(ev.data instanceof ArrayBuffer)) return;
       try {
@@ -92,7 +103,7 @@ export class Link {
         console.warn("remote rx error:", e);
       }
     };
-    if (p.dc.readyState === "open") queueMicrotask(() => h.onOpen());
+    if (p.dc.readyState === "open") queueMicrotask(() => p.dc.onopen?.(new Event("open")));
   }
 
   send(msg: ClientMsg): void {

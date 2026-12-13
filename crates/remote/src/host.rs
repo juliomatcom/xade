@@ -6,11 +6,12 @@
 //! equivalent SDPs from [`crate::sdp`].
 
 use std::collections::VecDeque;
-use std::net::{Ipv4Addr, SocketAddr};
+use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use sha2::{Digest, Sha256};
 use str0m::channel::{ChannelConfig, ChannelId};
 use str0m::config::Fingerprint;
 use str0m::ice::IceCreds;
@@ -75,6 +76,52 @@ impl AnswerSender {
     }
 }
 
+/// What the host's `Rtc` is made from, kept until an answer arrives.
+struct LocalRtc {
+    provider: Arc<str0m::crypto::CryptoProvider>,
+    cert: str0m::config::DtlsCert,
+    creds: IceCreds,
+    lan_ips: Vec<Ipv4Addr>,
+    udp_port: u16,
+    srflx: Option<SocketAddrV4>,
+}
+
+impl LocalRtc {
+    /// Builds the `Rtc` with the certificate the offer's fingerprint came from, its
+    /// candidates and the negotiated data channel.
+    fn build(self) -> Result<(Rtc, ChannelId), RemoteError> {
+        let mut rtc = Rtc::builder()
+            .set_crypto_provider(self.provider)
+            .set_dtls_cert(self.cert)
+            .set_local_ice_credentials(self.creds)
+            .build(Instant::now());
+        for ip in &self.lan_ips {
+            let cand = Candidate::host(SocketAddr::new((*ip).into(), self.udp_port), "udp")
+                .map_err(rtc_err)?;
+            rtc.add_local_candidate(cand);
+        }
+        if let Some(public) = self.srflx {
+            let base = SocketAddr::new(self.lan_ips[0].into(), self.udp_port);
+            match Candidate::server_reflexive(SocketAddr::V4(public), base, "udp") {
+                Ok(cand) => {
+                    rtc.add_local_candidate(cand);
+                }
+                Err(e) => tracing::debug!("remote: public address not usable: {e}"),
+            }
+        }
+        let channel = {
+            let mut api = rtc.direct_api();
+            api.set_ice_controlling(true);
+            api.create_data_channel(ChannelConfig {
+                label: CHANNEL_LABEL.into(),
+                negotiated: Some(CHANNEL_ID),
+                ..ChannelConfig::default()
+            })
+        };
+        Ok((rtc, channel))
+    }
+}
+
 /// Offer published, waiting for the phone's answer.
 pub struct PendingHost {
     offer: OfferPayload,
@@ -82,8 +129,7 @@ pub struct PendingHost {
     pair: PairListener,
     pair_port: u16,
     socket: UdpSocket,
-    rtc: Rtc,
-    channel: ChannelId,
+    local: LocalRtc,
     manual_tx: mpsc::Sender<AnswerPayload>,
     manual_rx: mpsc::Receiver<AnswerPayload>,
 }
@@ -119,42 +165,23 @@ impl PendingHost {
             ufrag: String::from_utf8_lossy(&ufrag).into_owned(),
             pass: String::from_utf8_lossy(&pwd).into_owned(),
         };
+        // The certificate is made now so the QR can carry its fingerprint, but the `Rtc` (whose
+        // DTLS handshake clock starts when it is built) only exists once an answer arrives:
+        // pasting an answer can take far longer than the handshake allows.
         let provider = Arc::new(str0m::crypto::from_feature_flags());
-        let mut rtc = Rtc::builder()
-            .set_crypto_provider(provider)
-            .set_local_ice_credentials(creds)
-            .build(Instant::now());
-        for ip in &lan_ips {
-            let cand =
-                Candidate::host(SocketAddr::new((*ip).into(), udp_port), "udp").map_err(rtc_err)?;
-            rtc.add_local_candidate(cand);
-        }
-        if let Some(public) = srflx {
-            let base = SocketAddr::new(lan_ips[0].into(), udp_port);
-            match Candidate::server_reflexive(SocketAddr::V4(public), base, "udp") {
-                Ok(cand) => {
-                    rtc.add_local_candidate(cand);
-                }
-                Err(e) => tracing::debug!("remote: public address not usable: {e}"),
-            }
-        }
-        let channel;
-        let fingerprint;
-        {
-            let mut api = rtc.direct_api();
-            api.set_ice_controlling(true);
-            fingerprint = api.local_dtls_fingerprint().clone();
-            channel = api.create_data_channel(ChannelConfig {
-                label: CHANNEL_LABEL.into(),
-                negotiated: Some(CHANNEL_ID),
-                ..ChannelConfig::default()
-            });
-        }
-        let fingerprint: [u8; 32] = fingerprint
-            .bytes
-            .as_slice()
-            .try_into()
-            .map_err(|_| RemoteError::Rtc("local dtls fingerprint is not sha-256".into()))?;
+        let cert = provider
+            .dtls_provider
+            .generate_certificate()
+            .ok_or_else(|| RemoteError::Rtc("could not make a dtls certificate".into()))?;
+        let fingerprint: [u8; 32] = Sha256::digest(&cert.certificate).into();
+        let local = LocalRtc {
+            provider,
+            cert,
+            creds,
+            lan_ips: lan_ips.clone(),
+            udp_port,
+            srflx,
+        };
 
         let offer = OfferPayload {
             fingerprint,
@@ -174,8 +201,7 @@ impl PendingHost {
             pair,
             pair_port,
             socket,
-            rtc,
-            channel,
+            local,
             manual_tx,
             manual_rx,
         })
@@ -209,8 +235,7 @@ impl PendingHost {
             offer,
             pair,
             socket,
-            rtc,
-            channel,
+            local,
             manual_tx,
             mut manual_rx,
             ..
@@ -220,7 +245,7 @@ impl PendingHost {
             r = pair.accept_pair() => r?,
             Some(a) = manual_rx.recv() => a,
         };
-        connect(offer, answer, socket, rtc, channel)
+        connect(offer, answer, socket, local)
     }
 
     /// Connects with an answer already in hand, closing the `/pair` listener.
@@ -228,11 +253,10 @@ impl PendingHost {
         let Self {
             offer,
             socket,
-            rtc,
-            channel,
+            local,
             ..
         } = self;
-        connect(offer, answer, socket, rtc, channel)
+        connect(offer, answer, socket, local)
     }
 }
 
@@ -290,10 +314,10 @@ fn connect(
     offer: OfferPayload,
     answer: AnswerPayload,
     socket: UdpSocket,
-    mut rtc: Rtc,
-    channel: ChannelId,
+    local_rtc: LocalRtc,
 ) -> Result<RemoteHost, RemoteError> {
     let local = socket.local_addr()?;
+    let (mut rtc, channel) = local_rtc.build()?;
     {
         let mut api = rtc.direct_api();
         api.set_remote_ice_credentials(IceCreds {
