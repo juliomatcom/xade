@@ -67,32 +67,38 @@ export interface LinkHandlers {
 export class Link {
   private readonly chunker = new Chunker();
   private readonly reasm = new Reassembler();
+  /// The page was told the link ended (at most once per life of the link).
   private closed = false;
+  /// `close()` was called here: the only state that makes `send` refuse by itself.
+  private manuallyClosed = false;
+  private opened = false;
+  private giveUp: ReturnType<typeof setTimeout> | undefined;
   private readonly p: Prepared;
 
   constructor(p: Prepared, h: LinkHandlers) {
     this.p = p;
-    let opened = false;
-    const close = () => {
+    const end = () => {
       if (this.closed) return;
       this.closed = true;
       h.onClose();
     };
     p.dc.onopen = () => {
-      if (this.closed) return;
-      opened = true;
-      clearTimeout(giveUp);
+      if (this.manuallyClosed) return;
+      this.opened = true;
+      this.closed = false;
+      clearTimeout(this.giveUp);
       h.onOpen();
     };
     // Until the channel has opened, a failure is not final: pasting the answer by hand can take
     // longer than the browser's ICE checks last, and they resume once the desktop answers.
-    p.dc.onclose = () => opened && close();
-    p.dc.onerror = () => opened && close();
+    p.dc.onclose = () => this.opened && end();
+    p.dc.onerror = () => this.opened && end();
     p.pc.onconnectionstatechange = () => {
       // "disconnected" can heal (a Wi-Fi blip); only a final state ends the session.
-      if (["failed", "closed"].includes(p.pc.connectionState) && (opened || p.pc.connectionState === "closed")) close();
+      const state = p.pc.connectionState;
+      if (state === "closed" || (state === "failed" && this.opened)) end();
     };
-    const giveUp = setTimeout(() => opened || close(), OPEN_TIMEOUT_MS);
+    this.giveUp = setTimeout(() => this.opened || end(), OPEN_TIMEOUT_MS);
     p.dc.onmessage = (ev: MessageEvent) => {
       if (!(ev.data instanceof ArrayBuffer)) return;
       try {
@@ -107,8 +113,9 @@ export class Link {
   }
 
   send(msg: ClientMsg): void {
-    if (this.closed || this.p.dc.readyState !== "open") {
-      console.warn("remote: message not sent, the channel is", this.closed ? "closed" : this.p.dc.readyState);
+    // The channel itself is the truth: a flag set while it was still connecting must not mute it.
+    if (this.manuallyClosed || this.p.dc.readyState !== "open") {
+      console.warn("remote: message not sent, the channel is", this.manuallyClosed ? "closed" : this.p.dc.readyState);
       return;
     }
     for (const c of this.chunker.split(new TextEncoder().encode(JSON.stringify(msg)))) {
@@ -119,7 +126,9 @@ export class Link {
   }
 
   close(): void {
+    this.manuallyClosed = true;
     this.closed = true;
+    clearTimeout(this.giveUp);
     this.p.dc.close();
     this.p.pc.close();
   }

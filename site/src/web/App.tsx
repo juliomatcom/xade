@@ -41,7 +41,10 @@ export default function App() {
   const link = useRef<Link | null>(null);
   const started = useRef(false);
 
-  const send = useCallback((m: ClientMsg) => link.current?.send(m), []);
+  const send = useCallback((m: ClientMsg) => {
+    if (!link.current) console.warn("remote: no link");
+    link.current?.send(m);
+  }, []);
 
   useEffect(() => {
     if (started.current) return;

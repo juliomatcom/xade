@@ -20,6 +20,7 @@ import {
   unpackOfferBytes,
 } from "./codec.ts";
 import { answerToSdp, offerToSdp, parseAnswerSdp } from "./sdp.ts";
+import { Link } from "./rtc.ts";
 import { Chunker, MAX_CHUNK_PAYLOAD, MAX_MESSAGE, MAX_FRAME_SIZE, Reassembler, STALE_AFTER_MS } from "./chunk.ts";
 
 const fx = (name) => new Uint8Array(readFileSync(new URL(`./fixtures/${name}`, import.meta.url)));
@@ -240,4 +241,42 @@ test("stale incomplete frames are evicted", () => {
 test("an answer that is not a DTLS client is refused", () => {
   const passive = readFileSync(new URL("./fixtures/answer.sdp", import.meta.url), "utf8").replace("a=setup:active", "a=setup:passive");
   assert.throws(() => parseAnswerSdp(passive), /DTLS client/);
+});
+
+// ---- Link: a failed ICE state while waiting for the desktop's answer is not the end ----
+
+function fakeLink() {
+  const sent = [];
+  const dc = { readyState: "connecting", bufferedAmount: 0, send: (c) => sent.push(c), close() {} };
+  const pc = { connectionState: "connecting", close() {} };
+  const events = [];
+  const link = new Link({ pc, dc }, { onOpen: () => events.push("open"), onMessage() {}, onClose: () => events.push("close") });
+  const open = () => {
+    dc.readyState = "open";
+    dc.onopen();
+  };
+  const state = (s) => {
+    pc.connectionState = s;
+    pc.onconnectionstatechange();
+  };
+  return { link, events, sent, open, state };
+}
+
+test("ICE failing before the channel opens neither closes the link nor mutes it", () => {
+  const { link, events, sent, open, state } = fakeLink();
+  state("failed");
+  assert.deepEqual(events, []);
+  open();
+  assert.deepEqual(events, ["open"]);
+  link.send({ type: "subscribe", id: "s", kind: "single" });
+  assert.equal(sent.length, 1);
+  link.close();
+});
+
+test("the connection failing after the channel opened ends the link", () => {
+  const { link, events, open, state } = fakeLink();
+  open();
+  state("failed");
+  assert.deepEqual(events, ["open", "close"]);
+  link.close();
 });
