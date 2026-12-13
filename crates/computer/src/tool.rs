@@ -119,7 +119,7 @@ pub(crate) fn definition() -> Value {
     let boolean = json!({"type": "boolean"});
     json!({
         "name": NAME,
-        "description": "Control apps on the user's computer (never Xade itself). Start with \
+        "description": "Control apps on the user's computer (never Xade Code itself). Start with \
             observe: it lists windows and the numbered elements of one window. Act on a mark; \
             use x,y (pixels of the last screenshot) only for things with no mark. Marks go \
             stale after any action: observe again to check the result.",

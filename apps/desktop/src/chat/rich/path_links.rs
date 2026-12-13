@@ -1,4 +1,4 @@
-//! Turns file paths in message markdown into links that open the file in Xade's editor.
+//! Turns file paths in message markdown into links that open the file in Xade Code's editor.
 
 use std::collections::HashMap;
 use std::ops::Range;
@@ -95,7 +95,7 @@ impl PathLinks {
 
 /// Rewrites plain-text and inline-code paths that `exists` accepts (resolved against `cwd`)
 /// into links, and hooks existing markdown links (`file://` or local paths) that resolve to an
-/// existing file so they open in Xade's editor instead of the system browser.
+/// existing file so they open in Xade Code's editor instead of the system browser.
 fn linkify(
     text: &str,
     cwd: &Path,

@@ -69,7 +69,7 @@ pub struct HomeState {
     pub pending: std::collections::HashSet<ProviderId>,
     /// The provider chosen in the top bar for new sessions; memory only.
     pub provider_pick: Option<ProviderId>,
-    /// Provider of the latest Xade session, the default for new ones.
+    /// Provider of the latest Xade Code session, the default for new ones.
     pub last_provider: Option<ProviderId>,
     /// `None` lists every origin.
     pub origin: Option<SessionOrigin>,

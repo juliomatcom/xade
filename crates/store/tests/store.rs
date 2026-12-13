@@ -638,7 +638,7 @@ fn last_model_choice_carries_model_effort_and_auto() {
     assert_eq!(last, Some(("opus".to_string(), Effort::High, true)));
 }
 
-/// Inserts an Xade session of `provider` with `model`, `age` seconds old.
+/// Inserts an Xade Code session of `provider` with `model`, `age` seconds old.
 fn add_provider_session(f: &Fixture, provider: ProviderId, model: &str, age: i64) -> SessionId {
     let mut s = session(f.ws, "p", f.base - Duration::seconds(age));
     s.provider_id = provider;
@@ -665,7 +665,7 @@ fn last_model_choice_and_last_provider_are_per_provider() {
     assert_eq!(
         block_on(f.reader.last_provider()).unwrap(),
         Some(ProviderId::Antigravity),
-        "the newest Xade session decides"
+        "the newest Xade Code session decides"
     );
     // A provider with no session has no choice; another provider's session never stands in.
     let g = Fixture::new();

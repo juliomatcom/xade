@@ -230,7 +230,7 @@ pub struct App {
     picker_generation: u64,
     /// The file quick-open, when open.
     pub file_picker: Option<FilePicker>,
-    /// Sessions running outside Xade, by provider session id.
+    /// Sessions running outside Xade Code, by provider session id.
     pub running: HashMap<String, RunningSession>,
     /// Awaiting confirmation to open a session that is running elsewhere.
     pub pending_open: Option<PendingOpen>,
@@ -271,7 +271,7 @@ pub struct App {
     running_inflight: bool,
     /// What the last running poll found, so an unchanged one does not wake the UI.
     running_last: (Vec<RunningSession>, Vec<running::TranscriptStat>),
-    /// Provider session ids of fork snapshot turns running now; Xade's own, so they never count
+    /// Provider session ids of fork snapshot turns running now; Xade Code's own, so they never count
     /// as sessions running elsewhere.
     throwaways: HashSet<String>,
     running_polled: bool,
@@ -674,7 +674,7 @@ impl App {
             Err(payload) => {
                 let msg = xade_core::panic_message(&*payload);
                 let report = ErrorReport::new(
-                    "Xade hit an internal error",
+                    "Xade Code hit an internal error",
                     format!("A bug stopped part of the {what}: {msg}\nXade is still running."),
                 )
                 .with_details(logging::take_panic_details().unwrap_or_default());

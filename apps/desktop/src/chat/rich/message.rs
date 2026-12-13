@@ -142,7 +142,7 @@ pub fn attached_images(text: &str) -> Vec<&str> {
     found
 }
 
-/// Previews under a user message of the images it attaches. A path Xade may not read is
+/// Previews under a user message of the images it attaches. A path Xade Code may not read is
 /// skipped (its `@path` text is already in the message); one that is gone shows a quiet note.
 pub fn attached_image_previews(
     ui: &mut egui::Ui,

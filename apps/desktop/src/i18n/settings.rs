@@ -223,7 +223,7 @@ pub const EN: Strings = Strings {
     },
     backup_refused_title: "Cannot import this file",
     backup_ok: "OK",
-    backup_exported: |at, version| format!("Exported {at} by Xade {version}."),
+    backup_exported: |at, version| format!("Exported {at} by Xade Code {version}."),
     backup_adds: |workspaces, sessions, multis| {
         format!(
             "{}, {} and {} to add.",
@@ -244,7 +244,7 @@ pub const EN: Strings = Strings {
     backup_settings_none: "This backup has no settings; yours stay as they are.",
     backup_confirm_title: "Import backup?",
     backup_kept_note:
-        "Anything already in Xade is kept. Importing the same file again adds nothing.",
+        "Anything already in Xade Code is kept. Importing the same file again adds nothing.",
     backup_import: "Import",
     backup_cancel: "Cancel",
     backup_err_read_conversations: |e| format!("Could not read the conversations: {e}"),
@@ -253,21 +253,21 @@ pub const EN: Strings = Strings {
     backup_err_export_stopped: |e| format!("The export stopped unexpectedly: {e}"),
     backup_err_read: |path, e| format!("Could not read {path}: {e}"),
     backup_corrupt: "The selected file is corrupt or not a valid JSON backup.",
-    backup_not_a_backup: "This file is not a Xade backup.",
+    backup_not_a_backup: "This file is not a Xade Code backup.",
     backup_no_format_version:
-        "This backup has no valid format version, so Xade cannot tell how to read it.",
+        "This backup has no valid format version, so Xade Code cannot tell how to read it.",
     backup_newer_format: |version, supported| {
         format!(
-            "This backup uses format version {version}, newer than this Xade understands \
-             ({supported}). Update Xade to import it."
+            "This backup uses format version {version}, newer than this Xade Code understands \
+             ({supported}). Update Xade Code to import it."
         )
     },
     backup_no_schema_version:
-        "This backup has no valid database version, so Xade cannot tell how to read it.",
+        "This backup has no valid database version, so Xade Code cannot tell how to read it.",
     backup_newer_schema: |schema, supported| {
         format!(
-            "This backup was made with a newer database version ({schema}) than this Xade \
-             supports ({supported}). Update Xade to import it."
+            "This backup was made with a newer database version ({schema}) than this Xade Code \
+             supports ({supported}). Update Xade Code to import it."
         )
     },
     backup_incompatible: |e| {

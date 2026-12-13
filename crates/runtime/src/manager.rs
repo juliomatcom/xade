@@ -635,7 +635,7 @@ impl SessionManager {
         }
     }
 
-    /// `text` as `/remember` or `/forget`, which Xade answers itself while memory is on.
+    /// `text` as `/remember` or `/forget`, which Xade Code answers itself while memory is on.
     fn memory_command(&self, text: &str) -> Option<MemorySlashCmd> {
         self.memory.as_ref().filter(|m| m.is_enabled())?;
         parse_memory_slash_cmd(text)
@@ -839,7 +839,7 @@ impl SessionManager {
         }
     }
 
-    /// Skips sessions Xade owns or runs, transcripts not newer than the stored row, and
+    /// Skips sessions Xade Code owns or runs, transcripts not newer than the stored row, and
     /// sessions from throwaway directories; first prunes what earlier runs left of those.
     async fn apply_import(&mut self, batches: Vec<(ProviderId, Vec<ImportedSession>)>) {
         let (mut imported, mut updated, mut skipped) = (0u32, 0u32, 0u32);
@@ -873,7 +873,7 @@ impl SessionManager {
                 }
                 let id = match index.get(&imp.provider_session_id) {
                     Some(r) if r.origin == SessionOrigin::Xade => continue,
-                    // Open in Xade: what another process wrote comes in once it is closed (a
+                    // Open in Xade Code: what another process wrote comes in once it is closed (a
                     // reload), so the provider must offer it again.
                     Some(r)
                         if self.dormant.contains_key(&r.id)
@@ -1002,7 +1002,7 @@ impl SessionManager {
         if session.origin != SessionOrigin::Xade {
             return fail(
                 self,
-                "Only sessions created in Xade can be deleted here.".into(),
+                "Only sessions created in Xade Code can be deleted here.".into(),
             );
         }
         if session.multi_session_id.is_some() {
@@ -1089,7 +1089,10 @@ impl SessionManager {
             Err(e) => return fail(self, format!("Could not rewind the session: {e}")),
         };
         if session.origin != SessionOrigin::Xade || session.multi_session_id.is_some() {
-            return fail(self, "Only sessions created in Xade can be rewound.".into());
+            return fail(
+                self,
+                "Only sessions created in Xade Code can be rewound.".into(),
+            );
         }
         let Some(from_seq) = messages
             .iter()

@@ -1337,7 +1337,7 @@ fn only_messages_of_tracked_turns_get_a_rewind_button_while_idle() {
     assert_eq!(drawn(&mut v), 0, "not while a rewind runs");
     v.rewind.busy = false;
     v.session.origin = xade_core::SessionOrigin::ClaudeCode;
-    assert_eq!(drawn(&mut v), 0, "only Xade's own sessions");
+    assert_eq!(drawn(&mut v), 0, "only Xade Code's own sessions");
 }
 
 #[test]

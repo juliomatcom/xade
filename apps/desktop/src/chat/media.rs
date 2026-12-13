@@ -64,7 +64,7 @@ impl MediaKey {
         MediaKey::file(path, cwd)
     }
 
-    /// `File`, or `Outside` when Xade may not read `path` (`scope::may_read`).
+    /// `File`, or `Outside` when Xade Code may not read `path` (`scope::may_read`).
     fn file(path: PathBuf, cwd: &Path) -> MediaKey {
         if crate::workspace::scope::may_read(&path, cwd) {
             MediaKey::File(path)

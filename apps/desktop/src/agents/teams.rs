@@ -45,7 +45,7 @@ impl App {
         self.saved_teams.iter().find(|t| t.id == id)
     }
 
-    /// The whole list, as read now: what another Xade process saved or deleted since counts as
+    /// The whole list, as read now: what another Xade Code process saved or deleted since counts as
     /// a save or delete here, so open dialogs follow it.
     pub(crate) fn on_teams_listed(&mut self, teams: Vec<SavedTeam>) {
         let gone: Vec<TeamId> = self

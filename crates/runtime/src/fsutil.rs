@@ -1,4 +1,4 @@
-//! The lock and the atomic write shared by every file Xade keeps for memory and saved teams.
+//! The lock and the atomic write shared by every file Xade Code keeps for memory and saved teams.
 
 use std::ffi::OsString;
 use std::fs::{File, TryLockError};

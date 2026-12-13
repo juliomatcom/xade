@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.31.0
+
+- **Xade is now Xade Code**: the app, site and docs use the new name, the website moved to xadecode.com, and updates are announced on [@xadecode](https://x.com/xadecode) on X.
+- **Agent Teams in the site menu**: the website's Highlights menu now includes Agent Teams.
+
 ## 0.30.2
 
 - **Reliable Remote Relay over mobile data & slow links**: fixed manual copy/paste pairing over 5G and Wi-Fi (pre-open ICE backoff no longer mutes the channel, and the desktop DTLS timer starts fresh when you paste the answer), added an explicit **Disconnect** farewell + 25 s liveness watchdog so the phone updates immediately when desktop disconnects, kept phone screens awake via Screen Wake Lock while connected, and added a built-in how-it-works walkthrough in the desktop Remote Relay modal.

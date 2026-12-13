@@ -6,7 +6,7 @@ import { activeLocale, href, LOCALE_LABEL, LOCALE_NAME, LOCALE_TAGS, LOCALES, pa
 // Legal name shown in the footer.
 const OWNER = "Julio César Martín Cabrera";
 export const REPO = "https://github.com/juliomatcom/xade";
-const X_PROFILE = "https://x.com/juliomatcom";
+const X_PROFILE = "https://x.com/xadecode";
 export const RELEASES = `${REPO}/releases/latest`;
 export const INSTALL = `curl -fsSL https://raw.githubusercontent.com/juliomatcom/xade/main/scripts/install.sh | sh`;
 export const INSTALL_WIN = `irm https://raw.githubusercontent.com/juliomatcom/xade/main/scripts/install.ps1 | iex`;
@@ -252,6 +252,12 @@ function useFeatureMenuItems() {
   const { t } = useTranslation();
   return [
     {
+      href: href("/teams/"),
+      title: t("layout.header.teams"),
+      desc: t("layout.featuresMenu.teams"),
+      icon: <TeamsIcon className="size-4 shrink-0 text-jade" />,
+    },
+    {
       href: href("/local-ai/"),
       title: t("layout.header.localAi"),
       desc: t("layout.featuresMenu.localAi"),
@@ -403,16 +409,12 @@ export function Header() {
       <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-3 py-4 sm:px-6">
         <div className="flex shrink-0 items-center gap-4">
           <a href={href("/")} className="flex items-center gap-2.5 text-lg font-semibold text-white">
-            <img src="/favicon.svg" alt={t("layout.logoAlt")} width={28} height={28} className="size-7" /> Xade
+            <img src="/favicon.svg" alt={t("layout.logoAlt")} width={28} height={28} className="size-7" /> Xade Code
           </a>
           <RustBadge href={href("/#powered-by-rust")} className="hidden border-l border-edge pl-4 sm:flex" />
         </div>
 
         <nav aria-label={t("layout.nav.main")} className="flex items-center gap-3 text-sm font-medium text-white md:gap-5">
-          <a href={href("/teams/")} className="flex items-center gap-1.5 whitespace-nowrap transition hover:text-jade">
-            <TeamsIcon className="size-4 text-jade" />
-            <span>{t("layout.header.teams")}</span>
-          </a>
           <a href={href("/remote/")} aria-label={t("layout.header.remote")} className="flex items-center gap-1.5 whitespace-nowrap transition hover:text-jade">
             <RemoteIcon className="size-4 text-jade" />
             <span className="hidden sm:inline">{t("layout.header.remote")}</span>
@@ -452,10 +454,6 @@ export function Header() {
           className="border-t border-edge/60 bg-ink/95 px-3 py-4 backdrop-blur-md sm:px-6 md:hidden"
         >
           <div className="flex flex-col gap-1 text-sm font-medium text-white">
-            <a href={href("/teams/")} onClick={() => setMenuOpen(false)} className="flex items-center gap-2 rounded-lg px-3 py-2 transition hover:bg-slab hover:text-jade">
-              <TeamsIcon className="size-4 text-jade" />
-              <span>{t("layout.header.teams")}</span>
-            </a>
             <a href={href("/remote/")} onClick={() => setMenuOpen(false)} className="flex items-center gap-2 rounded-lg px-3 py-2 transition hover:bg-slab hover:text-jade">
               <RemoteIcon className="size-4 text-jade" />
               <span>{t("layout.header.remote")}</span>
@@ -503,7 +501,7 @@ export function Footer() {
         <div className="grid gap-10 sm:grid-cols-2 lg:grid-cols-5">
           <div className="lg:col-span-2">
             <a href={href("/")} className="flex items-center gap-2.5 text-lg font-semibold text-white">
-              <img src="/favicon.svg" alt="" width={28} height={28} className="size-7" /> Xade
+              <img src="/favicon.svg" alt="" width={28} height={28} className="size-7" /> Xade Code
             </a>
             <p className="mt-4 max-w-sm text-sm leading-relaxed text-slate-400">
               {t("layout.footer.tagline")}

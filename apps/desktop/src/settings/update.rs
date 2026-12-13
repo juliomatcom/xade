@@ -1,4 +1,4 @@
-//! Background startup check for a newer GitHub release of Xade, and the in-app update that
+//! Background startup check for a newer GitHub release of Xade Code, and the in-app update that
 //! runs the official installer and starts the new copy.
 
 use std::io::Read;
@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 /// The install page: where the Update dialog sends someone whose update failed.
-pub const INSTALL_URL: &str = "https://xade.pro/#install";
+pub const INSTALL_URL: &str = "https://xadecode.com/#install";
 pub const CURRENT_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 const RELEASES_API: &str = "https://api.github.com/repos/juliomatcom/xade/releases/latest";
@@ -272,7 +272,7 @@ fn relaunch_path_in(
     installed.filter(|p| p.exists()).unwrap_or(exe)
 }
 
-/// Starts the freshly installed Xade, detached and once this process has exited (and saved what
+/// Starts the freshly installed Xade Code, detached and once this process has exited (and saved what
 /// it restores), or after a short timeout.
 pub fn spawn_relaunch() -> Result<(), String> {
     let current = std::env::current_exe().map_err(|e| e.to_string())?;

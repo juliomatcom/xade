@@ -193,7 +193,7 @@ impl App {
         });
     }
 
-    /// Provider session ids Xade runs itself: its live sessions and its fork snapshot turns.
+    /// Provider session ids Xade Code runs itself: its live sessions and its fork snapshot turns.
     pub(super) fn live_provider_ids(&self) -> HashSet<String> {
         self.sessions
             .values()
@@ -203,7 +203,7 @@ impl App {
             .collect()
     }
 
-    /// Stores a poll: the fork state of Xade's live sessions, the other sessions as running
+    /// Stores a poll: the fork state of Xade Code's live sessions, the other sessions as running
     /// elsewhere, and a queued re-import when that set changed.
     pub(super) fn on_running(
         &mut self,
@@ -264,7 +264,7 @@ impl App {
         }
     }
 
-    /// The process running this session outside Xade, unless Xade has it live itself.
+    /// The process running this session outside Xade Code, unless Xade Code has it live itself.
     pub fn running_for(&self, card: &SessionCard) -> Option<&RunningSession> {
         let id = card.session_id()?;
         if self.is_live(id) {
@@ -312,7 +312,7 @@ impl App {
 
     /// Opens the "New Multi-Session" dialog for the currently selected workspace.
     pub fn open_multi_create(&mut self) {
-        // Another Xade window may have saved teams since the list was read.
+        // Another Xade Code window may have saved teams since the list was read.
         self.list_teams();
         let Some(ws_id) = self.home.scope else {
             return;

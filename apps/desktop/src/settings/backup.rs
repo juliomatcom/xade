@@ -240,7 +240,7 @@ fn read_memory(dir: &Path) -> Result<BTreeMap<String, String>, String> {
             Ok(text) => {
                 out.insert(name, text);
             }
-            // A file that is not text is not memory Xade wrote.
+            // A file that is not text is not memory Xade Code wrote.
             Err(e) if e.kind() == std::io::ErrorKind::InvalidData => {
                 tracing::warn!(path = %path.display(), "memory file skipped: not UTF-8");
             }
@@ -513,7 +513,7 @@ fn write_atomic(path: &Path, text: &str) -> std::io::Result<()> {
 mod tests {
     use super::*;
 
-    const NOT_A_BACKUP: &str = "This file is not a Xade backup.";
+    const NOT_A_BACKUP: &str = "This file is not a Xade Code backup.";
     const CORRUPT: &str = "The selected file is corrupt or not a valid JSON backup.";
     use std::future::Future;
     use xade_core::{
@@ -857,7 +857,7 @@ mod tests {
     #[test]
     fn a_newer_or_missing_format_version_is_refused_with_advice() {
         let newer = rejects(|v| v["format_version"] = Value::from(BACKUP_FORMAT_VERSION + 1));
-        assert!(newer.contains("Update Xade"), "{newer}");
+        assert!(newer.contains("Update Xade Code"), "{newer}");
         for bad in [Value::from(0), Value::from("1"), Value::Null] {
             let msg = rejects(|v| v["format_version"] = bad);
             assert!(msg.contains("format version"), "{msg}");
@@ -871,7 +871,7 @@ mod tests {
     #[test]
     fn a_newer_database_schema_is_refused_with_advice() {
         let msg = rejects(|v| v["schema_version"] = Value::from(xade_store::SCHEMA_VERSION + 1));
-        assert!(msg.contains("newer database version") && msg.contains("Update Xade"));
+        assert!(msg.contains("newer database version") && msg.contains("Update Xade Code"));
     }
 
     #[test]

@@ -1,6 +1,6 @@
 //! Quick-open popup (Cmd+P): fuzzy match by name or path over the files of the selected
 //! workspace, or of every listed workspace when none is selected; Enter opens the selection in
-//! Xade's editor.
+//! Xade Code's editor.
 
 use std::path::PathBuf;
 

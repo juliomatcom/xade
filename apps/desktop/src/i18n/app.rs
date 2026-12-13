@@ -111,14 +111,13 @@ pub struct Strings {
     /// Support button: star the repository.
     pub support_star: &'static str,
     /// Support dialog: the X section's note (say hi, share).
-    pub support_follow_note: &'static str,
     /// Support button: follow on X.
     pub support_follow_x: &'static str,
     /// Support button: copy the website link.
     pub support_copy_link: &'static str,
     /// Support button after the link was copied.
     pub support_copied: &'static str,
-    /// Support button: post about Xade on X.
+    /// Support button: post about Xade Code on X.
     pub support_share_x: &'static str,
     /// Support dialog: other ways to help.
     pub support_feedback_note: &'static str,
@@ -389,7 +388,7 @@ pub const EN: Strings = Strings {
     quit_none_running: "No session is running any more.",
     quit_one_running: "1 session is still running. Quitting stops it and cuts its current turn short.",
     quit_many_running: |n| format!("{n} sessions are still running. Quitting stops them and cuts their current turns short."),
-    quit_title: "Quit Xade?",
+    quit_title: "Quit Xade Code?",
     quit_button: "Quit",
     delete_untitled_multi: "New Multi-Session",
     delete_untitled_session: "New session",
@@ -398,8 +397,8 @@ pub const EN: Strings = Strings {
     delete_history_codex: "Codex history",
     delete_history_opencode: "OpenCode history",
     delete_history_grok: "Grok history",
-    delete_session_body: |title, history| format!("\u{201c}{title}\u{201d} will be removed from Xade and its {history} will be deleted. This can't be undone."),
-    delete_session_body_kept: |title| format!("\u{201c}{title}\u{201d} will be removed from Xade. Copilot keeps its own copy in ~/.copilot. This can't be undone."),
+    delete_session_body: |title, history| format!("\u{201c}{title}\u{201d} will be removed from Xade Code and its {history} will be deleted. This can't be undone."),
+    delete_session_body_kept: |title| format!("\u{201c}{title}\u{201d} will be removed from Xade Code. Copilot keeps its own copy in ~/.copilot. This can't be undone."),
     delete_team_title: "Delete team forever?",
     delete_team_body: |name| format!("\u{201c}{name}\u{201d} will be deleted, with its instructions.md and its team memory file. Past chats stay. This can't be undone."),
     delete_multi_title: "Delete multi-session forever?",
@@ -411,20 +410,19 @@ pub const EN: Strings = Strings {
     about_up_to_date: "(Up to date)",
     about_commit: "Commit",
     about_update_to: |latest| format!("Update to v{latest}"),
-    update_title: "Update Xade",
+    update_title: "Update Xade Code",
     update_install: |version| format!("Install v{version}"),
     update_installing: |version| format!("Installing v{version}\u{2026}"),
     update_installed: |version| format!("v{version} is installed."),
-    update_restart: "Restart Xade",
+    update_restart: "Restart Xade Code",
     update_later: "Later",
     update_retry: "Retry",
     update_manual: "Install manually",
     update_release_notes: "Release page",
     update_busy_warning: "Active sessions will be stopped on restart.",
-    support_title: "Support Xade",
-    support_intro: "Xade is free, open source (MIT) and independent. If it helps you, here is how to help back.",
+    support_title: "Support Xade Code",
+    support_intro: "Xade Code is free, open source (MIT) and independent. If it helps you, here is how to help back.",
     support_star: "Star us on GitHub",
-    support_follow_note: "Hi, I'm Julio. I'm building Xade in my free time. Say hi on X, or share Xade with a friend or your team.",
     support_follow_x: "Connect on X",
     support_copy_link: "Copy link",
     support_copied: "Link copied",
@@ -441,13 +439,13 @@ pub const EN: Strings = Strings {
     help_auto_button: "The Auto button",
     help_data_folder: "the data folder",
     help_q_report: "How do I report a bug?",
-    help_a_report: "Open an issue on GitHub with what you did, what you expected and the last lines of the log. When Xade shows an error, its Open GitHub issue button fills the issue in for you, with your home folder and emails masked.",
+    help_a_report: "Open an issue on GitHub with what you did, what you expected and the last lines of the log. When Xade Code shows an error, its Open GitHub issue button fills the issue in for you, with your home folder and emails masked.",
     help_q_logs: "Where are the logs?",
     help_a_logs: |data| format!("In {data}/logs, one file per day, the last 7 kept. A crash also writes a crash-*.txt file there."),
-    help_q_data: "Where does Xade keep my data?",
+    help_q_data: "Where does Xade Code keep my data?",
     help_a_data: |data| format!("Everything lives in {data}: workspace.db (sessions and messages), settings.json, windows.txt (windows to reopen), rewind/ (copies of the files each turn changed, so Rewind can put them back) and the fork prompts. Set XADE_DATA_DIR to use another folder."),
     help_q_delete: "How do I delete a session?",
-    help_a_delete: "Use the trash button at the bottom right of its card on Home. It deletes the session and the CLI's own copy of it, and can't be undone. Only sessions started in Xade have one; sessions imported from Claude Code or Codex stay as they are in their CLI.",
+    help_a_delete: "Use the trash button at the bottom right of its card on Home. It deletes the session and the CLI's own copy of it, and can't be undone. Only sessions started in Xade Code have one; sessions imported from Claude Code or Codex stay as they are in their CLI.",
     help_q_remove_folder: "How do I remove a folder from the sidebar?",
     help_a_remove_folder: "Right-click it and choose Close workspace. Its sessions are kept and it comes back when you open one of them.",
     help_q_reset: "How do I reset my settings?",
@@ -455,17 +453,17 @@ pub const EN: Strings = Strings {
     help_q_cache: "What does \u{201c}Cache expired\u{201d} mean?",
     help_a_cache: "A session idle for over an hour has lost its prompt cache, so the next message resends the whole conversation at full price. Changing the model or thinking effort does the same.",
     help_q_yellow_dot: "Why does a session have a yellow dot?",
-    help_a_yellow_dot: "It is open in another process, such as the CLI in a terminal; the dot pulses while that one is working. Xade asks before opening it, because sending from both places mixes up the conversation.",
+    help_a_yellow_dot: "It is open in another process, such as the CLI in a terminal; the dot pulses while that one is working. Xade Code asks before opening it, because sending from both places mixes up the conversation.",
     help_q_terminal: "My terminal sessions don't show up.",
-    help_a_terminal: "Xade imports Claude Code and Codex sessions at startup (Antigravity, OpenCode, Grok and Copilot sessions made outside Xade are not imported). Click Refresh sessions at the bottom of the sidebar to import new ones now.",
+    help_a_terminal: "Xade Code imports Claude Code and Codex sessions at startup (Antigravity, OpenCode, Grok and Copilot sessions made outside Xade Code are not imported). Click Refresh sessions at the bottom of the sidebar to import new ones now.",
     help_q_send_while: "Can I send while the agent is working?",
     help_a_send_while: |send, other| format!("Yes. {send} sends the default way (queued until the turn ends, or steering when send_while_running is \"steer\" in settings); {other} does the other one."),
     help_q_computer: "What is Computer Use?",
     help_a_computer: |chord| format!(
-        "The button after Auto lets a session see and control other apps, never Xade itself, with \
+        "The button after Auto lets a session see and control other apps, never Xade Code itself, with \
          Claude Code, Codex 0.171 or newer, OpenCode, Copilot or Local AI. Windows and Linux X11 \
          are a preview. Background works behind your windows; OS cursor uses your mouse and keyboard. On macOS, \
-         grant Accessibility and Screen Recording to Cua Driver, not Xade. Xade does not save \
+         grant Accessibility and Screen Recording to Cua Driver, not Xade Code. Xade Code does not save \
          screenshots or what the tool types, but text read from windows is saved with the chat \
          and the CLI keeps its own full history. Press {chord} to stop it."
     ),
@@ -473,7 +471,7 @@ pub const EN: Strings = Strings {
     help_a_auto: |button| format!("It approves the session's tool requests, code changes included, without asking. {button} turns it off again."),
     help_q_shortcuts: "Where are the keyboard shortcuts?",
     help_a_shortcuts: "Press ? anywhere outside a text box. Every shortcut can be changed in the shortcuts block of settings.json.",
-    whats_new_title: "What's new in Xade",
+    whats_new_title: "What's new in Xade Code",
     whats_new_reset: "Your font and colors were reset to the new defaults. Your previous settings are saved here:",
     whats_new_copy_path: "Copy path",
     whats_new_open_backup: "Open backup",
@@ -512,7 +510,7 @@ pub const EN: Strings = Strings {
     err_save_file: "Could not save the file",
     err_save_image: |e| format!("Could not save the image: {e}"),
     err_saving_disabled: "Saving is disabled",
-    err_saving_disabled_body: |reason| format!("{reason}. New messages and sessions are no longer saved; restart Xade to recover."),
+    err_saving_disabled_body: |reason| format!("{reason}. New messages and sessions are no longer saved; restart Xade Code to recover."),
     err_read: |what| format!("Could not read {what}"),
     err_read_usage: "usage limits",
     err_read_sessions: "sessions",
@@ -534,9 +532,9 @@ pub const EN: Strings = Strings {
     loading_saving: "Saving workspaces\u{2026}",
     loading_theme: "Applying theme\u{2026}",
     settings_restored: "Settings restored to defaults (old file kept as settings.json.bak)",
-    backup_export_title: "Export Xade backup",
-    backup_import_title: "Import Xade backup",
-    backup_filter: "Xade backup",
+    backup_export_title: "Export Xade Code backup",
+    backup_import_title: "Import Xade Code backup",
+    backup_filter: "Xade Code backup",
     backup_check_stopped: |e| format!("The check stopped unexpectedly: {e}"),
     backup_saved: |path, sessions, multi| format!("Backup saved to {path} ({sessions} sessions, {multi} multi-sessions)"),
     backup_export_failed: "Export failed",

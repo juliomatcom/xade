@@ -234,7 +234,7 @@ impl MemoryStore {
         Ok(parse_memory_entries(&read(&self.team_path(team))?))
     }
 
-    /// Applies `op` under the folder's lock, so sessions and other Xade processes never lose each
+    /// Applies `op` under the folder's lock, so sessions and other Xade Code processes never lose each
     /// other's entries.
     pub fn mutate(
         &self,

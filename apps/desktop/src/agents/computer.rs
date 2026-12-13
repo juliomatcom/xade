@@ -175,7 +175,7 @@ impl App {
         self.check_computer();
     }
 
-    /// Input meant for Xade (an approval, the Stop button) is not the user taking over.
+    /// Input meant for Xade Code (an approval, the Stop button) is not the user taking over.
     pub(crate) fn note_computer_input(&self, ctx: &egui::Context) {
         let used = ctx.input(|i| {
             i.events.iter().any(|e| {

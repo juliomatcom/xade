@@ -3,7 +3,7 @@
 import { readFileSync, writeFileSync, mkdirSync, rmSync } from "node:fs";
 import { dirname } from "node:path";
 
-const ORIGIN = "https://xade.pro";
+const ORIGIN = "https://xadecode.com";
 const { pages, render, LOCALES, LOCALE_TAGS, localePath } = await import("../dist-server/entry-server.js");
 const marker = '<div id="root"></div>';
 

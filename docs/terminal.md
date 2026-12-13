@@ -1,6 +1,6 @@
 # Terminal
 
-A terminal window runs your own shell inside Xade, tiled beside chats and files.
+A terminal window runs your own shell inside Xade Code, tiled beside chats and files.
 
 ## Open one
 
@@ -8,9 +8,9 @@ Press Cmd+Shift+T (Ctrl+Shift+T off macOS), or use the top-left menu: Sessions, 
 
 ## Shell
 
-By default Xade starts:
+By default Xade Code starts:
 
-- **macOS and Linux:** your `$SHELL` as a login shell, so your profile loads even when Xade is opened from the Dock or a launcher.
+- **macOS and Linux:** your `$SHELL` as a login shell, so your profile loads even when Xade Code is opened from the Dock or a launcher.
 - **Windows:** PowerShell 7 (`pwsh`), else Windows PowerShell, else `cmd`.
 
 To use another one, set `terminal_shell` in [`settings.json`](settings.md) to a program name or path, such as `"/opt/homebrew/bin/fish"`. `null` is the default. The setting applies to terminals opened afterwards.
@@ -21,8 +21,8 @@ The shell sees `TERM=xterm-256color`, `COLORTERM=truecolor` and `TERM_PROGRAM=xa
 
 While the terminal has the keyboard:
 
-- **macOS:** Cmd shortcuts stay with Xade (Cmd+W closes the window). Ctrl keys go to the shell. Ctrl+Tab still switches windows.
-- **Windows and Linux:** Ctrl+letter goes to the shell, so Ctrl+W, Ctrl+R and Ctrl+K edit the command line. Ctrl+Shift shortcuts, Ctrl+Tab and Ctrl+1…9 stay with Xade. Close the window with its × button or by exiting the shell.
+- **macOS:** Cmd shortcuts stay with Xade Code (Cmd+W closes the window). Ctrl keys go to the shell. Ctrl+Tab still switches windows.
+- **Windows and Linux:** Ctrl+letter goes to the shell, so Ctrl+W, Ctrl+R and Ctrl+K edit the command line. Ctrl+Shift shortcuts, Ctrl+Tab and Ctrl+1…9 stay with Xade Code. Close the window with its × button or by exiting the shell.
 
 ## Copy, paste and scroll
 
@@ -39,7 +39,7 @@ Press Cmd+F to search the terminal's history and screen, ignoring case; Enter an
 
 When the shell exits (`exit` or Ctrl+D), its window closes. If the shell is killed from outside or never starts, the window stays and says why.
 
-Closing a window or quitting Xade ends its shell without asking. Terminals are not reopened at the next start.
+Closing a window or quitting Xade Code ends its shell without asking. Terminals are not reopened at the next start.
 
 ## Not yet
 

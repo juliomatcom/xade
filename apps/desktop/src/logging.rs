@@ -142,7 +142,7 @@ pub fn install_panic_hook(dir: PathBuf) {
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |d| d.as_secs());
         let file = format!(
-            "Xade {} on {}\n\n{text}\n",
+            "Xade Code {} on {}\n\n{text}\n",
             env!("CARGO_PKG_VERSION"),
             std::env::consts::OS
         );
@@ -199,7 +199,7 @@ mod tests {
             .map(|e| std::fs::read_to_string(e.path()).unwrap())
             .find(|t| t.contains("hook test panic"))
             .expect("a crash file with the panic");
-        assert!(crash.starts_with("Xade ") && crash.contains(std::env::consts::OS));
+        assert!(crash.starts_with("Xade Code ") && crash.contains(std::env::consts::OS));
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

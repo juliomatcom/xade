@@ -41,8 +41,8 @@ fn data_dir() -> PathBuf {
 
 const USAGE: &str = "Usage: xade [PATH]
 
-Opens PATH (a folder, or a file's folder) as a workspace in a new Xade window.
-With no PATH, opens Xade as usual.
+Opens PATH (a folder, or a file's folder) as a workspace in a new Xade Code window.
+With no PATH, opens Xade Code as usual.
 
 Options:
   -h, --help       Print this help
@@ -116,7 +116,7 @@ pub fn run_tool_server() -> Option<i32> {
     (first == xade_computer::BRIDGE_FLAG).then(xade_computer::run_bridge)
 }
 
-/// Starts Xade: the command line, the data folder, logging, the backend and the window.
+/// Starts Xade Code: the command line, the data folder, logging, the backend and the window.
 pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     #[cfg(windows)]
     attach_parent_console();
@@ -159,7 +159,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     let (rt, launch) = backend(&dir)?;
     // The runtime must outlive the window: the session manager and its processes run on it.
     let mut viewport = egui::ViewportBuilder::default()
-        .with_title("Xade")
+        .with_title("Xade Code")
         .with_inner_size([1280.0, 800.0])
         .with_min_inner_size(MIN_WINDOW_SIZE);
     match eframe::icon_data::from_png_bytes(include_bytes!("../../../assets/xade-icon-app.png")) {

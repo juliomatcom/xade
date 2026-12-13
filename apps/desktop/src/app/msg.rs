@@ -30,7 +30,7 @@ pub enum UiMsg {
     },
     /// The store holds no session at all, after the first import.
     NoSessions,
-    /// Provider of the latest Xade session, the default for a new one.
+    /// Provider of the latest Xade Code session, the default for a new one.
     LastProvider(Option<ProviderId>),
     /// The fork prompts, read off the UI thread; `warning` says why a bundled one is used.
     ForkPrompt {
@@ -58,7 +58,7 @@ pub enum UiMsg {
         generation: u64,
         page: Page<SessionCard>,
     },
-    /// One `running_sessions` poll, minus Xade's own children, with the live sessions'
+    /// One `running_sessions` poll, minus Xade Code's own children, with the live sessions'
     /// transcript mtimes.
     Running {
         list: Vec<RunningSession>,

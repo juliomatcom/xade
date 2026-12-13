@@ -5,7 +5,7 @@ Local AI runs coding agents on your own computer, from models downloaded to your
 ## What it is
 
 - Local sessions run on your machine: a coding agent (OpenCode) talks to an open-weight model that runs on your CPU or GPU.
-- Nothing needs an account or a key. Xade installs everything the agent needs.
+- Nothing needs an account or a key. Xade Code installs everything the agent needs.
 - Local sessions use the same chat, tools, permission prompts and diff review as OpenCode sessions.
 
 ## One-click setup
@@ -14,7 +14,7 @@ Local AI runs coding agents on your own computer, from models downloaded to your
 2. Pick a model marked **Compatible** for your machine.
 3. Click **Install**.
 
-Xade installs OpenCode and llama-server itself, verifying each download's SHA-256 checksum, then downloads the model. Each step is shown in the screen, and **Cancel** stops it at any point. Installs run one at a time.
+Xade Code installs OpenCode and llama-server itself, verifying each download's SHA-256 checksum, then downloads the model. Each step is shown in the screen, and **Cancel** stops it at any point. Installs run one at a time.
 
 ## Choosing a model
 
@@ -33,13 +33,13 @@ The list is a curated set of open-weight coding models (Qwen, GLM and more).
 - In the **Any HuggingFace GGUF** section of the screen, paste `owner/repo` or a `huggingface.co` URL and click **Fetch**.
 - Non-model files (projector, LoRA, draft and imatrix files) are filtered out.
 - Split files (`-00001-of-0000N`) are grouped into one model and downloaded together.
-- For gated repos, set `HF_TOKEN` in your environment before starting Xade. It is sent only to Hugging Face and never stored or shown.
+- For gated repos, set `HF_TOKEN` in your environment before starting Xade Code. It is sent only to Hugging Face and never stored or shown.
 
 ## Using it
 
 - Click **New chat** in the screen, or choose **Local** in the Home picker.
 - The model picker in a Local session switches models and offers **Manage local models…**.
-- Auto mode and diff review work as they do with OpenCode. With Auto off, Xade asks before commands and file changes.
+- Auto mode and diff review work as they do with OpenCode. With Auto off, Xade Code asks before commands and file changes.
 - One model runs at a time. Sessions on the same model share it.
 - Local sessions leave out OpenCode's subagent, web, skill and automation tools so each message is read faster. Change that with `local_ai.disabled_tools` in [Settings](settings.md#local-ai-prompt-size).
 - The first message waits while the model loads, which can take tens of seconds.
@@ -53,13 +53,13 @@ The list is a curated set of open-weight coding models (Qwen, GLM and more).
 
 ## Where files live and cleanup
 
-- Everything is under `local/` in your Xade data folder (or in `XADE_DATA_DIR` if you set it). Models are in `local/models/`, and the managed agent and runtime are in `local/opencode/` and `local/runtime/`.
+- Everything is under `local/` in your Xade Code data folder (or in `XADE_DATA_DIR` if you set it). Models are in `local/models/`, and the managed agent and runtime are in `local/opencode/` and `local/runtime/`.
 - To delete a model, use **Delete** in the screen.
-- To remove everything, delete the `local/` folder. Local chats are kept in OpenCode's history; deleting a Local session in Xade also deletes it there.
+- To remove everything, delete the `local/` folder. Local chats are kept in OpenCode's history; deleting a Local session in Xade Code also deletes it there.
 
 ## Privacy
 
-- Models and agents run on your machine. Prompts and code are not sent to a Xade server or to a model provider.
+- Models and agents run on your machine. Prompts and code are not sent to a Xade Code server or to a model provider.
 - The only network use is downloading the agent and runtime from GitHub and models from Hugging Face.
 
 ## Known limitations

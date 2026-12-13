@@ -1,4 +1,4 @@
-//! Computer Use as providers and the store see it: how a CLI reaches Xade's `computer` tool, and
+//! Computer Use as providers and the store see it: how a CLI reaches Xade Code's `computer` tool, and
 //! what of a call must never be stored. The tool itself lives in `xade-computer`.
 
 use std::fmt;

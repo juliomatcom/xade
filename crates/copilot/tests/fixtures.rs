@@ -340,7 +340,7 @@ fn set_config_option_answers_with_the_new_config_options_and_notifies() {
 
 #[test]
 fn allow_all_in_the_environment_skips_every_request_though_allow_all_reads_off() {
-    // Why Xade removes COPILOT_ALLOW_ALL from the child: with it, `session/new` still reports
+    // Why Xade Code removes COPILOT_ALLOW_ALL from the child: with it, `session/new` still reports
     // `allow_all: off` and an explicit `set_config_option` answers `off`, yet the shell command ran
     // with no `session/request_permission`.
     let meta = lines("env_allow_all_bypass")[0].1.clone();

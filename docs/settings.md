@@ -1,6 +1,6 @@
 # Settings
 
-Xade reads `settings.json` from its data folder (`<data dir>/xade/`, or `XADE_DATA_DIR`). Open it with Cmd+, (Ctrl+, off macOS) or the gear at the top right; changes apply live. A key you leave out keeps its default, an unknown key is ignored, and a bad value shows a warning in the status bar and keeps every default. Right-click the gear to restore the defaults (the old file is kept as `settings.json.bak`).
+Xade Code reads `settings.json` from its data folder (`<data dir>/xade/`, or `XADE_DATA_DIR`). Open it with Cmd+, (Ctrl+, off macOS) or the gear at the top right; changes apply live. A key you leave out keeps its default, an unknown key is ignored, and a bad value shows a warning in the status bar and keeps every default. Right-click the gear to restore the defaults (the old file is kept as `settings.json.bak`).
 
 ## General keys
 
@@ -12,7 +12,7 @@ Xade reads `settings.json` from its data folder (`<data dir>/xade/`, or `XADE_DA
 | `show_whitespace` | `true` | Mark every space (dot) and tab (dash) in file windows. Colored by `theme.whitespace`. |
 | `word_wrap` | `true` | Wrap long lines in file windows at word boundaries; `false` scrolls them sideways. |
 | `show_fps` | `false` | Show the frame rate at the right of the status bar. |
-| `restore_windows` | `true` | Reopen the session and file windows left open when Xade starts without a path. |
+| `restore_windows` | `true` | Reopen the session and file windows left open when Xade Code starts without a path. |
 | `terminal_shell` | `null` | The shell of [terminal windows](terminal.md): a program name or path (`~/` works). `null` is your `$SHELL` on macOS and Linux, and PowerShell or `cmd` on Windows. Applies to terminals opened afterwards. |
 | `shared_memory` | `true` | Shared memory: the memory note and reply tags, and `/remember` and `/forget`. `false` turns them off; the files stay on disk. |
 | `input_break_all` | `true` | The session text box breaks long words anywhere (like CSS `word-break: break-all`), saving space; `false` wraps only at word boundaries. |
@@ -20,9 +20,9 @@ Xade reads `settings.json` from its data folder (`<data dir>/xade/`, or `XADE_DA
 | `send_while_running` | `"queue"` | Default action when sending while a turn runs: `"queue"` sends it when the turn ends, `"steer"` sends it at once. Press Cmd+Enter (or `send_other` when `send_on_enter` is `false`) to do the other one. |
 | `max_broadcast_hops` | `20` | How many agent-to-agent broadcast rounds a [Multi-Session](multi-session.md#how-the-models-talk) allows without a message from you before it pauses delivery. A whole number from 1 to 1000. It is read at startup and when `settings.json` changes. |
 | `rich_output_prompt` | `"prompts/rich-output.md"` | File with the short note sent in front of the first prompt of a new provider conversation, telling the model that chat renders visuals. Resumed and imported sessions never get it, and a first prompt that is a slash command goes alone (the note follows with the next one). Same path rules and first-run file as `fork_handoff_prompt`; it is read at startup and when `settings.json` changes. A missing or unreadable file shows a status-bar warning and the bundled note is used. `null`, `""` or an empty file sends nothing. |
-| `fork_handoff_prompt` | `"prompts/fork-handoff.md"` | File with the prompt a fork asks the source provider to write its state hand-off with. A relative path is relative to the data folder; absolute paths work too. Xade creates the default file on first run and never overwrites it, so edit it freely. A missing, empty or unreadable file shows a status-bar warning and the bundled prompt is used. |
+| `fork_handoff_prompt` | `"prompts/fork-handoff.md"` | File with the prompt a fork asks the source provider to write its state hand-off with. A relative path is relative to the data folder; absolute paths work too. Xade Code creates the default file on first run and never overwrites it, so edit it freely. A missing, empty or unreadable file shows a status-bar warning and the bundled prompt is used. |
 | `fork_resume_prompt` | `"prompts/fork-resume.md"` | File with the short instruction placed after the hand-off file in a fork's first prompt, so the new provider continues the conversation instead of talking about the file. Same path rules, first-run file and fallback as `fork_handoff_prompt`. |
-| `diff_review_prompt` | `"prompts/diff-review.md"` | File with the instructions the reviewer gets in a one-click diff review: what to look for and how to answer. Xade adds your latest requests and the uncommitted diff after it. Keep the line asking for a `<suggested_prompt>` block if you want the review's suggested next prompt to appear below the review with a **Use prompt** button. Same path rules, first-run file and fallback as `fork_handoff_prompt`; it is read each time a review starts, so edits apply at once. |
+| `diff_review_prompt` | `"prompts/diff-review.md"` | File with the instructions the reviewer gets in a one-click diff review: what to look for and how to answer. Xade Code adds your latest requests and the uncommitted diff after it. Keep the line asking for a `<suggested_prompt>` block if you want the review's suggested next prompt to appear below the review with a **Use prompt** button. Same path rules, first-run file and fallback as `fork_handoff_prompt`; it is read each time a review starts, so edits apply at once. |
 | `editor` | `{"insert_spaces": true, "tab_size": 2}` | File window editing. `insert_spaces`: Tab inserts spaces; `false` inserts a tab character (Shift+Tab and other chords are untouched). `tab_size`: how many spaces Tab inserts, a whole number from 1 to 8. A key you leave out, or `null` for the block, follows the default. |
 | `local_ai` | see below | Local AI settings. `disabled_tools` is the tools Local AI sessions do not get, to keep the prompt small. See [Local AI prompt size](#local-ai-prompt-size). |
 | `shortcuts` | see below | Keyboard shortcuts by action name. |
@@ -40,22 +40,22 @@ A local model reads the whole prompt itself before it answers, and the agent beh
 - **Change it.** Add or remove names and save; the next Local session uses the list. Running sessions keep theirs.
 - **Bring one back.** Remove its name. To get web search back, delete `"websearch"`.
 - **Disable nothing.** `[]` gives the agent every tool, at the full prompt cost.
-- **Back to the default.** Delete the `disabled_tools` line, or the whole `local_ai` block (or set either to `null`). A key you leave out follows the default, so a later Xade version can change the list for you; a copy kept in the file stays as it is.
-- **Your own OpenCode rules.** Xade puts these rules in front of the ones in your own OpenCode config, so an `allow` there still wins.
+- **Back to the default.** Delete the `disabled_tools` line, or the whole `local_ai` block (or set either to `null`). A key you leave out follows the default, so a later Xade Code version can change the list for you; a copy kept in the file stays as it is.
+- **Your own OpenCode rules.** Xade Code puts these rules in front of the ones in your own OpenCode config, so an `allow` there still wins.
 
 ## Shared memory
 
-Shared memory keeps notes that every session created in Xade can read: Claude Code, Codex, Antigravity, OpenCode, Grok and GitHub Copilot, single sessions and Multi-Session teams alike. It needs no server, account or plugin.
+Shared memory keeps notes that every session created in Xade Code can read: Claude Code, Codex, Antigravity, OpenCode, Grok and GitHub Copilot, single sessions and Multi-Session teams alike. It needs no server, account or plugin.
 
-- **Files.** `global.md` holds notes for all workspaces. Each workspace has its own file, `<folder-slug>-<short-id>.md`, whose first line is `# Workspace: <path>`. Each saved team has one more file, `team-<name-slug>-<id8>.md`. They live in a `memory` folder beside `settings.json`. Edit them in Xade (top-left menu, Memory) or in any editor.
+- **Files.** `global.md` holds notes for all workspaces. Each workspace has its own file, `<folder-slug>-<short-id>.md`, whose first line is `# Workspace: <path>`. Each saved team has one more file, `team-<name-slug>-<id8>.md`. They live in a `memory` folder beside `settings.json`. Edit them in Xade Code (top-left menu, Memory) or in any editor.
 - **Entries.** Only lines of the form `- key: content` are memory. A key is lowercase words joined by hyphens, up to 40 characters; content is one line, up to 200 characters. Headings and other text are your notes: they are kept and never sent to a model.
 - **Limits.** 4 KB of entries per scope. Global and the workspace together hold up to 8 KB, and a saved team's scope adds up to 4 KB, so up to 12 KB in all. A save over the cap is refused with a "Memory full" card; nothing is cut silently. A guard refuses invalid keys and secret-looking text (API keys, tokens, private keys). It is a heuristic, not a guarantee.
 - **What is sent, and when.** Memory is read once, when a new conversation starts, and goes in front of its first prompt with a few lines on how to save. Resumed and imported sessions get none. Running sessions do not see later changes; new sessions do. This keeps provider prompt caches intact.
 - **Saving.** A model proposes changes in its reply. A workspace save or forget that the model marks as requested by you, in a turn you started, is applied at once, with Undo and Open. Everything else, including any global change and anything started by a teammate's broadcast or by the CLI, shows a card with Save or Dismiss, and nothing is written until you click Save. Forget proposals show a Forget button.
-- **Commands.** Typed in the message box and answered by Xade without a model call, so they use no tokens: `/remember <text>`, `/remember -g <text>` (global), `/forget <key>`, `/forget -g <key>`, and for the saved team this session uses, `/remember -t <text>` and `/forget -t <key>`, which apply at once. `/remember some-key: text` sets the key; otherwise the key is made from the first words. A confirmation with Undo and Open appears above the box.
+- **Commands.** Typed in the message box and answered by Xade Code without a model call, so they use no tokens: `/remember <text>`, `/remember -g <text>` (global), `/forget <key>`, `/forget -g <key>`, and for the saved team this session uses, `/remember -t <text>` and `/forget -t <key>`, which apply at once. `/remember some-key: text` sets the key; otherwise the key is made from the first words. A confirmation with Undo and Open appears above the box.
 - **Teams.** Saved teams keep their members and instructions, and each has its own team memory. See [Saved Teams](teams.md).
-- **Menu.** The top-left menu's Memory item opens Global memory or Workspace memory in Xade's editor. It works even when `shared_memory` is `false`. Memory, then Team memory, opens the team's memory in the Teams dialog; it is enabled while a saved team's Multi-Session is focused.
-- **Other limits.** Undo and Dismiss last until Xade closes. Memory reaches only sessions started in Xade. There is no search. The files stay on this machine unless you sync them.
+- **Menu.** The top-left menu's Memory item opens Global memory or Workspace memory in Xade Code's editor. It works even when `shared_memory` is `false`. Memory, then Team memory, opens the team's memory in the Teams dialog; it is enabled while a saved team's Multi-Session is focused.
+- **Other limits.** Undo and Dismiss last until Xade Code closes. Memory reaches only sessions started in Xade Code. There is no search. The files stay on this machine unless you sync them.
 
 ## Updates
 

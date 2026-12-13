@@ -140,7 +140,7 @@ async fn read_stderr(stderr: ChildStderr, tail: StderrTail) {
 
 // ---- pure helpers -------------------------------------------------------------------------
 
-/// Xade's `computer` server as a config override (the value is TOML; JSON strings and arrays
+/// Xade Code's `computer` server as a config override (the value is TOML; JSON strings and arrays
 /// are valid TOML). `env_vars` forwards the variables, so the token is not an argument.
 ///
 /// The approval mode is fixed for the process: with `approvalPolicy: "never"` (Auto on) Codex
@@ -841,13 +841,13 @@ mod tests {
     #[test]
     fn computer_use_is_a_config_override_whose_approval_follows_auto() {
         let spec = ComputerMcpSpec {
-            command: r"C:\Program Files\Xade\xade.exe".into(),
+            command: r"C:\Program Files\Xade Code\xade.exe".into(),
             args: vec!["--mcp-computer".into()],
             env: vec![("XADE_COMPUTER_TOKEN".into(), "secret".into())],
         };
         assert_eq!(
             mcp_override(&spec, false),
-            r#"mcp_servers.xade_computer={command="C:\\Program Files\\Xade\\xade.exe",args=["--mcp-computer"],env_vars=["XADE_COMPUTER_TOKEN"],default_tools_approval_mode="prompt"}"#
+            r#"mcp_servers.xade_computer={command="C:\\Program Files\\Xade Code\\xade.exe",args=["--mcp-computer"],env_vars=["XADE_COMPUTER_TOKEN"],default_tools_approval_mode="prompt"}"#
         );
         let auto = mcp_override(&spec, true);
         assert!(auto.ends_with(r#"default_tools_approval_mode="approve"}"#));

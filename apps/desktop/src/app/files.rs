@@ -80,7 +80,7 @@ impl App {
         })
     }
 
-    /// Opens a memory file in Xade's editor, first creating a missing one off the UI thread.
+    /// Opens a memory file in Xade Code's editor, first creating a missing one off the UI thread.
     /// `place` picks the workspace file; the global one needs none.
     pub(crate) fn open_memory(&self, scope: MemoryScope, place: Option<memory::Place>) {
         let place = place.unwrap_or_else(|| memory::Place {
@@ -102,7 +102,7 @@ impl App {
             });
     }
 
-    /// Opens a team's `instructions.md` in Xade's editor, creating it empty when missing.
+    /// Opens a team's `instructions.md` in Xade Code's editor, creating it empty when missing.
     pub(crate) fn open_team_instructions(&self, id: TeamId) {
         let (store, bridge) = (
             TeamStore::beside(self.memory_dir.clone()),
@@ -185,7 +185,7 @@ impl App {
         }
     }
 
-    /// Opens a file in Xade's editor: focuses the window when it is already open, else shows its
+    /// Opens a file in Xade Code's editor: focuses the window when it is already open, else shows its
     /// window at once, under a loading overlay, while the file is read off the UI thread.
     pub fn open_path(&mut self, path: PathBuf) {
         self.open_path_at(path, None);

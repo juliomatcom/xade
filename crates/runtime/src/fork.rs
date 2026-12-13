@@ -157,7 +157,7 @@ impl ForkJob {
             .await;
         if *self.cancel.borrow() {
             self.remove_files(id).await;
-            return Err("Xade is closing".into());
+            return Err("Xade Code is closing".into());
         }
         let now = OffsetDateTime::now_utc();
         let session = Session {

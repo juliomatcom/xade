@@ -486,7 +486,7 @@ export default function App() {
                 <a href={`${REPO}/issues`} className="rounded-lg border border-edge px-5 py-2.5 text-sm font-semibold text-white transition hover:border-slate-500">{t("home.openSource.reportIssue")}</a>
               </div>
             </div>
-            <img src="/xade-matrix.gif" alt="Xade logo assembling from falling jade matrix code" width={480} height={480} loading="lazy" decoding="async" className="mx-auto aspect-square w-full max-w-xs rounded-3xl" />
+            <img src="/xade-matrix.gif" alt="Xade Code logo assembling from falling jade matrix code" width={480} height={480} loading="lazy" decoding="async" className="mx-auto aspect-square w-full max-w-xs rounded-3xl" />
           </div>
         </section>
       </main>

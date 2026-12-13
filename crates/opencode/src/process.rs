@@ -184,7 +184,7 @@ fn what(auto_off: bool) -> &'static str {
     }
 }
 
-/// `extra` plus Xade's `computer` server. It goes in the config, not in ACP's `mcpServers`:
+/// `extra` plus Xade Code's `computer` server. It goes in the config, not in ACP's `mcpServers`:
 /// there OpenCode only offers MCP tools inside Code Mode scripts, which would also store what
 /// the model types.
 fn with_computer(extra: Option<Value>, spec: Option<&ComputerMcpSpec>) -> Option<Value> {

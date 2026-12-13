@@ -111,7 +111,7 @@ fn error_block(report: &ErrorReport, count: u32) -> String {
 pub fn report_text(report: &ErrorReport, count: u32, log_tail: &str) -> String {
     let at = report.at.format(&Rfc3339).unwrap_or_default();
     let mut out = format!(
-        "Xade {} on {}\n{at}\n\n{}\n\n{}",
+        "Xade Code {} on {}\n{at}\n\n{}\n\n{}",
         env!("CARGO_PKG_VERSION"),
         std::env::consts::OS,
         report.title,

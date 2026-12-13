@@ -1,5 +1,5 @@
 //! The Computer Use clip: a session is allowed to use the computer, then posts a release note in
-//! a chat app beside Xade while the Stop strip is up. The app is real; the model is scripted, the
+//! a chat app beside Xade Code while the Stop strip is up. The app is real; the model is scripted, the
 //! driver is the fake one and the chat app is made up and drawn here. Nothing on this machine is
 //! read or touched.
 
@@ -22,9 +22,9 @@ use crate::provider::{DemoProvider, Stage, FABLE};
 use crate::stage::{Camera, FPS, SCALE, VIDEO};
 use crate::story::{isolate, shop};
 
-/// Xade's window, at the top left of the screen.
+/// Xade Code's window, at the top left of the screen.
 const XADE: [f32; 2] = [1280.0, 1017.0];
-/// The screen, in the video's shape: Xade and the chat app side by side.
+/// The screen, in the video's shape: Xade Code and the chat app side by side.
 const DESKTOP: [f32; 2] = [1860.0, 1017.0];
 const CHAT: [f32; 2] = [540.0, 880.0];
 const CHAT_AT: [f32; 2] = [1300.0, 70.0];
@@ -34,7 +34,8 @@ const HOLD: u32 = 22;
 
 const APP: &str = "Team Chat";
 const PROMPT: &str = "Post the v0.22.0 release note to #releases in Team Chat";
-const NOTE: &str = "Xade v0.22.0 is out: Computer Use. A session can now read, click and type \
+const NOTE: &str =
+    "Xade Code v0.22.0 is out: Computer Use. A session can now read, click and type \
                     in your apps, with approvals and a Stop shortcut.";
 const TOOL: &str = "mcp__xade_computer__computer";
 

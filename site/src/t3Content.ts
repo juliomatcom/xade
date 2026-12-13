@@ -16,7 +16,7 @@ export const stats = (t: TFunction): [value: string, label: string][] => [
 ];
 
 // macOS (Apple Silicon) download: both .zip.
-export const downloads: [name: string, megabytes: number][] = [["Xade", mac.xade], ["T3 Code", mac.t3]];
+export const downloads: [name: string, megabytes: number][] = [["Xade Code", mac.xade], ["T3 Code", mac.t3]];
 
 export const reasons = (t: TFunction): [title: string, text: string][] => [
   [t("t3.reasons.team.title"), t("t3.reasons.team.text")],

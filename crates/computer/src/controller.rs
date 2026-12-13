@@ -1,7 +1,7 @@
 //! Owns the driver, the single lease and the safety rules, and turns `computer` calls into
 //! driver calls.
 //!
-//! Hard rules: Xade's own windows are never a target; one session drives at a time; a stopped
+//! Hard rules: Xade Code's own windows are never a target; one session drives at a time; a stopped
 //! session stays stopped until its turn ends; screen contents and typed text are never logged.
 
 use std::collections::{HashMap, HashSet};
@@ -36,9 +36,10 @@ const FRONT_SETTLE: Duration = Duration::from_millis(500);
 const FRONT_POLL: Duration = Duration::from_millis(25);
 
 const NEEDS_OBSERVE: &str = "no target window: call observe or focus_window first";
-const OWN_WINDOW: &str = "refused: that is Xade's own window";
-/// The only window Xade raises above others is the Stop strip.
-const UNDER_STRIP: &str = "the point is under Xade's Stop strip: scroll, or pick another point";
+const OWN_WINDOW: &str = "refused: that is Xade Code's own window";
+/// The only window Xade Code raises above others is the Stop strip.
+const UNDER_STRIP: &str =
+    "the point is under Xade Code's Stop strip: scroll, or pick another point";
 const STOPPED: &str =
     "the user stopped computer control. Do not retry; tell them where you got to.";
 const BUSY: &str = "busy: another session is controlling the computer. Try again later.";
@@ -86,7 +87,7 @@ type Listener = Arc<dyn Fn() + Send + Sync>;
 /// What the controller asks of the machine; tests replace it.
 pub struct Host {
     pub platform: Platform,
-    /// The processes whose windows are Xade's. Not what Xade starts: an app the agent runs from
+    /// The processes whose windows are Xade Code's. Not what Xade Code starts: an app the agent runs from
     /// its shell is a fair target.
     pub own_pids: Box<dyn Fn() -> Vec<u32> + Send + Sync>,
     pub idle_seconds: Box<dyn Fn() -> Option<f64> + Send + Sync>,
@@ -213,7 +214,7 @@ struct State {
     sessions: HashMap<SessionId, Session>,
     lease: Option<Lease>,
     stopped: HashSet<SessionId>,
-    /// Our last foreground action, or input from the user that was meant for Xade.
+    /// Our last foreground action, or input from the user that was meant for Xade Code.
     baseline: Instant,
 }
 
@@ -358,7 +359,8 @@ impl ComputerController {
     ) -> Result<ComputerMcpSpec, ComputerError> {
         let port = self.0.server_port()?;
         self.0.connect(&mut lock(&self.0.connection))?;
-        let command = std::env::current_exe().map_err(|e| ComputerError::io("finding Xade", e))?;
+        let command =
+            std::env::current_exe().map_err(|e| ComputerError::io("finding Xade Code", e))?;
         let mut state = lock(&self.0.state);
         let entry = state.sessions.entry(session).or_default();
         if entry.token.is_empty() {
@@ -439,7 +441,7 @@ impl ComputerController {
         Some(session)
     }
 
-    /// The user used Xade itself (answered an approval): that input is not a takeover.
+    /// The user used Xade Code itself (answered an approval): that input is not a takeover.
     pub fn expect_input(&self) {
         lock(&self.0.state).baseline = Instant::now();
     }
@@ -794,7 +796,7 @@ impl Run<'_> {
     }
 
     fn is_own(&self, w: &Window) -> bool {
-        // A second Xade is just as off limits.
+        // A second Xade Code is just as off limits.
         self.own.contains(&w.pid) || w.app.eq_ignore_ascii_case("xade")
     }
 
@@ -837,7 +839,7 @@ impl Run<'_> {
         })
     }
 
-    /// The target window as it is now, never one of Xade's.
+    /// The target window as it is now, never one of Xade Code's.
     fn target(&mut self) -> Result<Window, String> {
         let (pid, id) = self.stored_target().ok_or(NEEDS_OBSERVE)?;
         let window = self
@@ -952,7 +954,7 @@ impl Run<'_> {
             .others()?
             .into_iter()
             .find(|w| has(&w.app, app) && has(&w.title, title))
-            .ok_or("no matching window (Xade's own windows cannot be controlled)")?;
+            .ok_or("no matching window (Xade Code's own windows cannot be controlled)")?;
         self.set_target(&window)?;
         if self.settings.mode == ControlMode::Foreground {
             self.bring_to_front(&window)?;
@@ -982,16 +984,16 @@ impl Run<'_> {
             .max_by_key(|w| w.z))
     }
 
-    /// Before real input: the keyboard must not be Xade's, nor the point under a Xade window.
+    /// Before real input: the keyboard must not be Xade Code's, nor the point under a Xade Code window.
     fn guard_foreground(&mut self, window: &Window, at: &[(f64, f64)]) -> Result<(), String> {
         if self.front()?.is_some_and(|w| self.is_own(&w)) {
-            // The user is looking at Xade (an approval, say): put the target forward and wait
+            // The user is looking at Xade Code (an approval, say): put the target forward and wait
             // briefly for the window manager to finish raising it before checking again.
             self.bring_to_front(window)?;
             let deadline = Instant::now() + FRONT_SETTLE;
             while self.front()?.is_some_and(|w| self.is_own(&w)) {
                 if Instant::now() >= deadline {
-                    return Err("refused: Xade is the front window".into());
+                    return Err("refused: Xade Code is the front window".into());
                 }
                 std::thread::sleep(FRONT_POLL);
             }

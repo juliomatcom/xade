@@ -23,7 +23,7 @@ pub enum CardStatus {
     Unknown,
 }
 
-/// User-facing tool name: hides the internal MCP prefix on Xade's own computer tool.
+/// User-facing tool name: hides the internal MCP prefix on Xade Code's own computer tool.
 pub fn display_name(name: &str) -> &str {
     if xade_core::computer::is_computer_tool(name) {
         "Computer"

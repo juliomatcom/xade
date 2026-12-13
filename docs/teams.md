@@ -38,12 +38,12 @@ Unsaved changes are asked about before you leave.
 
 ## Instructions
 
-`instructions.md` is text you write. Xade sends it once, at the top of each member's first prompt in a new team session. This happens whether shared memory is on or off. A blank file sends nothing. There is no size cap.
+`instructions.md` is text you write. Xade Code sends it once, at the top of each member's first prompt in a new team session. This happens whether shared memory is on or off. A blank file sends nothing. There is no size cap.
 
 - Edits apply only to team sessions started afterwards. Running and resumed sessions are never sent anything new, which keeps provider prompt caches intact.
 - Save with **Save** or Cmd+S (Ctrl+S off macOS). **Open in editor** opens the file in your editor.
-- If the file changed on disk after Xade loaded it, choose **Reload** or **Overwrite**.
-- Xade has no tag or command that lets a model change `instructions.md`. A CLI's own file tools could still edit it if you allow that.
+- If the file changed on disk after Xade Code loaded it, choose **Reload** or **Overwrite**.
+- Xade Code has no tag or command that lets a model change `instructions.md`. A CLI's own file tools could still edit it if you allow that.
 
 ## Team memory
 
@@ -71,9 +71,9 @@ A one-off team has no instructions or team memory until you save it. After you s
 
 ## Files
 
-Saved teams live in Xade's data folder, next to the memory folder:
+Saved teams live in Xade Code's data folder, next to the memory folder:
 
 - `teams/<name-slug>-<id8>/team.json` holds the team's name, id and roster, and `instructions.md` holds the instructions (the slug comes from the name when the team is created and stays fixed across renames).
 - `memory/team-<name-slug>-<id8>.md` holds the team memory.
 
-`instructions.md` can be edited in Xade or in any editor.
+`instructions.md` can be edited in Xade Code or in any editor.

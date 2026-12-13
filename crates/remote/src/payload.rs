@@ -8,7 +8,7 @@ use base64::Engine;
 use crate::RemoteError;
 
 pub const VERSION: u8 = 0x01;
-pub const QR_BASE_URL: &str = "https://xade.pro/remote/#";
+pub const QR_BASE_URL: &str = "https://xadecode.com/remote/#";
 
 fn bad<T>(msg: &'static str) -> Result<T, RemoteError> {
     Err(RemoteError::Payload(msg))
@@ -334,7 +334,7 @@ mod tests {
         assert_eq!(OfferPayload::unpack_bytes(&bytes).unwrap(), o);
         assert_eq!(OfferPayload::unpack(&o.pack().unwrap()).unwrap(), o);
         let url = o.to_qr_url().unwrap();
-        assert!(url.starts_with("https://xade.pro/remote/#"));
+        assert!(url.starts_with("https://xadecode.com/remote/#"));
         assert!(!url.contains('='));
         assert_eq!(o.token_hex().len(), 32);
         assert!(o.token_hex().starts_with("a0a1a2"));

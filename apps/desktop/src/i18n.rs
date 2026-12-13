@@ -1,6 +1,6 @@
 //! The interface's words in each language: one typed table per locale, chosen by `language` in
 //! settings.json. A missing field is a compile error; a locale's untranslated fields fall back to
-//! English through `..EN`. Only Xade's own text goes here, never provider output, model names,
+//! English through `..EN`. Only Xade Code's own text goes here, never provider output, model names,
 //! logs, CLI flags or settings keys.
 
 use std::sync::atomic::{AtomicU8, Ordering};

@@ -24,7 +24,7 @@ pub enum ModalAction {
     Cancel,
     /// Hide the modal without deciding.
     Close,
-    /// Hide the modal and open the file in Xade's editor.
+    /// Hide the modal and open the file in Xade Code's editor.
     OpenInXade,
     /// Hide the modal and ask which model this provider reviews the uncommitted changes with.
     Review(ProviderId),

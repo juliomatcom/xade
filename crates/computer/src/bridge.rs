@@ -1,5 +1,5 @@
 //! `xade --mcp-computer`: the stdio MCP server a provider starts. It only forwards; the running
-//! Xade does the work.
+//! Xade Code does the work.
 
 use std::io::{BufRead, BufReader, Write};
 use std::net::{Ipv4Addr, TcpStream};
@@ -106,7 +106,7 @@ fn serve(
             "tools/call" if params["name"] == tool::NAME => Ok(call(&params["arguments"])
                 .unwrap_or_else(|| {
                     json!({
-                        "content": [{"type": "text", "text": "Xade is not reachable"}],
+                        "content": [{"type": "text", "text": "Xade Code is not reachable"}],
                         "isError": true,
                     })
                 })),

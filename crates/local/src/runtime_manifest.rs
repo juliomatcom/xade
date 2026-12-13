@@ -1,4 +1,4 @@
-//! The pinned `llama-server` and `opencode` builds Xade installs, per platform. Every archive is
+//! The pinned `llama-server` and `opencode` builds Xade Code installs, per platform. Every archive is
 //! checked against its SHA-256 before it is unpacked.
 
 use crate::hardware::{AccelBackend, HardwareInfo};

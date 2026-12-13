@@ -109,7 +109,7 @@ async fn a_prompt_streams_an_answer_and_completes() {
     shutdown(&mut h).await;
 }
 
-/// The permission gate holds even with `COPILOT_ALLOW_ALL=1` in the app's environment: Xade
+/// The permission gate holds even with `COPILOT_ALLOW_ALL=1` in the app's environment: Xade Code
 /// removes it from the child, and pins `allow_all=off`. With it, `touch` would run unasked.
 #[tokio::test]
 #[ignore = "spends Copilot quota; set XADE_E2E_COPILOT=1"]

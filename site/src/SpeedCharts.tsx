@@ -11,7 +11,7 @@ function Bars({ metrics }: { metrics: Metric[] }) {
           <dt className="text-sm text-slate-300">{label}</dt>
           {(
             [
-              ["Xade", xade, "bg-jade"],
+              ["Xade Code", xade, "bg-jade"],
               ["T3 Code", t3, "bg-slate-500"],
             ] as const
           ).map(([name, value, color]) => (
@@ -33,7 +33,7 @@ function Bars({ metrics }: { metrics: Metric[] }) {
   );
 }
 
-/** Xade against T3 Code, one chart per slide. Every slide stays in the DOM for crawlers. */
+/** Xade Code against T3 Code, one chart per slide. Every slide stays in the DOM for crawlers. */
 export default function SpeedCharts() {
   const { t } = useTranslation();
   const charts = getCharts(t);

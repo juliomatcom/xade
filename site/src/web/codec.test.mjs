@@ -52,7 +52,7 @@ test("offer matches the Rust golden bytes and round-trips", () => {
   assert.deepEqual(unpackOffer(packOffer(sampleOffer())), sampleOffer());
   assert.equal(tokenHex(sampleOffer()).slice(0, 6), "a0a1a2");
   assert.ok(!packOffer(sampleOffer()).includes("="));
-  assert.ok((QR_BASE_URL + packOffer(sampleOffer())).startsWith("https://xade.pro/remote/#"));
+  assert.ok((QR_BASE_URL + packOffer(sampleOffer())).startsWith("https://xadecode.com/remote/#"));
 });
 
 test("answer matches the Rust golden bytes and round-trips", () => {

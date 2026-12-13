@@ -12,7 +12,7 @@ use serde_json::{json, Value};
 use xade_computer::{ComputerController, ControlMode, Driver, Host, Platform, Settings};
 use xade_core::SessionId;
 
-/// The pid the fixtures give Xade's window.
+/// The pid the fixtures give Xade Code's window.
 const XADE_PID: u32 = 4242;
 
 const BACKGROUND: Settings = Settings {
@@ -325,19 +325,19 @@ fn xades_own_windows_are_never_a_target() {
     let fake = Fake::new(Platform::MacOs, BACKGROUND);
     assert!(fake
         .err(json!({"action": "focus_window", "app": "xade"}))
-        .contains("Xade's own windows"));
+        .contains("Xade Code's own windows"));
     assert!(fake
         .err(json!({"action": "focus_window", "title": "Workspace"}))
-        .contains("Xade's own windows"));
+        .contains("Xade Code's own windows"));
     assert!(fake
         .err(json!({"action": "observe", "app": "xade"}))
         .contains("no window"));
-    // Front window and all, Xade is not picked or listed.
+    // Front window and all, Xade Code is not picked or listed.
     assert!(fake.ok(observe(false)).starts_with("Target: TextEdit"));
     assert!(fake.sent().iter().all(|(_, a)| a["pid"] != XADE_PID));
 }
 
-/// With the real machine's notion of Xade's processes: only Xade itself, not what it started.
+/// With the real machine's notion of Xade Code's processes: only Xade Code itself, not what it started.
 #[test]
 fn an_app_started_by_xade_can_be_driven() {
     let mut child = std::process::Command::new(if cfg!(windows) { "python" } else { "python3" })
@@ -359,7 +359,10 @@ fn an_app_started_by_xade_can_be_driven() {
     child.kill().unwrap();
     child.wait().unwrap();
     assert_eq!(started, ("ok; target=UnderTest — UnderTest".into(), false));
-    assert!(own.1 && own.0.contains("Xade's own windows"), "{own:?}");
+    assert!(
+        own.1 && own.0.contains("Xade Code's own windows"),
+        "{own:?}"
+    );
 }
 
 #[test]
@@ -466,7 +469,7 @@ fn real_input_puts_the_target_in_front_of_xade_first() {
     stuck.scenario(json!({"stuck_front": true}));
     assert!(stuck
         .err(json!({"action": "type", "text": "x"}))
-        .contains("Xade is the front window"));
+        .contains("Xade Code is the front window"));
     assert!(stuck.sent().iter().all(|(n, _)| n != "type_text"));
 }
 
@@ -492,7 +495,7 @@ fn a_point_under_the_stop_strip_is_refused_and_one_beside_it_is_not() {
         json!({"action": "drag", "from_x": 500, "from_y": 20, "to_x": 10, "to_y": 600}),
         json!({"action": "drag", "from_x": 10, "from_y": 600, "to_x": 500, "to_y": 20}),
     ] {
-        assert!(fake.err(covered).contains("under Xade's Stop strip"));
+        assert!(fake.err(covered).contains("under Xade Code's Stop strip"));
     }
     assert!(fake.sent().iter().all(|(name, _)| !input(name)));
     // Just left of it, and just below it.
@@ -506,7 +509,7 @@ fn the_user_taking_the_mouse_back_stops_foreground_control() {
     let fake = Fake::new(Platform::MacOs, FOREGROUND);
     fake.ok(observe(false));
     std::thread::sleep(Duration::from_millis(1200));
-    // Input that went to Xade (an approval) is expected. The wide margin keeps a slow machine
+    // Input that went to Xade Code (an approval) is expected. The wide margin keeps a slow machine
     // from reading it as newer than the approval.
     *fake.idle.lock().unwrap() = 0.9;
     fake.computer.expect_input();

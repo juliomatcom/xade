@@ -77,7 +77,7 @@ impl StoreReader {
     }
 
     /// Model, effort and Auto mode of the most recently updated standalone session `provider`
-    /// has in Xade; another provider's model id is never returned.
+    /// has in Xade Code; another provider's model id is never returned.
     pub async fn last_model_choice(
         &self,
         provider: ProviderId,
@@ -101,7 +101,7 @@ impl StoreReader {
         .await
     }
 
-    /// Provider of the most recently updated standalone session created in Xade.
+    /// Provider of the most recently updated standalone session created in Xade Code.
     pub async fn last_provider(&self) -> Result<Option<ProviderId>, StoreError> {
         self.with_conn(|c| {
             Ok(c.query_row(

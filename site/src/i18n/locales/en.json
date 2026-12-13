@@ -1,69 +1,69 @@
 {
   "meta": {
     "home": {
-      "title": "Xade: Agentic Development Environment. Open, Free, Independent",
-      "description": "Xade is an open, free and independent agentic development environment. Orchestrate Claude Code, Codex, Antigravity, OpenCode, Grok and GitHub Copilot in one native Rust app.",
-      "ogTitle": "Xade: Agentic Development Environment. Open, Free, Independent",
-      "ogDescription": "Xade is an open, free and independent agentic development environment. Orchestrate Claude Code, Codex, Antigravity, OpenCode, Grok and GitHub Copilot in one native Rust app."
+      "title": "Xade Code: Agentic Development Environment. Open, Free, Independent",
+      "description": "Xade Code is an open, free and independent agentic development environment. Orchestrate Claude Code, Codex, Antigravity, OpenCode, Grok and GitHub Copilot in one native Rust app.",
+      "ogTitle": "Xade Code: Agentic Development Environment. Open, Free, Independent",
+      "ogDescription": "Xade Code is an open, free and independent agentic development environment. Orchestrate Claude Code, Codex, Antigravity, OpenCode, Grok and GitHub Copilot in one native Rust app."
     },
     "t3": {
-      "title": "T3 Code alternative: Xade, native and 10x smaller",
-      "description": "Try Xade, the native T3 Code alternative: a team of models in one chat, a download over 10x smaller, no Electron, no telemetry. Free for macOS and Linux.",
-      "ogTitle": "T3 Code alternative: Xade",
+      "title": "T3 Code alternative: Xade Code, native and 10x smaller",
+      "description": "Try Xade Code, the native T3 Code alternative: a team of models in one chat, a download over 10x smaller, no Electron, no telemetry. Free for macOS and Linux.",
+      "ogTitle": "T3 Code alternative: Xade Code",
       "ogDescription": "A team of models in one chat, a download over 10x smaller, no Electron, no telemetry. Free and open source."
     },
     "memory": {
-      "title": "Xade Shared Memory: shared memory for your agents",
-      "description": "Xade Shared Memory keeps plain Markdown notes that Claude Code, Codex, Antigravity, OpenCode, Grok and GitHub Copilot read in every session. Local files, capped, with Undo.",
-      "ogTitle": "Xade Shared Memory: one memory for your agents",
-      "ogDescription": "Plain Markdown memory that Claude Code, Codex, Antigravity, OpenCode, Grok and GitHub Copilot share in Xade. Local files, a 4 KB cap per scope, Undo and zero-token commands."
+      "title": "Xade Code Shared Memory: shared memory for your agents",
+      "description": "Xade Code Shared Memory keeps plain Markdown notes that Claude Code, Codex, Antigravity, OpenCode, Grok and GitHub Copilot read in every session. Local files, capped, with Undo.",
+      "ogTitle": "Xade Code Shared Memory: one memory for your agents",
+      "ogDescription": "Plain Markdown memory that Claude Code, Codex, Antigravity, OpenCode, Grok and GitHub Copilot share in Xade Code. Local files, a 4 KB cap per scope, Undo and zero-token commands."
     },
     "teams": {
-      "title": "Teams | Xade",
+      "title": "Teams | Xade Code",
       "description": "Build reusable teams of Claude Code, Codex, Antigravity, OpenCode, Grok and GitHub Copilot models in one window, with instructions.md and team memory.",
       "ogTitle": "Teams: reusable model teams in one window",
-      "ogDescription": "Save a team of models in Xade with its members, instructions.md and its own team memory, then start it in one window."
+      "ogDescription": "Save a team of models in Xade Code with its members, instructions.md and its own team memory, then start it in one window."
     },
     "localAi": {
-      "title": "Local AI | Xade",
-      "description": "Run both the coding agent and open-weight GGUF models 100% locally on your own hardware. Zero-config Local AI in Xade: pick a compatible model and click Install. No cloud API or keys.",
+      "title": "Local AI | Xade Code",
+      "description": "Run both the coding agent and open-weight GGUF models 100% locally on your own hardware. Zero-config Local AI in Xade Code: pick a compatible model and click Install. No cloud API or keys.",
       "ogTitle": "Local AI: models and agents 100% local",
-      "ogDescription": "Zero-config Local AI in Xade: run both the open-weight GGUF model and the coding agent directly on your own hardware. Pick a compatible model and click Install."
+      "ogDescription": "Zero-config Local AI in Xade Code: run both the open-weight GGUF model and the coding agent directly on your own hardware. Pick a compatible model and click Install."
     },
     "privacy": {
-      "title": "Privacy — Xade",
-      "description": "How Xade handles privacy: local-first SQLite storage, zero telemetry or tracking, untouched CLI credentials, no cloud accounts, and full transparency on network requests.",
-      "ogTitle": "Privacy — Xade",
+      "title": "Privacy — Xade Code",
+      "description": "How Xade Code handles privacy: local-first SQLite storage, zero telemetry or tracking, untouched CLI credentials, no cloud accounts, and full transparency on network requests.",
+      "ogTitle": "Privacy — Xade Code",
       "ogDescription": "Local-first native Rust workspace with zero telemetry, no accounts, and untouched CLI credentials."
     },
     "terms": {
-      "title": "Terms of Service — Xade",
-      "description": "Terms of Service for Xade: MIT-licensed open-source software, trademark notice, third-party CLI providers, and as-is disclaimer.",
-      "ogTitle": "Terms of Service — Xade",
-      "ogDescription": "Basic terms for using Xade and xade.pro: MIT License, trademarks, third-party CLIs, and as-is disclaimer."
+      "title": "Terms of Service — Xade Code",
+      "description": "Terms of Service for Xade Code: MIT-licensed open-source software, trademark notice, third-party CLI providers, and as-is disclaimer.",
+      "ogTitle": "Terms of Service — Xade Code",
+      "ogDescription": "Basic terms for using Xade Code and xadecode.com: MIT License, trademarks, third-party CLIs, and as-is disclaimer."
     },
     "computerUse": {
-      "title": "Computer Use | Xade",
-      "description": "Let a coding agent in Xade see and control apps on your own desktop: no VM, no Docker. Per session, off by default, with approvals and a Stop shortcut. macOS first; Windows and Linux X11 in preview.",
+      "title": "Computer Use | Xade Code",
+      "description": "Let a coding agent in Xade Code see and control apps on your own desktop: no VM, no Docker. Per session, off by default, with approvals and a Stop shortcut. macOS first; Windows and Linux X11 in preview.",
       "ogTitle": "Computer Use: your agent, your desktop",
       "ogDescription": "Turn it on for one session and your coding agent can read windows, click and type in your apps, while you keep the Stop button."
     },
     "rewind": {
-      "title": "Xade Rewind: time travel your code to any turn",
+      "title": "Xade Code Rewind: time travel your code to any turn",
       "description": "Time travel your working tree back to before any agent turn. Rewind restores only the files changed after that checkpoint—leaving unrelated work untouched—and resets the agent cleanly.",
-      "ogTitle": "Xade Rewind: time travel your code to any turn",
+      "ogTitle": "Xade Code Rewind: time travel your code to any turn",
       "ogDescription": "Surgical working-tree rollback for coding agents. Restore only the files changed by later turns without losing your own uncommitted work."
     },
     "web": {
-      "title": "Xade Remote: control Xade from your phone | Xade",
-      "description": "Control your Xade sessions from a phone or browser. Pair on your local network, then stay connected peer-to-peer: no account, no cloud relay.",
-      "ogTitle": "Xade Remote: control Xade from your phone",
-      "ogDescription": "List, read and drive your Xade sessions from your phone. No account, no cloud relay."
+      "title": "Xade Code Remote: control Xade Code from your phone | Xade Code",
+      "description": "Control your Xade Code sessions from a phone or browser. Pair on your local network, then stay connected peer-to-peer: no account, no cloud relay.",
+      "ogTitle": "Xade Code Remote: control Xade Code from your phone",
+      "ogDescription": "List, read and drive your Xade Code sessions from your phone. No account, no cloud relay."
     }
   },
   "layout": {
     "language": "Language",
-    "logoAlt": "Xade logo",
+    "logoAlt": "Xade Code logo",
     "rust": "Powered by Rust",
     "nav": {
       "main": "Main",
@@ -75,11 +75,11 @@
       "teams": "Agent Teams",
       "rewind": "Rewind",
       "localAi": "Local AI",
-      "why": "Why Xade",
+      "why": "Why Xade Code",
       "install": "Install",
       "download": "Download",
       "downloadTitleCount": "All-time release downloads (measured by GitHub)",
-      "downloadTitle": "Download Xade",
+      "downloadTitle": "Download Xade Code",
       "closeMenu": "Close menu",
       "openMenu": "Open menu",
       "computerUse": "Computer Use",
@@ -93,7 +93,7 @@
       "rewind": "Rewind",
       "localAi": "Local AI",
       "sharedMemory": "Shared Memory",
-      "why": "Why Xade",
+      "why": "Why Xade Code",
       "install": "Install",
       "faq": "FAQ",
       "t3": "T3 Code alternative",
@@ -104,11 +104,12 @@
       "terms": "Terms",
       "license": "MIT License",
       "rights": "© {{year}} {{owner}}. All rights reserved.",
-      "licenseNote": "The Xade source code is released under the <license>MIT License</license>. Xade and the Xade logo are trademarks of {{owner}}; the license does not grant rights to the name or logo.",
+      "licenseNote": "The Xade Code source code is released under the <license>MIT License</license>. Xade Code and the Xade Code logo are trademarks of {{owner}}; the license does not grant rights to the name or logo.",
       "computerUse": "Computer Use",
       "x": "X"
     },
     "featuresMenu": {
+      "teams": "Several models, one window and one working folder",
       "localAi": "Run open GGUF models locally, no API key",
       "rewind": "Time travel your working tree to any turn",
       "computerUse": "Let an agent see and control desktop apps",
@@ -121,17 +122,17 @@
       "title": "Agentic <gradient>Development Environment</gradient>",
       "subtitle": "Bring your own subscription. Orchestrate your Coding Agents in one place. Build your own AI Software Factory, vendor-free.",
       "installIn": "Install in {{os}}",
-      "installXade": "Install Xade",
+      "installXade": "Install Xade Code",
       "installTip": "One command to install in seconds.",
       "viewOnGithub": "View on GitHub",
-      "privacy": "Zero telemetry, zero tracking. Xade saves your session history on your machine.",
+      "privacy": "Zero telemetry, zero tracking. Xade Code saves your session history on your machine.",
       "accountSafe": "Official CLIs only: your provider accounts stay safe."
     },
     "clis": {
       "label": "Supported agent CLIs"
     },
     "carousel": {
-      "region": "Xade demo and screenshots",
+      "region": "Xade Code demo and screenshots",
       "previous": "Previous slide",
       "next": "Next slide",
       "choose": "Choose slide",
@@ -139,19 +140,19 @@
       "pause": "Pause",
       "multi": {
         "label": "Multi-Session",
-        "alt": "Xade demo: a Multi-Session of #neon-1 on Antigravity, #opus-1 on Claude Code and #v4-flash-1 on OpenCode plans, codes and tests a feature in one window while a solo session fixes a slow query beside it"
+        "alt": "Xade Code demo: a Multi-Session of #neon-1 on Antigravity, #opus-1 on Claude Code and #v4-flash-1 on OpenCode plans, codes and tests a feature in one window while a solo session fixes a slow query beside it"
       },
       "terminals": {
         "label": "Terminals",
-        "alt": "Xade with four tiled windows: a Claude Code session that just edited checkout, beside three terminals running tests, a dev server and git"
+        "alt": "Xade Code with four tiled windows: a Claude Code session that just edited checkout, beside three terminals running tests, a dev server and git"
       },
       "home": {
         "label": "Home",
-        "alt": "Xade Home view: a grid of searchable sessions, including a Multi-Session card with its member handles, with status and prompt-cache timers"
+        "alt": "Xade Code Home view: a grid of searchable sessions, including a Multi-Session card with its member handles, with status and prompt-cache timers"
       },
       "computer": {
         "label": "Computer Use",
-        "alt": "Xade Computer Use demo: enabling desktop control for a session and posting a release message to a chat window in the background while the Stop strip stays visible"
+        "alt": "Xade Code Computer Use demo: enabling desktop control for a session and posting a release message to a chat window in the background while the Stop strip stays visible"
       }
     },
     "scroll": {
@@ -161,33 +162,33 @@
     "speed": {
       "eyebrow": "Powered by Rust",
       "title": "Super fast, because it is native",
-      "text": "No browser engine and no web runtime. Xade is a single native Rust binary that renders on the GPU, built to stay responsive while several agents stream at once.",
+      "text": "No browser engine and no web runtime. Xade Code is a single native Rust binary that renders on the GPU, built to stay responsive while several agents stream at once.",
       "rendered": "rendered"
     },
     "charts": {
-      "region": "Xade and T3 Code compared",
+      "region": "Xade Code and T3 Code compared",
       "choose": "Choose chart",
       "lowerIsBetter": "Lower is better",
-      "sourceXade": "Xade releases",
+      "sourceXade": "Xade Code releases",
       "sourceT3": "T3 Code releases",
       "memory": {
         "tab": "Memory and CPU",
         "title": "2.6x less memory at idle",
         "idleMemory": "Idle memory",
-        "idleMemoryDetail": "Range: Xade 136–311, T3 Code 622–809",
+        "idleMemoryDetail": "Range: Xade Code 136–311, T3 Code 622–809",
         "idleCpu": "Idle CPU, share of one core",
-        "idleCpuDetail": "Range: Xade 0.48–0.77, T3 Code 0.71–2.47",
-        "footnote": "Measured by Xade's author on {{measured}}: Xade 0.10.0 and T3 Code (Beta) 0.1.13 on an Apple M5 Pro (18-core CPU), 48 GB RAM, macOS 27.2. Median of 3 runs. Memory is the physical footprint of all app processes 60 s after launch; CPU covers the next 60 s. Other apps stayed open. Xade held more history (10,408 messages against 2,319), and window sizes differed slightly. Start time was not measured."
+        "idleCpuDetail": "Range: Xade Code 0.48–0.77, T3 Code 0.71–2.47",
+        "footnote": "Measured by Xade Code's author on {{measured}}: Xade Code 0.10.0 and T3 Code (Beta) 0.1.13 on an Apple M5 Pro (18-core CPU), 48 GB RAM, macOS 27.2. Median of 3 runs. Memory is the physical footprint of all app processes 60 s after launch; CPU covers the next 60 s. Other apps stayed open. Xade Code held more history (10,408 messages against 2,319), and window sizes differed slightly. Start time was not measured."
       },
       "size": {
         "tab": "Download size",
         "title": "Over 10x smaller to download",
-        "footnote": "Desktop app downloads: Xade 0.10.0 and the smallest T3 Code 0.1.13 desktop package per platform (.zip on macOS, .deb on Linux). 1 MB is 1,000,000 bytes. Checked {{measured}}."
+        "footnote": "Desktop app downloads: Xade Code 0.10.0 and the smallest T3 Code 0.1.13 desktop package per platform (.zip on macOS, .deb on Linux). 1 MB is 1,000,000 bytes. Checked {{measured}}."
       }
     },
     "why": {
       "title": "One place for every agent and model",
-      "text": "Today Xade drives Claude Code, Codex, Antigravity, OpenCode, Grok, GitHub Copilot and Local models on your own computer—solo or as saved teams with shared memory—and sessions can be forked between them.",
+      "text": "Today Xade Code drives Claude Code, Codex, Antigravity, OpenCode, Grok, GitHub Copilot and Local models on your own computer—solo or as saved teams with shared memory—and sessions can be forked between them.",
       "pillars": {
         "teams": {
           "title": "Saved teams & shared memory",
@@ -195,7 +196,7 @@
         },
         "setup": {
           "title": "Your setup, as is",
-          "desc": "Xade drives the official agent CLIs you already have installed and signed in, with your settings, MCP servers, skills and permission rules. No API keys to paste and nothing new to configure."
+          "desc": "Xade Code drives the official agent CLIs you already have installed and signed in, with your settings, MCP servers, skills and permission rules. No API keys to paste and nothing new to configure."
         },
         "fork": {
           "title": "Hit a limit? Switch providers",
@@ -203,7 +204,7 @@
         },
         "free": {
           "title": "100% free, local & open source",
-          "desc": "MIT licensed, with zero telemetry, no Xade account, and no paywall. Session history, saved teams and memory stay on your machine in SQLite and plain Markdown files."
+          "desc": "MIT licensed, with zero telemetry, no Xade Code account, and no paywall. Session history, saved teams and memory stay on your machine in SQLite and plain Markdown files."
         }
       }
     },
@@ -254,30 +255,30 @@
     "accountSafety": {
       "eyebrow": "Account safety",
       "title": "Your provider accounts stay safe",
-      "intro": "Some third-party tools extract OAuth tokens, spoof client headers or proxy a consumer subscription through their own servers. That breaks provider Terms of Service and can get your account suspended or banned. Xade never does any of it: it only drives the official tools you already installed and signed in to.",
+      "intro": "Some third-party tools extract OAuth tokens, spoof client headers or proxy a consumer subscription through their own servers. That breaks provider Terms of Service and can get your account suspended or banned. Xade Code never does any of it: it only drives the official tools you already installed and signed in to.",
       "cards": {
         "cli": {
           "title": "Unmodified official CLIs",
-          "text": "Xade starts each provider's own binary (claude, codex, agy, opencode, grok, copilot) on your machine. It is never patched, wrapped, proxied or exposed over the network."
+          "text": "Xade Code starts each provider's own binary (claude, codex, agy, opencode, grok, copilot) on your machine. It is never patched, wrapped, proxied or exposed over the network."
         },
         "protocol": {
           "title": "Official supported protocols",
-          "text": "Xade talks to each CLI only through the documented interface its vendor ships: agy acp (Agent Client Protocol), codex app-server, claude, opencode acp, grok agent stdio and copilot --acp."
+          "text": "Xade Code talks to each CLI only through the documented interface its vendor ships: agy acp (Agent Client Protocol), codex app-server, claude, opencode acp, grok agent stdio and copilot --acp."
         },
         "credentials": {
           "title": "Zero credential access",
-          "text": "Xade never reads, copies, logs or transmits your OAuth tokens or API keys. Sign-in stays entirely inside each provider's own CLI."
+          "text": "Xade Code never reads, copies, logs or transmits your OAuth tokens or API keys. Sign-in stays entirely inside each provider's own CLI."
         },
         "usage": {
           "title": "No extra usage or quota",
-          "text": "Xade drives the official CLI directly, with no middleman layer, no markup and no extra billing. The same prompt uses the same quota from your own subscription as in the provider's own app."
+          "text": "Xade Code drives the official CLI directly, with no middleman layer, no markup and no extra billing. The same prompt uses the same quota from your own subscription as in the provider's own app."
         }
       },
       "example": {
         "title": "A concrete example: Google Antigravity",
         "prohibits": "Section 6 of the <terms>Google Antigravity Terms of Service</terms> prohibits using OAuth credentials from the service outside the official Antigravity runtime, and repurposing the harness as a raw model proxy for another agent loop.",
-        "permits": "The same section explicitly permits running the unmodified Antigravity harness through its supported interfaces, including wrapping it in a third-party user interface via the Agent Client Protocol (ACP). That is exactly what <code>agy acp</code> is, and what Xade does.",
-        "verify": "Xade keeps this same boundary for every provider. It is open source under the MIT License, so you can read the exact commands it runs in the <repo>source code on GitHub</repo>."
+        "permits": "The same section explicitly permits running the unmodified Antigravity harness through its supported interfaces, including wrapping it in a third-party user interface via the Agent Client Protocol (ACP). That is exactly what <code>agy acp</code> is, and what Xade Code does.",
+        "verify": "Xade Code keeps this same boundary for every provider. It is open source under the MIT License, so you can read the exact commands it runs in the <repo>source code on GitHub</repo>."
       }
     },
     "install": {
@@ -293,39 +294,39 @@
     },
     "faq": {
       "title": "Frequently asked questions",
-      "t3": "Coming from T3 Code? <t3>See how Xade compares as a T3 Code alternative</t3>.",
+      "t3": "Coming from T3 Code? <t3>See how Xade Code compares as a T3 Code alternative</t3>.",
       "items": {
         "what": {
-          "q": "What is Xade?",
-          "a": "Xade is a fast native desktop app, written in Rust, where a team of AI coding agents shares one window: they talk to each other and plan, build and review together while you lead. You can also run sessions side by side. The name is short for X-provider Agentic Development Environment and is pronounced \"zade\"."
+          "q": "What is Xade Code?",
+          "a": "Xade Code is a fast native desktop app, written in Rust, where a team of AI coding agents shares one window: they talk to each other and plan, build and review together while you lead. You can also run sessions side by side. The name is short for X-provider Agentic Development Environment and is pronounced \"zade\"."
         },
         "remote": {
-          "q": "Can I control Xade from my phone?",
-          "a": "Yes. Remote Relay lets a phone or any browser on the same local network list your sessions, read them as they stream, send prompts, stop a turn and approve permissions. Open xade.pro/remote, scan the QR code Xade shows and confirm the same 4-digit code on both screens. On the same local network it connects with one tap; to use a session over mobile data, switch your phone to mobile data before scanning and paste or share the answer into Xade. Either way the connection is a direct encrypted peer-to-peer link: no account and no cloud relay, and no session data goes through any server. Switching networks mid-session ends the link, so scan again."
+          "q": "Can I control Xade Code from my phone?",
+          "a": "Yes. Remote Relay lets a phone or any browser on the same local network list your sessions, read them as they stream, send prompts, stop a turn and approve permissions. Open xadecode.com/remote, scan the QR code Xade Code shows and confirm the same 4-digit code on both screens. On the same local network it connects with one tap; to use a session over mobile data, switch your phone to mobile data before scanning and paste or share the answer into Xade Code. Either way the connection is a direct encrypted peer-to-peer link: no account and no cloud relay, and no session data goes through any server. Switching networks mid-session ends the link, so scan again."
         },
         "free": {
-          "q": "Is Xade free? Do I need a subscription?",
-          "a": "Yes. Xade is 100% free and open source under the MIT License. There is no Xade subscription, account, or paywall; it simply runs the official agent CLIs you already have installed."
+          "q": "Is Xade Code free? Do I need a subscription?",
+          "a": "Yes. Xade Code is 100% free and open source under the MIT License. There is no Xade Code subscription, account, or paywall; it simply runs the official agent CLIs you already have installed."
         },
         "t3": {
-          "q": "How does Xade compare to T3 Code (t3.codes)?",
-          "a": "Xade puts a team of models from Claude Code, Codex, Antigravity, OpenCode, Grok and GitHub Copilot in one chat and one folder. It is a native Rust app with no Electron and no Node runtime, and its macOS download is {{xade}} MB, more than 10x smaller than T3 Code's {{t3}} MB. Xade sends no telemetry, while T3 Code's usage telemetry is on by default (as of November 2026)."
+          "q": "How does Xade Code compare to T3 Code (t3.codes)?",
+          "a": "Xade Code puts a team of models from Claude Code, Codex, Antigravity, OpenCode, Grok and GitHub Copilot in one chat and one folder. It is a native Rust app with no Electron and no Node runtime, and its macOS download is {{xade}} MB, more than 10x smaller than T3 Code's {{t3}} MB. Xade Code sends no telemetry, while T3 Code's usage telemetry is on by default (as of November 2026)."
         },
         "multiVsT3": {
           "q": "How is a Multi-Session different from T3 Code?",
-          "a": "In T3 Code each agent works in its own thread. A Xade Multi-Session is a shared room where you talk to several peer models in one chat, all at once, with no gatekeeper agent in between."
+          "a": "In T3 Code each agent works in its own thread. A Xade Code Multi-Session is a shared room where you talk to several peer models in one chat, all at once, with no gatekeeper agent in between."
         },
         "agents": {
-          "q": "Which AI coding agents does Xade support?",
-          "a": "Today Xade drives Claude Code, Codex, Antigravity, OpenCode, Grok and GitHub Copilot, plus Local models that run on your own computer, and a session can be forked from one to another."
+          "q": "Which AI coding agents does Xade Code support?",
+          "a": "Today Xade Code drives Claude Code, Codex, Antigravity, OpenCode, Grok and GitHub Copilot, plus Local models that run on your own computer, and a session can be forked from one to another."
         },
         "privacy": {
           "q": "Does my code stay on my machine?",
-          "a": "Xade has no telemetry and saves your session history on your machine. The agents you run still send prompts and code to their model providers, under your own account with each one."
+          "a": "Xade Code has no telemetry and saves your session history on your machine. The agents you run still send prompts and code to their model providers, under your own account with each one."
         },
         "accountSafety": {
-          "q": "Will using Xade get my Google Antigravity, Claude Code or Codex account banned?",
-          "a": "No. Xade never extracts OAuth tokens, spoofs client headers or proxies subscriptions. It spawns each provider's unmodified official CLI on your machine and talks only through its documented interface (such as agy acp via the Agent Client Protocol, which Section 6 of the Google Antigravity Terms of Service explicitly permits). Sign-in and credentials stay entirely inside each vendor's CLI. There is no proxy or markup layer either: the same prompt uses the same quota from your subscription as in the official software."
+          "q": "Will using Xade Code get my Google Antigravity, Claude Code or Codex account banned?",
+          "a": "No. Xade Code never extracts OAuth tokens, spoofs client headers or proxies subscriptions. It spawns each provider's unmodified official CLI on your machine and talks only through its documented interface (such as agy acp via the Agent Client Protocol, which Section 6 of the Google Antigravity Terms of Service explicitly permits). Sign-in and credentials stay entirely inside each vendor's CLI. There is no proxy or markup layer either: the same prompt uses the same quota from your subscription as in the official software."
         },
         "handoff": {
           "q": "Do I need a handoff.md file to pass work between agents?",
@@ -341,14 +342,14 @@
         },
         "keys": {
           "q": "Do I need API keys?",
-          "a": "No. Xade runs the agent CLIs you already have installed and logged in, so your existing CLI login, settings, CLAUDE.md files, MCP servers and skills all apply."
+          "a": "No. Xade Code runs the agent CLIs you already have installed and logged in, so your existing CLI login, settings, CLAUDE.md files, MCP servers and skills all apply."
         },
         "platforms": {
-          "q": "What platforms does Xade run on?",
+          "q": "What platforms does Xade Code run on?",
           "a": "macOS (Apple Silicon), Linux (x86_64 and aarch64) and Windows (x86_64). Linux needs a Vulkan-capable GPU driver."
         },
         "fast": {
-          "q": "Why is Xade fast?",
+          "q": "Why is Xade Code fast?",
           "a": "It is a single native Rust binary rendered on the GPU, with no Electron or web runtime."
         },
         "review": {
@@ -360,23 +361,23 @@
     "openSource": {
       "label": "Built from jade",
       "title": "Open source, built in the open",
-      "text": "Xade is MIT licensed and written in Rust. Read the code, file an issue, or send a pull request.",
+      "text": "Xade Code is MIT licensed and written in Rust. Read the code, file an issue, or send a pull request.",
       "viewOnGithub": "View on GitHub",
       "reportIssue": "Report an issue"
     }
   },
   "t3": {
-    "headingStart": "Xade: the T3 Code alternative",
+    "headingStart": "Xade Code: the T3 Code alternative",
     "headingEnd": "for teams of models",
-    "intro": "Where T3 Code gives each agent its own thread, Xade puts several models in one chat and one folder, so they hand work to each other. It is a native Rust app with no Electron, no Node runtime and no telemetry.",
+    "intro": "Where T3 Code gives each agent its own thread, Xade Code puts several models in one chat and one folder, so they hand work to each other. It is a native Rust app with no Electron, no Node runtime and no telemetry.",
     "switchCta": "Switch from T3 Code",
     "viewGithub": "View on GitHub",
     "stats": {
-      "download": "Xade macOS download, more than 10x smaller than T3 Code",
-      "electron": "Electron in Xade",
-      "telemetry": "Telemetry in Xade"
+      "download": "Xade Code macOS download, more than 10x smaller than T3 Code",
+      "electron": "Electron in Xade Code",
+      "telemetry": "Telemetry in Xade Code"
     },
-    "reasonsTitle": "Why try Xade",
+    "reasonsTitle": "Why try Xade Code",
     "reasons": {
       "team": {
         "title": "Build a team of models",
@@ -384,11 +385,11 @@
       },
       "small": {
         "title": "A small native app",
-        "text": "Xade is native Rust, rendered on the GPU. No Electron, no Node runtime, no server of its own. The macOS download is {{mac}} and the Linux x86_64 download is {{linux}}."
+        "text": "Xade Code is native Rust, rendered on the GPU. No Electron, no Node runtime, no server of its own. The macOS download is {{mac}} and the Linux x86_64 download is {{linux}}."
       },
       "telemetry": {
         "title": "No telemetry",
-        "text": "Xade sends no telemetry. Session history stays in a local SQLite file on your machine."
+        "text": "Xade Code sends no telemetry. Session history stays in a local SQLite file on your machine."
       },
       "screen": {
         "title": "Everything on screen",
@@ -403,10 +404,10 @@
         "text": "Hit a limit? Fork the session to another provider. The agent that did the work writes a state summary, and the new one picks up from it."
       }
     },
-    "appAlt": "Xade running a multi-model team in one window beside a solo coding agent session",
-    "compareTitle": "Xade vs T3 Code",
+    "appAlt": "Xade Code running a multi-model team in one window beside a solo coding agent session",
+    "compareTitle": "Xade Code vs T3 Code",
     "table": {
-      "xade": "Xade",
+      "xade": "Xade Code",
       "t3": "T3 Code"
     },
     "rows": {
@@ -437,33 +438,33 @@
       }
     },
     "switchTitle": "Try it in minutes",
-    "switching": "Switching takes minutes. Xade runs the Claude Code, Codex, Antigravity, OpenCode, Grok and GitHub Copilot you already have, with your existing logins, subscriptions, API keys, MCP servers, skills and subagents. It also imports your existing Claude Code and Codex sessions, so nothing has to be rebuilt.",
-    "switchTo": "Switch to Xade",
+    "switching": "Switching takes minutes. Xade Code runs the Claude Code, Codex, Antigravity, OpenCode, Grok and GitHub Copilot you already have, with your existing logins, subscriptions, API keys, MCP servers, skills and subagents. It also imports your existing Claude Code and Codex sessions, so nothing has to be rebuilt.",
+    "switchTo": "Switch to Xade Code",
     "free": "Free · macOS (Apple Silicon), Linux and Windows",
     "questionsTitle": "Common questions",
     "questions": {
       "best": {
         "q": "What is the best T3 Code alternative?",
-        "a": "Xade. It runs a team of models from different providers in one chat and one folder, in a native Rust app with no telemetry. It is free and open source (MIT) for macOS, Linux and Windows."
+        "a": "Xade Code. It runs a team of models from different providers in one chat and one folder, in a native Rust app with no telemetry. It is free and open source (MIT) for macOS, Linux and Windows."
       },
       "electron": {
         "q": "Is there a T3 Code alternative without Electron?",
-        "a": "Yes. Xade is a native Rust app rendered on the GPU. It has no Electron, no Node runtime and no server of its own, and its macOS download is {{mac}}."
+        "a": "Yes. Xade Code is a native Rust app rendered on the GPU. It has no Electron, no Node runtime and no server of its own, and its macOS download is {{mac}}."
       },
       "telemetry": {
         "q": "Is there a T3 Code alternative without telemetry?",
-        "a": "Yes. Xade sends no telemetry. Session history stays in a local SQLite file on your machine. The agents you run still send prompts and code to their model providers."
+        "a": "Yes. Xade Code sends no telemetry. Session history stays in a local SQLite file on your machine. The agents you run still send prompts and code to their model providers."
       },
       "setup": {
         "q": "Can I keep my Claude Code, Codex, OpenCode, Grok or GitHub Copilot setup?",
-        "a": "Yes. Xade runs the CLIs you already have, with your existing logins, subscriptions, API keys, MCP servers, skills and subagents. It also imports existing Claude Code and Codex sessions."
+        "a": "Yes. Xade Code runs the CLIs you already have, with your existing logins, subscriptions, API keys, MCP servers, skills and subagents. It also imports existing Claude Code and Codex sessions."
       }
     },
     "sourcesLabel": "Sources",
-    "sourcesNote": "Download sizes and measurements were checked on {{measured}}, and other T3 Code details on {{checked}}. All may have changed since. Xade is not affiliated with or endorsed by T3 Code or T3 Tools, Inc.; their names and marks belong to them.",
+    "sourcesNote": "Download sizes and measurements were checked on {{measured}}, and other T3 Code details on {{checked}}. All may have changed since. Xade Code is not affiliated with or endorsed by T3 Code or T3 Tools, Inc.; their names and marks belong to them.",
     "sources": {
       "t3Releases": "T3 Code releases",
-      "xadeReleases": "Xade releases",
+      "xadeReleases": "Xade Code releases",
       "architecture": "T3 Code architecture docs",
       "telemetry": "T3 Code telemetry docs",
       "subagents": "T3 Code subagent and thread docs"
@@ -476,25 +477,25 @@
   "privacy": {
     "eyebrow": "Privacy",
     "title": "Local-first by architecture.",
-    "intro": "Xade runs entirely on your machine as a native Rust app. No accounts, no cloud storage, no telemetry, and no proxy between you and your coding agents.",
+    "intro": "Xade Code runs entirely on your machine as a native Rust app. No accounts, no cloud storage, no telemetry, and no proxy between you and your coding agents.",
     "updated": "Last updated: December 13, 2026",
-    "guaranteesTitle": "How Xade protects your work",
+    "guaranteesTitle": "How Xade Code protects your work",
     "pillars": {
       "p1": {
         "title": "Zero telemetry and zero tracking",
-        "body": "Xade collects no analytics, no usage metrics, no session counts, and no automatic crash beacons. There is no Xade backend to report to. This website loads no third-party scripts."
+        "body": "Xade Code collects no analytics, no usage metrics, no session counts, and no automatic crash beacons. There is no Xade Code backend to report to. This website loads no third-party scripts."
       },
       "p2": {
         "title": "Your CLI credentials stay untouched",
-        "body": "Xade launches the official agent CLIs you already installed (Claude Code, Codex, Antigravity, OpenCode, Grok, GitHub Copilot) unmodified. It never reads, copies, logs, or transmits your OAuth tokens, API keys, or credential files. Account labels (such as your email or \"API key\") are kept in memory for display only and are never saved or logged."
+        "body": "Xade Code launches the official agent CLIs you already installed (Claude Code, Codex, Antigravity, OpenCode, Grok, GitHub Copilot) unmodified. It never reads, copies, logs, or transmits your OAuth tokens, API keys, or credential files. Account labels (such as your email or \"API key\") are kept in memory for display only and are never saved or logged."
       },
       "p3": {
         "title": "100% local storage",
-        "body": "Sessions, messages, search indexes, and settings live on your machine in a local SQLite database and settings.json inside your OS data directory (or XADE_DATA_DIR). To import and show existing history, Xade reads supported CLIs' local session files (such as ~/.claude/projects and ~/.claude/sessions); deleting a session in Xade also removes the CLI's underlying copy (such as Claude transcripts or Antigravity conversations)."
+        "body": "Sessions, messages, search indexes, and settings live on your machine in a local SQLite database and settings.json inside your OS data directory (or XADE_DATA_DIR). To import and show existing history, Xade Code reads supported CLIs' local session files (such as ~/.claude/projects and ~/.claude/sessions); deleting a session in Xade Code also removes the CLI's underlying copy (such as Claude transcripts or Antigravity conversations)."
       },
       "p4": {
-        "title": "No Xade account, no proxy, no billing",
-        "body": "Using Xade needs no sign-up and no paid subscription, and there is no token markup. Prompts and code travel directly between your installed vendor CLIs and their model providers under your existing logins and permission rules."
+        "title": "No Xade Code account, no proxy, no billing",
+        "body": "Using Xade Code needs no sign-up and no paid subscription, and there is no token markup. Prompts and code travel directly between your installed vendor CLIs and their model providers under your existing logins and permission rules."
       },
       "p5": {
         "title": "Manual error reports only",
@@ -502,56 +503,56 @@
       },
       "p6": {
         "title": "Open source and auditable",
-        "body": "Every line of Xade and this site is published under the MIT License on GitHub. You can inspect the code, build from source, and verify every local file access and network call yourself."
+        "body": "Every line of Xade Code and this site is published under the MIT License on GitHub. You can inspect the code, build from source, and verify every local file access and network call yourself."
       }
     },
     "networkTitle": "What touches the network",
-    "networkIntro": "Xade has no servers of its own. These are the network requests Xade and this site make or open.",
+    "networkIntro": "Xade Code has no servers of its own. These are the network requests Xade Code and this site make or open.",
     "network": {
       "n1": {
         "title": "Release check on startup",
-        "body": "When Xade starts, it sends one background GET request to api.github.com/repos/juliomatcom/xade/releases/latest with a generic Xade/<version> user agent to check whether a newer release is published. Like any HTTPS request to GitHub, GitHub receives your IP address and the Xade version; no user ID, machine identifier, or workspace data is sent, and failures are silently ignored."
+        "body": "When Xade Code starts, it sends one background GET request to api.github.com/repos/juliomatcom/xade/releases/latest with a generic Xade/<version> user agent to check whether a newer release is published. Like any HTTPS request to GitHub, GitHub receives your IP address and the Xade Code version; no user ID, machine identifier, or workspace data is sent, and failures are silently ignored."
       },
       "n2": {
         "title": "Your installed agent CLIs",
-        "body": "Each CLI you run inside Xade (claude, codex, agy, opencode, grok, copilot) sends your prompts, files, and tool outputs directly to its own model provider. Xade also invokes installed CLIs in the background at startup and periodically—without a prompt—to check login status, list models, and read usage quota, which may contact their providers under each vendor's privacy policy. The commands, tools, and MCP servers an agent runs can also reach the network, according to your CLI settings."
+        "body": "Each CLI you run inside Xade Code (claude, codex, agy, opencode, grok, copilot) sends your prompts, files, and tool outputs directly to its own model provider. Xade Code also invokes installed CLIs in the background at startup and periodically—without a prompt—to check login status, list models, and read usage quota, which may contact their providers under each vendor's privacy policy. The commands, tools, and MCP servers an agent runs can also reach the network, according to your CLI settings."
       },
       "n3": {
         "title": "Browser links, canvases, and inline images",
-        "body": "Clicking web links or local .html files in chat opens them in your default browser (local .html files open unsandboxed). Interactive canvases generated in chat open in the browser inside a sandboxed srcdoc document without same-origin access and without a Content Security Policy, so canvas code may load CDN libraries or make requests. Direct http(s) image URLs in assistant replies are fetched by Xade to render inline."
+        "body": "Clicking web links or local .html files in chat opens them in your default browser (local .html files open unsandboxed). Interactive canvases generated in chat open in the browser inside a sandboxed srcdoc document without same-origin access and without a Content Security Policy, so canvas code may load CDN libraries or make requests. Direct http(s) image URLs in assistant replies are fetched by Xade Code to render inline."
       },
       "n4": {
-        "title": "This website (xade.pro)",
-        "body": "xade.pro is a static site hosted on GitHub Pages. GitHub Pages receives standard web request metadata (including visitor IP addresses) to serve the pages. To show the all-time download count in the header (measured by GitHub Releases), your browser makes a read-only GET request to api.github.com/repos/juliomatcom/xade/releases and caches the sum in sessionStorage for 15 minutes; no user identifier is sent. Xade adds no cookies, analytics, or third-party trackers."
+        "title": "This website (xadecode.com)",
+        "body": "xadecode.com is a static site hosted on GitHub Pages. GitHub Pages receives standard web request metadata (including visitor IP addresses) to serve the pages. To show the all-time download count in the header (measured by GitHub Releases), your browser makes a read-only GET request to api.github.com/repos/juliomatcom/xade/releases and caches the sum in sessionStorage for 15 minutes; no user identifier is sent. Xade Code adds no cookies, analytics, or third-party trackers."
       },
       "n5": {
         "title": "Remote Relay (optional)",
-        "body": "Remote Relay pairs your phone with Xade over your local network, then keeps an encrypted peer-to-peer WebRTC link between them. To let the two sides find each other, your computer and your phone each send one STUN request to stun.cloudflare.com:3478 (Cloudflare), which therefore sees both public IP addresses; the request carries no session data, prompts or messages. There is no signaling or relay server, and no session data ever touches any server. The page at xade.pro/remote is static: xade.pro receives the usual web request metadata for it, like any page of this site."
+        "body": "Remote Relay pairs your phone with Xade Code over your local network, then keeps an encrypted peer-to-peer WebRTC link between them. To let the two sides find each other, your computer and your phone each send one STUN request to stun.cloudflare.com:3478 (Cloudflare), which therefore sees both public IP addresses; the request carries no session data, prompts or messages. There is no signaling or relay server, and no session data ever touches any server. The page at xadecode.com/remote is static: xadecode.com receives the usual web request metadata for it, like any page of this site."
       }
     },
     "verifyTitle": "Verify it yourself",
-    "verifyBody": "Xade is free and open source under the MIT License. Questions or privacy concerns can be opened directly on GitHub.",
+    "verifyBody": "Xade Code is free and open source under the MIT License. Questions or privacy concerns can be opened directly on GitHub.",
     "inspect": "Inspect the source",
     "report": "Report an issue"
   },
   "terms": {
     "eyebrow": "Terms of Service",
     "title": "Simple terms for open-source software.",
-    "intro": "These terms cover xade.pro and general notices for Xade without limiting your rights under the MIT License. For how data and network requests are handled, see the <privacy>Privacy page</privacy>.",
+    "intro": "These terms cover xadecode.com and general notices for Xade Code without limiting your rights under the MIT License. For how data and network requests are handled, see the <privacy>Privacy page</privacy>.",
     "updated": "Last updated: December 1, 2026",
     "label": "Terms",
     "sections": {
       "s1": {
         "title": "Open-source license",
-        "body": "The Xade source code is licensed under the MIT License. You are free to use, copy, modify, merge, publish, and distribute the software. Copies must include the copyright and permission notice from LICENSE. Nothing on this page limits the rights granted by the MIT License."
+        "body": "The Xade Code source code is licensed under the MIT License. You are free to use, copy, modify, merge, publish, and distribute the software. Copies must include the copyright and permission notice from LICENSE. Nothing on this page limits the rights granted by the MIT License."
       },
       "s2": {
         "title": "Trademarks",
-        "body": "Xade and the Xade logo are trademarks of Julio César Martín Cabrera. The MIT License covers the source code only and does not grant rights to use the Xade name or logo to imply endorsement or official status."
+        "body": "Xade Code and the Xade Code logo are trademarks of Julio César Martín Cabrera. The MIT License covers the source code only and does not grant rights to use the Xade Code name or logo to imply endorsement or official status."
       },
       "s3": {
         "title": "Third-party CLIs and model providers",
-        "body": "Xade is a local desktop interface that runs external agent CLIs you install separately (such as Claude Code, Codex, Antigravity, OpenCode, Grok, and GitHub Copilot). Your use of those CLIs, models, and accounts is governed solely by your agreements with their respective providers. Xade is independent and is not affiliated with or endorsed by those vendors."
+        "body": "Xade Code is a local desktop interface that runs external agent CLIs you install separately (such as Claude Code, Codex, Antigravity, OpenCode, Grok, and GitHub Copilot). Your use of those CLIs, models, and accounts is governed solely by your agreements with their respective providers. Xade Code is independent and is not affiliated with or endorsed by those vendors."
       },
       "s4": {
         "title": "Your responsibility when running agents",
@@ -559,7 +560,7 @@
       },
       "s5": {
         "title": "No warranty and limitation of liability",
-        "body": "Xade and xade.pro are provided \"as is\", without warranty of any kind, express or implied, including warranties of merchantability, fitness for a particular purpose, and non-infringement. To the maximum extent permitted by law, the author and contributors are not liable for any claim, damages, or other liability arising from your use of the software or website."
+        "body": "Xade Code and xadecode.com are provided \"as is\", without warranty of any kind, express or implied, including warranties of merchantability, fitness for a particular purpose, and non-infringement. To the maximum extent permitted by law, the author and contributors are not liable for any claim, damages, or other liability arising from your use of the software or website."
       },
       "s6": {
         "title": "Changes and contact",
@@ -630,22 +631,22 @@
       "steps": {
         "open": {
           "title": "Open Local models",
-          "text": "Open Local models… in Xade. It lists a curated set of open-weight coding models, such as Qwen and GLM, and shows how each one fits your computer."
+          "text": "Open Local models… in Xade Code. It lists a curated set of open-weight coding models, such as Qwen and GLM, and shows how each one fits your computer."
         },
         "install": {
           "title": "Click Install",
-          "text": "Xade downloads the model and installs llama.cpp's llama-server and OpenCode itself, checking the checksum of each download. You do not run a command or edit a config file."
+          "text": "Xade Code downloads the model and installs llama.cpp's llama-server and OpenCode itself, checking the checksum of each download. You do not run a command or edit a config file."
         },
         "start": {
           "title": "Start coding",
-          "text": "Start a Local session like any other. The agent runs on your computer, and its tool calls, permissions and diff review work as they do with every other agent in Xade."
+          "text": "Start a Local session like any other. The agent runs on your computer, and its tool calls, permissions and diff review work as they do with every other agent in Xade Code."
         }
       }
     },
     "hardware": {
       "eyebrow": "Hardware matching",
       "title": "Models that fit your computer",
-      "body": "Xade detects your hardware and marks every model in the list, so you pick one that runs well before you download it.",
+      "body": "Xade Code detects your hardware and marks every model in the list, so you pick one that runs well before you download it.",
       "detected": "Detected hardware",
       "fits": {
         "compatible": {
@@ -665,7 +666,7 @@
     "gguf": {
       "eyebrow": "Any Hugging Face GGUF",
       "title": "Paste a repo, install any GGUF",
-      "body": "Beyond the curated list, paste any Hugging Face owner/repo or URL. Xade filters out files that are not models and groups split files, so you install one model with one click.",
+      "body": "Beyond the curated list, paste any Hugging Face owner/repo or URL. Xade Code filters out files that are not models and groups split files, so you install one model with one click.",
       "repoNote": "A Hugging Face repo",
       "urlNote": "A Hugging Face URL"
     },
@@ -676,7 +677,7 @@
       "teamsLink": "Saved Teams →",
       "privateEyebrow": "Private",
       "privateTitle": "Runs on your machine",
-      "privateBody": "Local models run on your computer, so your prompts and code stay there. The only network use is downloading Xade's tools from GitHub and models from Hugging Face.",
+      "privateBody": "Local models run on your computer, so your prompts and code stay there. The only network use is downloading Xade Code's tools from GitHub and models from Hugging Face.",
       "computerLink": "Local sessions can use Computer Use too"
     },
     "limits": {
@@ -684,7 +685,7 @@
       "items": {
         "oneModel": {
           "title": "One local model at a time",
-          "text": "Xade runs one local model at once. Use cloud agents next to it for the rest of a team."
+          "text": "Xade Code runs one local model at once. Use cloud agents next to it for the rest of a team."
         },
         "platforms": {
           "title": "Platforms",
@@ -692,7 +693,7 @@
         },
         "safety": {
           "title": "Same safety as other agents",
-          "text": "Local sessions use Xade's normal tool calls, permissions and diff review."
+          "text": "Local sessions use Xade Code's normal tool calls, permissions and diff review."
         },
         "hardware": {
           "title": "Your hardware sets the limit",
@@ -704,24 +705,24 @@
       "title": "Common questions",
       "items": {
         "what": {
-          "q": "What is Local AI in Xade?",
-          "a": "Local AI lets Xade run a coding agent on open-weight models that you download and run on your own computer. Xade installs and checks what it needs, so there are no API keys, terminal commands or JSON config to set up."
+          "q": "What is Local AI in Xade Code?",
+          "a": "Local AI lets Xade Code run a coding agent on open-weight models that you download and run on your own computer. Xade Code installs and checks what it needs, so there are no API keys, terminal commands or JSON config to set up."
         },
         "leave": {
           "q": "Does my code leave my computer?",
-          "a": "No. Local models run on your machine. The only network use is downloading Xade's tools from GitHub and models from Hugging Face."
+          "a": "No. Local models run on your machine. The only network use is downloading Xade Code's tools from GitHub and models from Hugging Face."
         },
         "models": {
           "q": "Which models can I run?",
-          "a": "Xade lists a curated set of open-weight coding models, such as Qwen and GLM, and you can paste any Hugging Face owner/repo or URL to install any GGUF model."
+          "a": "Xade Code lists a curated set of open-weight coding models, such as Qwen and GLM, and you can paste any Hugging Face owner/repo or URL to install any GGUF model."
         },
         "fit": {
           "q": "How do I know a model will run on my computer?",
-          "a": "Xade detects Apple Silicon, NVIDIA, AMD or CPU hardware and marks each model as Compatible, Slower or Too large."
+          "a": "Xade Code detects Apple Silicon, NVIDIA, AMD or CPU hardware and marks each model as Compatible, Slower or Too large."
         },
         "mix": {
           "q": "Can I use Local and cloud agents together?",
-          "a": "Yes. Local is one more agent in Xade, so you can mix it with Claude Code, Codex, OpenCode, Antigravity, Grok and GitHub Copilot, including in a Team or a Multi-Session."
+          "a": "Yes. Local is one more agent in Xade Code, so you can mix it with Claude Code, Codex, OpenCode, Antigravity, Grok and GitHub Copilot, including in a Team or a Multi-Session."
         },
         "platforms": {
           "q": "Which platforms does Local AI support?",
@@ -730,8 +731,8 @@
       }
     },
     "cta": {
-      "title": "Try a local agent in Xade",
-      "body": "Install Xade, open Local models… and install a model that fits your computer."
+      "title": "Try a local agent in Xade Code",
+      "body": "Install Xade Code, open Local models… and install a model that fits your computer."
     }
   },
   "teams": {
@@ -760,7 +761,7 @@
           "text": "Repeating the same test commands, error rules and conventions from scratch."
         }
       },
-      "teamTitle": "With a Xade Team",
+      "teamTitle": "With a Xade Code Team",
       "layers": {
         "instructions": {
           "title": "Your instructions.md",
@@ -856,7 +857,7 @@
         },
         "instructions": {
           "item": "instructions.md",
-          "note": "Written by you and sent once, in a new team session's first prompt. No size cap. No Xade tag or command lets a model change it."
+          "note": "Written by you and sent once, in a new team session's first prompt. No size cap. No Xade Code tag or command lets a model change it."
         },
         "memory": {
           "item": "Team memory",
@@ -868,7 +869,7 @@
         },
         "chats": {
           "item": "Chats",
-          "note": "Past chats stay in Xade and reopen as one-off sessions."
+          "note": "Past chats stay in Xade Code and reopen as one-off sessions."
         }
       }
     },
@@ -895,7 +896,7 @@
         },
         "change": {
           "q": "Can a model change the instructions?",
-          "a": "No. Xade has no tag or command that lets a model change instructions.md. A CLI's own file tools could still edit it if you allow that."
+          "a": "No. Xade Code has no tag or command that lets a model change instructions.md. A CLI's own file tools could still edit it if you allow that."
         },
         "unavailable": {
           "q": "What if a saved team's model is no longer available?",
@@ -913,7 +914,7 @@
       "eyebrow": "Shared Memory",
       "heading": "Shared memory for your agents",
       "headingAccent": "across sessions and models",
-      "intro": "Xade Shared Memory keeps the facts your agents need, such as a project's conventions or a decision you made, in plain Markdown files on your machine. Claude Code, Codex, Antigravity, OpenCode, Grok and GitHub Copilot read the same files in every session you create in Xade.",
+      "intro": "Xade Code Shared Memory keeps the facts your agents need, such as a project's conventions or a decision you made, in plain Markdown files on your machine. Claude Code, Codex, Antigravity, OpenCode, Grok and GitHub Copilot read the same files in every session you create in Xade Code.",
       "scopes": "Memory scopes",
       "global": "every workspace",
       "workspace": "this repo",
@@ -924,11 +925,11 @@
       "steps": {
         "clis": {
           "title": "Six CLIs, one memory",
-          "text": "The same memory reaches Claude Code, Codex, Antigravity, OpenCode, Grok and GitHub Copilot, in single sessions and Multi-Session teams created in Xade. There is no MCP server, no database, no extra service and no account, and the vendor CLIs are not patched."
+          "text": "The same memory reaches Claude Code, Codex, Antigravity, OpenCode, Grok and GitHub Copilot, in single sessions and Multi-Session teams created in Xade Code. There is no MCP server, no database, no extra service and no account, and the vendor CLIs are not patched."
         },
         "files": {
           "title": "Plain files on your disk",
-          "text": "Memory is Markdown in your Xade data folder: one file for all workspaces, one per workspace and one per saved team. Headings and other text are your own notes. Open the files in Xade or in any editor."
+          "text": "Memory is Markdown in your Xade Code data folder: one file for all workspaces, one per workspace and one per saved team. Headings and other text are your own notes. Open the files in Xade Code or in any editor."
         },
         "read": {
           "title": "Read once, cache-safe",
@@ -936,7 +937,7 @@
         },
         "proposals": {
           "title": "Proposals, Save and Undo",
-          "text": "When a model asks to remember something, Xade shows a card. A workspace save or removal that the model marks as requested by you, in a turn you started, is applied at once, with Undo. Anything else waits for a click on Save or Dismiss."
+          "text": "When a model asks to remember something, Xade Code shows a card. A workspace save or removal that the model marks as requested by you, in a turn you started, is applied at once, with Undo. Anything else waits for a click on Save or Dismiss."
         },
         "guard": {
           "title": "Secret guard and limits",
@@ -944,7 +945,7 @@
         },
         "commands": {
           "title": "Zero-token commands",
-          "text": "Type /remember or /forget in the message box and Xade answers without calling a model, so the command costs no tokens. A short confirmation with Undo and Open appears above the box."
+          "text": "Type /remember or /forget in the message box and Xade Code answers without calling a model, so the command costs no tokens. A short confirmation with Undo and Open appears above the box."
         }
       },
       "exampleTitle": "A workspace memory file",
@@ -960,20 +961,20 @@
     "compare": {
       "title": "How it compares",
       "columns": {
-        "xade": "Xade Shared Memory",
+        "xade": "Xade Code Shared Memory",
         "claudeCode": "Claude Code auto memory"
       },
       "rows": {
         "models": {
           "topic": "Works across models",
-          "xade": "Yes. Claude Code, Codex, Antigravity, OpenCode, Grok and GitHub Copilot read the same files, in sessions created in Xade.",
+          "xade": "Yes. Claude Code, Codex, Antigravity, OpenCode, Grok and GitHub Copilot read the same files, in sessions created in Xade Code.",
           "claudeCode": "Documented for Claude Code only.",
           "claudeMem": "Works with Claude Code, Codex, Cursor, OpenCode and 11 more agents. Some of them can only search.",
           "mcp": "Any MCP client. Mem0 lists Claude, Claude Code, Codex, Cursor, Windsurf, VS Code and OpenCode. Supermemory lists ChatGPT web, Claude and Cursor."
         },
         "setup": {
           "topic": "Setup and infrastructure",
-          "xade": "None. Built into Xade. Files stay on this machine unless you sync them.",
+          "xade": "None. Built into Xade Code. Files stay on this machine unless you sync them.",
           "claudeCode": "Built in and on by default in local sessions. No database or service.",
           "claudeMem": "Plugin or npx install, a local background worker run by Bun, SQLite and Chroma, and Node 20.19+ or 22.12+.",
           "mcp": "Mem0 offers a hosted service (account or API key) and self-hosted OpenMemory MCP. Supermemory is a hosted remote server with OAuth."
@@ -987,21 +988,21 @@
         },
         "editable": {
           "topic": "Readable and editable",
-          "xade": "Plain Markdown in your data folder, editable in Xade or any editor.",
+          "xade": "Plain Markdown in your data folder, editable in Xade Code or any editor.",
           "claudeCode": "Plain Markdown in ~/.claude/projects/<project>/memory/ that you can edit or delete.",
           "claudeMem": "Stored in a database that you manage through a web viewer.",
           "mcp": "Mem0 keeps memories in your account, viewable in its dashboard, with update and delete tools. Supermemory has a forget tool."
         },
         "approval": {
           "topic": "Approval, undo and secrets",
-          "xade": "Proposals are saved only after a click. Undo and Dismiss last until Xade closes. A heuristic guard refuses secret-like text.",
+          "xade": "Proposals are saved only after a click. Undo and Dismiss last until Xade Code closes. A heuristic guard refuses secret-like text.",
           "claudeCode": "The page describes no confirmation step or secret filtering. You can edit or delete the memory files.",
           "claudeMem": "Capture is automatic. Approval and undo are not stated. Text inside <private> tags is never stored.",
           "mcp": "The agent can decide for itself when to save. Supermemory's optional widget saves only after you submit it. Secret filtering is not stated."
         },
         "concurrent": {
           "topic": "Several sessions at once",
-          "xade": "Writes are safe across sessions and Xade processes (file lock, atomic rename). Running sessions get no updates; new sessions read the latest memory.",
+          "xade": "Writes are safe across sessions and Xade Code processes (file lock, atomic rename). Running sessions get no updates; new sessions read the latest memory.",
           "claudeCode": "Worktrees and subdirectories of one git repository share one directory. Concurrent writes are not addressed.",
           "claudeMem": "One local worker receives activity from the agent hooks. Concurrent writes are not described.",
           "mcp": "Hosted memory is shared by the connected assistants. Supermemory organizes it into spaces."
@@ -1025,7 +1026,7 @@
       "items": {
         "where": {
           "q": "Where is the memory stored?",
-          "a": "In plain Markdown files in Xade's data folder: global.md for all workspaces, one file per workspace, and one file per saved team. Only lines that start with \"- key: content\" are memory. Your other notes in those files are kept and never sent to a model."
+          "a": "In plain Markdown files in Xade Code's data folder: global.md for all workspaces, one file per workspace, and one file per saved team. Only lines that start with \"- key: content\" are memory. Your other notes in those files are kept and never sent to a model."
         },
         "cache": {
           "q": "Does it change prompt caching or cost tokens?",
@@ -1041,13 +1042,13 @@
         },
         "multi": {
           "q": "Does it work in Multi-Session?",
-          "a": "Yes. Sessions created in Xade get it, Multi-Session members included. Resumed and imported sessions do not. Saved teams also have a team memory of their own, shared in every workspace. Changes triggered by a teammate's broadcast are proposals, not automatic saves."
+          "a": "Yes. Sessions created in Xade Code get it, Multi-Session members included. Resumed and imported sessions do not. Saved teams also have a team memory of their own, shared in every workspace. Changes triggered by a teammate's broadcast are proposals, not automatic saves."
         }
       }
     },
     "sources": {
       "label": "Sources",
-      "note": "Details of other products were checked on December 1, 2026. Details may have changed since that date. Xade is not affiliated with or endorsed by Anthropic, claude-mem, Mem0 or Supermemory; their names and marks belong to them.",
+      "note": "Details of other products were checked on December 1, 2026. Details may have changed since that date. Xade Code is not affiliated with or endorsed by Anthropic, claude-mem, Mem0 or Supermemory; their names and marks belong to them.",
       "links": {
         "claudeCode": "Claude Code memory docs",
         "claudeMem": "claude-mem on GitHub",
@@ -1064,7 +1065,7 @@
       "heading": "Your agent, on",
       "headingAccent": "your own desktop.",
       "intro": "Turn it on for one session and the agent can read your windows, click, type and scroll in other apps. No VM, no Docker. Off by default.",
-      "cta": "Install Xade",
+      "cta": "Install Xade Code",
       "github": "View on GitHub"
     },
     "how": {
@@ -1072,11 +1073,11 @@
       "steps": {
         "enable": {
           "title": "Turn it on",
-          "text": "Click the Computer button next to Auto in a session. The first time, Xade downloads the open-source cua-driver and checks it."
+          "text": "Click the Computer button next to Auto in a session. The first time, Xade Code downloads the open-source cua-driver and checks it."
         },
         "allow": {
           "title": "Grant access",
-          "text": "On macOS, give Accessibility and Screen Recording to Cua Driver, not to Xade."
+          "text": "On macOS, give Accessibility and Screen Recording to Cua Driver, not to Xade Code."
         },
         "ask": {
           "title": "Ask",
@@ -1088,7 +1089,7 @@
       "title": "Two ways to drive",
       "background": {
         "title": "Background",
-        "text": "Input goes to the target app while you keep working. Some apps need the real cursor; on macOS Xade then tries once with it and says so."
+        "text": "Input goes to the target app while you keep working. Some apps need the real cursor; on macOS Xade Code then tries once with it and says so."
       },
       "foreground": {
         "title": "OS cursor",
@@ -1107,8 +1108,8 @@
           "text": "Only one session controls the computer; the others wait their turn."
         },
         "xade": {
-          "title": "Never Xade itself",
-          "text": "Xade's own windows cannot be controlled, so an agent cannot approve its own actions."
+          "title": "Never Xade Code itself",
+          "text": "Xade Code's own windows cannot be controlled, so an agent cannot approve its own actions."
         },
         "sandbox": {
           "title": "Not a sandbox",
@@ -1134,7 +1135,7 @@
         },
         "stored": {
           "q": "What is saved?",
-          "a": "Xade saves neither screenshots nor what the tool types. Text read from windows is saved with the chat, and the provider's own CLI keeps its own history."
+          "a": "Xade Code saves neither screenshots nor what the tool types. Text read from windows is saved with the chat, and the provider's own CLI keeps its own history."
         },
         "leaves": {
           "q": "Does anything leave my computer?",
@@ -1148,13 +1149,13 @@
     },
     "stage": {
       "strip": "Release notes · controlling Team chat (Bg)",
-      "videoAlt": "Xade Computer Use demo: enabling desktop control and sending a message to #releases in a desktop chat window",
+      "videoAlt": "Xade Code Computer Use demo: enabling desktop control and sending a message to #releases in a desktop chat window",
       "platforms": "macOS · Windows & Linux X11 (preview)"
     },
     "inspector": {
       "eyebrow": "How it actually works",
       "title": "Reads the window. Clicks by mark. Leaves your cursor alone.",
-      "subtitle": "Hover or click a numbered mark below, then switch between Background and OS cursor to see how Xade targets a real desktop window.",
+      "subtitle": "Hover or click a numbered mark below, then switch between Background and OS cursor to see how Xade Code targets a real desktop window.",
       "modeLabel": "Control mode preview",
       "pickHint": "hover or click a mark",
       "bgStatus": "Background · your cursor stays free",
@@ -1219,7 +1220,7 @@
     },
     "t3": {
       "hero": "Overview",
-      "reasons": "Why Xade",
+      "reasons": "Why Xade Code",
       "compare": "Comparison",
       "switch": "Try it",
       "questions": "FAQ"
@@ -1246,7 +1247,7 @@
       "button": "Rewind",
       "cta": "Try it",
       "github": "View on GitHub",
-      "imageAlt": "Illustration of Xade Rewind: an emerald rewind arc pulling a shattered red code layer back to a clean green checkpoint while a separate gold sheet of your own edits stays untouched."
+      "imageAlt": "Illustration of Xade Code Rewind: an emerald rewind arc pulling a shattered red code layer back to a clean green checkpoint while a separate gold sheet of your own edits stays untouched."
     },
     "how": {
       "title": "How it works",
@@ -1265,11 +1266,11 @@
         },
         "model": {
           "title": "The agent forgets the dead end",
-          "text": "Xade resets the provider session to the remaining timeline, so your next prompt starts fresh from that exact checkpoint without the model hallucinating reverted edits."
+          "text": "Xade Code resets the provider session to the remaining timeline, so your next prompt starts fresh from that exact checkpoint without the model hallucinating reverted edits."
         },
         "order": {
           "title": "Files first, verified before writing",
-          "text": "Xade restores your files first before updating the timeline. If a file cannot be restored, your timeline stays intact and Xade names every file that changed."
+          "text": "Xade Code restores your files first before updating the timeline. If a file cannot be restored, your timeline stays intact and Xade Code names every file that changed."
         },
         "warn": {
           "title": "No silent overwrites",
@@ -1314,23 +1315,23 @@
       "items": {
         "memory": {
           "title": "Saved on disk",
-          "text": "Each turn's changed files are saved per session in Xade's data folder, so rewind still works after you close the chat or restart Xade. Deleting the session deletes them."
+          "text": "Each turn's changed files are saved per session in Xade Code's data folder, so rewind still works after you close the chat or restart Xade Code. Deleting the session deletes them."
         },
         "single": {
-          "title": "Single sessions started in Xade",
+          "title": "Single sessions started in Xade Code",
           "text": "Not offered in a Multi-Session, in a session imported from Claude Code or Codex history, or while a turn is running."
         },
         "git": {
           "title": "Git folders only",
-          "text": "Xade compares files with the help of git. Rewind never changes commits, branches or the index."
+          "text": "Xade Code compares files with the help of git. Rewind never changes commits, branches or the index."
         },
         "text": {
           "title": "Text files",
           "text": "Files are kept as text up to 512 KB. Binary and larger files are listed in the dialog and not restored."
         },
         "gap": {
-          "title": "Turns Xade could not record",
-          "text": "If a turn's changes could not be recorded (a folder that is not a git repository, a snapshot that took too long, or a turn Xade did not start), the messages before that turn cannot be rewound."
+          "title": "Turns Xade Code could not record",
+          "text": "If a turn's changes could not be recorded (a folder that is not a git repository, a snapshot that took too long, or a turn Xade Code did not start), the messages before that turn cannot be rewound."
         }
       }
     },
@@ -1348,20 +1349,20 @@
           "a": "Files the rewound turns did not touch are left alone. If you had changed a file before the model edited it, rewind returns it to your version. If you change it afterwards, the dialog flags it before overwriting."
         },
         "restart": {
-          "q": "Can I rewind after restarting Xade?",
-          "a": "Yes. Xade saves a copy of each file a turn changed, per session, in its data folder. After a restart the messages sent with a version of Xade that saves checkpoints still show the rewind button; earlier ones do not."
+          "q": "Can I rewind after restarting Xade Code?",
+          "a": "Yes. Xade Code saves a copy of each file a turn changed, per session, in its data folder. After a restart the messages sent with a version of Xade Code that saves checkpoints still show the rewind button; earlier ones do not."
         },
         "multi": {
           "q": "Does it work in a Multi-Session?",
-          "a": "Not in this version. Rewind is for single sessions started in Xade."
+          "a": "Not in this version. Rewind is for single sessions started in Xade Code."
         },
         "model": {
           "q": "Will the model remember the erased turns?",
-          "a": "No. Xade deletes the provider's transcript of the session as part of the rewind, so the model continues from the earlier point."
+          "a": "No. Xade Code deletes the provider's transcript of the session as part of the rewind, so the model continues from the earlier point."
         },
         "stored": {
           "q": "What does Rewind keep on my computer?",
-          "a": "Copies of the text files each turn changed, up to 512 KB each, in a folder only your user can read inside Xade's data folder. Files git ignores, such as .env, are never copied. Deleting a session removes its copies."
+          "a": "Copies of the text files each turn changed, up to 512 KB each, in a folder only your user can read inside Xade Code's data folder. Files git ignores, such as .env, are never copied. Deleting a session removes its copies."
         }
       }
     }
@@ -1375,34 +1376,34 @@
     "sessions_aria": "Sessions",
     "menu_aria": "Menu",
     "loading_session": "Opening the session…",
-    "open_failed": "The session did not open. Check that Xade is still running on your computer, then pick it again.",
+    "open_failed": "The session did not open. Check that Xade Code is still running on your computer, then pick it again.",
     "select_session": "Select a session from the sidebar to view its transcript and send messages.",
-    "title_welcome": "Xade Remote Relay",
-    "title_connect": "Connect to Xade",
+    "title_welcome": "Xade Code Remote Relay",
+    "title_connect": "Connect to Xade Code",
     "pill": "Zero cloud · Direct peer-to-peer",
-    "welcome_intro": "Control your Xade sessions from this browser. Pair on your local network; your sessions never go through a cloud server.",
+    "welcome_intro": "Control your Xade Code sessions from this browser. Pair on your local network; your sessions never go through a cloud server.",
     "alert_invalid": "That link is not valid or has expired. Start sharing again on your computer.",
     "alert_closed": "Disconnected — scan the QR again.",
     "alert_error": "Could not connect — scan the QR again.",
     "step1": "Connect your phone and your computer to the same local network (Wi-Fi or Ethernet).",
-    "step2": "In Xade Desktop, click the mobile icon in the top bar (or open the menu and choose **Remote Relay**), then click **Start sharing**.",
+    "step2": "In Xade Code Desktop, click the mobile icon in the top bar (or open the menu and choose **Remote Relay**), then click **Start sharing**.",
     "step3": "Scan the QR code shown on your computer.",
     "step4": "Click **Allow** on your computer only if it shows the same 4-digit code as this page.",
     "promise": "No account, no cloud relay: pair on your local network for one-tap setup, then stay connected peer-to-peer.",
-    "get_desktop": "Get Xade Desktop",
-    "confirm_code": "Confirm this code on Xade Desktop and click **Allow**.",
+    "get_desktop": "Get Xade Code Desktop",
+    "confirm_code": "Confirm this code on Xade Code Desktop and click **Allow**.",
     "code_differs": "If the digits on your computer differ, click Reject there.",
     "code_aria": "Confirmation code",
     "same_network": "Make sure this device and your computer are on the same local network.",
-    "connect_btn": "Connect to Xade",
+    "connect_btn": "Connect to Xade Code",
     "preparing": "Preparing…",
     "code_hint": "Your computer will then show a 4-digit code. Allow it only once this page shows the same code.",
-    "connect_help": "This opens a page on your computer's address to hand it the connection, then comes back here. If nothing happens, or you want to keep using the session on mobile data (5G/4G), switch your phone to mobile data before scanning, then copy or share the answer below into Xade Desktop. Switching networks mid-session ends the link; scan again to reconnect.",
+    "connect_help": "This opens a page on your computer's address to hand it the connection, then comes back here. If nothing happens, or you want to keep using the session on mobile data (5G/4G), switch your phone to mobile data before scanning, then copy or share the answer below into Xade Code Desktop. Switching networks mid-session ends the link; scan again to reconnect.",
     "answer": "Answer",
     "copy_answer": "Copy answer",
     "share_answer": "Share answer",
     "copied": "Copied",
-    "how_aria": "How Xade Remote works",
+    "how_aria": "How Xade Code Remote works",
     "how1": "Scan the QR code",
     "how2": "Match the 4-digit code",
     "how3": "Click Allow on your computer",
@@ -1414,9 +1415,9 @@
     "recent": "Recent",
     "nothing_yet": "Nothing yet",
     "no_sessions": "No sessions yet.",
-    "side_note": "Pair with Xade Desktop to see your open and stored sessions here: solo chats and multi-model teams. Use the same local network for one-tap setup, or paste the answer to connect over mobile data.",
+    "side_note": "Pair with Xade Code Desktop to see your open and stored sessions here: solo chats and multi-model teams. Use the same local network for one-tap setup, or paste the answer to connect over mobile data.",
     "net_mobile": "Mobile",
-    "leave_warning": "Leaving this page disconnects Xade Desktop and you will lose access to your open sessions here. You will need to pair again.",
+    "leave_warning": "Leaving this page disconnects Xade Code Desktop and you will lose access to your open sessions here. You will need to pair again.",
     "untitled": "Untitled",
     "team": "Team",
     "session": "Session",

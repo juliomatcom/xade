@@ -56,7 +56,7 @@ async fn a_dormant_member_wakes_with_what_was_saved_after_it_was_created() {
     assert_eq!(ev.session_id, None);
     assert!(matches!(&ev.kind, AppEventKind::MemoryUpdated(u)
         if u.multi_id == Some(multi) && u.source == MemorySource::Command));
-    // Answered by Xade: nobody was started or told.
+    // Answered by Xade Code: nobody was started or told.
     assert_eq!(rig.script.spawned(), 0);
 
     rig.send_team(multi, "#a-1: go");

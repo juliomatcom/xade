@@ -29,7 +29,7 @@ To keep a team for next time, save it; see [Saved Teams](teams.md).
 - A member's normal reply is shown only to you. Its teammates do not see it.
 - To reach the team, a member wraps text in `<broadcast>...</broadcast>`. Every other running member receives it. The Team feed shows it in a bluish box marked **Model-to-model**.
 - To reach only some teammates, put their handles in the tag: `<broadcast to="#sonnet-1, #neon-1">...</broadcast>`. Only those members receive it, and the Team feed and the sender's message show who it went to (`#opus-1 → #sonnet-1`). Handles are written with `#`, never `@` (that is for files). Unknown handles, the sender's own, or an empty `to` send it to the whole team.
-- Xade explains these rules, and who is on the team, in each member's first prompt. It adds no tools or MCP servers to your CLIs. When to broadcast is each model's own call.
+- Xade Code explains these rules, and who is on the team, in each member's first prompt. It adds no tools or MCP servers to your CLIs. When to broadcast is each model's own call.
 - A broadcast never interrupts a busy member. It waits until that turn ends, and several waiting ones arrive together.
 - After 20 broadcast rounds without a message from you, delivery pauses. Click **Resume broadcasts** or send a message. Change the number with [`max_broadcast_hops`](settings.md#general-keys).
 
@@ -44,7 +44,7 @@ To keep a team for next time, save it; see [Saved Teams](teams.md).
 
 ## Share one folder
 
-All members work in the same working tree, with no separate copies or branches. Xade asks them to agree on who edits which files and who runs git, but it does not enforce it. Give each member its own part of the task.
+All members work in the same working tree, with no separate copies or branches. Xade Code asks them to agree on who edits which files and who runs git, but it does not enforce it. Give each member its own part of the task.
 
 Every member is a separate session with your provider, so a team uses quota faster than one session does.
 
@@ -52,7 +52,7 @@ Every member is a separate session with your provider, so a team uses quota fast
 
 - A team is one card on Home, showing its members' handles. Its members are not listed on their own.
 - Search covers the team's title, your messages and the broadcasts.
-- Teams left open come back when Xade restarts, like other windows (see `restore_windows`).
+- Teams left open come back when Xade Code restarts, like other windows (see `restore_windows`).
 - To rename a team, click its title.
 - Deleting a team from its Home card also deletes its members' conversations from their providers.
 - A member cannot be forked, renamed or deleted on its own.

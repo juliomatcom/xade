@@ -31,7 +31,7 @@ pub struct Translator {
 /// arguments yet, later ones omit the name, and the final one omits the arguments.
 #[derive(Debug, Default)]
 struct Tool {
-    /// The id Xade knows it by: the ACP one, suffixed when a model reuses it for a later call.
+    /// The id Xade Code knows it by: the ACP one, suffixed when a model reuses it for a later call.
     id: String,
     reuses: u32,
     name: String,

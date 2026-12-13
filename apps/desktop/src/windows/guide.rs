@@ -52,7 +52,7 @@ struct Setup {
     install: &'static str,
     sign_in: &'static str,
     docs: &'static str,
-    /// A provider Xade sets up itself shows this button instead of terminal commands.
+    /// A provider Xade Code sets up itself shows this button instead of terminal commands.
     button: Option<&'static str>,
 }
 
@@ -101,7 +101,7 @@ fn setup(id: ProviderId) -> Setup {
             docs: "https://docs.github.com/copilot/how-tos/copilot-cli",
             button: None,
         },
-        // No vendor CLI to install or sign in to: Xade sets it up from its own screen.
+        // No vendor CLI to install or sign in to: Xade Code sets it up from its own screen.
         ProviderId::Local => Setup {
             name: "Local AI",
             install: "",
@@ -223,7 +223,7 @@ fn body(ui: &mut egui::Ui, rows: &[Row]) -> Option<GuideAction> {
             }
         }
     });
-    // Local is set up in Xade, not found on a PATH.
+    // Local is set up in Xade Code, not found on a PATH.
     if rows
         .iter()
         .any(|r| r.state == State::NotInstalled && r.id != ProviderId::Local)

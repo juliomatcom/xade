@@ -27,7 +27,7 @@ use xade_acp::rpc::{self, Incoming, RpcError};
 
 const NOT_SIGNED_IN: &str = "Copilot is not signed in. Run `copilot login` in a terminal.";
 /// Environment variables that make Copilot run tools without asking, even after `allow_all=off`.
-/// Removed from the child so Xade's own Auto setting is the only gate.
+/// Removed from the child so Xade Code's own Auto setting is the only gate.
 pub(crate) const APPROVAL_ENV: [&str; 2] = ["COPILOT_ALLOW_ALL", "COPILOT_ASSISTED_APPROVAL"];
 /// The `allow_all` value that asks for every tool call (`auto` is Assisted, `on` is Allow All).
 const ALLOW_ALL_OFF: &str = "off";
@@ -100,7 +100,7 @@ pub fn spawn_session(
 
 // ---- pure helpers -------------------------------------------------------------------------
 
-/// Xade's `computer` server for `--additional-mcp-config`: Copilot refuses stdio servers sent
+/// Xade Code's `computer` server for `--additional-mcp-config`: Copilot refuses stdio servers sent
 /// over ACP. The environment values are references it expands, so the token is not an argument.
 fn mcp_config(spec: &ComputerMcpSpec) -> String {
     let env: serde_json::Map<String, Value> = spec
@@ -525,7 +525,7 @@ impl Agent {
                             self.set_options(opts.clone());
                         }
                     }
-                    // A permission pin that did not stick would let tools run unasked while Xade
+                    // A permission pin that did not stick would let tools run unasked while Xade Code
                     // shows Manual: only Auto ON may go on without it.
                     Err(e) if choice.is_none() && !self.auto => {
                         self.fail(format!(

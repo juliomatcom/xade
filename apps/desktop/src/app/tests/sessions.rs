@@ -15,7 +15,7 @@ fn a_snapshot_turn_is_xades_own_until_it_is_deleted() {
     assert!(!app.live_provider_ids().contains("psid-1"));
     app.on_app_event(throwaway(true));
     assert!(app.live_provider_ids().contains("psid-1"));
-    // A poll that lists it (a child of Xade) is no change in what runs elsewhere.
+    // A poll that lists it (a child of Xade Code) is no change in what runs elsewhere.
     let entry = RunningSession {
         provider_session_id: "psid-1".into(),
         state: xade_core::RunState::Busy,

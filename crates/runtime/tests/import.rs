@@ -513,7 +513,7 @@ async fn codex_import_gets_codex_origin_while_claude_keeps_claude_code() {
     assert_eq!(row.provider_id, ProviderId::Codex);
     assert_eq!(row.origin, SessionOrigin::Codex);
 
-    // Imported Codex sessions cannot be deleted from Xade, matching Claude Code imports.
+    // Imported Codex sessions cannot be deleted from Xade Code, matching Claude Code imports.
     h.tx.send(ManagerCmd::DeleteSession { session_id: cx_id })
         .unwrap();
     h.until(5, |e| matches!(e.kind, AppEventKind::Error(_)))

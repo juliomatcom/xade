@@ -2,7 +2,7 @@
 // Base64 without padding, big-endian integers, strict about lengths and trailing bytes.
 
 export const VERSION = 1;
-export const QR_BASE_URL = "https://xade.pro/remote/#";
+export const QR_BASE_URL = "https://xadecode.com/remote/#";
 
 export interface Offer {
   fingerprint: Uint8Array; // 32

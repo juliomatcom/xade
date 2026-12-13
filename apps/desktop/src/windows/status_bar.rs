@@ -1,5 +1,5 @@
 //! Bottom status bar: active providers, the git state of the active directory, and the Support
-//! Xade button.
+//! Xade Code button.
 
 use std::time::{Duration, Instant};
 
@@ -26,7 +26,7 @@ const ANIMATING_AFTER: u32 = 3;
 /// The shown number changes at most this often, so it can be read.
 const FPS_REFRESH: Duration = Duration::from_millis(500);
 
-/// Frame rate readout. Xade only repaints on demand, so an idle UI has no rate: while frames
+/// Frame rate readout. Xade Code only repaints on demand, so an idle UI has no rate: while frames
 /// follow each other it shows the measured rate, otherwise the rate it could sustain
 /// (1 / the last frame's CPU time, prefixed "~").
 pub struct FpsMeter {
@@ -191,7 +191,7 @@ pub fn show(app: &App, ui: &mut egui::Ui) -> Click {
     clicked
 }
 
-/// GitHub's mark, opening the Support Xade modal.
+/// GitHub's mark, opening the Support Xade Code modal.
 fn support_button(ui: &mut egui::Ui, label: &str) -> bool {
     let Some(mark) = crate::chat::conversation::github_mark(ui.ctx()) else {
         return false;

@@ -366,7 +366,7 @@ fn handshake_facts() {
     let new = result_of("simple_turn", "session/new");
     let r = &new["result"];
     assert_eq!(r["sessionId"].as_str().expect("id").len(), 36);
-    // Xade never switches modes: the permission mode is pinned with `_meta` instead.
+    // Xade Code never switches modes: the permission mode is pinned with `_meta` instead.
     let modes: Vec<&str> = r["modes"]["availableModes"]
         .as_array()
         .expect("modes")

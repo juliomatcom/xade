@@ -1,6 +1,6 @@
 # Provider protocols
 
-How Xade talks to each provider's CLI. Every provider runs as one long-lived child process per session, with JSON objects one per line on stdin/stdout. Xade spawns the vendor binary unmodified and never reads its credentials.
+How Xade Code talks to each provider's CLI. Every provider runs as one long-lived child process per session, with JSON objects one per line on stdin/stdout. Xade Code spawns the vendor binary unmodified and never reads its credentials.
 
 | | Claude | Antigravity | Codex | OpenCode | Grok | Copilot |
 |---|---|---|---|---|---|---|
@@ -12,7 +12,7 @@ How Xade talks to each provider's CLI. Every provider runs as one long-lived chi
 | Send a prompt | `{"type":"user",…}` frame | `session/prompt` | `turn/start` | `session/prompt` | `session/prompt` | `session/prompt` |
 | Prompt while a turn runs | Folded into the turn | Second `session/prompt` | `turn/steer` | `_session/steering` | Second `session/prompt` (queued, runs after the turn) | Second `session/prompt` |
 | Streaming | `stream_event` partial messages | `session/update` notifications | `item/started`, `item/*/delta`, `item/completed` | `session/update` notifications | `session/update` notifications | `session/update` notifications |
-| Approvals | `control_request` (`--permission-prompt-tool stdio`) | `session/request_permission` (agy → Xade) | `item/commandExecution/requestApproval`, `item/fileChange/requestApproval` (codex → Xade) | `session/request_permission` (OpenCode → Xade) | `session/request_permission` (Grok → Xade) | `session/request_permission` (Copilot → Xade) |
+| Approvals | `control_request` (`--permission-prompt-tool stdio`) | `session/request_permission` (agy → Xade Code) | `item/commandExecution/requestApproval`, `item/fileChange/requestApproval` (codex → Xade Code) | `session/request_permission` (OpenCode → Xade Code) | `session/request_permission` (Grok → Xade Code) | `session/request_permission` (Copilot → Xade Code) |
 | Interrupt | `control_request` `interrupt` | `session/cancel` | `turn/interrupt` | `session/cancel` (process restart if subagents are involved) | `session/cancel` | `session/cancel` |
 | Turn end | `result` frame | `session/prompt` response | `turn/completed` (`completed`, `interrupted`, `failed`) | `session/prompt` response; a quiet period for background reports | `session/prompt` response | `session/prompt` response |
 | Resume | `--resume <id>` flag | `session/resume` (model set again) | `thread/resume` | `session/resume` | `session/resume` | `session/load` (history replayed first, then muted) |

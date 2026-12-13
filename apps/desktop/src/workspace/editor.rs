@@ -78,7 +78,7 @@ impl ImageState {
     }
 }
 
-/// The theme egui picks on a light background; replaced with Xade's, which reads better there.
+/// The theme egui picks on a light background; replaced with Xade Code's, which reads better there.
 const EGUI_LIGHT_THEME: &str = "Solarized (light)";
 
 /// bat's syntax set (two-face): far more languages than syntect's defaults. One static, since

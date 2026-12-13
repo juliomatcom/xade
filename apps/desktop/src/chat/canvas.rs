@@ -209,7 +209,7 @@ fn build_wrapper(title: &str, inner: &str, theme_css: &str, background: &str) ->
          <head>\n\
          <meta charset=\"utf-8\">\n\
          <meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\n\
-         <title>Xade — {title}</title>\n\
+         <title>Xade Code — {title}</title>\n\
          <style>html,body,iframe{{margin:0;padding:0;width:100%;height:100%;border:0;\
          overflow:hidden;background:{background};}}</style>\n\
          </head>\n\
@@ -294,7 +294,7 @@ mod tests {
         assert!(!page
             .to_ascii_lowercase()
             .contains("content-security-policy"));
-        assert!(page.contains("<title>Xade — A &lt;b&gt; &amp; &quot;c&quot;</title>"));
+        assert!(page.contains("<title>Xade Code — A &lt;b&gt; &amp; &quot;c&quot;</title>"));
         assert!(page.contains("background:#101010;"));
         assert!(page.contains("x < y &amp; z"));
         assert_eq!(framed(&page), format!("<style>:root{{}}</style>{inner}"));

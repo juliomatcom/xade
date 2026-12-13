@@ -1,5 +1,5 @@
 //! The private daemon's life: started on first use with a socket of its own, stopped on exit,
-//! and gone by itself if Xade dies.
+//! and gone by itself if Xade Code dies.
 
 use std::fs::File;
 use std::path::{Path, PathBuf};

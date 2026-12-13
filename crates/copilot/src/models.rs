@@ -174,7 +174,7 @@ pub fn select_values(opt: &Value) -> Vec<(String, String, String)> {
     out
 }
 
-/// The Xade levels the effort select offers, low to max (`none` and `minimal` have no Xade level).
+/// The Xade Code levels the effort select offers, low to max (`none` and `minimal` have no Xade Code level).
 pub fn effort_levels(options: &Value) -> Vec<Effort> {
     let Some(opt) = effort_option(options) else {
         return Vec::new();

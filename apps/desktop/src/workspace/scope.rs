@@ -1,9 +1,9 @@
-//! Where Xade may look for files on its own: the session folder and the temp folders. Anything
+//! Where Xade Code may look for files on its own: the session folder and the temp folders. Anything
 //! else is never touched, so it raises no macOS privacy prompt.
 
 use std::path::{Component, Path, PathBuf};
 
-/// Whether Xade may check or read `path` for a session working in `cwd`, without a user
+/// Whether Xade Code may check or read `path` for a session working in `cwd`, without a user
 /// action asking for it. Never touches the disk.
 pub fn may_read(path: &Path, cwd: &Path) -> bool {
     !path.components().any(|c| c == Component::ParentDir)

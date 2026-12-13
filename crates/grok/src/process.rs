@@ -26,7 +26,7 @@ use xade_acp::rpc::{self, Incoming, RpcError};
 
 const NOT_SIGNED_IN: &str = "Grok is not signed in. Run `grok` in a terminal and sign in.";
 /// Per-session ACP `_meta` that pins ask mode whatever `permission_mode` the user's config says
-/// (always-approve and auto would otherwise skip every `session/request_permission`). Xade's own
+/// (always-approve and auto would otherwise skip every `session/request_permission`). Xade Code's own
 /// Auto setting is applied by answering requests, so this is sent whether Auto is on or off.
 fn ask_mode_meta() -> Value {
     json!({"yoloMode": false, "autoMode": false})

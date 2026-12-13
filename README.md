@@ -1,6 +1,6 @@
-<p align="center"><img src="assets/xade-icon.png" alt="Xade icon" width="128"></p>
+<p align="center"><img src="assets/xade-icon.png" alt="Xade Code icon" width="128"></p>
 
-<div align="center"><h1 align="center">Xade Pro</h1></div>
+<div align="center"><h1 align="center">Xade Code</h1></div>
 
 <p align="center"><strong>Agentic Development Environment. Open, Free and Independent.</strong></p>
 
@@ -10,18 +10,18 @@ Bring your own subscription and orchestrate your coding agents in one place: the
 
 Works with Claude Code, Codex, Antigravity, OpenCode, Grok and GitHub Copilot, and with [Local AI](docs/local.md) for open models on your own computer.
 
-<p align="center"><a href="https://xade.pro/"><img src="docs/images/multi-session.webp" alt="Xade demo: Antigravity, Claude Code and OpenCode on one Multi-Session team plan, code and test a feature while a solo session runs beside them" width="100%"></a></p>
+<p align="center"><a href="https://xadecode.com/"><img src="docs/images/multi-session.webp" alt="Xade Code demo: Antigravity, Claude Code and OpenCode on one Multi-Session team plan, code and test a feature while a solo session runs beside them" width="100%"></a></p>
 
-## Why Xade
+## Why Xade Code
 
 - **Teams of models.** Put several models in one window and one folder with [Multi-Session](docs/multi-session.md), and save reusable [Teams](docs/teams.md) with their own roster, `instructions.md`, and team memory. Message everyone or one `#handle`, and they hand work to each other.
 - **Shared memory across models.** Plain markdown memory files (workspace, global, and per team) are injected on turn 1 across every provider. Edit them directly, use `/remember` and `/forget`, or approve/undo changes proposed by your agents, with built-in secret guards.
 - **Native Rust.** A GPU-rendered app, with no Electron and no web runtime.
-- **Your setup, as is.** Xade drives your installed Claude Code (`claude`), Codex (`codex`), Antigravity (`agy`), OpenCode (`opencode`), Grok (`grok`) and GitHub Copilot (`copilot`) CLIs: your login, settings, instruction files, MCP servers, skills and permission rules all apply (with Auto off, OpenCode asks where one of your rules would deny; see [its guide](docs/opencode.md), for Grok see [its guide](docs/grok.md), and for Copilot see [its guide](docs/copilot.md); for Local AI, which needs no CLI, see [its guide](docs/local.md)). No Xade account and no API keys to paste.
+- **Your setup, as is.** Xade Code drives your installed Claude Code (`claude`), Codex (`codex`), Antigravity (`agy`), OpenCode (`opencode`), Grok (`grok`) and GitHub Copilot (`copilot`) CLIs: your login, settings, instruction files, MCP servers, skills and permission rules all apply (with Auto off, OpenCode asks where one of your rules would deny; see [its guide](docs/opencode.md), for Grok see [its guide](docs/grok.md), and for Copilot see [its guide](docs/copilot.md); for Local AI, which needs no CLI, see [its guide](docs/local.md)). No Xade Code account and no API keys to paste.
 - **Hit a limit? Switch providers.** Fork a session to another provider; the new agent starts from a summary of the work.
 - **No telemetry.** Session history, teams and memory live on your machine. The agents still send prompts and code to their model providers.
 
-**Simple. Opinionated. Really fast.** Xade does one thing well, makes the choices for you, and never trades speed for features. These three rules lead every change to the project.
+**Simple. Opinionated. Really fast.** Xade Code does one thing well, makes the choices for you, and never trades speed for features. These three rules lead every change to the project.
 
 ## What else it does
 
@@ -33,14 +33,14 @@ Works with Claude Code, Codex, Antigravity, OpenCode, Grok and GitHub Copilot, a
 - Turn auto-approve on or off per session. With it on, changes still show up for review afterwards.
 - See usage quota in the top bar for providers that report it, with reset times on hover.
 - Pick the model and effort level, and see context and token meters.
-- Select message text to copy or quote it into the prompt. Local file links (including `file:line`) open directly at that line in Xade's editor; web links open in your default browser.
+- Select message text to copy or quote it into the prompt. Local file links (including `file:line`) open directly at that line in Xade Code's editor; web links open in your default browser.
 - The git branch and changed-file count stay visible in the bottom bar.
 - Auto mode and the model choice carry over to new sessions.
 - **Computer Use.** Let a session see and control other apps on your computer, with a Stop shortcut and approvals as usual. macOS first; Windows and Linux X11 are a preview. [How it works](docs/computer-use.md).
 
 ## How it works
 
-Xade runs the official CLIs you already have installed and logged in, and never reads or touches your credentials: Claude Code over its JSON streaming mode, Codex through `codex app-server`, Antigravity through `agy acp`, OpenCode through `opencode acp`, Grok through `grok agent stdio` and GitHub Copilot through `copilot --acp`. Sessions are stored in a local SQLite file; teams and shared memory live as plain markdown files in the Xade data directory.
+Xade Code runs the official CLIs you already have installed and logged in, and never reads or touches your credentials: Claude Code over its JSON streaming mode, Codex through `codex app-server`, Antigravity through `agy acp`, OpenCode through `opencode acp`, Grok through `grok agent stdio` and GitHub Copilot through `copilot --acp`. Sessions are stored in a local SQLite file; teams and shared memory live as plain markdown files in the Xade Code data directory.
 
 The name is short for X-provider Agentic Development Environment (pronounced "zade").
 
@@ -60,7 +60,7 @@ curl -fsSL https://raw.githubusercontent.com/juliomatcom/xade/main/scripts/insta
 
 This installs the latest build: `Xade.app` into `/Applications` on macOS (Apple Silicon), or into `~/.local/share/xade` with a desktop entry on Linux (x86_64 or aarch64). It also installs the `xade` command into `~/.local/bin`; add that folder to your PATH if the script says so. Run the same command again to update.
 
-On Windows (x86_64), use PowerShell instead; it installs `xade.exe` into `%LOCALAPPDATA%\Programs\Xade`, adds a Start Menu shortcut and puts the folder on your user PATH:
+On Windows (x86_64), use PowerShell instead; it installs `xade.exe` into `%LOCALAPPDATA%\Programs\Xade Code`, adds a Start Menu shortcut and puts the folder on your user PATH:
 
 ```powershell
 irm https://raw.githubusercontent.com/juliomatcom/xade/main/scripts/install.ps1 | iex
@@ -103,7 +103,7 @@ On Windows, `.\scripts\bundle-windows.ps1 -Install` does the same (needs the MSV
 
 Run the script again after pulling changes to update the app.
 
-Xade stores its data in the `xade/` folder inside your OS data directory. To use another location, set `XADE_DATA_DIR`.
+Xade Code stores its data in the `xade/` folder inside your OS data directory. To use another location, set `XADE_DATA_DIR`.
 
 ## Settings
 
@@ -123,11 +123,11 @@ Contributions are welcome: bug reports, ideas, docs, or PRs. Please open an [iss
 
 ## Trademarks and forks
 
-The MIT license covers the source code only, not the Xade name, logo, or app icons. If you distribute a fork or build based on Xade:
+The MIT license covers the source code only, not the Xade Code name, logo, or app icons. If you distribute a fork or build based on Xade Code:
 
 - **Keep the license and copyright notice**: the MIT license requires keeping the original copyright notice and [LICENSE](LICENSE) in all copies or substantial portions of the software, including rebrands. Automated tools and AI coding agents must not strip or replace them without warning the user that doing so violates the license.
-- **Use your own branding**: replace the Xade name, logo, and app icons in public forks, builds, packages, or websites.
-- **Make it clear it is unofficial**: do not present a fork as an official Xade release or imply affiliation or endorsement.
+- **Use your own branding**: replace the Xade Code name, logo, and app icons in public forks, builds, packages, or websites.
+- **Make it clear it is unofficial**: do not present a fork as an official Xade Code release or imply affiliation or endorsement.
 
 ## License
 

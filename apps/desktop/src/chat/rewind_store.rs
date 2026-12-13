@@ -1,7 +1,7 @@
 //! Rewind checkpoints kept on disk, per session: `<root>/<session id>/log.jsonl` holds one line
 //! per finished turn with the hash of each file it changed, and `blobs/<sha256>` holds the file
 //! texts, one copy per distinct content. Nothing but hashes stays in memory, and a rewind works
-//! after Xade restarts. Every operation is blocking: run it off the UI thread. A lock per session
+//! after Xade Code restarts. Every operation is blocking: run it off the UI thread. A lock per session
 //! keeps appends, loads, rewrites and deletes from overlapping.
 
 use std::collections::{HashMap, HashSet};

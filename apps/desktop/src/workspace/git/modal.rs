@@ -616,7 +616,7 @@ mod tests {
             "main.rs",
             "fn brand_new() {}",
             "fn old() {}",
-            "Open in Xade",
+            "Open in Xade Code",
         ] {
             assert!(text.contains(want), "missing {want:?} in {text}");
         }
@@ -660,7 +660,7 @@ mod tests {
             "detail header must sit at the top, not vertically centered: {detail_title:?} vs {src:?}"
         );
 
-        // Deleted file hides Open in Xade.
+        // Deleted file hides Open in Xade Code.
         {
             let m = app.git_modal.as_mut().unwrap();
             m.selected = Some("gone.rs".into());
@@ -672,8 +672,8 @@ mod tests {
         frame(&mut app, vec![]);
         let (del_text, _) = frame(&mut app, vec![]);
         assert!(
-            !del_text.contains("Open in Xade"),
-            "deleted file must not offer Open in Xade: {del_text}"
+            !del_text.contains("Open in Xade Code"),
+            "deleted file must not offer Open in Xade Code: {del_text}"
         );
 
         // Renamed file shows its origin, and an empty diff explains itself.

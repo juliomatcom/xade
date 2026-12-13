@@ -337,7 +337,7 @@ impl App {
         });
     }
 
-    /// Opens `settings.json` in Xade's own editor, focusing the window when it is already open.
+    /// Opens `settings.json` in Xade Code's own editor, focusing the window when it is already open.
     pub fn open_settings(&mut self) {
         if let Some(path) = self.config_watch.as_ref().map(|w| w.path().to_path_buf()) {
             self.open_path(path);

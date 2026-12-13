@@ -303,7 +303,7 @@ async fn resume_in_a_new_process_keeps_context() {
     ctx.shutdown(&mut h2).await;
 }
 
-/// Free, read-only live check: imports non-Xade threads from the real Codex CLI and verifies
+/// Free, read-only live check: imports non-Xade Code threads from the real Codex CLI and verifies
 /// via a separate `thread/list` call that no returned thread has an `originator` starting with
 /// `"xade"`.
 #[test]

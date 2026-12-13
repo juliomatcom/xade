@@ -1,6 +1,6 @@
 use super::*;
 
-/// Settings opens in Xade's editor (once), and saving there reaches the mtime watch.
+/// Settings opens in Xade Code's editor (once), and saving there reaches the mtime watch.
 #[test]
 fn settings_open_in_the_editor_and_saving_triggers_reload() {
     let rt = tokio::runtime::Builder::new_current_thread()
@@ -157,7 +157,7 @@ fn a_panic_while_drawing_finishes_the_frame_with_the_modal() {
     frame(&mut app, true);
     let shapes = frame(&mut app, false);
     assert!(
-        has_text(&shapes, "Xade hit an internal error"),
+        has_text(&shapes, "Xade Code hit an internal error"),
         "modal shown"
     );
     assert!(has_text(&shapes, "Dismiss"));

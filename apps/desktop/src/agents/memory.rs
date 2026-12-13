@@ -397,7 +397,7 @@ impl SharedMemory {
     }
 }
 
-/// Whether Xade answers `text` itself (`/remember`, `/forget`) instead of the model.
+/// Whether Xade Code answers `text` itself (`/remember`, `/forget`) instead of the model.
 pub fn is_command(ctx: &egui::Context, text: &str) -> bool {
     SharedMemory::active(ctx).is_some() && parse_memory_slash_cmd(text).is_some()
 }

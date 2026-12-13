@@ -27,7 +27,7 @@ fn isolate() {
     });
 }
 
-/// A running Xade on a workspace folder holding some files.
+/// A running Xade Code on a workspace folder holding some files.
 pub struct Xade {
     pub ui: Harness<'static, App>,
     dir: PathBuf,
@@ -42,7 +42,7 @@ pub struct Xade {
     rt: tokio::runtime::Runtime,
 }
 
-/// Builds the Local provider over Xade's data folder.
+/// Builds the Local provider over Xade Code's data folder.
 type LocalBuilder = Box<dyn FnOnce(&Path) -> Arc<xade_local::LocalProvider>>;
 
 impl Xade {
@@ -417,14 +417,14 @@ impl Xade {
         self.type_text(text);
     }
 
-    /// Writes a file into Xade's data folder, such as `settings.json`.
+    /// Writes a file into Xade Code's data folder, such as `settings.json`.
     pub fn write_data(&self, name: &str, text: &str) {
         let path = self.dir.join("data").join(name);
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(path, text).unwrap();
     }
 
-    /// The text of Xade's data folder file `name`, if it exists.
+    /// The text of Xade Code's data folder file `name`, if it exists.
     /// A path inside the app's data folder.
     pub fn data_path(&self, rel: &str) -> PathBuf {
         self.dir.join("data").join(rel)

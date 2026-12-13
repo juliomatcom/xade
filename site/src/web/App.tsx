@@ -192,8 +192,8 @@ export default function App() {
             <ChatsIcon />
           </button>
           <a href={href("/")} className="brand" onClick={confirmLeave}>
-            <img src="/favicon.svg" width={22} height={22} alt="Xade" />
-            <span>Xade</span>
+            <img src="/favicon.svg" width={22} height={22} alt="Xade Code" />
+            <span>Xade Code</span>
             <span className="badge brand-badge">Remote</span>
           </a>
 
@@ -219,7 +219,7 @@ export default function App() {
                     setMore(false);
                   }}
                 >
-                  xade.pro
+                  xadecode.com
                 </a>
                 {connected && (
                   <button role="menuitem" className="danger" onClick={disconnect}>{t("disconnect")}</button>

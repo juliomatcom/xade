@@ -866,7 +866,7 @@ mod tests {
             let entry = &local["models"][model_id];
             assert_eq!(entry["tool_call"], true);
             assert_eq!(entry["limit"], json!({"context": 32768, "output": 8192}));
-            // The lean deny rules are always there; Auto OFF adds Xade's ask rules after them.
+            // The lean deny rules are always there; Auto OFF adds Xade Code's ask rules after them.
             let rules = config["permissions"].as_array().unwrap();
             let effect = |e: &str| rules.iter().filter(|r| r["effect"] == e).count();
             assert_eq!(effect("deny"), DEFAULT_DISABLED_TOOLS.len(), "auto={auto}");

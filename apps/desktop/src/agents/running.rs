@@ -1,4 +1,4 @@
-//! Sessions running outside Xade and prompt-cache freshness: the dot, the cache label, and
+//! Sessions running outside Xade Code and prompt-cache freshness: the dot, the cache label, and
 //! the confirm modal shown before opening a session that is running elsewhere.
 
 use std::collections::HashSet;
@@ -81,7 +81,7 @@ pub fn paint_dot(ui: &egui::Ui, center: egui::Pos2, radius: f32, state: RunState
         .circle_filled(center, radius, dot_color(state, t));
 }
 
-/// Registry entries minus Xade's own children for the sessions `live` in Xade. Xade spawns
+/// Registry entries minus Xade Code's own children for the sessions `live` in Xade Code. Xade Code spawns
 /// `claude` with entrypoint `sdk-cli`, so its children list as "SDK" like any other SDK
 /// process; the process tree, not the location, tells them apart (`is_own` takes a pid).
 pub fn exclude_own(
@@ -124,8 +124,8 @@ pub fn is_own_process(pid: u32) -> bool {
     false
 }
 
-/// The other process holding a session that is live in Xade, if any; `running` must already
-/// exclude Xade's own children. This drives the "Also open in" banner.
+/// The other process holding a session that is live in Xade Code, if any; `running` must already
+/// exclude Xade Code's own children. This drives the "Also open in" banner.
 pub fn elsewhere<'a>(
     provider_session_id: Option<&str>,
     live: bool,
@@ -135,11 +135,11 @@ pub fn elsewhere<'a>(
     running.iter().find(|r| r.provider_session_id == id)
 }
 
-/// Slack between Xade's own last write and a newer transcript before it counts as foreign.
+/// Slack between Xade Code's own last write and a newer transcript before it counts as foreign.
 const OWN_WRITE_SLACK: Duration = Duration::from_secs(2);
 
 /// Whether another process appended to the transcript: it changed more than the slack after
-/// Xade's last own write (session open or `TurnComplete`) while the session is idle.
+/// Xade Code's last own write (session open or `TurnComplete`) while the session is idle.
 pub fn updated_elsewhere(mtime: Option<SystemTime>, own_write: SystemTime, idle: bool) -> bool {
     idle && mtime.is_some_and(|m| m > own_write + OWN_WRITE_SLACK)
 }
@@ -156,7 +156,7 @@ pub struct SessionSync {
 pub struct TranscriptWatch {
     pub path: Option<PathBuf>,
     pub mtime: Option<SystemTime>,
-    /// When Xade last wrote it itself: at open, then at every turn end.
+    /// When Xade Code last wrote it itself: at open, then at every turn end.
     pub own_write: SystemTime,
 }
 
@@ -316,7 +316,7 @@ mod tests {
 
     #[test]
     fn banner_needs_a_foreign_process_on_a_session_live_in_xade() {
-        // Pid 10 is Xade's own child ("SDK"), 20 a terminal, 30 another SDK process.
+        // Pid 10 is Xade Code's own child ("SDK"), 20 a terminal, 30 another SDK process.
         let all = vec![
             entry("a", 10, "SDK"),
             entry("a", 20, "terminal"),
@@ -328,9 +328,9 @@ mod tests {
         let loc =
             |id: Option<&str>, live: bool| elsewhere(id, live, &seen).map(|r| r.location.clone());
         assert_eq!(loc(Some("a"), true), Some("terminal".into()));
-        // Only Xade's own child holds "b": no banner.
+        // Only Xade Code's own child holds "b": no banner.
         assert_eq!(loc(Some("b"), true), None);
-        // Not live in Xade, or no provider id yet: no banner.
+        // Not live in Xade Code, or no provider id yet: no banner.
         assert_eq!(loc(Some("a"), false), None);
         assert_eq!(loc(None, true), None);
         // A foreign "SDK" process on a live session is kept; the other pid is not "own".
@@ -343,7 +343,7 @@ mod tests {
             .len(),
             1
         );
-        // Entries of sessions not live in Xade are never dropped.
+        // Entries of sessions not live in Xade Code are never dropped.
         assert_eq!(
             exclude_own(vec![entry("z", 10, "SDK")], &HashSet::new(), |_| true).len(),
             1
@@ -366,7 +366,7 @@ mod tests {
         let own = SystemTime::now();
         let after = |s: u64| Some(own + Duration::from_secs(s));
         assert!(updated_elsewhere(after(3), own, true));
-        // Within the slack of Xade's own last write, still working, or no file.
+        // Within the slack of Xade Code's own last write, still working, or no file.
         assert!(!updated_elsewhere(after(2), own, true));
         assert!(!updated_elsewhere(after(60), own, false));
         assert!(!updated_elsewhere(

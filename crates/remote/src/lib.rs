@@ -1,4 +1,4 @@
-//! Xade Remote Relay building blocks: compact pairing payloads, SDP synthesis, the JSON wire
+//! Xade Code Remote Relay building blocks: compact pairing payloads, SDP synthesis, the JSON wire
 //! protocol, the 16 KiB chunker and the single-use `/pair` listener. Names no runtime or store.
 
 pub mod chunk;

@@ -67,7 +67,7 @@ pub fn build_args(cfg: &SpawnConfig) -> Vec<String> {
     args
 }
 
-/// Adds Xade's server beside the user's own (no `--strict-mcp-config`). The environment values
+/// Adds Xade Code's server beside the user's own (no `--strict-mcp-config`). The environment values
 /// are references the CLI expands, so the token is never on a command line.
 fn mcp_config(spec: &ComputerMcpSpec) -> String {
     let env: serde_json::Map<String, Value> = spec
@@ -91,7 +91,7 @@ fn mcp_config(spec: &ComputerMcpSpec) -> String {
 const ENTRYPOINT_VAR: &str = "CLAUDE_CODE_ENTRYPOINT";
 /// Entrypoint label the child reports. Left unset, `-p` traffic is labelled `sdk-cli`, which drains
 /// the plan's 5-hour meter about twice as fast as an interactive client's label (`claude-vscode`,
-/// measured A/B); Xade is a hands-on client and names itself rather than posing as another one.
+/// measured A/B); Xade Code is a hands-on client and names itself rather than posing as another one.
 const ENTRYPOINT: &str = "xade-code";
 /// Identity a Claude Code or Claude Desktop session sets for itself. A child that inherits it looks
 /// nested in that session and shares its messaging socket and token.

@@ -1,7 +1,7 @@
 import type { CSSProperties } from "react";
 import { useT } from "./useT.ts";
 
-// The agents Xade drives, with the landing's own marks.
+// The agents Xade Code drives, with the landing's own marks.
 const PROVIDERS = [
   { name: "Claude Code", icon: "/cli/claude-code.png" },
   { name: "Codex", icon: "/cli/openai.png" },

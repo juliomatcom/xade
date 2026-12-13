@@ -1,6 +1,6 @@
 # Recording Demo Media
 
-The demo video and screenshots used on the website, README, and docs are recorded from the real Xade app running against scripted models (`apps/desktop/tests/demo/`). Never publish captures of a real session.
+The demo video and screenshots used on the website, README, and docs are recorded from the real Xade Code app running against scripted models (`apps/desktop/tests/demo/`). Never publish captures of a real session.
 
 ## Requirements
 

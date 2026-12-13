@@ -1,6 +1,6 @@
-# Xade docs
+# Xade Code docs
 
-## Using Xade
+## Using Xade Code
 
 - [Multi-Session](multi-session.md): several models in one window and one folder.
 - [Saved Teams](teams.md): reusable rosters with their own instructions and memory.
@@ -8,7 +8,7 @@
 - [Terminal](terminal.md): your shell in a window beside the chats.
 - [Computer Use](computer-use.md): let a session see and control other apps on your computer.
 - [Remote Relay](remote.md): drive your sessions from a phone on the same Wi-Fi.
-- [Settings](settings.md): where Xade stores its settings and what they do.
+- [Settings](settings.md): where Xade Code stores its settings and what they do.
 
 ## Providers
 

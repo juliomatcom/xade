@@ -10,9 +10,9 @@ use crate::translate::{
     command_input_json, command_result, file_change_result, file_change_tool, str_field,
 };
 
-/// Whether a `thread/list` entry should be imported into Xade.
+/// Whether a `thread/list` entry should be imported into Xade Code.
 /// Skips ephemeral threads, sub-agent threads (`parentThreadId != null`), threads originated by
-/// Xade itself (`originator` starting with `"xade"`), and malformed entries without `id`/`cwd`.
+/// Xade Code itself (`originator` starting with `"xade"`), and malformed entries without `id`/`cwd`.
 pub fn should_import_thread(thread: &Value) -> bool {
     let id = thread.get("id").and_then(Value::as_str).unwrap_or_default();
     let cwd = thread

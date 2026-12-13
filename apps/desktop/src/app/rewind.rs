@@ -43,7 +43,7 @@ impl SessionVm {
     }
 
     /// The user messages that can be rewound to: those of tracked turns, while the session is
-    /// idle and Xade's own.
+    /// idle and Xade Code's own.
     pub fn rewindable(&self) -> HashSet<uuid::Uuid> {
         let idle = self.status == SessionStatus::Idle && !self.rewind.busy && !self.rewind.sending;
         if !idle
@@ -266,7 +266,7 @@ impl App {
     }
 
     /// Reads a reopened session's turn log off the UI thread; `UiMsg::RewindLogLoaded` brings it
-    /// back. Only single sessions started in Xade have one.
+    /// back. Only single sessions started in Xade Code have one.
     pub(super) fn load_rewind_log(&self, id: SessionId) {
         let Some(vm) = self.sessions.get(&id) else {
             return;

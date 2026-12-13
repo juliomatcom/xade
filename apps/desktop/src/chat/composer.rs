@@ -230,7 +230,7 @@ pub fn show(ui: &mut egui::Ui, vm: &mut SessionVm, env: &Env) -> ComposerOut {
         crate::ui::controls::paint_message_box_skeleton(ui, input_box.response.rect, &vm.input);
     }
     mention_popup_show(ui, vm, input_id, input_box.response.rect, popup);
-    // `/remember` and `/forget` are Xade's own: no turn, no message, no queue.
+    // `/remember` and `/forget` are Xade Code's own: no turn, no message, no queue.
     if send.is_some() && memory::is_command(ui.ctx(), &vm.input) {
         send = None;
         let _ = env.cmd_tx.send(ManagerCmd::Send {

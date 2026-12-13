@@ -1,6 +1,6 @@
 # Database architecture
 
-Xade keeps all its state in one SQLite file, `workspace.db`, in the app data dir (`<data dir>/xade/`). The schema lives in `crates/store/src/schema.rs`; behavioural rules are in `wiki-llm/store.md`.
+Xade Code keeps all its state in one SQLite file, `workspace.db`, in the app data dir (`<data dir>/xade/`). The schema lives in `crates/store/src/schema.rs`; behavioural rules are in `wiki-llm/store.md`.
 
 ## Entity relationships
 

@@ -132,7 +132,7 @@ pub enum MemoryRejectReason {
     ContentTooLong,
     #[error("Looks like a secret, so it was not saved")]
     SecretDetected,
-    #[error("Cannot contain Xade prompt markers")]
+    #[error("Cannot contain Xade Code prompt markers")]
     ReservedMarker,
     #[error("Memory full: remove entries to make room")]
     ScopeFull,
@@ -393,7 +393,7 @@ pub fn validate_key(key: &str) -> Result<(), MemoryRejectReason> {
     }
 }
 
-/// One line: whitespace and control runs become a space. Rejects Xade prompt markers so an
+/// One line: whitespace and control runs become a space. Rejects Xade Code prompt markers so an
 /// entry cannot break out of the injected `[Xade Memory]` block.
 pub fn normalize_content(raw: &str) -> Result<String, MemoryRejectReason> {
     let line = raw

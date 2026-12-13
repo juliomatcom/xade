@@ -21,7 +21,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
     let mut open_update = false;
     let resp = crate::ui::modal(ctx, egui::Id::unique("about")).show(ctx, |ui| {
         ui.set_min_width(360.0);
-        close = crate::ui::modal_header(ui, theme::title("Xade", 20.0));
+        close = crate::ui::modal_header(ui, theme::title("Xade Code", 20.0));
         ui.add_space(8.0);
         egui::Grid::new("about_grid")
             .num_columns(2)

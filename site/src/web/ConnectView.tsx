@@ -93,7 +93,7 @@ export function Pairing({ phase, prepared, sas }: { phase: Phase; prepared: Prep
   const share = async () => {
     if (!prepared) return;
     try {
-      await navigator.share({ title: "Xade Remote answer", text: prepared.packedAnswer });
+      await navigator.share({ title: "Xade Code Remote answer", text: prepared.packedAnswer });
     } catch (e) {
       // Closing the share sheet is not an error.
       if (!(e instanceof DOMException && e.name === "AbortError")) throw e;

@@ -263,7 +263,7 @@ impl App {
         ids
     }
 
-    /// The provider the next new session uses: the user's pick, else the latest Xade
+    /// The provider the next new session uses: the user's pick, else the latest Xade Code
     /// session's, else the first available one. `None` when none is available.
     pub fn new_provider(&self) -> Option<ProviderId> {
         let ids = self.selectable_providers();

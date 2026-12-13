@@ -123,7 +123,7 @@ pub enum ManagerCmd {
         session_id: SessionId,
         from_message_id: uuid::Uuid,
     },
-    /// Copies the session's history into a new Xade session for `provider`, which continues
+    /// Copies the session's history into a new Xade Code session for `provider`, which continues
     /// there with a one-time hand-off: a state snapshot the source provider writes from
     /// `handoff_prompt`, else the history transcript, followed by `resume_prompt`. Replies `ForkPreparing`, then
     /// `SessionForked`, or `ForkFailed` (nothing written) on any failure.

@@ -304,7 +304,7 @@ mod tests {
     fn idle_shows_the_versions_the_notes_and_an_install_button_and_escape_closes() {
         let mut f = fixture(UpdatePhase::Idle);
         let shown = texts(&mut f, vec![]);
-        assert!(has(&shown, "Update Xade"), "{shown:?}");
+        assert!(has(&shown, "Update Xade Code"), "{shown:?}");
         assert!(
             has(&shown, &format!("v{}", update::CURRENT_VERSION)),
             "{shown:?}"
@@ -313,7 +313,7 @@ mod tests {
         assert!(has(&shown, "a thing that was fixed"), "{shown:?}");
         assert!(has(&shown, "Install v9.9.9"), "{shown:?}");
         assert!(has(&shown, "Release page"), "{shown:?}");
-        assert!(!has(&shown, "Restart Xade"));
+        assert!(!has(&shown, "Restart Xade Code"));
         texts(&mut f, escape());
         assert!(!f.app.update_modal.open);
     }
@@ -353,7 +353,7 @@ mod tests {
             has(&shown, "Active sessions will be stopped on restart."),
             "{shown:?}"
         );
-        assert!(has(&shown, "Restart Xade"), "{shown:?}");
+        assert!(has(&shown, "Restart Xade Code"), "{shown:?}");
     }
 
     #[test]
@@ -361,7 +361,7 @@ mod tests {
         let mut f = fixture(UpdatePhase::Done);
         let shown = texts(&mut f, vec![]);
         assert!(has(&shown, "v9.9.9 is installed."), "{shown:?}");
-        assert!(has(&shown, "Restart Xade"), "{shown:?}");
+        assert!(has(&shown, "Restart Xade Code"), "{shown:?}");
         assert!(has(&shown, "Later"), "{shown:?}");
         texts(&mut f, escape());
         assert!(!f.app.update_modal.open);

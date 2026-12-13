@@ -26,7 +26,7 @@ const team = {
   opencode: { ...clis.opencode, handle: "#v4-flash-1", color: "#34d399" },
 };
 
-/** Two bars on one zero-based scale: Xade highlighted, the other in neutral grey. */
+/** Two bars on one zero-based scale: Xade Code highlighted, the other in neutral grey. */
 export function DownloadBars({ items }: { items: [name: string, megabytes: number][] }) {
   const max = Math.max(...items.map(([, mb]) => mb));
   return (

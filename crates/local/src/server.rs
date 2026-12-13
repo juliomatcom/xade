@@ -3,7 +3,7 @@
 //! respawn (Auto toggle, Stop, model change back) does not reload gigabytes of weights.
 //!
 //! Every server leads its own process group and is reaped when it is stopped, and `run/<pid>.pid`
-//! records it so a crash of Xade does not leave one holding the memory.
+//! records it so a crash of Xade Code does not leave one holding the memory.
 
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
@@ -514,8 +514,8 @@ fn start_marker(pid: u32) -> Option<String> {
     (out.status.success() && !text.is_empty()).then(|| text.to_string())
 }
 
-/// Stops the `llama-server` a crashed Xade left behind and clears the pid files, at startup. A
-/// process is killed only when its owner Xade is gone and it still has the start time recorded
+/// Stops the `llama-server` a crashed Xade Code left behind and clears the pid files, at startup. A
+/// process is killed only when its owner Xade Code is gone and it still has the start time recorded
 /// (a recycled pid is someone else's). Returns how many servers it stopped.
 pub fn cleanup_stale_pids(store: &LocalModelStore) -> usize {
     let Ok(entries) = std::fs::read_dir(store.run_dir()) else {
@@ -535,7 +535,7 @@ pub fn cleanup_stale_pids(store: &LocalModelStore) -> usize {
         let mut lines = content.lines();
         let owner: Option<u32> = lines.next().and_then(|l| l.trim().parse().ok());
         let marker = lines.next().unwrap_or("").trim();
-        // Another running Xade owns this one.
+        // Another running Xade Code owns this one.
         if owner.is_some_and(|o| o != std::process::id() && pid_alive(o)) {
             continue;
         }
@@ -893,13 +893,13 @@ mod tests {
             .unwrap();
         };
 
-        // An orphan of a dead Xade with its recorded start time: stopped.
+        // An orphan of a dead Xade Code with its recorded start time: stopped.
         let mut orphan = spawn_sleeper();
         write(orphan.id(), dead_owner, &start_marker(orphan.id()).unwrap());
         // A recycled pid (another process with another start time): left alone.
         let mut stranger = spawn_sleeper();
         write(stranger.id(), dead_owner, "Thu Jan  1 00:00:00 1970");
-        // A server of a running Xade (this one, via a live owner that is not us): left alone.
+        // A server of a running Xade Code (this one, via a live owner that is not us): left alone.
         let mut owned = spawn_sleeper();
         write(
             owned.id(),

@@ -324,7 +324,7 @@ pub(super) fn unified_composer(
     if do_send && target_alive && !attaching {
         let (target, body) = parse_user_target(&vm.input, handles);
         if !body.is_empty() {
-            // `/remember` and `/forget` are Xade's own: nothing is sent to the team.
+            // `/remember` and `/forget` are Xade Code's own: nothing is sent to the team.
             let command = memory::is_command(ui.ctx(), body);
             if let (false, Some(memory)) = (command, SharedMemory::active(ui.ctx())) {
                 let window = WindowKind::MultiSession(vm.multi.id);

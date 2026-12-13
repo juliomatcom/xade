@@ -14,7 +14,7 @@ pub struct Strings {
     pub diff_edit_of: fn(usize, usize) -> String,
     /// Separator of one hunk among several (index from 1, total).
     pub diff_hunk_of: fn(usize, usize) -> String,
-    /// Opens a file in Xade's editor.
+    /// Opens a file in Xade Code's editor.
     pub diff_open_in_xade: &'static str,
     /// Title of the diff review window (relative path).
     pub diff_review_title: fn(&str) -> String,
@@ -175,7 +175,7 @@ pub const EN: Strings = Strings {
     diff_close: "Close",
     diff_edit_of: |i, total| format!("Edit {i} of {total}"),
     diff_hunk_of: |i, total| format!("Hunk {i} of {total}"),
-    diff_open_in_xade: "Open in Xade",
+    diff_open_in_xade: "Open in Xade Code",
     diff_review_title: |path| format!("Review File Changes: {path}"),
     diff_too_large: "File too large to diff",
     diff_unchanged: |n| format!("{n} unchanged lines"),
@@ -207,7 +207,7 @@ pub const EN: Strings = Strings {
     git_loading: "Loading\u{2026}",
     git_missing_hint: "Git is not installed \u{2014} install it to see changes",
     git_missing_tip: |url| {
-        format!("Xade uses git for branch and change info. Install it, then restart Xade ({url}).")
+        format!("Xade Code uses git for branch and change info. Install it, then restart Xade Code ({url}).")
     },
     git_nested_repo: "Submodule or nested repository",
     git_no_changes: "No local changes",
