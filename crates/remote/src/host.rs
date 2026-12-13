@@ -34,6 +34,8 @@ pub const CHANNEL_ID: u16 = 0;
 /// How long the public-address lookup may delay the QR code.
 const STUN_WAIT: Duration = Duration::from_millis(800);
 const WRITE_RETRY: Duration = Duration::from_millis(5);
+/// A rejected datagram is logged at most this often.
+const INPUT_WARN_EVERY: Duration = Duration::from_secs(10);
 const MAX_IDLE: Duration = Duration::from_millis(100);
 
 #[derive(Debug, Clone, PartialEq)]
@@ -307,7 +309,16 @@ fn connect(
         api.start_sctp(false);
     }
     for (ip, port) in &answer.candidates {
-        let cand = Candidate::host(SocketAddr::new((*ip).into(), *port), "udp").map_err(rtc_err)?;
+        let addr = SocketAddr::new((*ip).into(), *port);
+        // A public address is the phone's mapping as a STUN server saw it, not an interface of
+        // the phone. Ranked as a host it would outrank the real source address that carrier NAT
+        // shows us in its checks, so it is a server-reflexive candidate.
+        let cand = if ip.is_private() || ip.is_loopback() {
+            Candidate::host(addr, "udp")
+        } else {
+            Candidate::server_reflexive(addr, addr, "udp")
+        }
+        .map_err(rtc_err)?;
         rtc.add_remote_candidate(cand);
     }
 
@@ -329,6 +340,7 @@ fn connect(
         reason: None,
         announced: false,
         write_failing: false,
+        last_input_warn: None,
     };
     let task = tokio::spawn(driver.run(ctl_rx));
     Ok(RemoteHost {
@@ -356,6 +368,7 @@ struct Driver {
     announced: bool,
     /// A failed channel write is logged once until a write succeeds again.
     write_failing: bool,
+    last_input_warn: Option<Instant>,
 }
 
 impl Driver {
@@ -418,18 +431,24 @@ impl Driver {
     }
 
     fn receive(&mut self, data: &[u8], source: SocketAddr) {
-        let Ok(recv) = Receive::new(Protocol::Udp, source, self.local, data) else {
-            return;
+        let recv = match Receive::new(Protocol::Udp, source, self.local, data) {
+            Ok(r) => r,
+            Err(e) => {
+                tracing::debug!("remote datagram not understood: {e}");
+                return;
+            }
         };
-        if !self.rtc.accepts(&Input::Receive(Instant::now(), recv)) {
-            return;
-        }
-        let Ok(recv) = Receive::new(Protocol::Udp, source, self.local, data) else {
-            return;
-        };
+        // This `Rtc` owns the socket, so every datagram is for it. A stray one (a scanner, a
+        // late STUN reply) must never end the session, only be noted now and then.
         if let Err(e) = self.rtc.handle_input(Input::Receive(Instant::now(), recv)) {
-            tracing::debug!("remote input failed: {e}");
-            self.end("webrtc error");
+            let now = Instant::now();
+            if self
+                .last_input_warn
+                .is_none_or(|t| now.duration_since(t) >= INPUT_WARN_EVERY)
+            {
+                self.last_input_warn = Some(now);
+                tracing::warn!("remote ignored a datagram from {source}: {e}");
+            }
         }
     }
 

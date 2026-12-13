@@ -47,6 +47,14 @@ impl Phone {
 
 /// Builds the phone from the QR url and returns its answer.
 async fn phone_from_qr(qr: &str) -> (AnswerPayload, Phone, PhoneRunner) {
+    phone_advertising(qr, vec![]).await
+}
+
+/// The phone, answering with `candidates` instead of none.
+async fn phone_advertising(
+    qr: &str,
+    candidates: Vec<(Ipv4Addr, u16)>,
+) -> (AnswerPayload, Phone, PhoneRunner) {
     let packed = qr.strip_prefix(QR_BASE_URL).unwrap();
     let offer = OfferPayload::unpack(packed).unwrap();
     let sdp = offer_to_sdp(&offer);
@@ -98,7 +106,7 @@ async fn phone_from_qr(qr: &str) -> (AnswerPayload, Phone, PhoneRunner) {
         fingerprint: fingerprint.bytes.as_slice().try_into().unwrap(),
         ufrag: creds.ufrag,
         pwd: creds.pass,
-        candidates: vec![], // force peer-reflexive discovery on the host
+        candidates, // none forces peer-reflexive discovery on the host
     };
     // The synthesized answer SDP for this payload must itself be well-formed.
     assert!(answer_to_sdp(&answer).contains("a=setup:active"));
@@ -377,4 +385,62 @@ async fn pairing_expires() {
         pending.wait_for_answer().await,
         Err(RemoteError::Expired)
     ));
+}
+
+/// Carrier NAT: the phone advertises the address a STUN server saw (`P0`), but its checks and
+/// data leave from another mapping. Junk datagrams from strangers arrive meanwhile.
+#[tokio::test]
+async fn survives_a_rebound_phone_port_and_stray_datagrams() {
+    let pending = PendingHost::start(LO, vec![LO], Duration::from_secs(30))
+        .await
+        .unwrap();
+    let pair_port = pending.pair_port();
+    let udp_port = pending.udp_port();
+    let token = pending.offer().token_hex();
+    let qr = pending.qr_url().to_string();
+    let waiter = tokio::spawn(pending.wait_for_answer());
+
+    // `P0` is bound but never answers, like a mapping the phone's traffic does not use; the
+    // second candidate is a public address nothing listens on.
+    let p0 = UdpSocket::bind((LO, 0)).await.unwrap();
+    let p0_port = p0.local_addr().unwrap().port();
+    let (answer, mut phone, runner) = phone_advertising(
+        &qr,
+        vec![(LO, p0_port), (Ipv4Addr::new(203, 0, 113, 9), 40_000)],
+    )
+    .await;
+    let resp = http_get(
+        pair_port,
+        &format!("/pair?t={token}&ans={}", answer.pack().unwrap()),
+    )
+    .await;
+    assert!(resp.starts_with("HTTP/1.1 200"));
+    let mut host = waiter.await.unwrap().unwrap();
+    tokio::spawn(runner.run());
+
+    assert!(matches!(
+        next(&mut host).await,
+        HostEvent::AwaitingApproval { .. }
+    ));
+    host.approve();
+
+    // Strangers poke the host's socket before and during the session.
+    let stranger = UdpSocket::bind((LO, 0)).await.unwrap();
+    for junk in [&b"\x00\x01garbage"[..], &[0x16; 64][..], &[0xff; 5][..]] {
+        stranger.send_to(junk, (LO, udp_port)).await.unwrap();
+    }
+    phone.send(&ClientMsg::Subscribe {
+        id: "s".into(),
+        kind: SessionKind::Single,
+    });
+    stranger.send_to(&[0u8; 20], (LO, udp_port)).await.unwrap();
+    assert_eq!(
+        next(&mut host).await,
+        HostEvent::ClientMessage(ClientMsg::Subscribe {
+            id: "s".into(),
+            kind: SessionKind::Single
+        })
+    );
+    host.send(&big_snapshot()).unwrap();
+    assert!(recv_frame(&mut phone).await.len() > 100 * 1024);
 }
