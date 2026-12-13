@@ -1,6 +1,6 @@
 # Remote Relay
 
-Remote Relay lets you watch and drive your Xade Code sessions from a phone or any browser on the same local network (Wi-Fi or Ethernet). There is no cloud server and no account: the phone talks straight to your computer.
+Remote Relay lets you watch and drive your Xade Code sessions from a phone or any browser, on your local network (Wi-Fi or Ethernet) or over mobile data (5G/4G). There is no cloud server and no account: the phone talks straight to your computer.
 
 ## Pair a phone
 
@@ -33,7 +33,7 @@ The phone never sees your settings, credentials or quota. Typed text and screens
 
 ## Away from your network
 
-On the same local network (Wi-Fi or Ethernet) the phone connects with one tap. To use a session over mobile data (5G/4G), switch your phone to mobile data before scanning, then copy or share the answer into Xade Code Desktop. Because there is no relay server, direct mobile connections work through most home routers, though some mobile carriers or strict office/hotel networks block them. Switching networks mid-session ends the link; scan again to reconnect.
+On the same local network (Wi-Fi or Ethernet) the phone connects with one tap. To pair over mobile data (5G/4G), switch your phone to mobile data before scanning, then copy or share the answer into Xade Code Desktop. Because there is no relay server, direct mobile connections work through most home routers, though some mobile carriers or strict office/hotel networks block them. If you switch networks mid-session, the page automatically retries reconnecting; if your router or mobile carrier blocks direct dial-back, tap **Reconnect over Wi-Fi** or scan again.
 
 ## Platform notes
 

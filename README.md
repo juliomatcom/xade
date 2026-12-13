@@ -18,6 +18,7 @@ Works with Claude Code, Codex, Antigravity, OpenCode, Grok and GitHub Copilot, a
 - **Shared memory across models.** Plain markdown memory files (workspace, global, and per team) are injected on turn 1 across every provider. Edit them directly, use `/remember` and `/forget`, or approve/undo changes proposed by your agents, with built-in secret guards.
 - **Native Rust.** A GPU-rendered app, with no Electron and no web runtime.
 - **Your setup, as is.** Xade Code drives your installed Claude Code (`claude`), Codex (`codex`), Antigravity (`agy`), OpenCode (`opencode`), Grok (`grok`) and GitHub Copilot (`copilot`) CLIs: your login, settings, instruction files, MCP servers, skills and permission rules all apply (with Auto off, OpenCode asks where one of your rules would deny; see [its guide](docs/opencode.md), for Grok see [its guide](docs/grok.md), and for Copilot see [its guide](docs/copilot.md); for Local AI, which needs no CLI, see [its guide](docs/local.md)). No Xade Code account and no API keys to paste.
+- **Drive it from your phone.** Follow and steer your sessions from your phone's browser with [Remote Relay](docs/remote.md): peer-to-peer, no account.
 - **Hit a limit? Switch providers.** Fork a session to another provider; the new agent starts from a summary of the work.
 - **No telemetry.** Session history, teams and memory live on your machine. The agents still send prompts and code to their model providers.
 
