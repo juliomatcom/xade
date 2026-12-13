@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.31.4
+
+- **Remote Relay resumes in a second or two after the phone wakes**: the page tells Xade Code when it goes to the background and when it is back, so the desktop pauses at once and resumes the same connection (same mobile port) with your open chat re-subscribed, instead of dropping a live link while its data catches up. When reconnecting fails, the phone page and the relay dialog link to new step-by-step docs for forwarding one UDP port on your router.
+
 ## 0.31.3
 
 - **Remote Relay keeps your phone's connection through pauses**: when the phone is minimized, locked or switched away, Xade Code keeps its connection open and keeps calling it until it comes back or you click **Disconnect**, and the page resumes that same connection so it keeps its mobile port. Also: automatic router port forwarding (UPnP / NAT-PMP), a fixed UDP port saved in `settings.json` (`remote.udp_port`) after the first successful handshake, the addresses and ports in use plus an encryption note in the relay dialog, live connect progress and link metrics, and no early ICE checks lost while pairing.
