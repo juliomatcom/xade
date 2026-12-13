@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.30.1
+
+- **Cleaner Antigravity replies**: internal `<update_steps_note />` markers emitted by Antigravity are now stripped outside code blocks instead of appearing in chat or splitting into standalone messages in Team feeds.
+- **Stable live Team feed ordering**: model-to-model broadcast bubbles now stay in order below the member reply that sent them while streaming live, matching the saved transcript order.
+
 ## 0.30.0
 
 - **Xade Remote Relay**: control your Xade sessions from a phone or any browser on the same Wi-Fi at `https://xade.pro/web`. Click the phone icon in the top bar (or **Remote Relay** in the menu), start sharing and scan the QR code. The link is a direct, encrypted connection over your local network: no account, no cloud server, and no STUN or TURN server.

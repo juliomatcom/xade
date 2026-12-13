@@ -285,12 +285,12 @@ async fn lazy_spawn_targeted_send_and_broadcast_routing() {
             .until(5, |e| {
                 matches!(
                     e.kind,
-                    AppEventKind::Provider(ProviderEvent::TurnComplete { .. })
+                    AppEventKind::Provider(ProviderEvent::TurnComplete { .. }, _)
                 )
             })
             .await;
         for e in evs {
-            if let (Some(sid), AppEventKind::Provider(ProviderEvent::TurnComplete { .. })) =
+            if let (Some(sid), AppEventKind::Provider(ProviderEvent::TurnComplete { .. }, _)) =
                 (e.session_id, e.kind)
             {
                 completed.insert(sid);
@@ -376,7 +376,7 @@ async fn members_get_the_preamble_after_the_team_instructions() {
     h.until(5, |e| {
         matches!(
             e.kind,
-            AppEventKind::Provider(ProviderEvent::TurnComplete { .. })
+            AppEventKind::Provider(ProviderEvent::TurnComplete { .. }, _)
         )
     })
     .await;
@@ -684,7 +684,7 @@ async fn close_reopen_model_lock_and_delete_multi() {
         e.session_id == Some(opus_id)
             && matches!(
                 e.kind,
-                AppEventKind::Provider(ProviderEvent::TurnComplete { .. })
+                AppEventKind::Provider(ProviderEvent::TurnComplete { .. }, _)
             )
     })
     .await;
@@ -727,12 +727,12 @@ async fn close_reopen_model_lock_and_delete_multi() {
             .until(5, |e| {
                 matches!(
                     e.kind,
-                    AppEventKind::Provider(ProviderEvent::TurnComplete { .. })
+                    AppEventKind::Provider(ProviderEvent::TurnComplete { .. }, _)
                 )
             })
             .await;
         for e in evs {
-            if let (Some(sid), AppEventKind::Provider(ProviderEvent::TurnComplete { .. })) =
+            if let (Some(sid), AppEventKind::Provider(ProviderEvent::TurnComplete { .. }, _)) =
                 (e.session_id, e.kind)
             {
                 completed.insert(sid);
@@ -863,7 +863,7 @@ async fn queued_user_beats_broadcasts_and_member_guards_reject_bypass() {
         e.session_id == Some(opus_id)
             && matches!(
                 e.kind,
-                AppEventKind::Provider(ProviderEvent::TurnComplete { .. })
+                AppEventKind::Provider(ProviderEvent::TurnComplete { .. }, _)
             )
     })
     .await;
@@ -1023,7 +1023,7 @@ async fn promote_to_multi_copies_conversation_without_tool_calls_and_survives_re
         e.session_id == Some(opus_id)
             && matches!(
                 e.kind,
-                AppEventKind::Provider(ProviderEvent::TurnComplete { .. })
+                AppEventKind::Provider(ProviderEvent::TurnComplete { .. }, _)
             )
     })
     .await;
@@ -1058,7 +1058,7 @@ async fn promote_to_multi_copies_conversation_without_tool_calls_and_survives_re
         e.session_id == Some(neon_id)
             && matches!(
                 e.kind,
-                AppEventKind::Provider(ProviderEvent::TurnComplete { .. })
+                AppEventKind::Provider(ProviderEvent::TurnComplete { .. }, _)
             )
     })
     .await;
@@ -1195,7 +1195,7 @@ async fn open_multi_prepends_seeded_history_for_member_with_messages_and_no_prov
         e.session_id == Some(neon_id)
             && matches!(
                 e.kind,
-                AppEventKind::Provider(ProviderEvent::TurnComplete { .. })
+                AppEventKind::Provider(ProviderEvent::TurnComplete { .. }, _)
             )
     })
     .await;
@@ -1401,7 +1401,7 @@ async fn promote_to_multi_attributes_replaced_row0_to_source_model() {
         e.session_id == Some(neon_id)
             && matches!(
                 e.kind,
-                AppEventKind::Provider(ProviderEvent::TurnComplete { .. })
+                AppEventKind::Provider(ProviderEvent::TurnComplete { .. }, _)
             )
     })
     .await;
@@ -1538,7 +1538,7 @@ async fn wait_turns(h: &mut common::Harness, n: usize) {
             .until(5, |e| {
                 matches!(
                     e.kind,
-                    AppEventKind::Provider(ProviderEvent::TurnComplete { .. })
+                    AppEventKind::Provider(ProviderEvent::TurnComplete { .. }, _)
                 )
             })
             .await;

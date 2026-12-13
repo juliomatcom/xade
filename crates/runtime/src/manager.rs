@@ -2474,6 +2474,7 @@ impl SessionManager {
                 generation,
                 session_id,
                 text,
+                created_at: source_created_at,
             } => {
                 let broadcasts = extract_broadcasts(&text);
                 if broadcasts.is_empty() {
@@ -2519,7 +2520,7 @@ impl SessionManager {
                                 targets: targets.clone(),
                             },
                             content_text: (*content).to_string(),
-                            created_at: OffsetDateTime::now_utc(),
+                            created_at: OffsetDateTime::now_utc().max(source_created_at),
                         };
                         team.next_team_seq += 1;
                         to_emit.push(tm);

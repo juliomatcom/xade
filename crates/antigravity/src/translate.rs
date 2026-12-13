@@ -34,7 +34,17 @@ impl Translator {
         match kind {
             "agent_message_chunk" => {
                 if let Some(text) = chunk_text(update).filter(|t| !t.is_empty()) {
+                    let prev_len = self.text_buf.len();
                     self.text_buf.push_str(text);
+                    if !is_inside_code(&self.text_buf[..prev_len]) {
+                        let (delta, stripped) = strip_update_steps_note(text);
+                        if stripped {
+                            if !delta.trim().is_empty() {
+                                out.push(ProviderEvent::TextDelta(delta));
+                            }
+                            return out;
+                        }
+                    }
                     out.push(ProviderEvent::TextDelta(text.to_string()));
                 }
             }
@@ -127,9 +137,11 @@ impl Translator {
 
     fn flush(&mut self, out: &mut Vec<ProviderEvent>) {
         if !self.text_buf.is_empty() {
-            out.push(ProviderEvent::AssistantText {
-                text: std::mem::take(&mut self.text_buf),
-            });
+            let raw = std::mem::take(&mut self.text_buf);
+            let (text, stripped) = strip_update_steps_note(&raw);
+            if !stripped || !text.trim().is_empty() {
+                out.push(ProviderEvent::AssistantText { text });
+            }
         }
     }
 
@@ -189,6 +201,221 @@ impl Translator {
 
 fn chunk_text(update: &Value) -> Option<&str> {
     update.get("content")?.get("text")?.as_str()
+}
+
+const UPDATE_STEPS_NOTE_PREFIX: &str = "<update_steps_note";
+
+/// Matches `<update_steps_note />` / `<update_steps_note/>` at `s[i..]` and returns the byte length.
+fn match_update_steps_note(s: &str) -> Option<usize> {
+    let rest = s.strip_prefix(UPDATE_STEPS_NOTE_PREFIX)?;
+    let ws = rest
+        .bytes()
+        .take_while(|b| matches!(b, b' ' | b'\t'))
+        .count();
+    rest[ws..]
+        .starts_with("/>")
+        .then_some(UPDATE_STEPS_NOTE_PREFIX.len() + ws + 2)
+}
+
+fn has_closing_ticks(s: &str, run: usize) -> bool {
+    let bytes = s.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'`' {
+            let n = bytes[i..].iter().take_while(|&&b| b == b'`').count();
+            if n == run {
+                return true;
+            }
+            i += n;
+        } else {
+            i += 1;
+        }
+    }
+    false
+}
+
+#[derive(Clone, Copy)]
+struct CodeState {
+    fence: Option<(u8, usize)>,
+    inline_ticks: usize,
+    at_line_start: bool,
+}
+
+impl Default for CodeState {
+    fn default() -> Self {
+        Self {
+            fence: None,
+            inline_ticks: 0,
+            at_line_start: true,
+        }
+    }
+}
+
+impl CodeState {
+    fn in_code(self) -> bool {
+        self.fence.is_some() || self.inline_ticks > 0
+    }
+
+    /// Consumes a fence line if `s[i..]` starts or closes a fenced code block, returning the new
+    /// byte offset (after the fence line's newline, or `s.len()`).
+    fn try_fence_line(&mut self, s: &str, i: usize) -> Option<usize> {
+        if !self.at_line_start || self.inline_ticks > 0 {
+            return None;
+        }
+        let bytes = s.as_bytes();
+        let mut p = i;
+        let mut indent = 0;
+        while p < bytes.len() && bytes[p] == b' ' && indent < 3 {
+            p += 1;
+            indent += 1;
+        }
+        if p >= bytes.len() || !matches!(bytes[p], b'`' | b'~') {
+            return None;
+        }
+        let ch = bytes[p];
+        let mut run = 0;
+        while p + run < bytes.len() && bytes[p + run] == ch {
+            run += 1;
+        }
+        if run < 3 {
+            return None;
+        }
+        let line_end = s[p + run..]
+            .find('\n')
+            .map_or(s.len(), |off| p + run + off + 1);
+        let after = s[p + run..line_end].trim_end_matches(['\r', '\n']);
+        match self.fence {
+            None => {
+                // Backtick info strings cannot contain backticks (CommonMark).
+                if ch == b'`' && after.contains('`') {
+                    return None;
+                }
+                self.fence = Some((ch, run));
+            }
+            Some((fch, frun)) => {
+                if ch != fch || run < frun || !after.bytes().all(|b| matches!(b, b' ' | b'\t')) {
+                    return None;
+                }
+                self.fence = None;
+            }
+        }
+        self.at_line_start = true;
+        Some(line_end)
+    }
+
+    fn step_inline_ticks(&mut self, s: &str, i: usize, require_close: bool) -> Option<usize> {
+        if self.fence.is_some() || s.as_bytes()[i] != b'`' {
+            return None;
+        }
+        let run = s.as_bytes()[i..].iter().take_while(|&&b| b == b'`').count();
+        if self.inline_ticks == 0 {
+            if !require_close || has_closing_ticks(&s[i + run..], run) {
+                self.inline_ticks = run;
+            }
+        } else if self.inline_ticks == run {
+            self.inline_ticks = 0;
+        }
+        self.at_line_start = false;
+        Some(i + run)
+    }
+}
+
+fn is_inside_code(prefix: &str) -> bool {
+    let mut state = CodeState::default();
+    let mut i = 0;
+    while i < prefix.len() {
+        if let Some(next) = state.try_fence_line(prefix, i) {
+            i = next;
+            continue;
+        }
+        if let Some(next) = state.step_inline_ticks(prefix, i, false) {
+            i = next;
+            continue;
+        }
+        let b = prefix.as_bytes()[i];
+        state.at_line_start = b == b'\n';
+        i += 1;
+    }
+    state.in_code()
+}
+
+/// Strips leaked Antigravity `<update_steps_note />` markers outside fenced code blocks and
+/// inline code spans. Returns `(cleaned, stripped)`.
+fn strip_update_steps_note(text: &str) -> (String, bool) {
+    if !text.contains(UPDATE_STEPS_NOTE_PREFIX) {
+        return (text.to_string(), false);
+    }
+    let mut out = String::with_capacity(text.len());
+    let mut state = CodeState::default();
+    let mut stripped = false;
+    let mut i = 0;
+    let bytes = text.as_bytes();
+    while i < bytes.len() {
+        if let Some(next) = state.try_fence_line(text, i) {
+            out.push_str(&text[i..next]);
+            i = next;
+            continue;
+        }
+        if let Some(next) = state.step_inline_ticks(text, i, true) {
+            out.push_str(&text[i..next]);
+            i = next;
+            continue;
+        }
+        if !state.in_code() {
+            if let Some(tag_len) = match_update_steps_note(&text[i..]) {
+                stripped = true;
+                let after_tag = i + tag_len;
+                // Check if the tag occupies its own line (only horizontal whitespace before/after).
+                let out_line_start = out.rfind('\n').map_or(0, |p| p + 1);
+                let only_ws_before = out[out_line_start..]
+                    .bytes()
+                    .all(|b| matches!(b, b' ' | b'\t'));
+                let mut rest_end = after_tag;
+                while rest_end < bytes.len() && matches!(bytes[rest_end], b' ' | b'\t') {
+                    rest_end += 1;
+                }
+                let at_eol = rest_end == bytes.len()
+                    || bytes[rest_end] == b'\n'
+                    || (bytes[rest_end] == b'\r'
+                        && rest_end + 1 < bytes.len()
+                        && bytes[rest_end + 1] == b'\n');
+                if only_ws_before && at_eol {
+                    out.truncate(out_line_start);
+                    // Skip the trailing newline of the tag's own line.
+                    if rest_end < bytes.len() {
+                        if bytes[rest_end] == b'\r' {
+                            rest_end += 2;
+                        } else {
+                            rest_end += 1;
+                        }
+                    }
+                    // If nothing remains after this line, also trim blank lines left just before it.
+                    if text[rest_end..].trim().is_empty() {
+                        while out.ends_with('\n') || out.ends_with('\r') {
+                            out.pop();
+                        }
+                    }
+                    i = rest_end;
+                    state.at_line_start = true;
+                } else {
+                    i = after_tag;
+                    state.at_line_start = false;
+                }
+                continue;
+            }
+        }
+        let ch = text[i..].chars().next().unwrap_or('\0');
+        out.push(ch);
+        state.at_line_start = ch == '\n';
+        i += ch.len_utf8();
+    }
+    if stripped {
+        // Collapse any triple+ newlines left if the tag sat between two blank lines.
+        while out.contains("\n\n\n") {
+            out = out.replace("\n\n\n", "\n\n");
+        }
+    }
+    (out, stripped)
 }
 
 fn str_field(v: &Value, key: &str) -> String {
@@ -619,5 +846,60 @@ mod tests {
             vec![ProviderEvent::AssistantText { text: "a".into() }]
         );
         assert!(t.flush_text().is_empty());
+    }
+
+    #[test]
+    fn strips_leaked_update_steps_note_outside_code_only() {
+        let mut t = Translator::new();
+        // Standalone chunk is suppressed from both TextDelta and AssistantText.
+        assert!(t.on_update(&text("\n\n<update_steps_note />")).is_empty());
+        assert!(t.flush_text().is_empty());
+
+        // Trailing tag after broadcast is stripped from both TextDelta and AssistantText.
+        assert_eq!(
+            t.on_update(&text(
+                "Hello\n\n<broadcast>hi</broadcast>\n\n<update_steps_note />"
+            )),
+            vec![ProviderEvent::TextDelta(
+                "Hello\n\n<broadcast>hi</broadcast>".into()
+            )]
+        );
+        assert_eq!(
+            t.flush_text(),
+            vec![ProviderEvent::AssistantText {
+                text: "Hello\n\n<broadcast>hi</broadcast>".into()
+            }]
+        );
+
+        // Stray unclosed backtick in prose does not disable stripping.
+        t.on_update(&text("Typo ` here.\n\n<update_steps_note />"));
+        assert_eq!(
+            t.flush_text(),
+            vec![ProviderEvent::AssistantText {
+                text: "Typo ` here.".into()
+            }]
+        );
+
+        // Split across chunks is still stripped on flush.
+        t.on_update(&text("Done.\n\n<update_steps"));
+        t.on_update(&text("_note/>"));
+        assert_eq!(
+            t.flush_text(),
+            vec![ProviderEvent::AssistantText {
+                text: "Done.".into()
+            }]
+        );
+
+        // Inside inline backticks or fenced code blocks, the literal tag is preserved.
+        t.on_update(&text(
+            "Mention `<update_steps_note />` and:\n```xml\n<update_steps_note />\n```",
+        ));
+        assert_eq!(
+            t.flush_text(),
+            vec![ProviderEvent::AssistantText {
+                text: "Mention `<update_steps_note />` and:\n```xml\n<update_steps_note />\n```"
+                    .into()
+            }]
+        );
     }
 }

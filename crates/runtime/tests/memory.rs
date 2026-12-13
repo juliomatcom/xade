@@ -132,7 +132,7 @@ async fn only_a_workspace_save_in_the_users_own_turn_is_written_unasked() {
         position(|k| matches!(k, AppEventKind::MemoryUpdated(_)))
             < position(|k| matches!(
                 k,
-                AppEventKind::Provider(ProviderEvent::AssistantText { .. })
+                AppEventKind::Provider(ProviderEvent::AssistantText { .. }, _)
             ))
     );
 

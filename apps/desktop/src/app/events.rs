@@ -495,7 +495,7 @@ impl App {
                     }
                 }
             }
-            (Some(id), AppEventKind::Provider(p)) => self.on_provider_event(id, p),
+            (Some(id), AppEventKind::Provider(p, at)) => self.on_provider_event_at(id, p, at),
             (Some(id), AppEventKind::MemberMessage(msg)) => {
                 if let Some(vm) = self.sessions.get_mut(&id) {
                     // Only a new user prompt jumps to the end; broadcasts and replies follow `stick_to_bottom`.
@@ -702,7 +702,17 @@ impl App {
         }
     }
 
+    #[cfg(test)]
     pub(super) fn on_provider_event(&mut self, id: SessionId, ev: ProviderEvent) {
+        self.on_provider_event_at(id, ev, time::OffsetDateTime::now_utc());
+    }
+
+    pub(super) fn on_provider_event_at(
+        &mut self,
+        id: SessionId,
+        ev: ProviderEvent,
+        at: time::OffsetDateTime,
+    ) {
         let Some(vm) = self.sessions.get_mut(&id) else {
             return;
         };
@@ -719,6 +729,7 @@ impl App {
                 vm.live_text.push_str(&t);
             }
             ProviderEvent::ThinkingProgress { estimated_tokens } => {
+                vm.live_text.clear();
                 vm.status_text = None;
                 vm.thinking_tokens = Some(estimated_tokens);
             }
@@ -731,15 +742,16 @@ impl App {
                     let Some(m) = vm.messages.iter_mut().find(|m| m.id == target) else {
                         return false;
                     };
-                    if m.content_text != text {
+                    if m.content_text != text || m.created_at != at {
                         m.id = uuid::Uuid::new_v4();
                         m.content_text = text.clone();
+                        m.created_at = at;
                         invalidate_multi = vm.session.multi_session_id;
                     }
                     true
                 });
                 if !updated {
-                    let m = new_message(vm, Role::Assistant, text, None);
+                    let m = super::session_vm::new_message_at(vm, Role::Assistant, text, None, at);
                     vm.messages.push(m);
                 }
             }
@@ -748,9 +760,16 @@ impl App {
                 name,
                 input_json,
             } => {
+                vm.live_text.clear();
                 vm.thinking_tokens = None;
                 vm.status_text = None;
-                let mut m = new_message(vm, Role::ToolCall, String::new(), Some(tool_use_id));
+                let mut m = super::session_vm::new_message_at(
+                    vm,
+                    Role::ToolCall,
+                    String::new(),
+                    Some(tool_use_id),
+                    at,
+                );
                 m.tool_name = Some(name);
                 m.tool_payload_json = Some(input_json);
                 vm.messages.push(m);
@@ -761,7 +780,13 @@ impl App {
                 is_error,
                 structured_json,
             } => {
-                let mut m = new_message(vm, Role::ToolResult, output, Some(tool_use_id));
+                let mut m = super::session_vm::new_message_at(
+                    vm,
+                    Role::ToolResult,
+                    output,
+                    Some(tool_use_id),
+                    at,
+                );
                 m.tool_payload_json = structured_json;
                 m.is_error = is_error;
                 vm.messages.push(m);

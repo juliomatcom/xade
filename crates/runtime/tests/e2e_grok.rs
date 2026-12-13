@@ -51,10 +51,13 @@ impl Ctx {
     async fn until(&mut self, stop: impl Fn(&AppEvent) -> bool) -> Vec<AppEvent> {
         let evs = self.h.until(WAIT, stop).await;
         for e in &evs {
-            if let AppEventKind::Provider(ProviderEvent::Started {
-                provider_session_id,
-                ..
-            }) = &e.kind
+            if let AppEventKind::Provider(
+                ProviderEvent::Started {
+                    provider_session_id,
+                    ..
+                },
+                _,
+            ) = &e.kind
             {
                 self.cleanup.ids.insert(provider_session_id.clone());
             }
@@ -102,18 +105,21 @@ fn is_status(e: &AppEvent, want: &SessionStatus) -> bool {
 fn is_permission(e: &AppEvent) -> bool {
     matches!(
         &e.kind,
-        AppEventKind::Provider(ProviderEvent::PermissionRequest { .. })
+        AppEventKind::Provider(ProviderEvent::PermissionRequest { .. }, _)
     )
 }
 
 fn turns(evs: &[AppEvent]) -> Vec<(bool, bool)> {
     evs.iter()
         .filter_map(|e| match &e.kind {
-            AppEventKind::Provider(ProviderEvent::TurnComplete {
-                is_error,
-                interrupted,
-                ..
-            }) => Some((*is_error, *interrupted)),
+            AppEventKind::Provider(
+                ProviderEvent::TurnComplete {
+                    is_error,
+                    interrupted,
+                    ..
+                },
+                _,
+            ) => Some((*is_error, *interrupted)),
             _ => None,
         })
         .collect()
@@ -122,7 +128,7 @@ fn turns(evs: &[AppEvent]) -> Vec<(bool, bool)> {
 fn said(evs: &[AppEvent]) -> String {
     evs.iter()
         .filter_map(|e| match &e.kind {
-            AppEventKind::Provider(ProviderEvent::AssistantText { text }) => Some(text.as_str()),
+            AppEventKind::Provider(ProviderEvent::AssistantText { text }, _) => Some(text.as_str()),
             _ => None,
         })
         .collect::<Vec<_>>()
@@ -200,7 +206,7 @@ async fn auto_changes_apply_without_a_respawn_and_a_fork_reads_its_hand_off() {
         .until(|e| is_status(e, &SessionStatus::Idle) || is_permission(e))
         .await;
     let request = evs.iter().find_map(|e| match &e.kind {
-        AppEventKind::Provider(ProviderEvent::PermissionRequest { request_id, .. }) => {
+        AppEventKind::Provider(ProviderEvent::PermissionRequest { request_id, .. }, _) => {
             Some(request_id.clone())
         }
         _ => None,

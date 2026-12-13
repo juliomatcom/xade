@@ -742,6 +742,7 @@ impl Actor {
             self.handoff_sent = None;
             self.guest_reviews_sent.clear();
         }
+        let mut event_at = OffsetDateTime::now_utc();
         match &ev {
             ProviderEvent::Quota(q) => {
                 self.write(WriteOp::UpsertQuota(q.clone()));
@@ -776,6 +777,7 @@ impl Actor {
                     }
                     None => self.insert_message(Role::Assistant, text.clone()),
                 };
+                event_at = m.created_at;
                 self.store_message(m);
                 if let (Some((tx, generation)), Some(multi_id)) =
                     (&self.team, self.session.multi_session_id)
@@ -785,6 +787,7 @@ impl Actor {
                         generation: *generation,
                         session_id: self.session.id,
                         text: text.clone(),
+                        created_at: event_at,
                     });
                 }
                 // Before the reply is shown, so the window knows what was saved.
@@ -796,6 +799,7 @@ impl Actor {
                 input_json,
             } => {
                 let mut m = self.insert_message(Role::ToolCall, String::new());
+                event_at = m.created_at;
                 m.tool_name = Some(name.clone());
                 m.tool_use_id = Some(tool_use_id.clone());
                 let attached = self.computer_attached.is_some();
@@ -823,13 +827,14 @@ impl Actor {
                     (output.clone(), structured_json.clone())
                 };
                 let mut m = self.insert_message(Role::ToolResult, text);
+                event_at = m.created_at;
                 m.tool_use_id = Some(tool_use_id.clone());
                 m.tool_payload_json = payload;
                 m.is_error = *is_error;
                 self.store_message(m);
             }
             ProviderEvent::PermissionRequest { .. } => {
-                self.emit(AppEventKind::Provider(ev));
+                self.emit(AppEventKind::Provider(ev, event_at));
                 self.set_status(SessionStatus::NeedsApproval);
                 return true;
             }
@@ -851,7 +856,7 @@ impl Actor {
                     turn: usage.clone(),
                 });
                 self.session.usage.accumulate(usage);
-                self.emit(AppEventKind::Provider(ev));
+                self.emit(AppEventKind::Provider(ev, event_at));
                 // Apply pending model/effort respawn BEFORE advertising `Idle`, so the manager
                 // does not dispatch queued team work into a shutting-down child.
                 self.status = SessionStatus::Idle;
@@ -871,7 +876,7 @@ impl Actor {
                     .last_error
                     .take()
                     .unwrap_or_else(|| format!("provider exited (code {code:?})"));
-                self.emit(AppEventKind::Provider(ev));
+                self.emit(AppEventKind::Provider(ev, event_at));
                 self.set_status(SessionStatus::Error(msg));
                 return false;
             }
@@ -884,7 +889,7 @@ impl Actor {
             | ProviderEvent::Status(_)
             | ProviderEvent::Subagent { .. } => {}
         }
-        self.emit(AppEventKind::Provider(ev));
+        self.emit(AppEventKind::Provider(ev, event_at));
         true
     }
 

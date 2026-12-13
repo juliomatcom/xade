@@ -147,10 +147,13 @@ impl Ctx {
         for e in &evs {
             if let (
                 Some(id),
-                AppEventKind::Provider(ProviderEvent::Started {
-                    provider_session_id,
-                    ..
-                }),
+                AppEventKind::Provider(
+                    ProviderEvent::Started {
+                        provider_session_id,
+                        ..
+                    },
+                    _,
+                ),
             ) = (e.session_id, &e.kind)
             {
                 let provider = self.provider_of(id).await;
@@ -196,18 +199,21 @@ impl Ctx {
         let turns: Vec<_> = evs
             .iter()
             .filter_map(|e| match &e.kind {
-                AppEventKind::Provider(ProviderEvent::TurnComplete {
-                    is_error,
-                    interrupted,
-                    ..
-                }) => Some((*is_error, *interrupted)),
+                AppEventKind::Provider(
+                    ProviderEvent::TurnComplete {
+                        is_error,
+                        interrupted,
+                        ..
+                    },
+                    _,
+                ) => Some((*is_error, *interrupted)),
                 _ => None,
             })
             .collect();
         assert_eq!(turns, [(false, false)], "{evs:?}");
         evs.iter()
             .filter_map(|e| match &e.kind {
-                AppEventKind::Provider(ProviderEvent::AssistantText { text }) => {
+                AppEventKind::Provider(ProviderEvent::AssistantText { text }, _) => {
                     Some(text.as_str())
                 }
                 _ => None,

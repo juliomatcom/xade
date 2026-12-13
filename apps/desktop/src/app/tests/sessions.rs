@@ -826,3 +826,73 @@ fn a_remote_prompt_shows_once_and_a_resolved_permission_clears_the_banner() {
 
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn live_assistant_reply_sorts_before_its_broadcast_despite_ui_delay() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let (mut app, dir) = two_provider_app(&rt);
+    let t1 = OffsetDateTime::now_utc() - time::Duration::seconds(5);
+    let t2 = t1 + time::Duration::milliseconds(1);
+    let ws = WorkspaceId::new();
+    let multi_id = MultiSessionId::new();
+    let member_id = SessionId::new();
+    let multi = xade_core::MultiSession {
+        id: multi_id,
+        workspace_id: ws,
+        title: "t".into(),
+        preview_snippet: String::new(),
+        created_at: t1,
+        updated_at: t1,
+        team_id: None,
+    };
+    let mut member = crate::chat::composer::test_support::vm(String::new()).session;
+    member.id = member_id;
+    member.workspace_id = ws;
+    member.multi_session_id = Some(multi_id);
+    member.agent_handle = Some("neon-1".into());
+    app.insert_multi_vm(multi, vec![(member, Vec::new())], Vec::new());
+
+    // Simulate runtime emitting the broadcast before the UI processes AssistantText on a later frame.
+    app.on_app_event(AppEvent {
+        session_id: None,
+        kind: AppEventKind::MultiTeamMessage {
+            multi_id,
+            message: xade_core::TeamMessage {
+                id: uuid::Uuid::new_v4(),
+                multi_session_id: multi_id,
+                seq: 1,
+                kind: TeamMessageKind::Broadcast {
+                    sender_handle: "neon-1".into(),
+                    sender_provider: ProviderId::Antigravity,
+                    targets: vec!["sonnet-1".into()],
+                },
+                content_text: "handing off phase 4".into(),
+                created_at: t2,
+            },
+        },
+    });
+    app.on_app_event(AppEvent {
+        session_id: Some(member_id),
+        kind: AppEventKind::Provider(
+            ProviderEvent::AssistantText {
+                text: "Phase 3 complete.\n\n<broadcast to=\"#sonnet-1\">handing off phase 4</broadcast>"
+                    .into(),
+            },
+            t1,
+        ),
+    });
+
+    let mvm = app.multi_sessions.get_mut(&multi_id).unwrap();
+    let feed = crate::windows::multi::combined_feed(mvm, &app.sessions);
+    assert_eq!(feed.len(), 2);
+    assert!(matches!(
+        feed[0].kind,
+        crate::windows::multi::CombinedKind::MemberReply { .. }
+    ));
+    assert!(matches!(
+        feed[1].kind,
+        crate::windows::multi::CombinedKind::Broadcast { .. }
+    ));
+
+    let _ = std::fs::remove_dir_all(&dir);
+}

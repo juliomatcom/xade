@@ -2,6 +2,7 @@
 
 use std::collections::VecDeque;
 
+use time::OffsetDateTime;
 use xade_core::{MultiSession, MultiSessionId, ProviderId, SessionId, SessionStatus};
 
 /// Consecutive agent-to-agent broadcast hops allowed before auto-delivery pauses for user review,
@@ -22,6 +23,7 @@ pub(crate) enum MemberSignal {
         generation: u64,
         session_id: SessionId,
         text: String,
+        created_at: OffsetDateTime,
     },
     /// A broadcast arrived at the actor after the actor left `Idle`: put it back at the front of
     /// the member's queue unless superseded by an interrupt (`epoch`).

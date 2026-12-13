@@ -365,9 +365,10 @@ async fn create_send_close_open_resume() {
         &e.kind,
         AppEventKind::Quota(q) if e.session_id.is_none() && q.utilization_pct == 42.0
     )));
-    assert!(ev
-        .iter()
-        .any(|e| matches!(&e.kind, AppEventKind::Provider(ProviderEvent::TextDelta(_)))));
+    assert!(ev.iter().any(|e| matches!(
+        &e.kind,
+        AppEventKind::Provider(ProviderEvent::TextDelta(_), _)
+    )));
 
     xade_runtime::flush(&h.writer).await;
     let quota = h.reader.load_quota().await.unwrap();

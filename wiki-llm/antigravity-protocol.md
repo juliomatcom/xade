@@ -30,7 +30,7 @@ Verified against `agy` 1.5.16 with fixtures in `crates/antigravity/fixtures/` (r
 - Any agy request other than `session/request_permission` must be answered `-32601`, or agy blocks.
 
 ## Frame → event (`crates/antigravity/src/translate.rs`)
-- `agent_message_chunk` → `TextDelta`, buffered; the buffer is flushed as `AssistantText` before a thought, a tool call or result, a permission request and at turn end (so cancel keeps the text).
+- `agent_message_chunk` → `TextDelta`, buffered; the buffer is flushed as `AssistantText` before a thought, a tool call or result, a permission request and at turn end (so cancel keeps the text); leaked `<update_steps_note />` tags outside code are stripped.
 - `agent_thought_chunk` → `ThinkingProgress{chars/4}`; text is never stored; resets each turn.
 - First sight of a `toolCallId` (from `tool_call`, an update, or a permission request) → one `ToolUse` (`rawInput`, else `args`, else `{}`).
 - Terminal `tool_call_update` (any status but `pending`/`in_progress`) → one `ToolResult`, `is_error` unless `completed`, `structured_json` = `{"content":…}`. Output: `rawOutput.output`, else `rawOutput` as a string, else `content` text, else `"<path>: edited"` per diff, else empty.

@@ -162,7 +162,7 @@ fn tail_keys(messages: &[RemoteMessage]) -> impl Iterator<Item = String> + '_ {
     messages[from..].iter().map(key)
 }
 
-fn live_message(role: RemoteRole, text: String) -> RemoteMessage {
+fn live_message(role: RemoteRole, text: String, at: time::OffsetDateTime) -> RemoteMessage {
     RemoteMessage {
         id: Uuid::new_v4().to_string(),
         seq: 0,
@@ -173,7 +173,7 @@ fn live_message(role: RemoteRole, text: String) -> RemoteMessage {
         tool_use_id: None,
         tool_payload: None,
         is_error: false,
-        created_at: time::OffsetDateTime::now_utc().unix_timestamp(),
+        created_at: at.unix_timestamp(),
         sender_handle: None,
     }
 }
@@ -644,7 +644,7 @@ impl Relay {
                 }));
                 out
             }
-            (Some(sid), AppEventKind::Provider(p)) => self.on_provider(sid, p),
+            (Some(sid), AppEventKind::Provider(p, at)) => self.on_provider(sid, p, at),
             (Some(sid), AppEventKind::UserMessage { message }) => {
                 let m = remote_message(&message);
                 self.message_event(sid, m)
@@ -748,7 +748,12 @@ impl Relay {
         }
     }
 
-    fn on_provider(&mut self, sid: SessionId, p: ProviderEvent) -> Vec<HostMsg> {
+    fn on_provider(
+        &mut self,
+        sid: SessionId,
+        p: ProviderEvent,
+        at: time::OffsetDateTime,
+    ) -> Vec<HostMsg> {
         let Some(l) = self.live.get_mut(&sid) else {
             return Vec::new();
         };
@@ -758,6 +763,7 @@ impl Relay {
                 self.event_for(sid, |member_id| RemoteDelta::TextDelta { member_id, delta })
             }
             ProviderEvent::ThinkingProgress { estimated_tokens } => {
+                l.live_text.clear();
                 let tokens = u32::try_from(estimated_tokens).unwrap_or(u32::MAX);
                 l.live_thinking = Some(tokens);
                 self.event_for(sid, |member_id| RemoteDelta::ThinkingDelta {
@@ -768,14 +774,15 @@ impl Relay {
             ProviderEvent::AssistantText { text } => {
                 l.live_text.clear();
                 l.live_thinking = None;
-                self.message_event(sid, live_message(RemoteRole::Assistant, text))
+                self.message_event(sid, live_message(RemoteRole::Assistant, text, at))
             }
             ProviderEvent::ToolUse {
                 tool_use_id,
                 name,
                 input_json,
             } => {
-                let mut m = live_message(RemoteRole::ToolCall, String::new());
+                l.live_text.clear();
+                let mut m = live_message(RemoteRole::ToolCall, String::new(), at);
                 // Typed text may be a password: the live frame carries what is stored.
                 m.tool_payload = Some(if is_computer_call(&name, &input_json, true) {
                     l.computer_calls.insert(tool_use_id.clone());
@@ -801,7 +808,7 @@ impl Relay {
                 } else {
                     (output, structured_json)
                 };
-                let mut m = live_message(RemoteRole::ToolResult, text);
+                let mut m = live_message(RemoteRole::ToolResult, text, at);
                 m.tool_use_id = Some(tool_use_id);
                 m.is_error = is_error;
                 m.tool_payload = payload;
@@ -894,7 +901,7 @@ mod tests {
     fn provider(r: &mut Relay, sid: SessionId, p: ProviderEvent) -> Vec<RemoteMessage> {
         added(r.on_event(AppEvent {
             session_id: Some(sid),
-            kind: AppEventKind::Provider(p),
+            kind: AppEventKind::Provider(p, time::OffsetDateTime::now_utc()),
         }))
     }
 
@@ -998,7 +1005,11 @@ mod tests {
         // The snapshot's tail held "Done." and nothing echoes it: the session was idle.
         r.skip.insert((
             sid.0,
-            key(&live_message(RemoteRole::Assistant, "Done.".into())),
+            key(&live_message(
+                RemoteRole::Assistant,
+                "Done.".into(),
+                time::OffsetDateTime::now_utc(),
+            )),
         ));
         let sent = provider(
             &mut r,
@@ -1023,14 +1034,22 @@ mod tests {
     #[test]
     fn a_new_prompt_clears_stale_keys_and_a_known_echo_is_still_skipped() {
         let (mut r, sid, _dir) = relay();
-        let tool = live_message(RemoteRole::Assistant, "Done.".into());
+        let tool = live_message(
+            RemoteRole::Assistant,
+            "Done.".into(),
+            time::OffsetDateTime::now_utc(),
+        );
         r.skip.insert((sid.0, key(&tool)));
         // The echo of a message the snapshot held is skipped once.
         assert!(added(r.message_event(sid, tool.clone())).is_empty());
         assert_eq!(added(r.message_event(sid, tool.clone())).len(), 1);
         // A prompt the snapshot did not hold ends the stale keys.
         r.skip.insert((sid.0, key(&tool)));
-        let mut user = live_message(RemoteRole::User, "next".into());
+        let mut user = live_message(
+            RemoteRole::User,
+            "next".into(),
+            time::OffsetDateTime::now_utc(),
+        );
         user.id = Uuid::new_v4().to_string();
         assert_eq!(added(r.message_event(sid, user)).len(), 1);
         assert_eq!(added(r.message_event(sid, tool)).len(), 1);

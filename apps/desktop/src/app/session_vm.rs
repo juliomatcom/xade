@@ -176,6 +176,16 @@ pub(crate) fn new_message(
     text: String,
     tool_use_id: Option<String>,
 ) -> Message {
+    new_message_at(vm, role, text, tool_use_id, OffsetDateTime::now_utc())
+}
+
+pub(crate) fn new_message_at(
+    vm: &SessionVm,
+    role: Role,
+    text: String,
+    tool_use_id: Option<String>,
+    created_at: OffsetDateTime,
+) -> Message {
     Message {
         id: uuid::Uuid::new_v4(),
         session_id: vm.session.id,
@@ -187,7 +197,7 @@ pub(crate) fn new_message(
         tool_use_id,
         tool_payload_json: None,
         is_error: false,
-        created_at: OffsetDateTime::now_utc(),
+        created_at,
         provider_id: None,
         sender_handle: None,
     }

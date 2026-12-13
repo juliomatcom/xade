@@ -284,8 +284,10 @@ pub struct AppEvent {
 #[derive(Debug, Clone)]
 pub enum AppEventKind {
     Status(SessionStatus),
-    /// Every provider event except `Quota`; deltas are never persisted.
-    Provider(ProviderEvent),
+    /// Every provider event except `Quota`, with the actor's persisted timestamp when the event
+    /// created a stored message (`AssistantText`, `ToolUse`, `ToolResult`); deltas are never
+    /// persisted.
+    Provider(ProviderEvent, time::OffsetDateTime),
     SessionCreated(Session),
     /// A new session's row is now readable: its first message was stored.
     SessionStored,
