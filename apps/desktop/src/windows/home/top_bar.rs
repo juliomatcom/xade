@@ -62,11 +62,28 @@ pub(super) fn view_toggle(app: &mut App, ui: &mut egui::Ui, area: egui::Rect) {
             }
             // Lit while a phone is being paired or connected.
             let sharing = app.remote.phase().is_sharing();
-            if ui
-                .selectable_label(sharing, icons::REMOTE_RELAY)
-                .on_hover_text(t.top_remote_relay_tip)
-                .clicked()
-            {
+            let resp = ui
+                .add(
+                    egui::Button::selectable(sharing, "")
+                        .min_size(egui::vec2(28.0, ui.spacing().interact_size.y)),
+                )
+                .on_hover_text(t.top_remote_relay_tip);
+            resp.widget_info(|| {
+                egui::WidgetInfo::selected(egui::Role::Button, true, sharing, icons::REMOTE_RELAY)
+            });
+            let color = if sharing {
+                ui.visuals().selection.stroke.color
+            } else {
+                ui.visuals().text_color()
+            };
+            let galley = ui.painter().layout_no_wrap(
+                icons::REMOTE_RELAY.to_string(),
+                egui::TextStyle::Button.resolve(ui.style()),
+                color,
+            );
+            let pos = resp.rect.center() - galley.mesh_bounds.center().to_vec2();
+            ui.painter().galley(pos, galley, color);
+            if resp.clicked() {
                 app.remote.open = true;
             }
         })

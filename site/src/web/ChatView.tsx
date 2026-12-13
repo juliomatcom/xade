@@ -173,7 +173,10 @@ export function ChatView(props: {
             {feed.map((m) =>
               m.kind === "user" ? (
                 <div key={m.id} className="msg user">
-                  <div className="sender">{t("you")}</div>
+                  <div className="sender">
+                    {t("you")}
+                    {m.targets.length > 0 && <span className="muted"> → {m.targets.map((x) => `#${x}`).join(", ")}</span>}
+                  </div>
                   <p className="plain">{m.text}</p>
                 </div>
               ) : m.kind === "broadcast" ? (

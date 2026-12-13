@@ -4,7 +4,7 @@
 import type { Opened } from "./store.ts";
 
 export type TeamFeedItem =
-  | { kind: "user"; id: string; text: string; created_at: number; seq: number }
+  | { kind: "user"; id: string; text: string; targets: string[]; created_at: number; seq: number }
   | { kind: "broadcast"; id: string; text: string; handle: string; targets: string[]; created_at: number; seq: number }
   | { kind: "member"; id: string; text: string; handle: string; sessionId: string; created_at: number; seq: number };
 
@@ -17,7 +17,7 @@ const BROADCAST_RE = /<broadcast\b[^>]*>[\s\S]*?<\/broadcast>/gi;
 export function buildTeamFeed(opened: Pick<Opened, "teamMessages" | "members">): TeamFeedItem[] {
   const items: TeamFeedItem[] = [];
   for (const m of opened.teamMessages) {
-    if (m.sender_handle === null) items.push({ kind: "user", id: m.id, text: m.text, created_at: m.created_at, seq: m.seq });
+    if (m.sender_handle === null) items.push({ kind: "user", id: m.id, text: m.text, targets: m.targets, created_at: m.created_at, seq: m.seq });
     else items.push({ kind: "broadcast", id: m.id, text: m.text, handle: m.sender_handle, targets: m.targets, created_at: m.created_at, seq: m.seq });
   }
   for (const [sessionId, member] of Object.entries(opened.members)) {
