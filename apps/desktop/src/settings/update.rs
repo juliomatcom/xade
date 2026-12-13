@@ -9,7 +9,7 @@ use std::time::Duration;
 pub const INSTALL_URL: &str = "https://xadecode.com/#install";
 pub const CURRENT_VERSION: &str = env!("CARGO_PKG_VERSION");
 
-const RELEASES_API: &str = "https://api.github.com/repos/juliomatcom/xade/releases/latest";
+const RELEASES_API: &str = "https://api.github.com/repos/juliomatcom/xade-code/releases/latest";
 const HTTP_TIMEOUT: Duration = Duration::from_secs(10);
 const MAX_REDIRECTS: u32 = 5;
 const MAX_BYTES: usize = 256 * 1024;
@@ -150,10 +150,10 @@ fn fetch_body(url: &str) -> Result<String, String> {
 /// The installer scripts the update runs: the same ones the install page offers.
 #[cfg(unix)]
 const INSTALL_SCRIPT_URL: &str =
-    "https://raw.githubusercontent.com/juliomatcom/xade/main/scripts/install.sh";
+    "https://raw.githubusercontent.com/juliomatcom/xade-code/main/scripts/install.sh";
 #[cfg(windows)]
 const INSTALL_SCRIPT_URL: &str =
-    "https://raw.githubusercontent.com/juliomatcom/xade/main/scripts/install.ps1";
+    "https://raw.githubusercontent.com/juliomatcom/xade-code/main/scripts/install.ps1";
 
 /// Most of an installer's output kept for an error.
 const ERROR_TAIL: usize = 600;
@@ -390,7 +390,7 @@ mod tests {
     #[test]
     fn a_release_carries_its_notes_and_page() {
         let full = r#"{"tag_name":"v0.11.0-build.105","body":"  ## New\n- a thing\n ",
-            "html_url":"https://github.com/juliomatcom/xade/releases/tag/v0.11.0-build.105"}"#;
+            "html_url":"https://github.com/juliomatcom/xade-code/releases/tag/v0.11.0-build.105"}"#;
         let Some(UpdateStatus::Available(release)) = extract_status(full, "0.10.0") else {
             panic!("an update");
         };
@@ -398,7 +398,7 @@ mod tests {
         assert_eq!(release.notes, "## New\n- a thing");
         assert_eq!(
             release.url,
-            "https://github.com/juliomatcom/xade/releases/tag/v0.11.0-build.105"
+            "https://github.com/juliomatcom/xade-code/releases/tag/v0.11.0-build.105"
         );
         // No notes, an empty page or a foreign scheme: the defaults.
         for extra in [

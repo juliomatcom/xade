@@ -1,10 +1,10 @@
 #!/bin/sh
 # Install or update Xade from the latest GitHub release and link the `xade` CLI.
-#   curl -fsSL https://raw.githubusercontent.com/juliomatcom/xade/main/scripts/install.sh | sh
+#   curl -fsSL https://raw.githubusercontent.com/juliomatcom/xade-code/main/scripts/install.sh | sh
 # Test overrides: XADE_ASSET_URL (e.g. a file:// zip or tarball), XADE_APP_DIR (install dir).
 set -eu
 
-RELEASE_URL="https://github.com/juliomatcom/xade/releases/latest/download"
+RELEASE_URL="https://github.com/juliomatcom/xade-code/releases/latest/download"
 BIN_DIR="$HOME/.local/bin"
 
 die() {

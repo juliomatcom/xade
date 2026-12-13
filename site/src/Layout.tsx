@@ -5,13 +5,13 @@ import { activeLocale, href, LOCALE_LABEL, LOCALE_NAME, LOCALE_TAGS, LOCALES, pa
 
 // Legal name shown in the footer.
 const OWNER = "Julio César Martín Cabrera";
-export const REPO = "https://github.com/juliomatcom/xade";
+export const REPO = "https://github.com/juliomatcom/xade-code";
 const X_PROFILE = "https://x.com/xadecode";
 export const RELEASES = `${REPO}/releases/latest`;
-export const INSTALL = `curl -fsSL https://raw.githubusercontent.com/juliomatcom/xade/main/scripts/install.sh | sh`;
-export const INSTALL_WIN = `irm https://raw.githubusercontent.com/juliomatcom/xade/main/scripts/install.ps1 | iex`;
+export const INSTALL = `curl -fsSL https://raw.githubusercontent.com/juliomatcom/xade-code/main/scripts/install.sh | sh`;
+export const INSTALL_WIN = `irm https://raw.githubusercontent.com/juliomatcom/xade-code/main/scripts/install.ps1 | iex`;
 
-const RELEASES_API = "https://api.github.com/repos/juliomatcom/xade/releases?per_page=100";
+const RELEASES_API = "https://api.github.com/repos/juliomatcom/xade-code/releases?per_page=100";
 const CACHE_KEY = "xade:release-downloads";
 const CACHE_TTL_MS = 15 * 60 * 1000;
 const MAX_PAGES = 5;

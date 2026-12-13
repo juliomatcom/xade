@@ -246,7 +246,7 @@ mod tests {
         app.update_status = Some(UpdateStatus::Available(ReleaseInfo {
             version: "9.9.9".into(),
             notes: "## Fixes\n- a thing that was fixed".into(),
-            url: "https://github.com/juliomatcom/xade/releases/tag/v9.9.9".into(),
+            url: "https://github.com/juliomatcom/xade-code/releases/tag/v9.9.9".into(),
         }));
         app.update_modal = UpdateModal { open: true, phase };
         Fixture {

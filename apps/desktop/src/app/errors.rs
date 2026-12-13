@@ -12,7 +12,7 @@ use crate::settings::theme;
 use crate::ui::controls;
 use crate::ui::icons;
 
-const ISSUES_URL: &str = "https://github.com/juliomatcom/xade/issues/new";
+const ISSUES_URL: &str = "https://github.com/juliomatcom/xade-code/issues/new";
 /// The whole issue URL stays under this many characters.
 const MAX_URL_LEN: usize = 6000;
 const TRUNCATED: &str = "\n...[truncated]";
@@ -342,7 +342,7 @@ mod tests {
     fn issue_url_is_encoded_and_carries_the_report() {
         let r = report("disk & \"quote\" \u{e9}");
         let url = issue_url(&r, 2, "INFO line one\nWARN line two", None);
-        assert!(url.starts_with("https://github.com/juliomatcom/xade/issues/new?title="));
+        assert!(url.starts_with("https://github.com/juliomatcom/xade-code/issues/new?title="));
         assert!(url.contains("title=Saving%20is%20disabled&body="), "{url}");
         assert!(url.contains("%26") && url.contains("%22") && url.contains("%C3%A9"));
         assert!(!url.contains(' ') && !url.contains('"') && !url.contains('\n'));

@@ -44,7 +44,7 @@ export const questions = (t: TFunction): [question: string, answer: string][] =>
 
 export const sources = (t: TFunction): [label: string, url: string][] => [
   [t("t3.sources.t3Releases"), "https://github.com/pingdotgg/t3code/releases/latest"],
-  [t("t3.sources.xadeReleases"), "https://github.com/juliomatcom/xade/releases/latest"],
+  [t("t3.sources.xadeReleases"), "https://github.com/juliomatcom/xade-code/releases/latest"],
   [t("t3.sources.architecture"), "https://github.com/pingdotgg/t3code/blob/main/docs/internals/01_architecture.md"],
   [t("t3.sources.telemetry"), "https://github.com/pingdotgg/t3code/blob/main/docs/user/telemetry.md"],
   [t("t3.sources.subagents"), "https://github.com/pingdotgg/t3code/blob/main/docs/user/subagents.md"],

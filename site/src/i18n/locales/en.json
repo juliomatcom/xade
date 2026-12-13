@@ -511,7 +511,7 @@
     "network": {
       "n1": {
         "title": "Release check on startup",
-        "body": "When Xade Code starts, it sends one background GET request to api.github.com/repos/juliomatcom/xade/releases/latest with a generic Xade/<version> user agent to check whether a newer release is published. Like any HTTPS request to GitHub, GitHub receives your IP address and the Xade Code version; no user ID, machine identifier, or workspace data is sent, and failures are silently ignored."
+        "body": "When Xade Code starts, it sends one background GET request to api.github.com/repos/juliomatcom/xade-code/releases/latest with a generic Xade/<version> user agent to check whether a newer release is published. Like any HTTPS request to GitHub, GitHub receives your IP address and the Xade Code version; no user ID, machine identifier, or workspace data is sent, and failures are silently ignored."
       },
       "n2": {
         "title": "Your installed agent CLIs",
@@ -523,7 +523,7 @@
       },
       "n4": {
         "title": "This website (xadecode.com)",
-        "body": "xadecode.com is a static site hosted on GitHub Pages. GitHub Pages receives standard web request metadata (including visitor IP addresses) to serve the pages. To show the all-time download count in the header (measured by GitHub Releases), your browser makes a read-only GET request to api.github.com/repos/juliomatcom/xade/releases and caches the sum in sessionStorage for 15 minutes; no user identifier is sent. Xade Code adds no cookies, analytics, or third-party trackers."
+        "body": "xadecode.com is a static site hosted on GitHub Pages. GitHub Pages receives standard web request metadata (including visitor IP addresses) to serve the pages. To show the all-time download count in the header (measured by GitHub Releases), your browser makes a read-only GET request to api.github.com/repos/juliomatcom/xade-code/releases and caches the sum in sessionStorage for 15 minutes; no user identifier is sent. Xade Code adds no cookies, analytics, or third-party trackers."
       },
       "n5": {
         "title": "Remote Relay (optional)",

@@ -34,7 +34,7 @@ export const downloadSizes = {
 // The charts, in the active language.
 export function getCharts(t: TFunction): Chart[] {
   const releases: Chart["sources"] = [
-    [t("home.charts.sourceXade"), "https://github.com/juliomatcom/xade/releases"],
+    [t("home.charts.sourceXade"), "https://github.com/juliomatcom/xade-code/releases"],
     [t("home.charts.sourceT3"), "https://github.com/pingdotgg/t3code/releases"],
   ];
   return [

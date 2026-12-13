@@ -1,6 +1,6 @@
 # Install or update Xade from the latest GitHub release: unpacks xade.exe into
 # %LOCALAPPDATA%\Programs\Xade, adds a Start Menu shortcut and puts the folder on the user PATH.
-#   irm https://raw.githubusercontent.com/juliomatcom/xade/main/scripts/install.ps1 | iex
+#   irm https://raw.githubusercontent.com/juliomatcom/xade-code/main/scripts/install.ps1 | iex
 # Test overrides: XADE_ASSET_URL (e.g. a file:// zip), XADE_APP_DIR (install dir).
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
@@ -12,7 +12,7 @@ if (-not [Environment]::Is64BitOperatingSystem -or $env:PROCESSOR_ARCHITECTURE -
 }
 
 $asset = 'Xade-windows-x86_64.zip'
-$url = if ($env:XADE_ASSET_URL) { $env:XADE_ASSET_URL } else { "https://github.com/juliomatcom/xade/releases/latest/download/$asset" }
+$url = if ($env:XADE_ASSET_URL) { $env:XADE_ASSET_URL } else { "https://github.com/juliomatcom/xade-code/releases/latest/download/$asset" }
 $appDir = if ($env:XADE_APP_DIR) { $env:XADE_APP_DIR } else { Join-Path $env:LOCALAPPDATA 'Programs\Xade' }
 
 $tmp = Join-Path ([IO.Path]::GetTempPath()) ("xade-install-" + [Guid]::NewGuid().ToString('N'))

@@ -511,7 +511,7 @@
     "network": {
       "n1": {
         "title": "Comprobación de versión al iniciar",
-        "body": "Cuando Xade Code se inicia, envía una petición GET en segundo plano a api.github.com/repos/juliomatcom/xade/releases/latest con un user agent genérico Xade/<version> para comprobar si hay una versión más reciente publicada. Como cualquier petición HTTPS a GitHub, GitHub recibe tu dirección IP y la versión de Xade Code; no se envían ID de usuario, identificadores del dispositivo ni datos del espacio de trabajo, y los fallos se ignoran en silencio."
+        "body": "Cuando Xade Code se inicia, envía una petición GET en segundo plano a api.github.com/repos/juliomatcom/xade-code/releases/latest con un user agent genérico Xade/<version> para comprobar si hay una versión más reciente publicada. Como cualquier petición HTTPS a GitHub, GitHub recibe tu dirección IP y la versión de Xade Code; no se envían ID de usuario, identificadores del dispositivo ni datos del espacio de trabajo, y los fallos se ignoran en silencio."
       },
       "n2": {
         "title": "Tus CLI de agentes instaladas",
@@ -523,7 +523,7 @@
       },
       "n4": {
         "title": "Este sitio web (xadecode.com)",
-        "body": "xadecode.com es un sitio estático alojado en GitHub Pages. GitHub Pages recibe los metadatos estándar de las peticiones web (incluidas las direcciones IP de los visitantes) para servir las páginas. Para mostrar el conteo total de descargas en el encabezado (medido por GitHub Releases), tu navegador hace una petición GET de solo lectura a api.github.com/repos/juliomatcom/xade/releases y guarda la suma en sessionStorage durante 15 minutos; no se envía ningún identificador de usuario. Xade Code no agrega cookies, analíticas ni rastreadores de terceros."
+        "body": "xadecode.com es un sitio estático alojado en GitHub Pages. GitHub Pages recibe los metadatos estándar de las peticiones web (incluidas las direcciones IP de los visitantes) para servir las páginas. Para mostrar el conteo total de descargas en el encabezado (medido por GitHub Releases), tu navegador hace una petición GET de solo lectura a api.github.com/repos/juliomatcom/xade-code/releases y guarda la suma en sessionStorage durante 15 minutos; no se envía ningún identificador de usuario. Xade Code no agrega cookies, analíticas ni rastreadores de terceros."
       },
       "n5": {
         "title": "Remote Relay (opcional)",

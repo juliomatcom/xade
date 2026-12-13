@@ -32,7 +32,7 @@ const DOWNLOAD_MB: u32 = if cfg!(target_os = "macos") { 66 } else { 31 };
 /// The system asks for the driver's permissions, and the dialog lists them.
 const HAS_PERMISSIONS: bool = cfg!(target_os = "macos");
 const REQUEST: &str = "computer_use_request";
-const DOCS_URL: &str = "https://github.com/juliomatcom/xade/blob/main/docs/computer-use.md";
+const DOCS_URL: &str = "https://github.com/juliomatcom/xade-code/blob/main/docs/computer-use.md";
 
 /// The emergency stop, as the keyboard shows it.
 pub(crate) fn stop_chord() -> &'static str {

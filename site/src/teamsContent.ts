@@ -34,4 +34,4 @@ export const example: { title: string; file: string } = {
 > Keep changes small, native and fast. Never leave \`unwrap()\` outside tests.`,
 };
 
-export const docsUrl = "https://github.com/juliomatcom/xade/blob/main/docs/teams.md";
+export const docsUrl = "https://github.com/juliomatcom/xade-code/blob/main/docs/teams.md";

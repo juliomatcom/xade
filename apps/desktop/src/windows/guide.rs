@@ -106,7 +106,7 @@ fn setup(id: ProviderId) -> Setup {
             name: "Local AI",
             install: "",
             sign_in: "",
-            docs: "https://github.com/juliomatcom/xade/blob/main/docs/local.md",
+            docs: "https://github.com/juliomatcom/xade-code/blob/main/docs/local.md",
             button: Some(crate::i18n::t().windows.guide_setup_local),
         },
     }

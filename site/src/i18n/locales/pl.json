@@ -511,7 +511,7 @@
     "network": {
       "n1": {
         "title": "Sprawdzenie wydania przy starcie",
-        "body": "Gdy Xade Code się uruchamia, wysyła jedno żądanie GET w tle do api.github.com/repos/juliomatcom/xade/releases/latest z ogólnym user agentem Xade/<version>, aby sprawdzić, czy opublikowano nowsze wydanie. Jak każde żądanie HTTPS do GitHub, GitHub otrzymuje Twój adres IP i wersję Xade Code; nie jest wysyłany żaden identyfikator użytkownika, identyfikator maszyny ani dane obszaru roboczego, a błędy są po cichu ignorowane."
+        "body": "Gdy Xade Code się uruchamia, wysyła jedno żądanie GET w tle do api.github.com/repos/juliomatcom/xade-code/releases/latest z ogólnym user agentem Xade/<version>, aby sprawdzić, czy opublikowano nowsze wydanie. Jak każde żądanie HTTPS do GitHub, GitHub otrzymuje Twój adres IP i wersję Xade Code; nie jest wysyłany żaden identyfikator użytkownika, identyfikator maszyny ani dane obszaru roboczego, a błędy są po cichu ignorowane."
       },
       "n2": {
         "title": "Zainstalowane CLI agentów",
@@ -523,7 +523,7 @@
       },
       "n4": {
         "title": "Ta strona (xadecode.com)",
-        "body": "xadecode.com to statyczna strona hostowana na GitHub Pages. GitHub Pages otrzymuje standardowe metadane żądań webowych (w tym adresy IP odwiedzających), aby podać strony. Aby pokazać w nagłówku łączną liczbę pobrań (mierzoną przez GitHub Releases), Twoja przeglądarka wysyła jedno żądanie GET tylko do odczytu do api.github.com/repos/juliomatcom/xade/releases i zapisuje sumę w sessionStorage na 15 minut; nie jest wysyłany żaden identyfikator użytkownika. Xade Code nie dodaje plików cookie, analityki ani zewnętrznych trackerów."
+        "body": "xadecode.com to statyczna strona hostowana na GitHub Pages. GitHub Pages otrzymuje standardowe metadane żądań webowych (w tym adresy IP odwiedzających), aby podać strony. Aby pokazać w nagłówku łączną liczbę pobrań (mierzoną przez GitHub Releases), Twoja przeglądarka wysyła jedno żądanie GET tylko do odczytu do api.github.com/repos/juliomatcom/xade-code/releases i zapisuje sumę w sessionStorage na 15 minut; nie jest wysyłany żaden identyfikator użytkownika. Xade Code nie dodaje plików cookie, analityki ani zewnętrznych trackerów."
       },
       "n5": {
         "title": "Remote Relay (opcjonalnie)",

@@ -4,7 +4,7 @@
 
 <p align="center"><strong>Agentic Development Environment. Open, Free and Independent.</strong></p>
 
-<p align="center"><a href="#install"><b>Install</b></a> · <a href="#downloads"><b>Downloads</b></a> · <a href="https://github.com/juliomatcom/xade/releases/latest"><b>Releases</b></a> · <a href="docs/README.md"><b>Docs</b></a></p>
+<p align="center"><a href="#install"><b>Install</b></a> · <a href="#downloads"><b>Downloads</b></a> · <a href="https://github.com/juliomatcom/xade-code/releases/latest"><b>Releases</b></a> · <a href="docs/README.md"><b>Docs</b></a></p>
 
 Bring your own subscription and orchestrate your coding agents in one place: they plan, build and review in loops while you lead the team. Or run them in separate windows, all in a native Rust app with no Electron. **100% free and open source (MIT)**
 
@@ -46,7 +46,7 @@ The name is short for X-provider Agentic Development Environment (pronounced "za
 
 ## Status
 
-[![CI](https://github.com/juliomatcom/xade/actions/workflows/ci.yml/badge.svg)](https://github.com/juliomatcom/xade/actions/workflows/ci.yml)
+[![CI](https://github.com/juliomatcom/xade-code/actions/workflows/ci.yml/badge.svg)](https://github.com/juliomatcom/xade-code/actions/workflows/ci.yml)
 
 **Beta.** Actively developed and shipping improvements quickly. macOS, Linux (x86_64, aarch64) and Windows (x86_64).
 
@@ -55,7 +55,7 @@ The name is short for X-provider Agentic Development Environment (pronounced "za
 ### Command line
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/juliomatcom/xade/main/scripts/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/juliomatcom/xade-code/main/scripts/install.sh | sh
 ```
 
 This installs the latest build: `Xade.app` into `/Applications` on macOS (Apple Silicon), or into `~/.local/share/xade` with a desktop entry on Linux (x86_64 or aarch64). It also installs the `xade` command into `~/.local/bin`; add that folder to your PATH if the script says so. Run the same command again to update.
@@ -63,7 +63,7 @@ This installs the latest build: `Xade.app` into `/Applications` on macOS (Apple 
 On Windows (x86_64), use PowerShell instead; it installs `xade.exe` into `%LOCALAPPDATA%\Programs\Xade Code`, adds a Start Menu shortcut and puts the folder on your user PATH:
 
 ```powershell
-irm https://raw.githubusercontent.com/juliomatcom/xade/main/scripts/install.ps1 | iex
+irm https://raw.githubusercontent.com/juliomatcom/xade-code/main/scripts/install.ps1 | iex
 ```
 
 ```sh
@@ -74,7 +74,7 @@ xade <path>    # opens that folder as a workspace in a new window; `xade .` for 
 
 ### Downloads
 
-Releases are published at https://github.com/juliomatcom/xade/releases/latest: `Xade-macos-arm64.zip` (unsigned: right-click Xade.app > Open the first time), `Xade-linux-x86_64.tar.gz` / `Xade-linux-aarch64.tar.gz` (unpack, run `./xade`) and `Xade-windows-x86_64.zip` (unsigned: SmartScreen > More info > Run anyway the first time).
+Releases are published at https://github.com/juliomatcom/xade-code/releases/latest: `Xade-macos-arm64.zip` (unsigned: right-click Xade.app > Open the first time), `Xade-linux-x86_64.tar.gz` / `Xade-linux-aarch64.tar.gz` (unpack, run `./xade`) and `Xade-windows-x86_64.zip` (unsigned: SmartScreen > More info > Run anyway the first time).
 
 Linux needs a Vulkan-capable GPU driver and, for file dialogs, xdg-desktop-portal.
 
@@ -119,7 +119,7 @@ Project notes for contributors and AI agents live in `wiki-llm/`. Start at `wiki
 
 ## Contributing
 
-Contributions are welcome: bug reports, ideas, docs, or PRs. Please open an [issue](https://github.com/juliomatcom/xade/issues) before sending a PR; most of the time our agents can ship it faster once we agree on the direction.
+Contributions are welcome: bug reports, ideas, docs, or PRs. Please open an [issue](https://github.com/juliomatcom/xade-code/issues) before sending a PR; most of the time our agents can ship it faster once we agree on the direction.
 
 ## Trademarks and forks
 

@@ -511,7 +511,7 @@
     "network": {
       "n1": {
         "title": "啟動時的版本檢查",
-        "body": "Xade Code 啟動時，會以一般的 Xade/<version> User-Agent 在背景發出一次 GET 請求至 api.github.com/repos/juliomatcom/xade/releases/latest，以確認是否有較新的發行版。與任何對 GitHub 的 HTTPS 請求相同，GitHub 會取得你的 IP 位址與 Xade Code 版本；不會傳送使用者 ID、機器識別碼或工作區資料，失敗時會靜默忽略。"
+        "body": "Xade Code 啟動時，會以一般的 Xade/<version> User-Agent 在背景發出一次 GET 請求至 api.github.com/repos/juliomatcom/xade-code/releases/latest，以確認是否有較新的發行版。與任何對 GitHub 的 HTTPS 請求相同，GitHub 會取得你的 IP 位址與 Xade Code 版本；不會傳送使用者 ID、機器識別碼或工作區資料，失敗時會靜默忽略。"
       },
       "n2": {
         "title": "你已安裝的代理 CLI",
@@ -523,7 +523,7 @@
       },
       "n4": {
         "title": "本網站（xadecode.com）",
-        "body": "xadecode.com 是託管於 GitHub Pages 的靜態網站。GitHub Pages 會接收標準的網頁請求中繼資料（包括訪客 IP 位址）以提供頁面。為了在標頭中顯示歷來下載次數（由 GitHub Releases 統計），你的瀏覽器會向 api.github.com/repos/juliomatcom/xade/releases 發出唯讀 GET 請求，並將加總結果快取於 sessionStorage 15 分鐘；不會傳送任何使用者識別碼。Xade Code 不新增 Cookie、分析工具或第三方追蹤器。"
+        "body": "xadecode.com 是託管於 GitHub Pages 的靜態網站。GitHub Pages 會接收標準的網頁請求中繼資料（包括訪客 IP 位址）以提供頁面。為了在標頭中顯示歷來下載次數（由 GitHub Releases 統計），你的瀏覽器會向 api.github.com/repos/juliomatcom/xade-code/releases 發出唯讀 GET 請求，並將加總結果快取於 sessionStorage 15 分鐘；不會傳送任何使用者識別碼。Xade Code 不新增 Cookie、分析工具或第三方追蹤器。"
       },
       "n5": {
         "title": "Remote Relay（選用）",
