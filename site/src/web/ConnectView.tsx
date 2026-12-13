@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { href } from "../i18n";
 import { HowItWorks } from "./HowItWorks.tsx";
 import { rich, useT } from "./useT.ts";
@@ -91,6 +91,14 @@ export function Reconnect({
   onForget(): void;
 }) {
   const t = useT();
+  // ICE/DTLS states are not React state: re-render once a second while the diagnostic shows.
+  const showDiag = snapshot.attempt >= 3 || debugMode();
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    if (!showDiag) return;
+    const timer = setInterval(() => setTick((n) => n + 1), 1_000);
+    return () => clearInterval(timer);
+  }, [showDiag]);
   const tapWifi = () => {
     if (prepared) window.open(prepared.pairUrl, "_blank");
   };
@@ -145,12 +153,24 @@ export function Reconnect({
       </div>
       {snapshot.hint === "blocked" && <p className="muted small">{t("reconnect_hint")}</p>}
       {snapshot.hint === "slow" && <p className="muted small">{t("reconnect_slow")}</p>}
+      {showDiag && <p className="muted small" style={{ fontFamily: "ui-monospace, monospace" }}>{diagnostic(snapshot, prepared)}</p>}
       <button disabled={!prepared} onClick={tapWifi}>
         {t("reconnect_wifi_btn")}
       </button>
       <button onClick={onStop}>{t("stop")}</button>
     </div>
   );
+}
+
+function debugMode(): boolean {
+  return typeof location !== "undefined" && new URLSearchParams(location.search).has("debug");
+}
+
+/** One untranslated line for bug reports: attempt, why the last one ended, current ICE/DTLS state. */
+function diagnostic(snapshot: ReconnectSnapshot, prepared: Prepared | null): string {
+  const ice = prepared?.pc.iceConnectionState ?? "-";
+  const dtls = prepared?.pc.sctp?.transport.state ?? "-";
+  return `#${snapshot.attempt} · last ${snapshot.lastDetail ?? "-"} · ice ${ice} · dtls ${dtls}`;
 }
 
 /** A link was scanned: connect, then confirm the code. */

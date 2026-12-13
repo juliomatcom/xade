@@ -685,6 +685,7 @@ pub const ES: Strings = Strings {
         remote_starting: "Iniciando…",
         remote_scan: "Escanea este código con la cámara de tu teléfono. En datos móviles, pega abajo la respuesta. Cambiar de red corta el enlace; vuelve a escanear.",
         remote_expires: |s| format!("Caduca en {s}s"),
+        remote_paste_expires: |s| format!("El código QR caducó. Aún puedes pegar la respuesta durante {s}s."),
         remote_regenerate: "Nuevo código",
         remote_manual_label: "O pega la respuesta que muestra tu teléfono",
         remote_manual_pair: "Emparejar",

@@ -19,9 +19,9 @@ const ATTR_XOR_MAPPED_ADDRESS: u16 = 0x0020;
 const FAMILY_IPV4: u8 = 0x01;
 const HEADER_LEN: usize = 20;
 
-type Txn = [u8; 12];
+pub(crate) type Txn = [u8; 12];
 
-fn random_txn() -> Txn {
+pub(crate) fn random_txn() -> Txn {
     let mut txn = [0u8; 12];
     txn.copy_from_slice(&Uuid::new_v4().as_bytes()[..12]);
     txn

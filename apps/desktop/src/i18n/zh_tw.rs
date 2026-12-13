@@ -651,6 +651,7 @@ pub const ZH_TW: Strings = Strings {
         remote_starting: "啟動中…",
         remote_scan: "用手機相機掃描此代碼。若使用行動網路，請改將回應貼到下方。切換網路會中斷連線，請重新掃描。",
         remote_expires: |s| format!("將於 {s} 秒後過期"),
+        remote_paste_expires: |s| format!("QR 碼已過期。你仍可在 {s} 秒內貼上回應。"),
         remote_regenerate: "重新產生代碼",
         remote_manual_label: "或貼上手機顯示的回應",
         remote_manual_pair: "配對",

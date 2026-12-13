@@ -90,6 +90,7 @@ export default function App() {
     noReplyStreak: 0,
     refusedStreak: 0,
     hint: "none",
+    lastDetail: null,
   });
   const t = useT();
   const link = useRef<Link | null>(null);
@@ -148,18 +149,19 @@ export default function App() {
         certPersistedRef.current = p.certPersisted;
         iceCredsRef.current = { ufrag: p.iceUfrag, pwd: p.icePwd };
         setPrepared(p);
-        let didOpen = false;
+        let gotHello = false;
         const attemptLink = new Link(
           p,
           {
             onOpen: () => {
               if (!loop.isCurrent(id)) return;
-              didOpen = true;
-              loop.markConnected(id);
+              // Retrying stops on the desktop's hello, not on the channel opening.
+              loop.markOpen(id);
             },
             onMessage: (m: HostMsg) => {
               if (!loop.isCurrent(id)) return;
               if (m.type === "hello") {
+                gotHello = true;
                 loop.markConnected(id);
                 setPhase("ready");
                 if (m.reconnect_token && packedOfferRef.current && certPersistedRef.current) {
@@ -194,7 +196,12 @@ export default function App() {
               setPhase("closed");
             },
             onClose: () => {
-              if (!loop.isCurrent(id) || !didOpen) return;
+              if (!loop.isCurrent(id)) return;
+              // Before hello the attempt never became the session: the same loop retries it.
+              if (!gotHello) {
+                loop.markClosed(id);
+                return;
+              }
               const current = loadSaved();
               if (current) startReconnect(current);
               else setPhase("closed");

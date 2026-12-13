@@ -26,7 +26,9 @@ use crate::chunk::{Chunker, Reassembler};
 use crate::pair::{PairListener, ReconnectListener, ReconnectTokens};
 use crate::payload::{AnswerPayload, OfferPayload};
 use crate::proto::{ClientMsg, HostMsg};
-use crate::stun::{discover_srflx, DEFAULT_STUN_SERVER};
+use crate::stun::{
+    binding_request, discover_srflx, parse_binding_response, random_txn, DEFAULT_STUN_SERVER,
+};
 use crate::{sas_code, RemoteError};
 
 pub const CHANNEL_LABEL: &str = "xade-v1";
@@ -34,6 +36,12 @@ pub const CHANNEL_LABEL: &str = "xade-v1";
 pub const CHANNEL_ID: u16 = 0;
 /// How long the public-address lookup may delay the QR code.
 const STUN_WAIT: Duration = Duration::from_millis(800);
+/// How long a pasted answer is accepted. Longer than the QR's `/pair` TTL: pairing over mobile
+/// data means copying the answer across devices, and a pasted answer carries no token.
+pub const MANUAL_TTL: Duration = Duration::from_secs(180);
+/// While waiting for an answer, the public address is re-asked this often so the router keeps
+/// the mapping the QR advertises.
+const SRFLX_REFRESH: Duration = Duration::from_secs(20);
 const WRITE_RETRY: Duration = Duration::from_millis(5);
 /// A rejected datagram is logged at most this often.
 const INPUT_WARN_EVERY: Duration = Duration::from_secs(10);
@@ -219,6 +227,10 @@ pub struct PendingHost {
     local: LocalRtc,
     manual_tx: mpsc::Sender<AnswerPayload>,
     manual_rx: mpsc::Receiver<AnswerPayload>,
+    /// When a pasted answer stops being accepted.
+    manual_deadline: tokio::time::Instant,
+    /// The STUN server re-asked while waiting, when the public address was learned.
+    stun_target: Option<SocketAddr>,
 }
 
 impl PendingHost {
@@ -241,6 +253,14 @@ impl PendingHost {
             None
         } else {
             discover_srflx(&socket, DEFAULT_STUN_SERVER, STUN_WAIT).await
+        };
+        // Resolved now, so refreshing the public address while waiting never awaits a lookup.
+        let stun_target = match srflx {
+            Some(_) => tokio::net::lookup_host(DEFAULT_STUN_SERVER)
+                .await
+                .ok()
+                .and_then(|mut addrs| addrs.find(SocketAddr::is_ipv4)),
+            None => None,
         };
         let token = *Uuid::new_v4().as_bytes();
         let pair = PairListener::bind(bind_ip, token, pair_ttl).await?;
@@ -292,6 +312,8 @@ impl PendingHost {
             local,
             manual_tx,
             manual_rx,
+            manual_deadline: tokio::time::Instant::now() + MANUAL_TTL.max(pair_ttl),
+            stun_target,
         })
     }
 
@@ -321,8 +343,22 @@ impl PendingHost {
         AnswerSender(self.manual_tx.clone())
     }
 
-    /// Waits for the first answer from `/pair` or the manual path, then connects.
-    /// `Err(Expired)` when the pairing TTL passes first.
+    /// When a pasted answer stops being accepted (the QR's `/pair` link expires earlier).
+    pub fn manual_deadline(&self) -> std::time::Instant {
+        let left = self
+            .manual_deadline
+            .saturating_duration_since(tokio::time::Instant::now());
+        Instant::now() + left
+    }
+
+    #[doc(hidden)]
+    pub fn set_manual_ttl_for_test(&mut self, ttl: Duration) {
+        self.manual_deadline = tokio::time::Instant::now() + ttl;
+    }
+
+    /// Waits for the first answer from `/pair` or the manual path, then connects. `/pair`
+    /// stops at its TTL; a pasted answer is still taken until `manual_deadline`, which ends
+    /// the wait with `Err(Expired)`.
     pub async fn wait_for_answer(self) -> Result<RemoteHost, RemoteError> {
         let Self {
             offer,
@@ -331,12 +367,59 @@ impl PendingHost {
             local,
             manual_tx,
             mut manual_rx,
+            manual_deadline,
+            stun_target,
             ..
         } = self;
         drop(manual_tx);
-        let answer = tokio::select! {
-            r = pair.accept_pair_ref() => r?,
-            Some(a) = manual_rx.recv() => a,
+        let answer = {
+            // Pinned once: dropping `/pair` mid-request would reset the phone's connection.
+            let pair_wait = pair.accept_pair_ref();
+            tokio::pin!(pair_wait);
+            let mut pair_open = true;
+            let deadline = tokio::time::sleep_until(manual_deadline);
+            tokio::pin!(deadline);
+            let mut refresh = tokio::time::interval_at(
+                tokio::time::Instant::now() + SRFLX_REFRESH,
+                SRFLX_REFRESH,
+            );
+            refresh.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+            let mut txn = random_txn();
+            let mut buf = [0u8; 576];
+            loop {
+                tokio::select! {
+                    r = &mut pair_wait, if pair_open => match r {
+                        Ok(a) => break a,
+                        // The QR link expired; a pasted answer still counts until its deadline.
+                        Err(RemoteError::Expired) => pair_open = false,
+                        Err(e) => return Err(e),
+                    },
+                    Some(a) = manual_rx.recv() => break a,
+                    _ = &mut deadline => return Err(RemoteError::Expired),
+                    // Keeps the router's mapping for the advertised public address alive. Sent
+                    // without waiting so `/pair` keeps being served; the reply is read below.
+                    _ = refresh.tick(), if stun_target.is_some() => {
+                        if let Some(target) = stun_target {
+                            txn = random_txn();
+                            if let Err(e) = socket.try_send_to(&binding_request(&txn), target) {
+                                tracing::debug!("remote: public address refresh not sent: {e}");
+                            }
+                        }
+                    }
+                    // Nothing else reads the socket before an answer: the phone's early checks
+                    // land here too and are dropped (the browser repeats them).
+                    r = socket.recv_from(&mut buf), if stun_target.is_some() => {
+                        if let Ok((n, from)) = r {
+                            if Some(from) == stun_target {
+                                let seen = parse_binding_response(&buf[..n], &txn);
+                                if seen.is_some() && seen != local.srflx {
+                                    tracing::warn!("remote: public address changed while pairing; the QR's is stale");
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         };
         connect(offer, answer, socket, local, Some(pair))
     }

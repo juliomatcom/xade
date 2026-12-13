@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { ATTEMPT_MS, BACKOFF_MS, ReconnectLoop, WAKE_RESTART_AGE_MS, backoffDelay } from "./reconnect.ts";
+import { ATTEMPT_MS, BACKOFF_MS, HELLO_MS, ReconnectLoop, WAKE_RESTART_AGE_MS, backoffDelay } from "./reconnect.ts";
 
 function fakeClock() {
   let now = 0;
@@ -310,4 +310,98 @@ test("stop halts the loop and ignores late callbacks from old attempts", async (
   // Late markConnected from old attempt is ignored.
   loop.markConnected(firstId);
   assert.equal(loop.snapshot().status, "stopped");
+});
+
+test("an attempt whose setup never finishes still times out and the loop goes on", async () => {
+  const fc = fakeClock();
+  let starts = 0;
+  const closed = [];
+  /** @type {Array<(v: unknown) => void>} */
+  const resolvers = [];
+  let last;
+  const loop = new ReconnectLoop({
+    clock: fc.clock,
+    onState: (s) => (last = s),
+    startAttempt: (id) => {
+      starts += 1;
+      // The first attempt hangs (IndexedDB stalled after an iOS resume); later ones never matter.
+      return new Promise((resolve) => resolvers.push(() => resolve({ close: () => closed.push(id), inspect: async () => "no_reply" })));
+    },
+  });
+  loop.start();
+  await flush();
+  assert.equal(starts, 1);
+  await fc.advance(ATTEMPT_MS);
+  assert.equal(last.status, "waiting");
+  assert.equal(last.lastDetail, "prepare_timeout");
+  await fc.advance(BACKOFF_MS[0]);
+  assert.equal(starts, 2, "a new attempt starts after the backoff");
+  // The stalled first attempt finally resolves: it is closed, not adopted.
+  resolvers[0]();
+  await flush();
+  assert.deepEqual(closed, [1]);
+  assert.equal(last.status, "retrying");
+});
+
+test("an open channel without hello within HELLO_MS counts as slow and retries", async () => {
+  const fc = fakeClock();
+  let starts = 0;
+  let lastId = 0;
+  const closed = [];
+  let last;
+  const loop = new ReconnectLoop({
+    clock: fc.clock,
+    onState: (s) => (last = s),
+    startAttempt: async (id) => {
+      starts += 1;
+      lastId = id;
+      return { close: () => closed.push(id), inspect: async () => "slow" };
+    },
+  });
+  loop.start();
+  await flush();
+  const first = lastId;
+  loop.markOpen(first);
+  assert.equal(last.status, "retrying", "opening alone does not stop retrying");
+  await fc.advance(HELLO_MS);
+  assert.deepEqual(closed, [first]);
+  assert.equal(last.status, "waiting");
+  assert.equal(last.lastDetail, "no_hello");
+  await fc.advance(BACKOFF_MS[0]);
+  assert.equal(starts, 2);
+  // This time hello arrives: retrying stops and no timer is left.
+  loop.markOpen(lastId);
+  loop.markConnected(lastId);
+  assert.equal(last.status, "connected");
+  await fc.advance(ATTEMPT_MS * 3);
+  assert.equal(starts, 2);
+});
+
+test("a channel closing before hello stays in the same loop and keeps its counters", async () => {
+  const fc = fakeClock();
+  let starts = 0;
+  let lastId = 0;
+  let last;
+  const loop = new ReconnectLoop({
+    clock: fc.clock,
+    onState: (s) => (last = s),
+    startAttempt: async (id) => {
+      starts += 1;
+      lastId = id;
+      return { close: () => {}, inspect: async () => "no_reply" };
+    },
+  });
+  loop.start();
+  await flush();
+  loop.markOpen(lastId);
+  loop.markClosed(lastId);
+  assert.equal(last.status, "waiting");
+  assert.equal(last.lastDetail, "closed_before_hello");
+  assert.equal(last.attempt, 1);
+  await fc.advance(BACKOFF_MS[0]);
+  assert.equal(starts, 2);
+  assert.equal(last.attempt, 2, "the attempt counter carries on");
+  // The hello timer of the closed attempt never fires a second outcome.
+  await fc.advance(HELLO_MS);
+  assert.equal(last.attempt, 2);
 });

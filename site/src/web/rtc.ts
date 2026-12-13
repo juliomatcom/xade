@@ -26,6 +26,9 @@ const CERT_MARGIN_MS = 60_000;
 /// Request a 1-year cert (the WebRTC spec cap) so pinned reconnects do not silently expire after 30 days.
 const CERT_LIFETIME_MS = 365 * 24 * 60 * 60 * 1000;
 
+/// IndexedDB can stall right after iOS resumes a tab; never wait on it longer than this.
+const CERT_DB_MS = 3_000;
+
 let cachedCert: RTCCertificate | null = null;
 let cachedCertPersisted = false;
 
@@ -42,22 +45,44 @@ function openCertDb(): Promise<IDBDatabase> {
   });
 }
 
-async function loadCertFromDb(): Promise<RTCCertificate | null> {
+/** Rejects with "timeout" if `work` takes longer than `ms`. */
+function withTimeout<T>(work: Promise<T>, ms: number): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error("timeout")), ms);
+    work.then(
+      (v) => {
+        clearTimeout(timer);
+        resolve(v);
+      },
+      (e) => {
+        clearTimeout(timer);
+        reject(e);
+      },
+    );
+  });
+}
+
+/** The stored cert, `null` when there is none, or "unavailable" when IndexedDB failed or stalled. */
+async function loadCertFromDb(): Promise<RTCCertificate | null | "unavailable"> {
   if (typeof indexedDB === "undefined") return null;
   try {
-    const db = await openCertDb();
-    try {
-      return await new Promise((resolve, reject) => {
-        const tx = db.transaction(CERT_STORE, "readonly");
-        const req = tx.objectStore(CERT_STORE).get(CERT_KEY);
-        req.onsuccess = () => resolve((req.result as RTCCertificate | undefined) ?? null);
-        req.onerror = () => reject(req.error);
-      });
-    } finally {
-      db.close();
-    }
+    return await withTimeout(readCert(), CERT_DB_MS);
   } catch {
-    return null;
+    return "unavailable";
+  }
+}
+
+async function readCert(): Promise<RTCCertificate | null> {
+  const db = await openCertDb();
+  try {
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction(CERT_STORE, "readonly");
+      const req = tx.objectStore(CERT_STORE).get(CERT_KEY);
+      req.onsuccess = () => resolve((req.result as RTCCertificate | undefined) ?? null);
+      req.onerror = () => reject(req.error);
+    });
+  } finally {
+    db.close();
   }
 }
 
@@ -65,21 +90,25 @@ async function loadCertFromDb(): Promise<RTCCertificate | null> {
 async function saveCertToDb(cert: RTCCertificate): Promise<boolean> {
   if (typeof indexedDB === "undefined") return false;
   try {
-    const db = await openCertDb();
-    try {
-      await new Promise<void>((resolve, reject) => {
-        const tx = db.transaction(CERT_STORE, "readwrite");
-        tx.objectStore(CERT_STORE).put(cert, CERT_KEY);
-        tx.oncomplete = () => resolve();
-        tx.onerror = () => reject(tx.error);
-      });
-    } finally {
-      db.close();
-    }
+    await withTimeout(writeCert(cert), CERT_DB_MS);
     const readBack = await loadCertFromDb();
-    return Boolean(readBack && readBack.expires === cert.expires);
+    return readBack !== "unavailable" && Boolean(readBack && readBack.expires === cert.expires);
   } catch {
     return false;
+  }
+}
+
+async function writeCert(cert: RTCCertificate): Promise<void> {
+  const db = await openCertDb();
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(CERT_STORE, "readwrite");
+      tx.objectStore(CERT_STORE).put(cert, CERT_KEY);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  } finally {
+    db.close();
   }
 }
 
@@ -103,6 +132,10 @@ async function getPinnedCert(): Promise<{ cert: RTCCertificate | null; persisted
     return { cert: cachedCert, persisted: cachedCertPersisted };
   }
   const stored = await loadCertFromDb();
+  if (stored === "unavailable") {
+    // Never mint a new cert here: it would replace the pinned one and the desktop would refuse it.
+    throw new Error("certificate store unavailable");
+  }
   if (stored && stored.expires > now + CERT_MARGIN_MS) {
     cachedCert = stored;
     cachedCertPersisted = true;
@@ -168,7 +201,13 @@ function iceGathered(pc: RTCPeerConnection): Promise<void> {
 
 /** Builds the connection and the answer to hand to the desktop. */
 export async function prepare(offer: Offer, tokenOverride?: string, savedCreds?: IceCreds): Promise<Prepared> {
-  const { cert, persisted: certPersisted } = await getPinnedCert();
+  // A reconnect must present the pinned cert, so a stalled store fails the attempt (it is retried);
+  // a fresh pairing goes on with a throwaway cert and simply saves no session.
+  const reconnecting = savedCreds !== undefined || tokenOverride !== undefined;
+  const { cert, persisted: certPersisted } = await getPinnedCert().catch((e: unknown) => {
+    if (reconnecting) throw e;
+    return { cert: null, persisted: false };
+  });
   const pc = new RTCPeerConnection({
     iceServers: [{ urls: "stun:stun.cloudflare.com:3478" }],
     ...(cert ? { certificates: [cert] } : {}),

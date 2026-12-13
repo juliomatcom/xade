@@ -126,6 +126,7 @@ async fn pair(r: &mut Run, ip: Ipv4Addr) -> Result<Option<RemoteHost>, RemoteErr
         r.set(Phase::Waiting {
             qr_url: pending.qr_url().to_string(),
             expires_at: Instant::now() + PAIR_TTL,
+            paste_until: pending.manual_deadline(),
         });
         let sender = pending.answer_sender();
         let wait = pending.wait_for_answer();

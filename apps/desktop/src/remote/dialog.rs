@@ -174,20 +174,31 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                     action = Some(Action::Stop);
                 }
             }
-            Phase::Waiting { expires_at, .. } => {
-                ui.label(RichText::new(t.remote_scan).color(theme::text_muted()));
-                ui.add_space(8.0);
-                ui.vertical_centered(|ui| {
-                    if let Some((_, m)) = &app.remote.qr {
-                        paint_qr(ui, m, 232.0);
-                    }
-                });
-                let left = expires_at
-                    .saturating_duration_since(std::time::Instant::now())
-                    .as_secs();
+            Phase::Waiting {
+                expires_at,
+                paste_until,
+                ..
+            } => {
+                let now = std::time::Instant::now();
+                let qr_live = now < *expires_at;
+                // Past its TTL the QR's link no longer works: hide it, but keep the paste field.
+                if qr_live {
+                    ui.label(RichText::new(t.remote_scan).color(theme::text_muted()));
+                    ui.add_space(8.0);
+                    ui.vertical_centered(|ui| {
+                        if let Some((_, m)) = &app.remote.qr {
+                            paint_qr(ui, m, 232.0);
+                        }
+                    });
+                }
+                let status = if qr_live {
+                    (t.remote_expires)(expires_at.saturating_duration_since(now).as_secs())
+                } else {
+                    (t.remote_paste_expires)(paste_until.saturating_duration_since(now).as_secs())
+                };
                 ui.add_space(6.0);
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new((t.remote_expires)(left)).color(theme::text_muted()));
+                    ui.label(RichText::new(status).color(theme::text_muted()));
                     if ui.button(t.remote_regenerate).clicked() {
                         action = Some(Action::Ctl(Ctl::Regenerate));
                     }

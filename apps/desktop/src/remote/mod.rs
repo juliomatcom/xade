@@ -29,7 +29,10 @@ pub enum Phase {
     Starting,
     Waiting {
         qr_url: String,
+        /// When the QR's one-tap link expires.
         expires_at: Instant,
+        /// When a pasted answer stops being accepted (later than `expires_at`).
+        paste_until: Instant,
     },
     /// A phone answered; the secure link is being set up.
     Connecting,

@@ -5,6 +5,8 @@ export const ATTEMPT_MS = 20_000;
 export const BACKOFF_MS = [2_000, 5_000, 10_000, 30_000] as const;
 /** Minimum age of an in-flight attempt before a network wake event will interrupt and restart it. */
 export const WAKE_RESTART_AGE_MS = 10_000;
+/** After the channel opens, how long the desktop's `hello` may take before the attempt counts as failed. */
+export const HELLO_MS = 10_000;
 
 export function backoffDelay(failureCount: number): number {
   const idx = Math.max(0, Math.min(failureCount - 1, BACKOFF_MS.length - 1));
@@ -12,6 +14,9 @@ export function backoffDelay(failureCount: number): number {
 }
 
 export type ProbeOutcome = "no_reply" | "slow" | "refused";
+
+/** Why the last attempt ended, for the on-screen diagnostic line. */
+export type AttemptDetail = ProbeOutcome | "prepare_timeout" | "prepare_failed" | "no_hello" | "closed_before_hello";
 
 export type ReconnectHint = "none" | "blocked" | "slow";
 
@@ -30,6 +35,7 @@ export interface ReconnectSnapshot {
   noReplyStreak: number;
   refusedStreak: number;
   hint: ReconnectHint;
+  lastDetail: AttemptDetail | null;
 }
 
 export interface AttemptHandle {
@@ -56,6 +62,7 @@ export interface ReconnectLoopOptions {
   onState(snapshot: ReconnectSnapshot): void;
   clock?: Clock;
   attemptMs?: number;
+  helloMs?: number;
   initialHidden?: boolean;
 }
 
@@ -64,6 +71,7 @@ export class ReconnectLoop {
   private readonly onState: (snapshot: ReconnectSnapshot) => void;
   private readonly clock: Clock;
   private readonly attemptMs: number;
+  private readonly helloMs: number;
 
   private status: ReconnectStatus = "stopped";
   private attempt = 0;
@@ -71,6 +79,8 @@ export class ReconnectLoop {
   private noReplyStreak = 0;
   private refusedStreak = 0;
   private lastOutcome: ProbeOutcome | null = null;
+  private lastDetail: AttemptDetail | null = null;
+  private opened = false;
   private attemptStartedAt = 0;
   private hidden: boolean;
   private currentId = 0;
@@ -84,6 +94,7 @@ export class ReconnectLoop {
     this.onState = opts.onState;
     this.clock = opts.clock ?? defaultClock;
     this.attemptMs = opts.attemptMs ?? ATTEMPT_MS;
+    this.helloMs = opts.helloMs ?? HELLO_MS;
     this.hidden = opts.initialHidden ?? false;
   }
 
@@ -101,6 +112,7 @@ export class ReconnectLoop {
       noReplyStreak: this.noReplyStreak,
       refusedStreak: this.refusedStreak,
       hint,
+      lastDetail: this.lastDetail,
     };
   }
 
@@ -130,7 +142,33 @@ export class ReconnectLoop {
     this.emit();
   }
 
-  /** Marks the attempt as connected (leaves the live handle open and stops further retries). */
+  /**
+   * The attempt's channel opened. Retrying stops only on the desktop's `hello` (`markConnected`):
+   * if it does not come within `helloMs`, the attempt counts as slow and the loop goes on.
+   */
+  markOpen(id: number): void {
+    if (id !== this.currentId || this.status !== "retrying" || this.opened) return;
+    this.opened = true;
+    if (this.attemptTimer !== null) this.clock.clearTimeout(this.attemptTimer);
+    this.attemptTimer = this.clock.setTimeout(() => {
+      this.attemptTimer = null;
+      if (id !== this.currentId) return;
+      this.currentId += 1;
+      this.closeActive();
+      this.handleOutcome("slow", "no_hello");
+    }, this.helloMs);
+  }
+
+  /** The attempt's channel closed before `hello`: count it and keep looping (same backoff). */
+  markClosed(id: number): void {
+    if (id !== this.currentId || this.status !== "retrying") return;
+    this.clearTimers();
+    this.currentId += 1;
+    this.closeActive();
+    this.handleOutcome("slow", "closed_before_hello");
+  }
+
+  /** The desktop said `hello`: leaves the live handle open and stops further retries. */
   markConnected(id: number): void {
     if (id !== this.currentId) return;
     if (this.status === "stopped" || this.status === "connected") return;
@@ -197,8 +235,16 @@ export class ReconnectLoop {
     const id = ++this.currentId;
     this.attempt += 1;
     this.attemptStartedAt = this.clock.now();
+    this.opened = false;
+    this.activeExtended = false;
     this.status = "retrying";
     this.emit();
+    // Armed before the attempt is even built: building can hang (IndexedDB right after an iOS
+    // resume), and that must still end in a retry, not an endless spinner.
+    this.attemptTimer = this.clock.setTimeout(() => {
+      this.attemptTimer = null;
+      void this.onAttemptTimeout(id);
+    }, this.attemptMs);
 
     this.startAttempt(id).then(
       (result) => {
@@ -207,30 +253,35 @@ export class ReconnectLoop {
           return;
         }
         if (result === "tap_only") {
+          this.clearTimers();
           this.status = "tap_only";
           this.emit();
           return;
         }
         if (result === "failed") {
-          this.handleOutcome("no_reply");
+          this.clearTimers();
+          this.handleOutcome("no_reply", "prepare_failed");
           return;
         }
         this.activeHandle = result;
-        this.activeExtended = false;
-        this.attemptTimer = this.clock.setTimeout(() => {
-          this.attemptTimer = null;
-          void this.onAttemptTimeout(id, result);
-        }, this.attemptMs);
       },
       () => {
         if (id !== this.currentId) return;
-        this.handleOutcome("no_reply");
+        this.clearTimers();
+        this.handleOutcome("no_reply", "prepare_failed");
       },
     );
   }
 
-  private async onAttemptTimeout(id: number, handle: AttemptHandle): Promise<void> {
+  private async onAttemptTimeout(id: number): Promise<void> {
     if (id !== this.currentId) return;
+    const handle = this.activeHandle;
+    if (!handle) {
+      // Still building the attempt: give up on it; a late result is closed by the id check.
+      this.currentId += 1;
+      this.handleOutcome("no_reply", "prepare_timeout");
+      return;
+    }
     let outcome: ProbeOutcome = "no_reply";
     try {
       outcome = await handle.inspect();
@@ -248,7 +299,7 @@ export class ReconnectLoop {
       this.emit();
       this.attemptTimer = this.clock.setTimeout(() => {
         this.attemptTimer = null;
-        void this.onAttemptTimeout(id, handle);
+        void this.onAttemptTimeout(id);
       }, this.attemptMs);
       return;
     }
@@ -256,8 +307,9 @@ export class ReconnectLoop {
     this.handleOutcome(outcome);
   }
 
-  private handleOutcome(outcome: ProbeOutcome): void {
+  private handleOutcome(outcome: ProbeOutcome, detail: AttemptDetail = outcome): void {
     this.lastOutcome = outcome;
+    this.lastDetail = detail;
     if (outcome === "refused") {
       this.noReplyStreak = 0;
       this.refusedStreak += 1;

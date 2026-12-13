@@ -406,13 +406,59 @@ async fn manual_answer_then_reject_closes() {
 
 #[tokio::test]
 async fn pairing_expires() {
-    let pending = PendingHost::start(LO, vec![LO], Duration::from_millis(100))
+    let mut pending = PendingHost::start(LO, vec![LO], Duration::from_millis(100))
         .await
         .unwrap();
+    pending.set_manual_ttl_for_test(Duration::from_millis(300));
     assert!(matches!(
         pending.wait_for_answer().await,
         Err(RemoteError::Expired)
     ));
+}
+
+/// The QR's `/pair` link expires first; a pasted answer still connects until its own deadline.
+#[tokio::test]
+async fn manual_answer_after_qr_expiry_still_connects() {
+    let mut pending = PendingHost::start(LO, vec![LO], Duration::from_millis(100))
+        .await
+        .unwrap();
+    pending.set_manual_ttl_for_test(Duration::from_secs(5));
+    let qr = pending.qr_url().to_string();
+    let sender = pending.answer_sender();
+    let waiter = tokio::spawn(pending.wait_for_answer());
+
+    tokio::time::sleep(Duration::from_millis(400)).await;
+    assert!(
+        !waiter.is_finished(),
+        "an expired /pair must not end the wait"
+    );
+    let (answer, _phone, runner) = phone_from_qr(&qr).await;
+    sender.submit(answer).unwrap();
+    let mut host = tokio::time::timeout(STEP, waiter)
+        .await
+        .expect("paste accepted")
+        .unwrap()
+        .unwrap();
+    tokio::spawn(runner.run());
+    assert!(matches!(
+        next(&mut host).await,
+        HostEvent::AwaitingApproval { .. }
+    ));
+}
+
+#[tokio::test]
+async fn manual_answer_after_its_deadline_is_refused() {
+    let mut pending = PendingHost::start(LO, vec![LO], Duration::from_millis(100))
+        .await
+        .unwrap();
+    pending.set_manual_ttl_for_test(Duration::from_millis(300));
+    let qr = pending.qr_url().to_string();
+    let sender = pending.answer_sender();
+    let waiter = tokio::spawn(pending.wait_for_answer());
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert!(matches!(waiter.await.unwrap(), Err(RemoteError::Expired)));
+    let (answer, _phone, _runner) = phone_from_qr(&qr).await;
+    assert!(sender.submit(answer).is_err(), "nobody takes a late paste");
 }
 
 /// Carrier NAT: the phone advertises the address a STUN server saw (`P0`), but its checks and

@@ -691,6 +691,7 @@ pub const PL: Strings = Strings {
         remote_starting: "Uruchamianie…",
         remote_scan: "Zeskanuj ten kod aparatem telefonu. W sieci mobilnej wklej odpowiedź poniżej. Zmiana sieci zrywa połączenie; zeskanuj ponownie.",
         remote_expires: |s| format!("Wygasa za {s}s"),
+        remote_paste_expires: |s| format!("Kod QR wygasł. Odpowiedź możesz jeszcze wkleić przez {s}s."),
         remote_regenerate: "Nowy kod",
         remote_manual_label: "Lub wklej odpowiedź pokazaną na telefonie",
         remote_manual_pair: "Sparuj",

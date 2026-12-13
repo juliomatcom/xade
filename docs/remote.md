@@ -12,7 +12,7 @@ Remote Relay lets you watch and drive your Xade Code sessions from a phone or an
 
 If the link does not open the connection, copy the answer shown on the phone and paste it into Xade Code's **Or paste the answer** field, then click **Pair**.
 
-The code expires after one minute; **New code** makes another. Pairing admits one phone at a time.
+The QR code expires after one minute; **New code** makes another. A pasted answer is still accepted for three minutes, enough to copy it over from a phone on mobile data. Pairing admits one phone at a time.
 
 ## What the phone can do
 
