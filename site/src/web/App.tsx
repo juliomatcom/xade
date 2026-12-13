@@ -10,6 +10,7 @@ import type { Phase } from "./ConnectView.tsx";
 import { Link, prepare } from "./rtc.ts";
 import type { Prepared } from "./rtc.ts";
 import { Sidebar } from "./Sidebar.tsx";
+import { WaveGrid } from "./WaveGrid.tsx";
 import { initialState, reduce } from "./store.ts";
 import type { State } from "./store.ts";
 import type { ClientMsg, HostMsg, RemoteSessionSummary } from "./types.ts";
@@ -73,6 +74,24 @@ export default function App() {
   }, []);
 
   const connected = state.hello && phase !== "closed" && phase !== "error";
+
+  // Closing, reloading or leaving the page drops the link and every open session: always warn.
+  const leaving = useRef(false);
+  useEffect(() => {
+    if (!connected) return;
+    const warn = (e: BeforeUnloadEvent) => {
+      if (leaving.current) return;
+      e.preventDefault();
+      e.returnValue = t("leave_warning");
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [connected, t]);
+  const confirmLeave = (e: { preventDefault(): void }) => {
+    if (!connected) return;
+    if (window.confirm(t("leave_warning"))) leaving.current = true;
+    else e.preventDefault();
+  };
 
   // Keep the phone screen awake while connected so mobile OSes don't suspend WebRTC or drop 5G.
   useEffect(() => {
@@ -171,7 +190,7 @@ export default function App() {
           >
             <ChatsIcon />
           </button>
-          <a href={href("/")} className="brand">
+          <a href={href("/")} className="brand" onClick={confirmLeave}>
             <img src="/favicon.svg" width={22} height={22} alt="Xade" />
             <span>Xade</span>
             <span className="badge brand-badge">Remote</span>
@@ -191,7 +210,16 @@ export default function App() {
             <>
               <div className="scrim-menu" onClick={() => setMore(false)} />
               <div className="dropdown" role="menu">
-                <a role="menuitem" href={href("/")} onClick={() => setMore(false)}>xade.pro</a>
+                <a
+                  role="menuitem"
+                  href={href("/")}
+                  onClick={(e) => {
+                    confirmLeave(e);
+                    setMore(false);
+                  }}
+                >
+                  xade.pro
+                </a>
                 {connected && (
                   <button role="menuitem" className="danger" onClick={disconnect}>{t("disconnect")}</button>
                 )}
@@ -201,6 +229,7 @@ export default function App() {
         </div>
       </header>
       <div className="body">
+        {!(connected && opened) && <WaveGrid />}
         <Sidebar
           sessions={state.sessions}
           activeId={opened?.id ?? null}

@@ -1416,6 +1416,7 @@
     "no_sessions": "Brak sesji.",
     "side_note": "Sparuj z Xade Desktop, aby zobaczyć tu otwarte i zapisane sesje: czaty solo i zespoły wielomodelowe. Użyj tej samej sieci lokalnej, by skonfigurować jednym dotknięciem, lub wklej odpowiedź, aby połączyć się przez dane mobilne.",
     "net_mobile": "Mobilna",
+    "leave_warning": "Opuszczenie tej strony rozłącza Xade Desktop i utracisz dostęp do otwartych tu sesji. Trzeba będzie sparować ponownie.",
     "untitled": "Bez tytułu",
     "team": "Zespół",
     "session": "Sesja",
