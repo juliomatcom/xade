@@ -2,6 +2,8 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { CodeBlock, Markdown } from "./Markdown.tsx";
 import { rich, useT } from "./useT.ts";
 import { Dot } from "./Sidebar.tsx";
+import { CliIcon } from "./Providers.tsx";
+import { buildTeamFeed, liveMembers } from "./team.ts";
 import type { Opened, Thread } from "./store.ts";
 import type { ClientMsg, RemoteMessage, RemotePermission, RemoteSessionSummary } from "./types.ts";
 
@@ -25,7 +27,7 @@ function ToolCard({ call, result }: { call: RemoteMessage; result?: RemoteMessag
   );
 }
 
-function Transcript({ thread, showSender }: { thread: Thread; showSender: boolean }) {
+function Transcript({ thread, showSender, provider }: { thread: Thread; showSender: boolean; provider?: string | null }) {
   const t = useT();
   const items = useMemo(() => {
     const results = new Map<string, RemoteMessage>();
@@ -50,6 +52,11 @@ function Transcript({ thread, showSender }: { thread: Thread; showSender: boolea
         </div>
       )}
       {thread.liveThinking !== null && !thread.liveText && <div className="thinking">{t("thinking")}</div>}
+      {(thread.status === "starting" || thread.status === "streaming") && (
+        <div className="working">
+          <CliIcon provider={provider} size={20} jump />
+        </div>
+      )}
     </>
   );
 }
@@ -90,6 +97,10 @@ export function ChatView(props: {
   const running = status === "streaming" || status === "starting";
   const perms = isMulti ? memberIds.flatMap((id) => opened.members[id].thread.permissions) : opened.thread.permissions;
   const memberAlert = memberIds.some((id) => opened.members[id].thread.status === "needs_approval" || opened.members[id].thread.permissions.length > 0);
+
+  const providerOf = (sessionId: string) => summary?.members.find((m) => m.session_id === sessionId)?.provider;
+  const feed = useMemo(() => (isMulti ? buildTeamFeed(opened) : []), [isMulti, opened]);
+  const live = isMulti ? liveMembers(opened) : [];
 
   const scroller = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
@@ -158,17 +169,41 @@ export function ChatView(props: {
         }}
       >
         {isMulti && activeTab === "team" ? (
-          opened.teamMessages.map((m) => (
-            <div key={m.id} className="msg team">
-              <div className="sender">
-                {m.sender_handle ? `#${m.sender_handle}` : t("you")}
-                {m.targets.length > 0 && <span className="muted"> → {m.targets.map((t) => `#${t}`).join(" ")}</span>}
+          <>
+            {feed.map((m) =>
+              m.kind === "user" ? (
+                <div key={m.id} className="msg user">
+                  <div className="sender">{t("you")}</div>
+                  <p className="plain">{m.text}</p>
+                </div>
+              ) : m.kind === "broadcast" ? (
+                <div key={m.id} className="msg broadcast">
+                  <div className="sender">
+                    #{m.handle}
+                    {m.targets.length > 0 && <span className="muted"> → {m.targets.map((x) => `#${x}`).join(" ")}</span>}
+                  </div>
+                  <p className="plain">{m.text}</p>
+                </div>
+              ) : (
+                <div key={m.id} className="msg assistant">
+                  <div className="sender">
+                    <CliIcon provider={providerOf(m.sessionId)} size={14} /> #{m.handle}
+                  </div>
+                  <Markdown text={m.text} />
+                </div>
+              ),
+            )}
+            {live.map((m) => (
+              <div key={m.sessionId} className="msg assistant">
+                <div className="sender">
+                  <CliIcon provider={providerOf(m.sessionId)} size={14} jump /> #{m.handle}
+                </div>
+                {m.text && <Markdown text={m.text} />}
               </div>
-              <p className="plain">{m.text}</p>
-            </div>
-          ))
+            ))}
+          </>
         ) : (
-          <Transcript thread={thread} showSender={false} />
+          <Transcript thread={thread} showSender={false} provider={isMulti ? providerOf(activeTab) : summary?.provider} />
         )}
       </div>
 
@@ -197,11 +232,17 @@ export function ChatView(props: {
           }}
         />
         {running && (
-          <button type="button" className="danger" onClick={() => send({ type: "interrupt", id: opened.id, kind: opened.kind })}>
-            {t("stop")}
+          <button type="button" className="stop" aria-label={t("stop")} title={t("stop")} onClick={() => send({ type: "interrupt", id: opened.id, kind: opened.kind })}>
+            <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
+              <rect x="5" y="5" width="14" height="14" fill="currentColor" />
+            </svg>
           </button>
         )}
-        <button type="submit" className="primary" disabled={!text.trim()}>{t("send")}</button>
+        <button type="submit" className="primary send" aria-label={t("send")} title={t("send")} disabled={!text.trim()}>
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M12 19V5M5 12l7-7 7 7" />
+          </svg>
+        </button>
       </form>
     </section>
   );

@@ -12,6 +12,23 @@ const PROVIDERS = [
   { name: "Local AI", icon: "/cli/local.svg" },
 ];
 
+const CLI_ICONS: Record<string, string> = {
+  claude: "/cli/claude-code.png",
+  antigravity: "/cli/antigravity.png",
+  codex: "/cli/openai.png",
+  opencode: "/cli/opencode.png",
+  grok: "/cli/grok.png",
+  copilot: "/cli/copilot.png",
+  local: "/cli/local.svg",
+};
+
+/** The provider's mark at `size` px, optionally hopping while its agent works. */
+export function CliIcon({ provider, size = 16, jump = false }: { provider: string | null | undefined; size?: number; jump?: boolean }) {
+  const src = provider ? CLI_ICONS[provider] : undefined;
+  if (!src) return null;
+  return <img className={`cli-icon${jump ? " jump" : ""}`} src={src} alt="" aria-hidden="true" width={size} height={size} title={provider ?? undefined} />;
+}
+
 /** A row of every provider, breathing in turn as if each were waiting for you. */
 export function Providers({ caption }: { caption?: string }) {
   const t = useT();

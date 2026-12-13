@@ -21,6 +21,7 @@ import {
 } from "./codec.ts";
 import { answerToSdp, offerToSdp, parseAnswerSdp } from "./sdp.ts";
 import { LIVENESS_MS, Link } from "./rtc.ts";
+import { buildTeamFeed } from "./team.ts";
 import { Chunker, MAX_CHUNK_PAYLOAD, MAX_MESSAGE, MAX_FRAME_SIZE, Reassembler, STALE_AFTER_MS } from "./chunk.ts";
 
 const fx = (name) => new Uint8Array(readFileSync(new URL(`./fixtures/${name}`, import.meta.url)));
@@ -305,4 +306,20 @@ test("pings keep a quiet link alive and silence past the watchdog closes it", (t
   t.mock.timers.tick(1_001);
   assert.deepEqual(events, ["open", "close"]);
   link.close();
+});
+
+test("the team feed merges prompts, member replies and broadcasts in order", () => {
+  const msg = (id, role, text, created_at, seq) => ({ id, role, text, created_at, seq });
+  const thread = (messages) => ({ status: "idle", messages, liveText: "", liveThinking: null, permissions: [] });
+  const feed = buildTeamFeed({
+    teamMessages: [
+      { id: "t1", seq: 1, sender_handle: null, targets: ["a"], text: "hi team", created_at: 10 },
+      { id: "t2", seq: 2, sender_handle: "a", targets: ["b"], text: "over to you", created_at: 12 },
+    ],
+    members: {
+      s1: { handle: "a", thread: thread([msg("m1", "assistant", "on it", 12, 1), msg("m2", "tool_call", "x", 11, 2), msg("m3", "assistant", " ", 13, 3)]) },
+      s2: { handle: "b", thread: thread([msg("m4", "assistant", "done", 14, 1)]) },
+    },
+  });
+  assert.deepEqual(feed.map((f) => `${f.kind}:${f.text}`), ["user:hi team", "member:on it", "broadcast:over to you", "member:done"]);
 });

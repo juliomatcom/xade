@@ -1,3 +1,4 @@
+import { CliIcon } from "./Providers.tsx";
 import { useT } from "./useT.ts";
 import type { RemoteSessionSummary, RemoteStatus } from "./types.ts";
 
@@ -12,11 +13,18 @@ function Row({ s, active, onPick }: { s: RemoteSessionSummary; active: boolean; 
   return (
     <button className={`row${active ? " active" : ""}`} onClick={onPick}>
       <Dot status={s.status} />
+      <span className="row-icons">
+        {s.kind === "multi" ? (
+          [...new Set(s.members.map((m) => m.provider))].map((p) => <CliIcon key={p} provider={p} size={14} />)
+        ) : (
+          <CliIcon provider={s.provider} size={16} />
+        )}
+      </span>
       <span className="row-main">
         <span className="row-title">{s.title || t("untitled")}</span>
         <span className="row-sub">{s.workspace}</span>
       </span>
-      <span className="badge">{s.kind === "multi" ? t("team") : (s.provider ?? "")}</span>
+      {s.kind === "multi" && <span className="badge">{t("team")}</span>}
       {s.pending_permissions > 0 && <span className="badge warn-badge">{s.pending_permissions}</span>}
     </button>
   );

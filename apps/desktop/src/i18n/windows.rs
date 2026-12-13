@@ -392,6 +392,7 @@ pub struct Strings {
     pub remote_try_again: &'static str,
     /// A phone answered and the secure link is being set up.
     pub remote_connecting: &'static str,
+    pub remote_connecting_note: &'static str,
     /// No local network address was found.
     pub remote_no_lan: &'static str,
     /// The phone answered but could not be reached.
@@ -801,6 +802,7 @@ pub const EN: Strings = Strings {
     remote_failed: "Remote Relay could not start.",
     remote_try_again: "Try again",
     remote_connecting: "Connecting to your phone…",
+    remote_connecting_note: "Bring the browser back to the front on your phone so the 4-digit code can load.",
     remote_no_lan: "No local network found. Connect to a local network and try again.",
     remote_unreachable: "Couldn't reach the phone. Check that both are on the same local network and that the firewall allows Xade.",
     remote_phone_disconnected: "Phone disconnected.",

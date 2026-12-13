@@ -163,6 +163,12 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
             }
             Phase::Connecting => {
                 ui.label(RichText::new(t.remote_connecting).color(theme::text_muted()));
+                ui.add_space(4.0);
+                ui.label(
+                    RichText::new(t.remote_connecting_note)
+                        .small()
+                        .color(theme::text_muted()),
+                );
                 ui.add_space(8.0);
                 if ui.button(t.remote_stop).clicked() {
                     action = Some(Action::Stop);
@@ -195,7 +201,10 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                     if ui.add(edit).changed() {
                         app.remote.manual_invalid = false;
                     }
-                    if ui.button(t.remote_manual_pair).clicked() {
+                    if ui
+                        .add(controls::primary_button(t.remote_manual_pair))
+                        .clicked()
+                    {
                         match parse_answer(&app.remote.manual) {
                             Some(a) => action = Some(Action::Ctl(Ctl::Manual(a))),
                             None => app.remote.manual_invalid = true,

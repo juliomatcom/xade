@@ -158,6 +158,7 @@ export default function App() {
   if (connected) {
     main = waiting ? (
       <div className="card plain">
+        {!(state.notice || stalled) && <span className="spinner" role="status" aria-label={t("loading_session")} />}
         <p className={state.notice || stalled ? "alert" : "muted"}>
           {state.notice || stalled ? state.notice || t("open_failed") : t("loading_session")}
         </p>
