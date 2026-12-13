@@ -387,6 +387,20 @@ pub struct Strings {
     pub remote_signal_slow: &'static str,
     /// Metric card titles and labels in the Connected modal.
     pub remote_metric_network: &'static str,
+    /// Network cards: this computer's address and port, and the phone's.
+    /// Modal footer beside the shield icon: how the phone link is protected.
+    pub remote_encrypted: &'static str,
+    pub remote_metric_computer: &'static str,
+    pub remote_metric_phone: &'static str,
+    /// After the port, when it is fixed in settings.json (`remote.udp_port`).
+    pub remote_net_fixed: &'static str,
+    /// The public `ip:port` the phone dials from outside.
+    pub remote_net_public: fn(&str) -> String,
+    /// The router forwards the port; the argument is "UPnP" or "NAT-PMP".
+    pub remote_net_forwarded: fn(&str) -> String,
+    pub remote_net_not_forwarded: &'static str,
+    /// No public address was found (offline from the internet, or local network only).
+    pub remote_net_no_public: &'static str,
     pub remote_path_lan: &'static str,
     pub remote_path_wan: &'static str,
     pub remote_path_p2p: &'static str,
@@ -833,6 +847,14 @@ pub const EN: Strings = Strings {
     remote_signal_fair: "Fair",
     remote_signal_slow: "Slow",
     remote_metric_network: "Network",
+    remote_encrypted: "End-to-end encrypted · WebRTC (DTLS), peer-to-peer",
+    remote_metric_computer: "This computer",
+    remote_metric_phone: "Phone",
+    remote_net_fixed: "fixed port",
+    remote_net_public: |a| format!("Public {a}"),
+    remote_net_forwarded: |how| format!("forwarded by the router ({how})"),
+    remote_net_not_forwarded: "not forwarded by the router",
+    remote_net_no_public: "No public address: local network only",
     remote_path_lan: "Local Wi-Fi",
     remote_path_wan: "Direct P2P",
     remote_path_p2p: "Peer-to-peer",

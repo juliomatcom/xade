@@ -65,6 +65,8 @@ pub struct LinkMetrics {
     pub rx_bps: u64,
     /// `Some(true)` on a private LAN/loopback path, `Some(false)` over WAN/mobile.
     pub is_lan: Option<bool>,
+    /// The phone's address on the active path.
+    pub peer: Option<SocketAddr>,
     /// Number of reconnects completed during this sharing session.
     pub reconnects: u32,
 }
@@ -224,9 +226,47 @@ struct LocalRtc {
     srflx: Option<SocketAddrV4>,
     fast_ice: bool,
     stats_interval: Duration,
+    /// The router's forward of the UDP port, held for as long as any connection may use it.
+    _port_lease: Option<Arc<crate::portmap::Lease>>,
+    /// Whether `udp_port` was chosen in settings rather than picked free.
+    fixed_port: bool,
+}
+
+/// The relay's UDP port and how the phone reaches it from outside, for the desktop to show.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NetInfo {
+    /// This computer's address on the local network.
+    pub lan_ip: Ipv4Addr,
+    /// The local UDP port.
+    pub udp_port: u16,
+    /// Whether that port was fixed in settings.
+    pub fixed: bool,
+    /// The public address advertised to the phone, if any.
+    pub public: Option<SocketAddrV4>,
+    /// `"UPnP"` or `"NAT-PMP"` when the router forwards the port.
+    pub forwarded_by: Option<&'static str>,
+}
+
+/// How the relay's UDP port is chosen and published.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct NetOptions {
+    /// A fixed UDP port (for a manual port-forward rule on the router); 0 picks a free one.
+    pub udp_port: u16,
+    /// Ask the router to forward the port (UPnP, then NAT-PMP).
+    pub map_port: bool,
 }
 
 impl LocalRtc {
+    fn net_info(&self) -> NetInfo {
+        NetInfo {
+            lan_ip: self.lan_ips[0],
+            udp_port: self.udp_port,
+            fixed: self.fixed_port,
+            public: self.srflx,
+            forwarded_by: self._port_lease.as_ref().map(|l| l.protocol()),
+        }
+    }
+
     /// Builds the `Rtc` with the certificate the offer's fingerprint came from, its
     /// candidates and the negotiated data channel.
     fn build(self) -> Result<(Rtc, ChannelId), RemoteError> {
@@ -282,6 +322,8 @@ pub struct PendingHost {
     manual_deadline: tokio::time::Instant,
     /// The STUN server re-asked while waiting, when the public address was learned.
     stun_target: Option<SocketAddr>,
+    /// The public address STUN reported, to notice it changing while pairing.
+    stun_seen: Option<SocketAddrV4>,
 }
 
 impl PendingHost {
@@ -293,20 +335,70 @@ impl PendingHost {
         lan_ips: Vec<Ipv4Addr>,
         pair_ttl: Duration,
     ) -> Result<Self, RemoteError> {
+        Self::start_with(bind_ip, lan_ips, pair_ttl, NetOptions::default()).await
+    }
+
+    /// `start` with a chosen UDP port and, optionally, a router port forward.
+    pub async fn start_with(
+        bind_ip: Ipv4Addr,
+        lan_ips: Vec<Ipv4Addr>,
+        pair_ttl: Duration,
+        net: NetOptions,
+    ) -> Result<Self, RemoteError> {
         if !(1..=3).contains(&lan_ips.len()) {
             return Err(RemoteError::Payload("lan ip count"));
         }
-        let socket = UdpSocket::bind((bind_ip, 0)).await?;
-        let udp_port = socket.local_addr()?.port();
-        // The public address of this socket, for reaching it across NATs. Never asked on
-        // loopback, so tests and offline machines make no network call.
-        let srflx = if bind_ip.is_loopback() {
-            None
-        } else {
-            discover_srflx(&socket, DEFAULT_STUN_SERVER, STUN_WAIT).await
+        let socket = match UdpSocket::bind((bind_ip, net.udp_port)).await {
+            Err(e) if net.udp_port != 0 && e.kind() == std::io::ErrorKind::AddrInUse => {
+                return Err(RemoteError::PortInUse(net.udp_port));
+            }
+            r => r?,
         };
+        let udp_port = socket.local_addr()?.port();
+        // The public address of this socket, for reaching it across NATs, and the router's
+        // forward of it, asked together. Never on loopback, so tests and offline machines make
+        // no network call.
+        let (stun_srflx, lease) = if bind_ip.is_loopback() {
+            (None, None)
+        } else {
+            let mapping = async {
+                if net.map_port {
+                    crate::portmap::map_udp(bind_ip, udp_port).await
+                } else {
+                    None
+                }
+            };
+            tokio::join!(
+                discover_srflx(&socket, DEFAULT_STUN_SERVER, STUN_WAIT),
+                mapping
+            )
+        };
+        // What the phone dials from outside: the router's forward when there is one; with a
+        // fixed port, the public IP at that port (the user's own forward rule); else STUN's.
+        let srflx = match &lease {
+            Some(l) => {
+                tracing::info!(
+                    "remote: router forwards udp {} to port {udp_port} ({})",
+                    l.external(),
+                    l.protocol()
+                );
+                Some(l.external())
+            }
+            None => {
+                if net.map_port && !bind_ip.is_loopback() {
+                    tracing::info!(
+                        "remote: router offered no port forward (UPnP and NAT-PMP unavailable)"
+                    );
+                }
+                match stun_srflx {
+                    Some(a) if net.udp_port != 0 => Some(SocketAddrV4::new(*a.ip(), net.udp_port)),
+                    other => other,
+                }
+            }
+        };
+
         // Resolved now, so refreshing the public address while waiting never awaits a lookup.
-        let stun_target = match srflx {
+        let stun_target = match stun_srflx {
             Some(_) => tokio::net::lookup_host(DEFAULT_STUN_SERVER)
                 .await
                 .ok()
@@ -341,6 +433,8 @@ impl PendingHost {
             srflx,
             fast_ice: false,
             stats_interval: STATS_INTERVAL,
+            _port_lease: lease.map(Arc::new),
+            fixed_port: net.udp_port != 0,
         };
 
         let offer = OfferPayload {
@@ -366,11 +460,17 @@ impl PendingHost {
             manual_rx,
             manual_deadline: tokio::time::Instant::now() + MANUAL_TTL.max(pair_ttl),
             stun_target,
+            stun_seen: stun_srflx,
         })
     }
 
     pub fn offer(&self) -> &OfferPayload {
         &self.offer
+    }
+
+    /// The UDP port and its public reach.
+    pub fn net_info(&self) -> NetInfo {
+        self.local.net_info()
     }
 
     pub fn qr_url(&self) -> &str {
@@ -433,6 +533,7 @@ impl PendingHost {
             mut manual_rx,
             manual_deadline,
             stun_target,
+            stun_seen,
             ..
         } = self;
         drop(manual_tx);
@@ -477,7 +578,7 @@ impl PendingHost {
                         if let Ok((n, from)) = r {
                             if Some(from) == stun_target {
                                 let seen = parse_binding_response(&buf[..n], &txn);
-                                if seen.is_some() && seen != local.srflx {
+                                if seen.is_some() && seen != stun_seen {
                                     tracing::warn!("remote: public address changed while pairing; the QR's is stale");
                                 }
                             } else {
@@ -520,6 +621,7 @@ enum Control {
 /// A paired phone. Frames flow only after [`approve`](Self::approve).
 pub struct RemoteHost {
     sas: u16,
+    net: NetInfo,
     stage: Arc<AtomicU8>,
     metrics: Arc<Mutex<Option<LinkMetrics>>>,
     approved: Arc<AtomicBool>,
@@ -533,6 +635,11 @@ pub struct RemoteHost {
 impl RemoteHost {
     pub fn sas_code(&self) -> u16 {
         self.sas
+    }
+
+    /// The UDP port and its public reach.
+    pub fn net_info(&self) -> NetInfo {
+        self.net
     }
 
     /// How far the first connection has come (meaningful until `AwaitingApproval`).
@@ -641,6 +748,7 @@ fn connect(
     pair: Option<PairListener>,
     early: VecDeque<(SocketAddr, Vec<u8>)>,
 ) -> Result<RemoteHost, RemoteError> {
+    let net = local_rtc.net_info();
     let local = socket.local_addr()?;
     let stage = Arc::new(AtomicU8::new(LinkStage::Searching as u8));
     let metrics = Arc::new(Mutex::new(None));
@@ -695,6 +803,7 @@ fn connect(
     let task = tokio::spawn(driver.run(ctl_rx));
     Ok(RemoteHost {
         sas,
+        net,
         stage,
         metrics,
         approved,
@@ -1010,6 +1119,9 @@ impl Driver {
             .as_mut()
         {
             m.rtt = None;
+            // The new peer's path is unknown until its first stats sample.
+            m.peer = None;
+            m.is_lan = None;
             m.tx_bps = 0;
             m.rx_bps = 0;
             m.reconnects = self.reconnects;
@@ -1486,6 +1598,7 @@ impl Driver {
                     tx_bps,
                     rx_bps,
                     is_lan: self.active_source.map(is_lan_addr),
+                    peer: self.active_source,
                     reconnects: self.reconnects,
                 };
                 *self.metrics.lock().unwrap_or_else(|e| e.into_inner()) = Some(snap);

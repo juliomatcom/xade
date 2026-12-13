@@ -46,6 +46,10 @@ pub(super) fn defaults_json() -> String {
             json_object([("insert_spaces", value(true)), ("tab_size", value(2))]),
         ),
         (
+            "remote",
+            json_object([("udp_port", value(0)), ("port_mapping", value(true))]),
+        ),
+        (
             "local_ai",
             json_object([(
                 "disabled_tools",

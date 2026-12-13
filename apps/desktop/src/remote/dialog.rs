@@ -109,7 +109,11 @@ pub fn start(app: &mut App, ctx: &egui::Context) {
     };
     let seed = seed(app);
     let rt = app.rt.clone();
-    app.remote.start(&rt, ctx, deps, seed);
+    let net = xade_remote::NetOptions {
+        udp_port: app.config.remote_udp_port,
+        map_port: app.config.remote_port_mapping,
+    };
+    app.remote.start(&rt, ctx, deps, seed, net);
 }
 
 enum Action {
@@ -183,6 +187,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
             Phase::Waiting {
                 expires_at,
                 paste_until,
+                net,
                 ..
             } => {
                 let now = std::time::Instant::now();
@@ -209,6 +214,15 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                         action = Some(Action::Ctl(Ctl::Regenerate));
                     }
                 });
+                let (local, reach) = net_lines(t, net);
+                ui.add_space(4.0);
+                ui.label(
+                    RichText::new(format!("{}: {local}", t.remote_metric_computer))
+                        .small()
+                        .monospace()
+                        .color(theme::text_muted()),
+                );
+                ui.label(RichText::new(reach).small().color(theme::text_muted()));
                 ui.add_space(8.0);
                 ui.separator();
                 ui.label(RichText::new(t.remote_manual_label).color(theme::text_muted()));
@@ -278,9 +292,10 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                 sessions,
                 code,
                 metrics,
+                net,
             } => {
                 ctx.request_repaint_after(Duration::from_secs(1));
-                if connected(ui, t, *since, *sessions, *code, *metrics) {
+                if connected(ui, t, *since, *sessions, *code, *metrics, net) {
                     action = Some(Action::Stop);
                 }
             }
@@ -323,6 +338,32 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                 }
             }
         }
+        // How the link is protected, at the foot of every state.
+        ui.add_space(14.0);
+        ui.separator();
+        ui.vertical_centered(|ui| {
+            // One label, so the icon and text center together.
+            let mut job = egui::text::LayoutJob::default();
+            let style = ui.style().clone();
+            RichText::new(format!("{} ", crate::ui::icons::SECURE))
+                .color(theme::ok())
+                .append_to(
+                    &mut job,
+                    &style,
+                    egui::FontSelection::Default,
+                    egui::Align::Center,
+                );
+            RichText::new(t.remote_encrypted)
+                .small()
+                .color(theme::text_muted())
+                .append_to(
+                    &mut job,
+                    &style,
+                    egui::FontSelection::Default,
+                    egui::Align::Center,
+                );
+            ui.label(job);
+        });
     });
     match action {
         Some(Action::Start) => start(app, ctx),
@@ -529,6 +570,31 @@ fn metric_card(ui: &mut egui::Ui, label: &str, value: &str, sub: &str, monospace
         });
 }
 
+/// This computer's `ip:port` (marked when the port is fixed in settings) and how the phone
+/// reaches it from outside.
+fn net_lines(t: &crate::i18n::windows::Strings, net: &xade_remote::NetInfo) -> (String, String) {
+    let mut local = format!("{}:{}", net.lan_ip, net.udp_port);
+    if net.fixed {
+        local = format!("{local} · {}", t.remote_net_fixed);
+    }
+    let reach = match (net.public, net.forwarded_by) {
+        (Some(p), Some(how)) => format!(
+            "{} · {}",
+            (t.remote_net_public)(&p.to_string()),
+            (t.remote_net_forwarded)(how)
+        ),
+        // A fixed port is likely forwarded by a manual rule, which cannot be detected.
+        (Some(p), None) if net.fixed => (t.remote_net_public)(&p.to_string()),
+        (Some(p), None) => format!(
+            "{} · {}",
+            (t.remote_net_public)(&p.to_string()),
+            t.remote_net_not_forwarded
+        ),
+        (None, _) => t.remote_net_no_public.to_string(),
+    };
+    (local, reach)
+}
+
 /// The Connected body: status + signal strength hero card, 2×2 live metrics grid, awake note,
 /// and Disconnect. Returns whether Disconnect was clicked.
 fn connected(
@@ -538,6 +604,7 @@ fn connected(
     sessions: usize,
     code: u16,
     metrics: Option<LinkMetrics>,
+    net: &xade_remote::NetInfo,
 ) -> bool {
     let m = metrics.unwrap_or_default();
     let (bars, sig_color, sig_label, rtt_text) = signal_quality(metrics.and_then(|x| x.rtt), t);
@@ -635,6 +702,21 @@ fn connected(
             t.remote_live_sync,
             false,
         );
+    });
+    ui.add_space(8.0);
+    // Where each end is: what to check against a router port-forward rule.
+    let (local, reach) = net_lines(t, net);
+    let phone = metrics
+        .and_then(|x| x.peer)
+        .map_or_else(|| "—".to_string(), |p| p.to_string());
+    let phone_sub = match metrics.and_then(|x| x.is_lan) {
+        Some(true) => t.remote_path_lan,
+        Some(false) => t.remote_path_wan,
+        None => t.remote_path_p2p,
+    };
+    ui.columns(2, |cols| {
+        metric_card(&mut cols[0], t.remote_metric_computer, &local, &reach, true);
+        metric_card(&mut cols[1], t.remote_metric_phone, &phone, phone_sub, true);
     });
 
     ui.add_space(12.0);

@@ -57,6 +57,7 @@ pub const EXPANDED: &str = "\u{10E136}"; // caret-down
 pub const COLLAPSE_TREE: &str = "\u{10ED4C}"; // minus-square
 pub const SUPPORT: &str = "\u{10E2A8}"; // heart
 pub const REMOTE_RELAY: &str = "\u{10E1E0}"; // device-mobile
+pub const SECURE: &str = "\u{10E40C}"; // shield-check
 pub const STAR: &str = "\u{10E46A}"; // star
 pub const COMPUTER: &str = "\u{10E1DC}"; // cursor
 
@@ -122,6 +123,7 @@ mod tests {
             COLLAPSE_TREE,
             SUPPORT,
             REMOTE_RELAY,
+            SECURE,
             STAR,
             COMPUTER,
         ];

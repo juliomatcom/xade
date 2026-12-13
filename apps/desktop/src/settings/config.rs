@@ -130,6 +130,11 @@ pub struct Config {
     pub rich_output_prompt: Option<PathBuf>,
     /// Consecutive agent-to-agent broadcast hops a Multi-Session allows before it pauses.
     pub max_broadcast_hops: u32,
+    /// `remote.udp_port`: the Remote Relay's fixed UDP port (for a router port-forward rule);
+    /// 0 picks a free one each time.
+    pub remote_udp_port: u16,
+    /// `remote.port_mapping`: ask the router to forward that port (UPnP, then NAT-PMP).
+    pub remote_port_mapping: bool,
     pub shortcuts: Arc<Keymap>,
     /// The interface language; `None` is `"auto"`, the system's (`i18n::system_locale`).
     pub language: Option<Locale>,
@@ -185,6 +190,8 @@ impl Default for Config {
             diff_review_prompt: PathBuf::from(DEFAULT_DIFF_REVIEW_PROMPT_FILE),
             rich_output_prompt: Some(PathBuf::from(DEFAULT_RICH_OUTPUT_PROMPT_FILE)),
             max_broadcast_hops: DEFAULT_MAX_BROADCAST_HOPS,
+            remote_udp_port: 0,
+            remote_port_mapping: true,
             shortcuts: Arc::default(),
             language: None,
             theme_mode: Mode::default(),
@@ -355,6 +362,29 @@ impl Config {
                     return Err("max_broadcast_hops must be a whole number from 1 to 1000".into())
                 }
             },
+        }
+        match obj.get("remote") {
+            None | Some(Value::Null) => {}
+            Some(Value::Object(block)) => {
+                match block.get("udp_port") {
+                    None | Some(Value::Null) => {}
+                    Some(v) => {
+                        match v.as_u64().filter(|n| *n == 0 || (1024..=65535).contains(n)) {
+                            Some(n) => cfg.remote_udp_port = n as u16,
+                            None => return Err(
+                                "remote.udp_port must be 0 (any free port) or from 1024 to 65535"
+                                    .into(),
+                            ),
+                        }
+                    }
+                }
+                match block.get("port_mapping") {
+                    None => {}
+                    Some(Value::Bool(b)) => cfg.remote_port_mapping = *b,
+                    Some(_) => return Err("remote.port_mapping must be true or false".into()),
+                }
+            }
+            Some(_) => return Err("remote must be an object".into()),
         }
         match obj.get("shortcuts") {
             None => {}

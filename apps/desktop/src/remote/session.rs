@@ -5,7 +5,9 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use tokio::sync::mpsc::UnboundedReceiver;
-use xade_remote::{ClientMsg, HostEvent, HostMsg, PendingHost, RemoteError, RemoteHost, PAIR_TTL};
+use xade_remote::{
+    ClientMsg, HostEvent, HostMsg, NetOptions, PendingHost, RemoteError, RemoteHost, PAIR_TTL,
+};
 use xade_runtime::AppEvent;
 
 use super::relay::{Deps, Relay, Seed};
@@ -21,6 +23,7 @@ pub(super) struct Args {
     pub deps: Deps,
     pub seed: Seed,
     pub bind: Option<Ipv4Addr>,
+    pub net: NetOptions,
 }
 
 struct Run {
@@ -29,6 +32,7 @@ struct Run {
     ctl_rx: UnboundedReceiver<Ctl>,
     tee_rx: UnboundedReceiver<AppEvent>,
     relay: Relay,
+    net: NetOptions,
 }
 
 impl Run {
@@ -45,6 +49,7 @@ pub(super) async fn run(a: Args) {
         ctl_rx: a.ctl_rx,
         tee_rx: a.tee_rx,
         relay: Relay::new(a.deps, a.seed),
+        net: a.net,
     };
     let end = go(&mut r, a.bind).await;
     *a.tee.lock().unwrap_or_else(|e| e.into_inner()) = None;
@@ -124,11 +129,12 @@ enum Approval {
 /// Publishes offers until a phone answers. `Ok(None)` when the user stops.
 async fn pair(r: &mut Run, ip: Ipv4Addr) -> Result<Option<RemoteHost>, RemoteError> {
     'offer: loop {
-        let pending = PendingHost::start(ip, vec![ip], PAIR_TTL).await?;
+        let pending = PendingHost::start_with(ip, vec![ip], PAIR_TTL, r.net).await?;
         r.set(Phase::Waiting {
             qr_url: pending.qr_url().to_string(),
             expires_at: Instant::now() + PAIR_TTL,
             paste_until: pending.manual_deadline(),
+            net: pending.net_info(),
         });
         let sender = pending.answer_sender();
         let wait = pending.wait_for_answer();
@@ -221,6 +227,7 @@ async fn farewell(host: &mut RemoteHost) {
 async fn connected(r: &mut Run, host: &mut RemoteHost, initial_token: &str) -> bool {
     let since = Instant::now();
     let code = host.sas_code();
+    let net = host.net_info();
     let first = vec![
         super::relay::Relay::hello(Some(initial_token.to_string())),
         r.relay.sessions().await,
@@ -233,6 +240,7 @@ async fn connected(r: &mut Run, host: &mut RemoteHost, initial_token: &str) -> b
         since,
         sessions: r.relay.open_count(),
         code,
+        net,
         metrics: last_metrics,
     });
     let mut link_up = true;
@@ -269,6 +277,7 @@ async fn connected(r: &mut Run, host: &mut RemoteHost, initial_token: &str) -> b
                         since,
                         sessions: r.relay.open_count(),
                         code,
+                        net,
                         metrics: last_metrics,
                     });
                 }
@@ -291,6 +300,7 @@ async fn connected(r: &mut Run, host: &mut RemoteHost, initial_token: &str) -> b
                             since,
                             sessions: r.relay.open_count(),
                             code,
+                            net,
                             metrics: m,
                         });
                     }
@@ -305,6 +315,7 @@ async fn connected(r: &mut Run, host: &mut RemoteHost, initial_token: &str) -> b
                         since,
                         sessions: r.relay.open_count(),
                         code,
+                        net,
                         metrics: last_metrics,
                     });
                 }

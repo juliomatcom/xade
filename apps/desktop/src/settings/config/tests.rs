@@ -770,3 +770,26 @@ fn inline_code_sits_on_the_baseline_of_chat_prose_in_paragraphs_lists_and_links(
         );
     }
 }
+
+#[test]
+fn remote_block_sets_the_relay_port_and_mapping() {
+    let d = Config::default();
+    assert_eq!((d.remote_udp_port, d.remote_port_mapping), (0, true));
+    let c = Config::parse(r#"{"remote":{"udp_port":47832,"port_mapping":false}}"#).unwrap();
+    assert_eq!((c.remote_udp_port, c.remote_port_mapping), (47832, false));
+    assert_eq!(
+        Config::parse(r#"{"remote":{"udp_port":0}}"#)
+            .unwrap()
+            .remote_udp_port,
+        0
+    );
+    for bad in [
+        r#"{"remote":{"udp_port":80}}"#,
+        r#"{"remote":{"udp_port":70000}}"#,
+        r#"{"remote":{"udp_port":"47832"}}"#,
+        r#"{"remote":{"port_mapping":"yes"}}"#,
+        r#"{"remote":true}"#,
+    ] {
+        assert!(Config::parse(bad).is_err(), "{bad}");
+    }
+}

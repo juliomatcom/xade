@@ -33,6 +33,7 @@ pub enum Phase {
         expires_at: Instant,
         /// When a pasted answer stops being accepted (later than `expires_at`).
         paste_until: Instant,
+        net: xade_remote::NetInfo,
     },
     /// A phone answered; the secure link is being set up.
     Connecting {
@@ -49,6 +50,7 @@ pub enum Phase {
         sessions: usize,
         code: u16,
         metrics: Option<xade_remote::LinkMetrics>,
+        net: xade_remote::NetInfo,
     },
     /// The phone dropped or was suspended; waiting for it to reconnect without a new QR.
     Reconnecting,
@@ -128,6 +130,7 @@ impl Remote {
         ctx: &egui::Context,
         deps: Deps,
         seed: Seed,
+        net: xade_remote::NetOptions,
     ) {
         self.stop();
         let (tee_tx, tee_rx) = unbounded_channel();
@@ -145,6 +148,7 @@ impl Remote {
             deps,
             seed,
             bind: self.bind_override,
+            net,
         }));
     }
 

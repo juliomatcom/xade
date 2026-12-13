@@ -35,6 +35,13 @@ The phone never sees your settings, credentials or quota. Typed text and screens
 
 On the same local network (Wi-Fi or Ethernet) the phone connects with one tap. To pair over mobile data (5G/4G), switch your phone to mobile data before scanning, then copy or share the answer into Xade Code Desktop. Because there is no relay server, direct mobile connections work through most home routers, though some mobile carriers or strict office/hotel networks block them. If you switch networks mid-session, the page automatically retries reconnecting; if your router or mobile carrier blocks direct dial-back, tap **Reconnect over Wi-Fi** or scan again.
 
+### Reconnecting over mobile data
+
+Many home routers only let in traffic from an address your computer has already sent to. When the phone comes back from the background on mobile data it often uses a new port, so its reconnect is dropped. Two settings in `settings.json` fix that by opening the Remote Relay's port:
+
+- `"remote": {"port_mapping": true}` (the default) asks your router to open the port automatically through UPnP or NAT-PMP. It works when UPnP is turned on in your router; the port closes again when sharing stops.
+- `"remote": {"udp_port": 47832}` makes Xade Code always use that UDP port. Add one port-forward rule on your router (UDP 47832 to your computer, same port) and reconnecting works even with UPnP off. `0` (the default) picks a free port each time.
+
 ## Platform notes
 
 - **macOS** asks once to let Xade Code find devices on your local network. Allow it, or the phone cannot reach the computer.

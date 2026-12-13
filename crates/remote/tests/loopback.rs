@@ -1661,9 +1661,55 @@ async fn metrics_become_available_with_nonzero_rtt_after_connect() {
         tokio::time::sleep(Duration::from_millis(50)).await;
     };
     assert_eq!(metrics.is_lan, Some(true));
+    assert_eq!(metrics.peer.map(|p| p.ip()), Some(LO.into()));
     assert_eq!(metrics.reconnects, 0);
 
     runner_task.abort();
     host.shutdown();
     assert!(matches!(next(&mut host).await, HostEvent::Disconnected(_)));
+}
+
+#[tokio::test]
+async fn fixed_udp_port_is_bound_and_advertised_and_still_pairs() {
+    // A free port, released for the host to take.
+    let port = UdpSocket::bind((LO, 0))
+        .await
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port();
+    let net = NetOptions {
+        udp_port: port,
+        map_port: true, // never asked on loopback
+    };
+    let pending = PendingHost::start_with(LO, vec![LO], Duration::from_secs(30), net)
+        .await
+        .unwrap();
+    let qr = pending.qr_url().to_string();
+    assert_eq!(pending_udp_port_from_qr(&qr), port);
+    let net_info = pending.net_info();
+    assert_eq!(
+        (net_info.lan_ip, net_info.udp_port, net_info.fixed),
+        (LO, port, true)
+    );
+    assert_eq!((net_info.public, net_info.forwarded_by), (None, None));
+
+    // A second share on the same fixed port says so plainly.
+    match PendingHost::start_with(LO, vec![LO], Duration::from_secs(30), net).await {
+        Err(RemoteError::PortInUse(p)) => assert_eq!(p, port),
+        Err(e) => panic!("expected PortInUse, got {e}"),
+        Ok(_) => panic!("expected PortInUse, got a second host"),
+    }
+
+    let sender = pending.answer_sender();
+    let waiter = tokio::spawn(pending.wait_for_answer());
+    let (answer, _phone, runner) = phone_from_qr(&qr).await;
+    sender.submit(answer).unwrap();
+    let mut host = waiter.await.unwrap().unwrap();
+    assert_eq!(host.net_info(), net_info);
+    tokio::spawn(runner.run());
+    assert!(matches!(
+        next(&mut host).await,
+        HostEvent::AwaitingApproval { .. }
+    ));
 }

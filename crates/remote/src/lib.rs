@@ -6,12 +6,15 @@ pub mod host;
 pub mod net;
 pub mod pair;
 pub mod payload;
+pub mod portmap;
 pub mod proto;
 pub mod sdp;
 pub mod stun;
 
 pub use chunk::{Chunker, Reassembler, MAX_CHUNK_PAYLOAD, MAX_FRAME_SIZE};
-pub use host::{AnswerSender, HostEvent, LinkMetrics, LinkStage, PendingHost, RemoteHost};
+pub use host::{
+    AnswerSender, HostEvent, LinkMetrics, LinkStage, NetInfo, NetOptions, PendingHost, RemoteHost,
+};
 pub use net::{local_lan_ipv4s, primary_lan_ipv4};
 pub use pair::{PairListener, ReconnectListener, PAIR_TTL};
 pub use payload::{AnswerPayload, OfferPayload, QR_BASE_URL};
@@ -39,6 +42,8 @@ pub enum RemoteError {
     NotApproved,
     #[error("connection closed")]
     Closed,
+    #[error("UDP port {0} is already in use; pick another in settings.json (remote.udp_port)")]
+    PortInUse(u16),
     #[error("io: {0}")]
     Io(#[from] std::io::Error),
 }
