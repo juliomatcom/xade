@@ -11,7 +11,7 @@
 - [Local AI](https://xade.pro/local-ai/)
 - [Computer Use](https://xade.pro/computer-use/)
 - [Remote Relay: control Xade from a phone on your local network](https://xade.pro/remote/)
-- [Developer on X](https://x.com/depre_net)
+- [Developer on X](https://x.com/juliomatcom)
 - [Privacy](https://xade.pro/privacy/)
 - [Terms of Service](https://xade.pro/terms/)
 - [Source code](https://github.com/juliomatcom/xade)

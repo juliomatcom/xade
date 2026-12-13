@@ -9,7 +9,7 @@ use crate::ui::icons;
 
 const REPO: &str = env!("CARGO_PKG_REPOSITORY");
 const SITE_URL: &str = "https://xade.pro/";
-const FOLLOW_X_URL: &str = "https://x.com/depre_net";
+const FOLLOW_X_URL: &str = "https://x.com/juliomatcom";
 const SHARE_X_URL: &str = "https://x.com/intent/post?text=Xade%3A%20a%20team%20of%20coding%20agents%20in%20one%20window.%20Free%2C%20open%20source%2C%20native%20Rust.&url=https%3A%2F%2Fxade.pro%2F";
 
 fn open(ctx: &egui::Context, url: &str) {
