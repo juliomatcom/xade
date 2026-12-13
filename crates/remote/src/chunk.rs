@@ -6,9 +6,14 @@ use std::time::{Duration, Instant};
 
 use crate::RemoteError;
 
-pub const MAX_CHUNK_PAYLOAD: usize = 16_384;
-pub const MAX_FRAME_SIZE: usize = 4 * 1024 * 1024;
+/// Largest DataChannel message we send, header included: 16 KiB is what every browser takes.
+pub const MAX_MESSAGE: usize = 16_384;
 pub const HEADER_LEN: usize = 9;
+/// Payload of one sent chunk, so a whole message stays within [`MAX_MESSAGE`].
+pub const MAX_CHUNK_PAYLOAD: usize = MAX_MESSAGE - HEADER_LEN;
+/// Payload accepted from a peer: older peers filled the payload to 16 KiB before the header.
+const MAX_RECV_PAYLOAD: usize = MAX_MESSAGE;
+pub const MAX_FRAME_SIZE: usize = 4 * 1024 * 1024;
 pub const STALE_AFTER: Duration = Duration::from_secs(30);
 /// Incomplete frames held at once; bounds memory to `MAX_IN_FLIGHT * MAX_FRAME_SIZE`.
 const MAX_IN_FLIGHT: usize = 8;
@@ -62,6 +67,7 @@ struct Partial {
     parts: Vec<Option<Vec<u8>>>,
     received: usize,
     bytes: usize,
+    /// When the last chunk arrived: a slow link is fine, a stalled one is dropped.
     started: Instant,
 }
 
@@ -105,7 +111,7 @@ impl Reassembler {
         if index >= count {
             return bad("chunk index out of bounds");
         }
-        if payload.len() > MAX_CHUNK_PAYLOAD {
+        if payload.len() > MAX_RECV_PAYLOAD {
             return bad("chunk too large");
         }
         if !self.partials.contains_key(&id) && self.partials.len() >= MAX_IN_FLIGHT {
@@ -118,6 +124,7 @@ impl Reassembler {
             bytes: 0,
             started: now,
         });
+        p.started = now;
         let result = Self::insert(p, index, count, payload);
         match result {
             Ok(true) => {
@@ -170,7 +177,7 @@ mod tests {
         let mut r = Reassembler::new();
         let mut out = None;
         for ch in &chunks {
-            assert!(ch.len() <= HEADER_LEN + MAX_CHUNK_PAYLOAD);
+            assert!(ch.len() <= MAX_MESSAGE);
             out = r.push(ch).unwrap();
         }
         assert_eq!(out.unwrap(), d);
@@ -184,7 +191,7 @@ mod tests {
         round_trip(MAX_CHUNK_PAYLOAD, 1);
         round_trip(MAX_CHUNK_PAYLOAD + 1, 2);
         round_trip(100 * 1024, 7);
-        round_trip(MAX_FRAME_SIZE, 256);
+        round_trip(MAX_FRAME_SIZE, 257);
     }
 
     #[test]
@@ -219,6 +226,34 @@ mod tests {
     }
 
     #[test]
+    fn sent_messages_fit_16_kib_and_a_legacy_full_chunk_is_still_read() {
+        let mut c = Chunker::new();
+        let chunks = c.split(&data(100 * 1024)).unwrap();
+        assert!(chunks.iter().all(|ch| ch.len() <= MAX_MESSAGE));
+        assert_eq!(chunks[0].len(), MAX_MESSAGE);
+        let mut legacy = vec![0, 0, 0, 9, 0, 0, 0, 1, 0];
+        legacy.extend(vec![7; MAX_MESSAGE]);
+        assert_eq!(
+            Reassembler::new().push(&legacy).unwrap(),
+            Some(vec![7; MAX_MESSAGE])
+        );
+    }
+
+    #[test]
+    fn a_slow_but_progressing_frame_is_not_stale() {
+        let chunks = Chunker::new().split(&data(3 * MAX_CHUNK_PAYLOAD)).unwrap();
+        let mut r = Reassembler::new();
+        let t0 = Instant::now();
+        assert!(r.push_at(&chunks[0], t0).unwrap().is_none());
+        assert!(r
+            .push_at(&chunks[1], t0 + Duration::from_secs(20))
+            .unwrap()
+            .is_none());
+        let done = r.push_at(&chunks[2], t0 + Duration::from_secs(40)).unwrap();
+        assert_eq!(done.map(|d| d.len()), Some(3 * MAX_CHUNK_PAYLOAD));
+    }
+
+    #[test]
     fn rejects_corrupt_chunks() {
         let mut r = Reassembler::new();
         assert!(r.push(&[0; 8]).is_err());
@@ -232,9 +267,9 @@ mod tests {
         assert!(r.push(&hdr(1, 0, 0, 0)).is_err());
         assert!(r.push(&hdr(1, 2, 2, 0)).is_err());
         assert!(r.push(&hdr(1, 0, 1, 1)).is_err());
-        assert!(r.push(&hdr(1, 0, 257, 0)).is_err());
+        assert!(r.push(&hdr(1, 0, 258, 0)).is_err());
         let mut big = hdr(1, 0, 1, 0);
-        big.extend(vec![0; MAX_CHUNK_PAYLOAD + 1]);
+        big.extend(vec![0; MAX_RECV_PAYLOAD + 1]);
         assert!(r.push(&big).is_err());
         // duplicate
         let mut a = hdr(2, 0, 2, 0);

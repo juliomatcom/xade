@@ -13,16 +13,22 @@ use xade_core::{
 use xade_remote::{
     ClientMsg, HostMsg, RemoteDelta, RemoteMemberSnapshot, RemoteMemberSummary, RemoteMessage,
     RemotePermission, RemoteRole, RemoteSessionSummary, RemoteStatus, RemoteTeamMessage,
-    SessionKind, PROTOCOL_VERSION,
+    SessionKind, MAX_FRAME_SIZE, PROTOCOL_VERSION,
 };
 use xade_runtime::{AppEvent, AppEventKind, ManagerCmd};
 use xade_store::{SessionCard, StoreReader, WriterHandle};
 
 /// Most recent messages a snapshot carries.
 const SNAPSHOT_MESSAGES: usize = 300;
-/// Stay well under the 4 MiB frame cap.
-const SNAPSHOT_BYTES: usize = 3 * 1024 * 1024;
+/// A snapshot has to cross a possibly lossy link in one piece, so it stays small: 1 MiB, far
+/// under the 4 MiB frame cap.
+const SNAPSHOT_BYTES: usize = 1024 * 1024;
+/// Longest text, tool input or thinking a snapshot carries per message; live updates are whole.
+const SNAPSHOT_FIELD: usize = 64 * 1024;
 const LIST_SIZE: u32 = 100;
+/// Room left in a frame for what the budget does not count (live text, permissions).
+const FRAME_MARGIN: usize = 256 * 1024;
+const MIN_BUDGET: usize = 16 * 1024;
 
 /// A session the desktop already had open when sharing started.
 pub struct SeedSession {
@@ -178,15 +184,92 @@ fn live_message(role: RemoteRole, text: String, at: time::OffsetDateTime) -> Rem
     }
 }
 
-/// Keeps a snapshot's messages to the newest ones that fit one frame.
-fn fit(messages: &mut Vec<RemoteMessage>) {
-    if messages.len() > SNAPSHOT_MESSAGES {
-        messages.drain(..messages.len() - SNAPSHOT_MESSAGES);
+/// What a message adds to a frame: every text field plus a little for the JSON around them.
+fn weight(m: &RemoteMessage) -> usize {
+    m.text.len()
+        + m.tool_payload.as_ref().map_or(0, String::len)
+        + m.thinking.as_ref().map_or(0, String::len)
+        + 256
+}
+
+fn team_weight(m: &RemoteTeamMessage) -> usize {
+    m.text.len() + 256
+}
+
+/// Drops the oldest items until the rest weigh at most `budget`, always keeping the newest one.
+fn trim<T>(items: &mut Vec<T>, budget: usize, weigh: impl Fn(&T) -> usize) -> usize {
+    if items.len() > SNAPSHOT_MESSAGES {
+        items.drain(..items.len() - SNAPSHOT_MESSAGES);
     }
-    let mut size: usize = messages.iter().map(|m| m.text.len() + 256).sum();
-    while size > SNAPSHOT_BYTES && messages.len() > 1 {
-        let gone = messages.remove(0);
-        size -= gone.text.len() + 256;
+    let mut size: usize = items.iter().map(&weigh).sum();
+    while size > budget && items.len() > 1 {
+        size -= weigh(&items.remove(0));
+    }
+    size
+}
+
+/// Cuts `s` to at most `max` bytes on a character boundary.
+fn clip(s: &mut String, max: usize) {
+    if s.len() > max {
+        let mut end = max;
+        while !s.is_char_boundary(end) {
+            end -= 1;
+        }
+        s.truncate(end);
+    }
+}
+
+/// Keeps a thread's newest messages within `budget` bytes. A single message that alone is over
+/// budget has its text fields cut, so the result always fits.
+fn fit_within(messages: &mut Vec<RemoteMessage>, budget: usize) {
+    for m in messages.iter_mut() {
+        clip(&mut m.text, SNAPSHOT_FIELD);
+        if let Some(p) = m.tool_payload.as_mut() {
+            clip(p, SNAPSHOT_FIELD / 4);
+        }
+        if let Some(t) = m.thinking.as_mut() {
+            clip(t, SNAPSHOT_FIELD / 4);
+        }
+    }
+    if trim(messages, budget, weight) > budget {
+        if let Some(m) = messages.last_mut() {
+            let each = budget.saturating_sub(256) / 3;
+            clip(&mut m.text, each);
+            if let Some(p) = m.tool_payload.as_mut() {
+                clip(p, each);
+            }
+            if let Some(t) = m.thinking.as_mut() {
+                clip(t, each);
+            }
+        }
+    }
+}
+
+/// Fits a team and all its members into one `budget`: a quarter for the team feed, the rest
+/// shared evenly, so the whole snapshot stays under it however many members there are.
+fn fit_multi(
+    team: &mut Vec<RemoteTeamMessage>,
+    members: &mut [&mut Vec<RemoteMessage>],
+    budget: usize,
+) {
+    let team_size = trim(team, budget / 4, team_weight);
+    let each = budget.saturating_sub(team_size) / members.len().max(1);
+    for m in members {
+        fit_within(m, each);
+    }
+}
+
+/// Builds a snapshot at `SNAPSHOT_BYTES`, halving the budget until its JSON fits one frame
+/// (escaping can make the JSON larger than the text it carries).
+fn within_frame(mut make: impl FnMut(usize) -> HostMsg) -> HostMsg {
+    let mut budget = SNAPSHOT_BYTES;
+    loop {
+        let msg = make(budget);
+        let bytes = serde_json::to_vec(&msg).map_or(0, |v| v.len());
+        if bytes <= MAX_FRAME_SIZE - FRAME_MARGIN || budget <= MIN_BUDGET {
+            return msg;
+        }
+        budget /= 2;
     }
 }
 
@@ -368,21 +451,27 @@ impl Relay {
                     .load_session(sid)
                     .await
                     .map_err(|e| e.to_string())?;
-                let mut messages: Vec<RemoteMessage> = stored.iter().map(remote_message).collect();
-                skip.extend(tail_keys(&messages).map(|k| (id, k)));
-                fit(&mut messages);
+                let full: Vec<RemoteMessage> = stored.iter().map(remote_message).collect();
+                skip.extend(tail_keys(&full).map(|k| (id, k)));
                 let live = self.live.get(&sid);
-                HostMsg::SessionSnapshot {
-                    id: id.to_string(),
-                    kind,
-                    messages,
-                    live_text: live.map(|l| l.live_text.clone()).filter(|t| !t.is_empty()),
-                    live_thinking: live.and_then(|l| l.live_thinking),
-                    pending_permissions: live.map(|l| l.pending.clone()).unwrap_or_default(),
-                    team_messages: Vec::new(),
-                    member_snapshots: Vec::new(),
-                    broadcast_paused: None,
-                }
+                let live_text = live.map(|l| l.live_text.clone()).filter(|t| !t.is_empty());
+                let live_thinking = live.and_then(|l| l.live_thinking);
+                let pending = live.map(|l| l.pending.clone()).unwrap_or_default();
+                within_frame(|budget| {
+                    let mut messages = full.clone();
+                    fit_within(&mut messages, budget);
+                    HostMsg::SessionSnapshot {
+                        id: id.to_string(),
+                        kind,
+                        messages,
+                        live_text: live_text.clone(),
+                        live_thinking,
+                        pending_permissions: pending.clone(),
+                        team_messages: Vec::new(),
+                        member_snapshots: Vec::new(),
+                        broadcast_paused: None,
+                    }
+                })
             }
             SessionKind::Multi => {
                 let mid = MultiSessionId(id);
@@ -392,42 +481,47 @@ impl Relay {
                     .load_multi_session(mid)
                     .await
                     .map_err(|e| e.to_string())?;
-                let mut member_snapshots = Vec::new();
+                let mut members = Vec::new();
                 for (session, stored) in &loaded.members {
-                    let mut messages: Vec<RemoteMessage> =
-                        stored.iter().map(remote_message).collect();
-                    skip.extend(tail_keys(&messages).map(|k| (session.id.0, k)));
-                    fit(&mut messages);
+                    let full: Vec<RemoteMessage> = stored.iter().map(remote_message).collect();
+                    skip.extend(tail_keys(&full).map(|k| (session.id.0, k)));
                     let live = self.live.get(&session.id);
-                    member_snapshots.push(RemoteMemberSnapshot {
+                    members.push(RemoteMemberSnapshot {
                         session_id: session.id.0.to_string(),
                         handle: session.agent_handle.clone().unwrap_or_default(),
                         status: status_of(live),
-                        messages,
+                        messages: full,
                         live_text: live.map(|l| l.live_text.clone()).filter(|t| !t.is_empty()),
                         live_thinking: live.and_then(|l| l.live_thinking),
                         pending_permissions: live.map(|l| l.pending.clone()).unwrap_or_default(),
                     });
                 }
-                let mut team_messages: Vec<RemoteTeamMessage> = loaded
+                let team: Vec<RemoteTeamMessage> = loaded
                     .team_messages
                     .iter()
                     .map(remote_team_message)
                     .collect();
-                if team_messages.len() > SNAPSHOT_MESSAGES {
-                    team_messages.drain(..team_messages.len() - SNAPSHOT_MESSAGES);
-                }
-                HostMsg::SessionSnapshot {
-                    id: id.to_string(),
-                    kind,
-                    messages: Vec::new(),
-                    live_text: None,
-                    live_thinking: None,
-                    pending_permissions: Vec::new(),
-                    team_messages,
-                    member_snapshots,
-                    broadcast_paused: self.multis.get(&mid).and_then(|m| m.paused),
-                }
+                let paused = self.multis.get(&mid).and_then(|m| m.paused);
+                within_frame(|budget| {
+                    let mut team_messages = team.clone();
+                    let mut member_snapshots = members.clone();
+                    let mut threads: Vec<&mut Vec<RemoteMessage>> = member_snapshots
+                        .iter_mut()
+                        .map(|m| &mut m.messages)
+                        .collect();
+                    fit_multi(&mut team_messages, &mut threads, budget);
+                    HostMsg::SessionSnapshot {
+                        id: id.to_string(),
+                        kind,
+                        messages: Vec::new(),
+                        live_text: None,
+                        live_thinking: None,
+                        pending_permissions: Vec::new(),
+                        team_messages,
+                        member_snapshots,
+                        broadcast_paused: paused,
+                    }
+                })
             }
         };
         self.subscribed = Some((id, kind));
@@ -440,11 +534,17 @@ impl Relay {
     pub async fn on_client(&mut self, msg: ClientMsg) -> Vec<HostMsg> {
         match msg {
             ClientMsg::Subscribe { id, kind } => {
+                tracing::info!(?kind, %id, "remote: client subscribed");
                 let Ok(uuid) = id.parse::<Uuid>() else {
+                    tracing::warn!(%id, "remote: subscribe with an unknown session id");
                     return vec![error_event(&id, kind, None, "unknown session")];
                 };
                 match self.snapshot(uuid, kind).await {
-                    Ok(m) => vec![m],
+                    Ok(m) => {
+                        let bytes = serde_json::to_vec(&m).map_or(0, |v| v.len());
+                        tracing::info!(?kind, %id, bytes, "remote: client subscribed, snapshot ready");
+                        vec![m]
+                    }
                     Err(e) => {
                         tracing::warn!(error = %e, "remote: snapshot failed");
                         vec![error_event(&id, kind, None, "could not load the session")]
@@ -863,6 +963,116 @@ fn error_event(id: &str, kind: SessionKind, member_id: Option<String>, message: 
 
 #[cfg(test)]
 mod tests {
+    fn big_message(i: usize, payload: usize) -> RemoteMessage {
+        RemoteMessage {
+            id: format!("m{i}"),
+            seq: i as i64,
+            role: RemoteRole::ToolCall,
+            text: "t".repeat(1000),
+            thinking: Some("h".repeat(payload / 2)),
+            tool_name: Some("Bash".into()),
+            tool_use_id: None,
+            tool_payload: Some("p".repeat(payload)),
+            is_error: false,
+            created_at: 1,
+            sender_handle: None,
+        }
+    }
+
+    #[test]
+    fn fit_counts_tool_payloads_and_thinking() {
+        // Text alone is tiny; the payloads are what blow a frame.
+        let mut messages: Vec<_> = (0..40).map(|i| big_message(i, 200 * 1024)).collect();
+        fit_within(&mut messages, SNAPSHOT_BYTES);
+        let size: usize = messages.iter().map(weight).sum();
+        assert!(size <= SNAPSHOT_BYTES, "{size}");
+        assert!(messages.len() < 40);
+        assert_eq!(messages.last().map(|m| m.id.as_str()), Some("m39"));
+    }
+
+    #[test]
+    fn one_oversize_message_is_cut_to_fit() {
+        let mut messages = vec![big_message(0, 8 * 1024 * 1024)];
+        fit_within(&mut messages, SNAPSHOT_BYTES);
+        assert_eq!(messages.len(), 1);
+        assert!(weight(&messages[0]) <= SNAPSHOT_BYTES);
+    }
+
+    #[test]
+    fn a_large_team_snapshot_stays_under_one_frame() {
+        let team_msg = |i: usize| RemoteTeamMessage {
+            id: format!("t{i}"),
+            seq: i as i64,
+            sender_handle: None,
+            targets: vec![],
+            text: "x".repeat(20_000),
+            created_at: 1,
+        };
+        let mut team: Vec<_> = (0..300).map(team_msg).collect();
+        // Eight members, each alone large enough to fill a frame.
+        let mut threads: Vec<Vec<RemoteMessage>> = (0..8)
+            .map(|_| (0..60).map(|i| big_message(i, 150 * 1024)).collect())
+            .collect();
+        let mut refs: Vec<&mut Vec<RemoteMessage>> = threads.iter_mut().collect();
+        fit_multi(&mut team, &mut refs, SNAPSHOT_BYTES);
+        let total: usize = team.iter().map(team_weight).sum::<usize>()
+            + threads.iter().flatten().map(weight).sum::<usize>();
+        assert!(total <= SNAPSHOT_BYTES, "{total}");
+        let msg = HostMsg::SessionSnapshot {
+            id: "m".into(),
+            kind: SessionKind::Multi,
+            messages: Vec::new(),
+            live_text: None,
+            live_thinking: None,
+            pending_permissions: Vec::new(),
+            team_messages: team,
+            member_snapshots: threads
+                .into_iter()
+                .enumerate()
+                .map(|(i, messages)| RemoteMemberSnapshot {
+                    session_id: i.to_string(),
+                    handle: format!("a{i}"),
+                    status: RemoteStatus::Idle,
+                    messages,
+                    live_text: None,
+                    live_thinking: None,
+                    pending_permissions: Vec::new(),
+                })
+                .collect(),
+            broadcast_paused: None,
+        };
+        let bytes = serde_json::to_vec(&msg).unwrap().len();
+        assert!(bytes < MAX_FRAME_SIZE, "{bytes}");
+    }
+
+    #[test]
+    fn within_frame_halves_the_budget_when_escaping_inflates_the_json() {
+        // Control characters serialize to six bytes each, far past the byte count budgeted.
+        let full: Vec<RemoteMessage> = (0..20)
+            .map(|i| {
+                let mut m = big_message(i, 0);
+                m.text = "\u{1}".repeat(400 * 1024);
+                m
+            })
+            .collect();
+        let msg = within_frame(|budget| {
+            let mut messages = full.clone();
+            fit_within(&mut messages, budget);
+            HostMsg::SessionSnapshot {
+                id: "s".into(),
+                kind: SessionKind::Single,
+                messages,
+                live_text: None,
+                live_thinking: None,
+                pending_permissions: Vec::new(),
+                team_messages: Vec::new(),
+                member_snapshots: Vec::new(),
+                broadcast_paused: None,
+            }
+        });
+        assert!(serde_json::to_vec(&msg).unwrap().len() < MAX_FRAME_SIZE);
+    }
+
     use super::*;
 
     fn relay() -> (Relay, SessionId, tempfile::TempDir) {

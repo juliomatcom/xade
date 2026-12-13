@@ -36,9 +36,11 @@ export interface State {
   hello: boolean;
   sessions: RemoteSessionSummary[];
   opened: Opened | null;
+  /// The desktop could not open the session just asked for.
+  notice: string | null;
 }
 
-export const initialState: State = { hello: false, sessions: [], opened: null };
+export const initialState: State = { hello: false, sessions: [], opened: null, notice: null };
 
 const emptyThread = (status: RemoteStatus = "idle"): Thread => ({
   status,
@@ -126,6 +128,7 @@ export function reduce(state: State, msg: HostMsg): State {
       const summary = state.sessions.find((s) => s.id === msg.id);
       return {
         ...state,
+        notice: null,
         opened: {
           id: msg.id,
           kind: msg.kind,
@@ -144,7 +147,10 @@ export function reduce(state: State, msg: HostMsg): State {
       };
     }
     case "session_event":
-      if (!state.opened || state.opened.id !== msg.id) return state;
+      if (!state.opened || state.opened.id !== msg.id) {
+        // An error for a session that never opened is the answer to a failed subscribe.
+        return msg.event.type === "error" && !msg.event.member_id ? { ...state, notice: msg.event.message } : state;
+      }
       return { ...state, opened: applyEvent(state.opened, msg.event) };
   }
 }

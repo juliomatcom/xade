@@ -328,6 +328,7 @@ fn connect(
         events: ev_tx,
         reason: None,
         announced: false,
+        write_failing: false,
     };
     let task = tokio::spawn(driver.run(ctl_rx));
     Ok(RemoteHost {
@@ -353,6 +354,8 @@ struct Driver {
     /// Set once the connection is ending; reported when the `Rtc` drains.
     reason: Option<String>,
     announced: bool,
+    /// A failed channel write is logged once until a write succeeds again.
+    write_failing: bool,
 }
 
 impl Driver {
@@ -455,11 +458,15 @@ impl Driver {
             };
             match ch.write(true, front) {
                 Ok(true) => {
+                    self.write_failing = false;
                     self.out.pop_front();
                 }
                 Ok(false) => break,
                 Err(e) => {
-                    tracing::debug!("remote channel not writable yet: {e}");
+                    if !self.write_failing {
+                        self.write_failing = true;
+                        tracing::warn!("remote channel not writable yet: {e}");
+                    }
                     break;
                 }
             }
@@ -506,7 +513,7 @@ impl Driver {
             Event::Closed | Event::ChannelClose(_) => self.end("closed by phone"),
             Event::ChannelData(cd) => {
                 if !self.approved {
-                    tracing::debug!("dropped client frame before approval");
+                    tracing::warn!("dropped client frame before approval");
                     return;
                 }
                 match self.reasm.push(&cd.data) {
@@ -514,10 +521,10 @@ impl Driver {
                         Ok(m) => {
                             let _ = self.events.send(HostEvent::ClientMessage(m));
                         }
-                        Err(e) => tracing::debug!("skipped unknown client frame: {e}"),
+                        Err(e) => tracing::warn!("skipped unknown client frame: {e}"),
                     },
                     Ok(None) => {}
-                    Err(e) => tracing::debug!("bad client chunk: {e}"),
+                    Err(e) => tracing::warn!("bad client chunk: {e}"),
                 }
             }
             _ => {}

@@ -26,6 +26,7 @@ export function Sidebar(props: {
   sessions: RemoteSessionSummary[];
   activeId: string | null;
   open: boolean;
+  collapsed: boolean;
   connected: boolean;
   onPick(s: RemoteSessionSummary): void;
   onClose(): void;
@@ -46,7 +47,7 @@ export function Sidebar(props: {
   return (
     <>
       {props.open && <div className="scrim" onClick={props.onClose} />}
-      <aside className={`sidebar${props.open ? " open" : ""}`}>
+      <aside className={`sidebar${props.open ? " open" : ""}${props.collapsed ? " collapsed" : ""}`}>
         <div className="side-head">
           <span>{t("sessions")}</span>
           <span className="badge">{sorted.length}</span>

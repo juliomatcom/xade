@@ -20,7 +20,7 @@ import {
   unpackOfferBytes,
 } from "./codec.ts";
 import { answerToSdp, offerToSdp, parseAnswerSdp } from "./sdp.ts";
-import { Chunker, MAX_CHUNK_PAYLOAD, MAX_FRAME_SIZE, Reassembler, STALE_AFTER_MS } from "./chunk.ts";
+import { Chunker, MAX_CHUNK_PAYLOAD, MAX_MESSAGE, MAX_FRAME_SIZE, Reassembler, STALE_AFTER_MS } from "./chunk.ts";
 
 const fx = (name) => new Uint8Array(readFileSync(new URL(`./fixtures/${name}`, import.meta.url)));
 const fxText = (name) => readFileSync(new URL(`./fixtures/${name}`, import.meta.url), "utf8");
@@ -144,6 +144,20 @@ test("sas code matches the Rust formula", async () => {
 
 const data = (n) => Uint8Array.from({ length: n }, (_, i) => i % 251);
 
+test("a slow but progressing frame is not stale", () => {
+  const chunks = new Chunker().split(data(3 * MAX_CHUNK_PAYLOAD));
+  const r = new Reassembler();
+  assert.equal(r.push(chunks[0], 0), null);
+  assert.equal(r.push(chunks[1], 20_000), null);
+  assert.equal(r.push(chunks[2], 40_000)?.length, 3 * MAX_CHUNK_PAYLOAD);
+});
+
+test("every sent message fits 16 KiB with its header", () => {
+  const out = new Chunker().split(data(100 * 1024));
+  assert.ok(out.every((c) => c.length <= MAX_MESSAGE));
+  assert.equal(out[0].length, MAX_MESSAGE);
+});
+
 test("chunker and reassembler round-trip every size", () => {
   for (const [n, chunks] of [
     [0, 1],
@@ -151,7 +165,7 @@ test("chunker and reassembler round-trip every size", () => {
     [MAX_CHUNK_PAYLOAD, 1],
     [MAX_CHUNK_PAYLOAD + 1, 2],
     [100 * 1024, 7],
-    [MAX_FRAME_SIZE, 256],
+    [MAX_FRAME_SIZE, 257],
   ]) {
     const out = new Chunker().split(data(n));
     assert.equal(out.length, chunks, `size ${n}`);
@@ -198,8 +212,10 @@ test("corrupt chunks are rejected", () => {
   assert.throws(() => r.push(hdr(1, 0, 0, 0)));
   assert.throws(() => r.push(hdr(1, 2, 2, 0)));
   assert.throws(() => r.push(hdr(1, 0, 1, 1)));
-  assert.throws(() => r.push(hdr(1, 0, 257, 0)));
-  assert.throws(() => r.push(hdr(1, 0, 1, 0, new Array(MAX_CHUNK_PAYLOAD + 1).fill(0))));
+  assert.throws(() => r.push(hdr(1, 0, 258, 0)));
+  assert.throws(() => r.push(hdr(1, 0, 1, 0, new Array(MAX_MESSAGE + 1).fill(0))));
+  // A peer from before the header counted toward 16 KiB still gets through.
+  assert.deepEqual(r.push(hdr(9, 0, 1, 0, new Array(MAX_MESSAGE).fill(7))), new Uint8Array(MAX_MESSAGE).fill(7));
   assert.equal(r.push(hdr(2, 0, 2, 0, [1])), null);
   assert.throws(() => r.push(hdr(2, 0, 2, 0, [1])), "duplicate");
   assert.equal(r.pending, 0);

@@ -87,15 +87,19 @@ export class Link {
       try {
         const frame = this.reasm.push(new Uint8Array(ev.data));
         if (frame) h.onMessage(JSON.parse(new TextDecoder().decode(frame)) as HostMsg);
-      } catch {
+      } catch (e) {
         // A frame that does not parse is skipped, like an unknown field on the desktop.
+        console.warn("remote rx error:", e);
       }
     };
     if (p.dc.readyState === "open") queueMicrotask(() => h.onOpen());
   }
 
   send(msg: ClientMsg): void {
-    if (this.closed || this.p.dc.readyState !== "open") return;
+    if (this.closed || this.p.dc.readyState !== "open") {
+      console.warn("remote: message not sent, the channel is", this.closed ? "closed" : this.p.dc.readyState);
+      return;
+    }
     for (const c of this.chunker.split(new TextEncoder().encode(JSON.stringify(msg)))) {
       this.p.dc.send(c as Uint8Array<ArrayBuffer>);
     }

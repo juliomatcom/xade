@@ -10,6 +10,7 @@
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   color-scheme: dark;
 }
+html, body { overflow-x: hidden; }
 html, body, #root { height: 100%; margin: 0; background: var(--bg); color: var(--fg-body); font: 15px/1.5 var(--font-sans); -webkit-font-smoothing: antialiased; }
 ::selection { background: rgba(16, 185, 129, .35); color: var(--fg); }
 * { box-sizing: border-box; }
@@ -37,8 +38,6 @@ textarea { font: inherit; color: var(--fg); background: var(--bg); border: 1px s
 .spacer { flex: 1; }
 .conn { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--mute); white-space: nowrap; }
 .conn.on { color: var(--accent-hi); }
-.home-link { font-size: 12.5px; color: var(--dim); text-decoration: none; }
-.home-link:hover { color: var(--fg-body); }
 .body { flex: 1; min-height: 0; display: flex; }
 .work { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow-y: auto; }
 .work.grid-bg {
@@ -46,7 +45,7 @@ textarea { font: inherit; color: var(--fg); background: var(--bg); border: 1px s
   background-image: linear-gradient(rgb(148 163 184 / 0.07) 1px, transparent 1px), linear-gradient(90deg, rgb(148 163 184 / 0.07) 1px, transparent 1px);
   background-size: 44px 44px;
 }
-.card { width: 100%; max-width: 520px; margin: 32px 16px; padding: 24px; background: var(--panel); border: 1px solid var(--line); display: flex; flex-direction: column; gap: 14px; }
+.card { width: calc(100% - 32px); max-width: 520px; margin: 32px 16px; padding: 24px; background: var(--panel); border: 1px solid var(--line); display: flex; flex-direction: column; gap: 14px; }
 .card.plain { text-align: center; }
 .card h1 { margin: 0; font-size: 22px; color: var(--fg); }
 .hero { display: flex; align-items: center; gap: 14px; }
@@ -125,7 +124,13 @@ textarea { font: inherit; color: var(--fg); background: var(--bg); border: 1px s
 .dot.running { background: var(--ok); animation: pulse 1.2s infinite; } .dot.approval { background: var(--warn); } .dot.error { background: var(--bad); }
 @keyframes pulse { 50% { opacity: .35; } }
 .scrim { display: none; }
-.menu-btn { display: none; }
+.sidebar.collapsed { display: none; }
+.more { position: relative; }
+.scrim-menu { position: fixed; inset: 0; z-index: 30; }
+.dropdown { position: absolute; z-index: 31; top: calc(100% + 6px); right: 0; min-width: 180px; display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line-hi); }
+.dropdown a, .dropdown button { display: block; text-align: left; padding: 10px 14px; border: 0; border-radius: 0; background: transparent; color: var(--fg-body); font-size: 14px; text-decoration: none; min-height: 0; }
+.dropdown a:hover, .dropdown button:hover { background: var(--panel-hi); }
+.dropdown button.danger { color: var(--bad); }
 
 /* Chat */
 .chat { flex: 1; min-height: 0; display: flex; flex-direction: column; }
@@ -169,10 +174,21 @@ textarea { font: inherit; color: var(--fg); background: var(--bg); border: 1px s
   .sidebar { position: fixed; z-index: 20; top: 48px; bottom: 0; left: 0; width: min(86vw, 320px); transform: translateX(-100%); transition: transform .15s; }
   .sidebar.open { transform: none; }
   .scrim { display: block; position: fixed; inset: 48px 0 0 0; z-index: 10; background: rgba(0,0,0,.6); }
-  .menu-btn { display: inline-block; }
-  .home-link { display: none; }
+  .sidebar.collapsed { display: block; }
   .conn { font-size: 12px; }
-  .card { margin: 16px 12px; padding: 18px; }
+  .card { width: calc(100% - 24px); margin: 16px 12px; padding: 18px; }
   .perm-actions button { flex: 1; }
 }
 
+
+/* Never scroll sideways: every flex link in the chain may shrink, long content wraps or scrolls inside its own box. */
+.app, .body, .work, .chat, .transcript, .composer, .chat-head, .banner, .perm { min-width: 0; max-width: 100%; }
+.topbar { min-width: 0; }
+.brand, .conn { min-width: 0; }
+.conn { overflow: hidden; text-overflow: ellipsis; }
+.msg, .tool, .tool-body, .md { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+.tool-body pre, .md pre { max-width: 100%; overflow-x: auto; }
+.md img, .md video { max-width: 100%; height: auto; }
+.md table { display: block; max-width: 100%; overflow-x: auto; }
+.md code { overflow-wrap: anywhere; }
+@media (max-width: 420px) { .brand-badge { display: none; } .topbar { gap: 8px; padding: 0 8px; } }

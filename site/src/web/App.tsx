@@ -5,7 +5,7 @@ import type { Offer } from "./codec.ts";
 import { href } from "../i18n";
 import { useT } from "./useT.ts";
 import { Providers } from "./Providers.tsx";
-import { Pairing, Welcome } from "./ConnectView.tsx";
+import { ChatsIcon, Pairing, Welcome } from "./ConnectView.tsx";
 import type { Phase } from "./ConnectView.tsx";
 import { Link, prepare } from "./rtc.ts";
 import type { Prepared } from "./rtc.ts";
@@ -27,8 +27,16 @@ function readOffer(): Offer | null | "none" {
 export default function App() {
   const [phase, setPhase] = useState<Phase>("instructions");
   const [prepared, setPrepared] = useState<Prepared | null>(null);
-  const [state, dispatch] = useReducer(reduce, initialState as State);
+  const [state, dispatch] = useReducer(
+    (s: State, a: HostMsg | { type: "clear_notice" }): State => (a.type === "clear_notice" ? { ...s, notice: null } : reduce(s, a)),
+    initialState as State,
+  );
   const [menu, setMenu] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
+  const [more, setMore] = useState(false);
+  // The session just asked for, until its snapshot arrives.
+  const [picked, setPicked] = useState<string | null>(null);
+  const [stalled, setStalled] = useState(false);
   const t = useT();
   const link = useRef<Link | null>(null);
   const started = useRef(false);
@@ -62,16 +70,59 @@ export default function App() {
   }, []);
 
   const connected = state.hello && phase !== "closed" && phase !== "error";
+
+  // Keep the phone screen awake while connected so mobile OSes don't suspend WebRTC or drop 5G.
+  useEffect(() => {
+    if (!connected) return;
+    const wl = (navigator as Navigator & { wakeLock?: { request(t: "screen"): Promise<{ release(): Promise<void> }> } })
+      .wakeLock;
+    if (!wl) return;
+    let active = true;
+    let sentinel: { release(): Promise<void> } | null = null;
+    const acquire = () => {
+      if (!active || document.visibilityState !== "visible") return;
+      wl.request("screen")
+        .then((s) => {
+          if (!active) {
+            s.release().catch(() => {});
+          } else {
+            sentinel = s;
+          }
+        })
+        .catch(() => {});
+    };
+    acquire();
+    const onVis = () => {
+      if (document.visibilityState === "visible") acquire();
+    };
+    document.addEventListener("visibilitychange", onVis);
+    return () => {
+      active = false;
+      document.removeEventListener("visibilitychange", onVis);
+      sentinel?.release().catch(() => {});
+    };
+  }, [connected]);
+
   const pick = (s: RemoteSessionSummary) => {
     send({ type: "subscribe", id: s.id, kind: s.kind });
+    dispatch({ type: "clear_notice" });
+    setPicked(s.id);
+    setStalled(false);
     setMenu(false);
   };
   const disconnect = () => {
+    setMore(false);
     link.current?.close();
     setPhase("closed");
   };
 
   const opened = state.opened;
+  const waiting = picked !== null && opened?.id !== picked;
+  useEffect(() => {
+    if (!waiting) return;
+    const timer = setTimeout(() => setStalled(true), 15000);
+    return () => clearTimeout(timer);
+  }, [waiting, picked]);
   const paired = phase === "preparing" || phase === "ready" || phase === "awaiting";
   const label = connected
     ? t("status_connected")
@@ -83,7 +134,13 @@ export default function App() {
 
   let main;
   if (connected) {
-    main = opened ? (
+    main = waiting ? (
+      <div className="card plain">
+        <p className={state.notice || stalled ? "alert" : "muted"}>
+          {state.notice || stalled ? state.notice || t("open_failed") : t("loading_session")}
+        </p>
+      </div>
+    ) : opened ? (
       <ChatView summary={state.sessions.find((s) => s.id === opened.id)} opened={opened} send={send} />
     ) : (
       <div className="card plain">
@@ -99,7 +156,17 @@ export default function App() {
   return (
     <div className="app">
       <header className="topbar">
-        <button className="icon menu-btn" onClick={() => setMenu(true)} aria-label={t("sessions_aria")}>☰</button>
+        <button
+          className="icon"
+          onClick={() => {
+            setMenu((v) => !v);
+            setCollapsed((v) => !v);
+          }}
+          aria-label={t("sessions_aria")}
+          title={t("sessions_aria")}
+        >
+          <ChatsIcon />
+        </button>
         <a href={href("/")} className="brand">
           <img src="/favicon.svg" width={22} height={22} alt="Xade" />
           <span>Xade</span>
@@ -109,14 +176,31 @@ export default function App() {
         <span className={`conn${connected ? " on" : ""}`}>
           <span className={`dot ${connected ? "running" : paired ? "approval" : "idle"}`} /> {label}
         </span>
-        {connected && <button onClick={disconnect}>{t("disconnect")}</button>}
-        <a href={href("/")} className="home-link">xade.pro</a>
+        <div className="more">
+          <button className="icon" onClick={() => setMore((v) => !v)} aria-label={t("menu_aria")} aria-haspopup="menu" aria-expanded={more}>
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+              <path d="M4 7h16M4 12h16M4 17h16" />
+            </svg>
+          </button>
+          {more && (
+            <>
+              <div className="scrim-menu" onClick={() => setMore(false)} />
+              <div className="dropdown" role="menu">
+                <a role="menuitem" href={href("/")} onClick={() => setMore(false)}>xade.pro</a>
+                {connected && (
+                  <button role="menuitem" className="danger" onClick={disconnect}>{t("disconnect")}</button>
+                )}
+              </div>
+            </>
+          )}
+        </div>
       </header>
       <div className="body">
         <Sidebar
           sessions={state.sessions}
           activeId={opened?.id ?? null}
           open={menu}
+          collapsed={collapsed}
           connected={connected}
           onPick={pick}
           onClose={() => setMenu(false)}

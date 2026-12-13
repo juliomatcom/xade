@@ -7,6 +7,16 @@ import type { Prepared } from "./rtc.ts";
 
 export type Phase = "instructions" | "invalid" | "preparing" | "ready" | "awaiting" | "closed" | "error";
 
+/** Two overlapping speech bubbles, like the "chats" icon that opens sessions on the desktop. */
+export function ChatsIcon({ size = 20 }: { size?: number }) {
+  return (
+    <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M3.5 5.5h10v7h-5l-3 2.5v-2.5h-2z" />
+      <path d="M10.5 15.5v1.5h4.5l3 2.5V17h2.5v-7h-4" />
+    </svg>
+  );
+}
+
 export function PhoneIcon({ size = 28 }: { size?: number }) {
   return (
     <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
