@@ -210,3 +210,12 @@ textarea { font: inherit; color: var(--fg); background: var(--bg); border: 1px s
 .spinner { align-self: center; width: 28px; height: 28px; border: 3px solid var(--line-hi); border-top-color: var(--accent-hover); border-radius: 50%; animation: spin .8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .cli-icon.jump { animation: none; } .spinner { animation-duration: 2.4s; } }
+
+/* Bubble tails: user prompts point up-right, broadcasts up-left. */
+.msg.user, .msg.broadcast { position: relative; }
+.msg.user::before, .msg.user::after, .msg.broadcast::before, .msg.broadcast::after { content: ""; position: absolute; top: -1px; width: 11px; height: 11px; }
+.msg.user::before { right: -10px; background: var(--line-hi); clip-path: polygon(0 0, 100% 0, 0 100%); }
+.msg.user::after { right: -9px; top: 0; width: 10px; height: 10px; background: var(--raised); clip-path: polygon(0 0, 100% 0, 0 100%); }
+.msg.broadcast::before { left: -10px; background: var(--broadcast-border); clip-path: polygon(0 0, 100% 0, 100% 100%); }
+.msg.broadcast::after { left: -9px; top: 0; width: 10px; height: 10px; background: var(--broadcast-bg); clip-path: polygon(0 0, 100% 0, 100% 100%); }
+.transcript { padding-left: 20px; padding-right: 20px; }
