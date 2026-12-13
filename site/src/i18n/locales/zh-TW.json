@@ -1,10 +1,10 @@
 {
   "meta": {
     "home": {
-      "title": "Xade Code：開源、免費、獨立的代理式開發環境",
-      "description": "Xade Code 是開源、免費且獨立的代理式開發環境。在一個原生 Rust 應用程式中統籌 Claude Code、Codex、Antigravity、OpenCode、Grok 與 GitHub Copilot。",
-      "ogTitle": "Xade Code：開源、免費、獨立的代理式開發環境",
-      "ogDescription": "Xade Code 是開源、免費且獨立的代理式開發環境。在一個原生 Rust 應用程式中統籌 Claude Code、Codex、Antigravity、OpenCode、Grok 與 GitHub Copilot。"
+      "title": "Xade Code | 開源、免費、獨立的代理式工作空間",
+      "description": "Xade Code 提供開源、免費且獨立的代理式工作空間。在一個原生 Rust 應用程式中統籌 Claude Code、Codex、Antigravity、OpenCode、Grok 與 GitHub Copilot。",
+      "ogTitle": "Xade Code | 開源、免費、獨立的代理式工作空間",
+      "ogDescription": "Xade Code 提供開源、免費且獨立的代理式工作空間。在一個原生 Rust 應用程式中統籌 Claude Code、Codex、Antigravity、OpenCode、Grok 與 GitHub Copilot。"
     },
     "t3": {
       "title": "T3 Code 替代方案：Xade Code，原生且小 10 倍以上",
@@ -87,7 +87,7 @@
       "remote": "遠端"
     },
     "footer": {
-      "tagline": "代理式開發環境。在同一個視窗中統籌多個程式代理。原生 Rust、開源、免費且獨立。",
+      "tagline": "代理式工作空間。在同一個視窗中統籌多個程式代理。原生 Rust、開源、免費且獨立。",
       "viewOnGithub": "在 GitHub 上查看",
       "teams": "團隊",
       "localAi": "本機 AI",
@@ -119,8 +119,8 @@
   "home": {
     "hero": {
       "eyebrow": "開放、免費且獨立",
-      "title": "代理式 <gradient>開發環境</gradient>",
-      "subtitle": "自備訂閱。在同一處統籌你的程式代理。打造屬於你、不綁定供應商的 AI 軟體工廠。",
+      "title": "代理式 <gradient>工作空間</gradient>",
+      "subtitle": "自備訂閱。在同一處統籌你的程式代理。打造屬於你、不綁定供應商的 AI 軟體工廠。也能用手機接續工作。",
       "installIn": "在 {{os}} 上安裝",
       "installXade": "安裝 Xade Code",
       "installTip": "一行指令，幾秒內完成安裝。",
@@ -298,7 +298,7 @@
       "items": {
         "what": {
           "q": "什麼是 Xade Code？",
-          "a": "Xade Code 是以 Rust 撰寫的快速原生桌面應用程式，讓一組 AI 程式代理在同一個視窗中協作：它們彼此溝通，共同規劃、建置與審查，而你負責主導。你也可以並排執行多個工作階段。名稱是 X-provider Agentic Development Environment 的縮寫，唸作「zade」。"
+          "a": "Xade Code 是以 Rust 撰寫的快速原生桌面應用程式，讓一組 AI 程式代理在同一個視窗中協作：它們彼此溝通，共同規劃、建置與審查，而你負責主導。你也可以並排執行多個工作階段。名稱唸作「zade」。"
         },
         "free": {
           "q": "Xade Code 免費嗎？需要訂閱嗎？",

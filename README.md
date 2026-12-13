@@ -2,7 +2,7 @@
 
 <div align="center"><h1 align="center">Xade Code</h1></div>
 
-<p align="center"><strong>Agentic Development Environment. Open, Free and Independent.</strong></p>
+<p align="center"><strong>Agentic workspaces. Open, Free and Independent.</strong></p>
 
 <p align="center"><a href="#install"><b>Install</b></a> · <a href="#downloads"><b>Downloads</b></a> · <a href="https://github.com/juliomatcom/xade-code/releases/latest"><b>Releases</b></a> · <a href="docs/README.md"><b>Docs</b></a></p>
 
@@ -42,7 +42,7 @@ Works with Claude Code, Codex, Antigravity, OpenCode, Grok and GitHub Copilot, a
 
 Xade Code runs the official CLIs you already have installed and logged in, and never reads or touches your credentials: Claude Code over its JSON streaming mode, Codex through `codex app-server`, Antigravity through `agy acp`, OpenCode through `opencode acp`, Grok through `grok agent stdio` and GitHub Copilot through `copilot --acp`. Sessions are stored in a local SQLite file; teams and shared memory live as plain markdown files in the Xade Code data directory.
 
-The name is short for X-provider Agentic Development Environment (pronounced "zade").
+The name is pronounced "zade".
 
 ## Status
 

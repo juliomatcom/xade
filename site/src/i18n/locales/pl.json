@@ -1,10 +1,10 @@
 {
   "meta": {
     "home": {
-      "title": "Xade Code: agentowe środowisko programistyczne. Otwarte, darmowe, niezależne",
-      "description": "Xade Code to otwarte, darmowe i niezależne agentowe środowisko programistyczne. Orkiestruj Claude Code, Codex, Antigravity, OpenCode, Grok i GitHub Copilot w jednej natywnej aplikacji w Rust.",
-      "ogTitle": "Xade Code: agentowe środowisko programistyczne. Otwarte, darmowe, niezależne",
-      "ogDescription": "Xade Code to otwarte, darmowe i niezależne agentowe środowisko programistyczne. Orkiestruj Claude Code, Codex, Antigravity, OpenCode, Grok i GitHub Copilot w jednej natywnej aplikacji w Rust."
+      "title": "Xade Code | agentowe przestrzenie robocze. Otwarte, darmowe, niezależne",
+      "description": "Xade Code oferuje otwarte, darmowe i niezależne agentowe przestrzenie robocze. Orkiestruj Claude Code, Codex, Antigravity, OpenCode, Grok i GitHub Copilot w jednej natywnej aplikacji w Rust.",
+      "ogTitle": "Xade Code | agentowe przestrzenie robocze. Otwarte, darmowe, niezależne",
+      "ogDescription": "Xade Code oferuje otwarte, darmowe i niezależne agentowe przestrzenie robocze. Orkiestruj Claude Code, Codex, Antigravity, OpenCode, Grok i GitHub Copilot w jednej natywnej aplikacji w Rust."
     },
     "t3": {
       "title": "Alternatywa dla T3 Code: Xade Code, natywna i 10x mniejsza",
@@ -87,7 +87,7 @@
       "remote": "Zdalnie"
     },
     "footer": {
-      "tagline": "Agentowe środowisko programistyczne. Zespół agentów kodujących w jednym oknie. Natywne Rust, otwarte, darmowe i niezależne.",
+      "tagline": "Agentowe przestrzenie robocze. Zespół agentów kodujących w jednym oknie. Natywne Rust, otwarte, darmowe i niezależne.",
       "viewOnGithub": "Zobacz na GitHub",
       "teams": "Zespoły",
       "localAi": "Lokalne AI",
@@ -119,8 +119,8 @@
   "home": {
     "hero": {
       "eyebrow": "Otwarte, darmowe i niezależne",
-      "title": "Agentowe <gradient>środowisko programistyczne</gradient>",
-      "subtitle": "Użyj własnej subskrypcji. Orkiestruj agentów kodujących w jednym miejscu. Zbuduj własną fabrykę oprogramowania AI, niezależną od dostawców.",
+      "title": "Agentowe <gradient>przestrzenie robocze</gradient>",
+      "subtitle": "Użyj własnej subskrypcji. Orkiestruj agentów kodujących w jednym miejscu. Zbuduj własną fabrykę oprogramowania AI, niezależną od dostawców. Kontynuuj z telefonu.",
       "installIn": "Zainstaluj w {{os}}",
       "installXade": "Zainstaluj Xade Code",
       "installTip": "Jedno polecenie, instalacja w kilka sekund.",
@@ -298,7 +298,7 @@
       "items": {
         "what": {
           "q": "Czym jest Xade Code?",
-          "a": "Xade Code to szybka, natywna aplikacja desktopowa napisana w Rust, w której zespół agentów AI kodujących dzieli jedno okno: rozmawiają ze sobą i razem planują, budują oraz recenzują, a Ty nimi kierujesz. Sesje możesz też uruchamiać obok siebie. Nazwa to skrót od X-provider Agentic Development Environment i wymawia się ją „zade”."
+          "a": "Xade Code to szybka, natywna aplikacja desktopowa napisana w Rust, w której zespół agentów AI kodujących dzieli jedno okno: rozmawiają ze sobą i razem planują, budują oraz recenzują, a Ty nimi kierujesz. Sesje możesz też uruchamiać obok siebie. Nazwę wymawia się „zade”."
         },
         "free": {
           "q": "Czy Xade Code jest darmowe? Czy potrzebuję subskrypcji?",
