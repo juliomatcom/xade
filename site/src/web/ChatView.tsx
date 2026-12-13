@@ -1,17 +1,19 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { CodeBlock, Markdown } from "./Markdown.tsx";
+import { rich, useT } from "./useT.ts";
 import { Dot } from "./Sidebar.tsx";
 import type { Opened, Thread } from "./store.ts";
 import type { ClientMsg, RemoteMessage, RemotePermission, RemoteSessionSummary } from "./types.ts";
 
 function ToolCard({ call, result }: { call: RemoteMessage; result?: RemoteMessage }) {
+  const t = useT();
   const [open, setOpen] = useState(false);
   return (
     <div className={`tool${result?.is_error ? " tool-error" : ""}`}>
       <button className="tool-head" onClick={() => setOpen(!open)} aria-expanded={open}>
         <span className="chev">{open ? "▾" : "▸"}</span>
-        <span className="tool-name">{call.tool_name ?? "tool"}</span>
-        <span className="muted small">{result ? (result.is_error ? "failed" : "done") : "running"}</span>
+        <span className="tool-name">{call.tool_name ?? t("tool")}</span>
+        <span className="muted small">{result ? (result.is_error ? t("tool_failed") : t("tool_done")) : t("tool_running")}</span>
       </button>
       {open && (
         <div className="tool-body">
@@ -24,6 +26,7 @@ function ToolCard({ call, result }: { call: RemoteMessage; result?: RemoteMessag
 }
 
 function Transcript({ thread, showSender }: { thread: Thread; showSender: boolean }) {
+  const t = useT();
   const items = useMemo(() => {
     const results = new Map<string, RemoteMessage>();
     for (const m of thread.messages) if (m.role === "tool_result" && m.tool_use_id) results.set(m.tool_use_id, m);
@@ -46,24 +49,25 @@ function Transcript({ thread, showSender }: { thread: Thread; showSender: boolea
           <Markdown text={thread.liveText} />
         </div>
       )}
-      {thread.liveThinking !== null && !thread.liveText && <div className="thinking">Thinking…</div>}
+      {thread.liveThinking !== null && !thread.liveText && <div className="thinking">{t("thinking")}</div>}
     </>
   );
 }
 
 function PermissionBanner({ p, send }: { p: RemotePermission; send(m: ClientMsg): void }) {
+  const t = useT();
   const answer = (allow: boolean, enable_auto: boolean) =>
     send({ type: "respond_permission", session_id: p.session_id, request_id: p.request_id, allow, enable_auto });
   return (
     <div className="perm">
       <div>
-        <b>{p.tool_name}</b> wants permission
+        {rich(t("wants_permission", { tool: p.tool_name }))}
         <div className="muted small perm-sum">{p.summary}</div>
       </div>
       <div className="perm-actions">
-        <button className="primary" onClick={() => answer(true, false)}>Approve</button>
-        <button onClick={() => answer(true, true)}>Approve &amp; Enable Auto</button>
-        <button className="danger" onClick={() => answer(false, false)}>Deny</button>
+        <button className="primary" onClick={() => answer(true, false)}>{t("approve")}</button>
+        <button onClick={() => answer(true, true)}>{t("approve_auto")}</button>
+        <button className="danger" onClick={() => answer(false, false)}>{t("deny")}</button>
       </div>
     </div>
   );
@@ -74,6 +78,7 @@ export function ChatView(props: {
   opened: Opened;
   send(m: ClientMsg): void;
 }) {
+  const t = useT();
   const { opened, summary, send } = props;
   const isMulti = opened.kind === "multi";
   const memberIds = Object.keys(opened.members);
@@ -117,16 +122,16 @@ export function ChatView(props: {
     <section className="chat">
       <header className="chat-head">
         <div className="chat-title">
-          <b>{summary?.title || "Session"}</b>
+          <b>{summary?.title || t("session")}</b>
           <span className="muted small">{summary?.workspace}</span>
         </div>
-        <span className="badge status"><Dot status={status} /> {status.replace("_", " ")}</span>
+        <span className="badge status"><Dot status={status} /> {t(`st_${status}`)}</span>
       </header>
 
       {isMulti && (
         <nav className="tabs">
           <button className={activeTab === "team" ? "tab on" : "tab"} onClick={() => setTab("team")}>
-            Team {memberAlert && <span className="badge warn-badge">!</span>}
+            {t("team")} {memberAlert && <span className="badge warn-badge">!</span>}
           </button>
           {memberIds.map((id) => (
             <button key={id} className={activeTab === id ? "tab on" : "tab"} onClick={() => setTab(id)}>
@@ -138,8 +143,8 @@ export function ChatView(props: {
 
       {opened.paused !== null && (
         <div className="banner">
-          <span>Broadcasts paused after {opened.paused} hops.</span>
-          <button onClick={() => send({ type: "resume_broadcasts", multi_id: opened.id })}>Resume broadcasts</button>
+          <span>{t("paused_after", { n: opened.paused })}</span>
+          <button onClick={() => send({ type: "resume_broadcasts", multi_id: opened.id })}>{t("resume_broadcasts")}</button>
         </div>
       )}
       {opened.error && <div className="banner error-banner">{opened.error}</div>}
@@ -156,7 +161,7 @@ export function ChatView(props: {
           opened.teamMessages.map((m) => (
             <div key={m.id} className="msg team">
               <div className="sender">
-                {m.sender_handle ? `#${m.sender_handle}` : "You"}
+                {m.sender_handle ? `#${m.sender_handle}` : t("you")}
                 {m.targets.length > 0 && <span className="muted"> → {m.targets.map((t) => `#${t}`).join(" ")}</span>}
               </div>
               <p className="plain">{m.text}</p>
@@ -182,7 +187,7 @@ export function ChatView(props: {
           ref={area}
           rows={1}
           value={text}
-          placeholder={isMulti ? "Message the team (@handle to target)" : "Message"}
+          placeholder={isMulti ? t("placeholder_team") : t("placeholder")}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && matchMedia("(hover: hover)").matches) {
@@ -193,10 +198,10 @@ export function ChatView(props: {
         />
         {running && (
           <button type="button" className="danger" onClick={() => send({ type: "interrupt", id: opened.id, kind: opened.kind })}>
-            Stop
+            {t("stop")}
           </button>
         )}
-        <button type="submit" className="primary" disabled={!text.trim()}>Send</button>
+        <button type="submit" className="primary" disabled={!text.trim()}>{t("send")}</button>
       </form>
     </section>
   );

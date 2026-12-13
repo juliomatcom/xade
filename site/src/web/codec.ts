@@ -2,7 +2,7 @@
 // Base64 without padding, big-endian integers, strict about lengths and trailing bytes.
 
 export const VERSION = 1;
-export const QR_BASE_URL = "https://xade.pro/web#";
+export const QR_BASE_URL = "https://xade.pro/remote/#";
 
 export interface Offer {
   fingerprint: Uint8Array; // 32
@@ -12,6 +12,7 @@ export interface Offer {
   httpPort: number;
   udpPort: number;
   lanIps: string[]; // 1..=3 dotted IPv4, the first is the /pair target
+  srflx: { ip: string; port: number } | null; // the public address a STUN server saw, if known
 }
 
 export interface Candidate {
@@ -68,6 +69,9 @@ class Reader {
     const b = this.take(2);
     return (b[0] << 8) | b[1];
   }
+  done(): boolean {
+    return this.pos === this.bytes.length;
+  }
   finish(): void {
     if (this.pos !== this.bytes.length) fail("trailing bytes");
   }
@@ -108,8 +112,15 @@ export function unpackOfferBytes(bytes: Uint8Array): Offer {
   if (count < 1 || count > 3) fail("lan ip count");
   const lanIps: string[] = [];
   for (let i = 0; i < count; i++) lanIps.push(ip4(r.take(4)));
+  // Offers made before STUN end here; read them as having no public address.
+  let srflx: Offer["srflx"] = null;
+  if (!r.done()) {
+    const flag = r.u8();
+    if (flag === 1) srflx = { ip: ip4(r.take(4)), port: r.u16() };
+    else if (flag !== 0) fail("bad srflx flag");
+  }
   r.finish();
-  return { fingerprint, ufrag, pwd, sessionToken, httpPort, udpPort, lanIps };
+  return { fingerprint, ufrag, pwd, sessionToken, httpPort, udpPort, lanIps, srflx };
 }
 
 export function packOfferBytes(o: Offer): Uint8Array {
@@ -125,6 +136,12 @@ export function packOfferBytes(o: Offer): Uint8Array {
   pushU16(out, o.udpPort);
   out.push(o.lanIps.length);
   for (const ip of o.lanIps) out.push(...ip4Bytes(ip));
+  if (o.srflx) {
+    out.push(1, ...ip4Bytes(o.srflx.ip));
+    pushU16(out, o.srflx.port);
+  } else {
+    out.push(0);
+  }
   return Uint8Array.from(out);
 }
 

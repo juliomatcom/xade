@@ -53,6 +53,12 @@
       "description": "Devuelve tu árbol de trabajo al estado exacto anterior a cualquier turno. Rewind restaura solo los archivos modificados después de ese punto —sin tocar tu propio trabajo pendiente— y reinicia el agente en limpio.",
       "ogTitle": "Xade Rewind: viaja en el tiempo por tu código hasta cualquier turno",
       "ogDescription": "Reversión quirúrgica del árbol de trabajo para agentes de código. Restaura solo los archivos cambiados por turnos posteriores sin perder tus propios cambios."
+    },
+    "web": {
+      "title": "Xade Remote: controla Xade desde tu teléfono | Xade",
+      "description": "Controla tus sesiones de Xade desde un teléfono o navegador. Vincúlalos en tu red local y mantente conectado de forma peer-to-peer: sin cuenta, sin relay en la nube.",
+      "ogTitle": "Xade Remote: controla Xade desde tu teléfono",
+      "ogDescription": "Lista, lee y dirige tus sesiones de Xade desde tu teléfono. Sin cuenta, sin relay en la nube."
     }
   },
   "layout": {
@@ -344,6 +350,10 @@
         "review": {
           "q": "¿Puedo revisar los cambios que hace un agente?",
           "a": "Sí. Cada cambio aparece en un diff lado a lado antes de aplicarse. Puedes activar o desactivar la aprobación automática por sesión, y en cualquier momento puedes traer a otro agente disponible para una revisión de diff aislada y de solo lectura sin crear un equipo permanente."
+        },
+        "remote": {
+          "q": "¿Puedo controlar Xade desde mi teléfono?",
+          "a": "Sí. Remote Relay permite que un teléfono o cualquier navegador en la misma red local vea tus sesiones, lea las respuestas mientras se transmiten, envíe prompts, detenga un turno y apruebe permisos. Abre xade.pro/remote, escanea el código QR que muestra Xade y confirma el mismo código de 4 dígitos en ambas pantallas. En la misma red local se conecta con un toque; para usar una sesión con datos móviles, cambia tu teléfono a datos móviles antes de escanear y pega o comparte la respuesta en Xade. En cualquier caso, la conexión es un enlace directo y cifrado de punto a punto: sin cuenta ni relay en la nube, y ningún dato de sesión pasa por ningún servidor. Si cambias de red durante la sesión, el enlace se corta, así que vuelve a escanear."
         }
       }
     },
@@ -516,7 +526,7 @@
       },
       "n5": {
         "title": "Remote Relay (opcional)",
-        "body": "Si empiezas a compartir desde Remote Relay, tu teléfono se conecta directamente a Xade por tu red Wi-Fi local mediante un enlace WebRTC cifrado de punto a punto. No hay servidor de señalización, de relevo, STUN ni TURN, y ningún dato de sesión sale de tu red. La página del teléfono en xade.pro/web es estática y solo se abre al escanear el código QR; xade.pro recibe los metadatos habituales de peticiones web, como cualquier página de este sitio."
+        "body": "Remote Relay empareja tu teléfono con Xade por tu red local y luego mantiene entre ambos un enlace WebRTC cifrado de punto a punto. Para que los dos lados se encuentren, tu ordenador y tu teléfono envían cada uno una petición STUN a stun.cloudflare.com:3478 (Cloudflare), que por tanto ve ambas direcciones IP públicas; la petición no lleva datos de sesión, prompts ni mensajes. No hay servidor de señalización ni de relevo, y ningún dato de sesión llega a ningún servidor. La página xade.pro/remote es estática: xade.pro recibe los metadatos habituales de peticiones web de esa página, como cualquier página de este sitio."
       }
     },
     "verifyTitle": "Verifícalo tú mismo",
@@ -1355,5 +1365,77 @@
         }
       }
     }
+  },
+  "web": {
+    "status_not_connected": "No conectado",
+    "status_pairing": "Vinculando…",
+    "status_confirm": "Confirma en el escritorio",
+    "status_connected": "Conectado",
+    "disconnect": "Desconectar",
+    "sessions_aria": "Sesiones",
+    "select_session": "Selecciona una sesión de la barra lateral para ver su transcripción y enviar mensajes.",
+    "title_welcome": "Xade Remote Relay",
+    "title_connect": "Conectar con Xade",
+    "pill": "Sin nube · Conexión directa",
+    "welcome_intro": "Controla tus sesiones de Xade desde este navegador. Vincula en tu red local; tus sesiones nunca pasan por un servidor en la nube.",
+    "alert_invalid": "Ese enlace no es válido o ha caducado. Vuelve a empezar a compartir en tu ordenador.",
+    "alert_closed": "Desconectado: escanea el QR de nuevo.",
+    "alert_error": "No se pudo conectar: escanea el QR de nuevo.",
+    "step1": "Conecta tu teléfono y tu ordenador a la misma red local (Wi-Fi o Ethernet).",
+    "step2": "En Xade Desktop, haz clic en el icono del móvil en la barra superior (o abre el menú y elige **Remote Relay**) y luego en **Start sharing**.",
+    "step3": "Escanea el código QR que muestra tu ordenador.",
+    "step4": "Haz clic en **Allow** en tu ordenador solo si muestra el mismo código de 4 dígitos que esta página.",
+    "promise": "Sin cuenta ni relay en la nube: empareja en tu red local para configurar con un toque y luego sigue conectado punto a punto.",
+    "get_desktop": "Descarga Xade Desktop",
+    "confirm_code": "Confirma este código en Xade Desktop y haz clic en **Allow**.",
+    "code_differs": "Si los dígitos de tu ordenador son distintos, haz clic en Reject allí.",
+    "code_aria": "Código de confirmación",
+    "same_network": "Asegúrate de que este dispositivo y tu ordenador estén en la misma red local.",
+    "connect_btn": "Conectar con Xade",
+    "preparing": "Preparando…",
+    "code_hint": "Tu ordenador mostrará un código de 4 dígitos. Acéptalo solo cuando esta página muestre el mismo.",
+    "connect_help": "Esto abre una página en la dirección de tu ordenador para entregarle la conexión y luego vuelve aquí. Si no pasa nada, o si quieres seguir usando la sesión con datos móviles (5G/4G), cambia tu teléfono a datos móviles antes de escanear y copia o comparte la respuesta de abajo en Xade Desktop. Si cambias de red durante la sesión, el enlace se corta; escanea de nuevo para reconectar.",
+    "answer": "Respuesta",
+    "copy_answer": "Copiar respuesta",
+    "share_answer": "Compartir respuesta",
+    "copied": "Copiado",
+    "how_aria": "Cómo funciona Xade Remote",
+    "how1": "Escanea el código QR",
+    "how2": "Compara el código de 4 dígitos",
+    "how3": "Haz clic en Allow en tu ordenador",
+    "how4": "Controla tus sesiones desde el teléfono",
+    "providers_aria": "Agentes compatibles",
+    "providers_waiting": "Tus agentes están esperando",
+    "sessions": "Sesiones",
+    "open_sessions": "Sesiones abiertas",
+    "recent": "Recientes",
+    "nothing_yet": "Todavía nada",
+    "no_sessions": "Aún no hay sesiones.",
+    "side_note": "Conecta Xade Desktop en la misma red local para ver aquí tus sesiones abiertas y guardadas: chats individuales y equipos multimodelo.",
+    "untitled": "Sin título",
+    "team": "Equipo",
+    "session": "Sesión",
+    "thinking": "Pensando…",
+    "approve": "Aprobar",
+    "approve_auto": "Aprobar y activar Auto",
+    "deny": "Denegar",
+    "wants_permission": "**{{tool}}** pide permiso",
+    "resume_broadcasts": "Reanudar difusiones",
+    "paused_after": "Difusiones pausadas tras {{n}} saltos.",
+    "you": "Tú",
+    "placeholder_team": "Escribe al equipo (@nombre para dirigirte a alguien)",
+    "placeholder": "Escribe un mensaje",
+    "stop": "Detener",
+    "send": "Enviar",
+    "tool": "herramienta",
+    "tool_running": "ejecutando",
+    "tool_done": "hecho",
+    "tool_failed": "fallido",
+    "st_closed": "cerrada",
+    "st_starting": "iniciando",
+    "st_idle": "inactiva",
+    "st_streaming": "ejecutando",
+    "st_needs_approval": "necesita aprobación",
+    "st_error": "error"
   }
 }

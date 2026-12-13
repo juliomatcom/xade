@@ -20,5 +20,6 @@ export function getFaq(t: TFunction): [string, string][] {
     [t("home.faq.items.platforms.q"), t("home.faq.items.platforms.a")],
     [t("home.faq.items.fast.q"), t("home.faq.items.fast.a")],
     [t("home.faq.items.review.q"), t("home.faq.items.review.a")],
+    [t("home.faq.items.remote.q"), t("home.faq.items.remote.a")],
   ];
 }

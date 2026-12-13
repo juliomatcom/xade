@@ -1,7 +1,9 @@
-// Entry of the /web/ phone page. Deliberately not i18n/mount.tsx: that redirects other locales
-// to /es/web/ and friends, which do not exist.
-import { createRoot } from "react-dom/client";
+// Entry of the /remote/ phone page. It mounts like every other page, so the URL's locale
+// (`/es/remote/`) picks the language and a saved choice redirects an unprefixed visit to it; the
+// pairing offer in the hash rides along.
+import { mount } from "../i18n/mount";
 import App from "./App.tsx";
+import "../index.css";
+import "./styles.css";
 
-const root = document.getElementById("root");
-if (root) createRoot(root).render(<App />);
+void mount(<App />);

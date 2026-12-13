@@ -1,4 +1,8 @@
 import { useState } from "react";
+import { href } from "../i18n";
+import { HowItWorks } from "./HowItWorks.tsx";
+import { rich, useT } from "./useT.ts";
+import { Providers } from "./Providers.tsx";
 import type { Prepared } from "./rtc.ts";
 
 export type Phase = "instructions" | "invalid" | "preparing" | "ready" | "awaiting" | "closed" | "error";
@@ -13,49 +17,57 @@ export function PhoneIcon({ size = 28 }: { size?: number }) {
 }
 
 export function Steps() {
+  const t = useT();
   return (
     <ol className="steps">
-      <li>Connect your phone and your computer to the same Wi-Fi network.</li>
-      <li>
-        In Xade Desktop, click the mobile icon in the top bar (or open the menu and choose <b>Remote Relay</b>), then click{" "}
-        <b>Start sharing</b>.
-      </li>
-      <li>Scan the QR code shown on your computer.</li>
-      <li>Click <b>Allow</b> on your computer only if it shows the same 4-digit code as this page.</li>
+      {(["step1", "step2", "step3", "step4"] as const).map((k) => (
+        <li key={k}>
+          <span>{rich(t(k))}</span>
+        </li>
+      ))}
     </ol>
   );
 }
 
 function Hero({ title }: { title: string }) {
+  const t = useT();
   return (
     <>
-      <div className="hero-icon"><PhoneIcon /></div>
-      <h1>{title}</h1>
-      <span className="pill">Zero cloud · Direct LAN WebRTC</span>
+      <div className="hero">
+        <div className="hero-icon"><PhoneIcon /></div>
+        <div className="hero-text">
+          <h1>{title}</h1>
+          <span className="pill">{t("pill")}</span>
+        </div>
+      </div>
+      <Providers />
     </>
   );
 }
 
 /** Not paired: how to start, or why the last attempt ended. */
 export function Welcome({ phase }: { phase: "instructions" | "invalid" | "closed" | "error" }) {
+  const t = useT();
   return (
     <div className="card">
-      <Hero title="Xade Remote Relay" />
-      <p className="muted">Control your Xade sessions from this browser. Everything stays on your local network.</p>
-      {phase === "invalid" && <p className="alert">That link is not valid or has expired. Start sharing again on your computer.</p>}
-      {phase === "closed" && <p className="alert">Disconnected — scan the QR again.</p>}
-      {phase === "error" && <p className="alert">Could not connect — scan the QR again.</p>}
+      <Hero title={t("title_welcome")} />
+      <p className="muted">{t("welcome_intro")}</p>
+      {phase === "invalid" && <p className="alert">{t("alert_invalid")}</p>}
+      {phase === "closed" && <p className="alert">{t("alert_closed")}</p>}
+      {phase === "error" && <p className="alert">{t("alert_error")}</p>}
+      <HowItWorks />
       <Steps />
-      <p className="muted small">
-        No account, no cloud server: your phone talks straight to your computer over Wi-Fi.{" "}
-        <a href="/">Get Xade Desktop</a>
-      </p>
+      <section className="promise">
+        <p>{t("promise")}</p>
+        <a className="cta" href={href("/#install")}>{t("get_desktop")}</a>
+      </section>
     </div>
   );
 }
 
 /** A link was scanned: connect, then confirm the code. */
 export function Pairing({ phase, prepared, sas }: { phase: Phase; prepared: Prepared | null; sas: string | null }) {
+  const t = useT();
   const [copied, setCopied] = useState(false);
   const copy = async () => {
     if (!prepared) return;
@@ -67,18 +79,28 @@ export function Pairing({ phase, prepared, sas }: { phase: Phase; prepared: Prep
       // Selecting the text by hand still works.
     }
   };
+  const canShare = typeof navigator !== "undefined" && typeof navigator.share === "function";
+  const share = async () => {
+    if (!prepared) return;
+    try {
+      await navigator.share({ title: "Xade Remote answer", text: prepared.packedAnswer });
+    } catch (e) {
+      // Closing the share sheet is not an error.
+      if (!(e instanceof DOMException && e.name === "AbortError")) throw e;
+    }
+  };
   return (
     <div className="card">
-      <Hero title="Connect to Xade" />
+      <Hero title={t("title_connect")} />
       {phase === "awaiting" && sas ? (
         <>
-          <p className="muted">Confirm this code on Xade Desktop and click <b>Allow</b>.</p>
-          <div className="sas" aria-label="Confirmation code">{sas.split("").join(" ")}</div>
-          <p className="muted small">If the digits on your computer differ, click Reject there.</p>
+          <p className="muted">{rich(t("confirm_code"))}</p>
+          <div className="sas" aria-label={t("code_aria")}>{sas.split("").join(" ")}</div>
+          <p className="muted small">{t("code_differs")}</p>
         </>
       ) : (
         <>
-          <p className="muted">Make sure this device and your computer are on the same Wi-Fi network.</p>
+          <p className="muted">{t("same_network")}</p>
           <button
             className="primary big"
             disabled={!prepared}
@@ -86,20 +108,16 @@ export function Pairing({ phase, prepared, sas }: { phase: Phase; prepared: Prep
               if (prepared) window.open(prepared.pairUrl, "_blank");
             }}
           >
-            {prepared ? "Connect to Xade" : "Preparing…"}
+            {prepared ? t("connect_btn") : t("preparing")}
           </button>
-          <p className="muted small">
-            Your computer will then show a 4-digit code. Allow it only once this page shows the same code.
-          </p>
-          <p className="muted small">
-            This opens a page on your computer's address to hand it the connection, then comes back here. If nothing
-            happens, copy the answer below and paste it into Xade Desktop.
-          </p>
+          <p className="muted small">{t("code_hint")}</p>
+          <p className="muted small">{t("connect_help")}</p>
           <label className="field">
-            <span>Answer</span>
+            <span>{t("answer")}</span>
             <textarea readOnly rows={3} value={prepared?.packedAnswer ?? ""} onFocus={(e) => e.currentTarget.select()} />
           </label>
-          <button onClick={copy} disabled={!prepared}>{copied ? "Copied" : "Copy answer"}</button>
+          <button onClick={copy} disabled={!prepared}>{copied ? t("copied") : t("copy_answer")}</button>
+          {canShare && <button onClick={share} disabled={!prepared}>{t("share_answer")}</button>}
         </>
       )}
     </div>

@@ -70,10 +70,13 @@ function localize(template, file, locale, path, head) {
 }
 
 const urls = [];
+// Pages that opt out of indexing are not listed in the sitemap.
+const noindexPages = new Set();
 for (const page of pages) {
   const template = readFileSync(`dist/${page}`, "utf8");
   if (!template.includes(marker)) throw new Error(`prerender: #root marker not found in dist/${page}`);
   const path = pathOf(page);
+  if (/<meta name="robots" content="noindex/.test(template)) noindexPages.add(page);
   // One at a time: each render sets the active locale its links read.
   for (const locale of LOCALES) {
     const { html: body, head } = await render(page, locale);
@@ -81,7 +84,7 @@ for (const page of pages) {
     const html = localize(template, file, locale, path, head).replace(marker, () => `<div id="root">${body}</div>`);
     mkdirSync(dirname(file), { recursive: true });
     writeFileSync(file, html);
-    urls.push(localePath(path, locale));
+    if (!noindexPages.has(page)) urls.push(localePath(path, locale));
     console.log(`prerendered ${file}`);
   }
 }
@@ -94,6 +97,7 @@ if (!sitemap.includes('xmlns:xhtml="http://www.w3.org/1999/xhtml"')) {
 const missing = urls.filter((path) => !sitemap.includes(`<loc>${ORIGIN}${path}</loc>`));
 if (missing.length) throw new Error(`sitemap.xml is missing: ${missing.join(", ")}`);
 for (const page of pages) {
+  if (noindexPages.has(page)) continue;
   const path = pathOf(page);
   for (const [tag, l] of [...LOCALES.map((l) => [LOCALE_TAGS[l].hreflang, l]), ["x-default", "en"]]) {
     const link = `<xhtml:link rel="alternate" hreflang="${tag}" href="${ORIGIN}${localePath(path, l)}"/>`;

@@ -53,6 +53,12 @@
       "description": "Time travel your working tree back to before any agent turn. Rewind restores only the files changed after that checkpoint—leaving unrelated work untouched—and resets the agent cleanly.",
       "ogTitle": "Xade Rewind: time travel your code to any turn",
       "ogDescription": "Surgical working-tree rollback for coding agents. Restore only the files changed by later turns without losing your own uncommitted work."
+    },
+    "web": {
+      "title": "Xade Remote: control Xade from your phone | Xade",
+      "description": "Control your Xade sessions from a phone or browser. Pair on your local network, then stay connected peer-to-peer: no account, no cloud relay.",
+      "ogTitle": "Xade Remote: control Xade from your phone",
+      "ogDescription": "List, read and drive your Xade sessions from your phone. No account, no cloud relay."
     }
   },
   "layout": {
@@ -293,6 +299,10 @@
           "q": "What is Xade?",
           "a": "Xade is a fast native desktop app, written in Rust, where a team of AI coding agents shares one window: they talk to each other and plan, build and review together while you lead. You can also run sessions side by side. The name is short for X-provider Agentic Development Environment and is pronounced \"zade\"."
         },
+        "remote": {
+          "q": "Can I control Xade from my phone?",
+          "a": "Yes. Remote Relay lets a phone or any browser on the same local network list your sessions, read them as they stream, send prompts, stop a turn and approve permissions. Open xade.pro/remote, scan the QR code Xade shows and confirm the same 4-digit code on both screens. On the same local network it connects with one tap; to use a session over mobile data, switch your phone to mobile data before scanning and paste or share the answer into Xade. Either way the connection is a direct encrypted peer-to-peer link: no account and no cloud relay, and no session data goes through any server. Switching networks mid-session ends the link, so scan again."
+        },
         "free": {
           "q": "Is Xade free? Do I need a subscription?",
           "a": "Yes. Xade is 100% free and open source under the MIT License. There is no Xade subscription, account, or paywall; it simply runs the official agent CLIs you already have installed."
@@ -516,7 +526,7 @@
       },
       "n5": {
         "title": "Remote Relay (optional)",
-        "body": "If you start sharing from Remote Relay, your phone connects to Xade directly over your local Wi-Fi with an encrypted peer-to-peer WebRTC link. There is no signaling, relay, STUN or TURN server, and no session data leaves your network. The phone page at xade.pro/web is static and only opens when you scan the QR code; xade.pro receives the usual web request metadata for it, like any page of this site."
+        "body": "Remote Relay pairs your phone with Xade over your local network, then keeps an encrypted peer-to-peer WebRTC link between them. To let the two sides find each other, your computer and your phone each send one STUN request to stun.cloudflare.com:3478 (Cloudflare), which therefore sees both public IP addresses; the request carries no session data, prompts or messages. There is no signaling or relay server, and no session data ever touches any server. The page at xade.pro/remote is static: xade.pro receives the usual web request metadata for it, like any page of this site."
       }
     },
     "verifyTitle": "Verify it yourself",
@@ -1355,5 +1365,77 @@
         }
       }
     }
+  },
+  "web": {
+    "status_not_connected": "Not connected",
+    "status_pairing": "Pairing…",
+    "status_confirm": "Confirm on Desktop",
+    "status_connected": "Connected",
+    "disconnect": "Disconnect",
+    "sessions_aria": "Sessions",
+    "select_session": "Select a session from the sidebar to view its transcript and send messages.",
+    "title_welcome": "Xade Remote Relay",
+    "title_connect": "Connect to Xade",
+    "pill": "Zero cloud · Direct peer-to-peer",
+    "welcome_intro": "Control your Xade sessions from this browser. Pair on your local network; your sessions never go through a cloud server.",
+    "alert_invalid": "That link is not valid or has expired. Start sharing again on your computer.",
+    "alert_closed": "Disconnected — scan the QR again.",
+    "alert_error": "Could not connect — scan the QR again.",
+    "step1": "Connect your phone and your computer to the same local network (Wi-Fi or Ethernet).",
+    "step2": "In Xade Desktop, click the mobile icon in the top bar (or open the menu and choose **Remote Relay**), then click **Start sharing**.",
+    "step3": "Scan the QR code shown on your computer.",
+    "step4": "Click **Allow** on your computer only if it shows the same 4-digit code as this page.",
+    "promise": "No account, no cloud relay: pair on your local network for one-tap setup, then stay connected peer-to-peer.",
+    "get_desktop": "Get Xade Desktop",
+    "confirm_code": "Confirm this code on Xade Desktop and click **Allow**.",
+    "code_differs": "If the digits on your computer differ, click Reject there.",
+    "code_aria": "Confirmation code",
+    "same_network": "Make sure this device and your computer are on the same local network.",
+    "connect_btn": "Connect to Xade",
+    "preparing": "Preparing…",
+    "code_hint": "Your computer will then show a 4-digit code. Allow it only once this page shows the same code.",
+    "connect_help": "This opens a page on your computer's address to hand it the connection, then comes back here. If nothing happens, or you want to keep using the session on mobile data (5G/4G), switch your phone to mobile data before scanning, then copy or share the answer below into Xade Desktop. Switching networks mid-session ends the link; scan again to reconnect.",
+    "answer": "Answer",
+    "copy_answer": "Copy answer",
+    "share_answer": "Share answer",
+    "copied": "Copied",
+    "how_aria": "How Xade Remote works",
+    "how1": "Scan the QR code",
+    "how2": "Match the 4-digit code",
+    "how3": "Click Allow on your computer",
+    "how4": "Drive your sessions from the phone",
+    "providers_aria": "Supported agents",
+    "providers_waiting": "Your agents are waiting",
+    "sessions": "Sessions",
+    "open_sessions": "Open sessions",
+    "recent": "Recent",
+    "nothing_yet": "Nothing yet",
+    "no_sessions": "No sessions yet.",
+    "side_note": "Connect Xade Desktop on the same local network to see your open and stored sessions here: solo chats and multi-model teams.",
+    "untitled": "Untitled",
+    "team": "Team",
+    "session": "Session",
+    "thinking": "Thinking…",
+    "approve": "Approve",
+    "approve_auto": "Approve & Enable Auto",
+    "deny": "Deny",
+    "wants_permission": "**{{tool}}** wants permission",
+    "resume_broadcasts": "Resume broadcasts",
+    "paused_after": "Broadcasts paused after {{n}} hops.",
+    "you": "You",
+    "placeholder_team": "Message the team (@handle to target)",
+    "placeholder": "Message",
+    "stop": "Stop",
+    "send": "Send",
+    "tool": "tool",
+    "tool_running": "running",
+    "tool_done": "done",
+    "tool_failed": "failed",
+    "st_closed": "closed",
+    "st_starting": "starting",
+    "st_idle": "idle",
+    "st_streaming": "running",
+    "st_needs_approval": "needs approval",
+    "st_error": "error"
   }
 }

@@ -34,6 +34,7 @@ const sampleOffer = () => ({
   httpPort: 49152,
   udpPort: 50000,
   lanIps: ["192.168.1.23", "10.0.0.5"],
+  srflx: { ip: "203.0.113.42", port: 51234 },
 });
 const sampleAnswer = () => ({
   fingerprint: Uint8Array.from({ length: 32 }, (_, i) => 0xff - i),
@@ -49,7 +50,7 @@ test("offer matches the Rust golden bytes and round-trips", () => {
   assert.deepEqual(unpackOffer(packOffer(sampleOffer())), sampleOffer());
   assert.equal(tokenHex(sampleOffer()).slice(0, 6), "a0a1a2");
   assert.ok(!packOffer(sampleOffer()).includes("="));
-  assert.ok((QR_BASE_URL + packOffer(sampleOffer())).startsWith("https://xade.pro/web#"));
+  assert.ok((QR_BASE_URL + packOffer(sampleOffer())).startsWith("https://xade.pro/remote/#"));
 });
 
 test("answer matches the Rust golden bytes and round-trips", () => {
@@ -62,7 +63,14 @@ test("answer matches the Rust golden bytes and round-trips", () => {
 
 test("malformed payloads are rejected", () => {
   const good = fx("offer.bin");
-  for (let n = 0; n < good.length; n++) assert.throws(() => unpackOfferBytes(good.slice(0, n)), `len ${n}`);
+  // Cut right after the addresses is the pre-STUN format: valid, with no public address.
+  const legacy = 88;
+  for (let n = 0; n < good.length; n++) {
+    if (n !== legacy) assert.throws(() => unpackOfferBytes(good.slice(0, n)), `len ${n}`);
+  }
+  assert.deepEqual(unpackOfferBytes(good.slice(0, legacy)), { ...sampleOffer(), srflx: null });
+  assert.throws(() => unpackOfferBytes(Uint8Array.from(good, (b, j) => (j === legacy ? 2 : b))));
+  assert.equal(packOfferBytes({ ...sampleOffer(), srflx: null }).length, legacy + 1);
   const withByte = (bytes, i, v) => Uint8Array.from(bytes, (b, j) => (j === i ? v : b));
   assert.throws(() => unpackOfferBytes(withByte(good, 0, 2)));
   assert.throws(() => unpackOfferBytes(Uint8Array.from([...good, 0])));
@@ -109,6 +117,17 @@ test("a browser answer becomes the compact answer", () => {
       "",
     ].join("\r\n");
   assert.deepEqual(parseAnswerSdp(noisy).candidates, [{ ip: "192.168.1.9", port: 51003 }]);
+  // A public (server-reflexive) address is kept, even when four hosts come first.
+  const crowded =
+    answerToSdp({ ...a, candidates: [] }) +
+    [
+      ...[1, 2, 3, 4].map((i) => `a=candidate:${i} 1 udp 2113937151 192.168.1.${i} 5000${i} typ host`),
+      "a=candidate:9 1 udp 1694498815 198.51.100.7 61000 typ srflx raddr 192.168.1.1 rport 50001",
+      "",
+    ].join("\r\n");
+  const kept = parseAnswerSdp(crowded).candidates;
+  assert.equal(kept.length, 4);
+  assert.deepEqual(kept[3], { ip: "198.51.100.7", port: 61000 });
   assert.throws(() => parseAnswerSdp("v=0\r\n"));
 });
 

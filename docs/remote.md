@@ -1,10 +1,10 @@
 # Remote Relay
 
-Remote Relay lets you watch and drive your Xade sessions from a phone or any browser on the same Wi-Fi. There is no cloud server and no account: the phone talks straight to your computer.
+Remote Relay lets you watch and drive your Xade sessions from a phone or any browser on the same local network (Wi-Fi or Ethernet). There is no cloud server and no account: the phone talks straight to your computer.
 
 ## Pair a phone
 
-1. Connect the phone and the computer to the same Wi-Fi network.
+1. Connect the phone and the computer to the same local network, such as the same Wi-Fi.
 2. In Xade, click the phone icon in the top bar (or open the app menu and choose **Remote Relay**), then click **Start sharing**.
 3. Scan the QR code with the phone's camera and open the link. The page asks for nothing until you press **Connect to Xade**.
 4. The phone shows a 4-digit code. Xade shows one too.
@@ -25,10 +25,15 @@ The phone never sees your settings, credentials or quota. Typed text and screens
 
 ## Privacy
 
-- Everything stays on your local network. The connection is a direct WebRTC link with no STUN or TURN server, and Xade never contacts a server for it.
-- The page on `xade.pro/web` is static. It runs in your phone's browser and only receives what your computer sends it over the local link.
+- Pairing happens on your local network. After that the connection is a direct, encrypted peer-to-peer WebRTC link: no account, no signaling server and no relay. The only outside request is one STUN lookup to `stun.cloudflare.com:3478`, made by Xade when sharing starts and by the phone page, to learn each side's public address. It carries no session data, and no session data ever goes through any server.
+- The page on `xade.pro/remote` is static. It runs in your phone's browser and only receives what your computer sends it over the peer-to-peer link.
 - The link is encrypted, and the 4-digit code ties it to the QR code you scanned. Until you click Allow, Xade ignores everything the phone sends and sends it nothing.
+- The QR code includes your computer's public address as well as its local one, plus a one-time token. It expires with the code, but do not share a picture of it.
 - While a phone is connected the computer stays awake. Stopping sharing, closing Xade or the phone leaving ends the link.
+
+## Away from your network
+
+On the same local network (Wi-Fi or Ethernet) the phone connects with one tap. To use a session over mobile data (5G/4G), switch the phone to mobile data before scanning, then copy or share the answer into Xade Desktop. The two public addresses found through STUN let the devices reach each other through typical home routers. Strict networks (carrier-grade NAT, some office or hotel networks, symmetric NATs) block it, and there is no relay to fall back on. Switching networks mid-session ends the link; scan again to reconnect.
 
 ## Platform notes
 

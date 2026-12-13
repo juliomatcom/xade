@@ -1,19 +1,22 @@
+import { useT } from "./useT.ts";
 import type { RemoteSessionSummary, RemoteStatus } from "./types.ts";
 
 export function Dot({ status }: { status: RemoteStatus }) {
+  const t = useT();
   const cls = status === "streaming" || status === "starting" ? "running" : status === "needs_approval" ? "approval" : status === "error" ? "error" : "idle";
-  return <span className={`dot ${cls}`} title={status} />;
+  return <span className={`dot ${cls}`} title={t(`st_${status}`)} />;
 }
 
 function Row({ s, active, onPick }: { s: RemoteSessionSummary; active: boolean; onPick: () => void }) {
+  const t = useT();
   return (
     <button className={`row${active ? " active" : ""}`} onClick={onPick}>
       <Dot status={s.status} />
       <span className="row-main">
-        <span className="row-title">{s.title || "Untitled"}</span>
+        <span className="row-title">{s.title || t("untitled")}</span>
         <span className="row-sub">{s.workspace}</span>
       </span>
-      <span className="badge">{s.kind === "multi" ? "Team" : (s.provider ?? "")}</span>
+      <span className="badge">{s.kind === "multi" ? t("team") : (s.provider ?? "")}</span>
       {s.pending_permissions > 0 && <span className="badge warn-badge">{s.pending_permissions}</span>}
     </button>
   );
@@ -27,6 +30,7 @@ export function Sidebar(props: {
   onPick(s: RemoteSessionSummary): void;
   onClose(): void;
 }) {
+  const t = useT();
   const sorted = [...props.sessions].sort((a, b) => b.updated_at - a.updated_at);
   const open = sorted.filter((s) => s.is_open);
   const recent = sorted.filter((s) => !s.is_open);
@@ -44,29 +48,26 @@ export function Sidebar(props: {
       {props.open && <div className="scrim" onClick={props.onClose} />}
       <aside className={`sidebar${props.open ? " open" : ""}`}>
         <div className="side-head">
-          <span>Sessions</span>
+          <span>{t("sessions")}</span>
           <span className="badge">{sorted.length}</span>
         </div>
         {!props.connected ? (
           <>
             <section>
-              <h2>Open sessions</h2>
-              <p className="side-empty">Nothing yet</p>
+              <h2>{t("open_sessions")}</h2>
+              <p className="side-empty">{t("nothing_yet")}</p>
             </section>
             <section>
-              <h2>Recent</h2>
-              <p className="side-empty">Nothing yet</p>
+              <h2>{t("recent")}</h2>
+              <p className="side-empty">{t("nothing_yet")}</p>
             </section>
-            <p className="note">
-              Connect Xade Desktop on the same Wi-Fi to see your open and stored sessions here: solo chats and
-              multi-model teams.
-            </p>
+            <p className="note">{t("side_note")}</p>
           </>
         ) : (
           <>
-            {group("Open sessions", open)}
-            {group("Recent", recent)}
-            {sorted.length === 0 && <p className="side-empty">No sessions yet.</p>}
+            {group(t("open_sessions"), open)}
+            {group(t("recent"), recent)}
+            {sorted.length === 0 && <p className="side-empty">{t("no_sessions")}</p>}
           </>
         )}
       </aside>

@@ -8,6 +8,7 @@ pub mod pair;
 pub mod payload;
 pub mod proto;
 pub mod sdp;
+pub mod stun;
 
 pub use chunk::{Chunker, Reassembler, MAX_CHUNK_PAYLOAD, MAX_FRAME_SIZE};
 pub use host::{AnswerSender, HostEvent, PendingHost, RemoteHost};
@@ -16,6 +17,7 @@ pub use pair::{PairListener, PAIR_TTL};
 pub use payload::{AnswerPayload, OfferPayload, QR_BASE_URL};
 pub use proto::*;
 pub use sdp::{answer_to_sdp, offer_to_sdp, parse_sdp_fingerprint};
+pub use stun::{discover_srflx, DEFAULT_STUN_SERVER};
 
 use sha2::{Digest, Sha256};
 

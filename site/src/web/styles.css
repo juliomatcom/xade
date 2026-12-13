@@ -1,4 +1,3 @@
-@import "tailwindcss";
 @import "highlight.js/styles/github-dark.css";
 
 :root {
@@ -42,7 +41,7 @@ textarea { font: inherit; color: var(--fg); background: var(--bg); border: 1px s
 .home-link:hover { color: var(--fg-body); }
 .body { flex: 1; min-height: 0; display: flex; }
 .work { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow-y: auto; }
-.work.fx-grid {
+.work.grid-bg {
   align-items: center; justify-content: flex-start;
   background-image: linear-gradient(rgb(148 163 184 / 0.07) 1px, transparent 1px), linear-gradient(90deg, rgb(148 163 184 / 0.07) 1px, transparent 1px);
   background-size: 44px 44px;
@@ -50,7 +49,9 @@ textarea { font: inherit; color: var(--fg); background: var(--bg); border: 1px s
 .card { width: 100%; max-width: 520px; margin: 32px 16px; padding: 24px; background: var(--panel); border: 1px solid var(--line); display: flex; flex-direction: column; gap: 14px; }
 .card.plain { text-align: center; }
 .card h1 { margin: 0; font-size: 22px; color: var(--fg); }
-.hero-icon { width: 48px; height: 48px; display: flex; align-items: center; justify-content: center; color: var(--accent-hi); border: 1px solid var(--accent-deep); background: rgba(16, 185, 129, .08); }
+.hero { display: flex; align-items: center; gap: 14px; }
+.hero-text { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; }
+.hero-icon { flex: none; width: 48px; height: 48px; display: flex; align-items: center; justify-content: center; color: var(--accent-hi); border: 1px solid var(--accent-deep); background: rgba(16, 185, 129, .08); }
 .pill { align-self: flex-start; font-size: 12px; padding: 2px 8px; border: 1px solid var(--accent-deep); color: var(--accent-hi); border-radius: 4px; }
 .alert { margin: 0; padding: 8px 10px; border: 1px solid var(--warn); color: var(--warn); background: rgba(245, 158, 11, .08); }
 .steps { margin: 0; padding: 0; list-style: none; counter-reset: step; display: flex; flex-direction: column; gap: 10px; }
@@ -59,6 +60,52 @@ textarea { font: inherit; color: var(--fg); background: var(--bg); border: 1px s
 .field { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--mute); }
 .field textarea { font: 12px var(--font-mono); word-break: break-all; }
 .sas { font: 700 56px/1.1 var(--font-mono); letter-spacing: .15em; text-align: center; padding: 20px; border: 1px solid var(--accent); color: var(--accent-hi); background: rgba(16, 185, 129, .06); }
+
+/* Providers: each mark breathes in turn, so the row reads as waiting for you */
+.providers { align-self: stretch; padding: 12px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.providers ul { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; justify-content: center; gap: 14px; }
+.providers li { display: flex; opacity: .45; animation: wait 3.5s ease-in-out infinite; animation-delay: calc(var(--i) * .4s); }
+.providers img { width: 28px; height: 28px; }
+.providers p { margin: 0; }
+@keyframes wait { 0%, 100% { opacity: .4; transform: translateY(0); } 50% { opacity: 1; transform: translateY(-2px); filter: drop-shadow(0 0 6px rgba(16, 185, 129, .5)); } }
+@media (prefers-reduced-motion: reduce) { .providers li { animation: none; opacity: .8; } }
+
+/* Promise: the one-line pitch, impossible to miss */
+.promise { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 14px; border: 1px solid var(--line-hi); border-left: 3px solid var(--line-hi); background: var(--panel-hi); }
+.promise p { margin: 0; flex: 1 1 240px; color: var(--fg); font-weight: 500; }
+.cta { display: inline-flex; align-items: center; min-height: 40px; padding: 0 16px; border-radius: 4px; background: var(--accent); color: var(--on-accent); font-weight: 600; text-decoration: none; white-space: nowrap; }
+.cta:hover { background: var(--accent-hi); }
+
+/* How it works: four scenes, three seconds each */
+.how { margin: 0; padding: 12px; border: 1px solid var(--line); background: var(--bg); }
+.how svg { display: block; width: 100%; height: auto; }
+.how .dev { fill: var(--panel); stroke: var(--line-hi); stroke-width: 1.5; }
+.how .wire { fill: none; stroke: var(--line-hi); stroke-width: 1.5; stroke-dasharray: 3 4; }
+.how .wire.hot, .how .wire.flow { stroke: var(--accent); }
+.how .wire.flow { animation: flow 1s linear infinite; }
+.how .jade { color: var(--accent-hi); }
+.how .bracket path { fill: none; stroke: var(--accent); stroke-width: 2; }
+.how .scan { fill: var(--accent); animation: scan 1.4s ease-in-out infinite alternate; }
+.how .code { font: 700 20px var(--font-mono); fill: var(--accent-hi); letter-spacing: .08em; }
+.how .code.small { font-size: 13px; letter-spacing: .12em; }
+.how .tiny { font: 9px var(--font-mono); fill: var(--mute); }
+.how .btn { fill: var(--accent); }
+.how .btn-label { font: 700 13px var(--font-sans); fill: var(--on-accent); }
+.how .lines { fill: none; stroke: var(--mute); stroke-width: 3; stroke-linecap: square; }
+.how .lines.faint { stroke: var(--line-hi); }
+.how .d-run { fill: var(--ok); } .how .d-idle { fill: var(--dim); }
+.how-caps { display: grid; margin-top: 8px; text-align: center; }
+.how-caps .cap { grid-area: 1 / 1; color: var(--fg); font-size: 14px; }
+.how-caps .cap b { display: inline-flex; width: 20px; height: 20px; align-items: center; justify-content: center; margin-right: 6px; border: 1px solid var(--accent); color: var(--accent-hi); font: 600 12px var(--font-mono); }
+.scene { opacity: 0; animation: scene 12s linear infinite; }
+@keyframes scene { 0% { opacity: 0; } 3%, 22% { opacity: 1; } 25%, 100% { opacity: 0; } }
+@keyframes scan { from { transform: translateY(0); } to { transform: translateY(54px); } }
+@keyframes flow { to { stroke-dashoffset: -14; } }
+@media (prefers-reduced-motion: reduce) {
+  .how .scene { animation: none; opacity: 0; }
+  .how .scene:nth-of-type(4), .how-caps .cap:last-child { opacity: 1; }
+  .how .wire.flow, .how .scan { animation: none; }
+}
 
 /* Sidebar */
 .sidebar { width: 280px; flex: none; border-right: 1px solid var(--line); background: var(--panel); overflow-y: auto; }
@@ -128,3 +175,4 @@ textarea { font: inherit; color: var(--fg); background: var(--bg); border: 1px s
   .card { margin: 16px 12px; padding: 18px; }
   .perm-actions button { flex: 1; }
 }
+

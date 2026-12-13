@@ -18,12 +18,19 @@ fn fingerprint_line(fp: &[u8; 32]) -> String {
     s
 }
 
+/// A server-reflexive candidate: the public address and the local one it maps.
+struct Srflx {
+    addr: (Ipv4Addr, u16),
+    base: (Ipv4Addr, u16),
+}
+
 fn build(
     setup: &str,
     ufrag: &str,
     pwd: &str,
     fp: &[u8; 32],
     candidates: &[(Ipv4Addr, u16)],
+    srflx: Option<Srflx>,
 ) -> String {
     let mut lines = vec![
         "v=0".to_string(),
@@ -48,6 +55,16 @@ fn build(
             i + 1
         ));
     }
+    if let Some(Srflx { addr, base }) = srflx {
+        lines.push(format!(
+            "a=candidate:{} 1 udp 1694498815 {} {} typ srflx raddr {} rport {}",
+            candidates.len() + 1,
+            addr.0,
+            addr.1,
+            base.0,
+            base.1
+        ));
+    }
     let mut out = lines.join("\r\n");
     out.push_str("\r\n");
     out
@@ -61,11 +78,22 @@ pub fn offer_to_sdp(o: &OfferPayload) -> String {
         &String::from_utf8_lossy(&o.pwd),
         &o.fingerprint,
         &cands,
+        o.srflx.map(|addr| Srflx {
+            addr,
+            base: (o.lan_ips[0], o.udp_port),
+        }),
     )
 }
 
 pub fn answer_to_sdp(a: &AnswerPayload) -> String {
-    build("active", &a.ufrag, &a.pwd, &a.fingerprint, &a.candidates)
+    build(
+        "active",
+        &a.ufrag,
+        &a.pwd,
+        &a.fingerprint,
+        &a.candidates,
+        None,
+    )
 }
 
 /// The SHA-256 DTLS fingerprint named by an SDP's `a=fingerprint` line.
@@ -107,6 +135,14 @@ mod tests {
         assert!(sdp.contains("a=max-message-size:262144\r\n"));
         assert!(sdp.contains("a=mid:0\r\n"));
         assert_eq!(sdp.matches("typ host").count(), 2);
+        assert!(sdp.contains(
+            "a=candidate:3 1 udp 1694498815 203.0.113.42 51234 typ srflx raddr 192.168.1.23 rport 50000\r\n"
+        ));
+        let no_srflx = OfferPayload {
+            srflx: None,
+            ..o.clone()
+        };
+        assert!(!offer_to_sdp(&no_srflx).contains("typ srflx"));
         assert!(sdp.contains(" 192.168.1.23 50000 typ host"));
         assert!(sdp.contains(" 10.0.0.5 50000 typ host"));
         assert!(sdp.contains("a=ice-ufrag:aB3x\r\n"));

@@ -11,6 +11,7 @@ import LocalAI from "./LocalAI";
 import Teams from "./Teams";
 import Terms from "./Terms";
 import { createI18n, type Locale, type Messages } from "./i18n";
+import WebApp from "./web/App";
 
 export { LOCALES, LOCALE_TAGS, localePath } from "./i18n";
 
@@ -25,6 +26,7 @@ const PAGES: Record<string, [keyof Messages["meta"], () => ReactNode]> = {
   "computer-use/index.html": ["computerUse", () => <ComputerUse />],
   "privacy/index.html": ["privacy", () => <Privacy />],
   "terms/index.html": ["terms", () => <Terms />],
+  "remote/index.html": ["web", () => <WebApp />],
 };
 
 export const pages = Object.keys(PAGES);

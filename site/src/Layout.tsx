@@ -413,7 +413,7 @@ export function Header() {
             <TeamsIcon className="size-4 text-jade" />
             <span>{t("layout.header.teams")}</span>
           </a>
-          <a href="/web/" aria-label={t("layout.header.remote")} className="flex items-center gap-1.5 whitespace-nowrap transition hover:text-jade">
+          <a href={href("/remote/")} aria-label={t("layout.header.remote")} className="flex items-center gap-1.5 whitespace-nowrap transition hover:text-jade">
             <RemoteIcon className="size-4 text-jade" />
             <span className="hidden sm:inline">{t("layout.header.remote")}</span>
           </a>
@@ -456,7 +456,7 @@ export function Header() {
               <TeamsIcon className="size-4 text-jade" />
               <span>{t("layout.header.teams")}</span>
             </a>
-            <a href="/web/" onClick={() => setMenuOpen(false)} className="flex items-center gap-2 rounded-lg px-3 py-2 transition hover:bg-slab hover:text-jade">
+            <a href={href("/remote/")} onClick={() => setMenuOpen(false)} className="flex items-center gap-2 rounded-lg px-3 py-2 transition hover:bg-slab hover:text-jade">
               <RemoteIcon className="size-4 text-jade" />
               <span>{t("layout.header.remote")}</span>
             </a>

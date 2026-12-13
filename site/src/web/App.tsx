@@ -2,6 +2,9 @@ import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { ChatView } from "./ChatView.tsx";
 import { unpackOffer } from "./codec.ts";
 import type { Offer } from "./codec.ts";
+import { href } from "../i18n";
+import { useT } from "./useT.ts";
+import { Providers } from "./Providers.tsx";
 import { Pairing, Welcome } from "./ConnectView.tsx";
 import type { Phase } from "./ConnectView.tsx";
 import { Link, prepare } from "./rtc.ts";
@@ -10,7 +13,6 @@ import { Sidebar } from "./Sidebar.tsx";
 import { initialState, reduce } from "./store.ts";
 import type { State } from "./store.ts";
 import type { ClientMsg, HostMsg, RemoteSessionSummary } from "./types.ts";
-import "./styles.css";
 
 function readOffer(): Offer | null | "none" {
   const h = location.hash.replace(/^#/, "");
@@ -27,6 +29,7 @@ export default function App() {
   const [prepared, setPrepared] = useState<Prepared | null>(null);
   const [state, dispatch] = useReducer(reduce, initialState as State);
   const [menu, setMenu] = useState(false);
+  const t = useT();
   const link = useRef<Link | null>(null);
   const started = useRef(false);
 
@@ -71,12 +74,12 @@ export default function App() {
   const opened = state.opened;
   const paired = phase === "preparing" || phase === "ready" || phase === "awaiting";
   const label = connected
-    ? "Connected over LAN"
+    ? t("status_connected")
     : phase === "awaiting"
-      ? "Confirm on Desktop"
+      ? t("status_confirm")
       : paired
-        ? "Pairing…"
-        : "Not connected";
+        ? t("status_pairing")
+        : t("status_not_connected");
 
   let main;
   if (connected) {
@@ -84,7 +87,7 @@ export default function App() {
       <ChatView summary={state.sessions.find((s) => s.id === opened.id)} opened={opened} send={send} />
     ) : (
       <div className="card plain">
-        <p className="muted">Select a session from the sidebar to view its transcript and send messages.</p>
+        <Providers caption={t("select_session")} />
       </div>
     );
   } else if (paired) {
@@ -96,8 +99,8 @@ export default function App() {
   return (
     <div className="app">
       <header className="topbar">
-        <button className="icon menu-btn" onClick={() => setMenu(true)} aria-label="Sessions">☰</button>
-        <a href="/" className="brand">
+        <button className="icon menu-btn" onClick={() => setMenu(true)} aria-label={t("sessions_aria")}>☰</button>
+        <a href={href("/")} className="brand">
           <img src="/favicon.svg" width={22} height={22} alt="Xade" />
           <span>Xade</span>
           <span className="badge brand-badge">Remote</span>
@@ -106,8 +109,8 @@ export default function App() {
         <span className={`conn${connected ? " on" : ""}`}>
           <span className={`dot ${connected ? "running" : paired ? "approval" : "idle"}`} /> {label}
         </span>
-        {connected && <button onClick={disconnect}>Disconnect</button>}
-        <a href="/" className="home-link">xade.pro</a>
+        {connected && <button onClick={disconnect}>{t("disconnect")}</button>}
+        <a href={href("/")} className="home-link">xade.pro</a>
       </header>
       <div className="body">
         <Sidebar
@@ -118,7 +121,7 @@ export default function App() {
           onPick={pick}
           onClose={() => setMenu(false)}
         />
-        <main className={`work${connected && opened ? "" : " fx-grid"}`}>{main}</main>
+        <main className={`work${connected && opened ? "" : " grid-bg"}`}>{main}</main>
       </div>
     </div>
   );

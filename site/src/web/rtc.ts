@@ -1,5 +1,6 @@
 // The browser end of the pairing: answers the desktop's offer over a negotiated DataChannel and
-// speaks the chunked JSON protocol on it. Nothing leaves the local network: no ICE servers.
+// speaks the chunked JSON protocol on it. The only outside call is one STUN lookup of this
+// device's public address; no session data goes through any server.
 
 import { formatSas, packAnswer, sasCode, tokenHex } from "./codec.ts";
 import type { Offer } from "./codec.ts";
@@ -37,7 +38,7 @@ function iceGathered(pc: RTCPeerConnection): Promise<void> {
 
 /** Builds the connection and the answer to hand to the desktop. */
 export async function prepare(offer: Offer): Promise<Prepared> {
-  const pc = new RTCPeerConnection({ iceServers: [] });
+  const pc = new RTCPeerConnection({ iceServers: [{ urls: "stun:stun.cloudflare.com:3478" }] });
   // Negotiated on both sides (the host never announces it), and made before the answer so the
   // SDP carries the application section either way.
   const dc = pc.createDataChannel("xade-v1", { negotiated: true, id: 0 });

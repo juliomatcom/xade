@@ -53,6 +53,12 @@
       "description": "將你的工作樹精準回溯到任意代理回合之前的狀態。Rewind 只還原該檢查點之後修改的檔案——不碰你其他未提交的工作——並乾淨重置代理。",
       "ogTitle": "Xade Rewind：將程式碼時光倒流至任意回合",
       "ogDescription": "專為程式代理打造的精準工作樹回溯。只還原後續回合修改的檔案，不遺失你自己的未提交變更。"
+    },
+    "web": {
+      "title": "Xade Remote：從手機控制 Xade | Xade",
+      "description": "從手機或瀏覽器控制你的 Xade 工作階段。先在區域網路上配對，之後透過點對點連線保持連接：不需帳號，也沒有雲端中繼。",
+      "ogTitle": "Xade Remote：從手機控制 Xade",
+      "ogDescription": "在手機上列出、閱讀並操控你的 Xade 工作階段。不需帳號，也沒有雲端中繼。"
     }
   },
   "layout": {
@@ -344,6 +350,10 @@
         "review": {
           "q": "我可以審查代理所做的變更嗎？",
           "a": "可以。每項變更在套用前都會先以並排差異比對顯示。你可以依工作階段開啟或關閉自動核准，並隨時請另一位可用的代理進行隔離的唯讀差異審查，無需建立永久團隊。"
+        },
+        "remote": {
+          "q": "我可以用手機控制 Xade 嗎？",
+          "a": "可以。Remote Relay 讓同一個區域網路下的手機或任何瀏覽器列出你的工作階段、即時讀取串流內容、送出提示、停止當前回合並核准權限。開啟 xade.pro/remote，掃描 Xade 顯示的 QR 碼，並在兩個畫面上確認相同的 4 位數代碼。在同一區域網路上，一鍵即可連線；若要在行動數據上使用工作階段，請在掃描前將手機切換至行動數據，並將回應貼上或分享到 Xade。無論哪種方式，連線都是直接的加密點對點連結：無需帳號、不經過雲端中繼，工作階段資料也不會經過任何伺服器。工作階段中途切換網路會中斷連結，請重新掃描。"
         }
       }
     },
@@ -516,7 +526,7 @@
       },
       "n5": {
         "title": "Remote Relay（選用）",
-        "body": "若你從 Remote Relay 開始分享，手機會透過本機 Wi-Fi 直接與 Xade 建立加密的點對點 WebRTC 連線。沒有信令、中繼、STUN 或 TURN 伺服器，也沒有任何工作階段資料會離開你的網路。手機頁面 xade.pro/web 為靜態頁面，只有在掃描 QR 碼時才會開啟；與本站其他頁面相同，xade.pro 會收到該頁面的一般網頁請求中繼資料。"
+        "body": "若你從 Remote Relay 開始分享，手機會透過本機區域網路與 Xade 配對，接著維持一條加密的點對點 WebRTC 連線。為了讓雙方找到彼此，電腦與手機各會向 stun.cloudflare.com:3478（Cloudflare）發出一次 STUN 請求，因此 Cloudflare 會看到兩者的公開 IP 位址；該請求不含任何工作階段資料、提示或訊息。沒有信令或中繼伺服器，也沒有任何工作階段資料會經過任何伺服器。xade.pro/remote 頁面為靜態頁面；與本站其他頁面相同，xade.pro 會收到該頁面的一般網頁請求中繼資料。"
       }
     },
     "verifyTitle": "自行驗證",
@@ -1355,5 +1365,77 @@
         }
       }
     }
+  },
+  "web": {
+    "status_not_connected": "未連線",
+    "status_pairing": "配對中…",
+    "status_confirm": "請在電腦上確認",
+    "status_connected": "已連線",
+    "disconnect": "中斷連線",
+    "sessions_aria": "工作階段",
+    "select_session": "從側邊欄選擇一個工作階段，即可查看對話紀錄並傳送訊息。",
+    "title_welcome": "Xade Remote Relay",
+    "title_connect": "連線到 Xade",
+    "pill": "無雲端 · 直接點對點",
+    "welcome_intro": "從這個瀏覽器控制你的 Xade 工作階段。在本地網路上配對；你的工作階段永遠不會經過雲端伺服器。",
+    "alert_invalid": "這個連結無效或已過期。請在電腦上重新開始分享。",
+    "alert_closed": "已中斷連線，請重新掃描 QR code。",
+    "alert_error": "無法連線，請重新掃描 QR code。",
+    "step1": "將手機與電腦連線到同一個本地網路（Wi-Fi 或乙太網路）。",
+    "step2": "在 Xade Desktop 中，點選上方列的手機圖示（或開啟選單並選擇 **Remote Relay**），然後點選 **Start sharing**。",
+    "step3": "掃描電腦上顯示的 QR code。",
+    "step4": "只有當電腦顯示的 4 位數代碼與本頁相同時，才在電腦上點選 **Allow**。",
+    "promise": "無需帳號、無雲端中繼：在本地網路配對一次即可一鍵設定，之後點對點保持連線。",
+    "get_desktop": "取得 Xade Desktop",
+    "confirm_code": "在 Xade Desktop 上確認此代碼，然後點選 **Allow**。",
+    "code_differs": "如果電腦上的數字不同，請在那裡點選 Reject。",
+    "code_aria": "確認代碼",
+    "same_network": "請確認此裝置與電腦位於同一個本地網路。",
+    "connect_btn": "連線到 Xade",
+    "preparing": "準備中…",
+    "code_hint": "電腦接著會顯示 4 位數代碼。只有當本頁顯示相同代碼時，才允許連線。",
+    "connect_help": "這會開啟電腦位址上的頁面以交付連線，然後返回此處。若沒有反應，或你想在行動數據（5G/4G）上繼續使用此工作階段，請在掃描前將手機切換至行動數據，然後將下方的回應複製或分享到 Xade Desktop。工作階段中途切換網路會中斷連結；請重新掃描以恢復連線。",
+    "answer": "回應",
+    "copy_answer": "複製回應",
+    "share_answer": "分享回應",
+    "copied": "已複製",
+    "how_aria": "Xade Remote 運作方式",
+    "how1": "掃描 QR code",
+    "how2": "比對 4 位數代碼",
+    "how3": "在電腦上點選 Allow",
+    "how4": "從手機操控工作階段",
+    "providers_aria": "支援的代理",
+    "providers_waiting": "你的代理正在等待",
+    "sessions": "工作階段",
+    "open_sessions": "開啟中的工作階段",
+    "recent": "最近",
+    "nothing_yet": "尚無內容",
+    "no_sessions": "還沒有工作階段。",
+    "side_note": "在同一個本地網路上連線 Xade Desktop，即可在此查看開啟中與已儲存的工作階段：單人對話與多模型團隊。",
+    "untitled": "未命名",
+    "team": "團隊",
+    "session": "工作階段",
+    "thinking": "思考中…",
+    "approve": "核准",
+    "approve_auto": "核准並啟用 Auto",
+    "deny": "拒絕",
+    "wants_permission": "**{{tool}}** 要求權限",
+    "resume_broadcasts": "恢復廣播",
+    "paused_after": "廣播已在 {{n}} 次跳轉後暫停。",
+    "you": "你",
+    "placeholder_team": "傳訊息給團隊（@代號 可指定對象）",
+    "placeholder": "輸入訊息",
+    "stop": "停止",
+    "send": "傳送",
+    "tool": "工具",
+    "tool_running": "執行中",
+    "tool_done": "完成",
+    "tool_failed": "失敗",
+    "st_closed": "已關閉",
+    "st_starting": "啟動中",
+    "st_idle": "閒置",
+    "st_streaming": "執行中",
+    "st_needs_approval": "需要核准",
+    "st_error": "錯誤"
   }
 }

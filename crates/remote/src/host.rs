@@ -25,11 +25,14 @@ use crate::chunk::{Chunker, Reassembler};
 use crate::pair::PairListener;
 use crate::payload::{AnswerPayload, OfferPayload};
 use crate::proto::{ClientMsg, HostMsg};
+use crate::stun::{discover_srflx, DEFAULT_STUN_SERVER};
 use crate::{sas_code, RemoteError};
 
 pub const CHANNEL_LABEL: &str = "xade-v1";
 /// Negotiated (out-of-band) stream id; the browser creates it with `negotiated: true, id: 0`.
 pub const CHANNEL_ID: u16 = 0;
+/// How long the public-address lookup may delay the QR code.
+const STUN_WAIT: Duration = Duration::from_millis(800);
 const WRITE_RETRY: Duration = Duration::from_millis(5);
 const MAX_IDLE: Duration = Duration::from_millis(100);
 
@@ -97,6 +100,13 @@ impl PendingHost {
         }
         let socket = UdpSocket::bind((bind_ip, 0)).await?;
         let udp_port = socket.local_addr()?.port();
+        // The public address of this socket, for reaching it across NATs. Never asked on
+        // loopback, so tests and offline machines make no network call.
+        let srflx = if bind_ip.is_loopback() {
+            None
+        } else {
+            discover_srflx(&socket, DEFAULT_STUN_SERVER, STUN_WAIT).await
+        };
         let token = *Uuid::new_v4().as_bytes();
         let pair = PairListener::bind(bind_ip, token, pair_ttl).await?;
         let pair_port = pair.port()?;
@@ -116,6 +126,15 @@ impl PendingHost {
             let cand =
                 Candidate::host(SocketAddr::new((*ip).into(), udp_port), "udp").map_err(rtc_err)?;
             rtc.add_local_candidate(cand);
+        }
+        if let Some(public) = srflx {
+            let base = SocketAddr::new(lan_ips[0].into(), udp_port);
+            match Candidate::server_reflexive(SocketAddr::V4(public), base, "udp") {
+                Ok(cand) => {
+                    rtc.add_local_candidate(cand);
+                }
+                Err(e) => tracing::debug!("remote: public address not usable: {e}"),
+            }
         }
         let channel;
         let fingerprint;
@@ -143,6 +162,7 @@ impl PendingHost {
             http_port: pair_port,
             udp_port,
             lan_ips,
+            srflx: srflx.map(|a| (*a.ip(), a.port())),
         };
         let qr_url = offer.to_qr_url()?;
         let (manual_tx, manual_rx) = mpsc::channel(1);

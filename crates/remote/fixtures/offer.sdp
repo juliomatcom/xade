@@ -14,3 +14,4 @@ a=sctp-port:5000
 a=max-message-size:262144
 a=candidate:1 1 udp 2130706431 192.168.1.23 50000 typ host
 a=candidate:2 1 udp 2130706430 10.0.0.5 50000 typ host
+a=candidate:3 1 udp 1694498815 203.0.113.42 51234 typ srflx raddr 192.168.1.23 rport 50000

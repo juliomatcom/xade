@@ -8,7 +8,7 @@ use base64::Engine;
 use crate::RemoteError;
 
 pub const VERSION: u8 = 0x01;
-pub const QR_BASE_URL: &str = "https://xade.pro/web#";
+pub const QR_BASE_URL: &str = "https://xade.pro/remote/#";
 
 fn bad<T>(msg: &'static str) -> Result<T, RemoteError> {
     Err(RemoteError::Payload(msg))
@@ -77,6 +77,9 @@ pub struct OfferPayload {
     pub udp_port: u16,
     /// 1..=3 private IPv4 addresses; the first is also the `/pair` target.
     pub lan_ips: Vec<Ipv4Addr>,
+    /// The public address a STUN server saw the UDP socket from, if it could be learned. It
+    /// lets the phone reach the computer across NATs once paired.
+    pub srflx: Option<(Ipv4Addr, u16)>,
 }
 
 impl OfferPayload {
@@ -98,6 +101,14 @@ impl OfferPayload {
         out.push(self.lan_ips.len() as u8);
         for ip in &self.lan_ips {
             out.extend_from_slice(&ip.octets());
+        }
+        match self.srflx {
+            None => out.push(0),
+            Some((ip, port)) => {
+                out.push(1);
+                out.extend_from_slice(&ip.octets());
+                out.extend_from_slice(&port.to_be_bytes());
+            }
         }
         Ok(out)
     }
@@ -122,6 +133,16 @@ impl OfferPayload {
         for _ in 0..count {
             lan_ips.push(Ipv4Addr::from(r.array::<4>()?));
         }
+        // Offers made before STUN end here; read them as having no public address.
+        let srflx = if r.0.is_empty() {
+            None
+        } else {
+            match r.u8()? {
+                0 => None,
+                1 => Some((Ipv4Addr::from(r.array::<4>()?), r.u16()?)),
+                _ => return bad("bad srflx flag"),
+            }
+        };
         r.finish()?;
         Ok(Self {
             fingerprint,
@@ -131,6 +152,7 @@ impl OfferPayload {
             http_port,
             udp_port,
             lan_ips,
+            srflx,
         })
     }
 
@@ -269,6 +291,7 @@ pub(crate) mod fixtures {
             http_port: 49152,
             udp_port: 50000,
             lan_ips: vec![Ipv4Addr::new(192, 168, 1, 23), Ipv4Addr::new(10, 0, 0, 5)],
+            srflx: Some((Ipv4Addr::new(203, 0, 113, 42), 51234)),
         }
     }
 
@@ -306,12 +329,12 @@ mod tests {
     fn offer_round_trips_and_matches_golden() {
         let o = sample_offer();
         let bytes = o.pack_bytes().unwrap();
-        assert_eq!(bytes.len(), 80 + 4 * 2);
+        assert_eq!(bytes.len(), 80 + 4 * 2 + 1 + 6);
         assert_eq!(golden("offer.bin", &bytes), bytes);
         assert_eq!(OfferPayload::unpack_bytes(&bytes).unwrap(), o);
         assert_eq!(OfferPayload::unpack(&o.pack().unwrap()).unwrap(), o);
         let url = o.to_qr_url().unwrap();
-        assert!(url.starts_with("https://xade.pro/web#"));
+        assert!(url.starts_with("https://xade.pro/remote/#"));
         assert!(!url.contains('='));
         assert_eq!(o.token_hex().len(), 32);
         assert!(o.token_hex().starts_with("a0a1a2"));
@@ -334,9 +357,24 @@ mod tests {
     #[test]
     fn offer_rejects_malformed() {
         let good = sample_offer().pack_bytes().unwrap();
-        for n in 0..good.len() {
+        // An offer cut right after the addresses is the pre-STUN format: valid, no public address.
+        let legacy = 80 + 4 * 2;
+        for n in (0..good.len()).filter(|n| *n != legacy) {
             assert!(OfferPayload::unpack_bytes(&good[..n]).is_err(), "len {n}");
         }
+        let old = OfferPayload::unpack_bytes(&good[..legacy]).unwrap();
+        assert_eq!(old.srflx, None);
+        assert_eq!(old.lan_ips, sample_offer().lan_ips);
+        let mut v = good.clone();
+        v[legacy] = 2; // srflx flag
+        assert!(OfferPayload::unpack_bytes(&v).is_err());
+        let none = OfferPayload {
+            srflx: None,
+            ..sample_offer()
+        };
+        let bytes = none.pack_bytes().unwrap();
+        assert_eq!(bytes.len(), legacy + 1);
+        assert_eq!(OfferPayload::unpack_bytes(&bytes).unwrap(), none);
         let mut v = good.clone();
         v[0] = 2;
         assert!(OfferPayload::unpack_bytes(&v).is_err());
