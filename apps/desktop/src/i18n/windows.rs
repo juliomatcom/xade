@@ -378,6 +378,10 @@ pub struct Strings {
     pub remote_reject: &'static str,
     /// Connected state.
     pub remote_connected: &'static str,
+    /// Phone link dropped while sharing stays active for reconnect.
+    pub remote_reconnecting: &'static str,
+    /// Reconnecting note.
+    pub remote_reconnecting_note: &'static str,
     /// How many open sessions the phone can see.
     pub remote_sessions_shared: fn(usize) -> String,
     /// Connected note.
@@ -795,6 +799,8 @@ pub const EN: Strings = Strings {
     remote_allow: "Allow",
     remote_reject: "Reject",
     remote_connected: "Phone connected",
+    remote_reconnecting: "Phone paused",
+    remote_reconnecting_note: "Waiting for your phone to reconnect. Reopen Xade Code Remote on your phone and tap Reconnect — no need to scan again.",
     remote_sessions_shared: |n| match n { 1 => "1 open session shared".to_string(), n => format!("{n} open sessions shared") },
     remote_awake_note: "Your computer will not sleep while the phone is connected.",
     remote_disconnect: "Disconnect",

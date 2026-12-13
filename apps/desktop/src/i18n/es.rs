@@ -695,6 +695,8 @@ pub const ES: Strings = Strings {
         remote_allow: "Permitir",
         remote_reject: "Rechazar",
         remote_connected: "Teléfono conectado",
+        remote_reconnecting: "Teléfono en pausa",
+        remote_reconnecting_note: "Esperando a que tu teléfono se reconecte. Vuelve a abrir Xade Code Remote en tu teléfono y pulsa Reconectar — sin volver a escanear.",
         remote_sessions_shared: |n| match n { 1 => "1 sesión abierta compartida".to_string(), n => format!("{n} sesiones abiertas compartidas") },
         remote_awake_note: "Tu ordenador no entrará en reposo mientras el teléfono esté conectado.",
         remote_disconnect: "Desconectar",

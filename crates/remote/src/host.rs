@@ -18,12 +18,12 @@ use str0m::ice::IceCreds;
 use str0m::net::{Protocol, Receive};
 use str0m::{Candidate, Event, IceConnectionState, Input, Output, Rtc};
 use tokio::net::UdpSocket;
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, watch};
 use tokio::task::JoinHandle;
 use uuid::Uuid;
 
 use crate::chunk::{Chunker, Reassembler};
-use crate::pair::PairListener;
+use crate::pair::{PairListener, ReconnectListener, ReconnectTokens};
 use crate::payload::{AnswerPayload, OfferPayload};
 use crate::proto::{ClientMsg, HostMsg};
 use crate::stun::{discover_srflx, DEFAULT_STUN_SERVER};
@@ -38,6 +38,11 @@ const WRITE_RETRY: Duration = Duration::from_millis(5);
 /// A rejected datagram is logged at most this often.
 const INPUT_WARN_EVERY: Duration = Duration::from_secs(10);
 const MAX_IDLE: Duration = Duration::from_millis(100);
+/// How long ICE may stay `Disconnected` (e.g. a phone briefly backgrounded) before the
+/// transport is closed.
+const ICE_DISCONNECT_GRACE: Duration = Duration::from_secs(90);
+/// How long a reconnect candidate may try to complete ICE/DTLS before being discarded.
+const RECONNECT_HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(20);
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum HostEvent {
@@ -45,8 +50,24 @@ pub enum HostEvent {
     AwaitingApproval {
         sas_code: u16,
     },
+    /// The transport dropped while reconnect is enabled; the listener is open for the phone.
+    Reconnecting,
+    /// The phone reconnected using its session reconnect token and pinned DTLS identity.
+    /// Carries the newly rotated reconnect token to send in `Hello`.
+    Reconnected {
+        reconnect_token: String,
+    },
     ClientMessage(ClientMsg),
     Disconnected(String),
+}
+
+fn token_to_hex(token: [u8; 16]) -> String {
+    let mut hex = String::with_capacity(32);
+    for b in token {
+        use std::fmt::Write;
+        let _ = write!(hex, "{b:02x}");
+    }
+    hex
 }
 
 fn rtc_err(e: impl std::fmt::Display) -> RemoteError {
@@ -76,7 +97,8 @@ impl AnswerSender {
     }
 }
 
-/// What the host's `Rtc` is made from, kept until an answer arrives.
+/// What the host's `Rtc` is made from, kept for the initial connection and any reconnects.
+#[derive(Clone)]
 struct LocalRtc {
     provider: Arc<str0m::crypto::CryptoProvider>,
     cert: str0m::config::DtlsCert,
@@ -228,8 +250,8 @@ impl PendingHost {
         AnswerSender(self.manual_tx.clone())
     }
 
-    /// Waits for the first answer from `/pair` or the manual path, drops the loser, then
-    /// connects. `Err(Expired)` when the pairing TTL passes first.
+    /// Waits for the first answer from `/pair` or the manual path, then connects.
+    /// `Err(Expired)` when the pairing TTL passes first.
     pub async fn wait_for_answer(self) -> Result<RemoteHost, RemoteError> {
         let Self {
             offer,
@@ -242,26 +264,28 @@ impl PendingHost {
         } = self;
         drop(manual_tx);
         let answer = tokio::select! {
-            r = pair.accept_pair() => r?,
+            r = pair.accept_pair_ref() => r?,
             Some(a) = manual_rx.recv() => a,
         };
-        connect(offer, answer, socket, local)
+        connect(offer, answer, socket, local, Some(pair))
     }
 
-    /// Connects with an answer already in hand, closing the `/pair` listener.
+    /// Connects with an answer already in hand, keeping the `/pair` listener for reconnects.
     pub fn submit_answer(self, answer: AnswerPayload) -> Result<RemoteHost, RemoteError> {
         let Self {
             offer,
+            pair,
             socket,
             local,
             ..
         } = self;
-        connect(offer, answer, socket, local)
+        connect(offer, answer, socket, local, Some(pair))
     }
 }
 
 enum Control {
     Approve,
+    EnableReconnect([u8; 16]),
     Reject,
     Shutdown,
     Send(Vec<u8>),
@@ -290,6 +314,16 @@ impl RemoteHost {
         let _ = self.ctl.send(Control::Approve);
     }
 
+    /// Arms the `/pair` listener with a fresh token so an already-approved phone can reconnect
+    /// without re-scanning a QR code or re-approving. Returns the 32-char hex token to send to
+    /// the phone over the encrypted channel.
+    pub fn enable_reconnect(&self) -> String {
+        let token = *Uuid::new_v4().as_bytes();
+        let hex = token_to_hex(token);
+        let _ = self.ctl.send(Control::EnableReconnect(token));
+        hex
+    }
+
     /// Refuses the phone and closes the connection.
     pub fn reject(&self) {
         let _ = self.ctl.send(Control::Reject);
@@ -310,14 +344,11 @@ impl RemoteHost {
     }
 }
 
-fn connect(
-    offer: OfferPayload,
-    answer: AnswerPayload,
-    socket: UdpSocket,
-    local_rtc: LocalRtc,
-) -> Result<RemoteHost, RemoteError> {
-    let local = socket.local_addr()?;
-    let (mut rtc, channel) = local_rtc.build()?;
+fn build_peer(
+    local_rtc: &LocalRtc,
+    answer: &AnswerPayload,
+) -> Result<(Rtc, ChannelId), RemoteError> {
+    let (mut rtc, channel) = local_rtc.clone().build()?;
     {
         let mut api = rtc.direct_api();
         api.set_remote_ice_credentials(IceCreds {
@@ -345,18 +376,37 @@ fn connect(
         .map_err(rtc_err)?;
         rtc.add_remote_candidate(cand);
     }
+    Ok((rtc, channel))
+}
+
+fn connect(
+    offer: OfferPayload,
+    answer: AnswerPayload,
+    socket: UdpSocket,
+    local_rtc: LocalRtc,
+    pair: Option<PairListener>,
+) -> Result<RemoteHost, RemoteError> {
+    let local = socket.local_addr()?;
+    let (rtc, channel) = build_peer(&local_rtc, &answer)?;
 
     let sas = sas_code(&offer.fingerprint, &answer.fingerprint);
+    let peer_fingerprint = answer.fingerprint;
     let approved = Arc::new(AtomicBool::new(false));
     let (ctl, ctl_rx) = mpsc::unbounded_channel();
     let (ev_tx, events) = mpsc::unbounded_channel();
     let driver = Driver {
-        rtc,
+        rtc: Some((rtc, channel)),
+        pending_rtc: None,
+        active_source: None,
+        peer_fingerprint,
+        local_rtc,
+        pair,
+        reconnect: None,
         socket,
         local,
-        channel,
         sas,
         approved: false,
+        shutting_down: false,
         chunker: Chunker::new(),
         reasm: Reassembler::new(),
         out: VecDeque::new(),
@@ -365,6 +415,7 @@ fn connect(
         announced: false,
         write_failing: false,
         last_input_warn: None,
+        ice_disconnected_at: None,
     };
     let task = tokio::spawn(driver.run(ctl_rx));
     Ok(RemoteHost {
@@ -376,13 +427,66 @@ fn connect(
     })
 }
 
-struct Driver {
+struct ReconnectHandle {
+    rx: mpsc::Receiver<AnswerPayload>,
+    token_tx: watch::Sender<ReconnectTokens>,
+    task: JoinHandle<()>,
+}
+
+impl ReconnectHandle {
+    fn spawn(pair: PairListener, initial_token: [u8; 16], fingerprint: [u8; 32]) -> Self {
+        let (token_tx, token_rx) = watch::channel(ReconnectTokens {
+            current: initial_token,
+            previous: None,
+        });
+        let listener: ReconnectListener = pair.into_reconnect(token_rx, fingerprint);
+        let (tx, rx) = mpsc::channel(4);
+        let task = tokio::spawn(async move {
+            while let Ok(answer) = listener.accept().await {
+                if tx.send(answer).await.is_err() {
+                    break;
+                }
+            }
+        });
+        Self { rx, token_tx, task }
+    }
+}
+
+impl Drop for ReconnectHandle {
+    fn drop(&mut self) {
+        self.task.abort();
+    }
+}
+
+async fn recv_reconnect(handle: &mut Option<ReconnectHandle>) -> Option<AnswerPayload> {
+    match handle {
+        Some(h) => h.rx.recv().await,
+        None => std::future::pending().await,
+    }
+}
+
+struct PendingPeer {
     rtc: Rtc,
+    channel: ChannelId,
+    started_at: Instant,
+}
+
+struct Driver {
+    rtc: Option<(Rtc, ChannelId)>,
+    /// In-flight reconnect candidate; replaces `rtc` only once it reaches `Event::Connected`.
+    pending_rtc: Option<PendingPeer>,
+    /// Last UDP source accepted by `rtc`, so a handshaking `pending_rtc` (which shares local ICE
+    /// credentials) does not steal STUN packets meant for the live peer.
+    active_source: Option<SocketAddr>,
+    peer_fingerprint: [u8; 32],
+    local_rtc: LocalRtc,
+    pair: Option<PairListener>,
+    reconnect: Option<ReconnectHandle>,
     socket: UdpSocket,
     local: SocketAddr,
-    channel: ChannelId,
     sas: u16,
     approved: bool,
+    shutting_down: bool,
     chunker: Chunker,
     reasm: Reassembler,
     out: VecDeque<Vec<u8>>,
@@ -393,6 +497,7 @@ struct Driver {
     /// A failed channel write is logged once until a write succeeds again.
     write_failing: bool,
     last_input_warn: Option<Instant>,
+    ice_disconnected_at: Option<Instant>,
 }
 
 impl Driver {
@@ -400,15 +505,72 @@ impl Driver {
         let mut buf = vec![0u8; 2048];
         let mut ctl_open = true;
         loop {
-            self.flush();
-            let timeout = self.poll();
-            if !self.rtc.is_alive() {
-                break;
+            if self.rtc.is_none() && self.pending_rtc.is_none() {
+                if self.shutting_down || self.reconnect.is_none() {
+                    break;
+                }
+                tokio::select! {
+                    ans = recv_reconnect(&mut self.reconnect) => match ans {
+                        Some(a) => self.start_pending_peer(a),
+                        None => {
+                            self.reconnect = None;
+                            break;
+                        }
+                    },
+                    // Drain stray UDP datagrams while parked so the kernel buffer stays clean.
+                    _ = self.socket.recv_from(&mut buf) => {}
+                    c = ctl.recv(), if ctl_open => match c {
+                        Some(c) => self.control(c),
+                        None => {
+                            self.shutting_down = true;
+                            self.end("host dropped");
+                            break;
+                        }
+                    },
+                }
+                continue;
             }
+
+            self.flush();
+            let mut next_timeout = self.poll_active();
+            if let Some(t) = self.poll_pending() {
+                next_timeout = Some(next_timeout.map_or(t, |cur| cur.min(t)));
+            }
+            if self
+                .ice_disconnected_at
+                .is_some_and(|t| t.elapsed() >= ICE_DISCONNECT_GRACE)
+            {
+                self.ice_disconnected_at = None;
+                self.end("connection lost");
+            }
+            if self.pending_rtc.as_ref().is_some_and(|p| {
+                !p.rtc.is_alive() || p.started_at.elapsed() >= RECONNECT_HANDSHAKE_TIMEOUT
+            }) {
+                self.pending_rtc = None;
+            }
+            if self.rtc.as_ref().is_some_and(|(r, _)| !r.is_alive()) {
+                if self.shutting_down || self.reconnect.is_none() {
+                    self.rtc = None;
+                    self.pending_rtc = None;
+                    break;
+                }
+                self.rtc = None;
+                self.active_source = None;
+                self.ice_disconnected_at = None;
+                self.reason = None;
+                self.out.clear();
+                self.reasm = Reassembler::new();
+                self.write_failing = false;
+                let _ = self.events.send(HostEvent::Reconnecting);
+                if self.pending_rtc.is_none() {
+                    continue;
+                }
+            }
+            let timeout = next_timeout.unwrap_or_else(|| Instant::now() + MAX_IDLE);
             let mut wait = timeout
                 .saturating_duration_since(Instant::now())
                 .min(MAX_IDLE);
-            if !self.out.is_empty() {
+            if self.rtc.is_some() && !self.out.is_empty() {
                 wait = wait.min(WRITE_RETRY);
             }
             tokio::select! {
@@ -424,7 +586,16 @@ impl Driver {
                     Some(c) => self.control(c),
                     None => {
                         ctl_open = false;
+                        self.shutting_down = true;
+                        self.pending_rtc = None;
+                        self.reconnect = None;
                         self.end("host dropped");
+                    }
+                },
+                ans = recv_reconnect(&mut self.reconnect), if self.reconnect.is_some() => match ans {
+                    Some(a) => self.start_pending_peer(a),
+                    None => {
+                        self.reconnect = None;
                     }
                 },
             }
@@ -436,21 +607,79 @@ impl Driver {
         let _ = self.events.send(HostEvent::Disconnected(reason));
     }
 
+    fn start_pending_peer(&mut self, answer: AnswerPayload) {
+        match build_peer(&self.local_rtc, &answer) {
+            Ok((rtc, channel)) => {
+                self.pending_rtc = Some(PendingPeer {
+                    rtc,
+                    channel,
+                    started_at: Instant::now(),
+                });
+            }
+            Err(e) => {
+                tracing::warn!("remote reconnect peer build failed: {e}");
+            }
+        }
+    }
+
+    fn promote_pending(&mut self) {
+        let Some(pending) = self.pending_rtc.take() else {
+            return;
+        };
+        if let Some((mut old, _)) = self.rtc.take() {
+            let _ = old.close();
+        }
+        self.rtc = Some((pending.rtc, pending.channel));
+        self.active_source = None;
+        self.approved = true;
+        self.announced = true;
+        self.ice_disconnected_at = None;
+        self.reason = None;
+        self.out.clear();
+        self.reasm = Reassembler::new();
+        self.chunker = Chunker::new();
+        self.write_failing = false;
+        let new_token = *Uuid::new_v4().as_bytes();
+        if let Some(rh) = &self.reconnect {
+            // Keep accepting the previous token until the phone sends its first message on the
+            // new link, so a tab kill before receiving Hello does not lock it out.
+            let prev = rh.token_tx.borrow().current;
+            rh.token_tx.send_replace(ReconnectTokens {
+                current: new_token,
+                previous: Some(prev),
+            });
+        }
+        let _ = self.events.send(HostEvent::Reconnected {
+            reconnect_token: token_to_hex(new_token),
+        });
+    }
+
     /// Starts a graceful close; the first reason wins.
     fn end(&mut self, reason: &str) {
         if self.reason.is_none() {
             self.reason = Some(reason.into());
         }
-        if let Err(e) = self.rtc.close() {
-            tracing::debug!("remote close failed: {e}");
-            self.rtc.disconnect();
+        if let Some((rtc, _)) = &mut self.rtc {
+            if let Err(e) = rtc.close() {
+                tracing::debug!("remote close failed: {e}");
+                rtc.disconnect();
+            }
         }
     }
 
     fn timeout(&mut self) {
-        if let Err(e) = self.rtc.handle_input(Input::Timeout(Instant::now())) {
-            tracing::debug!("remote timeout failed: {e}");
-            self.end("webrtc error");
+        let now = Instant::now();
+        if let Some((rtc, _)) = &mut self.rtc {
+            if let Err(e) = rtc.handle_input(Input::Timeout(now)) {
+                tracing::debug!("remote timeout failed: {e}");
+                self.end("webrtc error");
+            }
+        }
+        if let Some(pending) = &mut self.pending_rtc {
+            if let Err(e) = pending.rtc.handle_input(Input::Timeout(now)) {
+                tracing::debug!("remote pending timeout failed: {e}");
+                self.pending_rtc = None;
+            }
         }
     }
 
@@ -462,16 +691,34 @@ impl Driver {
                 return;
             }
         };
+        let now = Instant::now();
+        let input = Input::Receive(now, recv);
+        // When a reconnect candidate is handshaking alongside a live peer, route via `accepts`,
+        // but keep packets from the live peer's source address on `self.rtc` since both share
+        // `LocalRtc` ICE credentials.
+        if let Some(pending) = &mut self.pending_rtc {
+            let from_active = self.rtc.is_some() && self.active_source == Some(source);
+            if !from_active && (pending.rtc.accepts(&input) || self.rtc.is_none()) {
+                if let Err(e) = pending.rtc.handle_input(input) {
+                    tracing::debug!("remote pending ignored a datagram from {source}: {e}");
+                }
+                return;
+            }
+        }
         // This `Rtc` owns the socket, so every datagram is for it. A stray one (a scanner, a
         // late STUN reply) must never end the session, only be noted now and then.
-        if let Err(e) = self.rtc.handle_input(Input::Receive(Instant::now(), recv)) {
-            let now = Instant::now();
-            if self
-                .last_input_warn
-                .is_none_or(|t| now.duration_since(t) >= INPUT_WARN_EVERY)
-            {
-                self.last_input_warn = Some(now);
-                tracing::warn!("remote ignored a datagram from {source}: {e}");
+        if let Some((rtc, _)) = &mut self.rtc {
+            match rtc.handle_input(input) {
+                Ok(()) => self.active_source = Some(source),
+                Err(e) => {
+                    if self
+                        .last_input_warn
+                        .is_none_or(|t| now.duration_since(t) >= INPUT_WARN_EVERY)
+                    {
+                        self.last_input_warn = Some(now);
+                        tracing::warn!("remote ignored a datagram from {source}: {e}");
+                    }
+                }
             }
         }
     }
@@ -479,10 +726,28 @@ impl Driver {
     fn control(&mut self, c: Control) {
         match c {
             Control::Approve => self.approved = true,
-            Control::Reject => self.end("rejected"),
-            Control::Shutdown => self.end("disconnected"),
+            Control::EnableReconnect(token) => {
+                if let Some(pair) = self.pair.take() {
+                    self.reconnect =
+                        Some(ReconnectHandle::spawn(pair, token, self.peer_fingerprint));
+                }
+            }
+            Control::Reject => {
+                self.shutting_down = true;
+                self.pair = None;
+                self.reconnect = None;
+                self.pending_rtc = None;
+                self.end("rejected");
+            }
+            Control::Shutdown => {
+                self.shutting_down = true;
+                self.pair = None;
+                self.reconnect = None;
+                self.pending_rtc = None;
+                self.end("disconnected");
+            }
             Control::Send(bytes) => {
-                if !self.approved {
+                if !self.approved || self.rtc.is_none() {
                     return;
                 }
                 match self.chunker.split(&bytes) {
@@ -495,8 +760,11 @@ impl Driver {
 
     /// Writes queued chunks in order until the SCTP buffer is full.
     fn flush(&mut self) {
+        let Some((rtc, channel)) = &mut self.rtc else {
+            return;
+        };
         while let Some(front) = self.out.front() {
-            let Some(mut ch) = self.rtc.channel(self.channel) else {
+            let Some(mut ch) = rtc.channel(*channel) else {
                 break;
             };
             match ch.write(true, front) {
@@ -516,11 +784,15 @@ impl Driver {
         }
     }
 
-    /// Drains `poll_output`, sending datagrams and handling events; returns the next timeout.
-    fn poll(&mut self) -> Instant {
+    /// Drains `poll_output` for the active `Rtc`, sending datagrams and handling events.
+    fn poll_active(&mut self) -> Option<Instant> {
         loop {
-            match self.rtc.poll_output() {
-                Ok(Output::Timeout(t)) => return t,
+            let out = {
+                let (rtc, _) = self.rtc.as_mut()?;
+                rtc.poll_output()
+            };
+            match out {
+                Ok(Output::Timeout(t)) => return Some(t),
                 Ok(Output::Transmit(t)) => {
                     if let Err(e) = self.socket.try_send_to(&t.contents, t.destination) {
                         tracing::debug!("remote udp send failed: {e}");
@@ -530,12 +802,50 @@ impl Driver {
                 Err(e) => {
                     tracing::debug!("remote poll failed: {e}");
                     self.reason.get_or_insert_with(|| "webrtc error".into());
-                    self.rtc.disconnect();
-                    return Instant::now();
+                    if let Some((rtc, _)) = &mut self.rtc {
+                        rtc.disconnect();
+                    }
+                    return Some(Instant::now());
                 }
             }
-            if !self.rtc.is_alive() {
-                return Instant::now();
+            if !self.rtc.as_ref().is_some_and(|(r, _)| r.is_alive()) {
+                return Some(Instant::now());
+            }
+        }
+    }
+
+    /// Drains `poll_output` for an in-flight reconnect candidate without disturbing `self.rtc`.
+    fn poll_pending(&mut self) -> Option<Instant> {
+        loop {
+            let out = {
+                let pending = self.pending_rtc.as_mut()?;
+                pending.rtc.poll_output()
+            };
+            match out {
+                Ok(Output::Timeout(t)) => return Some(t),
+                Ok(Output::Transmit(t)) => {
+                    if let Err(e) = self.socket.try_send_to(&t.contents, t.destination) {
+                        tracing::debug!("remote pending udp send failed: {e}");
+                    }
+                }
+                Ok(Output::Event(Event::Connected)) => {
+                    self.promote_pending();
+                    return Some(Instant::now());
+                }
+                Ok(Output::Event(Event::Closed | Event::ChannelClose(_))) => {
+                    self.pending_rtc = None;
+                    return None;
+                }
+                Ok(Output::Event(_)) => {}
+                Err(e) => {
+                    tracing::debug!("remote pending poll failed: {e}");
+                    self.pending_rtc = None;
+                    return None;
+                }
+            }
+            if !self.pending_rtc.as_ref().is_some_and(|p| p.rtc.is_alive()) {
+                self.pending_rtc = None;
+                return None;
             }
         }
     }
@@ -551,7 +861,12 @@ impl Driver {
                 }
             }
             Event::IceConnectionStateChange(IceConnectionState::Disconnected) => {
-                self.end("connection lost");
+                self.ice_disconnected_at.get_or_insert_with(Instant::now);
+            }
+            Event::IceConnectionStateChange(
+                IceConnectionState::Connected | IceConnectionState::Completed,
+            ) => {
+                self.ice_disconnected_at = None;
             }
             Event::Closed | Event::ChannelClose(_) => self.end("closed by phone"),
             Event::ChannelData(cd) => {
@@ -562,6 +877,11 @@ impl Driver {
                 match self.reasm.push(&cd.data) {
                     Ok(Some(frame)) => match serde_json::from_slice::<ClientMsg>(&frame) {
                         Ok(m) => {
+                            if let Some(rh) = &self.reconnect {
+                                if rh.token_tx.borrow().previous.is_some() {
+                                    rh.token_tx.send_modify(|t| t.previous = None);
+                                }
+                            }
                             let _ = self.events.send(HostEvent::ClientMessage(m));
                         }
                         Err(e) => tracing::warn!("skipped unknown client frame: {e}"),

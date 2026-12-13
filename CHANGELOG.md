@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.31.1
+
+- **Persistent Remote Relay sessions on mobile**: Remote Relay sessions now survive phone minimization, screen locks, and mobile OS background tab kills until you explicitly click **Disconnect** on either device. Short app switches stay connected automatically with a 90 s ICE grace period and instant wake probe; if the mobile OS kills the tab, reopening `xadecode.com/remote` on the same Wi-Fi offers a 1-tap **Reconnect** (pinned to your phone's DTLS identity with rotating reconnect tokens, no QR re-scan or second desktop **Allow**) and returns to your last open chat.
+
 ## 0.31.0
 
 - **Xade is now Xade Code**: the app, site and docs use the new name, the website moved to xadecode.com, and updates are announced on [@xadecode](https://x.com/xadecode) on X.

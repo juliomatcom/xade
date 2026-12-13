@@ -313,11 +313,17 @@ impl Relay {
         std::mem::take(&mut self.dirty)
     }
 
-    pub fn hello() -> HostMsg {
+    pub fn hello(reconnect_token: Option<String>) -> HostMsg {
         HostMsg::Hello {
             xade_version: env!("CARGO_PKG_VERSION").into(),
             protocol_version: PROTOCOL_VERSION,
+            reconnect_token,
         }
+    }
+
+    pub fn clear_subscription(&mut self) {
+        self.subscribed = None;
+        self.skip.clear();
     }
 
     // ---- sessions list ----
@@ -596,6 +602,8 @@ impl Relay {
                 }
                 Vec::new()
             }
+            ClientMsg::Ping => vec![HostMsg::Ping],
+            ClientMsg::Disconnect => Vec::new(),
         }
     }
 

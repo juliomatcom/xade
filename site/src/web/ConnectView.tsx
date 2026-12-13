@@ -1,11 +1,11 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { href } from "../i18n";
 import { HowItWorks } from "./HowItWorks.tsx";
 import { rich, useT } from "./useT.ts";
 import { Providers } from "./Providers.tsx";
 import type { Prepared } from "./rtc.ts";
 
-export type Phase = "instructions" | "invalid" | "preparing" | "ready" | "awaiting" | "closed" | "error";
+export type Phase = "instructions" | "invalid" | "preparing" | "ready" | "awaiting" | "reconnect" | "closed" | "error";
 
 /** Two overlapping speech bubbles, like the "chats" icon that opens sessions on the desktop. */
 export function ChatsIcon({ size = 20 }: { size?: number }) {
@@ -71,6 +71,65 @@ export function Welcome({ phase }: { phase: "instructions" | "invalid" | "closed
         <p>{t("promise")}</p>
         <a className="cta" href={href("/#install")}>{t("get_desktop")}</a>
       </section>
+    </div>
+  );
+}
+
+const RECONNECT_TIMEOUT_MS = 20_000;
+
+/** Previously approved session: one tap reconnects without scanning a new QR code (same Wi-Fi). */
+export function Reconnect({
+  prepared,
+  failed,
+  onRetry,
+  onForget,
+}: {
+  prepared: Prepared | null;
+  failed?: boolean;
+  onRetry(): void;
+  onForget(): void;
+}) {
+  const t = useT();
+  const [connecting, setConnecting] = useState(false);
+  const [unreachable, setUnreachable] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+
+  useEffect(() => {
+    clearTimeout(timer.current);
+    setConnecting(false);
+    setUnreachable(false);
+    return () => clearTimeout(timer.current);
+  }, [prepared, failed]);
+
+  const tapReconnect = () => {
+    if (!prepared) return;
+    window.open(prepared.pairUrl, "_blank");
+    setConnecting(true);
+    setUnreachable(false);
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => {
+      setConnecting(false);
+      setUnreachable(true);
+    }, RECONNECT_TIMEOUT_MS);
+  };
+
+  const isUnreachable = unreachable || Boolean(failed);
+
+  return (
+    <div className="card">
+      <Hero title={t("title_reconnect")} />
+      <p className="muted">{t("reconnect_intro")}</p>
+      {isUnreachable && <p className="alert">{t("reconnect_unreachable")}</p>}
+      {isUnreachable ? (
+        <button className="primary big" onClick={onRetry}>
+          {t("try_again")}
+        </button>
+      ) : (
+        <button className="primary big" disabled={!prepared || connecting} onClick={tapReconnect}>
+          {!prepared ? t("preparing") : connecting ? t("reconnect_connecting") : t("reconnect_btn")}
+        </button>
+      )}
+      <button onClick={onForget}>{t("forget_device")}</button>
     </div>
   );
 }

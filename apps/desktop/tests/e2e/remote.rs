@@ -108,7 +108,13 @@ fn a_phone_pairs_lists_sessions_and_drives_them() {
     x.wait_until("hello and sessions", |_| {
         sessions(&phone).is_some_and(|s| s.len() >= 3)
     });
-    assert!(matches!(phone.inbox()[0], HostMsg::Hello { .. }));
+    let reconnect_token = match &phone.inbox()[0] {
+        HostMsg::Hello {
+            reconnect_token: Some(t),
+            ..
+        } => t.clone(),
+        other => panic!("expected Hello with reconnect_token, got {other:?}"),
+    };
     let list = sessions(&phone).unwrap();
     let single = list
         .iter()
@@ -275,8 +281,38 @@ fn a_phone_pairs_lists_sessions_and_drives_them() {
         })
     });
 
-    // The phone leaves; the desktop stops sharing and says so.
+    // The phone drops unexpectedly (e.g. mobile OS kills the backgrounded browser); the desktop
+    // keeps sharing and waits for a reconnect using the saved session token.
     phone.close();
+    x.wait_for("the relay to wait for reconnect", |ui| {
+        ui.state().remote.phase() == Phase::Reconnecting
+    });
+    assert!(x.ui.state().remote.phase().is_sharing());
+
+    // A freshly opened browser reconnects using the saved offer, pinned DTLS cert, and reconnect
+    // token, without scanning a new QR code or clicking Allow again.
+    let mut phone2 = phone.reconnect_from(&rt, &qr_url);
+    assert!(phone2
+        .open_reconnect_link(&reconnect_token)
+        .starts_with("HTTP/1.1 200"));
+    phone2.connect(&rt);
+    x.wait_for("reconnected", |ui| {
+        matches!(ui.state().remote.phase(), Phase::Connected { .. })
+    });
+    x.wait_until("hello and sessions after reconnect", |_| {
+        sessions(&phone2).is_some_and(|s| s.len() >= 3)
+    });
+    let rotated_token = match &phone2.inbox()[0] {
+        HostMsg::Hello {
+            reconnect_token: Some(t),
+            ..
+        } => t.clone(),
+        other => panic!("expected Hello with rotated reconnect_token, got {other:?}"),
+    };
+    assert_ne!(rotated_token, reconnect_token);
+
+    // Explicit disconnect from the phone ends sharing and invalidates reconnect.
+    phone2.disconnect();
     x.wait_for("the relay to end", |ui| {
         ui.state().remote.phase() == Phase::Disconnected
     });

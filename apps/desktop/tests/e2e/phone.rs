@@ -29,6 +29,7 @@ pub struct Phone {
     pub offer: OfferPayload,
     pub answer: AnswerPayload,
     pub sas: u16,
+    cert: str0m::config::DtlsCert,
     inbox: Arc<Mutex<Vec<HostMsg>>>,
     ctl: mpsc::UnboundedSender<Ctl>,
     chunker: Chunker,
@@ -47,6 +48,22 @@ struct Runner {
 impl Phone {
     /// Reads the QR link and builds the answer, as the web page would.
     pub fn scan(rt: &tokio::runtime::Handle, qr_url: &str) -> Phone {
+        let provider = Arc::new(str0m::crypto::from_feature_flags());
+        let cert = provider.dtls_provider.generate_certificate().unwrap();
+        Self::scan_with_cert(rt, qr_url, cert)
+    }
+
+    /// Rebuilds a fresh connection using the same pinned DTLS certificate (like IndexedDB on the
+    /// phone browser) so reconnect proves the same device.
+    pub fn reconnect_from(&self, rt: &tokio::runtime::Handle, qr_url: &str) -> Phone {
+        Self::scan_with_cert(rt, qr_url, self.cert.clone())
+    }
+
+    fn scan_with_cert(
+        rt: &tokio::runtime::Handle,
+        qr_url: &str,
+        cert: str0m::config::DtlsCert,
+    ) -> Phone {
         let offer = OfferPayload::unpack(qr_url.strip_prefix(QR_BASE_URL).unwrap()).unwrap();
         let socket = rt
             .block_on(UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)))
@@ -54,6 +71,7 @@ impl Phone {
         let local = socket.local_addr().unwrap();
         let mut rtc = Rtc::builder()
             .set_crypto_provider(Arc::new(str0m::crypto::from_feature_flags()))
+            .set_dtls_cert(cert.clone())
             .build(Instant::now());
         rtc.add_local_candidate(Candidate::host(local, "udp").unwrap());
         let (creds, fingerprint, channel);
@@ -95,6 +113,7 @@ impl Phone {
             offer,
             answer,
             sas,
+            cert,
             inbox: inbox.clone(),
             ctl,
             chunker: Chunker::new(),
@@ -111,11 +130,17 @@ impl Phone {
 
     /// Opens the desktop's `/pair` link, as tapping Connect does.
     pub fn open_pair_link(&self) -> String {
-        let path = format!(
-            "/pair?t={}&ans={}",
-            self.offer.token_hex(),
-            self.answer.pack().unwrap()
-        );
+        self.open_link_with_token(&self.offer.token_hex())
+    }
+
+    /// Opens the desktop's `/pair` link using the session's reconnect token, as tapping Reconnect
+    /// does after the phone browser was suspended or killed.
+    pub fn open_reconnect_link(&self, reconnect_token: &str) -> String {
+        self.open_link_with_token(reconnect_token)
+    }
+
+    fn open_link_with_token(&self, token: &str) -> String {
+        let path = format!("/pair?t={token}&ans={}", self.answer.pack().unwrap());
         let mut s = TcpStream::connect((Ipv4Addr::LOCALHOST, self.offer.http_port)).unwrap();
         write!(s, "GET {path} HTTP/1.1\r\nHost: x\r\n\r\n").unwrap();
         let mut out = String::new();
@@ -139,6 +164,12 @@ impl Phone {
 
     pub fn close(&self) {
         let _ = self.ctl.send(Ctl::Close);
+    }
+
+    /// Explicitly disconnects (like clicking Disconnect in the phone menu), telling the desktop
+    /// to end sharing instead of waiting for a reconnect.
+    pub fn disconnect(&mut self) {
+        self.send(&ClientMsg::Disconnect);
     }
 
     /// Everything received so far, oldest first.

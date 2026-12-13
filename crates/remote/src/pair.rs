@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
+use tokio::sync::watch;
 use tokio::time::{timeout, timeout_at, Instant};
 
 use crate::payload::AnswerPayload;
@@ -41,6 +42,12 @@ impl PairListener {
     /// Serves until one valid request arrives, then drops the listener. Invalid requests get
     /// an error response and do not end the wait. `Err(Expired)` once the TTL passes.
     pub async fn accept_pair(self) -> Result<AnswerPayload, RemoteError> {
+        self.accept_pair_ref().await
+    }
+
+    /// Like [`accept_pair`](Self::accept_pair), borrowing `self` so the caller can later convert
+    /// the bound listener into a [`ReconnectListener`] once the user approves the pairing.
+    pub async fn accept_pair_ref(&self) -> Result<AnswerPayload, RemoteError> {
         loop {
             let (mut stream, peer) = match timeout_at(self.deadline, self.listener.accept()).await {
                 Err(_) => return Err(RemoteError::Expired),
@@ -51,7 +58,7 @@ impl PairListener {
                 Ok(Ok(c)) => c,
             };
             let outcome = match timeout(READ_TIMEOUT, read_head(&mut stream)).await {
-                Ok(Ok(head)) => handle(&head, &self.token),
+                Ok(Ok(head)) => handle(&head, &self.token, None, None),
                 Ok(Err(e)) => {
                     tracing::debug!("pair read from {peer} failed: {e}");
                     Err(400)
@@ -65,6 +72,76 @@ impl PairListener {
                 }
                 Err(code) => {
                     tracing::debug!("pair request from {peer} rejected: {code}");
+                    respond(&mut stream, code, reason(code), "").await;
+                }
+            }
+        }
+    }
+
+    /// Reuses the bound TCP port for reconnects authenticated with `tokens` and pinned to the
+    /// approved phone's DTLS `expected_fingerprint` (no TTL).
+    pub fn into_reconnect(
+        self,
+        tokens: watch::Receiver<ReconnectTokens>,
+        expected_fingerprint: [u8; 32],
+    ) -> ReconnectListener {
+        ReconnectListener {
+            listener: self.listener,
+            tokens,
+            expected_fingerprint,
+        }
+    }
+}
+
+/// Active reconnect token plus the previous one while the phone has not yet confirmed receipt.
+#[derive(Clone, Copy)]
+pub struct ReconnectTokens {
+    pub current: [u8; 16],
+    pub previous: Option<[u8; 16]>,
+}
+
+/// Keeps the `/pair` port open for an already-approved phone to re-establish WebRTC using the
+/// session's rotating reconnect token and pinned DTLS fingerprint. Dropping it closes the port.
+pub struct ReconnectListener {
+    listener: TcpListener,
+    tokens: watch::Receiver<ReconnectTokens>,
+    expected_fingerprint: [u8; 32],
+}
+
+impl ReconnectListener {
+    /// Waits for the next valid reconnect answer. Invalid requests are rejected without stopping.
+    pub async fn accept(&self) -> Result<AnswerPayload, RemoteError> {
+        loop {
+            let (mut stream, peer) = match self.listener.accept().await {
+                Ok(c) => c,
+                Err(e) => {
+                    tracing::debug!("reconnect accept failed: {e}");
+                    continue;
+                }
+            };
+            let outcome = match timeout(READ_TIMEOUT, read_head(&mut stream)).await {
+                Ok(Ok(head)) => {
+                    let tokens = *self.tokens.borrow();
+                    handle(
+                        &head,
+                        &tokens.current,
+                        tokens.previous.as_ref(),
+                        Some(&self.expected_fingerprint),
+                    )
+                }
+                Ok(Err(e)) => {
+                    tracing::debug!("reconnect read from {peer} failed: {e}");
+                    Err(400)
+                }
+                Err(_) => Err(400),
+            };
+            match outcome {
+                Ok(answer) => {
+                    respond(&mut stream, 200, "OK", OK_BODY).await;
+                    return Ok(answer);
+                }
+                Err(code) => {
+                    tracing::debug!("reconnect request from {peer} rejected: {code}");
                     respond(&mut stream, code, reason(code), "").await;
                 }
             }
@@ -113,7 +190,12 @@ async fn read_head(stream: &mut TcpStream) -> std::io::Result<Vec<u8>> {
 }
 
 /// `Err` carries the HTTP status to answer with.
-fn handle(head: &[u8], token: &[u8; 16]) -> Result<AnswerPayload, u16> {
+fn handle(
+    head: &[u8],
+    token: &[u8; 16],
+    previous_token: Option<&[u8; 16]>,
+    expected_fingerprint: Option<&[u8; 32]>,
+) -> Result<AnswerPayload, u16> {
     let text = std::str::from_utf8(head).map_err(|_| 400u16)?;
     let line = text.lines().next().ok_or(400u16)?;
     let mut parts = line.split(' ');
@@ -137,10 +219,18 @@ fn handle(head: &[u8], token: &[u8; 16]) -> Result<AnswerPayload, u16> {
         }
     }
     let presented = t.and_then(decode_token).ok_or(403u16)?;
-    if !ct_eq(&presented, token) {
+    let matches_current = ct_eq(&presented, token);
+    let matches_prev = previous_token.is_some_and(|prev| ct_eq(&presented, prev));
+    if !matches_current && !matches_prev {
         return Err(403);
     }
-    AnswerPayload::unpack(ans.ok_or(400u16)?).map_err(|_| 400)
+    let answer = AnswerPayload::unpack(ans.ok_or(400u16)?).map_err(|_| 400u16)?;
+    if let Some(expected) = expected_fingerprint {
+        if !ct_eq_slice(&answer.fingerprint, expected) {
+            return Err(403);
+        }
+    }
+    Ok(answer)
 }
 
 fn decode_token(s: &str) -> Option<[u8; 16]> {
@@ -159,7 +249,11 @@ fn decode_token(s: &str) -> Option<[u8; 16]> {
 
 /// Constant-time equality for the 128-bit token.
 fn ct_eq(a: &[u8; 16], b: &[u8; 16]) -> bool {
-    a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
+    ct_eq_slice(a, b)
+}
+
+fn ct_eq_slice(a: &[u8], b: &[u8]) -> bool {
+    a.len() == b.len() && a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
 }
 
 #[cfg(test)]

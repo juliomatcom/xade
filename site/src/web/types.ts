@@ -80,7 +80,7 @@ export type RemoteDelta =
 export type HostMsg =
   | { type: "disconnect"; reason: string }
   | { type: "ping" }
-  | { type: "hello"; xade_version: string; protocol_version: number }
+  | { type: "hello"; xade_version: string; protocol_version: number; reconnect_token?: string | null }
   | { type: "sessions"; items: RemoteSessionSummary[] }
   | {
       type: "session_snapshot";
@@ -101,4 +101,6 @@ export type ClientMsg =
   | { type: "send"; id: string; kind: SessionKind; text: string; steer: boolean }
   | { type: "interrupt"; id: string; kind: SessionKind }
   | { type: "respond_permission"; session_id: string; request_id: string; allow: boolean; enable_auto: boolean }
-  | { type: "resume_broadcasts"; multi_id: string };
+  | { type: "resume_broadcasts"; multi_id: string }
+  | { type: "ping" }
+  | { type: "disconnect" };

@@ -195,6 +195,10 @@ pub enum HostMsg {
     Hello {
         xade_version: String,
         protocol_version: u32,
+        /// Presented to `/pair` on reconnect so an already-approved phone can re-establish
+        /// WebRTC without scanning a new QR code or asking for Allow again.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        reconnect_token: Option<String>,
     },
     Sessions {
         items: Vec<RemoteSessionSummary>,
@@ -251,6 +255,10 @@ pub enum ClientMsg {
     ResumeBroadcasts {
         multi_id: String,
     },
+    /// Liveness probe sent by the phone after waking from a long background pause.
+    Ping,
+    /// The phone user explicitly ended the session: stop sharing and invalidate reconnect.
+    Disconnect,
 }
 
 #[cfg(test)]
@@ -302,6 +310,7 @@ mod tests {
             HostMsg::Hello {
                 xade_version: "0.29.2".into(),
                 protocol_version: PROTOCOL_VERSION,
+                reconnect_token: Some("0123456789abcdef0123456789abcdef".into()),
             },
             HostMsg::Sessions {
                 items: vec![summary],
@@ -403,6 +412,7 @@ mod tests {
             ClientMsg::ResumeBroadcasts {
                 multi_id: "a".into(),
             },
+            ClientMsg::Disconnect,
         ] {
             let s = serde_json::to_string(&m).unwrap();
             assert_eq!(serde_json::from_str::<ClientMsg>(&s).unwrap(), m);

@@ -13,7 +13,7 @@ pub mod stun;
 pub use chunk::{Chunker, Reassembler, MAX_CHUNK_PAYLOAD, MAX_FRAME_SIZE};
 pub use host::{AnswerSender, HostEvent, PendingHost, RemoteHost};
 pub use net::{local_lan_ipv4s, primary_lan_ipv4};
-pub use pair::{PairListener, PAIR_TTL};
+pub use pair::{PairListener, ReconnectListener, PAIR_TTL};
 pub use payload::{AnswerPayload, OfferPayload, QR_BASE_URL};
 pub use proto::*;
 pub use sdp::{answer_to_sdp, offer_to_sdp, parse_sdp_fingerprint};

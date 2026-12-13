@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use tokio::sync::mpsc::UnboundedReceiver;
-use xade_remote::{HostEvent, HostMsg, PendingHost, RemoteError, RemoteHost, PAIR_TTL};
+use xade_remote::{ClientMsg, HostEvent, HostMsg, PendingHost, RemoteError, RemoteHost, PAIR_TTL};
 use xade_runtime::AppEvent;
 
 use super::relay::{Deps, Relay, Seed};
@@ -93,9 +93,10 @@ async fn go(r: &mut Run, bind: Option<Ipv4Addr>) -> Phase {
         }
     }
     host.approve();
-    // Held until this function returns: the computer stays awake while the phone is attached.
+    let reconnect_token = host.enable_reconnect();
+    // Held until this function returns: the computer stays awake while sharing is active.
     let _awake = SleepGuard::acquire();
-    let lost = connected(r, &mut host).await;
+    let lost = connected(r, &mut host, &reconnect_token).await;
     if lost {
         host.shutdown();
     } else {
@@ -161,6 +162,7 @@ async fn approval(r: &mut Run, host: &mut RemoteHost) -> Approval {
                     r.set(Phase::Awaiting { code: sas_code });
                 }
                 Some(HostEvent::Disconnected(_)) | None => return Approval::Lost,
+                Some(HostEvent::Reconnecting | HostEvent::Reconnected { .. }) => {}
                 Some(HostEvent::ClientMessage(_)) => {}
             },
             _ = &mut connect, if !ready => return Approval::TimedOut,
@@ -197,11 +199,14 @@ async fn farewell(host: &mut RemoteHost) {
     .await;
 }
 
-/// True when the phone was lost; false when the user ended it.
-async fn connected(r: &mut Run, host: &mut RemoteHost) -> bool {
+/// True when the phone explicitly disconnected or the link ended; false when the desktop user
+/// stopped sharing.
+async fn connected(r: &mut Run, host: &mut RemoteHost, initial_token: &str) -> bool {
     let since = Instant::now();
-    let mut first = vec![super::relay::Relay::hello()];
-    first.push(r.relay.sessions().await);
+    let first = vec![
+        super::relay::Relay::hello(Some(initial_token.to_string())),
+        r.relay.sessions().await,
+    ];
     if !push(host, first) {
         return true;
     }
@@ -209,27 +214,49 @@ async fn connected(r: &mut Run, host: &mut RemoteHost) -> bool {
         since,
         sessions: r.relay.open_count(),
     });
+    let mut link_up = true;
     let mut tick = tokio::time::interval(Duration::from_millis(250));
     let mut ping = tokio::time::interval_at(tokio::time::Instant::now() + PING_EVERY, PING_EVERY);
     loop {
         tokio::select! {
             ev = host.next_event() => match ev {
+                Some(HostEvent::ClientMessage(ClientMsg::Disconnect)) => {
+                    return true;
+                }
                 Some(HostEvent::ClientMessage(m)) => {
                     let out = r.relay.on_client(m).await;
-                    if !push(host, out) { return true; }
+                    if link_up && !push(host, out) { return true; }
+                }
+                Some(HostEvent::Reconnecting) => {
+                    link_up = false;
+                    r.relay.clear_subscription();
+                    r.set(Phase::Reconnecting);
+                }
+                Some(HostEvent::Reconnected { reconnect_token }) => {
+                    link_up = true;
+                    r.relay.clear_subscription();
+                    let first = vec![
+                        super::relay::Relay::hello(Some(reconnect_token)),
+                        r.relay.sessions().await,
+                    ];
+                    if !push(host, first) { return true; }
+                    r.set(Phase::Connected {
+                        since,
+                        sessions: r.relay.open_count(),
+                    });
                 }
                 Some(HostEvent::AwaitingApproval { .. }) => {}
                 Some(HostEvent::Disconnected(_)) | None => return true,
             },
             Some(ev) = r.tee_rx.recv() => {
                 let out = r.relay.on_event(ev);
-                if !push(host, out) { return true; }
+                if link_up && !push(host, out) { return true; }
             }
             _ = ping.tick() => {
-                if !push(host, vec![HostMsg::Ping]) { return true; }
+                if link_up && !push(host, vec![HostMsg::Ping]) { return true; }
             }
             _ = tick.tick() => {
-                if r.relay.take_dirty() {
+                if link_up && r.relay.take_dirty() {
                     let sessions = r.relay.sessions().await;
                     if !push(host, vec![sessions]) { return true; }
                     r.set(Phase::Connected { since, sessions: r.relay.open_count() });

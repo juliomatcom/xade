@@ -661,6 +661,8 @@ pub const ZH_TW: Strings = Strings {
         remote_allow: "允許",
         remote_reject: "拒絕",
         remote_connected: "手機已連線",
+        remote_reconnecting: "手機已暫停",
+        remote_reconnecting_note: "正在等待手機重新連線。在手機上重新開啟 Xade Code Remote 並點擊「重新連線」，無需重新掃描。",
         remote_sessions_shared: |n| format!("已分享 {n} 個開啟的工作階段"),
         remote_awake_note: "手機連線期間電腦不會進入休眠。",
         remote_disconnect: "中斷連線",

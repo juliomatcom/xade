@@ -14,6 +14,113 @@ const BUFFER_HIGH = 1 << 20;
 const OPEN_TIMEOUT_MS = 5 * 60 * 1000;
 /// The desktop pings every 10 s; this long without any traffic means the link is dead.
 export const LIVENESS_MS = 25_000;
+/// After being hidden at least this long, probe the desktop immediately on resume.
+const RESUME_HIDE_MS = 15_000;
+/// How long to wait for the desktop's reply to a resume probe before offering Reconnect.
+const RESUME_PROBE_MS = 4_000;
+
+const CERT_DB = "xade_remote";
+const CERT_STORE = "certs";
+const CERT_KEY = "dtls";
+const CERT_MARGIN_MS = 60_000;
+/// Request a 1-year cert (the WebRTC spec cap) so pinned reconnects do not silently expire after 30 days.
+const CERT_LIFETIME_MS = 365 * 24 * 60 * 60 * 1000;
+
+let cachedCert: RTCCertificate | null = null;
+let cachedCertPersisted = false;
+
+function openCertDb(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(CERT_DB, 1);
+    req.onupgradeneeded = () => {
+      if (!req.result.objectStoreNames.contains(CERT_STORE)) {
+        req.result.createObjectStore(CERT_STORE);
+      }
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function loadCertFromDb(): Promise<RTCCertificate | null> {
+  if (typeof indexedDB === "undefined") return null;
+  try {
+    const db = await openCertDb();
+    try {
+      return await new Promise((resolve, reject) => {
+        const tx = db.transaction(CERT_STORE, "readonly");
+        const req = tx.objectStore(CERT_STORE).get(CERT_KEY);
+        req.onsuccess = () => resolve((req.result as RTCCertificate | undefined) ?? null);
+        req.onerror = () => reject(req.error);
+      });
+    } finally {
+      db.close();
+    }
+  } catch {
+    return null;
+  }
+}
+
+/** Saves `cert` to IndexedDB and reads it back to confirm it will survive a tab kill. */
+async function saveCertToDb(cert: RTCCertificate): Promise<boolean> {
+  if (typeof indexedDB === "undefined") return false;
+  try {
+    const db = await openCertDb();
+    try {
+      await new Promise<void>((resolve, reject) => {
+        const tx = db.transaction(CERT_STORE, "readwrite");
+        tx.objectStore(CERT_STORE).put(cert, CERT_KEY);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+    } finally {
+      db.close();
+    }
+    const readBack = await loadCertFromDb();
+    return Boolean(readBack && readBack.expires === cert.expires);
+  } catch {
+    return false;
+  }
+}
+
+async function generateCert(): Promise<RTCCertificate> {
+  try {
+    return await RTCPeerConnection.generateCertificate({
+      name: "ECDSA",
+      namedCurve: "P-256",
+      expires: CERT_LIFETIME_MS,
+    } as AlgorithmIdentifier);
+  } catch {
+    // Fallback if a browser rejects an explicit `expires` value.
+    return await RTCPeerConnection.generateCertificate({ name: "ECDSA", namedCurve: "P-256" } as EcKeyGenParams);
+  }
+}
+
+/** Returns a stable DTLS certificate persisted in IndexedDB so reconnects prove the same device. */
+async function getPinnedCert(): Promise<{ cert: RTCCertificate | null; persisted: boolean }> {
+  const now = Date.now();
+  if (cachedCert && cachedCert.expires > now + CERT_MARGIN_MS) {
+    return { cert: cachedCert, persisted: cachedCertPersisted };
+  }
+  const stored = await loadCertFromDb();
+  if (stored && stored.expires > now + CERT_MARGIN_MS) {
+    cachedCert = stored;
+    cachedCertPersisted = true;
+    return { cert: stored, persisted: true };
+  }
+  if (typeof RTCPeerConnection === "undefined" || typeof RTCPeerConnection.generateCertificate !== "function") {
+    return { cert: null, persisted: false };
+  }
+  try {
+    const cert = await generateCert();
+    const persisted = await saveCertToDb(cert);
+    cachedCert = cert;
+    cachedCertPersisted = persisted;
+    return { cert, persisted };
+  } catch {
+    return { cert: null, persisted: false };
+  }
+}
 
 export interface Prepared {
   pc: RTCPeerConnection;
@@ -22,6 +129,8 @@ export interface Prepared {
   pairUrl: string;
   /// The 4 digits both screens must show.
   sas: string;
+  /// True when the DTLS certificate was persisted to IndexedDB and will survive a tab kill.
+  certPersisted: boolean;
 }
 
 function iceGathered(pc: RTCPeerConnection): Promise<void> {
@@ -41,8 +150,12 @@ function iceGathered(pc: RTCPeerConnection): Promise<void> {
 }
 
 /** Builds the connection and the answer to hand to the desktop. */
-export async function prepare(offer: Offer): Promise<Prepared> {
-  const pc = new RTCPeerConnection({ iceServers: [{ urls: "stun:stun.cloudflare.com:3478" }] });
+export async function prepare(offer: Offer, tokenOverride?: string): Promise<Prepared> {
+  const { cert, persisted: certPersisted } = await getPinnedCert();
+  const pc = new RTCPeerConnection({
+    iceServers: [{ urls: "stun:stun.cloudflare.com:3478" }],
+    ...(cert ? { certificates: [cert] } : {}),
+  });
   // Negotiated on both sides (the host never announces it), and made before the answer so the
   // SDP carries the application section either way.
   const dc = pc.createDataChannel("xade-v1", { negotiated: true, id: 0 });
@@ -55,14 +168,22 @@ export async function prepare(offer: Offer): Promise<Prepared> {
   const answer = parseAnswerSdp(sdp);
   const packedAnswer = packAnswer(answer);
   const sas = formatSas(await sasCode(offer.fingerprint, answer.fingerprint));
-  const pairUrl = `http://${offer.lanIps[0]}:${offer.httpPort}/pair?t=${tokenHex(offer)}&ans=${packedAnswer}`;
-  return { pc, dc, packedAnswer, pairUrl, sas };
+  const tok = tokenOverride ?? tokenHex(offer);
+  const pairUrl = `http://${offer.lanIps[0]}:${offer.httpPort}/pair?t=${tok}&ans=${packedAnswer}`;
+  return { pc, dc, packedAnswer, pairUrl, sas, certPersisted };
 }
 
 export interface LinkHandlers {
   onOpen(): void;
   onMessage(msg: HostMsg): void;
   onClose(): void;
+  /** Called when the desktop explicitly ended sharing (instead of an unexpected drop). */
+  onHostDisconnect?(): void;
+}
+
+export interface LinkOptions {
+  /** Override the initial open timeout, or pass `null` to disable it (used on the Reconnect screen). */
+  openTimeoutMs?: number | null;
 }
 
 /** The protocol over the open channel: chunk out, reassemble in. */
@@ -74,29 +195,63 @@ export class Link {
   /// `close()` was called here: the only state that makes `send` refuse by itself.
   private manuallyClosed = false;
   private opened = false;
+  private hiddenAt: number | null = null;
   private giveUp: ReturnType<typeof setTimeout> | undefined;
   private watchdog: ReturnType<typeof setTimeout> | undefined;
   private readonly p: Prepared;
   private readonly end: () => void;
+  private readonly onVisibility: () => void;
 
-  /** Re-arms the liveness timer: silence for `LIVENESS_MS` ends the link. */
-  private alive(): void {
+  /** Re-arms the liveness timer: silence for `ms` while visible ends the link. */
+  private alive(ms: number = LIVENESS_MS): void {
     clearTimeout(this.watchdog);
+    if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
     this.watchdog = setTimeout(() => {
       this.end();
       this.close();
-    }, LIVENESS_MS);
+    }, ms);
   }
 
-  constructor(p: Prepared, h: LinkHandlers) {
+  constructor(p: Prepared, h: LinkHandlers, options?: LinkOptions) {
     this.p = p;
-    const end = () => {
+    this.onVisibility = () => {
+      if (!this.opened || this.closed || this.manuallyClosed) return;
+      if (document.visibilityState === "hidden") {
+        this.hiddenAt = Date.now();
+        clearTimeout(this.watchdog);
+        return;
+      }
+      const hiddenMs = this.hiddenAt !== null ? Date.now() - this.hiddenAt : 0;
+      this.hiddenAt = null;
+      const state = this.p.pc.connectionState;
+      if (this.p.dc.readyState !== "open" || state === "failed" || state === "closed") {
+        this.end();
+        this.close();
+        return;
+      }
+      if (hiddenMs >= RESUME_HIDE_MS) {
+        // After a long hide (e.g. past desktop's 90 s ICE grace), probe immediately instead of
+        // waiting a full 25 s on a dead link.
+        this.send({ type: "ping" });
+        this.alive(RESUME_PROBE_MS);
+        return;
+      }
+      this.alive();
+    };
+    const end = (hostEnded = false) => {
       clearTimeout(this.watchdog);
+      if (typeof document !== "undefined") {
+        document.removeEventListener("visibilitychange", this.onVisibility);
+      }
       if (this.closed) return;
       this.closed = true;
-      h.onClose();
+      if (hostEnded && h.onHostDisconnect) h.onHostDisconnect();
+      else h.onClose();
     };
-    this.end = end;
+    this.end = () => end(false);
+    if (typeof document !== "undefined") {
+      document.addEventListener("visibilitychange", this.onVisibility);
+    }
     p.dc.onopen = () => {
       if (this.manuallyClosed) return;
       this.opened = true;
@@ -107,14 +262,17 @@ export class Link {
     };
     // Until the channel has opened, a failure is not final: pasting the answer by hand can take
     // longer than the browser's ICE checks last, and they resume once the desktop answers.
-    p.dc.onclose = () => this.opened && end();
-    p.dc.onerror = () => this.opened && end();
+    p.dc.onclose = () => this.opened && end(false);
+    p.dc.onerror = () => this.opened && end(false);
     p.pc.onconnectionstatechange = () => {
       // "disconnected" can heal (a Wi-Fi blip); only a final state ends the session.
       const state = p.pc.connectionState;
-      if (state === "closed" || (state === "failed" && this.opened)) end();
+      if (state === "closed" || (state === "failed" && this.opened)) end(false);
     };
-    this.giveUp = setTimeout(() => this.opened || end(), OPEN_TIMEOUT_MS);
+    const openTimeoutMs = options?.openTimeoutMs === undefined ? OPEN_TIMEOUT_MS : options.openTimeoutMs;
+    if (openTimeoutMs !== null) {
+      this.giveUp = setTimeout(() => this.opened || end(false), openTimeoutMs);
+    }
     p.dc.onmessage = (ev: MessageEvent) => {
       if (!(ev.data instanceof ArrayBuffer)) return;
       // Any traffic, even half a large frame, shows the link is alive.
@@ -126,7 +284,7 @@ export class Link {
         if (msg.type === "ping") return;
         if (msg.type === "disconnect") {
           // The desktop ended it on purpose: no waiting for the transport to notice.
-          end();
+          end(true);
           this.close();
           return;
         }
@@ -157,6 +315,9 @@ export class Link {
     this.closed = true;
     clearTimeout(this.giveUp);
     clearTimeout(this.watchdog);
+    if (typeof document !== "undefined") {
+      document.removeEventListener("visibilitychange", this.onVisibility);
+    }
     this.p.dc.close();
     this.p.pc.close();
   }

@@ -29,7 +29,7 @@ The phone never sees your settings, credentials or quota. Typed text and screens
 - The page on `xadecode.com/remote` is static. It runs in your phone's browser and only receives what your computer sends it over the peer-to-peer link.
 - The link is encrypted, and the 4-digit code ties it to the QR code you scanned. Until you click Allow, Xade Code ignores everything the phone sends and sends it nothing.
 - The QR code includes your computer's public address as well as its local one, plus a one-time token. It expires with the code, but do not share a picture of it.
-- While a phone is connected the computer stays awake. Stopping sharing, closing Xade Code or the phone leaving ends the link.
+- While sharing is active the computer stays awake. Clicking **Disconnect** on either device or closing Xade Code ends the session and invalidates the reconnect token.
 
 ## Away from your network
 
@@ -39,4 +39,4 @@ On the same local network (Wi-Fi or Ethernet) the phone connects with one tap. T
 
 - **macOS** asks once to let Xade Code find devices on your local network. Allow it, or the phone cannot reach the computer.
 - A firewall that blocks incoming UDP, or Wi-Fi with client isolation (some guest and office networks), stops the link. Xade Code says it could not reach the phone after 20 seconds.
-- **iOS** pauses a page in the background. Keep the page open and the screen on; if it is suspended, scan the QR code again.
+- **Mobile backgrounding:** Short app switches keep the connection alive. If iOS or Android suspends or kills the browser tab in the background, reopen `xadecode.com/remote` on the same Wi-Fi and tap **Reconnect** — the page reuses your approved session without scanning a new QR code or clicking Allow again (same Wi-Fi only; over mobile data, scan again).

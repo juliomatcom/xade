@@ -260,6 +260,22 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                     action = Some(Action::Stop);
                 }
             }
+            Phase::Reconnecting => {
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new("\u{25CF}").color(theme::warn()));
+                    ui.label(theme::title(t.remote_reconnecting, 16.0));
+                });
+                ui.add_space(4.0);
+                ui.label(
+                    RichText::new(t.remote_reconnecting_note)
+                        .small()
+                        .color(theme::text_muted()),
+                );
+                ui.add_space(12.0);
+                if ui.button(t.remote_disconnect).clicked() {
+                    action = Some(Action::Stop);
+                }
+            }
             Phase::Disconnected | Phase::Expired | Phase::Failed(_) => {
                 let (msg, detail) = match &phase {
                     Phase::Failed(Failure::NoLan) => (t.remote_failed, Some(t.remote_no_lan)),

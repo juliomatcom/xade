@@ -40,6 +40,8 @@ pub enum Phase {
         since: Instant,
         sessions: usize,
     },
+    /// The phone dropped or was suspended; waiting for it to reconnect without a new QR.
+    Reconnecting,
     /// The phone left, or was lost, after pairing.
     Disconnected,
     Expired,
@@ -56,6 +58,7 @@ impl Phase {
                 | Phase::Connecting
                 | Phase::Awaiting { .. }
                 | Phase::Connected { .. }
+                | Phase::Reconnecting
         )
     }
 }

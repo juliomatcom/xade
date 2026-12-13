@@ -47,7 +47,7 @@ impl Phone {
 
 /// Builds the phone from the QR url and returns its answer.
 async fn phone_from_qr(qr: &str) -> (AnswerPayload, Phone, PhoneRunner) {
-    phone_advertising(qr, vec![]).await
+    phone_with_cert(qr, vec![], None).await
 }
 
 /// The phone, answering with `candidates` instead of none.
@@ -55,13 +55,22 @@ async fn phone_advertising(
     qr: &str,
     candidates: Vec<(Ipv4Addr, u16)>,
 ) -> (AnswerPayload, Phone, PhoneRunner) {
+    phone_with_cert(qr, candidates, None).await
+}
+
+async fn phone_with_cert(
+    qr: &str,
+    candidates: Vec<(Ipv4Addr, u16)>,
+    cert: Option<str0m::config::DtlsCert>,
+) -> (AnswerPayload, Phone, PhoneRunner) {
     let packed = qr.strip_prefix(QR_BASE_URL).unwrap();
     let offer = OfferPayload::unpack(packed).unwrap();
     let sdp = offer_to_sdp(&offer);
 
     // Our synthesized offer SDP must be acceptable to a real SDP stack.
+    let provider = Arc::new(str0m::crypto::from_feature_flags());
     let mut scratch = Rtc::builder()
-        .set_crypto_provider(Arc::new(str0m::crypto::from_feature_flags()))
+        .set_crypto_provider(provider.clone())
         .build(Instant::now());
     scratch
         .sdp_api()
@@ -72,9 +81,11 @@ async fn phone_advertising(
     // client, controlled ICE, and no candidates advertised.
     let socket = UdpSocket::bind((LO, 0)).await.unwrap();
     let local = socket.local_addr().unwrap();
-    let mut rtc = Rtc::builder()
-        .set_crypto_provider(Arc::new(str0m::crypto::from_feature_flags()))
-        .build(Instant::now());
+    let mut builder = Rtc::builder().set_crypto_provider(provider);
+    if let Some(c) = cert {
+        builder = builder.set_dtls_cert(c);
+    }
+    let mut rtc = builder.build(Instant::now());
     rtc.add_local_candidate(Candidate::host(local, "udp").unwrap());
     let (creds, fingerprint, channel);
     {
@@ -491,4 +502,183 @@ async fn a_slow_manual_paste_still_connects() {
         next(&mut host).await,
         HostEvent::AwaitingApproval { .. }
     ));
+}
+
+#[tokio::test]
+async fn approved_phone_reconnects_rotates_token_and_pins_fingerprint() {
+    let pending = PendingHost::start(LO, vec![LO], Duration::from_secs(30))
+        .await
+        .unwrap();
+    let pair_port = pending.pair_port();
+    let qr_token = pending.offer().token_hex();
+    let qr = pending.qr_url().to_string();
+    let waiter = tokio::spawn(pending.wait_for_answer());
+
+    let provider = str0m::crypto::from_feature_flags();
+    let phone_cert = provider.dtls_provider.generate_certificate().unwrap();
+
+    let (answer1, phone1, runner1) = phone_with_cert(&qr, vec![], Some(phone_cert.clone())).await;
+    let resp = http_get(
+        pair_port,
+        &format!("/pair?t={qr_token}&ans={}", answer1.pack().unwrap()),
+    )
+    .await;
+    assert!(resp.starts_with("HTTP/1.1 200"));
+    let mut host = waiter.await.unwrap().unwrap();
+    tokio::spawn(runner1.run());
+
+    assert_eq!(
+        next(&mut host).await,
+        HostEvent::AwaitingApproval {
+            sas_code: phone1.sas
+        }
+    );
+    host.approve();
+    let token1 = host.enable_reconnect();
+    assert_ne!(token1, qr_token);
+
+    // Wait briefly for EnableReconnect to spawn the reconnect listener.
+    tokio::time::sleep(Duration::from_millis(20)).await;
+
+    // 1. Original QR token is rejected.
+    let (answer_qr, _, _) = phone_with_cert(&qr, vec![], Some(phone_cert.clone())).await;
+    let resp = http_get(
+        pair_port,
+        &format!("/pair?t={qr_token}&ans={}", answer_qr.pack().unwrap()),
+    )
+    .await;
+    assert!(resp.starts_with("HTTP/1.1 403"));
+
+    // 2. Valid token with a DIFFERENT DTLS fingerprint (attacker) is rejected with 403.
+    let (attacker_ans, _, _) = phone_from_qr(&qr).await;
+    assert_ne!(attacker_ans.fingerprint, answer1.fingerprint);
+    let resp = http_get(
+        pair_port,
+        &format!("/pair?t={token1}&ans={}", attacker_ans.pack().unwrap()),
+    )
+    .await;
+    assert!(resp.starts_with("HTTP/1.1 403"));
+
+    // 3. Phone 1 drops unexpectedly -> host stays alive in Reconnecting.
+    phone1.ctl.send(PhoneCtl::Close).unwrap();
+    assert_eq!(next(&mut host).await, HostEvent::Reconnecting);
+
+    // 4. Same phone (same pinned DTLS cert) reconnects -> succeeds and rotates token.
+    let (answer2, mut phone2, runner2) =
+        phone_with_cert(&qr, vec![], Some(phone_cert.clone())).await;
+    let resp = http_get(
+        pair_port,
+        &format!("/pair?t={token1}&ans={}", answer2.pack().unwrap()),
+    )
+    .await;
+    assert!(resp.starts_with("HTTP/1.1 200"));
+    tokio::spawn(runner2.run());
+    let token2 = match next(&mut host).await {
+        HostEvent::Reconnected { reconnect_token } => reconnect_token,
+        other => panic!("expected Reconnected, got {other:?}"),
+    };
+    assert_ne!(token2, token1);
+
+    // 5. Before phone2 sends its first message, old token1 is still accepted (grace window in
+    //    case the phone was killed before receiving Hello), and does not knock off phone2.
+    let (answer_grace, _, _) = phone_with_cert(&qr, vec![], Some(phone_cert.clone())).await;
+    let resp = http_get(
+        pair_port,
+        &format!("/pair?t={token1}&ans={}", answer_grace.pack().unwrap()),
+    )
+    .await;
+    assert!(resp.starts_with("HTTP/1.1 200"));
+
+    phone2.send(&ClientMsg::Subscribe {
+        id: "s1".into(),
+        kind: SessionKind::Single,
+    });
+    assert_eq!(
+        next(&mut host).await,
+        HostEvent::ClientMessage(ClientMsg::Subscribe {
+            id: "s1".into(),
+            kind: SessionKind::Single
+        })
+    );
+
+    // Once phone2 has sent a message on the new link, old token1 is rejected with 403.
+    let (answer_stale, _, _) = phone_with_cert(&qr, vec![], Some(phone_cert.clone())).await;
+    let resp = http_get(
+        pair_port,
+        &format!("/pair?t={token1}&ans={}", answer_stale.pack().unwrap()),
+    )
+    .await;
+    assert!(resp.starts_with("HTTP/1.1 403"));
+
+    // 6. A reconnect answer whose peer never connects must NOT knock off the live phone2.
+    let (dead_ans, _dead_phone, _dead_runner) =
+        phone_with_cert(&qr, vec![], Some(phone_cert.clone())).await;
+    let resp = http_get(
+        pair_port,
+        &format!("/pair?t={token2}&ans={}", dead_ans.pack().unwrap()),
+    )
+    .await;
+    assert!(resp.starts_with("HTTP/1.1 200"));
+    phone2.send(&ClientMsg::Ping);
+    assert_eq!(
+        next(&mut host).await,
+        HostEvent::ClientMessage(ClientMsg::Ping)
+    );
+
+    // 7. Reconnect succeeds even while the old peer is actively sending UDP traffic and the HTTP
+    //    request arrives in slow chunks (exercises cancel-safety of the reconnect listener).
+    let (answer3, mut phone3, runner3) =
+        phone_with_cert(&qr, vec![], Some(phone_cert.clone())).await;
+    let udp_port = pending_udp_port_from_qr(&qr);
+    let flooder = UdpSocket::bind((LO, 0)).await.unwrap();
+    let flood_task = tokio::spawn(async move {
+        for _ in 0..80 {
+            let _ = flooder.send_to(b"noise", (LO, udp_port)).await;
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    });
+    let raw_req = format!(
+        "GET /pair?t={token2}&ans={} HTTP/1.1\r\nHost: x\r\n\r\n",
+        answer3.pack().unwrap()
+    );
+    let mut s = TcpStream::connect((LO, pair_port)).await.unwrap();
+    let mid = raw_req.len() / 2;
+    s.write_all(&raw_req.as_bytes()[..mid]).await.unwrap();
+    // Wait long enough for the host's active select! loop to wake on UDP & MAX_IDLE many times.
+    tokio::time::sleep(Duration::from_millis(250)).await;
+    s.write_all(&raw_req.as_bytes()[mid..]).await.unwrap();
+    let mut resp = String::new();
+    s.read_to_string(&mut resp).await.unwrap();
+    assert!(resp.starts_with("HTTP/1.1 200"), "got: {resp}");
+    let _ = flood_task.await;
+
+    tokio::spawn(runner3.run());
+    let token3 = match next(&mut host).await {
+        HostEvent::Reconnected { reconnect_token } => reconnect_token,
+        other => panic!("expected Reconnected, got {other:?}"),
+    };
+    assert_ne!(token3, token2);
+
+    phone3.send(&ClientMsg::Subscribe {
+        id: "s2".into(),
+        kind: SessionKind::Single,
+    });
+    assert_eq!(
+        next(&mut host).await,
+        HostEvent::ClientMessage(ClientMsg::Subscribe {
+            id: "s2".into(),
+            kind: SessionKind::Single
+        })
+    );
+
+    // Explicit shutdown closes the reconnect listener too.
+    host.shutdown();
+    assert!(matches!(next(&mut host).await, HostEvent::Disconnected(_)));
+    assert!(TcpStream::connect((LO, pair_port)).await.is_err());
+}
+
+fn pending_udp_port_from_qr(qr: &str) -> u16 {
+    OfferPayload::unpack(qr.strip_prefix(QR_BASE_URL).unwrap())
+        .unwrap()
+        .udp_port
 }

@@ -5,7 +5,7 @@ import type { Offer } from "./codec.ts";
 import { href } from "../i18n";
 import { useT } from "./useT.ts";
 import { Providers } from "./Providers.tsx";
-import { ChatsIcon, Pairing, Welcome } from "./ConnectView.tsx";
+import { ChatsIcon, Pairing, Reconnect, Welcome } from "./ConnectView.tsx";
 import type { Phase } from "./ConnectView.tsx";
 import { Link, prepare } from "./rtc.ts";
 import type { Prepared } from "./rtc.ts";
@@ -13,13 +13,53 @@ import { Sidebar } from "./Sidebar.tsx";
 import { WaveGrid } from "./WaveGrid.tsx";
 import { initialState, reduce } from "./store.ts";
 import type { State } from "./store.ts";
-import type { ClientMsg, HostMsg, RemoteSessionSummary } from "./types.ts";
+import type { ClientMsg, HostMsg, RemoteSessionSummary, SessionKind } from "./types.ts";
 
-function readOffer(): Offer | null | "none" {
+const SAVED_KEY = "xade_remote_session";
+
+interface SavedSession {
+  packedOffer: string;
+  reconnectToken: string;
+  lastSession?: { id: string; kind: SessionKind };
+}
+
+function loadSaved(): SavedSession | null {
+  try {
+    const raw = localStorage.getItem(SAVED_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<SavedSession>;
+    if (typeof parsed.packedOffer !== "string" || typeof parsed.reconnectToken !== "string") return null;
+    return {
+      packedOffer: parsed.packedOffer,
+      reconnectToken: parsed.reconnectToken,
+      lastSession: parsed.lastSession,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function saveSession(s: SavedSession): void {
+  try {
+    localStorage.setItem(SAVED_KEY, JSON.stringify(s));
+  } catch {
+    // Private browsing or full storage: reconnect still works until tab reload.
+  }
+}
+
+function clearSaved(): void {
+  try {
+    localStorage.removeItem(SAVED_KEY);
+  } catch {
+    // Ignore storage errors.
+  }
+}
+
+function readOffer(): { packed: string; offer: Offer } | null | "none" {
   const h = location.hash.replace(/^#/, "");
   if (!h) return "none";
   try {
-    return unpackOffer(h);
+    return { packed: h, offer: unpackOffer(h) };
   } catch {
     return null;
   }
@@ -38,44 +78,152 @@ export default function App() {
   // The session just asked for, until its snapshot arrives.
   const [picked, setPicked] = useState<string | null>(null);
   const [stalled, setStalled] = useState(false);
+  const [reconnectFailed, setReconnectFailed] = useState(false);
   const t = useT();
   const link = useRef<Link | null>(null);
   const started = useRef(false);
+  const certPersistedRef = useRef(false);
+  const packedOfferRef = useRef<string | null>(null);
+  const reconnectTokenRef = useRef<string | null>(null);
+  const lastSessionRef = useRef<{ id: string; kind: SessionKind } | null>(null);
+  const pendingResubscribeRef = useRef<{ id: string; kind: SessionKind } | null>(null);
 
   const send = useCallback((m: ClientMsg) => {
     if (!link.current) console.warn("remote: no link");
     link.current?.send(m);
   }, []);
 
+  const startReconnect = useCallback((saved: SavedSession) => {
+    let offer: Offer;
+    try {
+      offer = unpackOffer(saved.packedOffer);
+    } catch {
+      clearSaved();
+      setPhase("instructions");
+      return;
+    }
+    packedOfferRef.current = saved.packedOffer;
+    reconnectTokenRef.current = saved.reconnectToken;
+    lastSessionRef.current = saved.lastSession ?? null;
+    pendingResubscribeRef.current = saved.lastSession ?? null;
+    link.current?.close();
+    link.current = null;
+    setPrepared(null);
+    setReconnectFailed(false);
+    setPhase("reconnect");
+    prepare(offer, saved.reconnectToken).then(
+      (p) => {
+        certPersistedRef.current = p.certPersisted;
+        setPrepared(p);
+        let didOpen = false;
+        link.current = new Link(
+          p,
+          {
+            onOpen: () => {
+              didOpen = true;
+            },
+            onMessage: (m: HostMsg) => {
+              if (m.type === "hello") {
+                setPhase("ready");
+                if (m.reconnect_token && packedOfferRef.current && certPersistedRef.current) {
+                  reconnectTokenRef.current = m.reconnect_token;
+                  saveSession({
+                    packedOffer: packedOfferRef.current,
+                    reconnectToken: m.reconnect_token,
+                    lastSession: lastSessionRef.current ?? undefined,
+                  });
+                }
+              }
+              if (m.type === "sessions" && pendingResubscribeRef.current) {
+                const target = pendingResubscribeRef.current;
+                pendingResubscribeRef.current = null;
+                if (m.items.some((s) => s.id === target.id && s.kind === target.kind)) {
+                  link.current?.send({ type: "subscribe", id: target.id, kind: target.kind });
+                  setPicked(target.id);
+                  setStalled(false);
+                } else {
+                  setPicked(null);
+                }
+              }
+              dispatch(m);
+            },
+            onHostDisconnect: () => {
+              clearSaved();
+              reconnectTokenRef.current = null;
+              setPhase("closed");
+            },
+            onClose: () => {
+              if (!didOpen) return;
+              const current = loadSaved();
+              if (current) startReconnect(current);
+              else setPhase("closed");
+            },
+          },
+          { openTimeoutMs: null },
+        );
+      },
+      () => setReconnectFailed(true),
+    );
+  }, []);
+
   useEffect(() => {
     if (started.current) return;
     started.current = true;
-    const offer = readOffer();
+    const scanned = readOffer();
     // The offer holds the pairing token: keep it out of history and synced tabs.
-    if (offer !== "none") history.replaceState(null, "", location.pathname);
-    if (offer === "none") return;
-    if (offer === null) {
+    if (scanned !== "none") history.replaceState(null, "", location.pathname);
+    if (scanned === "none") {
+      const saved = loadSaved();
+      if (saved) startReconnect(saved);
+      return;
+    }
+    if (scanned === null) {
       setPhase("invalid");
       return;
     }
+    clearSaved();
+    packedOfferRef.current = scanned.packed;
+    reconnectTokenRef.current = null;
+    lastSessionRef.current = null;
+    pendingResubscribeRef.current = null;
     setPhase("preparing");
-    prepare(offer).then(
+    prepare(scanned.offer).then(
       (p) => {
+        certPersistedRef.current = p.certPersisted;
         setPrepared(p);
         setPhase("ready");
         link.current = new Link(p, {
           onOpen: () => setPhase("awaiting"),
-          onMessage: (m: HostMsg) => dispatch(m),
-          onClose: () => setPhase("closed"),
+          onMessage: (m: HostMsg) => {
+            if (m.type === "hello" && m.reconnect_token && packedOfferRef.current && certPersistedRef.current) {
+              reconnectTokenRef.current = m.reconnect_token;
+              saveSession({
+                packedOffer: packedOfferRef.current,
+                reconnectToken: m.reconnect_token,
+                lastSession: lastSessionRef.current ?? undefined,
+              });
+            }
+            dispatch(m);
+          },
+          onHostDisconnect: () => {
+            clearSaved();
+            reconnectTokenRef.current = null;
+            setPhase("closed");
+          },
+          onClose: () => {
+            const saved = loadSaved();
+            if (saved) startReconnect(saved);
+            else setPhase("closed");
+          },
         });
       },
       () => setPhase("error"),
     );
-  }, []);
+  }, [startReconnect]);
 
-  const connected = state.hello && phase !== "closed" && phase !== "error";
+  const connected = state.hello && phase !== "closed" && phase !== "error" && phase !== "reconnect";
 
-  // Closing, reloading or leaving the page drops the link and every open session: always warn.
+  // Leaving or reloading closes the active link; warn before navigating away.
   const leaving = useRef(false);
   useEffect(() => {
     if (!connected) return;
@@ -131,11 +279,36 @@ export default function App() {
     setPicked(s.id);
     setStalled(false);
     setMenu(false);
+    lastSessionRef.current = { id: s.id, kind: s.kind };
+    if (packedOfferRef.current && reconnectTokenRef.current && certPersistedRef.current) {
+      saveSession({
+        packedOffer: packedOfferRef.current,
+        reconnectToken: reconnectTokenRef.current,
+        lastSession: { id: s.id, kind: s.kind },
+      });
+    }
   };
   const disconnect = () => {
     setMore(false);
-    link.current?.close();
+    clearSaved();
+    reconnectTokenRef.current = null;
+    const current = link.current;
+    link.current = null;
+    current?.send({ type: "disconnect" });
+    // Let the disconnect frame flush before tearing down SCTP.
+    setTimeout(() => current?.close(), 80);
     setPhase("closed");
+  };
+  const forget = () => {
+    clearSaved();
+    reconnectTokenRef.current = null;
+    packedOfferRef.current = null;
+    lastSessionRef.current = null;
+    pendingResubscribeRef.current = null;
+    link.current?.close();
+    link.current = null;
+    setPrepared(null);
+    setPhase("instructions");
   };
 
   const opened = state.opened;
@@ -148,11 +321,13 @@ export default function App() {
   const paired = phase === "preparing" || phase === "ready" || phase === "awaiting";
   const label = connected
     ? t("status_connected")
-    : phase === "awaiting"
-      ? t("status_confirm")
-      : paired
-        ? t("status_pairing")
-        : t("status_not_connected");
+    : phase === "reconnect"
+      ? t("status_reconnecting")
+      : phase === "awaiting"
+        ? t("status_confirm")
+        : paired
+          ? t("status_pairing")
+          : t("status_not_connected");
 
   let main;
   if (connected) {
@@ -169,6 +344,18 @@ export default function App() {
       <div className="card plain">
         <Providers caption={t("select_session")} />
       </div>
+    );
+  } else if (phase === "reconnect") {
+    main = (
+      <Reconnect
+        prepared={prepared}
+        failed={reconnectFailed}
+        onRetry={() => {
+          const current = loadSaved();
+          if (current) startReconnect(current);
+        }}
+        onForget={forget}
+      />
     );
   } else if (paired) {
     main = <Pairing phase={phase} prepared={prepared} sas={prepared?.sas ?? null} />;
@@ -199,7 +386,7 @@ export default function App() {
 
         </div>
         <span className={`conn${connected ? " on" : ""}`}>
-          <span className={`dot ${connected ? "running" : paired ? "approval" : "idle"}`} /> {label}
+          <span className={`dot ${connected ? "running" : paired || phase === "reconnect" ? "approval" : "idle"}`} /> {label}
         </span>
         <div className="more">
           <button className="icon" onClick={() => setMore((v) => !v)} aria-label={t("menu_aria")} aria-haspopup="menu" aria-expanded={more}>
