@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.30.2
+
+- **Reliable Remote Relay over mobile data & slow links**: fixed manual copy/paste pairing over 5G and Wi-Fi (pre-open ICE backoff no longer mutes the channel, and the desktop DTLS timer starts fresh when you paste the answer), added an explicit **Disconnect** farewell + 25 s liveness watchdog so the phone updates immediately when desktop disconnects, kept phone screens awake via Screen Wake Lock while connected, and added a built-in how-it-works walkthrough in the desktop Remote Relay modal.
+
 ## 0.30.1
 
 - **Cleaner Antigravity replies**: internal `<update_steps_note />` markers emitted by Antigravity are now stripped outside code blocks instead of appearing in chat or splitting into standalone messages in Team feeds.

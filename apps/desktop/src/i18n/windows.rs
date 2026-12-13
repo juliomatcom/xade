@@ -348,6 +348,8 @@ pub struct Strings {
     pub remote_title: &'static str,
     /// Idle state.
     pub remote_idle_note: &'static str,
+    /// The four steps shown before sharing starts.
+    pub remote_how: [&'static str; 4],
     /// Start button.
     pub remote_start: &'static str,
     /// Shown while the pairing code is made.
@@ -772,6 +774,12 @@ pub const EN: Strings = Strings {
     top_remote_relay_tip: "Control your sessions from a phone or browser (pair on your local network, then stay connected peer-to-peer)",
     remote_title: "Remote Relay",
     remote_idle_note: "Control your sessions from a phone or browser. Pair on the same local network for one-tap setup, or paste the answer manually to connect over mobile data. The link is peer-to-peer with no cloud relay or account; switching networks mid-session ends it, so scan again.",
+    remote_how: [
+        "Click Start sharing: Xade shows a QR code.",
+        "Scan it with your phone's camera and open the page.",
+        "Check both screens show the same 4-digit code, then click Allow here.",
+        "Drive your sessions from the phone, straight to this computer.",
+    ],
     remote_start: "Start sharing",
     remote_starting: "Starting…",
     remote_scan: "Scan this code with your phone's camera. On mobile data, paste the answer below instead. Switching networks ends the link; scan again.",

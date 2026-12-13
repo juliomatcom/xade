@@ -3,6 +3,7 @@
 //! so a minimized window never stalls it.
 
 mod dialog;
+mod how;
 mod relay;
 mod session;
 mod sleep;

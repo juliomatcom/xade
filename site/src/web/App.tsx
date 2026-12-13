@@ -159,23 +159,25 @@ export default function App() {
   return (
     <div className="app">
       <header className="topbar">
-        <button
-          className="icon"
-          onClick={() => {
-            setMenu((v) => !v);
-            setCollapsed((v) => !v);
-          }}
-          aria-label={t("sessions_aria")}
-          title={t("sessions_aria")}
-        >
-          <ChatsIcon />
-        </button>
-        <a href={href("/")} className="brand">
-          <img src="/favicon.svg" width={22} height={22} alt="Xade" />
-          <span>Xade</span>
-          <span className="badge brand-badge">Remote</span>
-        </a>
-        <span className="spacer" />
+        <div className="top-left">
+          <button
+            className="icon"
+            onClick={() => {
+              setMenu((v) => !v);
+              setCollapsed((v) => !v);
+            }}
+            aria-label={t("sessions_aria")}
+            title={t("sessions_aria")}
+          >
+            <ChatsIcon />
+          </button>
+          <a href={href("/")} className="brand">
+            <img src="/favicon.svg" width={22} height={22} alt="Xade" />
+            <span>Xade</span>
+            <span className="badge brand-badge">Remote</span>
+          </a>
+
+        </div>
         <span className={`conn${connected ? " on" : ""}`}>
           <span className={`dot ${connected ? "running" : paired ? "approval" : "idle"}`} /> {label}
         </span>

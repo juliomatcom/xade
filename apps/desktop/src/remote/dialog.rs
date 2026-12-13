@@ -142,11 +142,21 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
         ui.add_space(8.0);
         match &phase {
             Phase::Idle => {
-                ui.label(t.remote_idle_note);
+                super::how::paint_link(ui);
+                ui.add_space(8.0);
+                super::how::steps(ui, t.remote_how);
+                ui.add_space(4.0);
+                ui.label(
+                    RichText::new(t.remote_idle_note)
+                        .small()
+                        .color(theme::text_muted()),
+                );
                 ui.add_space(12.0);
-                if ui.add(controls::primary_button(t.remote_start)).clicked() {
-                    action = Some(Action::Start);
-                }
+                ui.vertical_centered(|ui| {
+                    if ui.add(controls::primary_button(t.remote_start)).clicked() {
+                        action = Some(Action::Start);
+                    }
+                });
             }
             Phase::Starting => {
                 ui.label(RichText::new(t.remote_starting).color(theme::text_muted()));
