@@ -164,7 +164,11 @@ textarea { font: inherit; color: var(--fg); background: var(--bg); border: 1px s
 .perm { display: flex; flex-wrap: wrap; gap: 10px; justify-content: space-between; padding: 10px 12px; background: rgba(210, 153, 34, .1); border-top: 1px solid var(--warn); }
 .perm-sum { max-height: 4.5em; overflow: hidden; overflow-wrap: anywhere; }
 .perm-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.composer { display: flex; align-items: flex-end; gap: 8px; padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--panel); }
+.composer-wrap { padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); background: var(--bg); }
+.composer { display: flex; align-items: flex-end; gap: 8px; padding: 6px; background: var(--hover); border: 1.5px solid var(--line-hi); border-radius: 10px; }
+.composer:focus-within { border-color: var(--accent); }
+.composer textarea { flex: 1; min-width: 0; background: transparent; border: 0; padding: 6px 8px; }
+.composer textarea:focus-visible { outline: none; }
 
 /* Markdown */
 .md p { margin: 0 0 .6em; overflow-wrap: anywhere; } .md > :last-child { margin-bottom: 0; }
@@ -172,7 +176,18 @@ textarea { font: inherit; color: var(--fg); background: var(--bg); border: 1px s
 .md a { color: var(--accent-hi); text-decoration: underline; }
 .md code { font: 13px var(--font-mono); background: var(--panel-hi); padding: 1px 4px; border-radius: 3px; }
 .md blockquote { margin: 0 0 .6em; padding-left: 10px; border-left: 3px solid var(--line-hi); color: var(--mute); }
-.md-h { font-weight: 700; color: var(--fg); }
+.md h1, .md h2, .md h3, .md h4, .md h5, .md h6 { margin: .9em 0 .4em; color: var(--fg); font-weight: 700; line-height: 1.3; }
+.md > :first-child { margin-top: 0; }
+.md h1 { font-size: 1.35em; } .md h2 { font-size: 1.2em; } .md h3 { font-size: 1.08em; } .md h4, .md h5, .md h6 { font-size: 1em; }
+.md hr { border: 0; border-top: 1px solid var(--line-hi); margin: 1em 0; }
+.md li { margin: .15em 0; } .md li > p { margin: 0; }
+.md li:has(> input[type="checkbox"]) { list-style: none; margin-left: -18px; }
+.md input[type="checkbox"] { accent-color: var(--accent); margin-right: 6px; vertical-align: -1px; }
+.md del { color: var(--mute); }
+.md-table-wrap { max-width: 100%; overflow-x: auto; margin: 0 0 .6em; border: 1px solid var(--line); }
+.md-table-wrap table { border-collapse: collapse; min-width: 100%; font-size: .93em; }
+.md th, .md td { padding: 6px 10px; border: 1px solid var(--line); text-align: left; vertical-align: top; }
+.md th { background: var(--raised); color: var(--fg); font-weight: 600; white-space: nowrap; }
 .code { position: relative; margin: 0 0 .6em; padding: 10px; background: var(--terminal); border: 1px solid var(--line); overflow-x: auto; }
 .code code, .md .code code { background: none; padding: 0; font: 12.5px var(--font-mono); }
 .code-lang { position: absolute; top: 2px; right: 6px; font-size: 10px; color: var(--mute); }
@@ -189,14 +204,13 @@ textarea { font: inherit; color: var(--fg); background: var(--bg); border: 1px s
 
 
 /* Never scroll sideways: every flex link in the chain may shrink, long content wraps or scrolls inside its own box. */
-.app, .body, .work, .chat, .transcript, .composer, .chat-head, .banner, .perm { min-width: 0; max-width: 100%; }
+.app, .body, .work, .chat, .transcript, .composer-wrap, .composer, .chat-head, .banner, .perm { min-width: 0; max-width: 100%; }
 .topbar { min-width: 0; }
 .brand, .conn { min-width: 0; }
 .conn { overflow: hidden; text-overflow: ellipsis; }
 .msg, .tool, .tool-body, .md { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
 .tool-body pre, .md pre { max-width: 100%; overflow-x: auto; }
 .md img, .md video { max-width: 100%; height: auto; }
-.md table { display: block; max-width: 100%; overflow-x: auto; }
 .md code { overflow-wrap: anywhere; }
 @media (max-width: 460px) { .brand-badge, .brand span { display: none; } .topbar { gap: 8px; padding: 0 8px; } }
 
@@ -219,3 +233,8 @@ textarea { font: inherit; color: var(--fg); background: var(--bg); border: 1px s
 .msg.broadcast::before { left: -10px; background: var(--broadcast-border); clip-path: polygon(0 0, 100% 0, 100% 100%); }
 .msg.broadcast::after { left: -9px; top: 0; width: 10px; height: 10px; background: var(--broadcast-bg); clip-path: polygon(0 0, 100% 0, 100% 100%); }
 .transcript { padding-left: 20px; padding-right: 20px; }
+
+/* Rounded like the app's message boxes (10px); the corner that carries the tail stays square. */
+.msg.user, .msg.broadcast { border-radius: 10px; }
+.msg.user { border-top-right-radius: 0; }
+.msg.broadcast { border-top-left-radius: 0; }

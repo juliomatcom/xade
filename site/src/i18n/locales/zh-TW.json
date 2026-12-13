@@ -1428,7 +1428,7 @@
     "resume_broadcasts": "恢復廣播",
     "paused_after": "廣播已在 {{n}} 次跳轉後暫停。",
     "you": "你",
-    "placeholder_team": "傳訊息給團隊（@代號 可指定對象）",
+    "placeholder_team": "傳訊息給團隊（#代號 可指定對象）",
     "placeholder": "輸入訊息",
     "stop": "停止",
     "send": "傳送",

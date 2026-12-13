@@ -182,7 +182,7 @@ export function ChatView(props: {
                     #{m.handle}
                     {m.targets.length > 0 && <span className="muted"> → {m.targets.map((x) => `#${x}`).join(" ")}</span>}
                   </div>
-                  <p className="plain">{m.text}</p>
+                  <Markdown text={m.text} />
                 </div>
               ) : (
                 <div key={m.id} className="msg assistant">
@@ -211,39 +211,41 @@ export function ChatView(props: {
         <PermissionBanner key={p.request_id} p={p} send={send} />
       ))}
 
-      <form
-        className="composer"
-        onSubmit={(e) => {
-          e.preventDefault();
-          submit();
-        }}
-      >
-        <textarea
-          ref={area}
-          rows={1}
-          value={text}
-          placeholder={isMulti ? t("placeholder_team") : t("placeholder")}
-          onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && matchMedia("(hover: hover)").matches) {
-              e.preventDefault();
-              submit();
-            }
+      <div className="composer-wrap">
+        <form
+          className="composer"
+          onSubmit={(e) => {
+            e.preventDefault();
+            submit();
           }}
-        />
-        {running && (
-          <button type="button" className="stop" aria-label={t("stop")} title={t("stop")} onClick={() => send({ type: "interrupt", id: opened.id, kind: opened.kind })}>
-            <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
-              <rect x="5" y="5" width="14" height="14" fill="currentColor" />
+        >
+          <textarea
+            ref={area}
+            rows={1}
+            value={text}
+            placeholder={isMulti ? t("placeholder_team") : t("placeholder")}
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && matchMedia("(hover: hover)").matches) {
+                e.preventDefault();
+                submit();
+              }
+            }}
+          />
+          {running && (
+            <button type="button" className="stop" aria-label={t("stop")} title={t("stop")} onClick={() => send({ type: "interrupt", id: opened.id, kind: opened.kind })}>
+              <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
+                <rect x="5" y="5" width="14" height="14" fill="currentColor" />
+              </svg>
+            </button>
+          )}
+          <button type="submit" className="primary send" aria-label={t("send")} title={t("send")} disabled={!text.trim()}>
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M12 19V5M5 12l7-7 7 7" />
             </svg>
           </button>
-        )}
-        <button type="submit" className="primary send" aria-label={t("send")} title={t("send")} disabled={!text.trim()}>
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <path d="M12 19V5M5 12l7-7 7 7" />
-          </svg>
-        </button>
-      </form>
+        </form>
+      </div>
     </section>
   );
 }

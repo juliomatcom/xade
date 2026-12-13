@@ -1428,7 +1428,7 @@
     "resume_broadcasts": "Reanudar difusiones",
     "paused_after": "Difusiones pausadas tras {{n}} saltos.",
     "you": "Tú",
-    "placeholder_team": "Escribe al equipo (@nombre para dirigirte a alguien)",
+    "placeholder_team": "Escribe al equipo (#nombre para dirigirte a alguien)",
     "placeholder": "Escribe un mensaje",
     "stop": "Detener",
     "send": "Enviar",

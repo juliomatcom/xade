@@ -1428,7 +1428,7 @@
     "resume_broadcasts": "Wznów rozgłaszanie",
     "paused_after": "Rozgłaszanie wstrzymane po {{n}} przeskokach.",
     "you": "Ty",
-    "placeholder_team": "Napisz do zespołu (@nazwa, aby zwrócić się do kogoś)",
+    "placeholder_team": "Napisz do zespołu (#nazwa, aby zwrócić się do kogoś)",
     "placeholder": "Wiadomość",
     "stop": "Stop",
     "send": "Wyślij",

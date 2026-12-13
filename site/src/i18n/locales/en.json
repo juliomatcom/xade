@@ -1428,7 +1428,7 @@
     "resume_broadcasts": "Resume broadcasts",
     "paused_after": "Broadcasts paused after {{n}} hops.",
     "you": "You",
-    "placeholder_team": "Message the team (@handle to target)",
+    "placeholder_team": "Message the team (#handle to target)",
     "placeholder": "Message",
     "stop": "Stop",
     "send": "Send",
