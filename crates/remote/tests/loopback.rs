@@ -901,12 +901,16 @@ async fn half_open_peer_parks_after_pause_after_and_ignores_stray_source_for_kee
     while probe_sock.try_recv_from(&mut buf).is_ok() {}
     tokio::time::advance(Duration::from_secs(15)).await;
     tokio::task::yield_now().await;
-    let (n, _) = tokio::time::timeout(Duration::from_secs(1), probe_sock.recv_from(&mut buf))
-        .await
-        .expect("keepalive to original phone address")
-        .unwrap();
-    assert_eq!(n, 20);
-    assert_eq!(&buf[0..2], &0x0011u16.to_be_bytes());
+    // The paused peer also re-arms ICE toward the same address, so skip its binding requests.
+    loop {
+        let (n, _) = tokio::time::timeout(Duration::from_secs(1), probe_sock.recv_from(&mut buf))
+            .await
+            .expect("keepalive to original phone address")
+            .unwrap();
+        if n == 20 && buf[0..2] == 0x0011u16.to_be_bytes() {
+            break;
+        }
+    }
     assert!(
         tokio::time::timeout(Duration::from_millis(50), stranger.recv_from(&mut buf))
             .await
@@ -1160,6 +1164,98 @@ async fn paused_phone_with_changed_nat_port_resumes_seamlessly_on_old_peer() {
             id: "after-rebind".into(),
             kind: SessionKind::Single
         })
+    );
+
+    nat_task.abort();
+    runner_task.abort();
+    host.shutdown();
+    assert!(matches!(next(&mut host).await, HostEvent::Disconnected(_)));
+}
+
+/// A phone silent past `PAUSE_AFTER` (screen off, app frozen) keeps its old peer: the host
+/// reports `Reconnecting`, keeps answering on the same port, and when the phone's same
+/// connection speaks again it resumes in place with a fresh token and no dial-back.
+#[tokio::test]
+async fn phone_silent_past_pause_after_resumes_its_old_connection() {
+    let mut pending = PendingHost::start(LO, vec![LO], Duration::from_secs(30))
+        .await
+        .unwrap();
+    pending.set_fast_ice_for_test();
+    let pair_port = pending.pair_port();
+    let host_addr = SocketAddr::new(LO.into(), pending.udp_port());
+    let qr_token = pending.offer().token_hex();
+    let mut proxy_offer = pending.offer().clone();
+    let waiter = tokio::spawn(pending.wait_for_answer());
+
+    // A carrier NAT that keeps the same public port but drops everything while paused.
+    let nat_phone_side = UdpSocket::bind((LO, 0)).await.unwrap();
+    proxy_offer.udp_port = nat_phone_side.local_addr().unwrap().port();
+    let proxy_qr = proxy_offer.to_qr_url().unwrap();
+    let (answer, mut phone, mut runner) = phone_from_qr(&proxy_qr).await;
+    runner.close_on_ice_disconnect = false;
+    let phone_addr = runner.local;
+    let (pause_tx, mut pause_rx) = tokio::sync::watch::channel(false);
+    let nat_task = tokio::spawn(async move {
+        let nat_host_side = UdpSocket::bind((LO, 0)).await.unwrap();
+        let (mut pbuf, mut hbuf) = ([0u8; 2048], [0u8; 2048]);
+        let mut paused = false;
+        loop {
+            tokio::select! {
+                Ok(()) = pause_rx.changed() => paused = *pause_rx.borrow(),
+                Ok((n, _)) = nat_phone_side.recv_from(&mut pbuf) => if !paused {
+                    let _ = nat_host_side.send_to(&pbuf[..n], host_addr).await;
+                },
+                Ok((n, _)) = nat_host_side.recv_from(&mut hbuf) => if !paused {
+                    let _ = nat_phone_side.send_to(&hbuf[..n], phone_addr).await;
+                },
+            }
+        }
+    });
+
+    let resp = http_get(
+        pair_port,
+        &format!("/pair?t={qr_token}&ans={}", answer.pack().unwrap()),
+    )
+    .await;
+    assert!(resp.starts_with("HTTP/1.1 200"));
+    let mut host = waiter.await.unwrap().unwrap();
+    let runner_task = tokio::spawn(runner.run());
+    assert_eq!(
+        next(&mut host).await,
+        HostEvent::AwaitingApproval {
+            sas_code: phone.sas
+        }
+    );
+    host.approve();
+    let token = host.enable_reconnect();
+    phone.send(&ClientMsg::Ping);
+    assert_eq!(
+        next(&mut host).await,
+        HostEvent::ClientMessage(ClientMsg::Ping)
+    );
+
+    // Silence well past PAUSE_AFTER: the host reports Reconnecting but keeps the peer.
+    pause_tx.send_replace(true);
+    let silent = tokio::time::timeout(Duration::from_secs(40), host.next_event())
+        .await
+        .expect("Reconnecting after PAUSE_AFTER");
+    assert_eq!(silent, Some(HostEvent::Reconnecting));
+    tokio::time::sleep(Duration::from_secs(2)).await;
+
+    // The same phone connection speaks again through the same public port.
+    pause_tx.send_replace(false);
+    let resumed = tokio::time::timeout(Duration::from_secs(15), host.next_event())
+        .await
+        .expect("resume in time");
+    let Some(HostEvent::Reconnected { reconnect_token }) = resumed else {
+        panic!("expected Reconnected, got {resumed:?}");
+    };
+    assert_ne!(reconnect_token, token, "resume rotates the token");
+    assert_eq!(host.dial_back_attempts(), 0, "resume needs no dial-back");
+    phone.send(&ClientMsg::Ping);
+    assert_eq!(
+        next(&mut host).await,
+        HostEvent::ClientMessage(ClientMsg::Ping)
     );
 
     nat_task.abort();

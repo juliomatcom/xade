@@ -101,8 +101,11 @@ const MAX_IDLE: Duration = Duration::from_millis(100);
 /// parked (`Reconnecting`) or `IceConnectionState::Disconnected` to keep NAT pinholes open.
 const KEEPALIVE_INTERVAL: Duration = Duration::from_secs(15);
 /// How long a half-open peer may stay `IceConnectionState::Disconnected` while reconnect is
-/// enabled before we park it into `Reconnecting` (clearing queued output and updating UI).
+/// enabled before the desktop shows `Reconnecting` and stops sending app traffic.
 const PAUSE_AFTER: Duration = Duration::from_secs(15);
+/// How often a paused peer re-adds the phone's last address to ICE. Well under the page's 12 s
+/// grace for a failed connection, so a waking phone gets a desktop check before it gives up.
+const REARM_INTERVAL: Duration = Duration::from_secs(3);
 /// Backstop cap on queued outgoing SCTP chunks so a stalled peer cannot grow memory unboundedly.
 const MAX_OUT_BYTES: usize = 4 * 1024 * 1024;
 /// How long a reconnect candidate may try to complete ICE/DTLS before being discarded.
@@ -787,6 +790,7 @@ fn connect(
         write_failing: false,
         last_input_warn: None,
         ice_disconnected_at: None,
+        suspended_at: None,
         ice_disconnected_flag: ice_disconnected.clone(),
         last_dial_back: None,
         dial_back_attempts: dial_back_attempts.clone(),
@@ -900,6 +904,9 @@ struct Driver {
     write_failing: bool,
     last_input_warn: Option<Instant>,
     ice_disconnected_at: Option<tokio::time::Instant>,
+    /// Set while the active peer is paused (`Reconnecting` shown). It is kept, with ICE checking the
+    /// phone's last address, until the phone resumes it, dials back, or the user disconnects.
+    suspended_at: Option<tokio::time::Instant>,
     ice_disconnected_flag: Arc<AtomicBool>,
     last_dial_back: Option<tokio::time::Instant>,
     dial_back_attempts: Arc<AtomicUsize>,
@@ -934,7 +941,9 @@ impl Driver {
     fn should_keepalive(&self) -> bool {
         self.reconnect.is_some()
             && self.active_source.is_some()
-            && (self.rtc.is_none() || self.ice_disconnected_at.is_some())
+            && (self.rtc.is_none()
+                || self.ice_disconnected_at.is_some()
+                || self.suspended_at.is_some())
     }
 
     fn send_keepalive(&self) {
@@ -944,6 +953,18 @@ impl Driver {
         let pkt = stun_binding_indication();
         if let Err(e) = self.socket.try_send_to(&pkt, addr) {
             tracing::debug!("remote keepalive send failed: {e}");
+        }
+    }
+
+    /// ICE prunes a pair after its checks go unanswered, so a long pause leaves both sides with
+    /// nothing to check. Re-adding the phone's last address re-forms the pair: the desktop keeps
+    /// checking it, and a phone that wakes on the same port answers and resumes.
+    fn rearm_ice(&mut self) {
+        let (Some(addr), Some((rtc, _))) = (self.active_source, &mut self.rtc) else {
+            return;
+        };
+        if let Ok(c) = Candidate::host(addr, "udp") {
+            rtc.add_remote_candidate(c);
         }
     }
 
@@ -958,6 +979,8 @@ impl Driver {
             KEEPALIVE_INTERVAL,
         );
         keepalive.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        let mut rearm = tokio::time::interval(REARM_INTERVAL);
+        rearm.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         loop {
             if self.rtc.is_none() && self.pending_rtc.is_none() {
                 if self.shutting_down || self.reconnect.is_none() {
@@ -1002,7 +1025,7 @@ impl Driver {
                     .is_some_and(|t| t.elapsed() >= PAUSE_AFTER)
             {
                 self.ice_disconnected_at = None;
-                self.end("phone paused");
+                self.suspend();
             }
             if self.pending_rtc.as_ref().is_some_and(|p| {
                 !p.rtc.is_alive() || p.started_at.elapsed() >= RECONNECT_HANDSHAKE_TIMEOUT
@@ -1021,6 +1044,7 @@ impl Driver {
                 self.last_transmit = None;
                 self.active_tiebreaker = None;
                 self.ice_disconnected_at = None;
+                self.suspended_at = None;
                 self.ice_disconnected_flag.store(false, Ordering::SeqCst);
                 self.reason = None;
                 self.out.clear();
@@ -1050,6 +1074,9 @@ impl Driver {
                 _ = tokio::time::sleep(wait) => self.timeout(),
                 _ = keepalive.tick(), if self.should_keepalive() => {
                     self.send_keepalive();
+                }
+                _ = rearm.tick(), if self.suspended_at.is_some() => {
+                    self.rearm_ice();
                 }
                 c = ctl.recv(), if ctl_open => match c {
                     Some(c) => self.control(c),
@@ -1134,6 +1161,7 @@ impl Driver {
         self.approved = true;
         self.announced = true;
         self.ice_disconnected_at = None;
+        self.suspended_at = None;
         self.ice_disconnected_flag.store(false, Ordering::SeqCst);
         self.reason = None;
         self.out.clear();
@@ -1141,6 +1169,27 @@ impl Driver {
         self.reasm = Reassembler::new();
         self.chunker = Chunker::new();
         self.write_failing = false;
+        self.rotate_token_and_announce();
+    }
+
+    /// Pauses the active peer: the desktop shows `Reconnecting` and pushes no app traffic, but
+    /// the peer stays up (ICE checks and keepalives continue) for the phone to resume it.
+    fn suspend(&mut self) {
+        if self.rtc.is_none() || self.suspended_at.is_some() {
+            return;
+        }
+        tracing::info!("remote: phone paused; keeping its connection for it to resume");
+        self.suspended_at = Some(tokio::time::Instant::now());
+        // Drop the pre-pause backlog so it does not delay `Hello` on resume; a frame cut short
+        // is evicted by the phone's reassembler.
+        self.out.clear();
+        self.out_bytes = 0;
+        let _ = self.events.send(HostEvent::Reconnecting);
+    }
+
+    /// A new reconnect token for the phone, announced with `Reconnected` (the session re-sends
+    /// `Hello` and the snapshot).
+    fn rotate_token_and_announce(&mut self) {
         let new_token = *Uuid::new_v4().as_bytes();
         if let Some(rh) = &self.reconnect {
             // Keep accepting the previous token until the phone sends its first message on the
@@ -1373,7 +1422,9 @@ impl Driver {
                 self.end("disconnected");
             }
             Control::Send(bytes) => {
-                if !self.approved || self.rtc.is_none() {
+                // A paused peer takes no app traffic: the session re-sends `Hello` and the
+                // snapshot on resume, so nothing stale is queued ahead of them.
+                if !self.approved || self.rtc.is_none() || self.suspended_at.is_some() {
                     return;
                 }
                 match self.chunker.split(&bytes) {
@@ -1538,6 +1589,10 @@ impl Driver {
             ) => {
                 self.ice_disconnected_at = None;
                 self.ice_disconnected_flag.store(false, Ordering::SeqCst);
+                if self.suspended_at.take().is_some() {
+                    tracing::info!("remote: phone resumed its paused connection");
+                    self.rotate_token_and_announce();
+                }
                 if !self.announced {
                     self.advance_stage(LinkStage::Securing);
                 }

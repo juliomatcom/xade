@@ -18,6 +18,9 @@ export const LIVENESS_MS = 25_000;
 const RESUME_HIDE_MS = 15_000;
 /// How long to wait for the desktop's reply to a resume probe before offering Reconnect.
 const RESUME_PROBE_MS = 4_000;
+/// How long a stalled connection (ICE "failed") gets to come back on its own before a new one
+/// is opened. Reusing it keeps the phone's public port, which a new connection would lose.
+export const RESUME_GRACE_MS = 12_000;
 
 const CERT_DB = "xade_remote";
 const CERT_STORE = "certs";
@@ -333,13 +336,20 @@ export class Link {
       const hiddenMs = this.hiddenAt !== null ? Date.now() - this.hiddenAt : 0;
       this.hiddenAt = null;
       const state = this.p.pc.connectionState;
-      if (this.p.dc.readyState !== "open" || state === "failed" || state === "closed") {
+      if (this.p.dc.readyState !== "open" || state === "closed") {
         this.end();
         this.close();
         return;
       }
+      if (state === "failed" || state === "disconnected") {
+        // Keep the old connection: the desktop is still answering on it, and it holds the
+        // phone's public port. Only if it stays silent is a new connection opened.
+        this.send({ type: "ping" });
+        this.alive(RESUME_GRACE_MS);
+        return;
+      }
       if (hiddenMs >= RESUME_HIDE_MS) {
-        // After a long hide (e.g. past desktop's 90 s ICE grace), probe immediately instead of
+        // After a long hide (e.g. past the desktop's 15 s pause), probe immediately instead of
         // waiting a full 25 s on a dead link.
         this.send({ type: "ping" });
         this.alive(RESUME_PROBE_MS);
@@ -374,9 +384,11 @@ export class Link {
     p.dc.onclose = () => this.opened && end(false);
     p.dc.onerror = () => this.opened && end(false);
     p.pc.onconnectionstatechange = () => {
-      // "disconnected" can heal (a Wi-Fi blip); only a final state ends the session.
+      // "disconnected" and "failed" can heal (a Wi-Fi blip, a frozen app waking up) on the same
+      // connection and port; only "closed" ends at once. A failed link gets a grace period.
       const state = p.pc.connectionState;
-      if (state === "closed" || (state === "failed" && this.opened)) end(false);
+      if (state === "closed") end(false);
+      else if (state === "failed" && this.opened) this.alive(RESUME_GRACE_MS);
     };
     const openTimeoutMs = options?.openTimeoutMs === undefined ? OPEN_TIMEOUT_MS : options.openTimeoutMs;
     if (openTimeoutMs !== null) {

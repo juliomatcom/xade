@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.31.3
+
+- **Remote Relay keeps your phone's connection through pauses**: when the phone is minimized, locked or switched away, Xade Code keeps its connection open and keeps calling it until it comes back or you click **Disconnect**, and the page resumes that same connection so it keeps its mobile port. Also: automatic router port forwarding (UPnP / NAT-PMP), a fixed UDP port saved in `settings.json` (`remote.udp_port`) after the first successful handshake, the addresses and ports in use plus an encryption note in the relay dialog, live connect progress and link metrics, and no early ICE checks lost while pairing.
+
 ## 0.31.2
 
 - **Automatic Remote Relay reconnect on Wi-Fi and mobile data (5G/4G)**: Xade Code now keeps NAT pinholes warm with 15 s keepalives while your phone is paused, resumes seamlessly if your carrier changes your NAT port, and lets a reloaded or reopened phone browser dial back to your computer automatically with zero taps (falling back to the 1-tap **Reconnect** button on Wi-Fi if a router or carrier blocks direct dial-back).

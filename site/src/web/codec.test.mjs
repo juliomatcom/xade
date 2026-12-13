@@ -20,7 +20,7 @@ import {
   unpackOfferBytes,
 } from "./codec.ts";
 import { answerToSdp, offerToSdp, parseAnswerSdp } from "./sdp.ts";
-import { LIVENESS_MS, Link } from "./rtc.ts";
+import { LIVENESS_MS, Link, RESUME_GRACE_MS } from "./rtc.ts";
 import { buildTeamFeed } from "./team.ts";
 import { Chunker, MAX_CHUNK_PAYLOAD, MAX_MESSAGE, MAX_FRAME_SIZE, Reassembler, STALE_AFTER_MS } from "./chunk.ts";
 
@@ -274,10 +274,34 @@ test("ICE failing before the channel opens neither closes the link nor mutes it"
   link.close();
 });
 
-test("the connection failing after the channel opened ends the link", () => {
+test("a failed connection gets a grace period and recovers in place", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { link, events, open, state, dc } = fakeLink();
+  open();
+  state("failed");
+  t.mock.timers.tick(RESUME_GRACE_MS - 1_000);
+  assert.deepEqual(events, ["open"], "the old connection is kept");
+  state("connected");
+  dc.onmessage(hostFrame({ type: "ping" }));
+  t.mock.timers.tick(RESUME_GRACE_MS);
+  assert.deepEqual(events, ["open"], "traffic on the same connection keeps it");
+  link.close();
+});
+
+test("a failed connection that stays silent ends after the grace period", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
   const { link, events, open, state } = fakeLink();
   open();
   state("failed");
+  t.mock.timers.tick(RESUME_GRACE_MS + 1);
+  assert.deepEqual(events, ["open", "close"]);
+  link.close();
+});
+
+test("a closed connection ends the link at once", () => {
+  const { link, events, open, state } = fakeLink();
+  open();
+  state("closed");
   assert.deepEqual(events, ["open", "close"]);
   link.close();
 });
