@@ -6,6 +6,7 @@
 
 use std::collections::VecDeque;
 use std::net::{Ipv4Addr, SocketAddr};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -147,6 +148,7 @@ async fn phone_with_opts(
         frames_tx,
         closed_tx,
         close_on_ice_disconnect: true,
+        muted: Arc::new(AtomicBool::new(false)),
     };
     (
         answer,
@@ -170,6 +172,9 @@ struct PhoneRunner {
     frames_tx: mpsc::UnboundedSender<Vec<u8>>,
     closed_tx: mpsc::UnboundedSender<()>,
     close_on_ice_disconnect: bool,
+    /// While set, the phone sends no connectivity checks of its own; it clears on the first
+    /// datagram from the host. Models a browser that checked once and then went quiet.
+    muted: Arc<AtomicBool>,
 }
 
 impl PhoneRunner {
@@ -193,7 +198,10 @@ impl PhoneRunner {
                 match self.rtc.poll_output() {
                     Ok(Output::Timeout(t)) => break t,
                     Ok(Output::Transmit(t)) => {
-                        let _ = self.socket.try_send_to(&t.contents, t.destination);
+                        let request = t.contents.starts_with(&[0x00, 0x01]);
+                        if !(request && self.muted.load(Ordering::SeqCst)) {
+                            let _ = self.socket.try_send_to(&t.contents, t.destination);
+                        }
                     }
                     Ok(Output::Event(Event::ChannelData(cd))) => {
                         if let Ok(Some(f)) = reasm.push(&cd.data) {
@@ -224,6 +232,7 @@ impl PhoneRunner {
             tokio::select! {
                 r = self.socket.recv_from(&mut buf) => {
                     let (n, src) = r.unwrap();
+                    self.muted.store(false, Ordering::SeqCst);
                     if let Ok(rx) = Receive::new(Protocol::Udp, src, self.local, &buf[..n]) {
                         let _ = self.rtc.handle_input(Input::Receive(Instant::now(), rx));
                     }
@@ -1527,6 +1536,134 @@ async fn newer_dial_back_attempt_replaces_stalled_pending_peer() {
     );
 
     runner_b_task.abort();
+    host.shutdown();
+    assert!(matches!(next(&mut host).await, HostEvent::Disconnected(_)));
+}
+
+/// The phone answers, then its browser sits in the background until the host's ICE checks have
+/// run out; once it starts checking, the link still comes up instead of having ended.
+#[tokio::test]
+async fn phone_that_wakes_after_ice_ran_out_still_connects() {
+    let mut pending = PendingHost::start(LO, vec![LO], Duration::from_secs(30))
+        .await
+        .unwrap();
+    pending.set_fast_ice_for_test();
+    let qr = pending.qr_url().to_string();
+    let sender = pending.answer_sender();
+    let waiter = tokio::spawn(pending.wait_for_answer());
+
+    // Advertising a candidate (as browsers do) lets the host's checks run out: nobody answers
+    // on that port, so ICE reaches `Disconnected` before the phone ever speaks.
+    let dead_port = UdpSocket::bind((LO, 0))
+        .await
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port();
+    let (answer, _phone, runner) = phone_advertising(&qr, vec![(LO, dead_port)]).await;
+    sender.submit(answer).unwrap();
+    let mut host = waiter.await.unwrap().unwrap();
+    // The phone stays silent meanwhile, as a backgrounded browser does.
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    tokio::spawn(runner.run());
+    assert!(matches!(
+        next(&mut host).await,
+        HostEvent::AwaitingApproval { .. }
+    ));
+}
+
+#[tokio::test]
+async fn checks_that_arrive_before_the_answer_are_not_lost() {
+    let mut pending = PendingHost::start(LO, vec![LO], Duration::from_secs(30))
+        .await
+        .unwrap();
+    // A STUN server that never replies: the wait reads the socket, as it does in production.
+    let stun = UdpSocket::bind((LO, 0)).await.unwrap();
+    pending.set_stun_target_for_test(stun.local_addr().unwrap());
+    let qr = pending.qr_url().to_string();
+    let sender = pending.answer_sender();
+    let waiter = tokio::spawn(pending.wait_for_answer());
+
+    // The phone starts checking as soon as it has the offer, long before the desktop has its
+    // answer, then goes quiet until the desktop speaks.
+    let (answer, _phone, runner) = phone_from_qr(&qr).await;
+    let muted = runner.muted.clone();
+    tokio::spawn(runner.run());
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    muted.store(true, Ordering::SeqCst);
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert!(!waiter.is_finished());
+
+    sender.submit(answer).unwrap();
+    let mut host = waiter.await.unwrap().unwrap();
+    assert!(matches!(
+        next(&mut host).await,
+        HostEvent::AwaitingApproval { .. }
+    ));
+    assert_eq!(host.link_stage(), LinkStage::Securing);
+}
+
+#[tokio::test]
+async fn link_stage_starts_at_searching() {
+    let pending = PendingHost::start(LO, vec![LO], Duration::from_secs(30))
+        .await
+        .unwrap();
+    let sender = pending.answer_sender();
+    let qr = pending.qr_url().to_string();
+    let waiter = tokio::spawn(pending.wait_for_answer());
+    let (answer, _phone, _runner) = phone_from_qr(&qr).await;
+    sender.submit(answer).unwrap();
+    let host = waiter.await.unwrap().unwrap();
+    // Nothing heard from the (never started) phone yet.
+    assert_eq!(host.link_stage(), LinkStage::Searching);
+}
+
+#[tokio::test]
+async fn metrics_become_available_with_nonzero_rtt_after_connect() {
+    let mut pending = PendingHost::start(LO, vec![LO], Duration::from_secs(30))
+        .await
+        .unwrap();
+    pending.set_stats_interval_for_test(Duration::from_millis(200));
+    let qr = pending.qr_url().to_string();
+    let sender = pending.answer_sender();
+    let waiter = tokio::spawn(pending.wait_for_answer());
+
+    let (answer, mut phone, runner) = phone_from_qr(&qr).await;
+    let runner_task = tokio::spawn(runner.run());
+    sender.submit(answer).unwrap();
+    let mut host = waiter.await.unwrap().unwrap();
+
+    assert_eq!(
+        next(&mut host).await,
+        HostEvent::AwaitingApproval {
+            sas_code: phone.sas
+        }
+    );
+    host.approve();
+    phone.send(&ClientMsg::Ping);
+    assert_eq!(
+        next(&mut host).await,
+        HostEvent::ClientMessage(ClientMsg::Ping)
+    );
+
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let metrics = loop {
+        if let Some(m) = host.metrics() {
+            if m.rtt.is_some_and(|d| !d.is_zero()) && m.bytes_rx > 0 && m.bytes_tx > 0 {
+                break m;
+            }
+        }
+        assert!(
+            Instant::now() < deadline,
+            "metrics did not populate with nonzero RTT and bytes: {:?}",
+            host.metrics()
+        );
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    };
+    assert_eq!(metrics.is_lan, Some(true));
+    assert_eq!(metrics.reconnects, 0);
+
+    runner_task.abort();
     host.shutdown();
     assert!(matches!(next(&mut host).await, HostEvent::Disconnected(_)));
 }

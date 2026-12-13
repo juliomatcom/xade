@@ -7,8 +7,8 @@
 
 use std::collections::VecDeque;
 use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4};
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU8, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use sha2::{Digest, Sha256};
@@ -42,6 +42,55 @@ pub const MANUAL_TTL: Duration = Duration::from_secs(180);
 /// While waiting for an answer, the public address is re-asked this often so the router keeps
 /// the mapping the QR advertises.
 const SRFLX_REFRESH: Duration = Duration::from_secs(20);
+/// Datagrams read while waiting for an answer are kept (up to this many) and handed to the
+/// connection once it exists: they are the phone's first checks, and with its LAN address hidden
+/// behind mDNS they are the only way the host learns where the phone is.
+const EARLY_MAX: usize = 64;
+
+/// How often `str0m` emits `Event::PeerStats` for live latency and throughput metrics.
+const STATS_INTERVAL: Duration = Duration::from_secs(2);
+
+/// Live transport metrics for an active Remote Relay peer, updated periodically from `str0m`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct LinkMetrics {
+    /// Most recent ICE round-trip time, if measured.
+    pub rtt: Option<Duration>,
+    /// Total bytes sent to the phone over this sharing session.
+    pub bytes_tx: u64,
+    /// Total bytes received from the phone over this sharing session.
+    pub bytes_rx: u64,
+    /// Recent outbound rate in bytes per second.
+    pub tx_bps: u64,
+    /// Recent inbound rate in bytes per second.
+    pub rx_bps: u64,
+    /// `Some(true)` on a private LAN/loopback path, `Some(false)` over WAN/mobile.
+    pub is_lan: Option<bool>,
+    /// Number of reconnects completed during this sharing session.
+    pub reconnects: u32,
+}
+
+fn is_lan_addr(addr: SocketAddr) -> bool {
+    match addr {
+        SocketAddr::V4(v4) => {
+            v4.ip().is_private() || v4.ip().is_loopback() || v4.ip().is_link_local()
+        }
+        SocketAddr::V6(v6) => {
+            let first = v6.ip().segments()[0];
+            v6.ip().is_loopback() || (first & 0xfe00) == 0xfc00 || (first & 0xffc0) == 0xfe80
+        }
+    }
+}
+
+/// How far the first connection to an answering phone has come, for the desktop to show.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum LinkStage {
+    /// Checking every address; nothing heard from the phone yet.
+    Searching = 0,
+    /// The phone's checks arrive: it is reachable.
+    PhoneReached = 1,
+    /// A network path works; the encrypted session is being set up.
+    Securing = 2,
+}
 const WRITE_RETRY: Duration = Duration::from_millis(5);
 /// A rejected datagram is logged at most this often.
 const INPUT_WARN_EVERY: Duration = Duration::from_secs(10);
@@ -174,6 +223,7 @@ struct LocalRtc {
     udp_port: u16,
     srflx: Option<SocketAddrV4>,
     fast_ice: bool,
+    stats_interval: Duration,
 }
 
 impl LocalRtc {
@@ -183,7 +233,8 @@ impl LocalRtc {
         let mut cfg = Rtc::builder()
             .set_crypto_provider(self.provider)
             .set_dtls_cert(self.cert)
-            .set_local_ice_credentials(self.creds);
+            .set_local_ice_credentials(self.creds)
+            .set_stats_interval(Some(self.stats_interval));
         if self.fast_ice {
             cfg.set_initial_stun_rto(Duration::from_millis(50));
             cfg.set_max_stun_rto(Duration::from_millis(100));
@@ -289,6 +340,7 @@ impl PendingHost {
             udp_port,
             srflx,
             fast_ice: false,
+            stats_interval: STATS_INTERVAL,
         };
 
         let offer = OfferPayload {
@@ -338,6 +390,11 @@ impl PendingHost {
         self.local.fast_ice = true;
     }
 
+    #[doc(hidden)]
+    pub fn set_stats_interval_for_test(&mut self, interval: Duration) {
+        self.local.stats_interval = interval;
+    }
+
     /// Handle for submitting a pasted answer while [`wait_for_answer`](Self::wait_for_answer) runs.
     pub fn answer_sender(&self) -> AnswerSender {
         AnswerSender(self.manual_tx.clone())
@@ -356,6 +413,13 @@ impl PendingHost {
         self.manual_deadline = tokio::time::Instant::now() + ttl;
     }
 
+    /// Points the public-address refresh at `addr`, so the wait reads the socket as it does
+    /// with a real STUN server.
+    #[doc(hidden)]
+    pub fn set_stun_target_for_test(&mut self, addr: SocketAddr) {
+        self.stun_target = Some(addr);
+    }
+
     /// Waits for the first answer from `/pair` or the manual path, then connects. `/pair`
     /// stops at its TTL; a pasted answer is still taken until `manual_deadline`, which ends
     /// the wait with `Err(Expired)`.
@@ -372,6 +436,7 @@ impl PendingHost {
             ..
         } = self;
         drop(manual_tx);
+        let mut early: VecDeque<(SocketAddr, Vec<u8>)> = VecDeque::new();
         let answer = {
             // Pinned once: dropping `/pair` mid-request would reset the phone's connection.
             let pair_wait = pair.accept_pair_ref();
@@ -385,7 +450,7 @@ impl PendingHost {
             );
             refresh.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
             let mut txn = random_txn();
-            let mut buf = [0u8; 576];
+            let mut buf = [0u8; 2048];
             loop {
                 tokio::select! {
                     r = &mut pair_wait, if pair_open => match r {
@@ -406,8 +471,8 @@ impl PendingHost {
                             }
                         }
                     }
-                    // Nothing else reads the socket before an answer: the phone's early checks
-                    // land here too and are dropped (the browser repeats them).
+                    // Reading here also takes the phone's first checks off the socket: they are kept
+                    // for the connection, never dropped.
                     r = socket.recv_from(&mut buf), if stun_target.is_some() => {
                         if let Ok((n, from)) = r {
                             if Some(from) == stun_target {
@@ -415,13 +480,20 @@ impl PendingHost {
                                 if seen.is_some() && seen != local.srflx {
                                     tracing::warn!("remote: public address changed while pairing; the QR's is stale");
                                 }
+                            } else {
+                                // Keep the newest: a slow paste must not crowd out the phone's
+                                // latest checks (its NAT port may have moved).
+                                if early.len() == EARLY_MAX {
+                                    early.pop_front();
+                                }
+                                early.push_back((from, buf[..n].to_vec()));
                             }
                         }
                     }
                 }
             }
         };
-        connect(offer, answer, socket, local, Some(pair))
+        connect(offer, answer, socket, local, Some(pair), early)
     }
 
     /// Connects with an answer already in hand, keeping the `/pair` listener for reconnects.
@@ -433,7 +505,7 @@ impl PendingHost {
             local,
             ..
         } = self;
-        connect(offer, answer, socket, local, Some(pair))
+        connect(offer, answer, socket, local, Some(pair), VecDeque::new())
     }
 }
 
@@ -448,6 +520,8 @@ enum Control {
 /// A paired phone. Frames flow only after [`approve`](Self::approve).
 pub struct RemoteHost {
     sas: u16,
+    stage: Arc<AtomicU8>,
+    metrics: Arc<Mutex<Option<LinkMetrics>>>,
     approved: Arc<AtomicBool>,
     dial_back_attempts: Arc<AtomicUsize>,
     ice_disconnected: Arc<AtomicBool>,
@@ -459,6 +533,20 @@ pub struct RemoteHost {
 impl RemoteHost {
     pub fn sas_code(&self) -> u16 {
         self.sas
+    }
+
+    /// How far the first connection has come (meaningful until `AwaitingApproval`).
+    pub fn link_stage(&self) -> LinkStage {
+        match self.stage.load(Ordering::Relaxed) {
+            0 => LinkStage::Searching,
+            1 => LinkStage::PhoneReached,
+            _ => LinkStage::Securing,
+        }
+    }
+
+    /// Latest transport metrics from the active peer, or `None` until the first stats sample.
+    pub fn metrics(&self) -> Option<LinkMetrics> {
+        *self.metrics.lock().unwrap_or_else(|e| e.into_inner())
     }
 
     #[doc(hidden)]
@@ -551,8 +639,11 @@ fn connect(
     socket: UdpSocket,
     local_rtc: LocalRtc,
     pair: Option<PairListener>,
+    early: VecDeque<(SocketAddr, Vec<u8>)>,
 ) -> Result<RemoteHost, RemoteError> {
     let local = socket.local_addr()?;
+    let stage = Arc::new(AtomicU8::new(LinkStage::Searching as u8));
+    let metrics = Arc::new(Mutex::new(None));
     let (rtc, channel) = build_peer(&local_rtc, &answer)?;
 
     let sas = sas_code(&offer.fingerprint, &answer.fingerprint);
@@ -591,10 +682,21 @@ fn connect(
         ice_disconnected_flag: ice_disconnected.clone(),
         last_dial_back: None,
         dial_back_attempts: dial_back_attempts.clone(),
+        stage: stage.clone(),
+        metrics: metrics.clone(),
+        peer_bytes_tx: 0,
+        peer_bytes_rx: 0,
+        bytes_tx_base: 0,
+        bytes_rx_base: 0,
+        last_stats_at: None,
+        reconnects: 0,
+        early,
     };
     let task = tokio::spawn(driver.run(ctl_rx));
     Ok(RemoteHost {
         sas,
+        stage,
+        metrics,
         approved,
         dial_back_attempts,
         ice_disconnected,
@@ -692,9 +794,34 @@ struct Driver {
     ice_disconnected_flag: Arc<AtomicBool>,
     last_dial_back: Option<tokio::time::Instant>,
     dial_back_attempts: Arc<AtomicUsize>,
+    /// Progress of the first connection, read by the desktop.
+    stage: Arc<AtomicU8>,
+    /// Live transport metrics snapshot, updated from active peer `Event::PeerStats`.
+    metrics: Arc<Mutex<Option<LinkMetrics>>>,
+    peer_bytes_tx: u64,
+    peer_bytes_rx: u64,
+    bytes_tx_base: u64,
+    bytes_rx_base: u64,
+    last_stats_at: Option<Instant>,
+    reconnects: u32,
+    /// Datagrams that arrived before the answer, replayed once at start.
+    early: VecDeque<(SocketAddr, Vec<u8>)>,
 }
 
 impl Driver {
+    fn advance_stage(&self, to: LinkStage) {
+        self.stage.fetch_max(to as u8, Ordering::Relaxed);
+    }
+
+    /// Carries the ending peer's byte totals into the session base before resetting per-peer stats.
+    fn roll_peer_bytes(&mut self) {
+        self.bytes_tx_base = self.bytes_tx_base.saturating_add(self.peer_bytes_tx);
+        self.bytes_rx_base = self.bytes_rx_base.saturating_add(self.peer_bytes_rx);
+        self.peer_bytes_tx = 0;
+        self.peer_bytes_rx = 0;
+        self.last_stats_at = None;
+    }
+
     fn should_keepalive(&self) -> bool {
         self.reconnect.is_some()
             && self.active_source.is_some()
@@ -712,6 +839,9 @@ impl Driver {
     }
 
     async fn run(mut self, mut ctl: mpsc::UnboundedReceiver<Control>) {
+        for (from, data) in std::mem::take(&mut self.early) {
+            self.receive(&data, from);
+        }
         let mut buf = vec![0u8; 2048];
         let mut ctl_open = true;
         let mut keepalive = tokio::time::interval_at(
@@ -778,6 +908,7 @@ impl Driver {
                 }
                 // Keep `active_source` so keepalives continue warming NAT pinholes while parked.
                 self.rtc = None;
+                self.roll_peer_bytes();
                 self.last_transmit = None;
                 self.active_tiebreaker = None;
                 self.ice_disconnected_at = None;
@@ -869,6 +1000,19 @@ impl Driver {
         };
         if let Some((mut old, _)) = self.rtc.take() {
             let _ = old.close();
+        }
+        self.roll_peer_bytes();
+        self.reconnects = self.reconnects.saturating_add(1);
+        if let Some(m) = self
+            .metrics
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .as_mut()
+        {
+            m.rtt = None;
+            m.tx_bps = 0;
+            m.rx_bps = 0;
+            m.reconnects = self.reconnects;
         }
         self.rtc = Some((pending.rtc, pending.channel));
         self.approved_answer = pending.answer;
@@ -1066,11 +1210,16 @@ impl Driver {
         }
         // 5. Active peer: also records `active_tiebreaker` from accepted STUN Binding Requests.
         if let Some((rtc, _)) = &mut self.rtc {
-            let record_tb = incoming_tb.is_some()
-                && rtc.accepts(&input)
+            let accepted_check = incoming_tb.is_some() && rtc.accepts(&input);
+            let record_tb = accepted_check
                 && (self.active_tiebreaker.is_none() || self.active_source == Some(source));
             match rtc.handle_input(input) {
                 Ok(()) => {
+                    // Only the pairing phone's own checks count as having reached it.
+                    if accepted_check && !self.announced {
+                        self.stage
+                            .fetch_max(LinkStage::PhoneReached as u8, Ordering::Relaxed);
+                    }
                     if record_tb {
                         self.active_tiebreaker = incoming_tb;
                     }
@@ -1265,15 +1414,21 @@ impl Driver {
                     self.ice_disconnected_at
                         .get_or_insert_with(tokio::time::Instant::now);
                     self.ice_disconnected_flag.store(true, Ordering::SeqCst);
-                } else {
+                } else if self.announced {
                     self.end("connection lost");
                 }
+                // Before the first connection, running out of pairs is not final: a phone whose
+                // browser sat in the background starts checking again when it comes back, which
+                // revives the pairs. The desktop's own connect timeout bounds the wait.
             }
             Event::IceConnectionStateChange(
                 IceConnectionState::Connected | IceConnectionState::Completed,
             ) => {
                 self.ice_disconnected_at = None;
                 self.ice_disconnected_flag.store(false, Ordering::SeqCst);
+                if !self.announced {
+                    self.advance_stage(LinkStage::Securing);
+                }
             }
             Event::Closed | Event::ChannelClose(_) => self.end("closed by phone"),
             Event::ChannelData(cd) => {
@@ -1305,6 +1460,35 @@ impl Driver {
                     Ok(None) => {}
                     Err(e) => tracing::warn!("bad client chunk: {e}"),
                 }
+            }
+            Event::PeerStats(stats) => {
+                let now = Instant::now();
+                let dt_secs = self
+                    .last_stats_at
+                    .map(|prev| now.saturating_duration_since(prev).as_secs_f64())
+                    .filter(|&dt| dt >= 0.05);
+                let d_tx = stats.peer_bytes_tx.saturating_sub(self.peer_bytes_tx);
+                let d_rx = stats.peer_bytes_rx.saturating_sub(self.peer_bytes_rx);
+                let tx_bps = dt_secs.map_or(0, |dt| (d_tx as f64 / dt).round() as u64);
+                let rx_bps = dt_secs.map_or(0, |dt| (d_rx as f64 / dt).round() as u64);
+                self.peer_bytes_tx = stats.peer_bytes_tx;
+                self.peer_bytes_rx = stats.peer_bytes_rx;
+                self.last_stats_at = Some(now);
+                let rtt = stats
+                    .selected_candidate_pair
+                    .as_ref()
+                    .and_then(|p| p.current_round_trip_time)
+                    .or(stats.rtt);
+                let snap = LinkMetrics {
+                    rtt,
+                    bytes_tx: self.bytes_tx_base.saturating_add(self.peer_bytes_tx),
+                    bytes_rx: self.bytes_rx_base.saturating_add(self.peer_bytes_rx),
+                    tx_bps,
+                    rx_bps,
+                    is_lan: self.active_source.map(is_lan_addr),
+                    reconnects: self.reconnects,
+                };
+                *self.metrics.lock().unwrap_or_else(|e| e.into_inner()) = Some(snap);
             }
             _ => {}
         }

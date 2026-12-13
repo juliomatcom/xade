@@ -1,7 +1,9 @@
 //! The Remote Relay modal: start sharing, pair by QR (or a pasted answer), confirm the code.
 
+use std::time::{Duration, Instant};
+
 use egui::RichText;
-use xade_remote::{format_sas_code, AnswerPayload};
+use xade_remote::{format_sas_code, AnswerPayload, LinkMetrics, LinkStage};
 
 use super::relay::{Seed, SeedMulti, SeedSession};
 use super::{Ctl, Deps, Failure, Phase};
@@ -53,7 +55,9 @@ fn paint_qr(ui: &mut egui::Ui, m: &QrMatrix, side: f32) {
 
 /// What the phone's page offers to copy: the bare payload, or the `ans=` part of its link.
 fn parse_answer(text: &str) -> Option<AnswerPayload> {
-    let t = text.trim();
+    // A wrapped or hand-split paste may carry line breaks or spaces: the token has none.
+    let joined: String = text.split_whitespace().collect();
+    let t = joined.as_str();
     let t = t.rsplit_once("ans=").map_or(t, |(_, a)| a);
     AnswerPayload::unpack(t.split('&').next().unwrap_or(t)).ok()
 }
@@ -137,7 +141,12 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
     let mut action = None;
     let mut close = false;
     let resp = crate::ui::modal(ctx, egui::Id::unique("remote_relay")).show(ctx, |ui| {
-        ui.set_width(380.0);
+        let width = if matches!(phase, Phase::Connected { .. }) {
+            520.0
+        } else {
+            440.0
+        };
+        ui.set_width(width);
         close = crate::ui::modal_header(ui, theme::title(icons_title(t.remote_title), 20.0));
         ui.add_space(8.0);
         match &phase {
@@ -161,16 +170,13 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
             Phase::Starting => {
                 ui.label(RichText::new(t.remote_starting).color(theme::text_muted()));
             }
-            Phase::Connecting => {
-                ui.label(RichText::new(t.remote_connecting).color(theme::text_muted()));
-                ui.add_space(4.0);
-                ui.label(
-                    RichText::new(t.remote_connecting_note)
-                        .small()
-                        .color(theme::text_muted()),
-                );
-                ui.add_space(8.0);
-                if ui.button(t.remote_stop).clicked() {
+            Phase::Connecting {
+                since,
+                deadline,
+                stage,
+            } => {
+                ctx.request_repaint_after(std::time::Duration::from_millis(500));
+                if connecting(ui, t, *since, *deadline, *stage) {
                     action = Some(Action::Stop);
                 }
             }
@@ -206,29 +212,38 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                 ui.add_space(8.0);
                 ui.separator();
                 ui.label(RichText::new(t.remote_manual_label).color(theme::text_muted()));
+                ui.add_space(4.0);
+                // The answer is a long single token: a wide, few-rows field shows enough of it.
+                let edit = egui::TextEdit::multiline(&mut app.remote.manual)
+                    .desired_width(ui.available_width())
+                    .desired_rows(4)
+                    .font(egui::TextStyle::Monospace);
+                if ui.add(edit).changed() {
+                    app.remote.manual_invalid = false;
+                }
+                ui.add_space(6.0);
                 ui.horizontal(|ui| {
-                    let edit = egui::TextEdit::singleline(&mut app.remote.manual)
-                        .desired_width(ui.available_width() - 80.0);
-                    if ui.add(edit).changed() {
-                        app.remote.manual_invalid = false;
+                    if app.remote.manual_invalid {
+                        ui.label(RichText::new(t.remote_manual_invalid).color(theme::danger()));
                     }
-                    if ui
-                        .add(controls::primary_button(t.remote_manual_pair))
-                        .clicked()
-                    {
-                        match parse_answer(&app.remote.manual) {
-                            Some(a) => action = Some(Action::Ctl(Ctl::Manual(a))),
-                            None => app.remote.manual_invalid = true,
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if ui
+                            .add(controls::primary_button(t.remote_manual_pair))
+                            .clicked()
+                        {
+                            match parse_answer(&app.remote.manual) {
+                                Some(a) => action = Some(Action::Ctl(Ctl::Manual(a))),
+                                None => app.remote.manual_invalid = true,
+                            }
                         }
+                    });
+                });
+                ui.add_space(12.0);
+                ui.vertical_centered(|ui| {
+                    if ui.button(t.remote_stop).clicked() {
+                        action = Some(Action::Stop);
                     }
                 });
-                if app.remote.manual_invalid {
-                    ui.label(RichText::new(t.remote_manual_invalid).color(theme::danger()));
-                }
-                ui.add_space(8.0);
-                if ui.button(t.remote_stop).clicked() {
-                    action = Some(Action::Stop);
-                }
             }
             Phase::Awaiting { code } => {
                 ui.label(theme::title(t.remote_confirm_title, 16.0));
@@ -258,16 +273,14 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                     }
                 });
             }
-            Phase::Connected { sessions, .. } => {
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new("\u{25CF}").color(theme::ok()));
-                    ui.label(theme::title(t.remote_connected, 16.0));
-                });
-                ui.add_space(4.0);
-                ui.label((t.remote_sessions_shared)(*sessions));
-                ui.label(RichText::new(t.remote_awake_note).color(theme::text_muted()));
-                ui.add_space(12.0);
-                if ui.button(t.remote_disconnect).clicked() {
+            Phase::Connected {
+                since,
+                sessions,
+                code,
+                metrics,
+            } => {
+                ctx.request_repaint_after(Duration::from_secs(1));
+                if connected(ui, t, *since, *sessions, *code, *metrics) {
                     action = Some(Action::Stop);
                 }
             }
@@ -322,6 +335,314 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
     }
 }
 
+/// The Connecting body: how far the link has come, the time left, the "bring the browser back"
+/// callout while the phone is silent, and Stop. Returns whether Stop was clicked.
+fn connecting(
+    ui: &mut egui::Ui,
+    t: &crate::i18n::windows::Strings,
+    since: std::time::Instant,
+    deadline: std::time::Instant,
+    stage: LinkStage,
+) -> bool {
+    let now = std::time::Instant::now();
+    ui.label(RichText::new(t.remote_connecting).color(theme::text_muted()));
+    ui.add_space(8.0);
+    // The answer is in hand; then the phone's checks arrive; then the encrypted link forms.
+    let steps = [
+        (t.remote_step_answer, true, false),
+        (
+            t.remote_step_reach,
+            stage >= LinkStage::PhoneReached,
+            stage == LinkStage::Searching,
+        ),
+        (t.remote_step_secure, false, stage == LinkStage::Securing),
+    ];
+    for (label, done, active) in steps {
+        ui.horizontal(|ui| {
+            ui.add_sized([18.0, 18.0], |ui: &mut egui::Ui| {
+                if done {
+                    ui.label(RichText::new(crate::ui::icons::APPROVE).color(theme::ok()))
+                } else if active {
+                    crate::ui::spinner(ui, 12.0)
+                } else {
+                    ui.label(RichText::new("·").color(theme::text_muted()))
+                }
+            });
+            let color = if done || active {
+                theme::text()
+            } else {
+                theme::text_muted()
+            };
+            ui.label(RichText::new(label).color(color));
+        });
+    }
+    ui.add_space(6.0);
+    ui.label(
+        RichText::new((t.remote_connecting_time)(
+            now.saturating_duration_since(since).as_secs(),
+            deadline.saturating_duration_since(now).as_secs(),
+        ))
+        .small()
+        .color(theme::text_muted()),
+    );
+    // Until the phone is heard from, its browser is most likely in the background: make that
+    // impossible to miss.
+    if stage == LinkStage::Searching {
+        ui.add_space(8.0);
+        egui::Frame::new()
+            .fill(theme::warn_bg())
+            .stroke(egui::Stroke::new(1.0, theme::warn()))
+            .inner_margin(egui::Margin::symmetric(12, 10))
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.horizontal(|ui| {
+                    ui.label(
+                        RichText::new(crate::ui::icons::REMOTE_RELAY)
+                            .size(28.0)
+                            .color(theme::warn()),
+                    );
+                    ui.add_space(6.0);
+                    ui.add(
+                        egui::Label::new(
+                            RichText::new(t.remote_connecting_note).color(theme::warn()),
+                        )
+                        .wrap(),
+                    );
+                });
+            });
+    }
+    ui.add_space(12.0);
+    ui.button(t.remote_stop).clicked()
+}
+
 fn icons_title(text: &str) -> String {
     crate::ui::icons::with(crate::ui::icons::REMOTE_RELAY, text)
+}
+
+/// RTT bands for the 4-bar signal indicator, kept in one place so bars and labels always agree:
+/// `< 40 ms` = 4 (Excellent), `< 120 ms` = 3 (Good), `< 250 ms` = 2 (Fair), `>= 250 ms` = 1 (Slow).
+fn signal_quality(
+    rtt: Option<Duration>,
+    t: &crate::i18n::windows::Strings,
+) -> (u8, egui::Color32, &'static str, String) {
+    match rtt {
+        None => (
+            0,
+            theme::text_muted(),
+            t.remote_signal_measuring,
+            "—".into(),
+        ),
+        Some(d) if d < Duration::from_millis(40) => {
+            (4, theme::ok(), t.remote_signal_excellent, fmt_rtt(d))
+        }
+        Some(d) if d < Duration::from_millis(120) => {
+            (3, theme::ok(), t.remote_signal_good, fmt_rtt(d))
+        }
+        Some(d) if d < Duration::from_millis(250) => {
+            (2, theme::warn(), t.remote_signal_fair, fmt_rtt(d))
+        }
+        Some(d) => (1, theme::danger(), t.remote_signal_slow, fmt_rtt(d)),
+    }
+}
+
+fn fmt_rtt(d: Duration) -> String {
+    if d < Duration::from_millis(1) {
+        "<1 ms".into()
+    } else {
+        format!("{} ms", d.as_millis())
+    }
+}
+
+fn fmt_bytes(bytes: u64) -> String {
+    const KB: f64 = 1024.0;
+    const MB: f64 = KB * 1024.0;
+    const GB: f64 = MB * 1024.0;
+    let b = bytes as f64;
+    if bytes < 1024 {
+        format!("{bytes} B")
+    } else if b < MB {
+        format!("{:.1} KB", b / KB)
+    } else if b < GB {
+        format!("{:.1} MB", b / MB)
+    } else {
+        format!("{:.2} GB", b / GB)
+    }
+}
+
+fn fmt_uptime(secs: u64) -> String {
+    if secs < 60 {
+        format!("{secs}s")
+    } else if secs < 3600 {
+        format!("{}m {:02}s", secs / 60, secs % 60)
+    } else {
+        format!(
+            "{}h {:02}m {:02}s",
+            secs / 3600,
+            (secs % 3600) / 60,
+            secs % 60
+        )
+    }
+}
+
+/// Four square signal bars (no corner radius). Active bars use `color`, inactive use `border_strong`.
+fn paint_signal_bars(ui: &mut egui::Ui, bars: u8, color: egui::Color32) {
+    const HEIGHTS: [f32; 4] = [5.0, 9.0, 13.0, 17.0];
+    const BAR_W: f32 = 4.0;
+    const GAP: f32 = 2.5;
+    let total_w = BAR_W * 4.0 + GAP * 3.0;
+    let total_h = HEIGHTS[3];
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(total_w, total_h), egui::Sense::hover());
+    let painter = ui.painter_at(rect);
+    let dim = theme::border_strong();
+    for (i, h) in HEIGHTS.iter().enumerate() {
+        let x = rect.min.x + i as f32 * (BAR_W + GAP);
+        let y = rect.max.y - h;
+        let fill = if (i as u8) < bars { color } else { dim };
+        painter.rect_filled(
+            egui::Rect::from_min_size(egui::pos2(x, y), egui::vec2(BAR_W, *h)),
+            0.0,
+            fill,
+        );
+    }
+}
+
+/// Square telemetry card used in the Connected modal's 2×2 grid.
+fn metric_card(ui: &mut egui::Ui, label: &str, value: &str, sub: &str, monospace: bool) {
+    egui::Frame::new()
+        .fill(theme::bg_raised())
+        .stroke(egui::Stroke::new(1.0, theme::border()))
+        .inner_margin(egui::Margin::symmetric(12, 10))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.label(RichText::new(label).small().color(theme::text_muted()));
+            ui.add_space(2.0);
+            let mut val = RichText::new(value)
+                .size(15.0)
+                .strong()
+                .color(theme::text());
+            if monospace {
+                val = val.monospace();
+            }
+            ui.label(val);
+            ui.add_space(2.0);
+            ui.label(RichText::new(sub).small().color(theme::text_muted()));
+        });
+}
+
+/// The Connected body: status + signal strength hero card, 2×2 live metrics grid, awake note,
+/// and Disconnect. Returns whether Disconnect was clicked.
+fn connected(
+    ui: &mut egui::Ui,
+    t: &crate::i18n::windows::Strings,
+    since: Instant,
+    sessions: usize,
+    code: u16,
+    metrics: Option<LinkMetrics>,
+) -> bool {
+    let m = metrics.unwrap_or_default();
+    let (bars, sig_color, sig_label, rtt_text) = signal_quality(metrics.and_then(|x| x.rtt), t);
+    let sas = format_sas_code(code);
+
+    // Hero banner: connection status + DTLS code on the left, live signal bars + RTT on the right.
+    egui::Frame::new()
+        .fill(theme::bg_raised())
+        .stroke(egui::Stroke::new(1.0, theme::border()))
+        .inner_margin(egui::Margin::symmetric(14, 12))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.horizontal(|ui| {
+                ui.vertical(|ui| {
+                    ui.horizontal(|ui| {
+                        ui.label(RichText::new("\u{25CF}").color(theme::ok()));
+                        ui.label(theme::title(t.remote_connected, 16.0));
+                    });
+                    ui.add_space(2.0);
+                    ui.label(
+                        RichText::new((t.remote_verified_code)(&sas))
+                            .small()
+                            .monospace()
+                            .color(theme::text_muted()),
+                    );
+                });
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.with_layout(egui::Layout::top_down(egui::Align::Max), |ui| {
+                        ui.horizontal(|ui| {
+                            paint_signal_bars(ui, bars, sig_color);
+                            ui.add_space(4.0);
+                            ui.label(
+                                RichText::new(&rtt_text)
+                                    .size(16.0)
+                                    .monospace()
+                                    .strong()
+                                    .color(sig_color),
+                            );
+                        });
+                        ui.label(RichText::new(sig_label).small().color(theme::text_muted()));
+                    });
+                });
+            });
+        });
+
+    ui.add_space(10.0);
+
+    // 2×2 live metrics grid.
+    let path_label = match metrics.and_then(|x| x.is_lan) {
+        Some(true) => t.remote_path_lan,
+        Some(false) => t.remote_path_wan,
+        None => t.remote_path_p2p,
+    };
+    let traffic_val = format!("{} / {}", fmt_bytes(m.bytes_tx), fmt_bytes(m.bytes_rx));
+    let total_bps = m.tx_bps.saturating_add(m.rx_bps);
+    let rate_text = if total_bps > 0 {
+        format!("{}/s", fmt_bytes(total_bps))
+    } else {
+        t.remote_traffic_idle.to_string()
+    };
+    let traffic_sub = (t.remote_traffic_sub)(&rate_text);
+    let uptime_val = fmt_uptime(since.elapsed().as_secs());
+    let reconnects_sub = (t.remote_reconnects)(m.reconnects);
+    let sessions_val = (t.remote_sessions_shared)(sessions);
+
+    ui.columns(2, |cols| {
+        metric_card(
+            &mut cols[0],
+            t.remote_metric_network,
+            path_label,
+            t.remote_no_relay,
+            false,
+        );
+        metric_card(
+            &mut cols[1],
+            t.remote_metric_traffic,
+            &traffic_val,
+            &traffic_sub,
+            true,
+        );
+    });
+    ui.add_space(8.0);
+    ui.columns(2, |cols| {
+        metric_card(
+            &mut cols[0],
+            t.remote_metric_uptime,
+            &uptime_val,
+            &reconnects_sub,
+            true,
+        );
+        metric_card(
+            &mut cols[1],
+            t.remote_metric_sessions,
+            &sessions_val,
+            t.remote_live_sync,
+            false,
+        );
+    });
+
+    ui.add_space(12.0);
+    ui.label(
+        RichText::new(t.remote_awake_note)
+            .small()
+            .color(theme::text_muted()),
+    );
+    ui.add_space(10.0);
+    ui.button(t.remote_disconnect).clicked()
 }

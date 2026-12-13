@@ -51,9 +51,12 @@ pub(super) async fn run(a: Args) {
     r.set(end);
 }
 
-/// How long the secure link may take to come up once a phone has answered: with UDP blocked
-/// (a firewall, AP isolation) it never does.
-const CONNECT_TIMEOUT: Duration = Duration::from_secs(20);
+/// How long the secure link may take to come up once a phone has answered. Generous: the usual
+/// delay is the phone's browser sitting in the background. With UDP blocked (a firewall, AP
+/// isolation) it never comes up.
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(120);
+/// How often the connecting stage is re-read for the dialog.
+const CONNECT_PROGRESS: Duration = Duration::from_millis(250);
 
 fn failure(e: RemoteError) -> Phase {
     Phase::Failed(match e {
@@ -76,7 +79,6 @@ async fn go(r: &mut Run, bind: Option<Ipv4Addr>) -> Phase {
         Err(RemoteError::Expired) => return Phase::Expired,
         Err(e) => return failure(e),
     };
-    r.set(Phase::Connecting);
     match approval(r, &mut host).await {
         Approval::Allowed => {}
         Approval::Stopped => {
@@ -153,10 +155,22 @@ async fn pair(r: &mut Run, ip: Ipv4Addr) -> Result<Option<RemoteHost>, RemoteErr
 /// Waits for the secure link, shows the code, then waits for Allow.
 async fn approval(r: &mut Run, host: &mut RemoteHost) -> Approval {
     let mut ready = false;
+    let since = Instant::now();
+    let deadline = since + CONNECT_TIMEOUT;
     let connect = tokio::time::sleep(CONNECT_TIMEOUT);
     tokio::pin!(connect);
+    // The dialog shows how far the link has come and the time left; refresh it.
+    let mut progress = tokio::time::interval(CONNECT_PROGRESS);
+    let mut shown = None;
     loop {
         tokio::select! {
+            _ = progress.tick(), if !ready => {
+                let stage = host.link_stage();
+                if shown != Some(stage) {
+                    shown = Some(stage);
+                    r.set(Phase::Connecting { since, deadline, stage });
+                }
+            }
             ev = host.next_event() => match ev {
                 Some(HostEvent::AwaitingApproval { sas_code }) => {
                     ready = true;
@@ -182,6 +196,8 @@ const FAREWELL_FLUSH: Duration = Duration::from_millis(100);
 const FAREWELL_WAIT: Duration = Duration::from_millis(200);
 /// Quiet links are pinged this often so the page can tell silence from a dead link.
 const PING_EVERY: Duration = Duration::from_secs(10);
+/// How often live transport metrics are copied into `Phase::Connected` for the modal.
+const METRICS_POLL: Duration = Duration::from_secs(2);
 
 /// Tells the phone the user ended the link, lets that frame reach the wire, then closes.
 async fn farewell(host: &mut RemoteHost) {
@@ -204,6 +220,7 @@ async fn farewell(host: &mut RemoteHost) {
 /// stopped sharing.
 async fn connected(r: &mut Run, host: &mut RemoteHost, initial_token: &str) -> bool {
     let since = Instant::now();
+    let code = host.sas_code();
     let first = vec![
         super::relay::Relay::hello(Some(initial_token.to_string())),
         r.relay.sessions().await,
@@ -211,13 +228,19 @@ async fn connected(r: &mut Run, host: &mut RemoteHost, initial_token: &str) -> b
     if !push(host, first) {
         return true;
     }
+    let mut last_metrics = host.metrics();
     r.set(Phase::Connected {
         since,
         sessions: r.relay.open_count(),
+        code,
+        metrics: last_metrics,
     });
     let mut link_up = true;
     let mut tick = tokio::time::interval(Duration::from_millis(250));
     let mut ping = tokio::time::interval_at(tokio::time::Instant::now() + PING_EVERY, PING_EVERY);
+    let mut metrics_tick =
+        tokio::time::interval_at(tokio::time::Instant::now() + METRICS_POLL, METRICS_POLL);
+    metrics_tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     loop {
         tokio::select! {
             ev = host.next_event() => match ev {
@@ -241,9 +264,12 @@ async fn connected(r: &mut Run, host: &mut RemoteHost, initial_token: &str) -> b
                         r.relay.sessions().await,
                     ];
                     if !push(host, first) { return true; }
+                    last_metrics = host.metrics();
                     r.set(Phase::Connected {
                         since,
                         sessions: r.relay.open_count(),
+                        code,
+                        metrics: last_metrics,
                     });
                 }
                 Some(HostEvent::AwaitingApproval { .. }) => {}
@@ -256,11 +282,31 @@ async fn connected(r: &mut Run, host: &mut RemoteHost, initial_token: &str) -> b
             _ = ping.tick() => {
                 if link_up && !push(host, vec![HostMsg::Ping]) { return true; }
             }
+            _ = metrics_tick.tick() => {
+                if link_up {
+                    let m = host.metrics();
+                    if m != last_metrics {
+                        last_metrics = m;
+                        r.set(Phase::Connected {
+                            since,
+                            sessions: r.relay.open_count(),
+                            code,
+                            metrics: m,
+                        });
+                    }
+                }
+            }
             _ = tick.tick() => {
                 if link_up && r.relay.take_dirty() {
                     let sessions = r.relay.sessions().await;
                     if !push(host, vec![sessions]) { return true; }
-                    r.set(Phase::Connected { since, sessions: r.relay.open_count() });
+                    last_metrics = host.metrics();
+                    r.set(Phase::Connected {
+                        since,
+                        sessions: r.relay.open_count(),
+                        code,
+                        metrics: last_metrics,
+                    });
                 }
             }
             c = r.ctl_rx.recv() => match c {

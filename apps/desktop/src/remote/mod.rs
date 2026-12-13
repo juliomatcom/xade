@@ -35,13 +35,20 @@ pub enum Phase {
         paste_until: Instant,
     },
     /// A phone answered; the secure link is being set up.
-    Connecting,
+    Connecting {
+        since: Instant,
+        /// When the attempt gives up.
+        deadline: Instant,
+        stage: xade_remote::LinkStage,
+    },
     Awaiting {
         code: u16,
     },
     Connected {
         since: Instant,
         sessions: usize,
+        code: u16,
+        metrics: Option<xade_remote::LinkMetrics>,
     },
     /// The phone dropped or was suspended; waiting for it to reconnect without a new QR.
     Reconnecting,
@@ -58,7 +65,7 @@ impl Phase {
             self,
             Phase::Starting
                 | Phase::Waiting { .. }
-                | Phase::Connecting
+                | Phase::Connecting { .. }
                 | Phase::Awaiting { .. }
                 | Phase::Connected { .. }
                 | Phase::Reconnecting

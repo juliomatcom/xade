@@ -305,6 +305,10 @@ export default function App() {
   }, [startReconnect]);
 
   const connected = state.hello && phase !== "closed" && phase !== "error" && phase !== "reconnect";
+  // Pairing and reconnecting need the page in front too: a screen that turns off mid-attempt
+  // backgrounds the browser and stalls it.
+  const keepAwake =
+    connected || phase === "preparing" || phase === "ready" || phase === "awaiting" || phase === "reconnect";
 
   // Leaving or reloading closes the active link; warn before navigating away.
   const leaving = useRef(false);
@@ -324,9 +328,9 @@ export default function App() {
     else e.preventDefault();
   };
 
-  // Keep the phone screen awake while connected so mobile OSes don't suspend WebRTC or drop 5G.
+  // Keep the phone screen awake while connected or connecting so mobile OSes don't suspend WebRTC.
   useEffect(() => {
-    if (!connected) return;
+    if (!keepAwake) return;
     const wl = (navigator as Navigator & { wakeLock?: { request(t: "screen"): Promise<{ release(): Promise<void> }> } })
       .wakeLock;
     if (!wl) return;
@@ -354,7 +358,7 @@ export default function App() {
       document.removeEventListener("visibilitychange", onVis);
       sentinel?.release().catch(() => {});
     };
-  }, [connected]);
+  }, [keepAwake]);
 
   const pick = (s: RemoteSessionSummary) => {
     send({ type: "subscribe", id: s.id, kind: s.kind });

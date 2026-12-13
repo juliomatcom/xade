@@ -38,5 +38,5 @@ On the same local network (Wi-Fi or Ethernet) the phone connects with one tap. T
 ## Platform notes
 
 - **macOS** asks once to let Xade Code find devices on your local network. Allow it, or the phone cannot reach the computer.
-- A firewall that blocks incoming UDP, or Wi-Fi with client isolation (some guest and office networks), stops the link. Xade Code says it could not reach the phone after 20 seconds.
+- A firewall that blocks incoming UDP, or Wi-Fi with client isolation (some guest and office networks), stops the link. Xade Code says it could not reach the phone after two minutes.
 - **Mobile backgrounding:** Short app switches keep the connection alive. If iOS or Android suspends or kills the browser tab in the background, reopen `xadecode.com/remote` — the page automatically retries reconnecting (with backoff, pausing while hidden and retrying right away when you return or your network comes back) without scanning a new QR code or clicking Allow again. This works on Wi-Fi and over mobile data unless your home router or mobile carrier blocks direct peer-to-peer dial-back, in which case tap **Reconnect over Wi-Fi**, tap **Stop**, or scan again.
