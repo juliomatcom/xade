@@ -7,7 +7,9 @@ import { useT } from "./useT.ts";
 import { Providers } from "./Providers.tsx";
 import { ChatsIcon, Pairing, Reconnect, Welcome } from "./ConnectView.tsx";
 import type { Phase } from "./ConnectView.tsx";
-import { Link, prepare } from "./rtc.ts";
+import { ReconnectLoop } from "./reconnect.ts";
+import type { ReconnectSnapshot } from "./reconnect.ts";
+import { inspectReconnectStats, Link, prepare } from "./rtc.ts";
 import type { IceCreds, Prepared } from "./rtc.ts";
 import { Sidebar } from "./Sidebar.tsx";
 import { WaveGrid } from "./WaveGrid.tsx";
@@ -82,9 +84,16 @@ export default function App() {
   // The session just asked for, until its snapshot arrives.
   const [picked, setPicked] = useState<string | null>(null);
   const [stalled, setStalled] = useState(false);
-  const [reconnectFailed, setReconnectFailed] = useState(false);
+  const [reconnectSnap, setReconnectSnap] = useState<ReconnectSnapshot>({
+    status: "retrying",
+    attempt: 0,
+    noReplyStreak: 0,
+    refusedStreak: 0,
+    hint: "none",
+  });
   const t = useT();
   const link = useRef<Link | null>(null);
+  const reconnectLoopRef = useRef<ReconnectLoop | null>(null);
   const started = useRef(false);
   const certPersistedRef = useRef(false);
   const iceCredsRef = useRef<IceCreds | null>(null);
@@ -111,26 +120,47 @@ export default function App() {
     reconnectTokenRef.current = saved.reconnectToken;
     lastSessionRef.current = saved.lastSession ?? null;
     pendingResubscribeRef.current = saved.lastSession ?? null;
+    reconnectLoopRef.current?.stop();
+    reconnectLoopRef.current = null;
     link.current?.close();
     link.current = null;
     setPrepared(null);
-    setReconnectFailed(false);
     setPhase("reconnect");
-    const savedCreds = saved.iceUfrag && saved.icePwd ? { ufrag: saved.iceUfrag, pwd: saved.icePwd } : undefined;
-    prepare(offer, saved.reconnectToken, savedCreds).then(
-      (p) => {
+
+    const loop = new ReconnectLoop({
+      initialHidden: typeof document !== "undefined" && document.visibilityState === "hidden",
+      onState: (snap) => setReconnectSnap(snap),
+      startAttempt: async (id) => {
+        const latest = loadSaved() ?? saved;
+        const savedCreds =
+          latest.iceUfrag && latest.icePwd ? { ufrag: latest.iceUfrag, pwd: latest.icePwd } : undefined;
+        let p: Prepared;
+        try {
+          p = await prepare(offer, latest.reconnectToken, savedCreds);
+        } catch {
+          return "failed";
+        }
+        if (!loop.isCurrent(id)) {
+          p.dc.close();
+          p.pc.close();
+          return "failed";
+        }
         certPersistedRef.current = p.certPersisted;
         iceCredsRef.current = { ufrag: p.iceUfrag, pwd: p.icePwd };
         setPrepared(p);
         let didOpen = false;
-        link.current = new Link(
+        const attemptLink = new Link(
           p,
           {
             onOpen: () => {
+              if (!loop.isCurrent(id)) return;
               didOpen = true;
+              loop.markConnected(id);
             },
             onMessage: (m: HostMsg) => {
+              if (!loop.isCurrent(id)) return;
               if (m.type === "hello") {
+                loop.markConnected(id);
                 setPhase("ready");
                 if (m.reconnect_token && packedOfferRef.current && certPersistedRef.current) {
                   reconnectTokenRef.current = m.reconnect_token;
@@ -157,12 +187,14 @@ export default function App() {
               dispatch(m);
             },
             onHostDisconnect: () => {
+              if (!loop.isCurrent(id)) return;
+              loop.stop();
               clearSaved();
               reconnectTokenRef.current = null;
               setPhase("closed");
             },
             onClose: () => {
-              if (!didOpen) return;
+              if (!loop.isCurrent(id) || !didOpen) return;
               const current = loadSaved();
               if (current) startReconnect(current);
               else setPhase("closed");
@@ -170,10 +202,42 @@ export default function App() {
           },
           { openTimeoutMs: null },
         );
+        link.current = attemptLink;
+        if (!p.autoDialing) return "tap_only";
+        return {
+          close: () => {
+            attemptLink.close();
+            if (link.current === attemptLink) link.current = null;
+          },
+          inspect: () => inspectReconnectStats(p.pc),
+        };
       },
-      () => setReconnectFailed(true),
-    );
+    });
+    reconnectLoopRef.current = loop;
+    loop.start();
   }, []);
+
+  // Pause reconnect retries while hidden; reset backoff and retry immediately on visible / online / network change.
+  useEffect(() => {
+    if (phase !== "reconnect") return;
+    const onVis = () => {
+      reconnectLoopRef.current?.setHidden(document.visibilityState === "hidden");
+    };
+    const onWake = () => {
+      reconnectLoopRef.current?.onNetworkWake();
+    };
+    document.addEventListener("visibilitychange", onVis);
+    window.addEventListener("online", onWake);
+    const conn = (navigator as Navigator & { connection?: EventTarget }).connection;
+    conn?.addEventListener?.("change", onWake);
+    return () => {
+      document.removeEventListener("visibilitychange", onVis);
+      window.removeEventListener("online", onWake);
+      conn?.removeEventListener?.("change", onWake);
+    };
+  }, [phase]);
+
+  useEffect(() => () => reconnectLoopRef.current?.stop(), []);
 
   useEffect(() => {
     if (started.current) return;
@@ -304,6 +368,8 @@ export default function App() {
   };
   const disconnect = () => {
     setMore(false);
+    reconnectLoopRef.current?.stop();
+    reconnectLoopRef.current = null;
     clearSaved();
     reconnectTokenRef.current = null;
     const current = link.current;
@@ -314,6 +380,8 @@ export default function App() {
     setPhase("closed");
   };
   const forget = () => {
+    reconnectLoopRef.current?.stop();
+    reconnectLoopRef.current = null;
     clearSaved();
     reconnectTokenRef.current = null;
     packedOfferRef.current = null;
@@ -363,10 +431,15 @@ export default function App() {
     main = (
       <Reconnect
         prepared={prepared}
-        failed={reconnectFailed}
+        snapshot={reconnectSnap}
+        onStop={() => reconnectLoopRef.current?.stop()}
         onRetry={() => {
-          const current = loadSaved();
-          if (current) startReconnect(current);
+          if (reconnectLoopRef.current) {
+            reconnectLoopRef.current.start();
+          } else {
+            const current = loadSaved();
+            if (current) startReconnect(current);
+          }
         }}
         onForget={forget}
       />

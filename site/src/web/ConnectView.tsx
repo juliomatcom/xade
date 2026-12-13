@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { href } from "../i18n";
 import { HowItWorks } from "./HowItWorks.tsx";
 import { rich, useT } from "./useT.ts";
 import { Providers } from "./Providers.tsx";
+import type { ReconnectSnapshot } from "./reconnect.ts";
 import type { Prepared } from "./rtc.ts";
 
 export type Phase = "instructions" | "invalid" | "preparing" | "ready" | "awaiting" | "reconnect" | "closed" | "error";
@@ -75,61 +76,79 @@ export function Welcome({ phase }: { phase: "instructions" | "invalid" | "closed
   );
 }
 
-const RECONNECT_TIMEOUT_MS = 20_000;
-
-/** Previously approved session: one tap reconnects without scanning a new QR code (same Wi-Fi). */
+/** Previously approved session: auto-retries dial-back with backoff, or lets the user tap Wi-Fi /pair. */
 export function Reconnect({
   prepared,
-  failed,
+  snapshot,
+  onStop,
   onRetry,
   onForget,
 }: {
   prepared: Prepared | null;
-  failed?: boolean;
+  snapshot: ReconnectSnapshot;
+  onStop(): void;
   onRetry(): void;
   onForget(): void;
 }) {
   const t = useT();
-  const [connecting, setConnecting] = useState(false);
-  const [unreachable, setUnreachable] = useState(false);
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-
-  useEffect(() => {
-    clearTimeout(timer.current);
-    setConnecting(false);
-    setUnreachable(false);
-    return () => clearTimeout(timer.current);
-  }, [prepared, failed]);
-
-  const tapReconnect = () => {
-    if (!prepared) return;
-    window.open(prepared.pairUrl, "_blank");
-    setConnecting(true);
-    setUnreachable(false);
-    clearTimeout(timer.current);
-    timer.current = setTimeout(() => {
-      setConnecting(false);
-      setUnreachable(true);
-    }, RECONNECT_TIMEOUT_MS);
+  const tapWifi = () => {
+    if (prepared) window.open(prepared.pairUrl, "_blank");
   };
 
-  const isUnreachable = unreachable || Boolean(failed);
+  if (snapshot.status === "tap_only") {
+    return (
+      <div className="card">
+        <Hero title={t("title_reconnect")} />
+        <p className="muted">{t("reconnect_intro")}</p>
+        <button className="primary big" disabled={!prepared} onClick={tapWifi}>
+          {prepared ? t("reconnect_btn") : t("preparing")}
+        </button>
+        <button onClick={onForget}>{t("forget_device")}</button>
+      </div>
+    );
+  }
+
+  if (snapshot.status === "refused") {
+    return (
+      <div className="card">
+        <Hero title={t("title_reconnect")} />
+        <p className="alert">{t("reconnect_refused")}</p>
+        <button className="primary big" onClick={onForget}>
+          {t("forget_device")}
+        </button>
+        <button onClick={onRetry}>{t("try_again")}</button>
+      </div>
+    );
+  }
+
+  if (snapshot.status === "stopped") {
+    return (
+      <div className="card">
+        <Hero title={t("title_reconnect")} />
+        <p className="muted">{t("reconnect_stopped")}</p>
+        <button className="primary big" onClick={onRetry}>
+          {t("try_again")}
+        </button>
+        <button onClick={onForget}>{t("forget_device")}</button>
+      </div>
+    );
+  }
 
   return (
     <div className="card">
       <Hero title={t("title_reconnect")} />
-      <p className="muted">{t("reconnect_intro")}</p>
-      {isUnreachable && <p className="alert">{t("reconnect_unreachable")}</p>}
-      {isUnreachable ? (
-        <button className="primary big" onClick={onRetry}>
-          {t("try_again")}
-        </button>
-      ) : (
-        <button className="primary big" disabled={!prepared || connecting} onClick={tapReconnect}>
-          {!prepared ? t("preparing") : connecting ? t("reconnect_connecting") : t("reconnect_btn")}
-        </button>
-      )}
-      <button onClick={onForget}>{t("forget_device")}</button>
+      <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+        <span className="spinner" role="status" aria-label={t("reconnect_connecting")} />
+        <p className="muted" style={{ margin: 0 }}>
+          {snapshot.attempt > 1 ? t("reconnect_attempt", { n: snapshot.attempt }) : t("reconnect_connecting")}
+        </p>
+      </div>
+      {snapshot.hint === "blocked" && <p className="muted small">{t("reconnect_hint")}</p>}
+      {snapshot.hint === "slow" && <p className="muted small">{t("reconnect_slow")}</p>}
+      <button disabled={!prepared} onClick={tapWifi}>
+        {t("reconnect_wifi_btn")}
+      </button>
+      <button onClick={onStop}>{t("stop")}</button>
     </div>
   );
 }

@@ -860,19 +860,32 @@ impl Driver {
         // 1. DTLS ClientHello from a non-active source (or any source once the active peer already
         //    finished DTLS): this is a brand-new peer connection (reload / reopen), never a paused
         //    old peer resuming on a new NAT port. Pin `pending.source` and route exclusively to
-        //    `pending_rtc`.
+        //    `pending_rtc`. A ClientHello from a different source replaces an older pending peer
+        //    once the 2 s cooldown has elapsed (newest attempt wins).
         if self.reconnect.is_some() && is_dtls_client_hello(data) {
-            if let Some(pending) = &mut self.pending_rtc {
-                if pending.source.is_none() {
-                    pending.source = Some(source);
-                }
-                if pending.source == Some(source) {
-                    if let Err(e) = pending.rtc.handle_input(input) {
-                        tracing::debug!("remote pending ignored ClientHello from {source}: {e}");
+            let replace_pending = self
+                .pending_rtc
+                .as_ref()
+                .is_some_and(|p| p.source.is_some() && p.source != Some(source));
+            if !replace_pending {
+                if let Some(pending) = &mut self.pending_rtc {
+                    if pending.source.is_none() {
+                        pending.source = Some(source);
                     }
-                    return;
+                    if pending.source == Some(source) {
+                        if let Err(e) = pending.rtc.handle_input(input) {
+                            tracing::debug!(
+                                "remote pending ignored ClientHello from {source}: {e}"
+                            );
+                        }
+                        return;
+                    }
                 }
-            } else if (self.rtc.is_none() || self.active_source != Some(source) || self.announced)
+            }
+            if (replace_pending
+                || self.rtc.is_none()
+                || self.active_source != Some(source)
+                || self.announced)
                 && self
                     .last_dial_back
                     .is_none_or(|t| t.elapsed() >= DIAL_BACK_COOLDOWN)
@@ -909,15 +922,21 @@ impl Driver {
         // 3. Dial-back on STUN Binding Request with a distinct `ICE-CONTROLLED` tie-breaker: a
         //    new connection has a fresh 64-bit tie-breaker, while the live phone's backup
         //    interface probes and NAT port changes reuse `active_tiebreaker` and go straight to
-        //    `self.rtc` with no pending peer. This skips the HTTP `/pair` token on purpose: str0m
-        //    verifies the approved phone's STUN ice-pwd and pinned DTLS fingerprint before
-        //    `Event::Connected` can promote it. Someone holding the QR (and thus the host's ICE
-        //    password) can keep the single pending slot busy, blocking dial-back, but cannot
-        //    hijack the session (DTLS fingerprint pin) and LAN `/pair` still works.
+        //    `self.rtc` with no pending peer. A newer attempt with a different tie-breaker and
+        //    source replaces an older pending peer after the 2 s cooldown (newest attempt wins).
+        //    This skips the HTTP `/pair` token on purpose: str0m verifies the approved phone's
+        //    STUN ice-pwd and pinned DTLS fingerprint before `Event::Connected` can promote it.
+        //    Someone holding the QR (and thus the host's ICE password) can keep the single pending
+        //    slot busy, blocking dial-back, but cannot hijack the session (DTLS fingerprint pin)
+        //    and LAN `/pair` still works.
         let distinct_tiebreaker =
             incoming_tb.is_some() && (self.rtc.is_none() || incoming_tb != self.active_tiebreaker);
+        let can_replace_pending = self
+            .pending_rtc
+            .as_ref()
+            .is_none_or(|p| p.tiebreaker != incoming_tb && p.source != Some(source));
         let can_dial_back = self.reconnect.is_some()
-            && self.pending_rtc.is_none()
+            && can_replace_pending
             && distinct_tiebreaker
             && self
                 .last_dial_back
@@ -927,6 +946,7 @@ impl Driver {
             self.dial_back_attempts.fetch_add(1, Ordering::SeqCst);
             let mut ans = self.approved_answer.clone();
             ans.candidates.clear();
+            let previous = self.pending_rtc.take();
             self.start_pending_peer_with_source(ans, Some(source), incoming_tb);
             if let Some(pending) = &mut self.pending_rtc {
                 if pending.rtc.accepts(&input) {
@@ -935,15 +955,16 @@ impl Driver {
                     }
                     // A valid STUN Binding Request immediately queues a STUN Binding Response.
                     // If nothing is transmitted (e.g. wrong ICE password / bad MESSAGE-INTEGRITY),
-                    // drop `pending_rtc` immediately so invalid probes cannot hold the 20 s slot.
+                    // restore any previous pending peer so invalid probes cannot clobber it.
                     if !self.poll_pending_transmitted() {
-                        self.pending_rtc = None;
+                        self.pending_rtc = previous;
                     }
                     return;
                 }
-                // Wrong STUN username (not our approved phone): drop immediately so junk cannot
-                // occupy the pending slot for 20 s.
-                self.pending_rtc = None;
+                // Wrong STUN username (not our approved phone): restore any previous pending peer.
+                self.pending_rtc = previous;
+            } else {
+                self.pending_rtc = previous;
             }
         }
         // 4. Unpinned pending peer (e.g. `/pair` tap before its first STUN/ClientHello): route

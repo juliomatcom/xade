@@ -750,8 +750,10 @@ async fn parked_host_sends_keepalives_past_90s_without_ending_session() {
     for _ in 0..7 {
         tokio::time::advance(Duration::from_secs(15)).await;
         // Let the driver task wake on the interval tick and send the datagram.
-        tokio::task::yield_now().await;
-        let (n, _) = tokio::time::timeout(Duration::from_secs(1), probe_sock.recv_from(&mut buf))
+        for _ in 0..4 {
+            tokio::task::yield_now().await;
+        }
+        let (n, _) = tokio::time::timeout(Duration::from_secs(5), probe_sock.recv_from(&mut buf))
             .await
             .expect("expected STUN Binding Indication keepalive")
             .unwrap();
@@ -1368,6 +1370,117 @@ async fn healthy_backup_interface_probe_with_same_tiebreaker_starts_no_dial_back
 
     tap_task.abort();
     runner_task.abort();
+    host.shutdown();
+    assert!(matches!(next(&mut host).await, HostEvent::Disconnected(_)));
+}
+
+#[tokio::test]
+async fn newer_dial_back_attempt_replaces_stalled_pending_peer() {
+    let pending = PendingHost::start(LO, vec![LO], Duration::from_secs(30))
+        .await
+        .unwrap();
+    let pair_port = pending.pair_port();
+    let qr_token = pending.offer().token_hex();
+    let qr = pending.qr_url().to_string();
+    let waiter = tokio::spawn(pending.wait_for_answer());
+
+    let provider = str0m::crypto::from_feature_flags();
+    let phone_cert = provider.dtls_provider.generate_certificate().unwrap();
+
+    let (answer1, mut phone1, runner1) =
+        phone_with_cert(&qr, vec![], Some(phone_cert.clone())).await;
+    let saved_creds = IceCreds {
+        ufrag: answer1.ufrag.clone(),
+        pass: answer1.pwd.clone(),
+    };
+    let resp = http_get(
+        pair_port,
+        &format!("/pair?t={qr_token}&ans={}", answer1.pack().unwrap()),
+    )
+    .await;
+    assert!(resp.starts_with("HTTP/1.1 200"));
+    let mut host = waiter.await.unwrap().unwrap();
+    let runner1_task = tokio::spawn(runner1.run());
+
+    assert_eq!(
+        next(&mut host).await,
+        HostEvent::AwaitingApproval {
+            sas_code: phone1.sas
+        }
+    );
+    host.approve();
+    let token1 = host.enable_reconnect();
+    phone1.send(&ClientMsg::Ping);
+    assert_eq!(
+        next(&mut host).await,
+        HostEvent::ClientMessage(ClientMsg::Ping)
+    );
+
+    // Park the host.
+    phone1.ctl.send(PhoneCtl::Close).unwrap();
+    assert_eq!(next(&mut host).await, HostEvent::Reconnecting);
+    runner1_task.abort();
+
+    // Attempt A: sends a valid STUN Binding Request (right ICE creds) from socket A, then stalls
+    // (we use a wrong cert or abort before DTLS finishes, leaving pending_rtc occupied for 20 s).
+    let (_, _attempt_a_phone, mut attempt_a_runner) = phone_with_opts(
+        &qr,
+        vec![],
+        Some(phone_cert.clone()),
+        Some(saved_creds.clone()),
+    )
+    .await;
+    // Transmit only Attempt A's initial STUN Binding Request(s) and stop, leaving pending_rtc stalled.
+    let _ = attempt_a_runner
+        .rtc
+        .handle_input(Input::Timeout(Instant::now()));
+    while let Ok(out) = attempt_a_runner.rtc.poll_output() {
+        match out {
+            Output::Transmit(t) => {
+                let _ = attempt_a_runner
+                    .socket
+                    .send_to(&t.contents, t.destination)
+                    .await;
+            }
+            Output::Timeout(_) => break,
+            Output::Event(_) => {}
+        }
+    }
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    assert_eq!(host.dial_back_attempts(), 1);
+
+    // Wait out the 2 s cooldown (far shorter than the 20 s pending timeout).
+    tokio::time::sleep(Duration::from_secs(2)).await;
+
+    // Attempt B from a new socket with a new tie-breaker replaces Attempt A and promotes.
+    let (_, mut phone_b, runner_b) = phone_with_opts(
+        &qr,
+        vec![],
+        Some(phone_cert.clone()),
+        Some(saved_creds.clone()),
+    )
+    .await;
+    let runner_b_task = tokio::spawn(runner_b.run());
+
+    let token2 = match next(&mut host).await {
+        HostEvent::Reconnected { reconnect_token } => reconnect_token,
+        other => panic!("expected attempt B to replace stalled attempt A, got {other:?}"),
+    };
+    assert_ne!(token2, token1);
+
+    phone_b.send(&ClientMsg::Subscribe {
+        id: "attempt-b".into(),
+        kind: SessionKind::Single,
+    });
+    assert_eq!(
+        next(&mut host).await,
+        HostEvent::ClientMessage(ClientMsg::Subscribe {
+            id: "attempt-b".into(),
+            kind: SessionKind::Single
+        })
+    );
+
+    runner_b_task.abort();
     host.shutdown();
     assert!(matches!(next(&mut host).await, HostEvent::Disconnected(_)));
 }

@@ -215,6 +215,34 @@ export async function prepare(offer: Offer, tokenOverride?: string, savedCreds?:
   };
 }
 
+/**
+ * Inspects `pc.getStats()` after a dial-back attempt times out:
+ * - `responsesReceived === 0` across all candidate pairs -> `"no_reply"` (keep retrying).
+ * - `responsesReceived > 0` and `transport.dtlsState === "failed"` -> `"refused"` (active rejection).
+ * - `responsesReceived > 0` and DTLS did not finish yet -> `"slow"` (keep retrying, don't count as no-reply).
+ */
+export async function inspectReconnectStats(pc: RTCPeerConnection): Promise<"no_reply" | "slow" | "refused"> {
+  try {
+    const stats = await pc.getStats();
+    let responses = 0;
+    let dtlsFailed = false;
+    stats.forEach((report) => {
+      if (report.type === "candidate-pair") {
+        const r = (report as { responsesReceived?: number }).responsesReceived;
+        if (typeof r === "number") responses += r;
+      } else if (report.type === "transport") {
+        const dtls = (report as { dtlsState?: string }).dtlsState;
+        if (dtls === "failed") dtlsFailed = true;
+      }
+    });
+    if (responses > 0 && dtlsFailed) return "refused";
+    if (responses > 0) return "slow";
+    return "no_reply";
+  } catch {
+    return "no_reply";
+  }
+}
+
 export interface LinkHandlers {
   onOpen(): void;
   onMessage(msg: HostMsg): void;
