@@ -25,7 +25,7 @@ The phone never sees your settings, credentials or quota. Typed text and screens
 
 ## Privacy
 
-- Pairing happens on your local network. After that the connection is a direct, encrypted peer-to-peer WebRTC link: no account, no signaling server and no relay. The only outside request is one STUN lookup to `stun.cloudflare.com:3478`, made by Xade when sharing starts and by the phone page, to learn each side's public address. It carries no session data, and no session data ever goes through any server.
+- **No server, no account:** Once connected, all chat traffic goes straight between your phone and your computer over an encrypted peer-to-peer link. During pairing only, Xade and the phone page each send one tiny ping to `stun.cloudflare.com:3478` so they can find their public addresses (needed when pairing over mobile data). Cloudflare sees both public IP addresses during that ping, but it is never called again once connected and zero session data ever touches any server.
 - The page on `xade.pro/remote` is static. It runs in your phone's browser and only receives what your computer sends it over the peer-to-peer link.
 - The link is encrypted, and the 4-digit code ties it to the QR code you scanned. Until you click Allow, Xade ignores everything the phone sends and sends it nothing.
 - The QR code includes your computer's public address as well as its local one, plus a one-time token. It expires with the code, but do not share a picture of it.
@@ -33,7 +33,7 @@ The phone never sees your settings, credentials or quota. Typed text and screens
 
 ## Away from your network
 
-On the same local network (Wi-Fi or Ethernet) the phone connects with one tap. To use a session over mobile data (5G/4G), switch the phone to mobile data before scanning, then copy or share the answer into Xade Desktop. The two public addresses found through STUN let the devices reach each other through typical home routers. Strict networks (carrier-grade NAT, some office or hotel networks, symmetric NATs) block it, and there is no relay to fall back on. Switching networks mid-session ends the link; scan again to reconnect.
+On the same local network (Wi-Fi or Ethernet) the phone connects with one tap. To use a session over mobile data (5G/4G), switch your phone to mobile data before scanning, then copy or share the answer into Xade Desktop. Because there is no relay server, direct mobile connections work through most home routers, though some mobile carriers or strict office/hotel networks block them. Switching networks mid-session ends the link; scan again to reconnect.
 
 ## Platform notes
 
