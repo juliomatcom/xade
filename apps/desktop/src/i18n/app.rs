@@ -111,6 +111,8 @@ pub struct Strings {
     /// Support button: star the repository.
     pub support_star: &'static str,
     /// Support dialog: the X section's note (say hi, share).
+    /// Support dialog: the X section's note (say hi, share).
+    pub support_follow_note: &'static str,
     /// Support button: follow on X.
     pub support_follow_x: &'static str,
     /// Support button: copy the website link.
@@ -423,6 +425,7 @@ pub const EN: Strings = Strings {
     support_title: "Support Xade Code",
     support_intro: "Xade Code is free, open source (MIT) and independent. If it helps you, here is how to help back.",
     support_star: "Star us on GitHub",
+    support_follow_note: "Say hi on X, or share Xade Code with a friend or your team.",
     support_follow_x: "Connect on X",
     support_copy_link: "Copy link",
     support_copied: "Link copied",

@@ -163,6 +163,7 @@ pub const ZH_TW: Strings = Strings {
         support_title: "支持 Xade Code",
         support_intro: "Xade Code 免費、開源（MIT）且獨立開發。如果它對你有幫助，可以這樣支持它。",
         support_star: "在 GitHub 給我們星星",
+        support_follow_note: "歡迎到 X 上打招呼，或把 Xade Code 分享給朋友或團隊。",
         support_follow_x: "在 X 上聯繫",
         support_copy_link: "複製連結",
         support_copied: "已複製連結",

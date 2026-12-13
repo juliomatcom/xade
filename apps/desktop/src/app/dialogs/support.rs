@@ -46,6 +46,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
 
         ui.add_space(8.0);
         ui.separator();
+        ui.label(RichText::new(t.support_follow_note).color(theme::text_muted()));
         // One X section: say hi, copy the link, or share it; wraps when a language runs long.
         ui.horizontal_wrapped(|ui| {
             let follow = egui::Button::new(icons::with(icons::EXTERNAL_LINK, t.support_follow_x));

@@ -166,6 +166,7 @@ pub const ES: Strings = Strings {
         support_title: "Apoya a Xade Code",
         support_intro: "Xade Code es gratuito, de código abierto (MIT) e independiente. Si te resulta útil, así puedes apoyarlo.",
         support_star: "Danos una estrella en GitHub",
+        support_follow_note: "Saluda en X o comparte Xade Code con un amigo o con tu equipo.",
         support_follow_x: "Conectar en X",
         support_copy_link: "Copiar enlace",
         support_copied: "Enlace copiado",
