@@ -225,6 +225,29 @@ pub fn language_key(language: Option<Locale>) -> &'static str {
     language.map_or("auto", Locale::code)
 }
 
+/// Sets `remote.udp_port`, keeping the block's other keys. Blocking.
+pub fn save_remote_udp_port(path: &Path, port: u16) -> Result<(), String> {
+    let path = std::fs::canonicalize(path).map_err(|e| format!("cannot read settings ({e})"))?;
+    let text = std::fs::read_to_string(&path).map_err(|e| format!("cannot read settings ({e})"))?;
+    let next = with_remote_udp_port(&text, port)?;
+    crate::workspace::editor::write_atomic(&path, &next)
+        .map_err(|e| format!("could not write settings ({e})"))
+}
+
+/// `text` with `remote.udp_port` set to `port`; the `remote` block is rewritten in place (or
+/// added first) with its other keys kept.
+pub(super) fn with_remote_udp_port(text: &str, port: u16) -> Result<String, String> {
+    let object: serde_json::Map<String, Value> =
+        serde_json::from_str(text).map_err(|e| format!("settings.json is invalid ({e})"))?;
+    let mut block = match object.get("remote") {
+        Some(Value::Object(b)) => b.clone(),
+        _ => serde_json::Map::new(),
+    };
+    block.insert("udp_port".into(), Value::from(port));
+    let raw = json_object(block.iter().map(|(k, v)| (k.as_str(), v.to_string())));
+    with_raw_key(text, &object, "remote", &raw)
+}
+
 fn save_string_key(path: &Path, key: &str, value: &str) -> Result<(), String> {
     // The write replaces the file, so a symlinked settings.json is followed first.
     let path = std::fs::canonicalize(path).map_err(|e| format!("cannot read settings ({e})"))?;
@@ -239,14 +262,25 @@ fn save_string_key(path: &Path, key: &str, value: &str) -> Result<(), String> {
 pub(super) fn with_string_key(text: &str, key: &str, value: &str) -> Result<String, String> {
     let object: serde_json::Map<String, Value> =
         serde_json::from_str(text).map_err(|e| format!("settings.json is invalid ({e})"))?;
-    let quoted = Value::from(value).to_string();
+    with_raw_key(text, &object, key, &Value::from(value).to_string())
+}
+
+/// `text` with the top-level `key` set to the JSON `raw`, replaced where it is or added first.
+fn with_raw_key(
+    text: &str,
+    object: &serde_json::Map<String, Value>,
+    key: &str,
+    raw: &str,
+) -> Result<String, String> {
+    // Indented as a value of the top-level object.
+    let raw = raw.replace('\n', "\n  ");
     if !top_level_values(text, key).is_empty() {
-        return Ok(replace_values(text, key, &quoted));
+        return Ok(replace_values(text, key, &raw));
     }
     let mut out = text.to_string();
     let open = text.find('{').ok_or("settings.json is not an object")? + 1;
     let comma = if object.is_empty() { "\n" } else { "," };
-    out.insert_str(open, &format!("\n  {}: {quoted}{comma}", Value::from(key)));
+    out.insert_str(open, &format!("\n  {}: {raw}{comma}", Value::from(key)));
     Ok(out)
 }
 

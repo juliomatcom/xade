@@ -793,3 +793,21 @@ fn remote_block_sets_the_relay_port_and_mapping() {
         assert!(Config::parse(bad).is_err(), "{bad}");
     }
 }
+
+#[test]
+fn remote_udp_port_is_saved_into_the_remote_block() {
+    // No block yet: added, and the file still parses to the port.
+    let added = file::with_remote_udp_port("{\n  \"show_fps\": true\n}", 47832).unwrap();
+    let c = Config::parse(&added).unwrap();
+    assert_eq!((c.remote_udp_port, c.show_fps), (47832, true));
+    // An existing block keeps its other keys; the old port is replaced, not duplicated.
+    let text = "{\n  \"remote\": {\n    \"port_mapping\": false,\n    \"udp_port\": 0\n  },\n  \"show_fps\": true\n}";
+    let saved = file::with_remote_udp_port(text, 50123).unwrap();
+    let c = Config::parse(&saved).unwrap();
+    assert_eq!((c.remote_udp_port, c.remote_port_mapping), (50123, false));
+    assert_eq!(saved.matches("udp_port").count(), 1);
+    // The defaults file takes it too.
+    let c = Config::parse(&file::with_remote_udp_port(&file::defaults_json(), 47832).unwrap())
+        .unwrap();
+    assert_eq!(c.remote_udp_port, 47832);
+}

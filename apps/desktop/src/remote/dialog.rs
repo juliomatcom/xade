@@ -113,7 +113,8 @@ pub fn start(app: &mut App, ctx: &egui::Context) {
         udp_port: app.config.remote_udp_port,
         map_port: app.config.remote_port_mapping,
     };
-    app.remote.start(&rt, ctx, deps, seed, net);
+    let settings = app.settings_path();
+    app.remote.start(&rt, ctx, deps, seed, net, settings);
 }
 
 enum Action {

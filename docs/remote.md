@@ -40,7 +40,7 @@ On the same local network (Wi-Fi or Ethernet) the phone connects with one tap. T
 Many home routers only let in traffic from an address your computer has already sent to. When the phone comes back from the background on mobile data it often uses a new port, so its reconnect is dropped. Two settings in `settings.json` fix that by opening the Remote Relay's port:
 
 - `"remote": {"port_mapping": true}` (the default) asks your router to open the port automatically through UPnP or NAT-PMP. It works when UPnP is turned on in your router; the port closes again when sharing stops.
-- `"remote": {"udp_port": 47832}` makes Xade Code always use that UDP port. Add one port-forward rule on your router (UDP 47832 to your computer, same port) and reconnecting works even with UPnP off. `0` (the default) picks a free port each time.
+- `"remote": {"udp_port": …}` is the UDP port Xade Code uses. The first time a phone connects, the free port it picked is saved here, so it stays the same from then on. Add one port-forward rule on your router for that port (UDP, same port, to your computer) and reconnecting works even with UPnP off. Change the number to use another port; set `0` to pick a new free one at the next connection.
 
 ## Platform notes
 

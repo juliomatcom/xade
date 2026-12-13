@@ -24,6 +24,8 @@ pub(super) struct Args {
     pub seed: Seed,
     pub bind: Option<Ipv4Addr>,
     pub net: NetOptions,
+    /// Where a first picked UDP port is saved, so it stays the same from then on.
+    pub settings: Option<std::path::PathBuf>,
 }
 
 struct Run {
@@ -33,6 +35,7 @@ struct Run {
     tee_rx: UnboundedReceiver<AppEvent>,
     relay: Relay,
     net: NetOptions,
+    settings: Option<std::path::PathBuf>,
 }
 
 impl Run {
@@ -50,6 +53,7 @@ pub(super) async fn run(a: Args) {
         tee_rx: a.tee_rx,
         relay: Relay::new(a.deps, a.seed),
         net: a.net,
+        settings: a.settings,
     };
     let end = go(&mut r, a.bind).await;
     *a.tee.lock().unwrap_or_else(|e| e.into_inner()) = None;
@@ -126,6 +130,23 @@ enum Approval {
     TimedOut,
 }
 
+/// Keeps a picked UDP port once a phone has connected over it: saved as `remote.udp_port`, so the router's forward (or the
+/// user's own rule) and the phone's saved address stay valid across shares and restarts.
+fn remember_port(r: &mut Run, port: u16) {
+    if r.net.udp_port != 0 {
+        return;
+    }
+    r.net.udp_port = port;
+    if let Some(path) = r.settings.clone() {
+        tokio::task::spawn_blocking(move || {
+            match crate::settings::config::save_remote_udp_port(&path, port) {
+                Ok(()) => tracing::info!("remote: udp port {port} saved as remote.udp_port"),
+                Err(e) => tracing::warn!("remote: could not save udp port {port}: {e}"),
+            }
+        });
+    }
+}
+
 /// Publishes offers until a phone answers. `Ok(None)` when the user stops.
 async fn pair(r: &mut Run, ip: Ipv4Addr) -> Result<Option<RemoteHost>, RemoteError> {
     'offer: loop {
@@ -180,6 +201,8 @@ async fn approval(r: &mut Run, host: &mut RemoteHost) -> Approval {
             ev = host.next_event() => match ev {
                 Some(HostEvent::AwaitingApproval { sas_code }) => {
                     ready = true;
+                    // The handshake worked over this port: keep it.
+                    remember_port(r, host.net_info().udp_port);
                     r.set(Phase::Awaiting { code: sas_code });
                 }
                 Some(HostEvent::Disconnected(_)) | None => return Approval::Lost,

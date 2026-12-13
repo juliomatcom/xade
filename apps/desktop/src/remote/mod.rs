@@ -131,6 +131,7 @@ impl Remote {
         deps: Deps,
         seed: Seed,
         net: xade_remote::NetOptions,
+        settings: Option<std::path::PathBuf>,
     ) {
         self.stop();
         let (tee_tx, tee_rx) = unbounded_channel();
@@ -149,6 +150,7 @@ impl Remote {
             seed,
             bind: self.bind_override,
             net,
+            settings,
         }));
     }
 

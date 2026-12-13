@@ -337,6 +337,11 @@ impl App {
         });
     }
 
+    /// The `settings.json` being watched, if any (none in tests).
+    pub fn settings_path(&self) -> Option<std::path::PathBuf> {
+        self.config_watch.as_ref().map(|w| w.path().to_path_buf())
+    }
+
     /// Opens `settings.json` in Xade Code's own editor, focusing the window when it is already open.
     pub fn open_settings(&mut self) {
         if let Some(path) = self.config_watch.as_ref().map(|w| w.path().to_path_buf()) {
