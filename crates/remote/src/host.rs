@@ -1629,10 +1629,28 @@ impl Driver {
                 }
                 match self.reasm.push(&cd.data) {
                     Ok(Some(frame)) => match serde_json::from_slice::<ClientMsg>(&frame) {
+                        Ok(ClientMsg::Pause) => {
+                            if self.reconnect.is_some() {
+                                tracing::info!("remote: phone page went to the background");
+                                self.suspend();
+                            }
+                        }
+                        Ok(ClientMsg::Resume) => {
+                            if self.suspended_at.take().is_some() {
+                                tracing::info!("remote: phone page is back");
+                                self.ice_disconnected_at = None;
+                                self.ice_disconnected_flag.store(false, Ordering::SeqCst);
+                                self.rotate_token_and_announce();
+                            }
+                        }
                         Ok(m) => {
-                            if let Some(rh) = &self.reconnect {
-                                if rh.token_tx.borrow().previous.is_some() {
-                                    rh.token_tx.send_modify(|t| t.previous = None);
+                            // A probe can cross the new token's `Hello`; only a real request
+                            // shows the phone has it, so the previous token stays until then.
+                            if !matches!(m, ClientMsg::Ping) {
+                                if let Some(rh) = &self.reconnect {
+                                    if rh.token_tx.borrow().previous.is_some() {
+                                        rh.token_tx.send_modify(|t| t.previous = None);
+                                    }
                                 }
                             }
                             let _ = self.events.send(HostEvent::ClientMessage(m));

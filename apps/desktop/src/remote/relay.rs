@@ -603,7 +603,8 @@ impl Relay {
                 Vec::new()
             }
             ClientMsg::Ping => vec![HostMsg::Ping],
-            ClientMsg::Disconnect => Vec::new(),
+            // The host handles pause and resume itself; they never reach the relay.
+            ClientMsg::Disconnect | ClientMsg::Pause | ClientMsg::Resume => Vec::new(),
         }
     }
 

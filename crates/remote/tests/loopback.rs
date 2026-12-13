@@ -1264,6 +1264,73 @@ async fn phone_silent_past_pause_after_resumes_its_old_connection() {
     assert!(matches!(next(&mut host).await, HostEvent::Disconnected(_)));
 }
 
+/// A page that goes to the background says so: the host pauses at once (no 15 s wait, no app
+/// traffic piling up unacknowledged) and resumes in place, with a fresh token, when it returns.
+#[tokio::test]
+async fn phone_pause_and_resume_messages_suspend_and_resume_in_place() {
+    let pending = PendingHost::start(LO, vec![LO], Duration::from_secs(30))
+        .await
+        .unwrap();
+    let pair_port = pending.pair_port();
+    let qr_token = pending.offer().token_hex();
+    let qr = pending.qr_url().to_string();
+    let waiter = tokio::spawn(pending.wait_for_answer());
+    let (answer, mut phone, runner) = phone_from_qr(&qr).await;
+    let resp = http_get(
+        pair_port,
+        &format!("/pair?t={qr_token}&ans={}", answer.pack().unwrap()),
+    )
+    .await;
+    assert!(resp.starts_with("HTTP/1.1 200"));
+    let mut host = waiter.await.unwrap().unwrap();
+    let runner_task = tokio::spawn(runner.run());
+    assert_eq!(
+        next(&mut host).await,
+        HostEvent::AwaitingApproval {
+            sas_code: phone.sas
+        }
+    );
+    host.approve();
+    let token = host.enable_reconnect();
+    phone.send(&ClientMsg::Ping);
+    assert_eq!(
+        next(&mut host).await,
+        HostEvent::ClientMessage(ClientMsg::Ping)
+    );
+
+    phone.send(&ClientMsg::Pause);
+    assert_eq!(next(&mut host).await, HostEvent::Reconnecting);
+    // App traffic is held while paused: nothing reaches the phone.
+    host.send(&HostMsg::Ping).unwrap();
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert!(
+        phone.frames.try_recv().is_err(),
+        "no app traffic while paused"
+    );
+
+    phone.send(&ClientMsg::Resume);
+    let Some(HostEvent::Reconnected { reconnect_token }) =
+        tokio::time::timeout(STEP, host.next_event()).await.unwrap()
+    else {
+        panic!("expected Reconnected after resume");
+    };
+    assert_ne!(reconnect_token, token);
+    assert_eq!(host.dial_back_attempts(), 0);
+    host.send(&HostMsg::Ping).unwrap();
+    let frame = tokio::time::timeout(STEP, phone.frames.recv())
+        .await
+        .expect("traffic flows again after resume")
+        .unwrap();
+    assert_eq!(
+        serde_json::from_slice::<HostMsg>(&frame).unwrap(),
+        HostMsg::Ping
+    );
+
+    runner_task.abort();
+    host.shutdown();
+    assert!(matches!(next(&mut host).await, HostEvent::Disconnected(_)));
+}
+
 #[tokio::test]
 async fn reload_while_healthy_dials_back_and_replaces_old_peer() {
     let pending = PendingHost::start(LO, vec![LO], Duration::from_secs(30))

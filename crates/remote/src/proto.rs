@@ -257,6 +257,11 @@ pub enum ClientMsg {
     },
     /// Liveness probe sent by the phone after waking from a long background pause.
     Ping,
+    /// The phone's page went to the background: the desktop stops app traffic at once (shows
+    /// Reconnecting) so nothing unacknowledged backs off its SCTP retransmissions meanwhile.
+    Pause,
+    /// The page is in front again: the desktop re-sends `Hello` and the session list.
+    Resume,
     /// The phone user explicitly ended the session: stop sharing and invalidate reconnect.
     Disconnect,
 }

@@ -103,4 +103,6 @@ export type ClientMsg =
   | { type: "respond_permission"; session_id: string; request_id: string; allow: boolean; enable_auto: boolean }
   | { type: "resume_broadcasts"; multi_id: string }
   | { type: "ping" }
+  | { type: "pause" }
+  | { type: "resume" }
   | { type: "disconnect" };

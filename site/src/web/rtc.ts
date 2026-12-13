@@ -21,6 +21,10 @@ const RESUME_PROBE_MS = 4_000;
 /// How long a stalled connection (ICE "failed") gets to come back on its own before a new one
 /// is opened. Reusing it keeps the phone's public port, which a new connection would lose.
 export const RESUME_GRACE_MS = 12_000;
+/// After a resume, how long the link waits for the desktop's data while the connection itself is
+/// up. The desktop's SCTP backs off its retransmissions during a pause (up to 60 s), so its first
+/// replies can lag well behind the connection coming back; closing early would lose the port.
+export const RESUME_MAX_MS = 65_000;
 
 const CERT_DB = "xade_remote";
 const CERT_STORE = "certs";
@@ -308,6 +312,8 @@ export class Link {
   private manuallyClosed = false;
   private opened = false;
   private hiddenAt: number | null = null;
+  /// Set after a pause: until this time a silent watchdog keeps waiting while the connection is up.
+  private resumeUntil: number | null = null;
   private giveUp: ReturnType<typeof setTimeout> | undefined;
   private watchdog: ReturnType<typeof setTimeout> | undefined;
   private readonly p: Prepared;
@@ -319,9 +325,20 @@ export class Link {
     clearTimeout(this.watchdog);
     if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
     this.watchdog = setTimeout(() => {
+      const waiting = this.resumeUntil !== null && Date.now() < this.resumeUntil;
+      if (waiting && this.p.pc.connectionState === "connected") {
+        this.alive(Math.min(2_000, (this.resumeUntil ?? 0) - Date.now()));
+        return;
+      }
       this.end();
       this.close();
     }, ms);
+  }
+
+  /** Waiting out a pause: the desktop's replies may lag behind the connection coming back. */
+  private resuming(ms: number): void {
+    this.resumeUntil = Date.now() + RESUME_MAX_MS;
+    this.alive(ms);
   }
 
   constructor(p: Prepared, h: LinkHandlers, options?: LinkOptions) {
@@ -331,10 +348,15 @@ export class Link {
       if (document.visibilityState === "hidden") {
         this.hiddenAt = Date.now();
         clearTimeout(this.watchdog);
+        // Tell the desktop before the browser freezes the tab: it stops sending at once, so
+        // nothing unacknowledged backs off its retransmissions and the link is quick to resume.
+        this.send({ type: "pause" });
         return;
       }
       const hiddenMs = this.hiddenAt !== null ? Date.now() - this.hiddenAt : 0;
       this.hiddenAt = null;
+      // The desktop answers with its hello and the session list on this same connection.
+      if (this.p.dc.readyState === "open") this.send({ type: "resume" });
       const state = this.p.pc.connectionState;
       if (this.p.dc.readyState !== "open" || state === "closed") {
         this.end();
@@ -345,14 +367,14 @@ export class Link {
         // Keep the old connection: the desktop is still answering on it, and it holds the
         // phone's public port. Only if it stays silent is a new connection opened.
         this.send({ type: "ping" });
-        this.alive(RESUME_GRACE_MS);
+        this.resuming(RESUME_GRACE_MS);
         return;
       }
       if (hiddenMs >= RESUME_HIDE_MS) {
         // After a long hide (e.g. past the desktop's 15 s pause), probe immediately instead of
         // waiting a full 25 s on a dead link.
         this.send({ type: "ping" });
-        this.alive(RESUME_PROBE_MS);
+        this.resuming(RESUME_PROBE_MS);
         return;
       }
       this.alive();
@@ -388,7 +410,7 @@ export class Link {
       // connection and port; only "closed" ends at once. A failed link gets a grace period.
       const state = p.pc.connectionState;
       if (state === "closed") end(false);
-      else if (state === "failed" && this.opened) this.alive(RESUME_GRACE_MS);
+      else if (state === "failed" && this.opened) this.resuming(RESUME_GRACE_MS);
     };
     const openTimeoutMs = options?.openTimeoutMs === undefined ? OPEN_TIMEOUT_MS : options.openTimeoutMs;
     if (openTimeoutMs !== null) {
@@ -397,7 +419,10 @@ export class Link {
     p.dc.onmessage = (ev: MessageEvent) => {
       if (!(ev.data instanceof ArrayBuffer)) return;
       // Any traffic, even half a large frame, shows the link is alive.
-      if (this.opened) this.alive();
+      if (this.opened) {
+        this.resumeUntil = null;
+        this.alive();
+      }
       try {
         const frame = this.reasm.push(new Uint8Array(ev.data));
         if (!frame) return;
