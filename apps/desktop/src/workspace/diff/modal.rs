@@ -201,6 +201,9 @@ fn paint_cell(
         language,
         &SYNTAX,
     );
+    if cell.kind != Kind::Same {
+        legible_on_diff(&mut job, bg, cell.kind);
+    }
     if !cell.highlights.is_empty() && cell.kind != Kind::Same {
         let emphasis = match cell.kind {
             Kind::Add => blend_over(theme::diff_add_bg(), theme::ok(), 0.28),
@@ -215,6 +218,64 @@ fn paint_cell(
         rect.center().y - galley.size().y / 2.0,
     );
     painter.galley(pos, galley, theme::text());
+}
+
+/// Syntax colors are picked for a neutral background: on a red or green diff row a red or green
+/// token (e.g. markdown list markers) vanishes into the fill. Such tokens, and any too faint for
+/// the row, fall back to the plain text color.
+fn legible_on_diff(job: &mut LayoutJob, bg: Color32, kind: Kind) {
+    let plain = theme::text();
+    let (clash_hue, emphasis) = match kind {
+        Kind::Add => (120.0, blend_over(bg, theme::ok(), 0.28)),
+        _ => (0.0, blend_over(bg, theme::danger(), 0.30)),
+    };
+    for sec in &mut job.sections {
+        let c = sec.format.color;
+        if clashes_with_row(c, clash_hue) || contrast(c, bg) < 4.5 || contrast(c, emphasis) < 3.0 {
+            sec.format.color = plain;
+        }
+    }
+}
+
+/// True when `c` is a saturated color within 50 degrees of `hue` (the row's fill hue).
+fn clashes_with_row(c: Color32, hue: f32) -> bool {
+    let (r, g, b) = (
+        f32::from(c.r()) / 255.0,
+        f32::from(c.g()) / 255.0,
+        f32::from(c.b()) / 255.0,
+    );
+    let max = r.max(g).max(b);
+    let min = r.min(g).min(b);
+    let delta = max - min;
+    if max <= 0.0 || delta / max < 0.3 {
+        return false;
+    }
+    let h = if max == r {
+        60.0 * (((g - b) / delta).rem_euclid(6.0))
+    } else if max == g {
+        60.0 * ((b - r) / delta + 2.0)
+    } else {
+        60.0 * ((r - g) / delta + 4.0)
+    };
+    let d = (h - hue).abs();
+    d.min(360.0 - d) <= 50.0
+}
+
+/// WCAG contrast ratio between two opaque colors.
+fn contrast(a: Color32, b: Color32) -> f32 {
+    let lum = |c: Color32| {
+        let lin = |v: u8| {
+            let v = f32::from(v) / 255.0;
+            if v <= 0.04045 {
+                v / 12.92
+            } else {
+                ((v + 0.055) / 1.055).powf(2.4)
+            }
+        };
+        0.2126 * lin(c.r()) + 0.7152 * lin(c.g()) + 0.0722 * lin(c.b())
+    };
+    let (la, lb) = (lum(a), lum(b));
+    (la.max(lb) + 0.05) / (la.min(lb) + 0.05)
 }
 
 fn blend_over(base: Color32, tint: Color32, alpha: f32) -> Color32 {
@@ -322,6 +383,26 @@ fn apply_highlights(
 mod tests {
     use super::*;
     use egui::TextFormat;
+
+    #[test]
+    fn red_and_green_tokens_fall_back_on_diff_rows() {
+        let mut job = LayoutJob::default();
+        let fmt = |color| egui::TextFormat {
+            color,
+            ..Default::default()
+        };
+        job.append("-", 0.0, fmt(Color32::from_rgb(229, 86, 107)));
+        job.append("x", 0.0, fmt(Color32::from_rgb(120, 200, 120)));
+        job.append("y", 0.0, fmt(Color32::from_rgb(120, 170, 255)));
+        legible_on_diff(&mut job, theme::diff_del_bg(), Kind::Del);
+        assert_eq!(job.sections[0].format.color, theme::text());
+        assert_eq!(
+            job.sections[2].format.color,
+            Color32::from_rgb(120, 170, 255)
+        );
+        legible_on_diff(&mut job, theme::diff_add_bg(), Kind::Add);
+        assert_eq!(job.sections[1].format.color, theme::text());
+    }
 
     #[test]
     fn apply_highlights_renders_invisible_chars_only_inside_changed_spans() {
