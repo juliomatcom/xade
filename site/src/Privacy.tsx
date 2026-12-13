@@ -3,7 +3,7 @@ import { Footer, GitHubIcon, Header, REPO } from "./Layout";
 import { useTranslation } from "react-i18next";
 
 const pillars = ["p1", "p2", "p3", "p4", "p5", "p6"] as const;
-const networkCalls = ["n1", "n2", "n3", "n4"] as const;
+const networkCalls = ["n1", "n2", "n3", "n4", "n5"] as const;
 
 export default function Privacy() {
   const { t } = useTranslation();

@@ -16,11 +16,6 @@ fn open(ctx: &egui::Context, url: &str) {
     ctx.open_url(egui::OpenUrl::new_tab(url));
 }
 
-/// Opens the project's X profile, where Remote Relay news is announced.
-pub(crate) fn open_remote_relay(ctx: &egui::Context) {
-    open(ctx, FOLLOW_X_URL);
-}
-
 /// A button that opens `url`, shown on hover so the user knows where it goes.
 fn link_button(ui: &mut egui::Ui, button: egui::Button<'_>, url: &str) {
     if ui.add(button).on_hover_text(url).clicked() {

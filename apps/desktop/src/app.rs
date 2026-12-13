@@ -203,6 +203,8 @@ pub struct App {
     /// The Update dialog and how far the update has got.
     pub update_modal: crate::app::dialogs::update::UpdateModal,
     pub support_open: bool,
+    /// Remote Relay: phone control over the local network.
+    pub remote: crate::remote::Remote,
     pub status_open: bool,
     /// The Local provider, when the app has one: what the Local screens manage.
     pub local: Option<Arc<xade_local::LocalProvider>>,
@@ -347,8 +349,14 @@ impl App {
             ctx: cc.egui_ctx.clone(),
         };
         let fwd = bridge.clone();
+        let remote = crate::remote::Remote::default();
+        let tee = remote.tee.clone();
         rt.spawn(async move {
             while let Some(ev) = manager_events.recv().await {
+                // Off the UI thread: a shared phone keeps streaming while the window is hidden.
+                if let Some(tx) = tee.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
+                    let _ = tx.send(ev.clone());
+                }
                 fwd.send(UiMsg::App(Box::new(ev)));
             }
         });
@@ -409,6 +417,7 @@ impl App {
             about_open: false,
             update_modal: Default::default(),
             support_open: false,
+            remote,
             status_open: false,
             local: None,
             open_local_models: false,
@@ -558,6 +567,7 @@ impl App {
             about_open: false,
             update_modal: Default::default(),
             support_open: false,
+            remote: crate::remote::Remote::default(),
             status_open: false,
             local: None,
             open_local_models: false,

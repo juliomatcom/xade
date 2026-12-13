@@ -5,6 +5,7 @@ mod bench;
 mod chat;
 pub mod i18n;
 mod logging;
+pub mod remote;
 mod settings;
 mod ui;
 mod windows;

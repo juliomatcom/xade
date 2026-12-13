@@ -47,6 +47,7 @@ cat > "$STAGE/Contents/Info.plist" <<EOF
   <key>CFBundleVersion</key><string>$VERSION</string>
   <key>LSMinimumSystemVersion</key><string>12.0</string>
   <key>NSHighResolutionCapable</key><true/>
+  <key>NSLocalNetworkUsageDescription</key><string>Xade uses your local network to connect your phone to Remote Relay sessions without any cloud server.</string>
 </dict>
 </plist>
 EOF

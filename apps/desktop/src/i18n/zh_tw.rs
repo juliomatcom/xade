@@ -637,8 +637,6 @@ pub const ZH_TW: Strings = Strings {
         menu_whats_new: "有什麼新功能",
         menu_about: "關於 Xade",
         menu_support: "支持 Xade",
-        menu_remote_relay: "遠端中繼（X 最新消息）",
-        top_remote_relay_tip: "遠端工作階段與行動中繼：即將推出。請在 X 上追蹤。",
         menu_exit: "結束",
         menu_tip: "選單",
         sidebar_origin_all: "全部",

@@ -1,0 +1,406 @@
+//! JSON wire protocol carried over the `"xade-v1"` DataChannel (each message is chunked).
+//! Covers both single sessions and multi-sessions. Timestamps are unix seconds.
+
+use serde::{Deserialize, Serialize};
+use xade_core::ids::ProviderId;
+use xade_core::model::SessionStatus;
+
+pub const PROTOCOL_VERSION: u32 = 1;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SessionKind {
+    Single,
+    Multi,
+}
+
+/// Wire form of `SessionStatus`; the error text travels as a `RemoteDelta::Error`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RemoteStatus {
+    Closed,
+    Starting,
+    Idle,
+    Streaming,
+    NeedsApproval,
+    Error,
+}
+
+impl From<&SessionStatus> for RemoteStatus {
+    fn from(s: &SessionStatus) -> Self {
+        match s {
+            SessionStatus::Closed => Self::Closed,
+            SessionStatus::Starting => Self::Starting,
+            SessionStatus::Idle => Self::Idle,
+            SessionStatus::Streaming => Self::Streaming,
+            SessionStatus::NeedsApproval => Self::NeedsApproval,
+            SessionStatus::Error(_) => Self::Error,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RemoteRole {
+    User,
+    Assistant,
+    ToolCall,
+    ToolResult,
+    System,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RemoteMemberSummary {
+    pub session_id: String,
+    pub handle: String,
+    pub provider: ProviderId,
+    pub model_id: String,
+    pub status: RemoteStatus,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RemoteSessionSummary {
+    pub id: String,
+    pub kind: SessionKind,
+    pub is_open: bool,
+    pub title: String,
+    pub workspace: String,
+    /// `None` for multi-sessions (see `members`).
+    pub provider: Option<ProviderId>,
+    pub status: RemoteStatus,
+    #[serde(default)]
+    pub members: Vec<RemoteMemberSummary>,
+    pub pending_permissions: u32,
+    pub updated_at: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RemoteMessage {
+    pub id: String,
+    pub seq: i64,
+    pub role: RemoteRole,
+    pub text: String,
+    #[serde(default)]
+    pub thinking: Option<String>,
+    #[serde(default)]
+    pub tool_name: Option<String>,
+    #[serde(default)]
+    pub tool_use_id: Option<String>,
+    #[serde(default)]
+    pub tool_payload: Option<String>,
+    #[serde(default)]
+    pub is_error: bool,
+    pub created_at: i64,
+    /// Teammate that broadcast it, for messages delivered into a member session.
+    #[serde(default)]
+    pub sender_handle: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RemoteTeamMessage {
+    pub id: String,
+    pub seq: i64,
+    /// `None` when the user sent it.
+    pub sender_handle: Option<String>,
+    /// Empty means the whole team.
+    #[serde(default)]
+    pub targets: Vec<String>,
+    pub text: String,
+    pub created_at: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RemotePermission {
+    pub request_id: String,
+    /// The session that asked (a member's own session in a multi-session).
+    pub session_id: String,
+    pub tool_name: String,
+    pub summary: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RemoteMemberSnapshot {
+    pub session_id: String,
+    pub handle: String,
+    pub status: RemoteStatus,
+    pub messages: Vec<RemoteMessage>,
+    #[serde(default)]
+    pub live_text: Option<String>,
+    #[serde(default)]
+    pub live_thinking: Option<u32>,
+    #[serde(default)]
+    pub pending_permissions: Vec<RemotePermission>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum RemoteDelta {
+    StatusChanged {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        member_id: Option<String>,
+        status: RemoteStatus,
+    },
+    TextDelta {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        member_id: Option<String>,
+        delta: String,
+    },
+    ThinkingDelta {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        member_id: Option<String>,
+        tokens: u32,
+    },
+    MessageAdded {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        member_id: Option<String>,
+        message: RemoteMessage,
+    },
+    TeamMessageAdded {
+        message: RemoteTeamMessage,
+    },
+    BroadcastPaused {
+        paused: bool,
+        hops: u32,
+    },
+    PermissionRequested {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        member_id: Option<String>,
+        request: RemotePermission,
+    },
+    PermissionResolved {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        member_id: Option<String>,
+        request_id: String,
+    },
+    TurnComplete {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        member_id: Option<String>,
+    },
+    Error {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        member_id: Option<String>,
+        message: String,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum HostMsg {
+    Hello {
+        xade_version: String,
+        protocol_version: u32,
+    },
+    Sessions {
+        items: Vec<RemoteSessionSummary>,
+    },
+    SessionSnapshot {
+        id: String,
+        kind: SessionKind,
+        messages: Vec<RemoteMessage>,
+        #[serde(default)]
+        live_text: Option<String>,
+        #[serde(default)]
+        live_thinking: Option<u32>,
+        #[serde(default)]
+        pending_permissions: Vec<RemotePermission>,
+        #[serde(default)]
+        team_messages: Vec<RemoteTeamMessage>,
+        #[serde(default)]
+        member_snapshots: Vec<RemoteMemberSnapshot>,
+        #[serde(default)]
+        broadcast_paused: Option<u32>,
+    },
+    SessionEvent {
+        id: String,
+        kind: SessionKind,
+        event: RemoteDelta,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum ClientMsg {
+    Subscribe {
+        id: String,
+        kind: SessionKind,
+    },
+    Send {
+        id: String,
+        kind: SessionKind,
+        text: String,
+        #[serde(default)]
+        steer: bool,
+    },
+    Interrupt {
+        id: String,
+        kind: SessionKind,
+    },
+    RespondPermission {
+        session_id: String,
+        request_id: String,
+        allow: bool,
+        #[serde(default)]
+        enable_auto: bool,
+    },
+    ResumeBroadcasts {
+        multi_id: String,
+    },
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn msg() -> RemoteMessage {
+        RemoteMessage {
+            id: "m1".into(),
+            seq: 3,
+            role: RemoteRole::ToolCall,
+            text: "ls".into(),
+            thinking: None,
+            tool_name: Some("Bash".into()),
+            tool_use_id: Some("t1".into()),
+            tool_payload: None,
+            is_error: false,
+            created_at: 1_700_000_000,
+            sender_handle: None,
+        }
+    }
+
+    #[test]
+    fn host_messages_round_trip_with_snake_case_tags() {
+        let summary = RemoteSessionSummary {
+            id: "s".into(),
+            kind: SessionKind::Multi,
+            is_open: true,
+            title: "T".into(),
+            workspace: "w".into(),
+            provider: None,
+            status: RemoteStatus::NeedsApproval,
+            members: vec![RemoteMemberSummary {
+                session_id: "m".into(),
+                handle: "sonnet".into(),
+                provider: ProviderId::Claude,
+                model_id: "claude-sonnet-5-5".into(),
+                status: RemoteStatus::Idle,
+            }],
+            pending_permissions: 1,
+            updated_at: 5,
+        };
+        let msgs = vec![
+            HostMsg::Hello {
+                xade_version: "0.29.2".into(),
+                protocol_version: PROTOCOL_VERSION,
+            },
+            HostMsg::Sessions {
+                items: vec![summary],
+            },
+            HostMsg::SessionSnapshot {
+                id: "s".into(),
+                kind: SessionKind::Single,
+                messages: vec![msg()],
+                live_text: Some("x".into()),
+                live_thinking: Some(4),
+                pending_permissions: vec![],
+                team_messages: vec![RemoteTeamMessage {
+                    id: "t".into(),
+                    seq: 1,
+                    sender_handle: None,
+                    targets: vec![],
+                    text: "go".into(),
+                    created_at: 1,
+                }],
+                member_snapshots: vec![],
+                broadcast_paused: Some(2),
+            },
+            HostMsg::SessionEvent {
+                id: "s".into(),
+                kind: SessionKind::Multi,
+                event: RemoteDelta::PermissionRequested {
+                    member_id: Some("m".into()),
+                    request: RemotePermission {
+                        request_id: "r".into(),
+                        session_id: "m".into(),
+                        tool_name: "Edit".into(),
+                        summary: "edit a.rs".into(),
+                    },
+                },
+            },
+        ];
+        for m in msgs {
+            let s = serde_json::to_string(&m).unwrap();
+            assert_eq!(serde_json::from_str::<HostMsg>(&s).unwrap(), m);
+        }
+    }
+
+    #[test]
+    fn wire_shape_is_stable() {
+        let v = serde_json::to_value(HostMsg::SessionEvent {
+            id: "s".into(),
+            kind: SessionKind::Single,
+            event: RemoteDelta::TextDelta {
+                member_id: None,
+                delta: "hi".into(),
+            },
+        })
+        .unwrap();
+        assert_eq!(
+            v,
+            json!({"type":"session_event","id":"s","kind":"single",
+                   "event":{"type":"text_delta","delta":"hi"}})
+        );
+        let c: ClientMsg = serde_json::from_value(
+            json!({"type":"respond_permission","session_id":"a","request_id":"b","allow":true}),
+        )
+        .unwrap();
+        assert_eq!(
+            c,
+            ClientMsg::RespondPermission {
+                session_id: "a".into(),
+                request_id: "b".into(),
+                allow: true,
+                enable_auto: false
+            }
+        );
+    }
+
+    #[test]
+    fn client_messages_round_trip_and_unknown_type_errors() {
+        for m in [
+            ClientMsg::Subscribe {
+                id: "a".into(),
+                kind: SessionKind::Single,
+            },
+            ClientMsg::Send {
+                id: "a".into(),
+                kind: SessionKind::Multi,
+                text: "#neon: hi".into(),
+                steer: true,
+            },
+            ClientMsg::Interrupt {
+                id: "a".into(),
+                kind: SessionKind::Multi,
+            },
+            ClientMsg::ResumeBroadcasts {
+                multi_id: "a".into(),
+            },
+        ] {
+            let s = serde_json::to_string(&m).unwrap();
+            assert_eq!(serde_json::from_str::<ClientMsg>(&s).unwrap(), m);
+        }
+        assert!(serde_json::from_str::<ClientMsg>(r#"{"type":"nope"}"#).is_err());
+    }
+
+    #[test]
+    fn status_maps_from_core() {
+        assert_eq!(
+            RemoteStatus::from(&SessionStatus::Error("x".into())),
+            RemoteStatus::Error
+        );
+        assert_eq!(
+            serde_json::to_string(&RemoteStatus::NeedsApproval).unwrap(),
+            "\"needs_approval\""
+        );
+    }
+}

@@ -77,7 +77,8 @@
       "openMenu": "Otwórz menu",
       "computerUse": "Computer Use",
       "rewind": "Rewind",
-      "features": "Najważniejsze"
+      "features": "Najważniejsze",
+      "remote": "Zdalnie"
     },
     "footer": {
       "tagline": "Agentowe środowisko programistyczne. Zespół agentów kodujących w jednym oknie. Natywne Rust, otwarte, darmowe i niezależne.",
@@ -466,7 +467,7 @@
     "eyebrow": "Prywatność",
     "title": "Lokalnie z założenia.",
     "intro": "Xade działa w całości na Twoim komputerze jako natywna aplikacja w Rust. Bez kont, bez przechowywania w chmurze, bez telemetrii i bez pośrednika między Tobą a agentami kodującymi.",
-    "updated": "Ostatnia aktualizacja: 10 grudnia 2026",
+    "updated": "Ostatnia aktualizacja: 13 grudnia 2026",
     "guaranteesTitle": "Jak Xade chroni Twoją pracę",
     "pillars": {
       "p1": {
@@ -512,6 +513,10 @@
       "n4": {
         "title": "Ta strona (xade.pro)",
         "body": "xade.pro to statyczna strona hostowana na GitHub Pages. GitHub Pages otrzymuje standardowe metadane żądań webowych (w tym adresy IP odwiedzających), aby podać strony. Aby pokazać w nagłówku łączną liczbę pobrań (mierzoną przez GitHub Releases), Twoja przeglądarka wysyła jedno żądanie GET tylko do odczytu do api.github.com/repos/juliomatcom/xade/releases i zapisuje sumę w sessionStorage na 15 minut; nie jest wysyłany żaden identyfikator użytkownika. Xade nie dodaje plików cookie, analityki ani zewnętrznych trackerów."
+      },
+      "n5": {
+        "title": "Remote Relay (opcjonalnie)",
+        "body": "Jeśli zaczniesz udostępniać z Remote Relay, Twój telefon łączy się z Xade bezpośrednio przez lokalną sieć Wi-Fi, szyfrowanym połączeniem peer-to-peer WebRTC. Nie ma serwera sygnalizacyjnego, przekaźnikowego, STUN ani TURN, a żadne dane sesji nie opuszczają Twojej sieci. Strona telefonu pod adresem xade.pro/web jest statyczna i otwiera się dopiero po zeskanowaniu kodu QR; xade.pro otrzymuje dla niej zwykłe metadane żądań webowych, jak każda strona tej witryny."
       }
     },
     "verifyTitle": "Sprawdź sam",

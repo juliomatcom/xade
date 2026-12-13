@@ -77,7 +77,8 @@
       "closeMenu": "Close menu",
       "openMenu": "Open menu",
       "computerUse": "Computer Use",
-      "features": "Highlights"
+      "features": "Highlights",
+      "remote": "Remote"
     },
     "footer": {
       "tagline": "Agentic Development Environment. A team of coding agents in one window. Native Rust, open, free and independent.",
@@ -466,7 +467,7 @@
     "eyebrow": "Privacy",
     "title": "Local-first by architecture.",
     "intro": "Xade runs entirely on your machine as a native Rust app. No accounts, no cloud storage, no telemetry, and no proxy between you and your coding agents.",
-    "updated": "Last updated: December 10, 2026",
+    "updated": "Last updated: December 13, 2026",
     "guaranteesTitle": "How Xade protects your work",
     "pillars": {
       "p1": {
@@ -512,6 +513,10 @@
       "n4": {
         "title": "This website (xade.pro)",
         "body": "xade.pro is a static site hosted on GitHub Pages. GitHub Pages receives standard web request metadata (including visitor IP addresses) to serve the pages. To show the all-time download count in the header (measured by GitHub Releases), your browser makes a read-only GET request to api.github.com/repos/juliomatcom/xade/releases and caches the sum in sessionStorage for 15 minutes; no user identifier is sent. Xade adds no cookies, analytics, or third-party trackers."
+      },
+      "n5": {
+        "title": "Remote Relay (optional)",
+        "body": "If you start sharing from Remote Relay, your phone connects to Xade directly over your local Wi-Fi with an encrypted peer-to-peer WebRTC link. There is no signaling, relay, STUN or TURN server, and no session data leaves your network. The phone page at xade.pro/web is static and only opens when you scan the QR code; xade.pro receives the usual web request metadata for it, like any page of this site."
       }
     },
     "verifyTitle": "Verify it yourself",

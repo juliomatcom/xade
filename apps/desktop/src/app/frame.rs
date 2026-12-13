@@ -30,6 +30,7 @@ impl eframe::App for App {
     /// waited behind the loading overlay; only a quit that skips it waits here, blocking.
     fn on_exit(&mut self) {
         xade_core::proc::signal_shutdown();
+        self.remote.stop();
         self.computer.controller.shutdown();
         self.terminals.close_all();
         let dirty = self.editors.map.values().filter(|vm| vm.dirty).count();
@@ -278,6 +279,7 @@ impl App {
         about::show(self, &ctx);
         crate::app::dialogs::update::show(self, &ctx);
         crate::app::dialogs::support::show(self, &ctx);
+        crate::remote::show(self, &ctx);
         whats_new::show(self, &ctx);
         crate::app::dialogs::status::show(self, &ctx);
         crate::agents::local_models::modal::show(self, &ctx);

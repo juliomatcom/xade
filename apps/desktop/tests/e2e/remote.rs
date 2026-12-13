@@ -1,0 +1,284 @@
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+//! Remote Relay end to end: a phone pairs over loopback, the desktop user allows it, and the
+//! phone lists, reads and drives single and multi sessions while the desktop shows the same.
+
+use std::net::Ipv4Addr;
+
+use egui::{Key, Modifiers};
+use egui_kittest::kittest::Queryable;
+use xade::remote::Phase;
+use xade::{i18n, icons};
+use xade_core::Role;
+use xade_remote::{
+    format_sas_code, ClientMsg, HostMsg, RemoteDelta, RemoteRole, RemoteSessionSummary, SessionKind,
+};
+
+use crate::fake_provider::{ASK_PERMISSION_PROMPT, HOLD_PROMPT};
+use crate::phone::Phone;
+use crate::support::Xade;
+
+fn sessions(phone: &Phone) -> Option<Vec<RemoteSessionSummary>> {
+    phone.inbox().into_iter().rev().find_map(|m| match m {
+        HostMsg::Sessions { items } => Some(items),
+        _ => None,
+    })
+}
+
+fn events(phone: &Phone, id: &str) -> Vec<RemoteDelta> {
+    phone
+        .inbox()
+        .into_iter()
+        .filter_map(|m| match m {
+            HostMsg::SessionEvent { id: i, event, .. } if i == id => Some(event),
+            _ => None,
+        })
+        .collect()
+}
+
+fn has_snapshot(phone: &Phone, id: &str) -> bool {
+    phone
+        .inbox()
+        .iter()
+        .any(|m| matches!(m, HostMsg::SessionSnapshot { id: i, .. } if i == id))
+}
+
+#[test]
+fn a_phone_pairs_lists_sessions_and_drives_them() {
+    let history: &[(&str, &[(Role, &str)])] = &[(
+        "Old chat",
+        &[
+            (Role::User, "an old question"),
+            (Role::Assistant, "an old answer"),
+        ],
+    )];
+    let mut x = Xade::start_with(&[("README.md", "hi")], [1280.0, 800.0], history);
+
+    // A stored single session came with the history; make the open one stored too.
+    x.write("first prompt");
+    x.press(Modifiers::COMMAND, Key::Enter);
+    x.wait_for("the first reply", |ui| {
+        ui.query_by_label("Echo with rich output note: first prompt")
+            .is_some()
+    });
+
+    // And an open Multi-Session.
+    x.ui.get_by_label(i18n::EN.windows.top_multi).click();
+    x.settle();
+    x.wait_for("the New Multi-Session modal", |ui| {
+        ui.query_by_label(i18n::EN.windows.mm_title_new).is_some()
+    });
+    x.ui.get_by_label(i18n::EN.windows.mm_start).click();
+    x.settle();
+    x.wait_for("the Multi-Session window", |ui| {
+        ui.query_by_label(i18n::EN.windows.multi_tab_team).is_some()
+    });
+
+    // Share over loopback and pair.
+    x.ui.state_mut().remote.bind_override = Some(Ipv4Addr::LOCALHOST);
+    x.ui.get_by_label(icons::REMOTE_RELAY).click();
+    x.settle();
+    x.ui.get_by_label(i18n::EN.windows.remote_start).click();
+    x.wait_for("the pairing code", |ui| {
+        matches!(ui.state().remote.phase(), Phase::Waiting { .. })
+    });
+    let Phase::Waiting { qr_url, .. } = x.ui.state().remote.phase() else {
+        unreachable!()
+    };
+    let rt = x.rt().handle().clone();
+    let mut phone = Phone::scan(&rt, &qr_url);
+    assert!(phone.open_pair_link().starts_with("HTTP/1.1 200"));
+    phone.connect(&rt);
+
+    // The desktop shows the same four digits the phone computed; nothing flows before Allow.
+    let spaced: Vec<String> = format_sas_code(phone.sas)
+        .chars()
+        .map(String::from)
+        .collect();
+    x.wait_for("the confirmation code", |ui| {
+        ui.query_by_label(&spaced.join(" ")).is_some()
+    });
+    assert!(phone.inbox().is_empty(), "frames before Allow");
+    x.ui.get_by_label(i18n::EN.windows.remote_allow).click();
+    x.wait_for("connected", |ui| {
+        matches!(ui.state().remote.phase(), Phase::Connected { .. })
+    });
+
+    // Every session, open ones first.
+    x.wait_until("hello and sessions", |_| {
+        sessions(&phone).is_some_and(|s| s.len() >= 3)
+    });
+    assert!(matches!(phone.inbox()[0], HostMsg::Hello { .. }));
+    let list = sessions(&phone).unwrap();
+    let single = list
+        .iter()
+        .find(|s| s.kind == SessionKind::Single && s.is_open && s.title.contains("first prompt"))
+        .expect("the open single session")
+        .clone();
+    let old = list
+        .iter()
+        .find(|s| s.title == "Old chat")
+        .expect("the stored single session");
+    assert!(!old.is_open);
+    let multi = list
+        .iter()
+        .find(|s| s.kind == SessionKind::Multi)
+        .expect("the open multi-session")
+        .clone();
+    assert!(multi.is_open && multi.members.len() == 2);
+    let first_closed = list.iter().position(|s| !s.is_open).unwrap();
+    assert!(
+        list[first_closed..].iter().all(|s| !s.is_open),
+        "open first"
+    );
+
+    // Subscribe and read the history.
+    phone.send(&ClientMsg::Subscribe {
+        id: single.id.clone(),
+        kind: SessionKind::Single,
+    });
+    x.wait_until("the snapshot", |_| has_snapshot(&phone, &single.id));
+    let snap = phone
+        .inbox()
+        .into_iter()
+        .find_map(|m| match m {
+            HostMsg::SessionSnapshot { messages, .. } => Some(messages),
+            _ => None,
+        })
+        .unwrap();
+    assert!(snap.iter().any(|m| m.text == "first prompt"));
+
+    // A prompt from the phone runs on the model and shows once on the desktop.
+    phone.send(&ClientMsg::Send {
+        id: single.id.clone(),
+        kind: SessionKind::Single,
+        text: "from phone".into(),
+        steer: false,
+    });
+    x.wait_until("the reply on the phone", |_| {
+        events(&phone, &single.id).iter().any(|e| {
+            matches!(e, RemoteDelta::MessageAdded { message, .. }
+                if message.role == RemoteRole::Assistant && message.text == "Echo: from phone")
+        })
+    });
+    x.wait_for("the reply on the desktop", |ui| {
+        ui.query_by_label("Echo: from phone").is_some()
+    });
+    assert_eq!(x.ui.query_all_by_label("from phone").count(), 1);
+    let user_echoes = events(&phone, &single.id)
+        .iter()
+        .filter(|e| {
+            matches!(e, RemoteDelta::MessageAdded { message, .. }
+            if message.role == RemoteRole::User && message.text == "from phone")
+        })
+        .count();
+    assert_eq!(user_echoes, 1);
+
+    // A permission asked on the model is answered from the phone; the desktop banner clears.
+    phone.send(&ClientMsg::Send {
+        id: single.id.clone(),
+        kind: SessionKind::Single,
+        text: ASK_PERMISSION_PROMPT.into(),
+        steer: false,
+    });
+    x.wait_for("the permission banner", |ui| {
+        ui.query_all_by_label_contains(i18n::EN.windows.session_approve)
+            .next()
+            .is_some()
+    });
+    x.wait_until("the permission on the phone", |_| {
+        events(&phone, &single.id)
+            .iter()
+            .any(|e| matches!(e, RemoteDelta::PermissionRequested { .. }))
+    });
+    let request = events(&phone, &single.id)
+        .into_iter()
+        .find_map(|e| match e {
+            RemoteDelta::PermissionRequested { request, .. } => Some(request),
+            _ => None,
+        })
+        .unwrap();
+    phone.send(&ClientMsg::RespondPermission {
+        session_id: request.session_id.clone(),
+        request_id: request.request_id.clone(),
+        allow: true,
+        enable_auto: true,
+    });
+    x.wait_for("the banner to clear", |ui| {
+        ui.query_all_by_label_contains(i18n::EN.windows.session_approve)
+            .next()
+            .is_none()
+    });
+    // Approving with Auto from the phone shows Auto on the desktop's own toggle.
+    x.wait_for("Auto on the desktop", |ui| {
+        ui.query_all_by_label_contains(i18n::EN.chat.composer_auto_on)
+            .next()
+            .is_some()
+    });
+    x.wait_for("the verdict", |ui| {
+        ui.query_by_label("Echo: permission allowed: true")
+            .is_some()
+            || ui.query_by_label("permission allowed: true").is_some()
+    });
+    x.wait_until("permission resolved on the phone", |_| {
+        events(&phone, &single.id).iter().any(|e| {
+            matches!(e, RemoteDelta::PermissionResolved { request_id, .. }
+                if *request_id == request.request_id)
+        })
+    });
+
+    // A held turn is interrupted from the phone.
+    phone.send(&ClientMsg::Send {
+        id: single.id.clone(),
+        kind: SessionKind::Single,
+        text: HOLD_PROMPT.into(),
+        steer: false,
+    });
+    x.wait_until("the status to stream", |_| {
+        events(&phone, &single.id).iter().any(|e| {
+            matches!(e, RemoteDelta::StatusChanged { status, .. }
+                if *status == xade_remote::RemoteStatus::Streaming)
+        })
+    });
+    let completes = |phone: &Phone| {
+        events(phone, &single.id)
+            .iter()
+            .filter(|e| matches!(e, RemoteDelta::TurnComplete { .. }))
+            .count()
+    };
+    let before = completes(&phone);
+    phone.send(&ClientMsg::Interrupt {
+        id: single.id.clone(),
+        kind: SessionKind::Single,
+    });
+    x.wait_until("the interrupted turn", |_| completes(&phone) > before);
+
+    // A message to the Multi-Session reaches the team and its members.
+    phone.send(&ClientMsg::Subscribe {
+        id: multi.id.clone(),
+        kind: SessionKind::Multi,
+    });
+    x.wait_until("the multi snapshot", |_| has_snapshot(&phone, &multi.id));
+    phone.send(&ClientMsg::Send {
+        id: multi.id.clone(),
+        kind: SessionKind::Multi,
+        text: "hello team".into(),
+        steer: false,
+    });
+    x.wait_until("the team message and a member reply", |_| {
+        let ev = events(&phone, &multi.id);
+        ev.iter().any(|e| {
+            matches!(e, RemoteDelta::TeamMessageAdded { message } if message.text == "hello team")
+        }) && ev.iter().any(|e| {
+            matches!(e, RemoteDelta::MessageAdded { member_id: Some(_), message }
+                if message.role == RemoteRole::Assistant && message.text.starts_with("Echo"))
+        })
+    });
+
+    // The phone leaves; the desktop stops sharing and says so.
+    phone.close();
+    x.wait_for("the relay to end", |ui| {
+        ui.state().remote.phase() == Phase::Disconnected
+    });
+    assert!(!x.ui.state().remote.phase().is_sharing());
+}

@@ -1,0 +1,506 @@
+//! `str0m` host driver: one DataChannel (`"xade-v1"`, negotiated, id 0) between the desktop
+//! and one browser, gated by the user's approval of the 4-digit code.
+//!
+//! The host uses str0m's direct API, so no SDP is parsed on this side: the offer payload
+//! carries the credentials and the answer payload supplies the peer's. The browser gets
+//! equivalent SDPs from [`crate::sdp`].
+
+use std::collections::VecDeque;
+use std::net::{Ipv4Addr, SocketAddr};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use str0m::channel::{ChannelConfig, ChannelId};
+use str0m::config::Fingerprint;
+use str0m::ice::IceCreds;
+use str0m::net::{Protocol, Receive};
+use str0m::{Candidate, Event, IceConnectionState, Input, Output, Rtc};
+use tokio::net::UdpSocket;
+use tokio::sync::mpsc;
+use tokio::task::JoinHandle;
+use uuid::Uuid;
+
+use crate::chunk::{Chunker, Reassembler};
+use crate::pair::PairListener;
+use crate::payload::{AnswerPayload, OfferPayload};
+use crate::proto::{ClientMsg, HostMsg};
+use crate::{sas_code, RemoteError};
+
+pub const CHANNEL_LABEL: &str = "xade-v1";
+/// Negotiated (out-of-band) stream id; the browser creates it with `negotiated: true, id: 0`.
+pub const CHANNEL_ID: u16 = 0;
+const WRITE_RETRY: Duration = Duration::from_millis(5);
+const MAX_IDLE: Duration = Duration::from_millis(100);
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum HostEvent {
+    /// DTLS is up: show the code and wait for the user. Nothing flows until `approve()`.
+    AwaitingApproval {
+        sas_code: u16,
+    },
+    ClientMessage(ClientMsg),
+    Disconnected(String),
+}
+
+fn rtc_err(e: impl std::fmt::Display) -> RemoteError {
+    RemoteError::Rtc(e.to_string())
+}
+
+fn random_alnum<const N: usize>() -> [u8; N] {
+    const ALPHABET: &[u8; 62] = b"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+    let mut out = [0u8; N];
+    let mut pool = Vec::with_capacity(N + 16);
+    while pool.len() < N {
+        pool.extend_from_slice(Uuid::new_v4().as_bytes());
+    }
+    for (o, b) in out.iter_mut().zip(pool) {
+        *o = ALPHABET[usize::from(b) % ALPHABET.len()];
+    }
+    out
+}
+
+/// Cloneable handle for the manual "paste answer" path.
+#[derive(Clone)]
+pub struct AnswerSender(mpsc::Sender<AnswerPayload>);
+
+impl AnswerSender {
+    pub fn submit(&self, answer: AnswerPayload) -> Result<(), RemoteError> {
+        self.0.try_send(answer).map_err(|_| RemoteError::Closed)
+    }
+}
+
+/// Offer published, waiting for the phone's answer.
+pub struct PendingHost {
+    offer: OfferPayload,
+    qr_url: String,
+    pair: PairListener,
+    pair_port: u16,
+    socket: UdpSocket,
+    rtc: Rtc,
+    channel: ChannelId,
+    manual_tx: mpsc::Sender<AnswerPayload>,
+    manual_rx: mpsc::Receiver<AnswerPayload>,
+}
+
+impl PendingHost {
+    /// Binds the UDP and `/pair` sockets on `bind_ip` and builds the offer advertising
+    /// `lan_ips` (each at the UDP port). Pass `lan_ips = [bind_ip]` unless every advertised
+    /// address reaches this socket.
+    pub async fn start(
+        bind_ip: Ipv4Addr,
+        lan_ips: Vec<Ipv4Addr>,
+        pair_ttl: Duration,
+    ) -> Result<Self, RemoteError> {
+        if !(1..=3).contains(&lan_ips.len()) {
+            return Err(RemoteError::Payload("lan ip count"));
+        }
+        let socket = UdpSocket::bind((bind_ip, 0)).await?;
+        let udp_port = socket.local_addr()?.port();
+        let token = *Uuid::new_v4().as_bytes();
+        let pair = PairListener::bind(bind_ip, token, pair_ttl).await?;
+        let pair_port = pair.port()?;
+
+        let ufrag = random_alnum::<4>();
+        let pwd = random_alnum::<22>();
+        let creds = IceCreds {
+            ufrag: String::from_utf8_lossy(&ufrag).into_owned(),
+            pass: String::from_utf8_lossy(&pwd).into_owned(),
+        };
+        let provider = Arc::new(str0m::crypto::from_feature_flags());
+        let mut rtc = Rtc::builder()
+            .set_crypto_provider(provider)
+            .set_local_ice_credentials(creds)
+            .build(Instant::now());
+        for ip in &lan_ips {
+            let cand =
+                Candidate::host(SocketAddr::new((*ip).into(), udp_port), "udp").map_err(rtc_err)?;
+            rtc.add_local_candidate(cand);
+        }
+        let channel;
+        let fingerprint;
+        {
+            let mut api = rtc.direct_api();
+            api.set_ice_controlling(true);
+            fingerprint = api.local_dtls_fingerprint().clone();
+            channel = api.create_data_channel(ChannelConfig {
+                label: CHANNEL_LABEL.into(),
+                negotiated: Some(CHANNEL_ID),
+                ..ChannelConfig::default()
+            });
+        }
+        let fingerprint: [u8; 32] = fingerprint
+            .bytes
+            .as_slice()
+            .try_into()
+            .map_err(|_| RemoteError::Rtc("local dtls fingerprint is not sha-256".into()))?;
+
+        let offer = OfferPayload {
+            fingerprint,
+            ufrag,
+            pwd,
+            session_token: token,
+            http_port: pair_port,
+            udp_port,
+            lan_ips,
+        };
+        let qr_url = offer.to_qr_url()?;
+        let (manual_tx, manual_rx) = mpsc::channel(1);
+        Ok(Self {
+            offer,
+            qr_url,
+            pair,
+            pair_port,
+            socket,
+            rtc,
+            channel,
+            manual_tx,
+            manual_rx,
+        })
+    }
+
+    pub fn offer(&self) -> &OfferPayload {
+        &self.offer
+    }
+
+    pub fn qr_url(&self) -> &str {
+        &self.qr_url
+    }
+
+    pub fn pair_port(&self) -> u16 {
+        self.pair_port
+    }
+
+    pub fn udp_port(&self) -> u16 {
+        self.offer.udp_port
+    }
+
+    /// Handle for submitting a pasted answer while [`wait_for_answer`](Self::wait_for_answer) runs.
+    pub fn answer_sender(&self) -> AnswerSender {
+        AnswerSender(self.manual_tx.clone())
+    }
+
+    /// Waits for the first answer from `/pair` or the manual path, drops the loser, then
+    /// connects. `Err(Expired)` when the pairing TTL passes first.
+    pub async fn wait_for_answer(self) -> Result<RemoteHost, RemoteError> {
+        let Self {
+            offer,
+            pair,
+            socket,
+            rtc,
+            channel,
+            manual_tx,
+            mut manual_rx,
+            ..
+        } = self;
+        drop(manual_tx);
+        let answer = tokio::select! {
+            r = pair.accept_pair() => r?,
+            Some(a) = manual_rx.recv() => a,
+        };
+        connect(offer, answer, socket, rtc, channel)
+    }
+
+    /// Connects with an answer already in hand, closing the `/pair` listener.
+    pub fn submit_answer(self, answer: AnswerPayload) -> Result<RemoteHost, RemoteError> {
+        let Self {
+            offer,
+            socket,
+            rtc,
+            channel,
+            ..
+        } = self;
+        connect(offer, answer, socket, rtc, channel)
+    }
+}
+
+enum Control {
+    Approve,
+    Reject,
+    Shutdown,
+    Send(Vec<u8>),
+}
+
+/// A paired phone. Frames flow only after [`approve`](Self::approve).
+pub struct RemoteHost {
+    sas: u16,
+    approved: Arc<AtomicBool>,
+    ctl: mpsc::UnboundedSender<Control>,
+    events: mpsc::UnboundedReceiver<HostEvent>,
+    _task: JoinHandle<()>,
+}
+
+impl RemoteHost {
+    pub fn sas_code(&self) -> u16 {
+        self.sas
+    }
+
+    pub async fn next_event(&mut self) -> Option<HostEvent> {
+        self.events.recv().await
+    }
+
+    pub fn approve(&self) {
+        self.approved.store(true, Ordering::SeqCst);
+        let _ = self.ctl.send(Control::Approve);
+    }
+
+    /// Refuses the phone and closes the connection.
+    pub fn reject(&self) {
+        let _ = self.ctl.send(Control::Reject);
+    }
+
+    pub fn shutdown(&self) {
+        let _ = self.ctl.send(Control::Shutdown);
+    }
+
+    pub fn send(&self, msg: &HostMsg) -> Result<(), RemoteError> {
+        if !self.approved.load(Ordering::SeqCst) {
+            return Err(RemoteError::NotApproved);
+        }
+        let bytes = serde_json::to_vec(msg).map_err(rtc_err)?;
+        self.ctl
+            .send(Control::Send(bytes))
+            .map_err(|_| RemoteError::Closed)
+    }
+}
+
+fn connect(
+    offer: OfferPayload,
+    answer: AnswerPayload,
+    socket: UdpSocket,
+    mut rtc: Rtc,
+    channel: ChannelId,
+) -> Result<RemoteHost, RemoteError> {
+    let local = socket.local_addr()?;
+    {
+        let mut api = rtc.direct_api();
+        api.set_remote_ice_credentials(IceCreds {
+            ufrag: answer.ufrag.clone(),
+            pass: answer.pwd.clone(),
+        });
+        api.set_remote_fingerprint(Fingerprint {
+            hash_func: "sha-256".into(),
+            bytes: answer.fingerprint.to_vec(),
+        });
+        // The answer is `a=setup:active`: the browser is the DTLS and SCTP client.
+        api.start_dtls(false).map_err(rtc_err)?;
+        api.start_sctp(false);
+    }
+    for (ip, port) in &answer.candidates {
+        let cand = Candidate::host(SocketAddr::new((*ip).into(), *port), "udp").map_err(rtc_err)?;
+        rtc.add_remote_candidate(cand);
+    }
+
+    let sas = sas_code(&offer.fingerprint, &answer.fingerprint);
+    let approved = Arc::new(AtomicBool::new(false));
+    let (ctl, ctl_rx) = mpsc::unbounded_channel();
+    let (ev_tx, events) = mpsc::unbounded_channel();
+    let driver = Driver {
+        rtc,
+        socket,
+        local,
+        channel,
+        sas,
+        approved: false,
+        chunker: Chunker::new(),
+        reasm: Reassembler::new(),
+        out: VecDeque::new(),
+        events: ev_tx,
+        reason: None,
+        announced: false,
+    };
+    let task = tokio::spawn(driver.run(ctl_rx));
+    Ok(RemoteHost {
+        sas,
+        approved,
+        ctl,
+        events,
+        _task: task,
+    })
+}
+
+struct Driver {
+    rtc: Rtc,
+    socket: UdpSocket,
+    local: SocketAddr,
+    channel: ChannelId,
+    sas: u16,
+    approved: bool,
+    chunker: Chunker,
+    reasm: Reassembler,
+    out: VecDeque<Vec<u8>>,
+    events: mpsc::UnboundedSender<HostEvent>,
+    /// Set once the connection is ending; reported when the `Rtc` drains.
+    reason: Option<String>,
+    announced: bool,
+}
+
+impl Driver {
+    async fn run(mut self, mut ctl: mpsc::UnboundedReceiver<Control>) {
+        let mut buf = vec![0u8; 2048];
+        let mut ctl_open = true;
+        loop {
+            self.flush();
+            let timeout = self.poll();
+            if !self.rtc.is_alive() {
+                break;
+            }
+            let mut wait = timeout
+                .saturating_duration_since(Instant::now())
+                .min(MAX_IDLE);
+            if !self.out.is_empty() {
+                wait = wait.min(WRITE_RETRY);
+            }
+            tokio::select! {
+                r = self.socket.recv_from(&mut buf) => match r {
+                    Ok((n, source)) => self.receive(&buf[..n], source),
+                    Err(e) => {
+                        tracing::debug!("remote udp recv failed: {e}");
+                        self.end("network error");
+                    }
+                },
+                _ = tokio::time::sleep(wait) => self.timeout(),
+                c = ctl.recv(), if ctl_open => match c {
+                    Some(c) => self.control(c),
+                    None => {
+                        ctl_open = false;
+                        self.end("host dropped");
+                    }
+                },
+            }
+        }
+        let reason = self
+            .reason
+            .take()
+            .unwrap_or_else(|| "connection closed".into());
+        let _ = self.events.send(HostEvent::Disconnected(reason));
+    }
+
+    /// Starts a graceful close; the first reason wins.
+    fn end(&mut self, reason: &str) {
+        if self.reason.is_none() {
+            self.reason = Some(reason.into());
+        }
+        if let Err(e) = self.rtc.close() {
+            tracing::debug!("remote close failed: {e}");
+            self.rtc.disconnect();
+        }
+    }
+
+    fn timeout(&mut self) {
+        if let Err(e) = self.rtc.handle_input(Input::Timeout(Instant::now())) {
+            tracing::debug!("remote timeout failed: {e}");
+            self.end("webrtc error");
+        }
+    }
+
+    fn receive(&mut self, data: &[u8], source: SocketAddr) {
+        let Ok(recv) = Receive::new(Protocol::Udp, source, self.local, data) else {
+            return;
+        };
+        if !self.rtc.accepts(&Input::Receive(Instant::now(), recv)) {
+            return;
+        }
+        let Ok(recv) = Receive::new(Protocol::Udp, source, self.local, data) else {
+            return;
+        };
+        if let Err(e) = self.rtc.handle_input(Input::Receive(Instant::now(), recv)) {
+            tracing::debug!("remote input failed: {e}");
+            self.end("webrtc error");
+        }
+    }
+
+    fn control(&mut self, c: Control) {
+        match c {
+            Control::Approve => self.approved = true,
+            Control::Reject => self.end("rejected"),
+            Control::Shutdown => self.end("disconnected"),
+            Control::Send(bytes) => {
+                if !self.approved {
+                    return;
+                }
+                match self.chunker.split(&bytes) {
+                    Ok(chunks) => self.out.extend(chunks),
+                    Err(e) => tracing::warn!("remote frame not sent: {e}"),
+                }
+            }
+        }
+    }
+
+    /// Writes queued chunks in order until the SCTP buffer is full.
+    fn flush(&mut self) {
+        while let Some(front) = self.out.front() {
+            let Some(mut ch) = self.rtc.channel(self.channel) else {
+                break;
+            };
+            match ch.write(true, front) {
+                Ok(true) => {
+                    self.out.pop_front();
+                }
+                Ok(false) => break,
+                Err(e) => {
+                    tracing::debug!("remote channel not writable yet: {e}");
+                    break;
+                }
+            }
+        }
+    }
+
+    /// Drains `poll_output`, sending datagrams and handling events; returns the next timeout.
+    fn poll(&mut self) -> Instant {
+        loop {
+            match self.rtc.poll_output() {
+                Ok(Output::Timeout(t)) => return t,
+                Ok(Output::Transmit(t)) => {
+                    if let Err(e) = self.socket.try_send_to(&t.contents, t.destination) {
+                        tracing::debug!("remote udp send failed: {e}");
+                    }
+                }
+                Ok(Output::Event(e)) => self.event(e),
+                Err(e) => {
+                    tracing::debug!("remote poll failed: {e}");
+                    self.reason.get_or_insert_with(|| "webrtc error".into());
+                    self.rtc.disconnect();
+                    return Instant::now();
+                }
+            }
+            if !self.rtc.is_alive() {
+                return Instant::now();
+            }
+        }
+    }
+
+    fn event(&mut self, e: Event) {
+        match e {
+            Event::Connected => {
+                if !self.announced {
+                    self.announced = true;
+                    let _ = self
+                        .events
+                        .send(HostEvent::AwaitingApproval { sas_code: self.sas });
+                }
+            }
+            Event::IceConnectionStateChange(IceConnectionState::Disconnected) => {
+                self.end("connection lost");
+            }
+            Event::Closed | Event::ChannelClose(_) => self.end("closed by phone"),
+            Event::ChannelData(cd) => {
+                if !self.approved {
+                    tracing::debug!("dropped client frame before approval");
+                    return;
+                }
+                match self.reasm.push(&cd.data) {
+                    Ok(Some(frame)) => match serde_json::from_slice::<ClientMsg>(&frame) {
+                        Ok(m) => {
+                            let _ = self.events.send(HostEvent::ClientMessage(m));
+                        }
+                        Err(e) => tracing::debug!("skipped unknown client frame: {e}"),
+                    },
+                    Ok(None) => {}
+                    Err(e) => tracing::debug!("bad client chunk: {e}"),
+                }
+            }
+            _ => {}
+        }
+    }
+}

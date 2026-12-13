@@ -228,6 +228,10 @@ palette! {
     claude = "#d97757", "#a14726";
 }
 
+/// QR code colors: fixed in both themes, since cameras read dark modules on a light ground.
+pub const QR_LIGHT: Color32 = Color32::WHITE;
+pub const QR_DARK: Color32 = Color32::BLACK;
+
 /// Corner radius of buttons and dropdown triggers; windows, panels, menus and other inputs are
 /// square.
 pub const BUTTON_RADIUS: u8 = 7;

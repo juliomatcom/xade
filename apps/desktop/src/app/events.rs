@@ -508,6 +508,45 @@ impl App {
                     vm.error = None;
                 }
             }
+            (Some(id), AppEventKind::UserMessage { message }) => {
+                if let Some(vm) = self.sessions.get_mut(&id) {
+                    // A prompt typed in this window is already shown under the same id.
+                    if vm.messages.iter().any(|m| m.id == message.id) {
+                        return;
+                    }
+                    vm.scroll_to_end = true;
+                    flush_live_before_steer(vm);
+                    mark_sent(vm);
+                    vm.messages.push(message);
+                    vm.error = None;
+                }
+            }
+            (
+                Some(id),
+                AppEventKind::PermissionResolved {
+                    request_id,
+                    auto_enabled,
+                },
+            ) => {
+                if let Some(vm) = self.sessions.get_mut(&id) {
+                    // The actor already turned Auto on; the window only mirrors it.
+                    if auto_enabled {
+                        vm.session.auto_mode = true;
+                    }
+                    if let Some(p) = vm
+                        .pending_permission
+                        .take_if(|p| p.request_id == request_id)
+                    {
+                        if vm
+                            .diff
+                            .as_ref()
+                            .is_some_and(|d| d.tool_use_id == p.tool_use_id)
+                        {
+                            vm.diff = None;
+                        }
+                    }
+                }
+            }
             (_, AppEventKind::MultiCreated { multi, members }) => {
                 let pairs = members.into_iter().map(|s| (s, Vec::new())).collect();
                 self.insert_multi_vm(multi, pairs, Vec::new());

@@ -1,0 +1,102 @@
+// The JSON wire protocol of crates/remote/src/proto.rs.
+
+export type SessionKind = "single" | "multi";
+export type RemoteStatus = "closed" | "starting" | "idle" | "streaming" | "needs_approval" | "error";
+export type RemoteRole = "user" | "assistant" | "tool_call" | "tool_result" | "system";
+
+export interface RemoteMemberSummary {
+  session_id: string;
+  handle: string;
+  provider: string;
+  model_id: string;
+  status: RemoteStatus;
+}
+
+export interface RemoteSessionSummary {
+  id: string;
+  kind: SessionKind;
+  is_open: boolean;
+  title: string;
+  workspace: string;
+  provider: string | null;
+  status: RemoteStatus;
+  members: RemoteMemberSummary[];
+  pending_permissions: number;
+  updated_at: number;
+}
+
+export interface RemoteMessage {
+  id: string;
+  seq: number;
+  role: RemoteRole;
+  text: string;
+  thinking?: string | null;
+  tool_name?: string | null;
+  tool_use_id?: string | null;
+  tool_payload?: string | null;
+  is_error?: boolean;
+  created_at: number;
+  sender_handle?: string | null;
+}
+
+export interface RemoteTeamMessage {
+  id: string;
+  seq: number;
+  sender_handle: string | null;
+  targets: string[];
+  text: string;
+  created_at: number;
+}
+
+export interface RemotePermission {
+  request_id: string;
+  session_id: string;
+  tool_name: string;
+  summary: string;
+}
+
+export interface RemoteMemberSnapshot {
+  session_id: string;
+  handle: string;
+  status: RemoteStatus;
+  messages: RemoteMessage[];
+  live_text?: string | null;
+  live_thinking?: number | null;
+  pending_permissions: RemotePermission[];
+}
+
+export type RemoteDelta =
+  | { type: "status_changed"; member_id?: string; status: RemoteStatus }
+  | { type: "text_delta"; member_id?: string; delta: string }
+  | { type: "thinking_delta"; member_id?: string; tokens: number }
+  | { type: "message_added"; member_id?: string; message: RemoteMessage }
+  | { type: "team_message_added"; message: RemoteTeamMessage }
+  | { type: "broadcast_paused"; paused: boolean; hops: number }
+  | { type: "permission_requested"; member_id?: string; request: RemotePermission }
+  | { type: "permission_resolved"; member_id?: string; request_id: string }
+  | { type: "turn_complete"; member_id?: string }
+  | { type: "error"; member_id?: string; message: string };
+
+export type HostMsg =
+  | { type: "hello"; xade_version: string; protocol_version: number }
+  | { type: "sessions"; items: RemoteSessionSummary[] }
+  | {
+      type: "session_snapshot";
+      id: string;
+      kind: SessionKind;
+      messages: RemoteMessage[];
+      live_text?: string | null;
+      live_thinking?: number | null;
+      pending_permissions?: RemotePermission[];
+      team_messages?: RemoteTeamMessage[];
+      member_snapshots?: RemoteMemberSnapshot[];
+      broadcast_paused?: number | null;
+    }
+  | { type: "session_event"; id: string; kind: SessionKind; event: RemoteDelta };
+
+export type ClientMsg =
+  | { type: "subscribe"; id: string; kind: SessionKind }
+  | { type: "send"; id: string; kind: SessionKind; text: string; steer: boolean }
+  | { type: "interrupt"; id: string; kind: SessionKind }
+  | { type: "respond_permission"; session_id: string; request_id: string; allow: boolean; enable_auto: boolean }
+  | { type: "resume_broadcasts"; multi_id: string };

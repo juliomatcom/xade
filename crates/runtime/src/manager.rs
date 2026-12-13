@@ -343,14 +343,23 @@ impl SessionManager {
                     request_id,
                     allow,
                     enable_auto,
-                } => self.forward(
-                    session_id,
-                    ActorCmd::Respond {
-                        request_id,
-                        allow,
-                        enable_auto,
-                    },
-                ),
+                } => {
+                    self.forward(
+                        session_id,
+                        ActorCmd::Respond {
+                            request_id: request_id.clone(),
+                            allow,
+                            enable_auto,
+                        },
+                    );
+                    self.emit(
+                        Some(session_id),
+                        AppEventKind::PermissionResolved {
+                            request_id,
+                            auto_enabled: allow && enable_auto,
+                        },
+                    );
+                }
                 ManagerCmd::SetAutoMode { session_id, on } => {
                     self.forward(session_id, ActorCmd::SetAutoMode(on));
                 }

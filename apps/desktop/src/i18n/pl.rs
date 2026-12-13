@@ -677,8 +677,6 @@ pub const PL: Strings = Strings {
         menu_whats_new: "Co nowego",
         menu_about: "O Xade",
         menu_support: "Wesprzyj Xade",
-        menu_remote_relay: "Zdalny przekaźnik (nowości na X)",
-        top_remote_relay_tip: "Zdalne sesje i przekaźnik mobilny: wkrótce. Śledź nas na X.",
         menu_exit: "Zakończ",
         menu_tip: "Menu",
         sidebar_origin_all: "Wszystkie",

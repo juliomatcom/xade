@@ -77,7 +77,8 @@
       "openMenu": "Abrir menú",
       "computerUse": "Computer Use",
       "rewind": "Rewind",
-      "features": "Destacados"
+      "features": "Destacados",
+      "remote": "Remoto"
     },
     "footer": {
       "tagline": "Entorno de desarrollo agéntico. Un equipo de agentes de programación en una sola ventana. Nativo en Rust, abierto, gratuito e independiente.",
@@ -466,7 +467,7 @@
     "eyebrow": "Privacidad",
     "title": "Local por arquitectura.",
     "intro": "Xade se ejecuta por completo en tu computadora como app nativa en Rust. Sin cuentas, sin almacenamiento en la nube, sin telemetría y sin proxy entre tú y tus agentes de programación.",
-    "updated": "Última actualización: 10 de diciembre de 2026",
+    "updated": "Última actualización: 13 de diciembre de 2026",
     "guaranteesTitle": "Cómo protege Xade tu trabajo",
     "pillars": {
       "p1": {
@@ -512,6 +513,10 @@
       "n4": {
         "title": "Este sitio web (xade.pro)",
         "body": "xade.pro es un sitio estático alojado en GitHub Pages. GitHub Pages recibe los metadatos estándar de las peticiones web (incluidas las direcciones IP de los visitantes) para servir las páginas. Para mostrar el conteo total de descargas en el encabezado (medido por GitHub Releases), tu navegador hace una petición GET de solo lectura a api.github.com/repos/juliomatcom/xade/releases y guarda la suma en sessionStorage durante 15 minutos; no se envía ningún identificador de usuario. Xade no agrega cookies, analíticas ni rastreadores de terceros."
+      },
+      "n5": {
+        "title": "Remote Relay (opcional)",
+        "body": "Si empiezas a compartir desde Remote Relay, tu teléfono se conecta directamente a Xade por tu red Wi-Fi local mediante un enlace WebRTC cifrado de punto a punto. No hay servidor de señalización, de relevo, STUN ni TURN, y ningún dato de sesión sale de tu red. La página del teléfono en xade.pro/web es estática y solo se abre al escanear el código QR; xade.pro recibe los metadatos habituales de peticiones web, como cualquier página de este sitio."
       }
     },
     "verifyTitle": "Verifícalo tú mismo",

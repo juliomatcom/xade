@@ -489,7 +489,7 @@ pub(super) fn app_menu(app: &mut App, ui: &mut egui::Ui) {
             .on_hover_text(w.top_remote_relay_tip)
             .clicked()
         {
-            support::open_remote_relay(ui.ctx());
+            app.remote.open = true;
         }
         if ui
             .button(icons::with(icons::SUPPORT, w.menu_support))

@@ -769,3 +769,60 @@ fn a_queued_message_waits_for_the_ended_turns_comparison_and_starts_from_its_sna
     assert_eq!(vm.rewind.turn_prompt, vm.messages.last().map(|m| m.id));
     let _ = std::fs::remove_dir_all(dir);
 }
+
+#[test]
+fn a_remote_prompt_shows_once_and_a_resolved_permission_clears_the_banner() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let (mut app, dir) = test_app(&rt);
+    let sid = SessionId::new();
+    let mut session = crate::chat::composer::test_support::vm(String::new()).session;
+    session.id = sid;
+    let vm = app.build_session_vm(session, Vec::new(), SessionStatus::Idle);
+    app.sessions.insert(sid, vm);
+
+    let msg = new_message(&app.sessions[&sid], Role::User, "from phone".into(), None);
+    let echo = |m: Message| AppEvent {
+        session_id: Some(sid),
+        kind: AppEventKind::UserMessage { message: m },
+    };
+    app.on_app_event(echo(msg.clone()));
+    assert_eq!(app.sessions[&sid].messages.len(), 1);
+    assert!(app.sessions[&sid].scroll_to_end);
+    // The same id again (a desktop send echoing back) adds nothing.
+    app.on_app_event(echo(msg));
+    assert_eq!(app.sessions[&sid].messages.len(), 1);
+
+    app.on_provider_event(
+        sid,
+        ProviderEvent::PermissionRequest {
+            request_id: "r1".into(),
+            tool_use_id: "t1".into(),
+            tool_name: "bash".into(),
+            input_json: "{}".into(),
+        },
+    );
+    assert!(app.sessions[&sid].pending_permission.is_some());
+    let resolved = |id: &str| AppEvent {
+        session_id: Some(sid),
+        kind: AppEventKind::PermissionResolved {
+            request_id: id.into(),
+            auto_enabled: false,
+        },
+    };
+    app.on_app_event(resolved("other"));
+    assert!(app.sessions[&sid].pending_permission.is_some());
+    app.on_app_event(resolved("r1"));
+    assert!(app.sessions[&sid].pending_permission.is_none());
+    assert!(!app.sessions[&sid].session.auto_mode);
+    // An approval that also turned Auto on shows it on the window.
+    app.on_app_event(AppEvent {
+        session_id: Some(sid),
+        kind: AppEventKind::PermissionResolved {
+            request_id: "r2".into(),
+            auto_enabled: true,
+        },
+    });
+    assert!(app.sessions[&sid].session.auto_mode);
+
+    let _ = std::fs::remove_dir_all(&dir);
+}

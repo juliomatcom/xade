@@ -1,0 +1,224 @@
+//! One sharing run: pair a phone, wait for the user's Allow, then relay until it ends.
+
+use std::net::Ipv4Addr;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use tokio::sync::mpsc::UnboundedReceiver;
+use xade_remote::{HostEvent, HostMsg, PendingHost, RemoteError, RemoteHost, PAIR_TTL};
+use xade_runtime::AppEvent;
+
+use super::relay::{Deps, Relay, Seed};
+use super::sleep::SleepGuard;
+use super::{Ctl, Failure, Phase, Tee};
+
+pub(super) struct Args {
+    pub phase: Arc<Mutex<Option<Phase>>>,
+    pub ctx: egui::Context,
+    pub ctl_rx: UnboundedReceiver<Ctl>,
+    pub tee_rx: UnboundedReceiver<AppEvent>,
+    pub tee: Tee,
+    pub deps: Deps,
+    pub seed: Seed,
+    pub bind: Option<Ipv4Addr>,
+}
+
+struct Run {
+    phase: Arc<Mutex<Option<Phase>>>,
+    ctx: egui::Context,
+    ctl_rx: UnboundedReceiver<Ctl>,
+    tee_rx: UnboundedReceiver<AppEvent>,
+    relay: Relay,
+}
+
+impl Run {
+    fn set(&self, p: Phase) {
+        *self.phase.lock().unwrap_or_else(|e| e.into_inner()) = Some(p);
+        self.ctx.request_repaint();
+    }
+}
+
+pub(super) async fn run(a: Args) {
+    let mut r = Run {
+        phase: a.phase,
+        ctx: a.ctx,
+        ctl_rx: a.ctl_rx,
+        tee_rx: a.tee_rx,
+        relay: Relay::new(a.deps, a.seed),
+    };
+    let end = go(&mut r, a.bind).await;
+    *a.tee.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    r.set(end);
+}
+
+/// How long the secure link may take to come up once a phone has answered: with UDP blocked
+/// (a firewall, AP isolation) it never does.
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(20);
+
+fn failure(e: RemoteError) -> Phase {
+    Phase::Failed(match e {
+        RemoteError::NoLan => Failure::NoLan,
+        e => Failure::Other(e.to_string()),
+    })
+}
+
+async fn go(r: &mut Run, bind: Option<Ipv4Addr>) -> Phase {
+    let ip = match bind {
+        Some(ip) => ip,
+        None => match xade_remote::primary_lan_ipv4() {
+            Ok(ip) => ip,
+            Err(e) => return failure(e),
+        },
+    };
+    let mut host = match pair(r, ip).await {
+        Ok(Some(h)) => h,
+        Ok(None) => return Phase::Idle,
+        Err(RemoteError::Expired) => return Phase::Expired,
+        Err(e) => return failure(e),
+    };
+    r.set(Phase::Connecting);
+    match approval(r, &mut host).await {
+        Approval::Allowed => {}
+        Approval::Stopped => {
+            host.shutdown();
+            return Phase::Idle;
+        }
+        Approval::Lost => {
+            host.shutdown();
+            return Phase::Disconnected;
+        }
+        Approval::TimedOut => {
+            host.shutdown();
+            return Phase::Failed(Failure::Unreachable);
+        }
+    }
+    host.approve();
+    // Held until this function returns: the computer stays awake while the phone is attached.
+    let _awake = SleepGuard::acquire();
+    let lost = connected(r, &mut host).await;
+    host.shutdown();
+    if lost {
+        Phase::Disconnected
+    } else {
+        Phase::Idle
+    }
+}
+
+enum Approval {
+    Allowed,
+    /// The user rejected or stopped.
+    Stopped,
+    /// The phone went away first.
+    Lost,
+    /// The secure link did not come up in time.
+    TimedOut,
+}
+
+/// Publishes offers until a phone answers. `Ok(None)` when the user stops.
+async fn pair(r: &mut Run, ip: Ipv4Addr) -> Result<Option<RemoteHost>, RemoteError> {
+    'offer: loop {
+        let pending = PendingHost::start(ip, vec![ip], PAIR_TTL).await?;
+        r.set(Phase::Waiting {
+            qr_url: pending.qr_url().to_string(),
+            expires_at: Instant::now() + PAIR_TTL,
+        });
+        let sender = pending.answer_sender();
+        let wait = pending.wait_for_answer();
+        tokio::pin!(wait);
+        loop {
+            tokio::select! {
+                res = &mut wait => return res.map(Some),
+                Some(ev) = r.tee_rx.recv() => { r.relay.on_event(ev); }
+                c = r.ctl_rx.recv() => match c {
+                    None | Some(Ctl::Stop) => return Ok(None),
+                    Some(Ctl::Regenerate) => continue 'offer,
+                    Some(Ctl::Manual(a)) => {
+                        if sender.submit(a).is_err() {
+                            tracing::debug!("remote: answer arrived after pairing ended");
+                        }
+                    }
+                    Some(_) => {}
+                },
+            }
+        }
+    }
+}
+
+/// Waits for the secure link, shows the code, then waits for Allow.
+async fn approval(r: &mut Run, host: &mut RemoteHost) -> Approval {
+    let mut ready = false;
+    let connect = tokio::time::sleep(CONNECT_TIMEOUT);
+    tokio::pin!(connect);
+    loop {
+        tokio::select! {
+            ev = host.next_event() => match ev {
+                Some(HostEvent::AwaitingApproval { sas_code }) => {
+                    ready = true;
+                    r.set(Phase::Awaiting { code: sas_code });
+                }
+                Some(HostEvent::Disconnected(_)) | None => return Approval::Lost,
+                Some(HostEvent::ClientMessage(_)) => {}
+            },
+            _ = &mut connect, if !ready => return Approval::TimedOut,
+            Some(ev) = r.tee_rx.recv() => { r.relay.on_event(ev); }
+            c = r.ctl_rx.recv() => match c {
+                None | Some(Ctl::Stop) | Some(Ctl::Reject) => return Approval::Stopped,
+                Some(Ctl::Approve) if ready => return Approval::Allowed,
+                Some(_) => {}
+            },
+        }
+    }
+}
+
+/// True when the phone was lost; false when the user ended it.
+async fn connected(r: &mut Run, host: &mut RemoteHost) -> bool {
+    let since = Instant::now();
+    let mut first = vec![super::relay::Relay::hello()];
+    first.push(r.relay.sessions().await);
+    if !push(host, first) {
+        return true;
+    }
+    r.set(Phase::Connected {
+        since,
+        sessions: r.relay.open_count(),
+    });
+    let mut tick = tokio::time::interval(Duration::from_millis(250));
+    loop {
+        tokio::select! {
+            ev = host.next_event() => match ev {
+                Some(HostEvent::ClientMessage(m)) => {
+                    let out = r.relay.on_client(m).await;
+                    if !push(host, out) { return true; }
+                }
+                Some(HostEvent::AwaitingApproval { .. }) => {}
+                Some(HostEvent::Disconnected(_)) | None => return true,
+            },
+            Some(ev) = r.tee_rx.recv() => {
+                let out = r.relay.on_event(ev);
+                if !push(host, out) { return true; }
+            }
+            _ = tick.tick() => {
+                if r.relay.take_dirty() {
+                    let sessions = r.relay.sessions().await;
+                    if !push(host, vec![sessions]) { return true; }
+                    r.set(Phase::Connected { since, sessions: r.relay.open_count() });
+                }
+            }
+            c = r.ctl_rx.recv() => match c {
+                None | Some(Ctl::Stop) | Some(Ctl::Reject) => return false,
+                Some(_) => {}
+            },
+        }
+    }
+}
+
+/// False when the connection can no longer carry frames.
+fn push(host: &RemoteHost, msgs: Vec<HostMsg>) -> bool {
+    for m in msgs {
+        if let Err(e) = host.send(&m) {
+            tracing::debug!("remote: send failed: {e}");
+            return false;
+        }
+    }
+    true
+}

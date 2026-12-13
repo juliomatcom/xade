@@ -617,6 +617,10 @@ impl Actor {
         msg.tool_name = delivery.map(|d| d.tag().to_string());
         if self.session.multi_session_id.is_some() {
             self.emit(AppEventKind::MemberMessage(msg.clone()));
+        } else {
+            self.emit(AppEventKind::UserMessage {
+                message: msg.clone(),
+            });
         }
         self.store_message(msg);
         self.mark_sent_if_changed();

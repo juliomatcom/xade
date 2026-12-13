@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.30.0
+
+- **Xade Remote Relay**: control your Xade sessions from a phone or any browser on the same Wi-Fi at `https://xade.pro/web`. Click the phone icon in the top bar (or **Remote Relay** in the menu), start sharing and scan the QR code. The link is a direct, encrypted connection over your local network: no account, no cloud server, and no STUN or TURN server.
+- **Safe pairing**: the phone and Xade each show a 4-digit code, and nothing is shared until you click **Allow** on the computer. If the codes differ, or the phone shows none, click **Reject**. Xade tells you if the phone cannot be reached after 20 seconds.
+- **Full session access from the phone**: list open and recent sessions, read transcripts as they stream, send prompts, steer or stop a running turn, and work in Multi-Sessions with the Team feed, member tabs and **Resume broadcasts**.
+- **Permissions in sync**: approve, deny or approve with Auto from the phone, and the desktop clears its prompt and shows Auto on. Computer Use typed text and screenshots are never sent to the phone.
+- **Stays awake while connected**: your computer will not go idle-sleep while a phone is attached. On macOS, allow the Local Network prompt the first time.
+
 ## 0.29.2
 
 - **Copilot model picker**: Xade now lists every model your Copilot plan offers, with each model's thinking levels, read when Xade starts without spending a premium request; Copilot Free still shows Auto.

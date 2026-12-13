@@ -16,6 +16,8 @@ mod history;
 mod local_ai;
 mod memory;
 mod multi_session;
+mod phone;
+mod remote;
 mod review;
 mod rewind;
 mod rich_output;

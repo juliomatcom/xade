@@ -1846,6 +1846,125 @@ async fn approve_and_enable_auto_answers_first_and_respawns_after_the_turn() {
 }
 
 #[tokio::test]
+async fn send_echoes_the_stored_user_message_with_the_given_id() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut h, _provider, id) = auto_session(dir.path(), false).await;
+    let message_id = uuid::Uuid::new_v4();
+    h.tx.send(ManagerCmd::Send {
+        message_id: Some(message_id),
+        session_id: id,
+        text: "from the phone".into(),
+        delivery: None,
+        context: None,
+    })
+    .unwrap();
+    let events = h.until_status(5, SessionStatus::Idle).await;
+    let echoes: Vec<_> = events
+        .iter()
+        .filter_map(|e| match &e.kind {
+            AppEventKind::UserMessage { message } => Some(message),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(echoes.len(), 1, "exactly one echo");
+    assert_eq!(echoes[0].id, message_id);
+    assert_eq!(echoes[0].role, Role::User);
+    assert_eq!(echoes[0].content_text, "from the phone");
+    assert!(!events
+        .iter()
+        .any(|e| matches!(e.kind, AppEventKind::MemberMessage(_))));
+}
+
+#[tokio::test]
+async fn respond_permission_announces_the_resolved_request() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut h, provider, id) = auto_session(dir.path(), false).await;
+    *provider.next_turn.lock().unwrap() = Some(Turn::AskPermission);
+    send_no_wait(&h, id, "run it");
+    h.until_status(5, SessionStatus::NeedsApproval).await;
+    h.tx.send(ManagerCmd::RespondPermission {
+        session_id: id,
+        request_id: "r1".into(),
+        allow: true,
+        enable_auto: false,
+    })
+    .unwrap();
+    let events = h.until_status(5, SessionStatus::Idle).await;
+    let resolved: Vec<_> = events
+        .iter()
+        .filter(|e| matches!(&e.kind, AppEventKind::PermissionResolved { request_id, .. } if request_id == "r1"))
+        .collect();
+    assert_eq!(resolved.len(), 1);
+    assert_eq!(resolved[0].session_id, Some(id));
+    assert!(matches!(
+        resolved[0].kind,
+        AppEventKind::PermissionResolved {
+            auto_enabled: false,
+            ..
+        }
+    ));
+}
+
+#[tokio::test]
+async fn approving_with_auto_announces_that_auto_is_on() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut h, provider, id) = auto_session(dir.path(), false).await;
+    *provider.next_turn.lock().unwrap() = Some(Turn::AskPermission);
+    send_no_wait(&h, id, "run it");
+    h.until_status(5, SessionStatus::NeedsApproval).await;
+    h.tx.send(ManagerCmd::RespondPermission {
+        session_id: id,
+        request_id: "r1".into(),
+        allow: true,
+        enable_auto: true,
+    })
+    .unwrap();
+    let events = h.until_status(5, SessionStatus::Idle).await;
+    assert!(events.iter().any(|e| matches!(
+        e.kind,
+        AppEventKind::PermissionResolved {
+            auto_enabled: true,
+            ..
+        }
+    )));
+}
+
+#[tokio::test]
+async fn denying_with_auto_requested_does_not_announce_auto() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut h, provider, id) = auto_session(dir.path(), false).await;
+    *provider.next_turn.lock().unwrap() = Some(Turn::AskPermission);
+    send_no_wait(&h, id, "run it");
+    h.until_status(5, SessionStatus::NeedsApproval).await;
+    h.tx.send(ManagerCmd::RespondPermission {
+        session_id: id,
+        request_id: "r1".into(),
+        allow: false,
+        enable_auto: true,
+    })
+    .unwrap();
+    let events = h.until_status(5, SessionStatus::Idle).await;
+    assert!(events.iter().any(|e| matches!(
+        e.kind,
+        AppEventKind::PermissionResolved {
+            auto_enabled: false,
+            ..
+        }
+    )));
+}
+
+fn send_no_wait(h: &Harness, id: SessionId, text: &str) {
+    h.tx.send(ManagerCmd::Send {
+        message_id: None,
+        session_id: id,
+        text: text.into(),
+        delivery: None,
+        context: None,
+    })
+    .unwrap();
+}
+
+#[tokio::test]
 async fn other_providers_take_an_auto_change_without_a_respawn() {
     let dir = tempfile::tempdir().unwrap();
     let (mut h, provider, id) = auto_session(dir.path(), false).await;

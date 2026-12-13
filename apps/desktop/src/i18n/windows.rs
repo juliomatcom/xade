@@ -340,10 +340,62 @@ pub struct Strings {
     pub menu_about: &'static str,
     /// Menu item: the Support dialog.
     pub menu_support: &'static str,
-    /// Menu item: Remote Relay news on X.
+    /// Menu item: the Remote Relay modal.
     pub menu_remote_relay: &'static str,
     /// Tooltip of the Remote Relay button and menu item.
     pub top_remote_relay_tip: &'static str,
+    /// Remote Relay modal title.
+    pub remote_title: &'static str,
+    /// Idle state.
+    pub remote_idle_note: &'static str,
+    /// Start button.
+    pub remote_start: &'static str,
+    /// Shown while the pairing code is made.
+    pub remote_starting: &'static str,
+    /// Under the QR code.
+    pub remote_scan: &'static str,
+    /// Countdown, seconds left.
+    pub remote_expires: fn(u64) -> String,
+    /// Regenerate button.
+    pub remote_regenerate: &'static str,
+    /// Manual answer field label.
+    pub remote_manual_label: &'static str,
+    /// Manual answer button.
+    pub remote_manual_pair: &'static str,
+    /// Bad pasted answer.
+    pub remote_manual_invalid: &'static str,
+    /// Stop sharing.
+    pub remote_stop: &'static str,
+    /// Allow prompt title.
+    pub remote_confirm_title: &'static str,
+    /// Allow prompt note.
+    pub remote_confirm_note: &'static str,
+    /// Allow button.
+    pub remote_allow: &'static str,
+    /// Reject button.
+    pub remote_reject: &'static str,
+    /// Connected state.
+    pub remote_connected: &'static str,
+    /// How many open sessions the phone can see.
+    pub remote_sessions_shared: fn(usize) -> String,
+    /// Connected note.
+    pub remote_awake_note: &'static str,
+    /// Disconnect button.
+    pub remote_disconnect: &'static str,
+    /// Expired state.
+    pub remote_expired: &'static str,
+    /// Failure title.
+    pub remote_failed: &'static str,
+    /// Retry button.
+    pub remote_try_again: &'static str,
+    /// A phone answered and the secure link is being set up.
+    pub remote_connecting: &'static str,
+    /// No local network address was found.
+    pub remote_no_lan: &'static str,
+    /// The phone answered but could not be reached.
+    pub remote_unreachable: &'static str,
+    /// The phone left after pairing.
+    pub remote_phone_disconnected: &'static str,
     /// App menu: exit.
     pub menu_exit: &'static str,
     /// Tooltip of the menu button.
@@ -716,8 +768,34 @@ pub const EN: Strings = Strings {
     menu_whats_new: "What's new",
     menu_about: "About Xade",
     menu_support: "Support Xade",
-    menu_remote_relay: "Remote Relay (news on X)",
-    top_remote_relay_tip: "Remote sessions / mobile relay: coming soon. Follow it on X.",
+    menu_remote_relay: "Remote Relay",
+    top_remote_relay_tip: "Control your sessions from a phone on the same Wi-Fi",
+    remote_title: "Remote Relay",
+    remote_idle_note: "Control your sessions from a phone or browser on the same Wi-Fi. Everything stays on your local network: no cloud server, no account.",
+    remote_start: "Start sharing",
+    remote_starting: "Starting…",
+    remote_scan: "Scan this code with your phone's camera. Both devices must be on the same Wi-Fi.",
+    remote_expires: |s| format!("Expires in {s}s"),
+    remote_regenerate: "New code",
+    remote_manual_label: "Or paste the answer shown on your phone",
+    remote_manual_pair: "Pair",
+    remote_manual_invalid: "That answer is not valid.",
+    remote_stop: "Stop",
+    remote_confirm_title: "Confirm this code",
+    remote_confirm_note: "Allow only if your phone shows these same 4 digits. If it shows a different code or none, press Reject.",
+    remote_allow: "Allow",
+    remote_reject: "Reject",
+    remote_connected: "Phone connected",
+    remote_sessions_shared: |n| match n { 1 => "1 open session shared".to_string(), n => format!("{n} open sessions shared") },
+    remote_awake_note: "Your computer will not sleep while the phone is connected.",
+    remote_disconnect: "Disconnect",
+    remote_expired: "The pairing code expired.",
+    remote_failed: "Remote Relay could not start.",
+    remote_try_again: "Try again",
+    remote_connecting: "Connecting to your phone…",
+    remote_no_lan: "No local network found. Connect to Wi-Fi and try again.",
+    remote_unreachable: "Couldn't reach the phone. Check that both are on the same Wi-Fi and that the firewall allows Xade.",
+    remote_phone_disconnected: "Phone disconnected.",
     menu_exit: "Exit",
     menu_tip: "Menu",
     sidebar_origin_all: "All",

@@ -410,6 +410,17 @@ pub enum AppEventKind {
     },
     /// A user prompt or delivered broadcast written by the runtime into a multi-session member.
     MemberMessage(Message),
+    /// A prompt stored in a single session on `Send`. Desktop sends carry their own message id,
+    /// so a window skips a message it already shows; a remote client's does not match any.
+    UserMessage {
+        message: Message,
+    },
+    /// A `RespondPermission` was handled; windows drop the matching prompt. `auto_enabled` is
+    /// set when the answer also turned Auto on, which the session's window must then show.
+    PermissionResolved {
+        request_id: String,
+        auto_enabled: bool,
+    },
     /// What memory holds for a workspace: sent when one of its sessions is created or opened,
     /// and in reply to `ReadMemorySnapshot`. Global event.
     MemorySnapshot(MemorySnapshot),

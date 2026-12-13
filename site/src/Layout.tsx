@@ -371,6 +371,15 @@ function FeaturesMenu({ className }: { className: string }) {
   );
 }
 
+function RemoteIcon({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className={className}>
+      <rect x="7" y="2.5" width="10" height="19" rx="2" />
+      <path d="M11 18.5h2" />
+    </svg>
+  );
+}
+
 export function Header() {
   const { t } = useTranslation();
   const downloads = useReleaseDownloads();
@@ -403,6 +412,10 @@ export function Header() {
           <a href={href("/teams/")} className="flex items-center gap-1.5 whitespace-nowrap transition hover:text-jade">
             <TeamsIcon className="size-4 text-jade" />
             <span>{t("layout.header.teams")}</span>
+          </a>
+          <a href="/web/" aria-label={t("layout.header.remote")} className="flex items-center gap-1.5 whitespace-nowrap transition hover:text-jade">
+            <RemoteIcon className="size-4 text-jade" />
+            <span className="hidden sm:inline">{t("layout.header.remote")}</span>
           </a>
           <FeaturesMenu className="hidden md:block" />
           <a
@@ -442,6 +455,10 @@ export function Header() {
             <a href={href("/teams/")} onClick={() => setMenuOpen(false)} className="flex items-center gap-2 rounded-lg px-3 py-2 transition hover:bg-slab hover:text-jade">
               <TeamsIcon className="size-4 text-jade" />
               <span>{t("layout.header.teams")}</span>
+            </a>
+            <a href="/web/" onClick={() => setMenuOpen(false)} className="flex items-center gap-2 rounded-lg px-3 py-2 transition hover:bg-slab hover:text-jade">
+              <RemoteIcon className="size-4 text-jade" />
+              <span>{t("layout.header.remote")}</span>
             </a>
             {featureItems.map((item) => (
               <a

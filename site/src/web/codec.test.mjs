@@ -1,0 +1,208 @@
+// Run with `node --test site/src/web/codec.test.mjs` (Node type stripping, no extra packages).
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+import {
+  b64urlDecode,
+  b64urlEncode,
+  formatSas,
+  packAnswer,
+  packAnswerBytes,
+  packOffer,
+  packOfferBytes,
+  QR_BASE_URL,
+  sasCode,
+  tokenHex,
+  unpackAnswer,
+  unpackAnswerBytes,
+  unpackOffer,
+  unpackOfferBytes,
+} from "./codec.ts";
+import { answerToSdp, offerToSdp, parseAnswerSdp } from "./sdp.ts";
+import { Chunker, MAX_CHUNK_PAYLOAD, MAX_FRAME_SIZE, Reassembler, STALE_AFTER_MS } from "./chunk.ts";
+
+const fx = (name) => new Uint8Array(readFileSync(new URL(`./fixtures/${name}`, import.meta.url)));
+const fxText = (name) => readFileSync(new URL(`./fixtures/${name}`, import.meta.url), "utf8");
+
+// The same sample as crates/remote/src/payload.rs.
+const sampleOffer = () => ({
+  fingerprint: Uint8Array.from({ length: 32 }, (_, i) => i),
+  ufrag: "aB3x",
+  pwd: "0123456789abcdefghijKL",
+  sessionToken: Uint8Array.from({ length: 16 }, (_, i) => 0xa0 + i),
+  httpPort: 49152,
+  udpPort: 50000,
+  lanIps: ["192.168.1.23", "10.0.0.5"],
+});
+const sampleAnswer = () => ({
+  fingerprint: Uint8Array.from({ length: 32 }, (_, i) => 0xff - i),
+  ufrag: "wxyz",
+  pwd: "ABCDEFGHIJKLMNOPQRSTuv+/",
+  candidates: [{ ip: "192.168.1.77", port: 40001 }],
+});
+
+test("offer matches the Rust golden bytes and round-trips", () => {
+  const bytes = packOfferBytes(sampleOffer());
+  assert.deepEqual(bytes, fx("offer.bin"));
+  assert.deepEqual(unpackOfferBytes(fx("offer.bin")), sampleOffer());
+  assert.deepEqual(unpackOffer(packOffer(sampleOffer())), sampleOffer());
+  assert.equal(tokenHex(sampleOffer()).slice(0, 6), "a0a1a2");
+  assert.ok(!packOffer(sampleOffer()).includes("="));
+  assert.ok((QR_BASE_URL + packOffer(sampleOffer())).startsWith("https://xade.pro/web#"));
+});
+
+test("answer matches the Rust golden bytes and round-trips", () => {
+  assert.deepEqual(packAnswerBytes(sampleAnswer()), fx("answer.bin"));
+  assert.deepEqual(unpackAnswerBytes(fx("answer.bin")), sampleAnswer());
+  assert.deepEqual(unpackAnswer(packAnswer(sampleAnswer())), sampleAnswer());
+  const none = { ...sampleAnswer(), candidates: [] };
+  assert.deepEqual(unpackAnswer(packAnswer(none)), none);
+});
+
+test("malformed payloads are rejected", () => {
+  const good = fx("offer.bin");
+  for (let n = 0; n < good.length; n++) assert.throws(() => unpackOfferBytes(good.slice(0, n)), `len ${n}`);
+  const withByte = (bytes, i, v) => Uint8Array.from(bytes, (b, j) => (j === i ? v : b));
+  assert.throws(() => unpackOfferBytes(withByte(good, 0, 2)));
+  assert.throws(() => unpackOfferBytes(Uint8Array.from([...good, 0])));
+  assert.throws(() => unpackOfferBytes(withByte(good, 33, 0x21)));
+  assert.throws(() => unpackOfferBytes(withByte(good, 79, 0)));
+  assert.throws(() => unpackOfferBytes(withByte(good, 79, 4)));
+  const ans = fx("answer.bin");
+  for (let n = 0; n < ans.length; n++) assert.throws(() => unpackAnswerBytes(ans.slice(0, n)), `len ${n}`);
+  assert.throws(() => unpackAnswerBytes(withByte(ans, 33, 3)));
+  assert.throws(() => unpackAnswerBytes(withByte(ans, 33, 33)));
+  assert.throws(() => unpackAnswerBytes(withByte(ans, 34, 0x80)));
+  assert.throws(() => unpackAnswerBytes(withByte(ans, ans.length - 7, 5)));
+  assert.throws(() => unpackOffer("not base64!!"));
+  assert.throws(() => unpackOffer("A".repeat(4000)));
+  assert.throws(() => b64urlDecode("QQ=="), "padding is not accepted");
+  assert.throws(() => b64urlDecode("QR"), "non-canonical trailing bits");
+  assert.equal(b64urlEncode(b64urlDecode("QQ")), "QQ");
+  assert.throws(() => packOffer({ ...sampleOffer(), lanIps: [] }));
+  assert.throws(() => packAnswer({ ...sampleAnswer(), ufrag: "abc" }));
+  assert.throws(() => packAnswer({ ...sampleAnswer(), pwd: "short" }));
+  assert.throws(() => packAnswer({ ...sampleAnswer(), candidates: Array(5).fill({ ip: "1.2.3.4", port: 1 }) }));
+});
+
+test("SDPs match the Rust golden files byte for byte", () => {
+  assert.equal(offerToSdp(sampleOffer()), fxText("offer.sdp"));
+  assert.equal(answerToSdp(sampleAnswer()), fxText("answer.sdp"));
+  assert.ok(offerToSdp(sampleOffer()).includes("a=setup:actpass\r\n"));
+});
+
+test("a browser answer becomes the compact answer", () => {
+  const a = sampleAnswer();
+  const parsed = parseAnswerSdp(answerToSdp(a));
+  assert.deepEqual(parsed, a);
+  // mDNS, IPv6, tcp and relay candidates are dropped; duplicates are merged.
+  const noisy =
+    answerToSdp({ ...a, candidates: [] }) +
+    [
+      "a=candidate:1 1 udp 2113937151 3f2b1c9e-aaaa-bbbb-cccc-1234567890ab.local 51000 typ host",
+      "a=candidate:2 1 udp 2113937151 fe80::1 51001 typ host",
+      "a=candidate:3 1 tcp 1518280447 192.168.1.9 9 typ host tcptype active",
+      "a=candidate:4 1 udp 41885439 203.0.113.9 51002 typ relay raddr 0.0.0.0 rport 0",
+      "a=candidate:5 1 udp 2113937151 192.168.1.9 51003 typ host",
+      "a=candidate:6 1 udp 2113937151 192.168.1.9 51003 typ host",
+      "",
+    ].join("\r\n");
+  assert.deepEqual(parseAnswerSdp(noisy).candidates, [{ ip: "192.168.1.9", port: 51003 }]);
+  assert.throws(() => parseAnswerSdp("v=0\r\n"));
+});
+
+test("sas code matches the Rust formula", async () => {
+  const o = fx("offer.bin").slice(1, 33);
+  const a = fx("answer.bin").slice(1, 33);
+  const d = createHash("sha256").update(o).update(a).digest();
+  assert.equal(await sasCode(o, a), d.readUInt32BE(0) % 10_000);
+  assert.equal(await sasCode(o, a), await sasCode(o, a));
+  assert.notEqual(await sasCode(o, a), await sasCode(a, o));
+  assert.equal(formatSas(482), "0482");
+  assert.equal(formatSas(0), "0000");
+});
+
+const data = (n) => Uint8Array.from({ length: n }, (_, i) => i % 251);
+
+test("chunker and reassembler round-trip every size", () => {
+  for (const [n, chunks] of [
+    [0, 1],
+    [1, 1],
+    [MAX_CHUNK_PAYLOAD, 1],
+    [MAX_CHUNK_PAYLOAD + 1, 2],
+    [100 * 1024, 7],
+    [MAX_FRAME_SIZE, 256],
+  ]) {
+    const out = new Chunker().split(data(n));
+    assert.equal(out.length, chunks, `size ${n}`);
+    const r = new Reassembler();
+    let whole = null;
+    for (const c of out) whole = r.push(c);
+    assert.deepEqual(whole, data(n));
+    assert.equal(r.pending, 0);
+  }
+});
+
+test("chunk header layout matches Rust", () => {
+  const c = new Chunker();
+  assert.deepEqual(c.split(new TextEncoder().encode("hi"))[0], Uint8Array.from([0, 0, 0, 0, 0, 0, 0, 1, 0, 104, 105]));
+  assert.deepEqual(c.split(Uint8Array.of(1))[0].slice(0, 4), Uint8Array.of(0, 0, 0, 1));
+  assert.throws(() => c.split(new Uint8Array(MAX_FRAME_SIZE + 1)));
+});
+
+test("interleaved and out-of-order chunks reassemble", () => {
+  const c = new Chunker();
+  const [a, b] = [data(40_000), data(50_000)];
+  const ca = c.split(a);
+  const cb = c.split(b);
+  const r = new Reassembler();
+  const done = [];
+  for (const ch of [cb[2], ca[0], cb[0], ca[2], cb[3], ca[1], cb[1]]) {
+    const f = r.push(ch);
+    if (f) done.push(f);
+  }
+  assert.deepEqual(done, [a, b]);
+});
+
+test("corrupt chunks are rejected", () => {
+  const hdr = (id, idx, cnt, flags, payload = []) => {
+    const v = new DataView(new ArrayBuffer(9));
+    v.setUint32(0, id);
+    v.setUint16(4, idx);
+    v.setUint16(6, cnt);
+    v.setUint8(8, flags);
+    return Uint8Array.from([...new Uint8Array(v.buffer), ...payload]);
+  };
+  const r = new Reassembler();
+  assert.throws(() => r.push(new Uint8Array(8)));
+  assert.throws(() => r.push(hdr(1, 0, 0, 0)));
+  assert.throws(() => r.push(hdr(1, 2, 2, 0)));
+  assert.throws(() => r.push(hdr(1, 0, 1, 1)));
+  assert.throws(() => r.push(hdr(1, 0, 257, 0)));
+  assert.throws(() => r.push(hdr(1, 0, 1, 0, new Array(MAX_CHUNK_PAYLOAD + 1).fill(0))));
+  assert.equal(r.push(hdr(2, 0, 2, 0, [1])), null);
+  assert.throws(() => r.push(hdr(2, 0, 2, 0, [1])), "duplicate");
+  assert.equal(r.pending, 0);
+  assert.equal(r.push(hdr(2, 0, 2, 0, [1])), null);
+  assert.throws(() => r.push(hdr(2, 1, 3, 0, [1])), "mismatched count");
+  assert.equal(r.pending, 0);
+  for (let id = 0; id < 8; id++) assert.equal(r.push(hdr(id, 0, 2, 0)), null);
+  assert.throws(() => r.push(hdr(99, 0, 2, 0)), "too many incomplete");
+});
+
+test("stale incomplete frames are evicted", () => {
+  const chunks = new Chunker().split(data(40_000));
+  const r = new Reassembler();
+  const t0 = 1_000;
+  assert.equal(r.push(chunks[0], t0), null);
+  const t1 = t0 + STALE_AFTER_MS + 1000;
+  assert.equal(r.push(chunks[1], t1), null);
+  assert.equal(r.pending, 1);
+  assert.equal(r.push(chunks[2], t1), null, "the evicted first chunk never completes it");
+});
+
+test("an answer that is not a DTLS client is refused", () => {
+  const passive = readFileSync(new URL("./fixtures/answer.sdp", import.meta.url), "utf8").replace("a=setup:active", "a=setup:passive");
+  assert.throws(() => parseAnswerSdp(passive), /DTLS client/);
+});

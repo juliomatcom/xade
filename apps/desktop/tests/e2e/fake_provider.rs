@@ -37,6 +37,12 @@ pub const CALC_PROMPT: &str = "CALC[";
 /// A prompt with this is answered with a `<broadcast>` to the second teammate only.
 pub const DIRECT_PROMPT: &str = "TRIGGER_DIRECT";
 
+/// A prompt with this asks for permission to run a command and answers with the verdict.
+pub const ASK_PERMISSION_PROMPT: &str = "ASK_PERMISSION";
+
+/// A prompt with this keeps the turn open until it is interrupted.
+pub const HOLD_PROMPT: &str = "HOLD_TURN";
+
 /// A prompt with this makes the model edit `a.txt` (a real write plus an `Edit` call).
 pub const EDIT_PROMPT: &str = "EDIT_A_FILE";
 
@@ -184,12 +190,48 @@ impl AgentProvider for FakeProvider {
                                 structured_json: None,
                             });
                         }
+                        if text.contains(HOLD_PROMPT) {
+                            loop {
+                                match cmd_rx.recv().await {
+                                    Some(SessionCommand::Interrupt) => break,
+                                    Some(SessionCommand::Shutdown) | None => return,
+                                    Some(_) => {}
+                                }
+                            }
+                            let _ = ev_tx.send(ProviderEvent::TurnComplete {
+                                usage: UsageTotals::default(),
+                                is_error: false,
+                                interrupted: true,
+                            });
+                            continue;
+                        }
+                        let mut verdict = None;
+                        if text.contains(ASK_PERMISSION_PROMPT) {
+                            let _ = ev_tx.send(ProviderEvent::PermissionRequest {
+                                request_id: "perm-1".into(),
+                                tool_use_id: "tool-1".into(),
+                                tool_name: "Bash".into(),
+                                input_json: serde_json::json!({"command": "ls"}).to_string(),
+                            });
+                            loop {
+                                match cmd_rx.recv().await {
+                                    Some(SessionCommand::RespondPermission { allow, .. }) => {
+                                        verdict = Some(allow);
+                                        break;
+                                    }
+                                    Some(SessionCommand::Shutdown) | None => return,
+                                    Some(_) => {}
+                                }
+                            }
+                        }
                         let calc = text.split_once(CALC_PROMPT).and_then(|(_, rest)| {
                             let (value, _) = rest.split_once(']')?;
                             let _ = std::fs::write(cwd.join("calc.txt"), format!("{value}\n"));
                             Some(value.to_string())
                         });
-                        let reply = if let Some(value) = calc {
+                        let reply = if let Some(allow) = verdict {
+                            format!("permission allowed: {allow}")
+                        } else if let Some(value) = calc {
                             format!("calc written: {value}")
                         } else if text.contains(RICH_PROMPT) {
                             for chunk in RICH_CHUNKS {
