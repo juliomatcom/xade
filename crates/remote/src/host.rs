@@ -7,7 +7,7 @@
 
 use std::collections::VecDeque;
 use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -38,11 +38,18 @@ const WRITE_RETRY: Duration = Duration::from_millis(5);
 /// A rejected datagram is logged at most this often.
 const INPUT_WARN_EVERY: Duration = Duration::from_secs(10);
 const MAX_IDLE: Duration = Duration::from_millis(100);
-/// How long ICE may stay `Disconnected` (e.g. a phone briefly backgrounded) before the
-/// transport is closed.
-const ICE_DISCONNECT_GRACE: Duration = Duration::from_secs(90);
+/// How often the desktop sends a STUN Binding Indication to the phone's last address while
+/// parked (`Reconnecting`) or `IceConnectionState::Disconnected` to keep NAT pinholes open.
+const KEEPALIVE_INTERVAL: Duration = Duration::from_secs(15);
+/// How long a half-open peer may stay `IceConnectionState::Disconnected` while reconnect is
+/// enabled before we park it into `Reconnecting` (clearing queued output and updating UI).
+const PAUSE_AFTER: Duration = Duration::from_secs(15);
+/// Backstop cap on queued outgoing SCTP chunks so a stalled peer cannot grow memory unboundedly.
+const MAX_OUT_BYTES: usize = 4 * 1024 * 1024;
 /// How long a reconnect candidate may try to complete ICE/DTLS before being discarded.
 const RECONNECT_HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(20);
+/// Minimum interval between dial-back peer starts so junk STUN floods cannot spin up peers.
+const DIAL_BACK_COOLDOWN: Duration = Duration::from_secs(2);
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum HostEvent {
@@ -68,6 +75,58 @@ fn token_to_hex(token: [u8; 16]) -> String {
         let _ = write!(hex, "{b:02x}");
     }
     hex
+}
+
+/// RFC 5389 STUN Binding Indication (type 0x0011, 0 attributes) used to keep NAT pinholes open.
+fn stun_binding_indication() -> [u8; 20] {
+    let mut pkt = [0u8; 20];
+    pkt[0..2].copy_from_slice(&0x0011u16.to_be_bytes());
+    pkt[2..4].copy_from_slice(&0u16.to_be_bytes());
+    pkt[4..8].copy_from_slice(&0x2112_a442u32.to_be_bytes());
+    pkt[8..20].copy_from_slice(&Uuid::new_v4().as_bytes()[..12]);
+    pkt
+}
+
+/// True when `data` has an RFC 5389 STUN Binding Request header (type 0x0001 + magic cookie).
+fn is_stun_binding_request(data: &[u8]) -> bool {
+    data.len() >= 20
+        && data[0..2] == 0x0001u16.to_be_bytes()
+        && data[4..8] == 0x2112_a442u32.to_be_bytes()
+}
+
+/// Reads the 64-bit tie-breaker from an RFC 8445 `ICE-CONTROLLED` (0x8029) attribute in a STUN
+/// Binding Request. Each peer connection generates a fresh tie-breaker, so a live peer's backup
+/// interface probes and NAT port changes share the same value while a reloaded tab has a new one.
+fn stun_ice_controlled(data: &[u8]) -> Option<u64> {
+    if !is_stun_binding_request(data) {
+        return None;
+    }
+    let msg_len = usize::from(u16::from_be_bytes([data[2], data[3]]));
+    let end = 20usize.checked_add(msg_len)?.min(data.len());
+    let mut off = 20;
+    while off + 4 <= end {
+        let attr_type = u16::from_be_bytes([data[off], data[off + 1]]);
+        let attr_len = usize::from(u16::from_be_bytes([data[off + 2], data[off + 3]]));
+        let val_start = off + 4;
+        let val_end = val_start.checked_add(attr_len)?;
+        if val_end > end {
+            return None;
+        }
+        if attr_type == 0x8029 && attr_len == 8 {
+            let bytes: [u8; 8] = data[val_start..val_end].try_into().ok()?;
+            return Some(u64::from_be_bytes(bytes));
+        }
+        let padded = (attr_len + 3) & !3;
+        off = val_start.checked_add(padded)?;
+    }
+    None
+}
+
+/// True when `data` is a DTLS handshake record carrying a ClientHello (content type 22 at byte 0,
+/// handshake type 1 at byte 13). Only a brand-new peer connection sends a ClientHello; a paused
+/// peer resuming on a new NAT port never does.
+fn is_dtls_client_hello(data: &[u8]) -> bool {
+    data.len() >= 14 && data[0] == 22 && data[13] == 1
 }
 
 fn rtc_err(e: impl std::fmt::Display) -> RemoteError {
@@ -106,17 +165,23 @@ struct LocalRtc {
     lan_ips: Vec<Ipv4Addr>,
     udp_port: u16,
     srflx: Option<SocketAddrV4>,
+    fast_ice: bool,
 }
 
 impl LocalRtc {
     /// Builds the `Rtc` with the certificate the offer's fingerprint came from, its
     /// candidates and the negotiated data channel.
     fn build(self) -> Result<(Rtc, ChannelId), RemoteError> {
-        let mut rtc = Rtc::builder()
+        let mut cfg = Rtc::builder()
             .set_crypto_provider(self.provider)
             .set_dtls_cert(self.cert)
-            .set_local_ice_credentials(self.creds)
-            .build(Instant::now());
+            .set_local_ice_credentials(self.creds);
+        if self.fast_ice {
+            cfg.set_initial_stun_rto(Duration::from_millis(50));
+            cfg.set_max_stun_rto(Duration::from_millis(100));
+            cfg.set_max_stun_retransmits(3);
+        }
+        let mut rtc = cfg.build(Instant::now());
         for ip in &self.lan_ips {
             let cand = Candidate::host(SocketAddr::new((*ip).into(), self.udp_port), "udp")
                 .map_err(rtc_err)?;
@@ -203,6 +268,7 @@ impl PendingHost {
             lan_ips: lan_ips.clone(),
             udp_port,
             srflx,
+            fast_ice: false,
         };
 
         let offer = OfferPayload {
@@ -243,6 +309,11 @@ impl PendingHost {
 
     pub fn udp_port(&self) -> u16 {
         self.offer.udp_port
+    }
+
+    #[doc(hidden)]
+    pub fn set_fast_ice_for_test(&mut self) {
+        self.local.fast_ice = true;
     }
 
     /// Handle for submitting a pasted answer while [`wait_for_answer`](Self::wait_for_answer) runs.
@@ -295,6 +366,8 @@ enum Control {
 pub struct RemoteHost {
     sas: u16,
     approved: Arc<AtomicBool>,
+    dial_back_attempts: Arc<AtomicUsize>,
+    ice_disconnected: Arc<AtomicBool>,
     ctl: mpsc::UnboundedSender<Control>,
     events: mpsc::UnboundedReceiver<HostEvent>,
     _task: JoinHandle<()>,
@@ -303,6 +376,16 @@ pub struct RemoteHost {
 impl RemoteHost {
     pub fn sas_code(&self) -> u16 {
         self.sas
+    }
+
+    #[doc(hidden)]
+    pub fn dial_back_attempts(&self) -> usize {
+        self.dial_back_attempts.load(Ordering::SeqCst)
+    }
+
+    #[doc(hidden)]
+    pub fn is_ice_disconnected(&self) -> bool {
+        self.ice_disconnected.load(Ordering::SeqCst)
     }
 
     pub async fn next_event(&mut self) -> Option<HostEvent> {
@@ -392,13 +475,18 @@ fn connect(
     let sas = sas_code(&offer.fingerprint, &answer.fingerprint);
     let peer_fingerprint = answer.fingerprint;
     let approved = Arc::new(AtomicBool::new(false));
+    let dial_back_attempts = Arc::new(AtomicUsize::new(0));
+    let ice_disconnected = Arc::new(AtomicBool::new(false));
     let (ctl, ctl_rx) = mpsc::unbounded_channel();
     let (ev_tx, events) = mpsc::unbounded_channel();
     let driver = Driver {
         rtc: Some((rtc, channel)),
         pending_rtc: None,
+        last_transmit: None,
         active_source: None,
+        active_tiebreaker: None,
         peer_fingerprint,
+        approved_answer: answer,
         local_rtc,
         pair,
         reconnect: None,
@@ -410,17 +498,23 @@ fn connect(
         chunker: Chunker::new(),
         reasm: Reassembler::new(),
         out: VecDeque::new(),
+        out_bytes: 0,
         events: ev_tx,
         reason: None,
         announced: false,
         write_failing: false,
         last_input_warn: None,
         ice_disconnected_at: None,
+        ice_disconnected_flag: ice_disconnected.clone(),
+        last_dial_back: None,
+        dial_back_attempts: dial_back_attempts.clone(),
     };
     let task = tokio::spawn(driver.run(ctl_rx));
     Ok(RemoteHost {
         sas,
         approved,
+        dial_back_attempts,
+        ice_disconnected,
         ctl,
         events,
         _task: task,
@@ -468,17 +562,30 @@ async fn recv_reconnect(handle: &mut Option<ReconnectHandle>) -> Option<AnswerPa
 struct PendingPeer {
     rtc: Rtc,
     channel: ChannelId,
-    started_at: Instant,
+    answer: AnswerPayload,
+    /// Source address of this candidate once identified by a distinct ICE-CONTROLLED tie-breaker
+    /// or DTLS ClientHello; all subsequent datagrams from `source` route exclusively to it.
+    source: Option<SocketAddr>,
+    /// 64-bit ICE-CONTROLLED tie-breaker of this candidate, promoted to `active_tiebreaker`.
+    tiebreaker: Option<u64>,
+    started_at: tokio::time::Instant,
 }
 
 struct Driver {
     rtc: Option<(Rtc, ChannelId)>,
     /// In-flight reconnect candidate; replaces `rtc` only once it reaches `Event::Connected`.
     pending_rtc: Option<PendingPeer>,
-    /// Last UDP source accepted by `rtc`, so a handshaking `pending_rtc` (which shares local ICE
-    /// credentials) does not steal STUN packets meant for the live peer.
+    /// Most recent `Output::Transmit` destination of `rtc` (captured before `Event::Connected`).
+    last_transmit: Option<SocketAddr>,
+    /// Last UDP destination str0m transmitted to for the active peer (`Output::Transmit` once
+    /// connected), kept across drops for NAT keepalives and STUN routing.
     active_source: Option<SocketAddr>,
+    /// 64-bit ICE-CONTROLLED tie-breaker of the live peer, used to tell a live peer's backup
+    /// interface probes and NAT port changes apart from a reloaded/reopened connection.
+    active_tiebreaker: Option<u64>,
     peer_fingerprint: [u8; 32],
+    /// Approved phone's answer (ICE credentials + pinned fingerprint), reused for direct dial-back.
+    approved_answer: AnswerPayload,
     local_rtc: LocalRtc,
     pair: Option<PairListener>,
     reconnect: Option<ReconnectHandle>,
@@ -490,6 +597,7 @@ struct Driver {
     chunker: Chunker,
     reasm: Reassembler,
     out: VecDeque<Vec<u8>>,
+    out_bytes: usize,
     events: mpsc::UnboundedSender<HostEvent>,
     /// Set once the connection is ending; reported when the `Rtc` drains.
     reason: Option<String>,
@@ -497,13 +605,37 @@ struct Driver {
     /// A failed channel write is logged once until a write succeeds again.
     write_failing: bool,
     last_input_warn: Option<Instant>,
-    ice_disconnected_at: Option<Instant>,
+    ice_disconnected_at: Option<tokio::time::Instant>,
+    ice_disconnected_flag: Arc<AtomicBool>,
+    last_dial_back: Option<tokio::time::Instant>,
+    dial_back_attempts: Arc<AtomicUsize>,
 }
 
 impl Driver {
+    fn should_keepalive(&self) -> bool {
+        self.reconnect.is_some()
+            && self.active_source.is_some()
+            && (self.rtc.is_none() || self.ice_disconnected_at.is_some())
+    }
+
+    fn send_keepalive(&self) {
+        let Some(addr) = self.active_source else {
+            return;
+        };
+        let pkt = stun_binding_indication();
+        if let Err(e) = self.socket.try_send_to(&pkt, addr) {
+            tracing::debug!("remote keepalive send failed: {e}");
+        }
+    }
+
     async fn run(mut self, mut ctl: mpsc::UnboundedReceiver<Control>) {
         let mut buf = vec![0u8; 2048];
         let mut ctl_open = true;
+        let mut keepalive = tokio::time::interval_at(
+            tokio::time::Instant::now() + KEEPALIVE_INTERVAL,
+            KEEPALIVE_INTERVAL,
+        );
+        keepalive.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         loop {
             if self.rtc.is_none() && self.pending_rtc.is_none() {
                 if self.shutting_down || self.reconnect.is_none() {
@@ -517,8 +649,14 @@ impl Driver {
                             break;
                         }
                     },
-                    // Drain stray UDP datagrams while parked so the kernel buffer stays clean.
-                    _ = self.socket.recv_from(&mut buf) => {}
+                    _ = keepalive.tick(), if self.should_keepalive() => {
+                        self.send_keepalive();
+                    }
+                    r = self.socket.recv_from(&mut buf) => {
+                        if let Ok((n, source)) = r {
+                            self.receive(&buf[..n], source);
+                        }
+                    }
                     c = ctl.recv(), if ctl_open => match c {
                         Some(c) => self.control(c),
                         None => {
@@ -536,12 +674,13 @@ impl Driver {
             if let Some(t) = self.poll_pending() {
                 next_timeout = Some(next_timeout.map_or(t, |cur| cur.min(t)));
             }
-            if self
-                .ice_disconnected_at
-                .is_some_and(|t| t.elapsed() >= ICE_DISCONNECT_GRACE)
+            if self.reconnect.is_some()
+                && self
+                    .ice_disconnected_at
+                    .is_some_and(|t| t.elapsed() >= PAUSE_AFTER)
             {
                 self.ice_disconnected_at = None;
-                self.end("connection lost");
+                self.end("phone paused");
             }
             if self.pending_rtc.as_ref().is_some_and(|p| {
                 !p.rtc.is_alive() || p.started_at.elapsed() >= RECONNECT_HANDSHAKE_TIMEOUT
@@ -554,11 +693,15 @@ impl Driver {
                     self.pending_rtc = None;
                     break;
                 }
+                // Keep `active_source` so keepalives continue warming NAT pinholes while parked.
                 self.rtc = None;
-                self.active_source = None;
+                self.last_transmit = None;
+                self.active_tiebreaker = None;
                 self.ice_disconnected_at = None;
+                self.ice_disconnected_flag.store(false, Ordering::SeqCst);
                 self.reason = None;
                 self.out.clear();
+                self.out_bytes = 0;
                 self.reasm = Reassembler::new();
                 self.write_failing = false;
                 let _ = self.events.send(HostEvent::Reconnecting);
@@ -582,6 +725,9 @@ impl Driver {
                     }
                 },
                 _ = tokio::time::sleep(wait) => self.timeout(),
+                _ = keepalive.tick(), if self.should_keepalive() => {
+                    self.send_keepalive();
+                }
                 c = ctl.recv(), if ctl_open => match c {
                     Some(c) => self.control(c),
                     None => {
@@ -608,12 +754,24 @@ impl Driver {
     }
 
     fn start_pending_peer(&mut self, answer: AnswerPayload) {
+        self.start_pending_peer_with_source(answer, None, None);
+    }
+
+    fn start_pending_peer_with_source(
+        &mut self,
+        answer: AnswerPayload,
+        source: Option<SocketAddr>,
+        tiebreaker: Option<u64>,
+    ) {
         match build_peer(&self.local_rtc, &answer) {
             Ok((rtc, channel)) => {
                 self.pending_rtc = Some(PendingPeer {
                     rtc,
                     channel,
-                    started_at: Instant::now(),
+                    answer,
+                    source,
+                    tiebreaker,
+                    started_at: tokio::time::Instant::now(),
                 });
             }
             Err(e) => {
@@ -630,12 +788,17 @@ impl Driver {
             let _ = old.close();
         }
         self.rtc = Some((pending.rtc, pending.channel));
+        self.approved_answer = pending.answer;
+        self.last_transmit = None;
         self.active_source = None;
+        self.active_tiebreaker = pending.tiebreaker;
         self.approved = true;
         self.announced = true;
         self.ice_disconnected_at = None;
+        self.ice_disconnected_flag.store(false, Ordering::SeqCst);
         self.reason = None;
         self.out.clear();
+        self.out_bytes = 0;
         self.reasm = Reassembler::new();
         self.chunker = Chunker::new();
         self.write_failing = false;
@@ -693,23 +856,121 @@ impl Driver {
         };
         let now = Instant::now();
         let input = Input::Receive(now, recv);
-        // When a reconnect candidate is handshaking alongside a live peer, route via `accepts`,
-        // but keep packets from the live peer's source address on `self.rtc` since both share
-        // `LocalRtc` ICE credentials.
+        let incoming_tb = stun_ice_controlled(data);
+        // 1. DTLS ClientHello from a non-active source (or any source once the active peer already
+        //    finished DTLS): this is a brand-new peer connection (reload / reopen), never a paused
+        //    old peer resuming on a new NAT port. Pin `pending.source` and route exclusively to
+        //    `pending_rtc`.
+        if self.reconnect.is_some() && is_dtls_client_hello(data) {
+            if let Some(pending) = &mut self.pending_rtc {
+                if pending.source.is_none() {
+                    pending.source = Some(source);
+                }
+                if pending.source == Some(source) {
+                    if let Err(e) = pending.rtc.handle_input(input) {
+                        tracing::debug!("remote pending ignored ClientHello from {source}: {e}");
+                    }
+                    return;
+                }
+            } else if (self.rtc.is_none() || self.active_source != Some(source) || self.announced)
+                && self
+                    .last_dial_back
+                    .is_none_or(|t| t.elapsed() >= DIAL_BACK_COOLDOWN)
+            {
+                self.last_dial_back = Some(tokio::time::Instant::now());
+                self.dial_back_attempts.fetch_add(1, Ordering::SeqCst);
+                let mut ans = self.approved_answer.clone();
+                ans.candidates = match source {
+                    SocketAddr::V4(v4) => vec![(*v4.ip(), v4.port())],
+                    SocketAddr::V6(_) => Vec::new(),
+                };
+                self.start_pending_peer_with_source(ans, Some(source), None);
+                if let Some(pending) = &mut self.pending_rtc {
+                    if let Err(e) = pending.rtc.handle_input(input) {
+                        tracing::debug!("remote dial-back ignored ClientHello from {source}: {e}");
+                    }
+                }
+                return;
+            }
+        }
+        // 2. Once a pending peer is pinned to a source (by distinct tie-breaker or ClientHello),
+        //    route all datagrams (DTLS and STUN) from that source to `pending_rtc` only.
         if let Some(pending) = &mut self.pending_rtc {
-            let from_active = self.rtc.is_some() && self.active_source == Some(source);
-            if !from_active && (pending.rtc.accepts(&input) || self.rtc.is_none()) {
+            if pending.source == Some(source) {
+                if pending.tiebreaker.is_none() && incoming_tb.is_some() {
+                    pending.tiebreaker = incoming_tb;
+                }
                 if let Err(e) = pending.rtc.handle_input(input) {
                     tracing::debug!("remote pending ignored a datagram from {source}: {e}");
                 }
                 return;
             }
         }
-        // This `Rtc` owns the socket, so every datagram is for it. A stray one (a scanner, a
-        // late STUN reply) must never end the session, only be noted now and then.
+        // 3. Dial-back on STUN Binding Request with a distinct `ICE-CONTROLLED` tie-breaker: a
+        //    new connection has a fresh 64-bit tie-breaker, while the live phone's backup
+        //    interface probes and NAT port changes reuse `active_tiebreaker` and go straight to
+        //    `self.rtc` with no pending peer. This skips the HTTP `/pair` token on purpose: str0m
+        //    verifies the approved phone's STUN ice-pwd and pinned DTLS fingerprint before
+        //    `Event::Connected` can promote it. Someone holding the QR (and thus the host's ICE
+        //    password) can keep the single pending slot busy, blocking dial-back, but cannot
+        //    hijack the session (DTLS fingerprint pin) and LAN `/pair` still works.
+        let distinct_tiebreaker =
+            incoming_tb.is_some() && (self.rtc.is_none() || incoming_tb != self.active_tiebreaker);
+        let can_dial_back = self.reconnect.is_some()
+            && self.pending_rtc.is_none()
+            && distinct_tiebreaker
+            && self
+                .last_dial_back
+                .is_none_or(|t| t.elapsed() >= DIAL_BACK_COOLDOWN);
+        if can_dial_back {
+            self.last_dial_back = Some(tokio::time::Instant::now());
+            self.dial_back_attempts.fetch_add(1, Ordering::SeqCst);
+            let mut ans = self.approved_answer.clone();
+            ans.candidates.clear();
+            self.start_pending_peer_with_source(ans, Some(source), incoming_tb);
+            if let Some(pending) = &mut self.pending_rtc {
+                if pending.rtc.accepts(&input) {
+                    if let Err(e) = pending.rtc.handle_input(input) {
+                        tracing::debug!("remote dial-back ignored a datagram from {source}: {e}");
+                    }
+                    // A valid STUN Binding Request immediately queues a STUN Binding Response.
+                    // If nothing is transmitted (e.g. wrong ICE password / bad MESSAGE-INTEGRITY),
+                    // drop `pending_rtc` immediately so invalid probes cannot hold the 20 s slot.
+                    if !self.poll_pending_transmitted() {
+                        self.pending_rtc = None;
+                    }
+                    return;
+                }
+                // Wrong STUN username (not our approved phone): drop immediately so junk cannot
+                // occupy the pending slot for 20 s.
+                self.pending_rtc = None;
+            }
+        }
+        // 4. Unpinned pending peer (e.g. `/pair` tap before its first STUN/ClientHello): route
+        //    packets it accepts (never stealing from `active_source`).
+        if let Some(pending) = &mut self.pending_rtc {
+            let from_active = self.rtc.is_some() && self.active_source == Some(source);
+            if !from_active && (pending.rtc.accepts(&input) || self.rtc.is_none()) {
+                if pending.tiebreaker.is_none() && incoming_tb.is_some() {
+                    pending.tiebreaker = incoming_tb;
+                }
+                if let Err(e) = pending.rtc.handle_input(input) {
+                    tracing::debug!("remote pending ignored a datagram from {source}: {e}");
+                }
+                return;
+            }
+        }
+        // 5. Active peer: also records `active_tiebreaker` from accepted STUN Binding Requests.
         if let Some((rtc, _)) = &mut self.rtc {
+            let record_tb = incoming_tb.is_some()
+                && rtc.accepts(&input)
+                && (self.active_tiebreaker.is_none() || self.active_source == Some(source));
             match rtc.handle_input(input) {
-                Ok(()) => self.active_source = Some(source),
+                Ok(()) => {
+                    if record_tb {
+                        self.active_tiebreaker = incoming_tb;
+                    }
+                }
                 Err(e) => {
                     if self
                         .last_input_warn
@@ -751,7 +1012,17 @@ impl Driver {
                     return;
                 }
                 match self.chunker.split(&bytes) {
-                    Ok(chunks) => self.out.extend(chunks),
+                    Ok(chunks) => {
+                        let added: usize = chunks.iter().map(Vec::len).sum();
+                        if self.out_bytes.saturating_add(added) > MAX_OUT_BYTES {
+                            self.ice_disconnected_at = None;
+                            self.ice_disconnected_flag.store(false, Ordering::SeqCst);
+                            self.end("backlog");
+                            return;
+                        }
+                        self.out_bytes += added;
+                        self.out.extend(chunks);
+                    }
                     Err(e) => tracing::warn!("remote frame not sent: {e}"),
                 }
             }
@@ -770,7 +1041,9 @@ impl Driver {
             match ch.write(true, front) {
                 Ok(true) => {
                     self.write_failing = false;
-                    self.out.pop_front();
+                    if let Some(sent) = self.out.pop_front() {
+                        self.out_bytes = self.out_bytes.saturating_sub(sent.len());
+                    }
                 }
                 Ok(false) => break,
                 Err(e) => {
@@ -794,6 +1067,13 @@ impl Driver {
             match out {
                 Ok(Output::Timeout(t)) => return Some(t),
                 Ok(Output::Transmit(t)) => {
+                    self.last_transmit = Some(t.destination);
+                    if self.announced
+                        && self.ice_disconnected_at.is_none()
+                        && self.pending_rtc.is_none()
+                    {
+                        self.active_source = Some(t.destination);
+                    }
                     if let Err(e) = self.socket.try_send_to(&t.contents, t.destination) {
                         tracing::debug!("remote udp send failed: {e}");
                     }
@@ -816,36 +1096,49 @@ impl Driver {
 
     /// Drains `poll_output` for an in-flight reconnect candidate without disturbing `self.rtc`.
     fn poll_pending(&mut self) -> Option<Instant> {
+        self.poll_pending_inner().0
+    }
+
+    /// Drains `poll_pending` and returns whether at least one UDP datagram was transmitted.
+    fn poll_pending_transmitted(&mut self) -> bool {
+        self.poll_pending_inner().1
+    }
+
+    fn poll_pending_inner(&mut self) -> (Option<Instant>, bool) {
+        let mut transmitted = false;
         loop {
             let out = {
-                let pending = self.pending_rtc.as_mut()?;
+                let Some(pending) = self.pending_rtc.as_mut() else {
+                    return (None, transmitted);
+                };
                 pending.rtc.poll_output()
             };
             match out {
-                Ok(Output::Timeout(t)) => return Some(t),
+                Ok(Output::Timeout(t)) => return (Some(t), transmitted),
                 Ok(Output::Transmit(t)) => {
+                    transmitted = true;
                     if let Err(e) = self.socket.try_send_to(&t.contents, t.destination) {
                         tracing::debug!("remote pending udp send failed: {e}");
                     }
                 }
                 Ok(Output::Event(Event::Connected)) => {
                     self.promote_pending();
-                    return Some(Instant::now());
+                    return (Some(Instant::now()), transmitted);
                 }
                 Ok(Output::Event(Event::Closed | Event::ChannelClose(_))) => {
                     self.pending_rtc = None;
-                    return None;
+                    return (None, transmitted);
                 }
                 Ok(Output::Event(_)) => {}
                 Err(e) => {
                     tracing::debug!("remote pending poll failed: {e}");
                     self.pending_rtc = None;
-                    return None;
+                    return (None, transmitted);
                 }
             }
             if !self.pending_rtc.as_ref().is_some_and(|p| p.rtc.is_alive()) {
                 self.pending_rtc = None;
-                return None;
+                return (None, transmitted);
             }
         }
     }
@@ -853,6 +1146,9 @@ impl Driver {
     fn event(&mut self, e: Event) {
         match e {
             Event::Connected => {
+                if self.last_transmit.is_some() {
+                    self.active_source = self.last_transmit;
+                }
                 if !self.announced {
                     self.announced = true;
                     let _ = self
@@ -861,18 +1157,34 @@ impl Driver {
                 }
             }
             Event::IceConnectionStateChange(IceConnectionState::Disconnected) => {
-                self.ice_disconnected_at.get_or_insert_with(Instant::now);
+                if self.reconnect.is_some() {
+                    self.ice_disconnected_at
+                        .get_or_insert_with(tokio::time::Instant::now);
+                    self.ice_disconnected_flag.store(true, Ordering::SeqCst);
+                } else {
+                    self.end("connection lost");
+                }
             }
             Event::IceConnectionStateChange(
                 IceConnectionState::Connected | IceConnectionState::Completed,
             ) => {
                 self.ice_disconnected_at = None;
+                self.ice_disconnected_flag.store(false, Ordering::SeqCst);
             }
             Event::Closed | Event::ChannelClose(_) => self.end("closed by phone"),
             Event::ChannelData(cd) => {
                 if !self.approved {
                     tracing::warn!("dropped client frame before approval");
                     return;
+                }
+                // Real traffic on the old peer means it recovered; drop any unpinned dial-back
+                // candidate early (a ClientHello-pinned reload or `/pair` keeps racing).
+                if self
+                    .pending_rtc
+                    .as_ref()
+                    .is_some_and(|p| p.source.is_none())
+                {
+                    self.pending_rtc = None;
                 }
                 match self.reasm.push(&cd.data) {
                     Ok(Some(frame)) => match serde_json::from_slice::<ClientMsg>(&frame) {

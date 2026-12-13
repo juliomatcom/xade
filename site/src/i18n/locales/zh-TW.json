@@ -1374,7 +1374,7 @@
     "status_connected": "已連線",
     "status_reconnecting": "已暫停",
     "title_reconnect": "重新連線至 Xade Code",
-    "reconnect_intro": "你的工作階段仍在電腦上執行。點擊「重新連線」（僅限相同 Wi-Fi）即可從上次離開的地方繼續，無需重新掃描 QR 碼。",
+    "reconnect_intro": "正在自動重新連線至您的電腦，無需重新掃描 QR 碼。若未自動連線，請在同一個 Wi-Fi 上點擊「重新連線」。",
     "reconnect_btn": "重新連線",
     "reconnect_connecting": "正在重新連線…",
     "reconnect_unreachable": "無法連線至您的電腦。請確認 Xade Code 仍在同一個 Wi-Fi 上分享。",

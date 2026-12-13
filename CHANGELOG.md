@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.31.2
+
+- **Automatic Remote Relay reconnect on Wi-Fi and mobile data (5G/4G)**: Xade Code now keeps NAT pinholes warm with 15 s keepalives while your phone is paused, resumes seamlessly if your carrier changes your NAT port, and lets a reloaded or reopened phone browser dial back to your computer automatically with zero taps (falling back to the 1-tap **Reconnect** button on Wi-Fi if a router or carrier blocks direct dial-back).
+
 ## 0.31.1
 
 - **Persistent Remote Relay sessions on mobile**: Remote Relay sessions now survive phone minimization, screen locks, and mobile OS background tab kills until you explicitly click **Disconnect** on either device. Short app switches stay connected automatically with a 90 s ICE grace period and instant wake probe; if the mobile OS kills the tab, reopening `xadecode.com/remote` on the same Wi-Fi offers a 1-tap **Reconnect** (pinned to your phone's DTLS identity with rotating reconnect tokens, no QR re-scan or second desktop **Allow**) and returns to your last open chat.

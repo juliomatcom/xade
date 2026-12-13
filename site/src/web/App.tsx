@@ -8,7 +8,7 @@ import { Providers } from "./Providers.tsx";
 import { ChatsIcon, Pairing, Reconnect, Welcome } from "./ConnectView.tsx";
 import type { Phase } from "./ConnectView.tsx";
 import { Link, prepare } from "./rtc.ts";
-import type { Prepared } from "./rtc.ts";
+import type { IceCreds, Prepared } from "./rtc.ts";
 import { Sidebar } from "./Sidebar.tsx";
 import { WaveGrid } from "./WaveGrid.tsx";
 import { initialState, reduce } from "./store.ts";
@@ -20,6 +20,8 @@ const SAVED_KEY = "xade_remote_session";
 interface SavedSession {
   packedOffer: string;
   reconnectToken: string;
+  iceUfrag?: string;
+  icePwd?: string;
   lastSession?: { id: string; kind: SessionKind };
 }
 
@@ -32,6 +34,8 @@ function loadSaved(): SavedSession | null {
     return {
       packedOffer: parsed.packedOffer,
       reconnectToken: parsed.reconnectToken,
+      iceUfrag: typeof parsed.iceUfrag === "string" ? parsed.iceUfrag : undefined,
+      icePwd: typeof parsed.icePwd === "string" ? parsed.icePwd : undefined,
       lastSession: parsed.lastSession,
     };
   } catch {
@@ -83,6 +87,7 @@ export default function App() {
   const link = useRef<Link | null>(null);
   const started = useRef(false);
   const certPersistedRef = useRef(false);
+  const iceCredsRef = useRef<IceCreds | null>(null);
   const packedOfferRef = useRef<string | null>(null);
   const reconnectTokenRef = useRef<string | null>(null);
   const lastSessionRef = useRef<{ id: string; kind: SessionKind } | null>(null);
@@ -111,9 +116,11 @@ export default function App() {
     setPrepared(null);
     setReconnectFailed(false);
     setPhase("reconnect");
-    prepare(offer, saved.reconnectToken).then(
+    const savedCreds = saved.iceUfrag && saved.icePwd ? { ufrag: saved.iceUfrag, pwd: saved.icePwd } : undefined;
+    prepare(offer, saved.reconnectToken, savedCreds).then(
       (p) => {
         certPersistedRef.current = p.certPersisted;
+        iceCredsRef.current = { ufrag: p.iceUfrag, pwd: p.icePwd };
         setPrepared(p);
         let didOpen = false;
         link.current = new Link(
@@ -130,6 +137,8 @@ export default function App() {
                   saveSession({
                     packedOffer: packedOfferRef.current,
                     reconnectToken: m.reconnect_token,
+                    iceUfrag: iceCredsRef.current?.ufrag,
+                    icePwd: iceCredsRef.current?.pwd,
                     lastSession: lastSessionRef.current ?? undefined,
                   });
                 }
@@ -190,6 +199,7 @@ export default function App() {
     prepare(scanned.offer).then(
       (p) => {
         certPersistedRef.current = p.certPersisted;
+        iceCredsRef.current = { ufrag: p.iceUfrag, pwd: p.icePwd };
         setPrepared(p);
         setPhase("ready");
         link.current = new Link(p, {
@@ -200,6 +210,8 @@ export default function App() {
               saveSession({
                 packedOffer: packedOfferRef.current,
                 reconnectToken: m.reconnect_token,
+                iceUfrag: iceCredsRef.current?.ufrag,
+                icePwd: iceCredsRef.current?.pwd,
                 lastSession: lastSessionRef.current ?? undefined,
               });
             }
@@ -284,6 +296,8 @@ export default function App() {
       saveSession({
         packedOffer: packedOfferRef.current,
         reconnectToken: reconnectTokenRef.current,
+        iceUfrag: iceCredsRef.current?.ufrag,
+        icePwd: iceCredsRef.current?.pwd,
         lastSession: { id: s.id, kind: s.kind },
       });
     }

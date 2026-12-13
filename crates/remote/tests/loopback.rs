@@ -63,6 +63,15 @@ async fn phone_with_cert(
     candidates: Vec<(Ipv4Addr, u16)>,
     cert: Option<str0m::config::DtlsCert>,
 ) -> (AnswerPayload, Phone, PhoneRunner) {
+    phone_with_opts(qr, candidates, cert, None).await
+}
+
+async fn phone_with_opts(
+    qr: &str,
+    candidates: Vec<(Ipv4Addr, u16)>,
+    cert: Option<str0m::config::DtlsCert>,
+    local_creds: Option<IceCreds>,
+) -> (AnswerPayload, Phone, PhoneRunner) {
     let packed = qr.strip_prefix(QR_BASE_URL).unwrap();
     let offer = OfferPayload::unpack(packed).unwrap();
     let sdp = offer_to_sdp(&offer);
@@ -84,6 +93,9 @@ async fn phone_with_cert(
     let mut builder = Rtc::builder().set_crypto_provider(provider);
     if let Some(c) = cert {
         builder = builder.set_dtls_cert(c);
+    }
+    if let Some(c) = local_creds {
+        builder = builder.set_local_ice_credentials(c);
     }
     let mut rtc = builder.build(Instant::now());
     rtc.add_local_candidate(Candidate::host(local, "udp").unwrap());
@@ -134,6 +146,7 @@ async fn phone_with_cert(
         ctl_rx,
         frames_tx,
         closed_tx,
+        close_on_ice_disconnect: true,
     };
     (
         answer,
@@ -156,6 +169,7 @@ struct PhoneRunner {
     ctl_rx: mpsc::UnboundedReceiver<PhoneCtl>,
     frames_tx: mpsc::UnboundedSender<Vec<u8>>,
     closed_tx: mpsc::UnboundedSender<()>,
+    close_on_ice_disconnect: bool,
 }
 
 impl PhoneRunner {
@@ -186,10 +200,13 @@ impl PhoneRunner {
                             let _ = self.frames_tx.send(f);
                         }
                     }
-                    Ok(Output::Event(Event::Closed))
-                    | Ok(Output::Event(Event::IceConnectionStateChange(
+                    Ok(Output::Event(Event::Closed)) => {
+                        let _ = self.closed_tx.send(());
+                        let _ = self.rtc.close();
+                    }
+                    Ok(Output::Event(Event::IceConnectionStateChange(
                         IceConnectionState::Disconnected,
-                    ))) => {
+                    ))) if self.close_on_ice_disconnect => {
                         let _ = self.closed_tx.send(());
                         let _ = self.rtc.close();
                     }
@@ -681,4 +698,676 @@ fn pending_udp_port_from_qr(qr: &str) -> u16 {
     OfferPayload::unpack(qr.strip_prefix(QR_BASE_URL).unwrap())
         .unwrap()
         .udp_port
+}
+
+#[tokio::test]
+async fn parked_host_sends_keepalives_past_90s_without_ending_session() {
+    let pending = PendingHost::start(LO, vec![LO], Duration::from_secs(30))
+        .await
+        .unwrap();
+    let pair_port = pending.pair_port();
+    let qr_token = pending.offer().token_hex();
+    let qr = pending.qr_url().to_string();
+    let waiter = tokio::spawn(pending.wait_for_answer());
+
+    let (answer, mut phone, runner) = phone_from_qr(&qr).await;
+    let phone_addr = runner.local;
+    let resp = http_get(
+        pair_port,
+        &format!("/pair?t={qr_token}&ans={}", answer.pack().unwrap()),
+    )
+    .await;
+    assert!(resp.starts_with("HTTP/1.1 200"));
+    let mut host = waiter.await.unwrap().unwrap();
+    let runner_task = tokio::spawn(runner.run());
+
+    assert_eq!(
+        next(&mut host).await,
+        HostEvent::AwaitingApproval {
+            sas_code: phone.sas
+        }
+    );
+    host.approve();
+    let _token = host.enable_reconnect();
+    phone.send(&ClientMsg::Ping);
+    assert_eq!(
+        next(&mut host).await,
+        HostEvent::ClientMessage(ClientMsg::Ping)
+    );
+
+    // Phone drops -> host parks in Reconnecting and keeps `active_source`.
+    phone.ctl.send(PhoneCtl::Close).unwrap();
+    assert_eq!(next(&mut host).await, HostEvent::Reconnecting);
+    runner_task.abort();
+    let _ = runner_task.await;
+
+    // Rebind the phone's last UDP address to observe desktop keepalives over >90 s.
+    let probe_sock = UdpSocket::bind(phone_addr).await.unwrap();
+    tokio::time::pause();
+
+    let mut received = 0usize;
+    let mut buf = [0u8; 64];
+    for _ in 0..7 {
+        tokio::time::advance(Duration::from_secs(15)).await;
+        // Let the driver task wake on the interval tick and send the datagram.
+        tokio::task::yield_now().await;
+        let (n, _) = tokio::time::timeout(Duration::from_secs(1), probe_sock.recv_from(&mut buf))
+            .await
+            .expect("expected STUN Binding Indication keepalive")
+            .unwrap();
+        assert_eq!(n, 20);
+        assert_eq!(&buf[0..2], &0x0011u16.to_be_bytes());
+        assert_eq!(&buf[4..8], &0x2112_a442u32.to_be_bytes());
+        received += 1;
+    }
+    assert_eq!(received, 7);
+
+    // After 105 s (> 90 s), the host must still be alive and parked (not Disconnected).
+    assert!(
+        tokio::time::timeout(Duration::from_millis(50), host.next_event())
+            .await
+            .is_err(),
+        "host unexpectedly ended sharing while parked"
+    );
+
+    host.shutdown();
+    assert!(matches!(next(&mut host).await, HostEvent::Disconnected(_)));
+}
+
+#[tokio::test]
+async fn half_open_peer_parks_after_pause_after_and_ignores_stray_source_for_keepalives() {
+    let mut pending = PendingHost::start(LO, vec![LO], Duration::from_secs(30))
+        .await
+        .unwrap();
+    pending.set_fast_ice_for_test();
+    let pair_port = pending.pair_port();
+    let udp_port = pending.udp_port();
+    let qr_token = pending.offer().token_hex();
+    let qr = pending.qr_url().to_string();
+    let waiter = tokio::spawn(pending.wait_for_answer());
+
+    let (answer, mut phone, runner) = phone_from_qr(&qr).await;
+    let phone_addr = runner.local;
+    let resp = http_get(
+        pair_port,
+        &format!("/pair?t={qr_token}&ans={}", answer.pack().unwrap()),
+    )
+    .await;
+    assert!(resp.starts_with("HTTP/1.1 200"));
+    let mut host = waiter.await.unwrap().unwrap();
+    let runner_task = tokio::spawn(runner.run());
+
+    assert_eq!(
+        next(&mut host).await,
+        HostEvent::AwaitingApproval {
+            sas_code: phone.sas
+        }
+    );
+    host.approve();
+    let _token = host.enable_reconnect();
+    phone.send(&ClientMsg::Ping);
+    assert_eq!(
+        next(&mut host).await,
+        HostEvent::ClientMessage(ClientMsg::Ping)
+    );
+
+    // A third address sends stray UDP packets to the host; this must NOT hijack `active_source`.
+    let stranger = UdpSocket::bind((LO, 0)).await.unwrap();
+    let mut bogus_stun = [0u8; 20];
+    bogus_stun[0..2].copy_from_slice(&0x0001u16.to_be_bytes());
+    bogus_stun[4..8].copy_from_slice(&0x2112_a442u32.to_be_bytes());
+    for _ in 0..5 {
+        stranger.send_to(&bogus_stun, (LO, udp_port)).await.unwrap();
+    }
+
+    // Simulate a half-open phone: kill its runner without sending SCTP/DTLS close.
+    runner_task.abort();
+    let _ = runner_task.await;
+    let probe_sock = UdpSocket::bind(phone_addr).await.unwrap();
+
+    // Wait for str0m's fast ICE checks (after its 15 s RECENT_BINDING_REQUEST window) to mark
+    // the peer Disconnected, then advance PAUSE_AFTER via paused tokio time.
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while !host.is_ice_disconnected() {
+        assert!(Instant::now() < deadline, "ICE did not enter Disconnected");
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    tokio::time::pause();
+    tokio::time::advance(Duration::from_secs(16)).await;
+    tokio::task::yield_now().await;
+
+    assert_eq!(next(&mut host).await, HostEvent::Reconnecting);
+
+    // Drain any pre-park STUN/DTLS packets buffered on `probe_sock`, then verify the next
+    // parked keepalive goes to `phone_addr` and never to `stranger`.
+    let mut buf = [0u8; 256];
+    while probe_sock.try_recv_from(&mut buf).is_ok() {}
+    tokio::time::advance(Duration::from_secs(15)).await;
+    tokio::task::yield_now().await;
+    let (n, _) = tokio::time::timeout(Duration::from_secs(1), probe_sock.recv_from(&mut buf))
+        .await
+        .expect("keepalive to original phone address")
+        .unwrap();
+    assert_eq!(n, 20);
+    assert_eq!(&buf[0..2], &0x0011u16.to_be_bytes());
+    assert!(
+        tokio::time::timeout(Duration::from_millis(50), stranger.recv_from(&mut buf))
+            .await
+            .is_err(),
+        "stray address must not receive keepalives"
+    );
+
+    host.shutdown();
+    assert!(matches!(next(&mut host).await, HostEvent::Disconnected(_)));
+}
+
+#[tokio::test]
+async fn dial_back_reconnects_without_http_rejects_bad_cert_or_pwd_and_rate_limits() {
+    let pending = PendingHost::start(LO, vec![LO], Duration::from_secs(30))
+        .await
+        .unwrap();
+    let pair_port = pending.pair_port();
+    let qr_token = pending.offer().token_hex();
+    let qr = pending.qr_url().to_string();
+    let waiter = tokio::spawn(pending.wait_for_answer());
+
+    let provider = str0m::crypto::from_feature_flags();
+    let phone_cert = provider.dtls_provider.generate_certificate().unwrap();
+
+    let (answer1, mut phone1, runner1) =
+        phone_with_cert(&qr, vec![], Some(phone_cert.clone())).await;
+    let saved_creds = IceCreds {
+        ufrag: answer1.ufrag.clone(),
+        pass: answer1.pwd.clone(),
+    };
+    let resp = http_get(
+        pair_port,
+        &format!("/pair?t={qr_token}&ans={}", answer1.pack().unwrap()),
+    )
+    .await;
+    assert!(resp.starts_with("HTTP/1.1 200"));
+    let mut host = waiter.await.unwrap().unwrap();
+    tokio::spawn(runner1.run());
+
+    assert_eq!(
+        next(&mut host).await,
+        HostEvent::AwaitingApproval {
+            sas_code: phone1.sas
+        }
+    );
+    host.approve();
+    let token1 = host.enable_reconnect();
+    phone1.send(&ClientMsg::Ping);
+    assert_eq!(
+        next(&mut host).await,
+        HostEvent::ClientMessage(ClientMsg::Ping)
+    );
+
+    // 1. Wrong ICE password while phone1 is live: ignored, phone1 stays untouched and the
+    //    failed probe is dropped immediately rather than holding the pending slot.
+    let mut bad_offer = OfferPayload::unpack(qr.strip_prefix(QR_BASE_URL).unwrap()).unwrap();
+    bad_offer.pwd = *b"wrongpasswordwrongpass";
+    let bad_qr = bad_offer.to_qr_url().unwrap();
+    let (_, _bad_pwd_phone, bad_pwd_runner) = phone_with_opts(
+        &bad_qr,
+        vec![],
+        Some(phone_cert.clone()),
+        Some(saved_creds.clone()),
+    )
+    .await;
+    let bad_pwd_task = tokio::spawn(bad_pwd_runner.run());
+    tokio::time::sleep(Duration::from_millis(150)).await;
+    phone1.send(&ClientMsg::Ping);
+    assert_eq!(
+        next(&mut host).await,
+        HostEvent::ClientMessage(ClientMsg::Ping)
+    );
+    bad_pwd_task.abort();
+
+    // Park the host by dropping phone1, and wait out the 2 s cooldown before testing rate limit.
+    phone1.ctl.send(PhoneCtl::Close).unwrap();
+    assert_eq!(next(&mut host).await, HostEvent::Reconnecting);
+    tokio::time::sleep(Duration::from_secs(2)).await;
+
+    // 2. Rate limit: a flood of real STUN Binding Requests from unauthorized peers creates at
+    //    most 1 dial-back attempt within the 2 s cooldown.
+    let before_flood = host.dial_back_attempts();
+    let mut flood_tasks = Vec::new();
+    for _ in 0..4 {
+        let (_, _p, r) = phone_from_qr(&qr).await;
+        flood_tasks.push(tokio::spawn(r.run()));
+    }
+    tokio::time::sleep(Duration::from_millis(600)).await;
+    for t in flood_tasks {
+        t.abort();
+    }
+    assert_eq!(host.dial_back_attempts() - before_flood, 1);
+
+    // Wait out the 2 s cooldown.
+    tokio::time::sleep(Duration::from_secs(2)).await;
+
+    // 3. Wrong DTLS cert with the right ICE credentials: rejected, no promote.
+    let (_, _bad_cert_phone, bad_cert_runner) =
+        phone_with_opts(&qr, vec![], None, Some(saved_creds.clone())).await;
+    let bad_cert_task = tokio::spawn(bad_cert_runner.run());
+    assert!(
+        tokio::time::timeout(Duration::from_millis(800), host.next_event())
+            .await
+            .is_err(),
+        "wrong DTLS cert must not promote"
+    );
+    bad_cert_task.abort();
+
+    // Wait out the 2 s cooldown so the real phone can dial back.
+    tokio::time::sleep(Duration::from_secs(2)).await;
+
+    // 4. Real phone (same ICE credentials + same pinned DTLS cert) dials back with NO HTTP /pair
+    //    call and reaches Reconnected with a rotated token.
+    let (_, mut phone2, runner2) = phone_with_opts(
+        &qr,
+        vec![],
+        Some(phone_cert.clone()),
+        Some(saved_creds.clone()),
+    )
+    .await;
+    tokio::spawn(runner2.run());
+    let token2 = match next(&mut host).await {
+        HostEvent::Reconnected { reconnect_token } => reconnect_token,
+        other => panic!("expected Reconnected via dial-back, got {other:?}"),
+    };
+    assert_ne!(token2, token1);
+
+    phone2.send(&ClientMsg::Subscribe {
+        id: "s-dialback".into(),
+        kind: SessionKind::Single,
+    });
+    assert_eq!(
+        next(&mut host).await,
+        HostEvent::ClientMessage(ClientMsg::Subscribe {
+            id: "s-dialback".into(),
+            kind: SessionKind::Single
+        })
+    );
+
+    host.shutdown();
+    assert!(matches!(next(&mut host).await, HostEvent::Disconnected(_)));
+}
+
+#[tokio::test]
+async fn paused_phone_with_changed_nat_port_resumes_seamlessly_on_old_peer() {
+    #[derive(Clone, Copy, PartialEq, Eq)]
+    enum NatMode {
+        Forward,
+        Paused,
+        Rebound,
+    }
+
+    let mut pending = PendingHost::start(LO, vec![LO], Duration::from_secs(30))
+        .await
+        .unwrap();
+    pending.set_fast_ice_for_test();
+    let pair_port = pending.pair_port();
+    let host_addr = SocketAddr::new(LO.into(), pending.udp_port());
+    let qr_token = pending.offer().token_hex();
+    let mut proxy_offer = pending.offer().clone();
+    let waiter = tokio::spawn(pending.wait_for_answer());
+
+    // Simulated carrier NAT between phone and host.
+    let nat_phone_side = UdpSocket::bind((LO, 0)).await.unwrap();
+    proxy_offer.udp_port = nat_phone_side.local_addr().unwrap().port();
+    let proxy_qr = proxy_offer.to_qr_url().unwrap();
+
+    let (answer, mut phone, mut runner) = phone_from_qr(&proxy_qr).await;
+    runner.close_on_ice_disconnect = false;
+    let phone_addr = runner.local;
+
+    let (nat_tx, mut nat_rx) = tokio::sync::watch::channel(NatMode::Forward);
+    let nat_task = tokio::spawn(async move {
+        let mut nat_host_side = UdpSocket::bind((LO, 0)).await.unwrap();
+        let mut pbuf = [0u8; 2048];
+        let mut hbuf = [0u8; 2048];
+        let mut mode = NatMode::Forward;
+        loop {
+            tokio::select! {
+                Ok(()) = nat_rx.changed() => {
+                    let next_mode = *nat_rx.borrow();
+                    if next_mode == NatMode::Rebound && mode != NatMode::Rebound {
+                        nat_host_side = UdpSocket::bind((LO, 0)).await.unwrap();
+                    }
+                    mode = next_mode;
+                }
+                Ok((n, _)) = nat_phone_side.recv_from(&mut pbuf) => {
+                    if mode != NatMode::Paused {
+                        let _ = nat_host_side.send_to(&pbuf[..n], host_addr).await;
+                    }
+                }
+                Ok((n, _)) = nat_host_side.recv_from(&mut hbuf) => {
+                    if mode != NatMode::Paused {
+                        let _ = nat_phone_side.send_to(&hbuf[..n], phone_addr).await;
+                    }
+                }
+            }
+        }
+    });
+
+    let resp = http_get(
+        pair_port,
+        &format!("/pair?t={qr_token}&ans={}", answer.pack().unwrap()),
+    )
+    .await;
+    assert!(resp.starts_with("HTTP/1.1 200"));
+    let mut host = waiter.await.unwrap().unwrap();
+    let runner_task = tokio::spawn(runner.run());
+
+    assert_eq!(
+        next(&mut host).await,
+        HostEvent::AwaitingApproval {
+            sas_code: phone.sas
+        }
+    );
+    host.approve();
+    let _token = host.enable_reconnect();
+    phone.send(&ClientMsg::Ping);
+    assert_eq!(
+        next(&mut host).await,
+        HostEvent::ClientMessage(ClientMsg::Ping)
+    );
+
+    // Pause traffic until the host's ICE enters Disconnected.
+    nat_tx.send_replace(NatMode::Paused);
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while !host.is_ice_disconnected() {
+        assert!(Instant::now() < deadline, "ICE did not enter Disconnected");
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+
+    // Resume on a brand new carrier NAT port (same client Rtc).
+    nat_tx.send_replace(NatMode::Rebound);
+    let recover_deadline = Instant::now() + Duration::from_secs(10);
+    while host.is_ice_disconnected() {
+        assert!(
+            Instant::now() < recover_deadline,
+            "old peer did not recover after NAT port change"
+        );
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+
+    // Traffic continues directly on the old peer: no Reconnecting, no Reconnected/new token.
+    phone.send(&ClientMsg::Subscribe {
+        id: "after-rebind".into(),
+        kind: SessionKind::Single,
+    });
+    assert_eq!(
+        next(&mut host).await,
+        HostEvent::ClientMessage(ClientMsg::Subscribe {
+            id: "after-rebind".into(),
+            kind: SessionKind::Single
+        })
+    );
+
+    nat_task.abort();
+    runner_task.abort();
+    host.shutdown();
+    assert!(matches!(next(&mut host).await, HostEvent::Disconnected(_)));
+}
+
+#[tokio::test]
+async fn reload_while_healthy_dials_back_and_replaces_old_peer() {
+    let pending = PendingHost::start(LO, vec![LO], Duration::from_secs(30))
+        .await
+        .unwrap();
+    let pair_port = pending.pair_port();
+    let qr_token = pending.offer().token_hex();
+    let qr = pending.qr_url().to_string();
+    let waiter = tokio::spawn(pending.wait_for_answer());
+
+    let provider = str0m::crypto::from_feature_flags();
+    let phone_cert = provider.dtls_provider.generate_certificate().unwrap();
+
+    let (answer1, mut phone1, runner1) =
+        phone_with_cert(&qr, vec![], Some(phone_cert.clone())).await;
+    let saved_creds = IceCreds {
+        ufrag: answer1.ufrag.clone(),
+        pass: answer1.pwd.clone(),
+    };
+    let resp = http_get(
+        pair_port,
+        &format!("/pair?t={qr_token}&ans={}", answer1.pack().unwrap()),
+    )
+    .await;
+    assert!(resp.starts_with("HTTP/1.1 200"));
+    let mut host = waiter.await.unwrap().unwrap();
+    let runner1_task = tokio::spawn(runner1.run());
+
+    assert_eq!(
+        next(&mut host).await,
+        HostEvent::AwaitingApproval {
+            sas_code: phone1.sas
+        }
+    );
+    host.approve();
+    let token1 = host.enable_reconnect();
+    phone1.send(&ClientMsg::Ping);
+    assert_eq!(
+        next(&mut host).await,
+        HostEvent::ClientMessage(ClientMsg::Ping)
+    );
+    assert!(!host.is_ice_disconnected());
+
+    // Simulate a page reload while the old peer is still healthy: new Rtc with the same ICE
+    // credentials and pinned cert dials from a new UDP socket, with NO HTTP /pair call.
+    let (_, mut phone2, runner2) = phone_with_opts(
+        &qr,
+        vec![],
+        Some(phone_cert.clone()),
+        Some(saved_creds.clone()),
+    )
+    .await;
+    let runner2_task = tokio::spawn(runner2.run());
+
+    let token2 = match next(&mut host).await {
+        HostEvent::Reconnected { reconnect_token } => reconnect_token,
+        other => panic!("expected Reconnected on reload while healthy, got {other:?}"),
+    };
+    assert_ne!(token2, token1);
+
+    phone2.send(&ClientMsg::Subscribe {
+        id: "after-reload-healthy".into(),
+        kind: SessionKind::Single,
+    });
+    assert_eq!(
+        next(&mut host).await,
+        HostEvent::ClientMessage(ClientMsg::Subscribe {
+            id: "after-reload-healthy".into(),
+            kind: SessionKind::Single
+        })
+    );
+
+    runner1_task.abort();
+    runner2_task.abort();
+    host.shutdown();
+    assert!(matches!(next(&mut host).await, HostEvent::Disconnected(_)));
+}
+
+#[tokio::test]
+async fn reload_while_ice_disconnected_before_pause_after_replaces_old_peer() {
+    let mut pending = PendingHost::start(LO, vec![LO], Duration::from_secs(30))
+        .await
+        .unwrap();
+    pending.set_fast_ice_for_test();
+    let pair_port = pending.pair_port();
+    let qr_token = pending.offer().token_hex();
+    let qr = pending.qr_url().to_string();
+    let waiter = tokio::spawn(pending.wait_for_answer());
+
+    let provider = str0m::crypto::from_feature_flags();
+    let phone_cert = provider.dtls_provider.generate_certificate().unwrap();
+
+    let (answer1, mut phone1, runner1) =
+        phone_with_cert(&qr, vec![], Some(phone_cert.clone())).await;
+    let saved_creds = IceCreds {
+        ufrag: answer1.ufrag.clone(),
+        pass: answer1.pwd.clone(),
+    };
+    let resp = http_get(
+        pair_port,
+        &format!("/pair?t={qr_token}&ans={}", answer1.pack().unwrap()),
+    )
+    .await;
+    assert!(resp.starts_with("HTTP/1.1 200"));
+    let mut host = waiter.await.unwrap().unwrap();
+    let runner1_task = tokio::spawn(runner1.run());
+
+    assert_eq!(
+        next(&mut host).await,
+        HostEvent::AwaitingApproval {
+            sas_code: phone1.sas
+        }
+    );
+    host.approve();
+    let token1 = host.enable_reconnect();
+    phone1.send(&ClientMsg::Ping);
+    assert_eq!(
+        next(&mut host).await,
+        HostEvent::ClientMessage(ClientMsg::Ping)
+    );
+
+    // Kill phone1 without closing it and wait until ICE enters Disconnected (still < PAUSE_AFTER).
+    runner1_task.abort();
+    let _ = runner1_task.await;
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while !host.is_ice_disconnected() {
+        assert!(Instant::now() < deadline, "ICE did not enter Disconnected");
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+
+    // Reopened tab dials back before PAUSE_AFTER expires (NO HTTP /pair).
+    let (_, mut phone2, runner2) = phone_with_opts(
+        &qr,
+        vec![],
+        Some(phone_cert.clone()),
+        Some(saved_creds.clone()),
+    )
+    .await;
+    let runner2_task = tokio::spawn(runner2.run());
+
+    let token2 = match next(&mut host).await {
+        HostEvent::Reconnected { reconnect_token } => reconnect_token,
+        other => panic!("expected Reconnected before PAUSE_AFTER, got {other:?}"),
+    };
+    assert_ne!(token2, token1);
+
+    phone2.send(&ClientMsg::Subscribe {
+        id: "after-reload-disconnected".into(),
+        kind: SessionKind::Single,
+    });
+    assert_eq!(
+        next(&mut host).await,
+        HostEvent::ClientMessage(ClientMsg::Subscribe {
+            id: "after-reload-disconnected".into(),
+            kind: SessionKind::Single
+        })
+    );
+
+    runner2_task.abort();
+    host.shutdown();
+    assert!(matches!(next(&mut host).await, HostEvent::Disconnected(_)));
+}
+
+#[tokio::test]
+async fn healthy_backup_interface_probe_with_same_tiebreaker_starts_no_dial_back() {
+    let pending = PendingHost::start(LO, vec![LO], Duration::from_secs(30))
+        .await
+        .unwrap();
+    let pair_port = pending.pair_port();
+    let host_addr = SocketAddr::new(LO.into(), pending.udp_port());
+    let qr_token = pending.offer().token_hex();
+    let mut proxy_offer = pending.offer().clone();
+    let waiter = tokio::spawn(pending.wait_for_answer());
+
+    // Transparent tap between phone and host that records a real STUN Binding Request from the
+    // live phone (carrying its exact 64-bit ICE-CONTROLLED tie-breaker).
+    let tap_phone_side = UdpSocket::bind((LO, 0)).await.unwrap();
+    proxy_offer.udp_port = tap_phone_side.local_addr().unwrap().port();
+    let proxy_qr = proxy_offer.to_qr_url().unwrap();
+
+    let (answer, mut phone, runner) = phone_from_qr(&proxy_qr).await;
+    let phone_addr = runner.local;
+    let (stun_tx, mut stun_rx) = mpsc::unbounded_channel::<Vec<u8>>();
+    let tap_task = tokio::spawn(async move {
+        let tap_host_side = UdpSocket::bind((LO, 0)).await.unwrap();
+        let mut pbuf = [0u8; 2048];
+        let mut hbuf = [0u8; 2048];
+        loop {
+            tokio::select! {
+                Ok((n, _)) = tap_phone_side.recv_from(&mut pbuf) => {
+                    if n >= 20
+                        && pbuf[0..2] == 0x0001u16.to_be_bytes()
+                        && pbuf[4..8] == 0x2112_a442u32.to_be_bytes()
+                    {
+                        let _ = stun_tx.send(pbuf[..n].to_vec());
+                    }
+                    let _ = tap_host_side.send_to(&pbuf[..n], host_addr).await;
+                }
+                Ok((n, _)) = tap_host_side.recv_from(&mut hbuf) => {
+                    let _ = tap_phone_side.send_to(&hbuf[..n], phone_addr).await;
+                }
+            }
+        }
+    });
+
+    let resp = http_get(
+        pair_port,
+        &format!("/pair?t={qr_token}&ans={}", answer.pack().unwrap()),
+    )
+    .await;
+    assert!(resp.starts_with("HTTP/1.1 200"));
+    let mut host = waiter.await.unwrap().unwrap();
+    let runner_task = tokio::spawn(runner.run());
+
+    assert_eq!(
+        next(&mut host).await,
+        HostEvent::AwaitingApproval {
+            sas_code: phone.sas
+        }
+    );
+    host.approve();
+    let _token = host.enable_reconnect();
+    phone.send(&ClientMsg::Ping);
+    assert_eq!(
+        next(&mut host).await,
+        HostEvent::ClientMessage(ClientMsg::Ping)
+    );
+
+    // Replay the live phone's STUN Binding Request (same tie-breaker) from a second local socket
+    // (simulating a multi-interface backup candidate pair probe on a healthy phone).
+    let stun_req = tokio::time::timeout(STEP, stun_rx.recv())
+        .await
+        .expect("captured STUN binding request")
+        .unwrap();
+    let backup_sock = UdpSocket::bind((LO, 0)).await.unwrap();
+    for _ in 0..5 {
+        backup_sock.send_to(&stun_req, host_addr).await.unwrap();
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+
+    // Must NOT start a dial-back pending peer, and the live peer stays healthy and untouched.
+    assert_eq!(host.dial_back_attempts(), 0);
+    phone.send(&ClientMsg::Subscribe {
+        id: "still-healthy".into(),
+        kind: SessionKind::Single,
+    });
+    assert_eq!(
+        next(&mut host).await,
+        HostEvent::ClientMessage(ClientMsg::Subscribe {
+            id: "still-healthy".into(),
+            kind: SessionKind::Single
+        })
+    );
+    assert_eq!(host.dial_back_attempts(), 0);
+
+    tap_task.abort();
+    runner_task.abort();
+    host.shutdown();
+    assert!(matches!(next(&mut host).await, HostEvent::Disconnected(_)));
 }

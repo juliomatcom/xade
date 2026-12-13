@@ -122,6 +122,11 @@ async function getPinnedCert(): Promise<{ cert: RTCCertificate | null; persisted
   }
 }
 
+export interface IceCreds {
+  ufrag: string;
+  pwd: string;
+}
+
 export interface Prepared {
   pc: RTCPeerConnection;
   dc: RTCDataChannel;
@@ -131,6 +136,18 @@ export interface Prepared {
   sas: string;
   /// True when the DTLS certificate was persisted to IndexedDB and will survive a tab kill.
   certPersisted: boolean;
+  iceUfrag: string;
+  icePwd: string;
+  /// True when the answer SDP reused saved ICE credentials so the browser is dialing back on its own.
+  autoDialing: boolean;
+}
+
+let loggedSdpFallback = false;
+
+function replaceIceCreds(sdp: string, creds: IceCreds): string {
+  return sdp
+    .replace(/^a=ice-ufrag:[^\r\n]*/gm, `a=ice-ufrag:${creds.ufrag}`)
+    .replace(/^a=ice-pwd:[^\r\n]*/gm, `a=ice-pwd:${creds.pwd}`);
 }
 
 function iceGathered(pc: RTCPeerConnection): Promise<void> {
@@ -150,7 +167,7 @@ function iceGathered(pc: RTCPeerConnection): Promise<void> {
 }
 
 /** Builds the connection and the answer to hand to the desktop. */
-export async function prepare(offer: Offer, tokenOverride?: string): Promise<Prepared> {
+export async function prepare(offer: Offer, tokenOverride?: string, savedCreds?: IceCreds): Promise<Prepared> {
   const { cert, persisted: certPersisted } = await getPinnedCert();
   const pc = new RTCPeerConnection({
     iceServers: [{ urls: "stun:stun.cloudflare.com:3478" }],
@@ -161,7 +178,22 @@ export async function prepare(offer: Offer, tokenOverride?: string): Promise<Pre
   const dc = pc.createDataChannel("xade-v1", { negotiated: true, id: 0 });
   dc.binaryType = "arraybuffer";
   await pc.setRemoteDescription({ type: "offer", sdp: offerToSdp(offer) });
-  await pc.setLocalDescription(await pc.createAnswer());
+  const rawAnswer = await pc.createAnswer();
+  let autoDialing = false;
+  if (savedCreds && rawAnswer.sdp) {
+    try {
+      await pc.setLocalDescription({ type: "answer", sdp: replaceIceCreds(rawAnswer.sdp, savedCreds) });
+      autoDialing = true;
+    } catch (e) {
+      if (!loggedSdpFallback) {
+        loggedSdpFallback = true;
+        console.warn("remote: browser refused saved ICE credentials; falling back to tap reconnect:", e);
+      }
+      await pc.setLocalDescription(rawAnswer);
+    }
+  } else {
+    await pc.setLocalDescription(rawAnswer);
+  }
   await iceGathered(pc);
   const sdp = pc.localDescription?.sdp;
   if (!sdp) throw new Error("no local description");
@@ -170,7 +202,17 @@ export async function prepare(offer: Offer, tokenOverride?: string): Promise<Pre
   const sas = formatSas(await sasCode(offer.fingerprint, answer.fingerprint));
   const tok = tokenOverride ?? tokenHex(offer);
   const pairUrl = `http://${offer.lanIps[0]}:${offer.httpPort}/pair?t=${tok}&ans=${packedAnswer}`;
-  return { pc, dc, packedAnswer, pairUrl, sas, certPersisted };
+  return {
+    pc,
+    dc,
+    packedAnswer,
+    pairUrl,
+    sas,
+    certPersisted,
+    iceUfrag: answer.ufrag,
+    icePwd: answer.pwd,
+    autoDialing,
+  };
 }
 
 export interface LinkHandlers {

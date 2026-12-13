@@ -1374,7 +1374,7 @@
     "status_connected": "Conectado",
     "status_reconnecting": "En pausa",
     "title_reconnect": "Reconectar con Xade Code",
-    "reconnect_intro": "Tu sesión sigue activa en tu ordenador. Pulsa Reconectar (solo en la misma Wi-Fi) para seguir donde lo dejaste — sin volver a escanear el código QR.",
+    "reconnect_intro": "Reconectando automáticamente con tu ordenador — sin volver a escanear el código QR. Si no conecta solo, pulsa Reconectar en la misma Wi-Fi.",
     "reconnect_btn": "Reconectar",
     "reconnect_connecting": "Reconectando…",
     "reconnect_unreachable": "No se pudo conectar con tu ordenador. Comprueba que Xade Code sigue compartiendo en la misma Wi-Fi.",

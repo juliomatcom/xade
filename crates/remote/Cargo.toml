@@ -1,6 +1,6 @@
 [package]
 name = "xade-remote"
-version = "0.31.1"
+version = "0.31.2"
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
@@ -17,6 +17,9 @@ thiserror = "=2.0.21"
 tokio = { version = "=1.54.1", default-features = false, features = ["rt", "net", "time", "sync", "io-util", "macros"] }
 tracing = "=0.1.44"
 uuid = { version = "=1.29.3", features = ["v4", "serde"] }
+
+[dev-dependencies]
+tokio = { version = "=1.54.1", features = ["test-util"] }
 
 [lints]
 workspace = true
