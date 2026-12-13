@@ -1379,6 +1379,7 @@
     "reconnect_connecting": "Reconectando…",
     "reconnect_attempt": "Reconectando… (intento {{n}})",
     "reconnect_hint": "Tu ordenador no responde. Fuera de casa, tu router o la red móvil pueden bloquear esto. Conéctate a la misma Wi-Fi o escanea un nuevo código QR.",
+    "reconnect_help": "¿No reconecta con datos móviles? Reenvía un puerto en el router de casa.",
     "reconnect_slow": "La conexión es lenta, seguimos intentando…",
     "reconnect_refused": "Esta sesión terminó en tu ordenador. Escanea un nuevo código QR.",
     "reconnect_wifi_btn": "Reconectar por Wi-Fi",

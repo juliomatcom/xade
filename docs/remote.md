@@ -42,6 +42,21 @@ Many home routers only let in traffic from an address your computer has already 
 - `"remote": {"port_mapping": true}` (the default) asks your router to open the port automatically through UPnP or NAT-PMP. It works when UPnP is turned on in your router; the port closes again when sharing stops.
 - `"remote": {"udp_port": …}` is the UDP port Xade Code uses. The first time a phone connects, the free port it picked is saved here, so it stays the same from then on. Add one port-forward rule on your router for that port (UDP, same port, to your computer) and reconnecting works even with UPnP off. Change the number to use another port; set `0` to pick a new free one at the next connection.
 
+#### Forward the port on your router (once)
+
+Do this if the Remote Relay dialog says **not forwarded by the router** and you want a closed or reopened phone tab to reconnect over mobile data. It is not needed on Wi-Fi, or when the phone only went to the background.
+
+1. Connect your phone once, so the port is saved. Open the Remote Relay dialog and read the **This computer** line, for example `192.168.2.12:65063`: the first part is your computer's local IP, the number after `:` is the port.
+2. Give your computer a fixed local IP: in your router's settings, add a DHCP reservation (sometimes called *static lease* or *address reservation*) for this computer. Otherwise the router may hand it a different IP later and the rule stops working.
+3. Add a port-forward rule (sometimes under *NAT*, *Virtual server* or *Port forwarding*):
+   - Protocol: **UDP**
+   - External port: the port from step 1 (e.g. `65063`)
+   - Internal IP: the local IP from step 1 (e.g. `192.168.2.12`)
+   - Internal port: the same port (e.g. `65063`)
+4. Save, then start sharing again. The dialog's public address line shows your public IP and port; a phone on mobile data can now reach it even after its tab was closed.
+
+If your router offers **UPnP**, turning it on does the same without a manual rule. If the computer's firewall asks, allow Xade Code to receive incoming connections. Some mobile carriers or office networks still block direct connections; there, reconnect over Wi-Fi.
+
 ## Platform notes
 
 - **macOS** asks once to let Xade Code find devices on your local network. Allow it, or the phone cannot reach the computer.

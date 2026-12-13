@@ -1379,6 +1379,7 @@
     "reconnect_connecting": "Reconnecting…",
     "reconnect_attempt": "Reconnecting… (attempt {{n}})",
     "reconnect_hint": "Your computer isn't answering. Away from home, your router or mobile network may block this. Join the same Wi-Fi or scan a new QR code.",
+    "reconnect_help": "Can't reconnect over mobile data? Forward one port on your home router.",
     "reconnect_slow": "Connection is slow, still trying…",
     "reconnect_refused": "This session ended on your computer. Scan a new QR code.",
     "reconnect_wifi_btn": "Reconnect over Wi-Fi",

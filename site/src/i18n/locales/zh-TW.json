@@ -1379,6 +1379,7 @@
     "reconnect_connecting": "正在重新連線…",
     "reconnect_attempt": "正在重新連線…（第 {{n}} 次嘗試）",
     "reconnect_hint": "您的電腦沒有回應。離開家時，路由器或行動網路可能會封鎖此連線。請連上相同的 Wi-Fi 或重新掃描 QR 碼。",
+    "reconnect_help": "行動數據無法重新連線？在家中路由器上轉送一個連接埠。",
     "reconnect_slow": "連線速度較慢，仍在嘗試中…",
     "reconnect_refused": "此工作階段已在您的電腦上結束。請重新掃描 QR 碼。",
     "reconnect_wifi_btn": "透過 Wi-Fi 重新連線",

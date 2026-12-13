@@ -1030,6 +1030,7 @@ impl Driver {
             if self.pending_rtc.as_ref().is_some_and(|p| {
                 !p.rtc.is_alive() || p.started_at.elapsed() >= RECONNECT_HANDSHAKE_TIMEOUT
             }) {
+                tracing::info!("remote: phone reconnect attempt did not complete");
                 self.pending_rtc = None;
             }
             if self.rtc.as_ref().is_some_and(|(r, _)| !r.is_alive()) {
@@ -1038,6 +1039,10 @@ impl Driver {
                     self.pending_rtc = None;
                     break;
                 }
+                tracing::info!(
+                    reason = self.reason.as_deref().unwrap_or("-"),
+                    "remote: phone link closed; waiting for it to reconnect"
+                );
                 // Keep `active_source` so keepalives continue warming NAT pinholes while parked.
                 self.rtc = None;
                 self.roll_peer_bytes();
@@ -1113,6 +1118,10 @@ impl Driver {
         source: Option<SocketAddr>,
         tiebreaker: Option<u64>,
     ) {
+        match source {
+            Some(from) => tracing::info!(%from, "remote: phone reconnecting with a new connection"),
+            None => tracing::info!("remote: phone reconnecting with a new connection (Wi-Fi)"),
+        }
         match build_peer(&self.local_rtc, &answer) {
             Ok((rtc, channel)) => {
                 self.pending_rtc = Some(PendingPeer {
@@ -1573,6 +1582,9 @@ impl Driver {
                 }
             }
             Event::IceConnectionStateChange(IceConnectionState::Disconnected) => {
+                if self.announced {
+                    tracing::info!("remote: no reply from the phone (ICE disconnected)");
+                }
                 if self.reconnect.is_some() {
                     self.ice_disconnected_at
                         .get_or_insert_with(tokio::time::Instant::now);
@@ -1587,6 +1599,9 @@ impl Driver {
             Event::IceConnectionStateChange(
                 IceConnectionState::Connected | IceConnectionState::Completed,
             ) => {
+                if self.ice_disconnected_at.is_some() && self.suspended_at.is_none() {
+                    tracing::info!("remote: phone answering again (ICE connected)");
+                }
                 self.ice_disconnected_at = None;
                 self.ice_disconnected_flag.store(false, Ordering::SeqCst);
                 if self.suspended_at.take().is_some() {

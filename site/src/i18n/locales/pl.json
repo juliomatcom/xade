@@ -1379,6 +1379,7 @@
     "reconnect_connecting": "Łączenie ponownie…",
     "reconnect_attempt": "Łączenie ponownie… (próba {{n}})",
     "reconnect_hint": "Twój komputer nie odpowiada. Poza domem router lub sieć komórkowa mogą to blokować. Połącz się z tą samą siecią Wi-Fi lub zeskanuj nowy kod QR.",
+    "reconnect_help": "Brak połączenia przez dane komórkowe? Przekieruj jeden port na domowym routerze.",
     "reconnect_slow": "Połączenie jest wolne, nadal próbuję…",
     "reconnect_refused": "Ta sesja zakończyła się na komputerze. Zeskanuj nowy kod QR.",
     "reconnect_wifi_btn": "Połącz ponownie przez Wi-Fi",

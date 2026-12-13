@@ -134,6 +134,9 @@ export function Reconnect({
       <div className="card">
         <Hero title={t("title_reconnect")} />
         <p className="muted">{t("reconnect_stopped")}</p>
+        <p className="muted small">
+          <a href={TROUBLESHOOT_URL} target="_blank" rel="noopener">{t("reconnect_help")}<ExternalIcon /></a>
+        </p>
         <button className="primary big" onClick={onRetry}>
           {t("try_again")}
         </button>
@@ -151,7 +154,12 @@ export function Reconnect({
           {snapshot.attempt > 1 ? t("reconnect_attempt", { n: snapshot.attempt }) : t("reconnect_connecting")}
         </p>
       </div>
-      {snapshot.hint === "blocked" && <p className="muted small">{t("reconnect_hint")}</p>}
+      {snapshot.hint === "blocked" && (
+        <p className="muted small">
+          {t("reconnect_hint")}{" "}
+          <a href={TROUBLESHOOT_URL} target="_blank" rel="noopener">{t("reconnect_help")}<ExternalIcon /></a>
+        </p>
+      )}
       {snapshot.hint === "slow" && <p className="muted small">{t("reconnect_slow")}</p>}
       {showDiag && <p className="muted small" style={{ fontFamily: "ui-monospace, monospace" }}>{diagnostic(snapshot, prepared)}</p>}
       <button disabled={!prepared} onClick={tapWifi}>
@@ -161,6 +169,18 @@ export function Reconnect({
     </div>
   );
 }
+
+/** Marks a link that opens outside the page (arrow out of a square). */
+function ExternalIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ marginLeft: 4, verticalAlign: "-1px" }}>
+      <path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" />
+    </svg>
+  );
+}
+
+/** The user guide's steps for a router port forward, the fix when reconnecting over mobile data fails. */
+const TROUBLESHOOT_URL = "https://github.com/juliomatcom/xade-code/blob/main/docs/remote.md#forward-the-port-on-your-router-once";
 
 function debugMode(): boolean {
   return typeof location !== "undefined" && new URLSearchParams(location.search).has("debug");

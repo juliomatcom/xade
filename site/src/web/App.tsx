@@ -108,6 +108,24 @@ export default function App() {
     link.current?.send(m);
   }, []);
 
+  /// A `hello` on a link that resumed in place (the desktop kept the paused connection) clears the
+  /// desktop's subscription like a new link does, so the open chat is re-subscribed from the
+  /// `sessions` list that follows it.
+  const resubscribeAfter = useCallback((m: HostMsg) => {
+    if (m.type === "hello" && lastSessionRef.current) pendingResubscribeRef.current = lastSessionRef.current;
+    if (m.type === "sessions" && pendingResubscribeRef.current) {
+      const target = pendingResubscribeRef.current;
+      pendingResubscribeRef.current = null;
+      if (m.items.some((s) => s.id === target.id && s.kind === target.kind)) {
+        link.current?.send({ type: "subscribe", id: target.id, kind: target.kind });
+        setPicked(target.id);
+        setStalled(false);
+      } else {
+        setPicked(null);
+      }
+    }
+  }, []);
+
   const startReconnect = useCallback((saved: SavedSession) => {
     let offer: Offer;
     try {
@@ -175,17 +193,7 @@ export default function App() {
                   });
                 }
               }
-              if (m.type === "sessions" && pendingResubscribeRef.current) {
-                const target = pendingResubscribeRef.current;
-                pendingResubscribeRef.current = null;
-                if (m.items.some((s) => s.id === target.id && s.kind === target.kind)) {
-                  link.current?.send({ type: "subscribe", id: target.id, kind: target.kind });
-                  setPicked(target.id);
-                  setStalled(false);
-                } else {
-                  setPicked(null);
-                }
-              }
+              resubscribeAfter(m);
               dispatch(m);
             },
             onHostDisconnect: () => {
@@ -222,7 +230,7 @@ export default function App() {
     });
     reconnectLoopRef.current = loop;
     loop.start();
-  }, []);
+  }, [resubscribeAfter]);
 
   // Pause reconnect retries while hidden; reset backoff and retry immediately on visible / online / network change.
   useEffect(() => {
@@ -286,6 +294,7 @@ export default function App() {
                 lastSession: lastSessionRef.current ?? undefined,
               });
             }
+            resubscribeAfter(m);
             dispatch(m);
           },
           onHostDisconnect: () => {
@@ -302,7 +311,7 @@ export default function App() {
       },
       () => setPhase("error"),
     );
-  }, [startReconnect]);
+  }, [startReconnect, resubscribeAfter]);
 
   const connected = state.hello && phase !== "closed" && phase !== "error" && phase !== "reconnect";
   // Pairing and reconnecting need the page in front too: a screen that turns off mid-attempt

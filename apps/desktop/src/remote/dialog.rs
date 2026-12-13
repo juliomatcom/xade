@@ -311,6 +311,8 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                         .small()
                         .color(theme::text_muted()),
                 );
+                ui.add_space(6.0);
+                troubleshoot(ui, t);
                 ui.add_space(12.0);
                 if ui.button(t.remote_disconnect).clicked() {
                     action = Some(Action::Stop);
@@ -329,6 +331,10 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                 ui.label(RichText::new(msg).color(theme::danger()));
                 if let Some(d) = detail {
                     ui.label(RichText::new(d).small().color(theme::text_muted()));
+                }
+                if matches!(phase, Phase::Disconnected) {
+                    ui.add_space(6.0);
+                    troubleshoot(ui, t);
                 }
                 ui.add_space(12.0);
                 if ui
@@ -728,4 +734,18 @@ fn connected(
     );
     ui.add_space(10.0);
     ui.button(t.remote_disconnect).clicked()
+}
+
+/// The user guide's steps for a router port forward, the fix when a phone cannot reconnect over
+/// mobile data.
+const TROUBLESHOOT_URL: &str =
+    "https://github.com/juliomatcom/xade-code/blob/main/docs/remote.md#forward-the-port-on-your-router-once";
+
+fn troubleshoot(ui: &mut egui::Ui, t: &crate::i18n::windows::Strings) {
+    let label = format!(
+        "{} {}",
+        t.remote_troubleshoot,
+        crate::ui::icons::EXTERNAL_LINK
+    );
+    ui.hyperlink_to(RichText::new(label).small(), TROUBLESHOOT_URL);
 }

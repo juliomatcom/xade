@@ -734,6 +734,7 @@ pub const PL: Strings = Strings {
         remote_live_sync: "Synchronizacja na żywo",
         remote_reconnecting: "Telefon wstrzymany",
         remote_reconnecting_note: "Oczekiwanie na ponowne połączenie telefonu. Otwórz ponownie Xade Code Remote na telefonie i kliknij Połącz ponownie — bez ponownego skanowania.",
+        remote_troubleshoot: "Brak połączenia przez dane komórkowe? Przekieruj jeden port na routerze",
         remote_sessions_shared: |n| match n { 1 => "1 otwarta sesja udostępniona".to_string(), n => format!("{n} otwartych sesji udostępnionych") },
         remote_awake_note: "Komputer nie przejdzie w tryb uśpienia, dopóki telefon jest połączony.",
         remote_disconnect: "Rozłącz",
