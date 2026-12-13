@@ -23,6 +23,7 @@ export function Sidebar(props: {
   sessions: RemoteSessionSummary[];
   activeId: string | null;
   open: boolean;
+  connected: boolean;
   onPick(s: RemoteSessionSummary): void;
   onClose(): void;
 }) {
@@ -42,9 +43,32 @@ export function Sidebar(props: {
     <>
       {props.open && <div className="scrim" onClick={props.onClose} />}
       <aside className={`sidebar${props.open ? " open" : ""}`}>
-        {group("Open sessions", open)}
-        {group("Recent", recent)}
-        {sorted.length === 0 && <p className="muted pad">No sessions yet.</p>}
+        <div className="side-head">
+          <span>Sessions</span>
+          <span className="badge">{sorted.length}</span>
+        </div>
+        {!props.connected ? (
+          <>
+            <section>
+              <h2>Open sessions</h2>
+              <p className="side-empty">Nothing yet</p>
+            </section>
+            <section>
+              <h2>Recent</h2>
+              <p className="side-empty">Nothing yet</p>
+            </section>
+            <p className="note">
+              Connect Xade Desktop on the same Wi-Fi to see your open and stored sessions here: solo chats and
+              multi-model teams.
+            </p>
+          </>
+        ) : (
+          <>
+            {group("Open sessions", open)}
+            {group("Recent", recent)}
+            {sorted.length === 0 && <p className="side-empty">No sessions yet.</p>}
+          </>
+        )}
       </aside>
     </>
   );

@@ -73,8 +73,6 @@ export function ChatView(props: {
   summary: RemoteSessionSummary | undefined;
   opened: Opened;
   send(m: ClientMsg): void;
-  onDisconnect(): void;
-  onMenu(): void;
 }) {
   const { opened, summary, send } = props;
   const isMulti = opened.kind === "multi";
@@ -118,13 +116,11 @@ export function ChatView(props: {
   return (
     <section className="chat">
       <header className="chat-head">
-        <button className="icon menu-btn" onClick={props.onMenu} aria-label="Sessions">☰</button>
         <div className="chat-title">
           <b>{summary?.title || "Session"}</b>
           <span className="muted small">{summary?.workspace}</span>
         </div>
         <span className="badge status"><Dot status={status} /> {status.replace("_", " ")}</span>
-        <button onClick={props.onDisconnect}>Disconnect</button>
       </header>
 
       {isMulti && (

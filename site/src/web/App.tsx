@@ -2,7 +2,7 @@ import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { ChatView } from "./ChatView.tsx";
 import { unpackOffer } from "./codec.ts";
 import type { Offer } from "./codec.ts";
-import { ConnectView, Instructions } from "./ConnectView.tsx";
+import { Pairing, Welcome } from "./ConnectView.tsx";
 import type { Phase } from "./ConnectView.tsx";
 import { Link, prepare } from "./rtc.ts";
 import type { Prepared } from "./rtc.ts";
@@ -58,7 +58,7 @@ export default function App() {
     );
   }, []);
 
-  const connected = state.hello;
+  const connected = state.hello && phase !== "closed" && phase !== "error";
   const pick = (s: RemoteSessionSummary) => {
     send({ type: "subscribe", id: s.id, kind: s.kind });
     setMenu(false);
@@ -68,32 +68,58 @@ export default function App() {
     setPhase("closed");
   };
 
-  if (phase === "instructions" || phase === "invalid") return <Instructions invalid={phase === "invalid"} />;
-  if (!connected || phase === "closed" || phase === "error") {
-    return <ConnectView phase={phase} prepared={prepared} sas={prepared?.sas ?? null} />;
-  }
   const opened = state.opened;
+  const paired = phase === "preparing" || phase === "ready" || phase === "awaiting";
+  const label = connected
+    ? "Connected over LAN"
+    : phase === "awaiting"
+      ? "Confirm on Desktop"
+      : paired
+        ? "Pairing…"
+        : "Not connected";
+
+  let main;
+  if (connected) {
+    main = opened ? (
+      <ChatView summary={state.sessions.find((s) => s.id === opened.id)} opened={opened} send={send} />
+    ) : (
+      <div className="card plain">
+        <p className="muted">Select a session from the sidebar to view its transcript and send messages.</p>
+      </div>
+    );
+  } else if (paired) {
+    main = <Pairing phase={phase} prepared={prepared} sas={prepared?.sas ?? null} />;
+  } else {
+    main = <Welcome phase={phase as "instructions" | "invalid" | "closed" | "error"} />;
+  }
+
   return (
-    <div className="shell">
-      <Sidebar sessions={state.sessions} activeId={opened?.id ?? null} open={menu} onPick={pick} onClose={() => setMenu(false)} />
-      {opened ? (
-        <ChatView
-          summary={state.sessions.find((s) => s.id === opened.id)}
-          opened={opened}
-          send={send}
-          onDisconnect={disconnect}
-          onMenu={() => setMenu(true)}
+    <div className="app">
+      <header className="topbar">
+        <button className="icon menu-btn" onClick={() => setMenu(true)} aria-label="Sessions">☰</button>
+        <a href="/" className="brand">
+          <img src="/favicon.svg" width={22} height={22} alt="Xade" />
+          <span>Xade</span>
+          <span className="badge brand-badge">Remote</span>
+        </a>
+        <span className="spacer" />
+        <span className={`conn${connected ? " on" : ""}`}>
+          <span className={`dot ${connected ? "running" : paired ? "approval" : "idle"}`} /> {label}
+        </span>
+        {connected && <button onClick={disconnect}>Disconnect</button>}
+        <a href="/" className="home-link">xade.pro</a>
+      </header>
+      <div className="body">
+        <Sidebar
+          sessions={state.sessions}
+          activeId={opened?.id ?? null}
+          open={menu}
+          connected={connected}
+          onPick={pick}
+          onClose={() => setMenu(false)}
         />
-      ) : (
-        <section className="chat empty">
-          <header className="chat-head">
-            <button className="icon menu-btn" onClick={() => setMenu(true)} aria-label="Sessions">☰</button>
-            <b>Xade Remote</b>
-            <button onClick={disconnect}>Disconnect</button>
-          </header>
-          <p className="muted pad">Pick a session to start.</p>
-        </section>
-      )}
+        <main className={`work${connected && opened ? "" : " fx-grid"}`}>{main}</main>
+      </div>
     </div>
   );
 }

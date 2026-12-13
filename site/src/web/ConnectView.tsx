@@ -3,6 +3,15 @@ import type { Prepared } from "./rtc.ts";
 
 export type Phase = "instructions" | "invalid" | "preparing" | "ready" | "awaiting" | "closed" | "error";
 
+export function PhoneIcon({ size = 28 }: { size?: number }) {
+  return (
+    <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <rect x="7" y="2.5" width="10" height="19" rx="2" />
+      <path d="M11 18.5h2" />
+    </svg>
+  );
+}
+
 export function Steps() {
   return (
     <ol className="steps">
@@ -17,29 +26,37 @@ export function Steps() {
   );
 }
 
-export function Instructions({ invalid }: { invalid: boolean }) {
+function Hero({ title }: { title: string }) {
   return (
-    <main className="card">
-      <h1>Xade Remote</h1>
-      <p className="muted">Control your Xade sessions from this browser. Everything stays on your local network.</p>
-      {invalid && <p className="warn">That link is not valid or has expired. Start sharing again on your computer.</p>}
-      <Steps />
-      <p className="muted small">No account, no cloud server: your phone talks straight to your computer over Wi-Fi.</p>
-    </main>
+    <>
+      <div className="hero-icon"><PhoneIcon /></div>
+      <h1>{title}</h1>
+      <span className="pill">Zero cloud · Direct LAN WebRTC</span>
+    </>
   );
 }
 
-export function ConnectView({ phase, prepared, sas }: { phase: Phase; prepared: Prepared | null; sas: string | null }) {
+/** Not paired: how to start, or why the last attempt ended. */
+export function Welcome({ phase }: { phase: "instructions" | "invalid" | "closed" | "error" }) {
+  return (
+    <div className="card">
+      <Hero title="Xade Remote Relay" />
+      <p className="muted">Control your Xade sessions from this browser. Everything stays on your local network.</p>
+      {phase === "invalid" && <p className="alert">That link is not valid or has expired. Start sharing again on your computer.</p>}
+      {phase === "closed" && <p className="alert">Disconnected — scan the QR again.</p>}
+      {phase === "error" && <p className="alert">Could not connect — scan the QR again.</p>}
+      <Steps />
+      <p className="muted small">
+        No account, no cloud server: your phone talks straight to your computer over Wi-Fi.{" "}
+        <a href="/">Get Xade Desktop</a>
+      </p>
+    </div>
+  );
+}
+
+/** A link was scanned: connect, then confirm the code. */
+export function Pairing({ phase, prepared, sas }: { phase: Phase; prepared: Prepared | null; sas: string | null }) {
   const [copied, setCopied] = useState(false);
-  if (phase === "closed" || phase === "error") {
-    return (
-      <main className="card">
-        <h1>Xade Remote</h1>
-        <p className="warn">{phase === "error" ? "Could not connect." : "Disconnected"} — scan the QR again.</p>
-        <Steps />
-      </main>
-    );
-  }
   const copy = async () => {
     if (!prepared) return;
     try {
@@ -51,8 +68,8 @@ export function ConnectView({ phase, prepared, sas }: { phase: Phase; prepared: 
     }
   };
   return (
-    <main className="card">
-      <h1>Connect to Xade</h1>
+    <div className="card">
+      <Hero title="Connect to Xade" />
       {phase === "awaiting" && sas ? (
         <>
           <p className="muted">Confirm this code on Xade Desktop and click <b>Allow</b>.</p>
@@ -85,6 +102,6 @@ export function ConnectView({ phase, prepared, sas }: { phase: Phase; prepared: 
           <button onClick={copy} disabled={!prepared}>{copied ? "Copied" : "Copy answer"}</button>
         </>
       )}
-    </main>
+    </div>
   );
 }
