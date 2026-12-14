@@ -27,6 +27,7 @@
 - No trait without two implementations (FakeProvider counts for AgentProvider).
 - Pin every version exactly (crates `=x.y.z`, npm packages, toolchains, CI actions and runners, tools): no ranges, `latest`, `stable` or floating tags.
 - Version updates are periodic and manual; never upgrade/swap a package without asking (CI builds with `--locked`). egui-family crates move together.
+- The phone page (`site/src/web`) and the desktop share one version: the page is built with `apps/desktop/Cargo.toml`'s version (`__XADE_VERSION__`) and shows which side to update when the desktop's `hello` differs. Gate new phone features on `protocol_version`, never break an older desktop.
 - `tracing` for logs; never log prompt or message text above `debug`.
 - Never swallow an error: log it, or report it to the user (`App::report`); the UI never panics out of a frame.
 - UI colors only from `settings/theme.rs` tokens.

@@ -163,6 +163,8 @@ textarea { font: inherit; color: var(--fg); background: var(--bg); border: 1px s
 .tab { border: 0; border-radius: 0; background: none; white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; }
 .tab.on { border-bottom: 2px solid var(--accent); color: var(--accent-hi); }
 .banner { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 12px; background: rgba(210, 153, 34, .1); border-bottom: 1px solid var(--warn); }
+.banner-actions { display: flex; gap: 8px; flex: none; }
+.version-banner { flex: none; flex-wrap: wrap; font-size: 13px; }
 .error-banner { background: rgba(248, 81, 73, .1); border-color: var(--bad); }
 .transcript { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 10px; background: var(--bg); }
 .msg { max-width: 760px; }

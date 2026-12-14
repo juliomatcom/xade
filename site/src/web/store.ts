@@ -37,6 +37,8 @@ export interface State {
   hello: boolean;
   /// The desktop's protocol version, from its hello (0 before it).
   protocol: number;
+  /// The desktop's Xade Code version, from its hello ("" before it).
+  desktopVersion: string;
   sessions: RemoteSessionSummary[];
   opened: Opened | null;
   /// The desktop could not open the session just asked for.
@@ -45,7 +47,7 @@ export interface State {
   launchers: Launchers | null;
 }
 
-export const initialState: State = { hello: false, protocol: 0, sessions: [], opened: null, notice: null, launchers: null };
+export const initialState: State = { hello: false, protocol: 0, desktopVersion: "", sessions: [], opened: null, notice: null, launchers: null };
 
 const emptyThread = (status: RemoteStatus = "idle"): Thread => ({
   status,
@@ -121,7 +123,7 @@ export function reduce(state: State, msg: HostMsg): State {
       return { ...state, launchers };
     }
     case "hello":
-      return { ...state, hello: true, protocol: msg.protocol_version };
+      return { ...state, hello: true, protocol: msg.protocol_version, desktopVersion: msg.xade_version };
     case "sessions": {
       // The sidebar's status also drives the open session's header and composer.
       const items = msg.items;

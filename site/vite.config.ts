@@ -1,6 +1,11 @@
+import { readFileSync } from "node:fs";
 import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
+
+// The phone page (/remote) is built for the desktop version in the same commit.
+const XADE_VERSION =
+  readFileSync(new URL("../apps/desktop/Cargo.toml", import.meta.url), "utf8").match(/^version = "([^"]+)"/m)?.[1] ?? "0.0.0";
 
 const LOCALE_PREFIX = /^\/(?:es|pl|zh-tw)(\/.*)?$/i;
 
@@ -28,6 +33,7 @@ function localeDevRewrite(): Plugin {
 
 export default defineConfig(({ isSsrBuild }) => ({
   plugins: [localeDevRewrite(), react(), tailwindcss()],
+  define: { __XADE_VERSION__: JSON.stringify(XADE_VERSION) },
   // One HTML entry per page; the SSR build takes its entry from the command line.
   build: isSsrBuild
     ? {}

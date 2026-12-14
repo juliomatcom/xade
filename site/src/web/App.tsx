@@ -17,8 +17,13 @@ import { Sidebar } from "./Sidebar.tsx";
 import { WaveGrid } from "./WaveGrid.tsx";
 import { initialState, reduce } from "./store.ts";
 import { Uploads } from "./upload.ts";
+import { versionGap } from "./version.ts";
 import type { State } from "./store.ts";
 import type { ClientMsg, HostMsg, SessionKind } from "./types.ts";
+
+declare const __XADE_VERSION__: string;
+/// The Xade Code version this page was built with; the desktop should run the same one.
+const PAGE_VERSION = __XADE_VERSION__;
 
 const SAVED_KEY = "xade_remote_session";
 /// How long New chat waits for the desktop's answer (the desktop itself gives up after 20 s).
@@ -90,6 +95,7 @@ export default function App() {
   const [picked, setPicked] = useState<string | null>(null);
   const [stalled, setStalled] = useState(false);
   // The New chat screen is showing, the workspace picked on it, and the request it waits on.
+  const [versionSeen, setVersionSeen] = useState<string | null>(null);
   const [newChat, setNewChat] = useState(false);
   const [launchWs, setLaunchWs] = useState<string | null>(null);
   const [creating, setCreating] = useState<string | null>(null);
@@ -606,6 +612,27 @@ export default function App() {
           )}
         </div>
       </header>
+      {connected && state.desktopVersion && versionSeen !== state.desktopVersion && versionGap(PAGE_VERSION, state.desktopVersion) !== "match" && (
+        <div className="banner version-banner" role="status">
+          <span>
+            {t(versionGap(PAGE_VERSION, state.desktopVersion) === "update_desktop" ? "version_update_desktop" : "version_reload_page", {
+              page: PAGE_VERSION,
+              desktop: state.desktopVersion,
+            })}
+          </span>
+          <span className="banner-actions">
+            {versionGap(PAGE_VERSION, state.desktopVersion) === "reload_page" && (
+              <button
+                onClick={() => {
+                  leaving.current = true;
+                  location.reload();
+                }}
+              >{t("version_reload")}</button>
+            )}
+            <button onClick={() => setVersionSeen(state.desktopVersion)}>{t("version_dismiss")}</button>
+          </span>
+        </div>
+      )}
       <div className="body">
         {!(connected && opened && !newChat) && <WaveGrid />}
         <Sidebar

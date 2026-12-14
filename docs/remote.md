@@ -23,6 +23,8 @@ The QR code expires after one minute; **New code** makes another. A pasted answe
 - Approve or deny a permission request, or approve and turn Auto on. The desktop shows Auto on when the phone did.
 - Resume a Multi-Session's paused broadcasts.
 
+The page is updated with each Xade Code release. When the page and your desktop run different versions, the page says which one to update; everything the older side supports keeps working.
+
 The phone never sees your settings, credentials or quota. Typed text and screenshots from Computer Use are not sent: the phone sees the same cleaned records the transcript stores.
 
 ## Privacy
