@@ -559,11 +559,6 @@ export default function App() {
     <div className="app">
       <header className="topbar">
         <div className="top-left">
-          <a href={href("/")} className="brand" onClick={confirmLeave}>
-            <img src="/favicon.svg" width={22} height={22} alt="Xade Code" />
-            <span>Xade Code</span>
-            <span className="badge brand-badge">Remote</span>
-          </a>
           {connected && state.launchers && (
             <button className="icon top-action" onClick={openNewChat} aria-label={t("new_chat")} title={t("new_chat")}>
               <NewChatIcon />
@@ -602,7 +597,8 @@ export default function App() {
                     setMore(false);
                   }}
                 >
-                  xadecode.com
+                  <img src="/favicon.svg" width={18} height={18} alt="" aria-hidden="true" />
+                  {t("menu_home")}
                 </a>
                 {connected && (
                   <button role="menuitem" className="danger" onClick={disconnect}>{t("disconnect")}</button>

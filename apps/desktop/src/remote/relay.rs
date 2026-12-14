@@ -625,12 +625,14 @@ impl Relay {
         let msg = match kind {
             SessionKind::Single => {
                 let sid = SessionId(id);
-                let (_, stored) = self
-                    .deps
-                    .reader
-                    .load_session(sid)
-                    .await
-                    .map_err(|e| e.to_string())?;
+                let stored = match self.deps.reader.load_session(sid).await {
+                    Ok((_, stored)) => stored,
+                    // A new session is stored with its first message: until then it is empty.
+                    Err(xade_store::StoreError::NotFound) if self.live.contains_key(&sid) => {
+                        Vec::new()
+                    }
+                    Err(e) => return Err(e.to_string()),
+                };
                 let full: Vec<RemoteMessage> = stored.iter().map(remote_message).collect();
                 skip.extend(tail_keys(&full).map(|k| (id, k)));
                 let live = self.live.get(&sid);
@@ -1747,5 +1749,33 @@ mod tests {
             [HostMsg::CreateFailed { request_id, .. }] if request_id == "late"
         ));
         assert!(l.relay.creating.is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_new_session_not_stored_yet_opens_empty() {
+        let mut l = launching();
+        let fresh = created_session(l.ws, ProviderId::Claude);
+        let id = fresh.id.0.to_string();
+        let _ = l.relay.on_event(event(AppEventKind::SessionCreated(fresh)));
+        let out = l
+            .relay
+            .on_client(ClientMsg::Subscribe {
+                id: id.clone(),
+                kind: SessionKind::Single,
+            })
+            .await;
+        assert!(matches!(
+            out.as_slice(),
+            [HostMsg::SessionSnapshot { id: got, messages, .. }] if *got == id && messages.is_empty()
+        ));
+        // A session that is neither stored nor open is still unknown.
+        let out = l
+            .relay
+            .on_client(ClientMsg::Subscribe {
+                id: Uuid::new_v4().to_string(),
+                kind: SessionKind::Single,
+            })
+            .await;
+        assert!(matches!(out.as_slice(), [HostMsg::SessionEvent { .. }]));
     }
 }
