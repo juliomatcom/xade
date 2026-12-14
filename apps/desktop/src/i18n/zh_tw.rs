@@ -653,6 +653,7 @@ pub const ZH_TW: Strings = Strings {
         remote_expires: |s| format!("將於 {s} 秒後過期"),
         remote_paste_expires: |s| format!("QR 碼已過期。你仍可在 {s} 秒內貼上回應。"),
         remote_regenerate: "重新產生代碼",
+        remote_regenerating: "正在重新產生代碼…",
         remote_manual_label: "或貼上手機顯示的回應",
         remote_manual_pair: "配對",
         remote_manual_invalid: "該回應無效。",

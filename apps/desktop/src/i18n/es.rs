@@ -687,6 +687,7 @@ pub const ES: Strings = Strings {
         remote_expires: |s| format!("Caduca en {s}s"),
         remote_paste_expires: |s| format!("El código QR caducó. Aún puedes pegar la respuesta durante {s}s."),
         remote_regenerate: "Nuevo código",
+        remote_regenerating: "Creando un nuevo código…",
         remote_manual_label: "O pega la respuesta que muestra tu teléfono",
         remote_manual_pair: "Emparejar",
         remote_manual_invalid: "Esa respuesta no es válida.",

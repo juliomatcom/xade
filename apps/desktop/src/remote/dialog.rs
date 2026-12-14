@@ -124,6 +124,9 @@ enum Action {
     Ctl(Ctl),
 }
 
+/// Longest the "New code" spinner shows; past it the dialog falls back to whatever the phase shows.
+const REGENERATE_SPIN: Duration = Duration::from_secs(15);
+
 /// Draws the modal while `app.remote.open`; Close, Esc or a click outside only hides it.
 pub fn show(app: &mut App, ctx: &egui::Context) {
     app.remote.sync_launch(app);
@@ -138,6 +141,16 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
         return;
     }
     let t = &crate::i18n::t().windows;
+    // "New code" shows a spinner until a different link arrives, the phase moves on, or it gives up.
+    let regenerating = match (&phase, &app.remote.regenerating) {
+        (Phase::Waiting { qr_url, .. }, Some((old, since))) => {
+            old == qr_url && since.elapsed() < REGENERATE_SPIN
+        }
+        _ => false,
+    };
+    if !regenerating {
+        app.remote.regenerating = None;
+    }
     if let Phase::Waiting { qr_url, .. } = &phase {
         if app.remote.qr.as_ref().is_none_or(|(u, _)| u != qr_url) {
             app.remote.qr = qr_matrix(qr_url).map(|m| (qr_url.clone(), m));
@@ -188,15 +201,35 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                 }
             }
             Phase::Waiting {
+                qr_url,
                 expires_at,
                 paste_until,
                 net,
-                ..
             } => {
                 let now = std::time::Instant::now();
                 let qr_live = now < *expires_at;
-                // Past its TTL the QR's link no longer works: hide it, but keep the paste field.
-                if qr_live {
+                if regenerating {
+                    ui.label(RichText::new(t.remote_scan).color(theme::text_muted()));
+                    ui.add_space(8.0);
+                    ui.vertical_centered(|ui| {
+                        // Same footprint as the QR, so the dialog does not jump.
+                        ui.allocate_ui(egui::vec2(232.0, 232.0), |ui| {
+                            ui.set_min_size(egui::vec2(232.0, 232.0));
+                            ui.centered_and_justified(|ui| {
+                                ui.vertical_centered(|ui| {
+                                    ui.add_space(96.0);
+                                    ui.add(egui::Spinner::new().size(24.0));
+                                    ui.add_space(8.0);
+                                    ui.label(
+                                        RichText::new(t.remote_regenerating)
+                                            .color(theme::text_muted()),
+                                    );
+                                });
+                            });
+                        });
+                    });
+                } else if qr_live {
+                    // Past its TTL the QR's link no longer works: hide it, but keep the paste field.
                     ui.label(RichText::new(t.remote_scan).color(theme::text_muted()));
                     ui.add_space(8.0);
                     ui.vertical_centered(|ui| {
@@ -213,7 +246,11 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                 ui.add_space(6.0);
                 ui.horizontal(|ui| {
                     ui.label(RichText::new(status).color(theme::text_muted()));
-                    if ui.button(t.remote_regenerate).clicked() {
+                    if ui
+                        .add_enabled(!regenerating, egui::Button::new(t.remote_regenerate))
+                        .clicked()
+                    {
+                        app.remote.regenerating = Some((qr_url.clone(), Instant::now()));
                         action = Some(Action::Ctl(Ctl::Regenerate));
                     }
                 });

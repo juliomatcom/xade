@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.32.1
+
+- **Choose the model and close chats from your phone**: a new chat started from the phone lets you pick its model (defaulting to the last one you used), and a red × with a confirmation closes a session from the phone, which also closes its window on the desktop. A new session opens right away, even before its first message.
+- **Long chats open fast on the phone**: the newest 50 messages load first, and scrolling up loads earlier ones, with a "Loading earlier messages…" indicator.
+- **Progress for large sessions**: opening a large session shows a percentage progress bar instead of a premature "could not load" warning.
+- **Phone and desktop version check**: the phone page warns when its version differs from the desktop's and says which side to update.
+- **Easier pairing**: Copy answer is now the main way to pair, and works on Wi-Fi and mobile data. "Send over Wi-Fi instead" is a secondary option, hidden when the phone reports mobile data. The page no longer claims the phone must be on the same local network.
+- **Remote Relay polish**: the phone menu has a "Xade Code" link to the site, and clicking New code in the relay dialog shows a spinner until the new QR code is ready.
+
 ## 0.32.0
 
 - **Start new chats from your phone**: the new pencil at the top of the Remote Relay page starts a session in any of your open workspaces, on a ready CLI with the model, effort and Auto mode you last used with it, or a Multi-Session from one of your saved teams; it opens on the phone and appears on the desktop, even while Xade Code is minimized.

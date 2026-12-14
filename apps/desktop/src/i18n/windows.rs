@@ -361,6 +361,8 @@ pub struct Strings {
     pub remote_paste_expires: fn(u64) -> String,
     /// Regenerate button.
     pub remote_regenerate: &'static str,
+    /// In place of the QR code while a new one is made.
+    pub remote_regenerating: &'static str,
     /// Manual answer field label.
     pub remote_manual_label: &'static str,
     /// Manual answer button.
@@ -833,6 +835,7 @@ pub const EN: Strings = Strings {
     remote_expires: |s| format!("Expires in {s}s"),
     remote_paste_expires: |s| format!("QR code expired. You can still paste the answer for {s}s."),
     remote_regenerate: "New code",
+    remote_regenerating: "Making a new code…",
     remote_manual_label: "Or paste the answer shown on your phone",
     remote_manual_pair: "Pair",
     remote_manual_invalid: "That answer is not valid.",

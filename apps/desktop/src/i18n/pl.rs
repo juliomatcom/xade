@@ -693,6 +693,7 @@ pub const PL: Strings = Strings {
         remote_expires: |s| format!("Wygasa za {s}s"),
         remote_paste_expires: |s| format!("Kod QR wygasł. Odpowiedź możesz jeszcze wkleić przez {s}s."),
         remote_regenerate: "Nowy kod",
+        remote_regenerating: "Tworzenie nowego kodu…",
         remote_manual_label: "Lub wklej odpowiedź pokazaną na telefonie",
         remote_manual_pair: "Sparuj",
         remote_manual_invalid: "Ta odpowiedź jest nieprawidłowa.",

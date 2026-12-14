@@ -112,6 +112,8 @@ pub struct Remote {
     /// The confirmation was showing last frame, to open the modal once when it appears.
     was_awaiting: bool,
     qr: Option<(String, dialog::QrMatrix)>,
+    /// The QR link "New code" replaces and when it was asked, until a new link shows.
+    regenerating: Option<(String, std::time::Instant)>,
     /// What the phone can start new sessions with, while sharing.
     launch: Option<watch::Sender<Launch>>,
 }
