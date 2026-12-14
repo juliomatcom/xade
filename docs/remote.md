@@ -6,7 +6,7 @@ Remote Relay lets you watch and drive your Xade Code sessions from a phone or an
 
 1. Connect the phone and the computer to the same local network, such as the same Wi-Fi.
 2. In Xade Code, click the phone icon in the top bar (or open the app menu and choose **Remote Relay**), then click **Start sharing**.
-3. Scan the QR code with the phone's camera and open the link. The page asks for nothing until you press **Connect to Xade Code**.
+3. Scan the QR code with the phone's camera and open the link. Copy or share the answer the page shows and paste it into Xade Code Desktop. On the same Wi-Fi you can tap **Send over Wi-Fi instead**.
 4. The phone shows a 4-digit code. Xade Code shows one too.
 5. Click **Allow** in Xade Code only if both show the same digits. If the phone shows a different code, or none, click **Reject**.
 
@@ -38,7 +38,7 @@ The phone never sees your settings, credentials or quota. Typed text and screens
 
 ## Away from your network
 
-On the same local network (Wi-Fi or Ethernet) the phone connects with one tap. To pair over mobile data (5G/4G), switch your phone to mobile data before scanning, then copy or share the answer into Xade Code Desktop. Because there is no relay server, direct mobile connections work through most home routers, though some mobile carriers or strict office/hotel networks block them. If you switch networks mid-session, the page automatically retries reconnecting; if your router or mobile carrier blocks direct dial-back, tap **Reconnect over Wi-Fi** or scan again.
+Pairing works on the same local network (Wi-Fi or Ethernet) or, if you switch your phone to mobile data (5G/4G) before scanning, over mobile data. Because there is no relay server, direct mobile connections work through most home routers, though some mobile carriers or strict office/hotel networks block them. If you switch networks mid-session, the page automatically retries reconnecting; if your router or mobile carrier blocks direct dial-back, tap **Reconnect over Wi-Fi** or scan again.
 
 ### Reconnecting over mobile data
 

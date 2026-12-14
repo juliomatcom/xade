@@ -202,6 +202,12 @@ function ExternalIcon() {
 /** The user guide's steps for a router port forward, the fix when reconnecting over mobile data fails. */
 const TROUBLESHOOT_URL = "https://github.com/juliomatcom/xade-code/blob/main/docs/remote.md#forward-the-port-on-your-router-once";
 
+/** True only when the browser reports mobile data (Chrome on Android); the LAN /pair page is unreachable then. */
+function onCellular(): boolean {
+  const conn = (navigator as Navigator & { connection?: { type?: string } }).connection;
+  return conn?.type === "cellular";
+}
+
 function debugMode(): boolean {
   return typeof location !== "undefined" && new URLSearchParams(location.search).has("debug");
 }
@@ -251,23 +257,26 @@ export function Pairing({ phase, prepared, sas }: { phase: Phase; prepared: Prep
       ) : (
         <>
           <p className="muted">{t("same_network")}</p>
-          <button
-            className="primary big"
-            disabled={!prepared}
-            onClick={() => {
-              if (prepared) window.open(prepared.pairUrl, "_blank");
-            }}
-          >
-            {prepared ? t("connect_btn") : t("preparing")}
-          </button>
-          <p className="muted small">{t("code_hint")}</p>
           <p className="muted small">{t("connect_help")}</p>
           <label className="field">
             <span>{t("answer")}</span>
             <textarea readOnly rows={3} value={prepared?.packedAnswer ?? ""} onFocus={(e) => e.currentTarget.select()} />
           </label>
-          <button onClick={copy} disabled={!prepared}>{copied ? t("copied") : t("copy_answer")}</button>
+          <button className="primary big" onClick={copy} disabled={!prepared}>
+            {!prepared ? t("preparing") : copied ? t("copied") : t("copy_answer")}
+          </button>
           {canShare && <button onClick={share} disabled={!prepared}>{t("share_answer")}</button>}
+          {!onCellular() && (
+            <button
+              disabled={!prepared}
+              onClick={() => {
+                if (prepared) window.open(prepared.pairUrl, "_blank");
+              }}
+            >
+              {t("connect_wifi_btn")}
+            </button>
+          )}
+          <p className="muted small">{t("code_hint")}</p>
         </>
       )}
     </div>
