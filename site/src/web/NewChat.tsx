@@ -1,8 +1,10 @@
+import { useState } from "react";
 import { CliIcon } from "./Providers.tsx";
 import { useT } from "./useT.ts";
 import type { Launchers } from "./types.ts";
 
-export type Start = { kind: "single"; provider: string } | { kind: "multi"; team: string };
+/// `model` empty: the model, effort and Auto mode last used with that CLI.
+export type Start = { kind: "single"; provider: string; model: string } | { kind: "multi"; team: string };
 
 /// Starts a new session on the desktop: pick an open workspace, then a ready CLI or a saved team.
 export function NewChat(props: {
@@ -15,7 +17,17 @@ export function NewChat(props: {
 }) {
   const t = useT();
   const { workspaces, providers, teams } = props.launchers;
+  const [cli, setCli] = useState<string | null>(null);
+  const [model, setModel] = useState("");
   const ws = workspaces.find((w) => w.id === props.workspace) ?? workspaces[0];
+  const provider = providers.find((p) => p.id === cli) ?? providers[0];
+  const models = provider?.models ?? [];
+  // A model of a CLI that has since gone is never sent with another one.
+  const selectedModel = models.some((m) => m.id === model) ? model : "";
+  const pickCli = (id: string) => {
+    setCli(id);
+    setModel("");
+  };
   if (!ws) {
     return (
       <div className="card plain">
@@ -44,14 +56,39 @@ export function NewChat(props: {
         {providers.length === 0 ? (
           <p className="muted small">{t("new_chat_no_cli")}</p>
         ) : (
-          <div className="launch-list">
-            {providers.map((p) => (
-              <button key={p.id} disabled={props.busy} onClick={() => start({ kind: "single", provider: p.id })}>
-                <CliIcon provider={p.id} size={20} />
-                <span>{p.name}</span>
-              </button>
-            ))}
-          </div>
+          <>
+            <div className="cli-picks" role="radiogroup" aria-label={t("new_chat_session")}>
+              {providers.map((p) => (
+                <button
+                  key={p.id}
+                  role="radio"
+                  aria-checked={p.id === provider?.id}
+                  className={p.id === provider?.id ? "picked" : ""}
+                  disabled={props.busy}
+                  onClick={() => pickCli(p.id)}
+                >
+                  <CliIcon provider={p.id} size={18} />
+                  <span>{p.name}</span>
+                </button>
+              ))}
+            </div>
+            {models.length > 0 && (
+              <label className="field">
+                <span>{t("new_chat_model")}</span>
+                <select value={selectedModel} onChange={(e) => setModel(e.target.value)} disabled={props.busy}>
+                  <option value="">{t("new_chat_last_model")}</option>
+                  {models.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.label || m.id}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            <button className="primary" disabled={props.busy || !provider} onClick={() => provider && start({ kind: "single", provider: provider.id, model: selectedModel })}>
+              {t("new_chat_start")}
+            </button>
+          </>
         )}
       </section>
       <section>

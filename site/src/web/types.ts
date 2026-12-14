@@ -7,7 +7,7 @@ export type RemoteRole = "user" | "assistant" | "tool_call" | "tool_result" | "s
 /// What the phone can start a new session with (protocol 3).
 export interface Launchers {
   workspaces: { id: string; name: string }[];
-  providers: { id: string; name: string }[];
+  providers: { id: string; name: string; models?: { id: string; label: string }[] }[];
   teams: { id: string; name: string; handles: string[]; providers: string[] }[];
 }
 
@@ -118,6 +118,7 @@ export type ClientMsg =
   | { type: "pause" }
   | { type: "resume" }
   | { type: "upload"; upload_id: string; name: string; index: number; total: number; data: string }
-  | { type: "new_session"; request_id: string; workspace_id: string; provider: string }
+  | { type: "new_session"; request_id: string; workspace_id: string; provider: string; model?: string }
   | { type: "new_multi"; request_id: string; workspace_id: string; team_id: string }
+  | { type: "close"; id: string; kind: SessionKind }
   | { type: "disconnect" };

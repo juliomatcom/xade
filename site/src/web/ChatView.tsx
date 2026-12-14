@@ -87,6 +87,8 @@ export function ChatView(props: {
   send(m: ClientMsg): void;
   /** Sends a file to the desktop and resolves with its `@path` mention; absent on older desktops. */
   attach?: (file: File) => Promise<string>;
+  /** Closes the session on the desktop, its window included; absent on older desktops. */
+  close?: () => void;
 }) {
   const t = useT();
   const { opened, summary, send } = props;
@@ -173,6 +175,22 @@ export function ChatView(props: {
           <span className="muted small">{summary?.workspace}</span>
         </div>
         <span className="badge status"><Dot status={status} /> {t(`st_${status}`)}</span>
+        {props.close && (
+          <button
+            className="icon chat-close"
+            aria-label={t("close_session")}
+            title={t("close_session")}
+            onClick={() => {
+              // A running turn stops with it: ask first.
+              if ((status === "streaming" || status === "starting") && !window.confirm(t("close_running"))) return;
+              props.close?.();
+            }}
+          >
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+              <path d="M6 6l12 12M18 6L6 18" />
+            </svg>
+          </button>
+        )}
       </header>
 
       {isMulti && (

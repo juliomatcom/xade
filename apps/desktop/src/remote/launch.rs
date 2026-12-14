@@ -5,7 +5,7 @@
 use std::sync::Arc;
 
 use xade_core::{AgentProvider, SavedTeam, Workspace};
-use xade_remote::{HostMsg, RemoteProvider, RemoteTeam, RemoteWorkspace};
+use xade_remote::{HostMsg, RemoteModel, RemoteProvider, RemoteTeam, RemoteWorkspace};
 
 use crate::app::App;
 
@@ -70,6 +70,14 @@ impl Launch {
                 .map(|p| RemoteProvider {
                     id: p.id(),
                     name: p.display_name().to_string(),
+                    models: p
+                        .models()
+                        .into_iter()
+                        .map(|m| RemoteModel {
+                            id: m.id,
+                            label: m.label,
+                        })
+                        .collect(),
                 })
                 .collect(),
             teams: self

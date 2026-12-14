@@ -36,6 +36,10 @@ button.attach:hover:not(:disabled) { color: var(--fg); background: transparent; 
 .field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--mute); }
 .field select { font: inherit; color: var(--fg); background: var(--panel-hi); border: 1px solid var(--line-hi); border-radius: 4px; padding: 8px 10px; min-height: 44px; }
 .launch-list { display: flex; flex-direction: column; gap: 8px; }
+.new-chat section { display: flex; flex-direction: column; gap: 10px; }
+.cli-picks { display: flex; flex-wrap: wrap; gap: 8px; }
+.cli-picks button { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; }
+.cli-picks button.picked { border-color: var(--accent); color: var(--accent-hi); }
 .launch-list button { display: flex; align-items: center; gap: 10px; min-height: 48px; text-align: left; }
 .launch-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
 .launch-status { display: flex; align-items: center; gap: 8px; margin: 0; }
@@ -154,6 +158,7 @@ textarea { font: inherit; color: var(--fg); background: var(--bg); border: 1px s
 /* Chat */
 .chat { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .chat-head { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-bottom: 1px solid var(--line); background: var(--panel); }
+.chat-head button.chat-close { width: 40px; height: 40px; min-height: 40px; padding: 0; display: inline-flex; align-items: center; justify-content: center; flex: none; }
 .chat-title { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .chat-title > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .status { display: inline-flex; align-items: center; gap: 6px; }

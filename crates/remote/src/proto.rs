@@ -56,11 +56,21 @@ pub struct RemoteWorkspace {
     pub name: String,
 }
 
+/// A model a new single session can start on.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RemoteModel {
+    pub id: String,
+    pub label: String,
+}
+
 /// A ready agent CLI a new single session can run on.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RemoteProvider {
     pub id: ProviderId,
     pub name: String,
+    /// Its models, in its own order; empty when it lists none.
+    #[serde(default)]
+    pub models: Vec<RemoteModel>,
 }
 
 /// A saved team a new multi-session can start from; `handles` in roster order.
@@ -321,18 +331,27 @@ pub enum ClientMsg {
         total: u32,
         data: String,
     },
-    /// Starts a single session in an open workspace on a ready CLI, with that CLI's last model,
-    /// effort and Auto mode. Answered by `Created` or `CreateFailed`. Since protocol 3.
+    /// Starts a single session in an open workspace on a ready CLI: on `model` when given, else
+    /// with that CLI's last model, effort and Auto mode. Answered by `Created` or `CreateFailed`.
+    /// Since protocol 3.
     NewSession {
         request_id: String,
         workspace_id: String,
         provider: ProviderId,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        model: Option<String>,
     },
     /// Starts a multi-session in an open workspace from a saved team. Since protocol 3.
     NewMulti {
         request_id: String,
         workspace_id: String,
         team_id: String,
+    },
+    /// Closes an open session or multi-session on the desktop, its window included; it stays
+    /// in the recent list. Since protocol 3.
+    Close {
+        id: String,
+        kind: SessionKind,
     },
     /// The phone user explicitly ended the session: stop sharing and invalidate reconnect.
     Disconnect,

@@ -392,6 +392,7 @@ impl Relay {
         request_id: String,
         workspace_id: &str,
         provider: ProviderId,
+        model: Option<String>,
     ) -> Vec<HostMsg> {
         let Some((ws_id, cwd)) = self.open_workspace(workspace_id) else {
             return vec![create_failed(
@@ -412,8 +413,18 @@ impl Relay {
                 "that CLI is not ready on the desktop",
             )];
         };
+        // A CLI that lists its models only starts on one of them.
+        if let Some(m) = &model {
+            let models = ready.models();
+            if !models.is_empty() && !models.iter().any(|o| &o.id == m) {
+                return vec![create_failed(
+                    request_id,
+                    "that model is not offered by that CLI",
+                )];
+            }
+        }
         let (cmd_tx, reader) = (self.deps.cmd_tx.clone(), self.deps.reader.clone());
-        if !crate::app::create_session(cmd_tx, reader, ws_id, cwd, ready, None).await {
+        if !crate::app::create_session(cmd_tx, reader, ws_id, cwd, ready, model).await {
             return vec![create_failed(
                 request_id,
                 "pick a model for that CLI on the desktop first",
@@ -782,12 +793,36 @@ impl Relay {
                 request_id,
                 workspace_id,
                 provider,
-            } => self.new_session(request_id, &workspace_id, provider).await,
+                model,
+            } => {
+                self.new_session(request_id, &workspace_id, provider, model)
+                    .await
+            }
             ClientMsg::NewMulti {
                 request_id,
                 workspace_id,
                 team_id,
             } => self.new_multi(request_id, &workspace_id, &team_id),
+            ClientMsg::Close { id, kind } => {
+                let Ok(uuid) = id.parse::<Uuid>() else {
+                    return Vec::new();
+                };
+                tracing::info!(?kind, %id, "remote: phone closed a session");
+                let cmd = match kind {
+                    SessionKind::Single => ManagerCmd::Close {
+                        session_id: SessionId(uuid),
+                    },
+                    SessionKind::Multi => ManagerCmd::CloseMulti {
+                        multi_id: MultiSessionId(uuid),
+                    },
+                };
+                let _ = self.deps.cmd_tx.send(cmd);
+                if self.subscribed.is_some_and(|(s, _)| s == uuid) {
+                    self.subscribed = None;
+                    self.skip.clear();
+                }
+                Vec::new()
+            }
             ClientMsg::Ping => vec![HostMsg::Ping],
             ClientMsg::Upload {
                 upload_id,
@@ -1613,6 +1648,7 @@ mod tests {
                 request_id: "r1".into(),
                 workspace_id: l.ws.0.to_string(),
                 provider: ProviderId::Claude,
+                model: None,
             })
             .await;
         assert!(out.is_empty());
@@ -1707,11 +1743,13 @@ mod tests {
                 request_id: "x".into(),
                 workspace_id: Uuid::new_v4().to_string(),
                 provider: ProviderId::Claude,
+                model: None,
             },
             ClientMsg::NewSession {
                 request_id: "x".into(),
                 workspace_id: ws.clone(),
                 provider: ProviderId::Codex,
+                model: None,
             },
             ClientMsg::NewMulti {
                 request_id: "x".into(),
@@ -1740,6 +1778,7 @@ mod tests {
                 request_id: "late".into(),
                 workspace_id: l.ws.0.to_string(),
                 provider: ProviderId::Claude,
+                model: None,
             })
             .await;
         assert!(l.relay.expire_creates().is_empty());
@@ -1777,5 +1816,59 @@ mod tests {
             })
             .await;
         assert!(matches!(out.as_slice(), [HostMsg::SessionEvent { .. }]));
+    }
+
+    #[tokio::test]
+    async fn a_phone_session_starts_on_the_model_picked_and_refuses_unknown_ones() {
+        use xade_core::AgentProvider;
+        let mut l = launching();
+        let model = xade_claude::ClaudeProvider::new().models()[0].id.clone();
+        let ask = |model: &str| ClientMsg::NewSession {
+            request_id: "m".into(),
+            workspace_id: l.ws.0.to_string(),
+            provider: ProviderId::Claude,
+            model: Some(model.into()),
+        };
+        let (good, bad) = (ask(&model), ask("no-such-model"));
+        assert!(l.relay.on_client(good).await.is_empty());
+        match l.cmds.try_recv().expect("create") {
+            ManagerCmd::Create { model_id, .. } => assert_eq!(model_id, model),
+            _ => panic!("not a create"),
+        }
+        assert!(matches!(
+            l.relay.on_client(bad).await.as_slice(),
+            [HostMsg::CreateFailed { .. }]
+        ));
+        assert!(l.cmds.try_recv().is_err());
+    }
+
+    #[tokio::test]
+    async fn the_phone_closes_a_session_and_a_team_on_the_desktop() {
+        let mut l = launching();
+        let (sid, mid) = (Uuid::new_v4(), Uuid::new_v4());
+        l.relay.subscribed = Some((sid, SessionKind::Single));
+        let close = |id: Uuid, kind| ClientMsg::Close {
+            id: id.to_string(),
+            kind,
+        };
+        assert!(l
+            .relay
+            .on_client(close(sid, SessionKind::Single))
+            .await
+            .is_empty());
+        assert!(matches!(
+            l.cmds.try_recv(),
+            Ok(ManagerCmd::Close { session_id }) if session_id.0 == sid
+        ));
+        assert!(l.relay.subscribed.is_none());
+        assert!(l
+            .relay
+            .on_client(close(mid, SessionKind::Multi))
+            .await
+            .is_empty());
+        assert!(matches!(
+            l.cmds.try_recv(),
+            Ok(ManagerCmd::CloseMulti { multi_id }) if multi_id.0 == mid
+        ));
     }
 }

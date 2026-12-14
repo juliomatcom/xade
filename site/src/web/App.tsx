@@ -85,7 +85,8 @@ export default function App() {
   const [phase, setPhase] = useState<Phase>("instructions");
   const [prepared, setPrepared] = useState<Prepared | null>(null);
   const [state, dispatch] = useReducer(
-    (s: State, a: HostMsg | { type: "clear_notice" }): State => (a.type === "clear_notice" ? { ...s, notice: null } : reduce(s, a)),
+    (s: State, a: HostMsg | { type: "clear_notice" } | { type: "clear_opened" }): State =>
+      a.type === "clear_notice" ? { ...s, notice: null } : a.type === "clear_opened" ? { ...s, opened: null } : reduce(s, a),
     initialState as State,
   );
   const [menu, setMenu] = useState(false);
@@ -430,7 +431,7 @@ export default function App() {
     setCreateError(null);
     send(
       what.kind === "single"
-        ? { type: "new_session", request_id: requestId, workspace_id: workspace, provider: what.provider }
+        ? { type: "new_session", request_id: requestId, workspace_id: workspace, provider: what.provider, ...(what.model ? { model: what.model } : {}) }
         : { type: "new_multi", request_id: requestId, workspace_id: workspace, team_id: what.team },
     );
     // The desktop gives up after 20 s; a reply lost to a dropped link must not spin forever.
@@ -447,6 +448,27 @@ export default function App() {
     setCreating(null);
     if (m.type === "created") pick({ id: m.id, kind: m.kind });
     else setCreateError(m.error);
+  };
+  /// Closes the open chat on the desktop (its window goes too) and returns to the list.
+  const closeChat = () => {
+    const current = lastSessionRef.current;
+    if (!current) return;
+    send({ type: "close", id: current.id, kind: current.kind });
+    lastSessionRef.current = null;
+    // A reload must not reopen it.
+    if (packedOfferRef.current && reconnectTokenRef.current && certPersistedRef.current) {
+      saveSession({
+        packedOffer: packedOfferRef.current,
+        reconnectToken: reconnectTokenRef.current,
+        iceUfrag: iceCredsRef.current?.ufrag,
+        icePwd: iceCredsRef.current?.pwd,
+      });
+    }
+    pendingResubscribeRef.current = null;
+    setPicked(null);
+    dispatch({ type: "clear_opened" });
+    setMenu(true);
+    setCollapsed(false);
   };
   const openNewChat = () => {
     setNewChat(true);
@@ -526,6 +548,7 @@ export default function App() {
         opened={opened}
         send={send}
         attach={state.protocol >= 2 ? attach : undefined}
+        close={state.protocol >= 3 ? closeChat : undefined}
       />
     ) : (
       <div className="card plain">
