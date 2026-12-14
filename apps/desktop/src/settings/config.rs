@@ -135,6 +135,8 @@ pub struct Config {
     pub remote_udp_port: u16,
     /// `remote.port_mapping`: ask the router to forward that port (UPnP, then NAT-PMP).
     pub remote_port_mapping: bool,
+    /// `remote.worker_url`: where the phone posts its sealed answer; `""` turns it off (`None`).
+    pub remote_worker_url: Option<String>,
     pub shortcuts: Arc<Keymap>,
     /// The interface language; `None` is `"auto"`, the system's (`i18n::system_locale`).
     pub language: Option<Locale>,
@@ -192,6 +194,7 @@ impl Default for Config {
             max_broadcast_hops: DEFAULT_MAX_BROADCAST_HOPS,
             remote_udp_port: 0,
             remote_port_mapping: true,
+            remote_worker_url: Some(xade_remote::worker::DEFAULT_URL.into()),
             shortcuts: Arc::default(),
             language: None,
             theme_mode: Mode::default(),
@@ -382,6 +385,22 @@ impl Config {
                     None => {}
                     Some(Value::Bool(b)) => cfg.remote_port_mapping = *b,
                     Some(_) => return Err("remote.port_mapping must be true or false".into()),
+                }
+                match block.get("worker_url") {
+                    None | Some(Value::Null) => {}
+                    Some(Value::String(s)) if s.is_empty() => cfg.remote_worker_url = None,
+                    Some(Value::String(s))
+                        if (s.starts_with("https://") || s.starts_with("http://"))
+                            && s.len() <= 200 =>
+                    {
+                        cfg.remote_worker_url = Some(s.trim_end_matches('/').to_string());
+                    }
+                    Some(_) => {
+                        return Err(
+                            "remote.worker_url must be an http(s) URL of up to 200 characters, or \"\" to turn it off"
+                                .into(),
+                        )
+                    }
                 }
             }
             Some(_) => return Err("remote must be an object".into()),

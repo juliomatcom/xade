@@ -1,0 +1,13 @@
+name = "relay"
+main = "src/index.ts"
+compatibility_date = "2026-11-01"
+
+# Served at https://relay.xadecode.workers.dev (the account's workers.dev subdomain); wrangler login picks the account.
+
+[[durable_objects.bindings]]
+name = "RELAY"
+class_name = "Relay"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Relay"]

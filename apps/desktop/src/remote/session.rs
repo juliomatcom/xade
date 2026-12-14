@@ -154,7 +154,7 @@ fn remember_port(r: &mut Run, port: u16) {
 /// Publishes offers until a phone answers. `Ok(None)` when the user stops.
 async fn pair(r: &mut Run, ip: Ipv4Addr) -> Result<Option<RemoteHost>, RemoteError> {
     'offer: loop {
-        let pending = PendingHost::start_with(ip, vec![ip], PAIR_TTL, r.net).await?;
+        let pending = PendingHost::start_with(ip, vec![ip], PAIR_TTL, r.net.clone()).await?;
         r.set(Phase::Waiting {
             qr_url: pending.qr_url().to_string(),
             expires_at: Instant::now() + PAIR_TTL,

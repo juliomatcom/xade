@@ -112,6 +112,7 @@ pub fn start(app: &mut App, ctx: &egui::Context) {
     let net = xade_remote::NetOptions {
         udp_port: app.config.remote_udp_port,
         map_port: app.config.remote_port_mapping,
+        worker: app.config.remote_worker_url.clone(),
     };
     let settings = app.settings_path();
     app.remote.start(&rt, ctx, deps, seed, net, settings);

@@ -10,6 +10,7 @@ pub mod portmap;
 pub mod proto;
 pub mod sdp;
 pub mod stun;
+pub mod worker;
 
 pub use chunk::{Chunker, Reassembler, MAX_CHUNK_PAYLOAD, MAX_FRAME_SIZE};
 pub use host::{

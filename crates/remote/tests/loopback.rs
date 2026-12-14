@@ -1846,8 +1846,9 @@ async fn fixed_udp_port_is_bound_and_advertised_and_still_pairs() {
     let net = NetOptions {
         udp_port: port,
         map_port: true, // never asked on loopback
+        worker: None,
     };
-    let pending = PendingHost::start_with(LO, vec![LO], Duration::from_secs(30), net)
+    let pending = PendingHost::start_with(LO, vec![LO], Duration::from_secs(30), net.clone())
         .await
         .unwrap();
     let qr = pending.qr_url().to_string();
@@ -1877,4 +1878,168 @@ async fn fixed_udp_port_is_bound_and_advertised_and_still_pairs() {
         next(&mut host).await,
         HostEvent::AwaitingApproval { .. }
     ));
+}
+
+/// A stand-in for the worker Worker: each WebSocket that connects is reported by its path and
+/// sent whatever bodies are queued for that path.
+struct FakeWorker {
+    url: String,
+    paths: mpsc::UnboundedReceiver<String>,
+    bodies: mpsc::UnboundedSender<(String, String)>,
+}
+
+#[allow(clippy::result_large_err)] // The handshake callback's error type is tungstenite's.
+async fn fake_worker() -> FakeWorker {
+    use futures_util::SinkExt;
+    use tokio_tungstenite::tungstenite::handshake::server::{Request, Response};
+    let listener = tokio::net::TcpListener::bind((LO, 0)).await.unwrap();
+    let url = format!("http://127.0.0.1:{}", listener.local_addr().unwrap().port());
+    let (path_tx, paths) = mpsc::unbounded_channel();
+    let (bodies, mut body_rx) = mpsc::unbounded_channel::<(String, String)>();
+    tokio::spawn(async move {
+        let mut sockets = Vec::new();
+        loop {
+            tokio::select! {
+                Ok((stream, _)) = listener.accept() => {
+                    let mut path = String::new();
+                    let ws = tokio_tungstenite::accept_hdr_async(stream, |req: &Request, resp: Response| {
+                        path = req.uri().path().to_string();
+                        Ok(resp)
+                    })
+                    .await
+                    .unwrap();
+                    let _ = path_tx.send(path.clone());
+                    sockets.push((path, ws));
+                }
+                Some((path, body)) = body_rx.recv() => {
+                    for (p, ws) in &mut sockets {
+                        if *p == path {
+                            let _ = ws.send(tokio_tungstenite::tungstenite::Message::text(body.clone())).await;
+                        }
+                    }
+                }
+            }
+        }
+    });
+    FakeWorker { url, paths, bodies }
+}
+
+fn sealed(token: &[u8; 16], answer: &AnswerPayload) -> (String, String) {
+    let ch = worker::Channel::new(token);
+    let body = ch.seal(answer, worker::now_ms(), [9; 12]).unwrap();
+    (format!("/m/{}", ch.id), body)
+}
+
+fn token_bytes(hex: &str) -> [u8; 16] {
+    let mut t = [0u8; 16];
+    for (i, b) in t.iter_mut().enumerate() {
+        *b = u8::from_str_radix(&hex[i * 2..i * 2 + 2], 16).unwrap();
+    }
+    t
+}
+
+#[tokio::test]
+async fn worker_answer_pairs_without_paste_or_pair_link() {
+    let mut wk = fake_worker().await;
+    let net = NetOptions {
+        worker: Some(wk.url.clone()),
+        ..NetOptions::default()
+    };
+    let pending = PendingHost::start_with(LO, vec![LO], Duration::from_secs(30), net)
+        .await
+        .unwrap();
+    let qr = pending.qr_url().to_string();
+    let offer = OfferPayload::unpack(qr.strip_prefix(QR_BASE_URL).unwrap()).unwrap();
+    assert_eq!(offer.worker.as_deref(), Some(wk.url.as_str()));
+    let waiter = tokio::spawn(pending.wait_for_answer());
+
+    let (answer, phone, runner) = phone_from_qr(&qr).await;
+    tokio::spawn(runner.run());
+    let (channel, body) = sealed(&offer.session_token, &answer);
+    let path = tokio::time::timeout(STEP, wk.paths.recv())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(path, channel);
+    // Not a sealed answer: dropped without ending the wait.
+    wk.bodies.send((path.clone(), "garbage".into())).unwrap();
+    wk.bodies.send((path, body)).unwrap();
+    let mut host = tokio::time::timeout(STEP, waiter)
+        .await
+        .unwrap()
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        next(&mut host).await,
+        HostEvent::AwaitingApproval {
+            sas_code: phone.sas
+        }
+    );
+}
+
+#[tokio::test]
+async fn approved_phone_reconnects_through_the_worker_only_with_its_pinned_cert() {
+    let mut wk = fake_worker().await;
+    let net = NetOptions {
+        worker: Some(wk.url.clone()),
+        ..NetOptions::default()
+    };
+    let pending = PendingHost::start_with(LO, vec![LO], Duration::from_secs(30), net)
+        .await
+        .unwrap();
+    let qr = pending.qr_url().to_string();
+    let sender = pending.answer_sender();
+    let waiter = tokio::spawn(pending.wait_for_answer());
+
+    let provider = str0m::crypto::from_feature_flags();
+    let phone_cert = provider.dtls_provider.generate_certificate().unwrap();
+    let (answer1, mut phone1, runner1) =
+        phone_with_cert(&qr, vec![], Some(phone_cert.clone())).await;
+    sender.submit(answer1).unwrap();
+    let mut host = waiter.await.unwrap().unwrap();
+    tokio::spawn(runner1.run());
+    assert!(matches!(
+        next(&mut host).await,
+        HostEvent::AwaitingApproval { .. }
+    ));
+    host.approve();
+    let token1 = token_bytes(&host.enable_reconnect());
+    let channel1 = format!("/m/{}", worker::Channel::new(&token1).id);
+    // The pairing channel's socket is closed; the reconnect one opens.
+    loop {
+        let p = tokio::time::timeout(STEP, wk.paths.recv())
+            .await
+            .unwrap()
+            .unwrap();
+        if p == channel1 {
+            break;
+        }
+    }
+
+    // The link is fully up once a message gets through; only then is a close a drop.
+    phone1.send(&ClientMsg::Ping);
+    assert_eq!(
+        next(&mut host).await,
+        HostEvent::ClientMessage(ClientMsg::Ping)
+    );
+    phone1.ctl.send(PhoneCtl::Close).unwrap();
+    assert_eq!(next(&mut host).await, HostEvent::Reconnecting);
+
+    // Another phone that somehow learned the token still cannot take over.
+    let (attacker, _, _) = phone_from_qr(&qr).await;
+    wk.bodies.send(sealed(&token1, &attacker)).unwrap();
+
+    let (answer2, mut phone2, runner2) =
+        phone_with_cert(&qr, vec![], Some(phone_cert.clone())).await;
+    wk.bodies.send(sealed(&token1, &answer2)).unwrap();
+    tokio::spawn(runner2.run());
+    assert!(matches!(
+        next(&mut host).await,
+        HostEvent::Reconnected { .. }
+    ));
+    phone2.send(&ClientMsg::Ping);
+    assert_eq!(
+        next(&mut host).await,
+        HostEvent::ClientMessage(ClientMsg::Ping)
+    );
 }

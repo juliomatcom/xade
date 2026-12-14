@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.33.0
+
+- **Pair and reconnect your phone on Wi-Fi or mobile data (5G/4G)**: no copy/paste and, usually, no router port forward. The phone sends its connection details, end-to-end encrypted, through the Xade Code relay (relay.xadecode.workers.dev, a Cloudflare Worker), and your computer connects to it. Chats and session data still go only over the direct encrypted peer-to-peer link; the relay never sees them and can't read what it passes on.
+- **Turn the relay off or run your own**: set `"remote": {"worker_url": ""}` in `settings.json` to turn it off, or run your own (source in `worker/`) and set its URL; the phone follows whatever Xade Code uses. If the relay can't be reached, copy, share and Send over Wi-Fi work as before.
+- **Router guide diagram**: the port-forward guide has a diagram showing why only your computer's port needs a rule.
+- **Clearer phone privacy wording**: the phone page now says plainly what passes through the relay.
+
 ## 0.32.1
 
 - **Choose the model and close chats from your phone**: a new chat started from the phone lets you pick its model (defaulting to the last one you used), and a red × with a confirmation closes a session from the phone, which also closes its window on the desktop. A new session opens right away, even before its first message.

@@ -56,9 +56,9 @@
     },
     "web": {
       "title": "Xade Code Remote: steruj Xade Code z telefonu | Xade Code",
-      "description": "Steruj sesjami Xade Code z telefonu lub przeglądarki. Sparuj urządzenia w sieci lokalnej, a potem utrzymuj połączenie peer-to-peer: bez konta, bez chmurowego pośrednika.",
+      "description": "Steruj sesjami Xade Code z telefonu lub przeglądarki przez Wi-Fi lub dane komórkowe, na bezpośrednim, szyfrowanym połączeniu peer-to-peer. Bez konta.",
       "ogTitle": "Xade Code Remote: steruj Xade Code z telefonu",
-      "ogDescription": "Przeglądaj, czytaj i prowadź swoje sesje Xade Code z telefonu. Bez konta, bez chmurowego pośrednika."
+      "ogDescription": "Przeglądaj, czytaj i prowadź swoje sesje Xade Code z telefonu. Bezpośrednio i szyfrowane, bez konta."
     }
   },
   "layout": {
@@ -354,7 +354,7 @@
         },
         "remote": {
           "q": "Czy mogę sterować Xade Code z telefonu?",
-          "a": "Tak. Remote Relay pozwala telefonowi lub dowolnej przeglądarce wyświetlić listę Twoich sesji, czytać je na bieżąco, wysyłać prompty, zatrzymywać turę i zatwierdzać uprawnienia. Otwórz xadecode.com/remote, zeskanuj kod QR wyświetlany przez Xade Code i potwierdź ten sam 4-cyfrowy kod na obu ekranach. W tej samej sieci Wi-Fi możesz wysłać odpowiedź jednym dotknięciem; aby korzystać z sesji przez dane komórkowe, przełącz telefon na dane komórkowe przed skanowaniem i wklej lub udostępnij odpowiedź w Xade Code. W obu przypadkach połączenie jest bezpośrednim, szyfrowanym linkiem peer-to-peer: bez konta i bez chmurowego przekaźnika, a żadne dane sesji nie przechodzą przez żaden serwer. Zmiana sieci w trakcie sesji kończy połączenie, więc zeskanuj ponownie."
+          "a": "Tak. Remote Relay pozwala telefonowi lub dowolnej przeglądarce wyświetlić listę Twoich sesji, czytać je na bieżąco, wysyłać prompty, zatrzymywać turę i zatwierdzać uprawnienia. Otwórz xadecode.com/remote, zeskanuj kod QR wyświetlany przez Xade Code i potwierdź ten sam 4-cyfrowy kod na obu ekranach. Paruje się przez Wi-Fi lub dane komórkowe bez kopiowania czegokolwiek. Sesje przechodzą bezpośrednim, szyfrowanym połączeniem peer-to-peer; przez przekaźnik Xade Code przechodzi tylko zaszyfrowana konfiguracja połączenia."
         }
       }
     },
@@ -507,7 +507,7 @@
       }
     },
     "networkTitle": "Co korzysta z sieci",
-    "networkIntro": "Xade Code nie ma własnych serwerów. Oto żądania sieciowe, które Xade Code i ta strona wykonują lub otwierają.",
+    "networkIntro": "Jedynym serwerem Xade Code jest mały przekaźnik, który przygotowuje połączenia Remote Relay. Oto żądania sieciowe, które Xade Code i ta strona wykonują lub otwierają.",
     "network": {
       "n1": {
         "title": "Sprawdzenie wydania przy starcie",
@@ -527,7 +527,7 @@
       },
       "n5": {
         "title": "Remote Relay (opcjonalnie)",
-        "body": "Remote Relay paruje telefon z Xade Code przez sieć lokalną, a potem utrzymuje szyfrowane połączenie peer-to-peer WebRTC między nimi. Aby obie strony mogły się odnaleźć, komputer i telefon wysyłają każdy jedno żądanie STUN do stun.cloudflare.com:3478 (Cloudflare), które zatem widzi oba publiczne adresy IP; żądanie nie zawiera danych sesji, promptów ani wiadomości. Nie ma serwera sygnalizacyjnego ani przekaźnikowego, a żadne dane sesji nie trafiają na żaden serwer. Strona xadecode.com/remote jest statyczna: xadecode.com otrzymuje zwykłe metadane żądań webowych dla tej strony, jak każda strona tej witryny."
+        "body": "Remote Relay łączy telefon z Xade Code bezpośrednim, szyfrowanym end-to-end połączeniem WebRTC. Aby je przygotować, Xade Code wysyła dane połączenia telefonu (adresy sieciowe i parametry WebRTC) przez mały przekaźnik pod adresem relay.xadecode.workers.dev (Worker Cloudflare). Dane są szyfrowane kluczem, który mają tylko telefon i komputer, więc przekaźnik ich nie odczyta. Przechowuje je najwyżej 2 minuty i nie zapisuje ich treści w logach. Jak każde żądanie webowe, Cloudflare widzi adresy IP i czas tych żądań. Czaty, prompty i dane sesji nigdy nie przechodzą przez przekaźnik. Możesz go wyłączyć ustawieniem \"remote\": {\"worker_url\": \"\"} w settings.json albo wskazać worker_url na własne wdrożenie (kod Workera jest w folderze worker/ w repozytorium). Aby obie strony mogły się odnaleźć, komputer i telefon wysyłają żądanie STUN do stun.cloudflare.com:3478 (Cloudflare), które widzi oba adresy IP. Strona xadecode.com/remote jest statyczna: xadecode.com otrzymuje zwykłe metadane żądań webowych dla tej strony, jak każda strona tej witryny."
       }
     },
     "verifyTitle": "Sprawdź sam",
@@ -1396,8 +1396,8 @@
     "select_session": "Wybierz sesję z paska bocznego, aby zobaczyć jej zapis i wysyłać wiadomości.",
     "title_welcome": "Xade Code Remote Relay",
     "title_connect": "Połącz z Xade Code",
-    "pill": "Bez chmury · Połączenie bezpośrednie",
-    "welcome_intro": "Steruj sesjami Xade Code z tej przeglądarki. Sparuj urządzenia w sieci lokalnej; Twoje sesje nigdy nie przechodzą przez serwer w chmurze.",
+    "pill": "Połączenie bezpośrednie P2P · Szyfrowanie end-to-end",
+    "welcome_intro": "Steruj sesjami Xade Code z tej przeglądarki. Twoje sesje nigdy nie przechodzą przez serwer.",
     "alert_invalid": "Ten link jest nieprawidłowy lub wygasł. Uruchom udostępnianie ponownie na komputerze.",
     "alert_closed": "Rozłączono — zeskanuj kod QR ponownie.",
     "alert_error": "Nie udało się połączyć — zeskanuj kod QR ponownie.",
@@ -1405,15 +1405,18 @@
     "step2": "W Xade Code Desktop kliknij ikonę telefonu na górnym pasku (lub otwórz menu i wybierz **Remote Relay**), a potem kliknij **Start sharing**.",
     "step3": "Zeskanuj kod QR wyświetlony na komputerze.",
     "step4": "Kliknij **Allow** na komputerze tylko wtedy, gdy pokazuje ten sam 4-cyfrowy kod co ta strona.",
-    "promise": "Bez konta i bez chmury: sparuj się w sieci lokalnej dla konfiguracji jednym dotknięciem, potem połączenie działa bezpośrednio peer-to-peer.",
+    "promise": "Bez konta. Twoje sesje pozostają na bezpośrednim połączeniu peer-to-peer; przez przekaźnik przechodzi tylko zaszyfrowana konfiguracja połączenia.",
     "get_desktop": "Pobierz Xade Code Desktop",
     "confirm_code": "Potwierdź ten kod w Xade Code Desktop i kliknij **Allow**.",
     "code_differs": "Jeśli cyfry na komputerze są inne, kliknij tam Reject.",
     "code_aria": "Kod potwierdzenia",
     "connect_wifi_btn": "Wyślij przez Wi-Fi",
+    "relay_sending": "Wysyłanie do Xade Code…",
+    "relay_sent": "Wysłano do Xade Code. Komputer pokaże 4-cyfrowy kod.",
+    "relay_failed": "Nie udało się automatycznie połączyć z Xade Code. Skopiuj odpowiedź zamiast tego.",
     "preparing": "Przygotowywanie…",
     "code_hint": "Komputer pokaże 4-cyfrowy kod. Zaakceptuj go dopiero, gdy ta strona pokaże ten sam.",
-    "connect_help": "Skopiuj lub udostępnij odpowiedź widoczną poniżej i wklej ją w Xade Code Desktop. Jeśli jesteś w tej samej sieci Wi-Fi, możesz wysłać ją przez Wi-Fi zamiast tego; nie działa to przez dane komórkowe. Aby dalej korzystać z sesji przez dane komórkowe (5G/4G), przełącz telefon na dane komórkowe przed skanowaniem. Zmiana sieci w trakcie sesji kończy połączenie; zeskanuj ponownie, aby się połączyć.",
+    "connect_help": "Xade Code odbiera Twoją odpowiedź automatycznie. Jeśli tak się nie stanie, skopiuj lub udostępnij odpowiedź poniżej i wklej ją w Xade Code Desktop albo wyślij przez Wi-Fi. Zmiana sieci w trakcie sesji kończy połączenie; zeskanuj ponownie, aby się połączyć.",
     "answer": "Odpowiedź",
     "copy_answer": "Kopiuj odpowiedź",
     "share_answer": "Udostępnij odpowiedź",
@@ -1430,9 +1433,9 @@
     "recent": "Ostatnie",
     "nothing_yet": "Na razie pusto",
     "no_sessions": "Brak sesji.",
-    "side_note": "Sparuj z Xade Code Desktop, aby zobaczyć tu otwarte i zapisane sesje: czaty solo i zespoły wielomodelowe. Użyj tej samej sieci lokalnej, by skonfigurować jednym dotknięciem, lub wklej odpowiedź, aby połączyć się przez dane mobilne.",
+    "side_note": "Sparuj z Xade Code Desktop, aby zobaczyć tu otwarte i zapisane sesje: czaty solo i zespoły wielomodelowe, przez Wi-Fi lub dane mobilne.",
     "net_mobile": "Mobilna",
-    "leave_warning": "Opuszczenie tej strony zamknie aktywne połączenie. W tej samej sieci Wi-Fi możesz kliknąć Połącz ponownie po powrocie.",
+    "leave_warning": "Opuszczenie tej strony zamknie aktywne połączenie. Po powrocie możesz połączyć się ponownie.",
     "untitled": "Bez tytułu",
     "team": "Zespół",
     "session": "Sesja",

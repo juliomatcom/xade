@@ -8,6 +8,9 @@ import type { Prepared } from "./rtc.ts";
 
 export type Phase = "instructions" | "invalid" | "preparing" | "ready" | "awaiting" | "reconnect" | "closed" | "error";
 
+/** Whether the answer was posted to the offer's worker. */
+export type RelayState = "sending" | "sent" | "failed";
+
 /** Two overlapping speech bubbles, like the "chats" icon that opens sessions on the desktop. */
 export function ChatsIcon({ size = 20 }: { size?: number }) {
   return (
@@ -222,7 +225,17 @@ function diagnostic(snapshot: ReconnectSnapshot, prepared: Prepared | null): str
 }
 
 /** A link was scanned: connect, then confirm the code. */
-export function Pairing({ phase, prepared, sas }: { phase: Phase; prepared: Prepared | null; sas: string | null }) {
+export function Pairing({
+  phase,
+  prepared,
+  sas,
+  relay,
+}: {
+  phase: Phase;
+  prepared: Prepared | null;
+  sas: string | null;
+  relay: RelayState | null;
+}) {
   const t = useT();
   const [copied, setCopied] = useState(false);
   const copy = async () => {
@@ -257,11 +270,12 @@ export function Pairing({ phase, prepared, sas }: { phase: Phase; prepared: Prep
       ) : (
         <>
           <p className="muted small">{t("connect_help")}</p>
+          {relay && <p className="muted small">{t(`relay_${relay}`)}</p>}
           <label className="field">
             <span>{t("answer")}</span>
             <textarea readOnly rows={3} value={prepared?.packedAnswer ?? ""} onFocus={(e) => e.currentTarget.select()} />
           </label>
-          <button className="primary big" onClick={copy} disabled={!prepared}>
+          <button className={relay === "sent" ? undefined : "primary big"} onClick={copy} disabled={!prepared}>
             {!prepared ? t("preparing") : copied ? t("copied") : t("copy_answer")}
           </button>
           {canShare && <button onClick={share} disabled={!prepared}>{t("share_answer")}</button>}

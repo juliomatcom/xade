@@ -6,7 +6,7 @@ import { href } from "../i18n";
 import { useT } from "./useT.ts";
 import { Providers } from "./Providers.tsx";
 import { ChatsIcon, Pairing, Reconnect, Welcome } from "./ConnectView.tsx";
-import type { Phase } from "./ConnectView.tsx";
+import type { Phase, RelayState } from "./ConnectView.tsx";
 import { ReconnectLoop } from "./reconnect.ts";
 import type { ReconnectSnapshot } from "./reconnect.ts";
 import { inspectReconnectStats, Link, prepare } from "./rtc.ts";
@@ -17,6 +17,7 @@ import { Sidebar } from "./Sidebar.tsx";
 import { WaveGrid } from "./WaveGrid.tsx";
 import { initialState, reduce } from "./store.ts";
 import { Uploads } from "./upload.ts";
+import { postAnswer, tokenFromHex } from "./worker.ts";
 import { versionGap } from "./version.ts";
 import type { State } from "./store.ts";
 import type { ClientMsg, HostMsg, OlderCursor, SessionKind } from "./types.ts";
@@ -86,6 +87,8 @@ function readOffer(): { packed: string; offer: Offer } | null | "none" {
 export default function App() {
   const [phase, setPhase] = useState<Phase>("instructions");
   const [prepared, setPrepared] = useState<Prepared | null>(null);
+  // Whether the answer reached the offer's worker; null when the offer names none.
+  const [relay, setRelay] = useState<RelayState | null>(null);
   const [state, dispatch] = useReducer(
     (s: State, a: HostMsg | { type: "clear_notice" } | { type: "clear_opened" } | { type: "loading_older" }): State =>
       a.type === "clear_notice"
@@ -204,6 +207,9 @@ export default function App() {
         certPersistedRef.current = p.certPersisted;
         iceCredsRef.current = { ufrag: p.iceUfrag, pwd: p.icePwd };
         setPrepared(p);
+        // In parallel with the direct dial-back; its result changes nothing here.
+        const token = tokenFromHex(latest.reconnectToken);
+        if (offer.worker && token) void postAnswer(offer.worker, token, p.answerBytes);
         let gotHello = false;
         const attemptLink = new Link(
           p,
@@ -322,6 +328,14 @@ export default function App() {
         iceCredsRef.current = { ufrag: p.iceUfrag, pwd: p.icePwd };
         setPrepared(p);
         setPhase("ready");
+        if (scanned.offer.worker) {
+          setRelay("sending");
+          void postAnswer(scanned.offer.worker, scanned.offer.sessionToken, p.answerBytes).then((ok) =>
+            setRelay(ok ? "sent" : "failed"),
+          );
+        } else {
+          setRelay(null);
+        }
         link.current = new Link(p, {
           onOpen: () => setPhase("awaiting"),
           onMessage: (m: HostMsg) => {
@@ -607,7 +621,7 @@ export default function App() {
       />
     );
   } else if (paired) {
-    main = <Pairing phase={phase} prepared={prepared} sas={prepared?.sas ?? null} />;
+    main = <Pairing phase={phase} prepared={prepared} sas={prepared?.sas ?? null} relay={relay} />;
   } else {
     main = <Welcome phase={phase as "instructions" | "invalid" | "closed" | "error"} />;
   }

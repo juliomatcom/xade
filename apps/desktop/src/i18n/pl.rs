@@ -680,7 +680,7 @@ pub const PL: Strings = Strings {
         menu_remote_relay: "Remote Relay",
         top_remote_relay_tip: "Steruj sesjami z telefonu lub przeglądarki (paruj w sieci lokalnej lub przez dane mobilne)",
         remote_title: "Remote Relay",
-        remote_idle_note: "Steruj sesjami z telefonu lub przeglądarki. Sparuj jednym dotknięciem w tej samej sieci lokalnej albo wklej odpowiedź ręcznie przez dane mobilne. Połączenie jest bezpośrednie (P2P), bez serwera w chmurze i bez konta; zmiana sieci w trakcie sesji zrywa połączenie — zeskanuj ponownie.",
+        remote_idle_note: "Steruj sesjami z telefonu lub przeglądarki, przez Wi-Fi lub dane komórkowe. Odpowiedź telefonu trafia na ten komputer automatycznie; jeśli nie trafi, wklej ją poniżej.",
         remote_how: [
             "Kliknij Zacznij udostępniać: Xade Code pokaże kod QR.",
             "Zeskanuj go aparatem telefonu i otwórz stronę.",
@@ -689,7 +689,7 @@ pub const PL: Strings = Strings {
         ],
         remote_start: "Zacznij udostępniać",
         remote_starting: "Uruchamianie…",
-        remote_scan: "Zeskanuj ten kod aparatem telefonu. W sieci mobilnej wklej odpowiedź poniżej. Zmiana sieci zrywa połączenie; zeskanuj ponownie.",
+        remote_scan: "Zeskanuj ten kod aparatem telefonu. Zmiana sieci zrywa połączenie; zeskanuj ponownie.",
         remote_expires: |s| format!("Wygasa za {s}s"),
         remote_paste_expires: |s| format!("Kod QR wygasł. Odpowiedź możesz jeszcze wkleić przez {s}s."),
         remote_regenerate: "Nowy kod",

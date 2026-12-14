@@ -250,13 +250,15 @@ pub struct NetInfo {
     pub forwarded_by: Option<&'static str>,
 }
 
-/// How the relay's UDP port is chosen and published.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+/// How the relay's UDP port is chosen and published, and how the phone's answer can arrive.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct NetOptions {
     /// A fixed UDP port (for a manual port-forward rule on the router); 0 picks a free one.
     pub udp_port: u16,
     /// Ask the router to forward the port (UPnP, then NAT-PMP).
     pub map_port: bool,
+    /// The worker the phone may post its sealed answer to, for pairing and reconnects.
+    pub worker: Option<String>,
 }
 
 impl LocalRtc {
@@ -327,6 +329,8 @@ pub struct PendingHost {
     stun_target: Option<SocketAddr>,
     /// The public address STUN reported, to notice it changing while pairing.
     stun_seen: Option<SocketAddrV4>,
+    /// The worker the phone may post its answer to, also heard for reconnects.
+    worker: Option<String>,
 }
 
 impl PendingHost {
@@ -449,6 +453,7 @@ impl PendingHost {
             udp_port,
             lan_ips,
             srflx: srflx.map(|a| (*a.ip(), a.port())),
+            worker: net.worker.clone(),
         };
         let qr_url = offer.to_qr_url()?;
         let (manual_tx, manual_rx) = mpsc::channel(1);
@@ -464,6 +469,7 @@ impl PendingHost {
             manual_deadline: tokio::time::Instant::now() + MANUAL_TTL.max(pair_ttl),
             stun_target,
             stun_seen: stun_srflx,
+            worker: net.worker,
         })
     }
 
@@ -537,9 +543,20 @@ impl PendingHost {
             manual_deadline,
             stun_target,
             stun_seen,
+            worker,
             ..
         } = self;
         drop(manual_tx);
+        // Held for the whole wait: without a worker the sender stays so its arm never fires.
+        let (worker_tx, mut worker_rx) = mpsc::channel(1);
+        let _worker = match &worker {
+            Some(url) => Ok(crate::worker::spawn_pairing(
+                url.clone(),
+                offer.session_token,
+                worker_tx,
+            )),
+            None => Err(worker_tx),
+        };
         let mut early: VecDeque<(SocketAddr, Vec<u8>)> = VecDeque::new();
         let answer = {
             // Pinned once: dropping `/pair` mid-request would reset the phone's connection.
@@ -564,6 +581,7 @@ impl PendingHost {
                         Err(e) => return Err(e),
                     },
                     Some(a) = manual_rx.recv() => break a,
+                    Some(a) = worker_rx.recv() => break a,
                     _ = &mut deadline => return Err(RemoteError::Expired),
                     // Keeps the router's mapping for the advertised public address alive. Sent
                     // without waiting so `/pair` keeps being served; the reply is read below.
@@ -597,7 +615,7 @@ impl PendingHost {
                 }
             }
         };
-        connect(offer, answer, socket, local, Some(pair), early)
+        connect(offer, answer, socket, local, Some(pair), early, worker)
     }
 
     /// Connects with an answer already in hand, keeping the `/pair` listener for reconnects.
@@ -607,9 +625,18 @@ impl PendingHost {
             pair,
             socket,
             local,
+            worker,
             ..
         } = self;
-        connect(offer, answer, socket, local, Some(pair), VecDeque::new())
+        connect(
+            offer,
+            answer,
+            socket,
+            local,
+            Some(pair),
+            VecDeque::new(),
+            worker,
+        )
     }
 }
 
@@ -750,6 +777,7 @@ fn connect(
     local_rtc: LocalRtc,
     pair: Option<PairListener>,
     early: VecDeque<(SocketAddr, Vec<u8>)>,
+    worker: Option<String>,
 ) -> Result<RemoteHost, RemoteError> {
     let net = local_rtc.net_info();
     let local = socket.local_addr()?;
@@ -775,6 +803,7 @@ fn connect(
         local_rtc,
         pair,
         reconnect: None,
+        worker,
         socket,
         local,
         sas,
@@ -823,16 +852,26 @@ struct ReconnectHandle {
     rx: mpsc::Receiver<AnswerPayload>,
     token_tx: watch::Sender<ReconnectTokens>,
     task: JoinHandle<()>,
+    worker: Option<JoinHandle<()>>,
 }
 
 impl ReconnectHandle {
-    fn spawn(pair: PairListener, initial_token: [u8; 16], fingerprint: [u8; 32]) -> Self {
+    fn spawn(
+        pair: PairListener,
+        initial_token: [u8; 16],
+        fingerprint: [u8; 32],
+        worker: Option<String>,
+    ) -> Self {
         let (token_tx, token_rx) = watch::channel(ReconnectTokens {
             current: initial_token,
             previous: None,
         });
         let listener: ReconnectListener = pair.into_reconnect(token_rx, fingerprint);
         let (tx, rx) = mpsc::channel(4);
+        // The same answers, posted from anywhere: the worker follows token rotations itself.
+        let worker = worker.map(|url| {
+            crate::worker::spawn_reconnect(url, token_tx.subscribe(), fingerprint, tx.clone())
+        });
         let task = tokio::spawn(async move {
             while let Ok(answer) = listener.accept().await {
                 if tx.send(answer).await.is_err() {
@@ -840,13 +879,21 @@ impl ReconnectHandle {
                 }
             }
         });
-        Self { rx, token_tx, task }
+        Self {
+            rx,
+            token_tx,
+            task,
+            worker,
+        }
     }
 }
 
 impl Drop for ReconnectHandle {
     fn drop(&mut self) {
         self.task.abort();
+        if let Some(m) = &self.worker {
+            m.abort();
+        }
     }
 }
 
@@ -887,6 +934,8 @@ struct Driver {
     local_rtc: LocalRtc,
     pair: Option<PairListener>,
     reconnect: Option<ReconnectHandle>,
+    /// Heard alongside `/pair` for reconnects once the phone is approved.
+    worker: Option<String>,
     socket: UdpSocket,
     local: SocketAddr,
     sas: u16,
@@ -1412,8 +1461,12 @@ impl Driver {
             Control::Approve => self.approved = true,
             Control::EnableReconnect(token) => {
                 if let Some(pair) = self.pair.take() {
-                    self.reconnect =
-                        Some(ReconnectHandle::spawn(pair, token, self.peer_fingerprint));
+                    self.reconnect = Some(ReconnectHandle::spawn(
+                        pair,
+                        token,
+                        self.peer_fingerprint,
+                        self.worker.clone(),
+                    ));
                 }
             }
             Control::Reject => {

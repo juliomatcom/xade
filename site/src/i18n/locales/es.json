@@ -56,9 +56,9 @@
     },
     "web": {
       "title": "Xade Code Remote: controla Xade Code desde tu teléfono | Xade Code",
-      "description": "Controla tus sesiones de Xade Code desde un teléfono o navegador. Vincúlalos en tu red local y mantente conectado de forma peer-to-peer: sin cuenta, sin relay en la nube.",
+      "description": "Controla tus sesiones de Xade Code desde un teléfono o navegador, por Wi-Fi o datos móviles, en un enlace directo y cifrado punto a punto. Sin cuenta.",
       "ogTitle": "Xade Code Remote: controla Xade Code desde tu teléfono",
-      "ogDescription": "Lista, lee y dirige tus sesiones de Xade Code desde tu teléfono. Sin cuenta, sin relay en la nube."
+      "ogDescription": "Lista, lee y dirige tus sesiones de Xade Code desde tu teléfono. Directo y cifrado, sin cuenta."
     }
   },
   "layout": {
@@ -354,7 +354,7 @@
         },
         "remote": {
           "q": "¿Puedo controlar Xade Code desde mi teléfono?",
-          "a": "Sí. Remote Relay permite que un teléfono o cualquier navegador vea tus sesiones, lea las respuestas mientras se transmiten, envíe prompts, detenga un turno y apruebe permisos. Abre xadecode.com/remote, escanea el código QR que muestra Xade Code y confirma el mismo código de 4 dígitos en ambas pantallas. En el mismo Wi-Fi puedes enviar la respuesta con un toque; para usar una sesión con datos móviles, cambia tu teléfono a datos móviles antes de escanear y pega o comparte la respuesta en Xade Code. En cualquier caso, la conexión es un enlace directo y cifrado de punto a punto: sin cuenta ni relay en la nube, y ningún dato de sesión pasa por ningún servidor. Si cambias de red durante la sesión, el enlace se corta, así que vuelve a escanear."
+          "a": "Sí. Remote Relay permite que un teléfono o cualquier navegador vea tus sesiones, lea las respuestas mientras se transmiten, envíe prompts, detenga un turno y apruebe permisos. Abre xadecode.com/remote, escanea el código QR que muestra Xade Code y confirma el mismo código de 4 dígitos en ambas pantallas. Empareja por Wi-Fi o datos móviles sin copiar nada. Tus sesiones viajan por un enlace directo y cifrado punto a punto; solo la configuración cifrada de la conexión pasa por el Cloudflare Worker (que puede desactivarse o autoalojarse en settings.json) para que el emparejamiento y la reconexión entre redes móviles o pestañas cerradas funcionen automáticamente."
         }
       }
     },
@@ -507,7 +507,7 @@
       }
     },
     "networkTitle": "Qué toca la red",
-    "networkIntro": "Xade Code no tiene servidores propios. Estas son las peticiones de red que Xade Code y este sitio realizan o abren.",
+    "networkIntro": "El único servidor de Xade Code es un pequeño relevo que prepara las conexiones de Remote Relay. Estas son las peticiones de red que Xade Code y este sitio realizan o abren.",
     "network": {
       "n1": {
         "title": "Comprobación de versión al iniciar",
@@ -527,7 +527,7 @@
       },
       "n5": {
         "title": "Remote Relay (opcional)",
-        "body": "Remote Relay empareja tu teléfono con Xade Code por tu red local y luego mantiene entre ambos un enlace WebRTC cifrado de punto a punto. Para que los dos lados se encuentren, tu ordenador y tu teléfono envían cada uno una petición STUN a stun.cloudflare.com:3478 (Cloudflare), que por tanto ve ambas direcciones IP públicas; la petición no lleva datos de sesión, prompts ni mensajes. No hay servidor de señalización ni de relevo, y ningún dato de sesión llega a ningún servidor. La página xadecode.com/remote es estática: xadecode.com recibe los metadatos habituales de peticiones web de esa página, como cualquier página de este sitio."
+        "body": "Remote Relay conecta tu teléfono con Xade Code mediante un enlace WebRTC directo y cifrado de extremo a extremo. Para preparar ese enlace, Xade Code envía los datos de conexión de tu teléfono (direcciones de red y parámetros WebRTC) a través de un pequeño relevo en relay.xadecode.workers.dev (un Worker de Cloudflare). Los datos van cifrados con una clave que solo tienen tu teléfono y tu ordenador, así que el relevo no puede leerlos. Los conserva como máximo 2 minutos y no registra su contenido. Como cualquier petición web, Cloudflare ve las direcciones IP y los tiempos de estas peticiones. Chats, prompts y datos de sesión nunca pasan por el relevo. Puedes desactivarlo con \"remote\": {\"worker_url\": \"\"} en settings.json, o apuntar worker_url a tu propio despliegue (el código del Worker está en la carpeta worker/ del repositorio). Para que los dos lados se encuentren, tu ordenador y tu teléfono envían cada uno una petición STUN a stun.cloudflare.com:3478 (Cloudflare), que por tanto ve ambas direcciones IP públicas; la petición no lleva datos de sesión, prompts ni mensajes. La página xadecode.com/remote es estática: xadecode.com recibe los metadatos habituales de peticiones web de esa página, como cualquier página de este sitio."
       }
     },
     "verifyTitle": "Verifícalo tú mismo",
@@ -1396,8 +1396,8 @@
     "select_session": "Selecciona una sesión de la barra lateral para ver su transcripción y enviar mensajes.",
     "title_welcome": "Xade Code Remote Relay",
     "title_connect": "Conectar con Xade Code",
-    "pill": "Sin nube · Conexión directa",
-    "welcome_intro": "Controla tus sesiones de Xade Code desde este navegador. Vincula en tu red local; tus sesiones nunca pasan por un servidor en la nube.",
+    "pill": "Conexión directa punto a punto · Cifrada de extremo a extremo",
+    "welcome_intro": "Controla tus sesiones de Xade Code desde este navegador. Tus sesiones nunca pasan por un servidor.",
     "alert_invalid": "Ese enlace no es válido o ha caducado. Vuelve a empezar a compartir en tu ordenador.",
     "alert_closed": "Desconectado: escanea el QR de nuevo.",
     "alert_error": "No se pudo conectar: escanea el QR de nuevo.",
@@ -1405,15 +1405,18 @@
     "step2": "En Xade Code Desktop, haz clic en el icono del móvil en la barra superior (o abre el menú y elige **Remote Relay**) y luego en **Start sharing**.",
     "step3": "Escanea el código QR que muestra tu ordenador.",
     "step4": "Haz clic en **Allow** en tu ordenador solo si muestra el mismo código de 4 dígitos que esta página.",
-    "promise": "Sin cuenta ni servidor en la nube: conexión directa punto a punto. En tu red local se empareja con un toque; en datos móviles, copia o comparte la respuesta.",
+    "promise": "Sin cuenta. Tus sesiones se quedan en un enlace directo punto a punto; solo la configuración cifrada de la conexión pasa por un relevo.",
     "get_desktop": "Descarga Xade Code Desktop",
     "confirm_code": "Confirma este código en Xade Code Desktop y haz clic en **Allow**.",
     "code_differs": "Si los dígitos de tu ordenador son distintos, haz clic en Reject allí.",
     "code_aria": "Código de confirmación",
     "connect_wifi_btn": "Enviar por Wi-Fi",
+    "relay_sending": "Enviando a Xade Code…",
+    "relay_sent": "Enviado a Xade Code. Tu ordenador mostrará un código de 4 dígitos.",
+    "relay_failed": "No se pudo contactar con Xade Code automáticamente. Copia la respuesta en su lugar.",
     "preparing": "Preparando…",
     "code_hint": "Tu ordenador mostrará un código de 4 dígitos. Acéptalo solo cuando esta página muestre el mismo.",
-    "connect_help": "Copia o comparte la respuesta de abajo y pégala en Xade Code Desktop. Si estás en la misma red Wi-Fi, puedes enviarla por Wi-Fi en su lugar; eso no funciona con datos móviles. Para seguir usando la sesión con datos móviles (5G/4G), cambia tu teléfono a datos móviles antes de escanear. Si cambias de red durante la sesión, el enlace se corta; escanea de nuevo para reconectar.",
+    "connect_help": "Si el emparejamiento automático no se completa, copia o comparte la respuesta de abajo y pégala en Xade Code Desktop. En el mismo Wi-Fi también puedes enviarla por Wi-Fi.",
     "answer": "Respuesta",
     "copy_answer": "Copiar respuesta",
     "share_answer": "Compartir respuesta",
@@ -1430,9 +1433,9 @@
     "recent": "Recientes",
     "nothing_yet": "Todavía nada",
     "no_sessions": "Aún no hay sesiones.",
-    "side_note": "Vincula Xade Code Desktop para ver aquí tus sesiones abiertas y guardadas: chats individuales y equipos multimodelo. Usa la misma red local para configurarlo con un toque, o pega la respuesta para conectar con datos móviles.",
+    "side_note": "Vincula Xade Code Desktop para ver aquí tus sesiones abiertas y guardadas: chats individuales y equipos multimodelo, por Wi-Fi o datos móviles.",
     "net_mobile": "Móvil",
-    "leave_warning": "Salir de esta página cierra el enlace activo. En la misma Wi-Fi puedes pulsar Reconectar al volver.",
+    "leave_warning": "Salir de esta página cierra el enlace activo. Podrás reconectar al volver.",
     "untitled": "Sin título",
     "team": "Equipo",
     "session": "Sesión",

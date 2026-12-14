@@ -3,6 +3,9 @@
 
 export const VERSION = 1;
 export const QR_BASE_URL = "https://xadecode.com/remote/#";
+/// The worker a one-byte offer field names; the same constant as the default URL in the Rust crate.
+export const DEFAULT_WORKER_URL = "https://relay.xadecode.workers.dev";
+const MAX_WORKER_URL = 200;
 
 export interface Offer {
   fingerprint: Uint8Array; // 32
@@ -13,6 +16,7 @@ export interface Offer {
   udpPort: number;
   lanIps: string[]; // 1..=3 dotted IPv4, the first is the /pair target
   srflx: { ip: string; port: number } | null; // the public address a STUN server saw, if known
+  worker: string | null; // where the sealed answer is posted, if the desktop listens on one
 }
 
 export interface Candidate {
@@ -119,8 +123,23 @@ export function unpackOfferBytes(bytes: Uint8Array): Offer {
     if (flag === 1) srflx = { ip: ip4(r.take(4)), port: r.u16() };
     else if (flag !== 0) fail("bad srflx flag");
   }
+  // Offers from desktops without a worker end here.
+  let worker: string | null = null;
+  if (!r.done()) {
+    const flag = r.u8();
+    if (flag === 1) worker = DEFAULT_WORKER_URL;
+    else if (flag === 2) {
+      const len = r.u8();
+      if (len < 1 || len > MAX_WORKER_URL) fail("worker url length");
+      try {
+        worker = new TextDecoder("utf-8", { fatal: true }).decode(r.take(len));
+      } catch {
+        fail("worker url");
+      }
+    } else fail("bad worker flag");
+  }
   r.finish();
-  return { fingerprint, ufrag, pwd, sessionToken, httpPort, udpPort, lanIps, srflx };
+  return { fingerprint, ufrag, pwd, sessionToken, httpPort, udpPort, lanIps, srflx, worker };
 }
 
 export function packOfferBytes(o: Offer): Uint8Array {
@@ -141,6 +160,13 @@ export function packOfferBytes(o: Offer): Uint8Array {
     pushU16(out, o.srflx.port);
   } else {
     out.push(0);
+  }
+  if (o.worker === DEFAULT_WORKER_URL) {
+    out.push(1);
+  } else if (o.worker !== null) {
+    const url = new TextEncoder().encode(o.worker);
+    if (url.length < 1 || url.length > MAX_WORKER_URL) fail("worker url length");
+    out.push(2, url.length, ...url);
   }
   return Uint8Array.from(out);
 }

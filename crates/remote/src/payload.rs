@@ -80,7 +80,12 @@ pub struct OfferPayload {
     /// The public address a STUN server saw the UDP socket from, if it could be learned. It
     /// lets the phone reach the computer across NATs once paired.
     pub srflx: Option<(Ipv4Addr, u16)>,
+    /// The worker the phone posts its sealed answer to, when the desktop listens on one.
+    pub worker: Option<String>,
 }
+
+/// Longest custom worker URL an offer carries; the default one costs a single byte.
+const MAX_WORKER_URL: usize = 200;
 
 impl OfferPayload {
     pub fn pack_bytes(&self) -> Result<Vec<u8>, RemoteError> {
@@ -108,6 +113,18 @@ impl OfferPayload {
                 out.push(1);
                 out.extend_from_slice(&ip.octets());
                 out.extend_from_slice(&port.to_be_bytes());
+            }
+        }
+        match self.worker.as_deref() {
+            None => {}
+            Some(crate::worker::DEFAULT_URL) => out.push(1),
+            Some(url) => {
+                if url.is_empty() || url.len() > MAX_WORKER_URL {
+                    return bad("worker url length");
+                }
+                out.push(2);
+                out.push(url.len() as u8);
+                out.extend_from_slice(url.as_bytes());
             }
         }
         Ok(out)
@@ -143,6 +160,24 @@ impl OfferPayload {
                 _ => return bad("bad srflx flag"),
             }
         };
+        // Offers from desktops without a worker end here.
+        let worker = if r.0.is_empty() {
+            None
+        } else {
+            match r.u8()? {
+                1 => Some(crate::worker::DEFAULT_URL.to_string()),
+                2 => {
+                    let len = usize::from(r.u8()?);
+                    if len == 0 || len > MAX_WORKER_URL {
+                        return bad("worker url length");
+                    }
+                    let url = std::str::from_utf8(r.take(len)?)
+                        .map_err(|_| RemoteError::Payload("worker url"))?;
+                    Some(url.to_string())
+                }
+                _ => return bad("bad worker flag"),
+            }
+        };
         r.finish()?;
         Ok(Self {
             fingerprint,
@@ -153,6 +188,7 @@ impl OfferPayload {
             udp_port,
             lan_ips,
             srflx,
+            worker,
         })
     }
 
@@ -292,6 +328,7 @@ pub(crate) mod fixtures {
             udp_port: 50000,
             lan_ips: vec![Ipv4Addr::new(192, 168, 1, 23), Ipv4Addr::new(10, 0, 0, 5)],
             srflx: Some((Ipv4Addr::new(203, 0, 113, 42), 51234)),
+            worker: None,
         }
     }
 
@@ -394,6 +431,36 @@ mod tests {
         let mut o = sample_offer();
         o.lan_ips.clear();
         assert!(o.pack().is_err());
+    }
+
+    #[test]
+    fn offer_carries_the_worker() {
+        let base = sample_offer().pack_bytes().unwrap().len();
+        let default = OfferPayload {
+            worker: Some(crate::worker::DEFAULT_URL.into()),
+            ..sample_offer()
+        };
+        let bytes = default.pack_bytes().unwrap();
+        assert_eq!(bytes.len(), base + 1);
+        assert_eq!(OfferPayload::unpack_bytes(&bytes).unwrap(), default);
+        let custom = OfferPayload {
+            worker: Some("http://127.0.0.1:8787".into()),
+            ..sample_offer()
+        };
+        let bytes = custom.pack_bytes().unwrap();
+        assert_eq!(bytes.len(), base + 2 + 21);
+        assert_eq!(OfferPayload::unpack_bytes(&bytes).unwrap(), custom);
+        for n in base + 1..bytes.len() {
+            assert!(OfferPayload::unpack_bytes(&bytes[..n]).is_err(), "len {n}");
+        }
+        let mut v = bytes.clone();
+        v[base] = 3;
+        assert!(OfferPayload::unpack_bytes(&v).is_err());
+        let too_long = OfferPayload {
+            worker: Some(format!("https://{}", "a".repeat(200))),
+            ..sample_offer()
+        };
+        assert!(too_long.pack_bytes().is_err());
     }
 
     #[test]

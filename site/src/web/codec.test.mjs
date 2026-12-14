@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import {
   b64urlDecode,
+  DEFAULT_WORKER_URL,
   b64urlEncode,
   formatSas,
   packAnswer,
@@ -37,6 +38,7 @@ const sampleOffer = () => ({
   udpPort: 50000,
   lanIps: ["192.168.1.23", "10.0.0.5"],
   srflx: { ip: "203.0.113.42", port: 51234 },
+  worker: null,
 });
 const sampleAnswer = () => ({
   fingerprint: Uint8Array.from({ length: 32 }, (_, i) => 0xff - i),
@@ -53,6 +55,31 @@ test("offer matches the Rust golden bytes and round-trips", () => {
   assert.equal(tokenHex(sampleOffer()).slice(0, 6), "a0a1a2");
   assert.ok(!packOffer(sampleOffer()).includes("="));
   assert.ok((QR_BASE_URL + packOffer(sampleOffer())).startsWith("https://xadecode.com/remote/#"));
+});
+
+test("offer carries the optional worker", () => {
+  const base = packOfferBytes(sampleOffer());
+  const dflt = { ...sampleOffer(), worker: DEFAULT_WORKER_URL };
+  const bytes = packOfferBytes(dflt);
+  assert.equal(bytes.length, base.length + 1);
+  assert.equal(bytes[base.length], 1);
+  assert.deepEqual(unpackOfferBytes(bytes), dflt);
+  const custom = { ...sampleOffer(), worker: "http://127.0.0.1:8787" };
+  const cb = packOfferBytes(custom);
+  assert.equal(cb.length, base.length + 2 + 21);
+  assert.deepEqual(unpackOfferBytes(cb), custom);
+  assert.deepEqual(unpackOffer(packOffer(custom)), custom);
+  // A cut anywhere inside the field is rejected; cut before it is a plain old offer.
+  for (let n = base.length + 1; n < cb.length; n++) assert.throws(() => unpackOfferBytes(cb.slice(0, n)), `len ${n}`);
+  assert.deepEqual(unpackOfferBytes(cb.slice(0, base.length)), sampleOffer());
+  const withByte = (b, i, v) => Uint8Array.from(b, (x, j) => (j === i ? v : x));
+  assert.throws(() => unpackOfferBytes(withByte(cb, base.length, 3)), "bad flag");
+  assert.throws(() => unpackOfferBytes(withByte(cb, base.length + 1, 0)), "empty url");
+  assert.throws(() => unpackOfferBytes(withByte(cb, base.length + 1, 201)), "url too long");
+  assert.throws(() => unpackOfferBytes(Uint8Array.from([...bytes, 0])), "trailing byte");
+  assert.throws(() => unpackOfferBytes(Uint8Array.from([...base, 2, 2, 0xff, 0xfe])), "not UTF-8");
+  assert.throws(() => packOffer({ ...sampleOffer(), worker: "https://" + "a".repeat(200) }));
+  assert.throws(() => packOffer({ ...sampleOffer(), worker: "" }));
 });
 
 test("answer matches the Rust golden bytes and round-trips", () => {

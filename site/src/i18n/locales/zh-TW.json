@@ -56,9 +56,9 @@
     },
     "web": {
       "title": "Xade Code Remote：從手機控制 Xade Code | Xade Code",
-      "description": "從手機或瀏覽器控制你的 Xade Code 工作階段。先在區域網路上配對，之後透過點對點連線保持連接：不需帳號，也沒有雲端中繼。",
+      "description": "透過 Wi-Fi 或行動數據，從手機或瀏覽器控制你的 Xade Code 工作階段，使用直接加密的點對點連線。無需帳號。",
       "ogTitle": "Xade Code Remote：從手機控制 Xade Code",
-      "ogDescription": "在手機上列出、閱讀並操控你的 Xade Code 工作階段。不需帳號，也沒有雲端中繼。"
+      "ogDescription": "在手機上列出、閱讀並操控你的 Xade Code 工作階段。直接且加密，無需帳號。"
     }
   },
   "layout": {
@@ -354,7 +354,7 @@
         },
         "remote": {
           "q": "我可以用手機控制 Xade Code 嗎？",
-          "a": "可以。Remote Relay 讓手機或任何瀏覽器列出你的工作階段、即時讀取串流內容、送出提示、停止當前回合並核准權限。開啟 xadecode.com/remote，掃描 Xade Code 顯示的 QR 碼，並在兩個畫面上確認相同的 4 位數代碼。在同一個 Wi-Fi 上，一鍵即可送出回應；若要在行動數據上使用工作階段，請在掃描前將手機切換至行動數據，並將回應貼上或分享到 Xade Code。無論哪種方式，連線都是直接的加密點對點連結：無需帳號、不經過雲端中繼，工作階段資料也不會經過任何伺服器。工作階段中途切換網路會中斷連結，請重新掃描。"
+          "a": "可以。Remote Relay 讓手機或任何瀏覽器列出你的工作階段、即時讀取串流內容、送出提示、停止當前回合並核准權限。開啟 xadecode.com/remote，掃描 Xade Code 顯示的 QR 碼，並在兩個畫面上確認相同的 4 位數代碼。透過 Wi-Fi 或行動數據配對，無需複製任何內容。工作階段會經過直接的加密點對點連線；只有加密的連線設定會經過 Xade Code 的中繼。"
         }
       }
     },
@@ -507,7 +507,7 @@
       }
     },
     "networkTitle": "哪些項目會接觸網路",
-    "networkIntro": "Xade Code 沒有自己的伺服器。以下為 Xade Code 與本網站發出或開啟的網路請求。",
+    "networkIntro": "Xade Code 唯一的伺服器是一個用來建立 Remote Relay 連線的小型中繼。以下為 Xade Code 與本網站發出或開啟的網路請求。",
     "network": {
       "n1": {
         "title": "啟動時的版本檢查",
@@ -527,7 +527,7 @@
       },
       "n5": {
         "title": "Remote Relay（選用）",
-        "body": "若你從 Remote Relay 開始分享，手機會透過本機區域網路與 Xade Code 配對，接著維持一條加密的點對點 WebRTC 連線。為了讓雙方找到彼此，電腦與手機各會向 stun.cloudflare.com:3478（Cloudflare）發出一次 STUN 請求，因此 Cloudflare 會看到兩者的公開 IP 位址；該請求不含任何工作階段資料、提示或訊息。沒有信令或中繼伺服器，也沒有任何工作階段資料會經過任何伺服器。xadecode.com/remote 頁面為靜態頁面；與本站其他頁面相同，xadecode.com 會收到該頁面的一般網頁請求中繼資料。"
+        "body": "Remote Relay 讓手機與 Xade Code 之間建立直接的端對端加密 WebRTC 連線。為了建立此連線，Xade Code 會透過位於 relay.xadecode.workers.dev（Cloudflare Worker）的小型中繼，傳送手機的連線資料（網路位址與 WebRTC 參數）。這些資料以只有手機與電腦持有的金鑰加密，因此中繼無法讀取；中繼最多保存 2 分鐘，且不記錄其內容。與任何網頁請求相同，Cloudflare 會看到這些請求的 IP 位址與時間。聊天、提示與工作階段資料永遠不會經過中繼。你可以在 settings.json 中設定 \"remote\": {\"worker_url\": \"\"} 來關閉中繼，或將 worker_url 指向你自己的部署（Worker 原始碼位於儲存庫的 worker/ 資料夾）。為了讓雙方找到彼此，電腦與手機都會向 stun.cloudflare.com:3478（Cloudflare）發送 STUN 請求，因此 Cloudflare 會看到雙方的 IP 位址。xadecode.com/remote 頁面為靜態頁面；與本站其他頁面相同，xadecode.com 會收到該頁面的一般網頁請求中繼資料。"
       }
     },
     "verifyTitle": "自行驗證",
@@ -1396,8 +1396,8 @@
     "select_session": "從側邊欄選擇一個工作階段，即可查看對話紀錄並傳送訊息。",
     "title_welcome": "Xade Code Remote Relay",
     "title_connect": "連線到 Xade Code",
-    "pill": "無雲端 · 直接點對點",
-    "welcome_intro": "從這個瀏覽器控制你的 Xade Code 工作階段。在本地網路上配對；你的工作階段永遠不會經過雲端伺服器。",
+    "pill": "直接點對點 · 端對端加密",
+    "welcome_intro": "從這個瀏覽器控制你的 Xade Code 工作階段。你的工作階段永遠不會經過伺服器。",
     "alert_invalid": "這個連結無效或已過期。請在電腦上重新開始分享。",
     "alert_closed": "已中斷連線，請重新掃描 QR code。",
     "alert_error": "無法連線，請重新掃描 QR code。",
@@ -1405,15 +1405,18 @@
     "step2": "在 Xade Code Desktop 中，點選上方列的手機圖示（或開啟選單並選擇 **Remote Relay**），然後點選 **Start sharing**。",
     "step3": "掃描電腦上顯示的 QR code。",
     "step4": "只有當電腦顯示的 4 位數代碼與本頁相同時，才在電腦上點選 **Allow**。",
-    "promise": "無需帳號、無雲端中繼：在本地網路配對一次即可一鍵設定，之後點對點保持連線。",
+    "promise": "無需帳號。你的工作階段停留在直接的點對點連線上；只有加密的連線設定會經過中繼。",
     "get_desktop": "取得 Xade Code Desktop",
     "confirm_code": "在 Xade Code Desktop 上確認此代碼，然後點選 **Allow**。",
     "code_differs": "如果電腦上的數字不同，請在那裡點選 Reject。",
     "code_aria": "確認代碼",
     "connect_wifi_btn": "改用 Wi-Fi 傳送",
+    "relay_sending": "正在傳送至 Xade Code…",
+    "relay_sent": "已傳送至 Xade Code。你的電腦會顯示 4 位數代碼。",
+    "relay_failed": "無法自動連上 Xade Code。請改為複製回應。",
     "preparing": "準備中…",
     "code_hint": "電腦接著會顯示 4 位數代碼。只有當本頁顯示相同代碼時，才允許連線。",
-    "connect_help": "複製或分享下方的回應，然後貼到 Xade Code Desktop。若與電腦在同一個 Wi-Fi 下，也可以改用 Wi-Fi 傳送；行動數據下無法使用。若要在行動數據（5G/4G）上繼續使用此工作階段，請在掃描前將手機切換至行動數據。工作階段中途切換網路會中斷連結；請重新掃描以恢復連線。",
+    "connect_help": "Xade Code 會自動取得你的回應。若未成功，請複製或分享下方的回應，貼到 Xade Code Desktop，或改用 Wi-Fi 傳送。工作階段中途切換網路會中斷連線；請重新掃描以恢復連線。",
     "answer": "回應",
     "copy_answer": "複製回應",
     "share_answer": "分享回應",
@@ -1430,9 +1433,9 @@
     "recent": "最近",
     "nothing_yet": "尚無內容",
     "no_sessions": "還沒有工作階段。",
-    "side_note": "與 Xade Code Desktop 配對，即可在此查看開啟中與已儲存的工作階段：單人對話與多模型團隊。使用同一個本地網路可一鍵設定，或貼上回應以透過行動數據連線。",
+    "side_note": "與 Xade Code Desktop 配對，即可在此查看開啟中與已儲存的工作階段：單人對話與多模型團隊，Wi-Fi 或行動數據皆可使用。",
     "net_mobile": "行動數據",
-    "leave_warning": "離開此頁面會關閉目前的連線。在同一個 Wi-Fi 下，返回時可點擊「重新連線」。",
+    "leave_warning": "離開此頁面會關閉目前的連線。返回時即可重新連線。",
     "untitled": "未命名",
     "team": "團隊",
     "session": "工作階段",

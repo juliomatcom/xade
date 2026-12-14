@@ -1,16 +1,16 @@
 # Remote Relay
 
-Remote Relay lets you watch and drive your Xade Code sessions from a phone or any browser, on your local network (Wi-Fi or Ethernet) or over mobile data (5G/4G). There is no cloud server and no account: the phone talks straight to your computer.
+Remote Relay lets you watch and drive your Xade Code sessions from a phone or any browser, on your local network (Wi-Fi or Ethernet) or over mobile data (5G/4G). There is no account. Sessions travel straight between your phone and your computer over a direct encrypted peer-to-peer WebRTC link; only the encrypted connection setup passes through a relay.
 
 ## Pair a phone
 
 1. Use any network on the phone: the same Wi-Fi as the computer, or mobile data (5G/4G).
 2. In Xade Code, click the phone icon in the top bar (or open the app menu and choose **Remote Relay**), then click **Start sharing**.
-3. Scan the QR code with the phone's camera and open the link. Copy or share the answer the page shows and paste it into Xade Code Desktop. On the same Wi-Fi you can tap **Send over Wi-Fi instead**.
+3. Scan the QR code with the phone's camera and open the link. By default, the page sends the encrypted connection answer to Xade Code automatically through the pairing worker; if that fails or the worker is disabled, copy or share the answer into Xade Code Desktop (or tap **Send over Wi-Fi instead** on the same Wi-Fi).
 4. The phone shows a 4-digit code. Xade Code shows one too.
 5. Click **Allow** in Xade Code only if both show the same digits. If the phone shows a different code, or none, click **Reject**.
 
-If the link does not open the connection, copy the answer shown on the phone and paste it into Xade Code's **Or paste the answer** field, then click **Pair**.
+If automatic handoff is unavailable, copy the answer shown on the phone and paste it into Xade Code's **Or paste the answer** field, then click **Pair**.
 
 The QR code expires after one minute; **New code** makes another. A pasted answer is still accepted for three minutes, enough to copy it over from a phone on mobile data. Pairing admits one phone at a time.
 
@@ -30,7 +30,9 @@ The phone never sees your settings, credentials or quota. Typed text and screens
 
 ## Privacy
 
-- **No server, no account:** Once connected, all chat traffic goes straight between your phone and your computer over an encrypted peer-to-peer link. During pairing only, Xade Code and the phone page each send one tiny ping to `stun.cloudflare.com:3478` so they can find their public addresses (needed when pairing over mobile data). Cloudflare sees both public IP addresses during that ping, but it is never called again once connected and zero session data ever touches any server.
+- **Sessions never touch a server:** Once connected, all chat traffic goes straight between your phone and your computer over an encrypted peer-to-peer WebRTC link. Chats, prompts and all session data never go through the relay or any server; the relay carries only the encrypted connection setup (see below). STUN requests to `stun.cloudflare.com:3478` are still sent during pairing only.
+- **Connection setup (STUN & pairing worker):** To find their public addresses, Xade Code and the phone page each send a STUN request to `stun.cloudflare.com:3478` (Cloudflare sees both public IP addresses). Unless disabled in `settings.json`, an encrypted connection handoff (under 1 KiB, expires after 120 seconds, encrypted with a key derived from your session token) also passes through a Cloudflare Worker (`relay.xadecode.workers.dev`) so pairing and reconnecting over mobile data work automatically without copying answers or forwarding router ports. Cloudflare sees IP addresses and request timing, never the decrypted handoff, prompts, files, or session data.
+- **Self-host or disable the worker:** Set `"remote": {"worker_url": "https://your-worker.workers.dev"}` in `settings.json` to use your own Cloudflare Worker (the `worker/` folder in this repository), or set `"remote": {"worker_url": ""}` to disable it completely and rely only on direct Wi-Fi / pasted answers / router port forwarding.
 - The page on `xadecode.com/remote` is static. It runs in your phone's browser and only receives what your computer sends it over the peer-to-peer link.
 - The link is encrypted, and the 4-digit code ties it to the QR code you scanned. Until you click Allow, Xade Code ignores everything the phone sends and sends it nothing.
 - The QR code includes your computer's public address as well as its local one, plus a one-time token. It expires with the code, but do not share a picture of it.
@@ -38,18 +40,32 @@ The phone never sees your settings, credentials or quota. Typed text and screens
 
 ## Away from your network
 
-Pairing works on the same local network (Wi-Fi or Ethernet) or, if you switch your phone to mobile data (5G/4G) before scanning, over mobile data. Because there is no relay server, direct mobile connections work through most home routers, though some mobile carriers or strict office/hotel networks block them. If you switch networks mid-session, the page automatically retries reconnecting; if your router or mobile carrier blocks direct dial-back, tap **Reconnect over Wi-Fi** or scan again.
+Pairing and reconnecting work on the same local network (Wi-Fi or Ethernet) or over mobile data (5G/4G), including after switching networks or closing the browser tab. With the default pairing worker enabled, the desktop learns your phone's new address automatically and dials out through your home router. Xade Code's relay hands your phone's connection details to your computer, so pairing and reconnecting over mobile data need no copying and, usually, no port forward. If you disable `worker_url` in `settings.json`, direct mobile reconnects after a closed tab require UPnP or one UDP port-forward rule on your home router.
 
 ### Reconnecting over mobile data
+
+With the relay on (the default), a reopened phone tab sends its new address through the relay and your computer dials it back, so the router steps below are only needed when the relay is turned off or your carrier blocks direct connections.
 
 Many home routers only let in traffic from an address your computer has already sent to. While the phone is in the background, Xade Code keeps its connection open and keeps calling it until the phone comes back or you click **Disconnect**; the page resumes that same connection, so it keeps its port. If the browser tab was closed, the phone comes back on a new port and the reconnect may be dropped. Two settings in `settings.json` fix that by opening the Remote Relay's port:
 
 - `"remote": {"port_mapping": true}` (the default) asks your router to open the port automatically through UPnP or NAT-PMP. It works when UPnP is turned on in your router; the port closes again when sharing stops.
 - `"remote": {"udp_port": …}` is the UDP port Xade Code uses. The first time a phone connects, the free port it picked is saved here, so it stays the same from then on. Add one port-forward rule on your router for that port (UDP, same port, to your computer) and reconnecting works even with UPnP off. Change the number to use another port; set `0` to pick a new free one at the next connection.
+- `"remote": {"worker_url": "…"}` is the relay Xade Code uses (default `https://relay.xadecode.workers.dev`); set your own deployment's URL (source in `worker/`), or `""` to turn it off.
 
 #### Forward the port on your router (once)
 
 Do this if the Remote Relay dialog says **not forwarded by the router** and you want a closed or reopened phone tab to reconnect over mobile data. It is not needed on Wi-Fi, or when the phone only went to the background.
+
+The phone sends from whatever address and port its carrier gives it, and that can change. Your router accepts anything that arrives on the forwarded port and passes it to your computer, so only the computer's port needs a rule, never the phone's.
+
+```text
+Phone on 5G
+198.51.100.24:any port      (changes, never forwarded)
+        ↓
+Your router 203.0.113.7:65063
+        ↓  rule: UDP 65063 to this computer
+Your computer 192.168.2.12:65063 (Xade Code)
+```
 
 1. Connect your phone once, so the port is saved. Open the Remote Relay dialog and read the **This computer** line, for example `192.168.2.12:65063`: the first part is your computer's local IP, the number after `:` is the port.
 2. Give your computer a fixed local IP: in your router's settings, add a DHCP reservation (sometimes called *static lease* or *address reservation*) for this computer. Otherwise the router may hand it a different IP later and the rule stops working.

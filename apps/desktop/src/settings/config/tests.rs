@@ -795,6 +795,27 @@ fn remote_block_sets_the_relay_port_and_mapping() {
 }
 
 #[test]
+fn remote_worker_defaults_on_and_can_be_moved_or_turned_off() {
+    assert_eq!(
+        Config::default().remote_worker_url.as_deref(),
+        Some(xade_remote::worker::DEFAULT_URL)
+    );
+    let moved = Config::parse(r#"{"remote":{"worker_url":"http://127.0.0.1:8787/"}}"#).unwrap();
+    assert_eq!(
+        moved.remote_worker_url.as_deref(),
+        Some("http://127.0.0.1:8787")
+    );
+    let off = Config::parse(r#"{"remote":{"worker_url":""}}"#).unwrap();
+    assert_eq!(off.remote_worker_url, None);
+    for bad in [
+        r#"{"remote":{"worker_url":"ftp://x"}}"#,
+        r#"{"remote":{"worker_url":false}}"#,
+    ] {
+        assert!(Config::parse(bad).is_err(), "{bad}");
+    }
+}
+
+#[test]
 fn remote_udp_port_is_saved_into_the_remote_block() {
     // No block yet: added, and the file still parses to the port.
     let added = file::with_remote_udp_port("{\n  \"show_fps\": true\n}", 47832).unwrap();

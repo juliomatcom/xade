@@ -56,9 +56,9 @@
     },
     "web": {
       "title": "Xade Code Remote: control Xade Code from your phone | Xade Code",
-      "description": "Control your Xade Code sessions from a phone or browser. Pair on your local network, then stay connected peer-to-peer: no account, no cloud relay.",
+      "description": "Control your Xade Code sessions from a phone or browser over Wi-Fi or mobile data, on a direct encrypted peer-to-peer link. No account.",
       "ogTitle": "Xade Code Remote: control Xade Code from your phone",
-      "ogDescription": "List, read and drive your Xade Code sessions from your phone. No account, no cloud relay."
+      "ogDescription": "List, read and drive your Xade Code sessions from your phone. Direct and encrypted, no account."
     }
   },
   "layout": {
@@ -302,7 +302,7 @@
         },
         "remote": {
           "q": "Can I control Xade Code from my phone?",
-          "a": "Yes. Remote Relay lets a phone or any browser list your sessions, read them as they stream, send prompts, stop a turn and approve permissions. Open xadecode.com/remote, scan the QR code Xade Code shows and confirm the same 4-digit code on both screens. On the same Wi-Fi you can send the answer with one tap; to use a session over mobile data, switch your phone to mobile data before scanning and paste or share the answer into Xade Code. Either way the connection is a direct encrypted peer-to-peer link: no account and no cloud relay, and no session data goes through any server. Switching networks mid-session ends the link, so scan again."
+          "a": "Yes. Remote Relay lets a phone or any browser list your sessions, read them as they stream, send prompts, stop a turn and approve permissions. Open xadecode.com/remote, scan the QR code Xade Code shows and confirm the same 4-digit code on both screens. It pairs over Wi-Fi or mobile data without copying anything. Your sessions travel on a direct encrypted peer-to-peer link; only the encrypted connection setup passes through Xade Code's relay."
         },
         "free": {
           "q": "Is Xade Code free? Do I need a subscription?",
@@ -507,7 +507,7 @@
       }
     },
     "networkTitle": "What touches the network",
-    "networkIntro": "Xade Code has no servers of its own. These are the network requests Xade Code and this site make or open.",
+    "networkIntro": "Xade Code's only server is a small relay that sets up Remote Relay connections. These are the network requests Xade Code and this site make or open.",
     "network": {
       "n1": {
         "title": "Release check on startup",
@@ -527,7 +527,7 @@
       },
       "n5": {
         "title": "Remote Relay (optional)",
-        "body": "Remote Relay pairs your phone with Xade Code over your local network, then keeps an encrypted peer-to-peer WebRTC link between them. To let the two sides find each other, your computer and your phone each send one STUN request to stun.cloudflare.com:3478 (Cloudflare), which therefore sees both public IP addresses; the request carries no session data, prompts or messages. There is no signaling or relay server, and no session data ever touches any server. The page at xadecode.com/remote is static: xadecode.com receives the usual web request metadata for it, like any page of this site."
+        "body": "Remote Relay connects your phone to Xade Code over a direct, end-to-end encrypted WebRTC link. To set that link up, Xade Code sends your phone's connection details (network addresses and WebRTC parameters) through a small relay at relay.xadecode.workers.dev (a Cloudflare Worker). The details are encrypted with a key only your phone and computer hold, so the relay cannot read them. It holds them for at most 2 minutes and does not log their contents. Like any web request, Cloudflare sees the IP addresses and timing of these requests. Chats, prompts and session data never go through the relay. You can turn the relay off with \"remote\": {\"worker_url\": \"\"} in settings.json, or point worker_url at your own deployment (the Worker's source is in the repo's worker/ folder). To let the two sides find each other, your computer and your phone each send one STUN request to stun.cloudflare.com:3478 (Cloudflare), which therefore sees both public IP addresses; the request carries no session data, prompts or messages. The page at xadecode.com/remote is static: xadecode.com receives the usual web request metadata for it, like any page of this site."
       }
     },
     "verifyTitle": "Verify it yourself",
@@ -1396,8 +1396,8 @@
     "select_session": "Select a session from the sidebar to view its transcript and send messages.",
     "title_welcome": "Xade Code Remote Relay",
     "title_connect": "Connect to Xade Code",
-    "pill": "Zero cloud · Direct peer-to-peer",
-    "welcome_intro": "Control your Xade Code sessions from this browser. Pair on your local network; your sessions never go through a cloud server.",
+    "pill": "Direct peer-to-peer · End-to-end encrypted",
+    "welcome_intro": "Control your Xade Code sessions from this browser. Your sessions never go through a server.",
     "alert_invalid": "That link is not valid or has expired. Start sharing again on your computer.",
     "alert_closed": "Disconnected — scan the QR again.",
     "alert_error": "Could not connect — scan the QR again.",
@@ -1405,15 +1405,18 @@
     "step2": "In Xade Code Desktop, click the mobile icon in the top bar (or open the menu and choose **Remote Relay**), then click **Start sharing**.",
     "step3": "Scan the QR code shown on your computer.",
     "step4": "Click **Allow** on your computer only if it shows the same 4-digit code as this page.",
-    "promise": "No account, no cloud relay: pair on your local network for one-tap setup, then stay connected peer-to-peer.",
+    "promise": "No account. Your sessions stay on a direct peer-to-peer link; only the encrypted connection setup passes through a relay.",
     "get_desktop": "Get Xade Code Desktop",
     "confirm_code": "Confirm this code on Xade Code Desktop and click **Allow**.",
     "code_differs": "If the digits on your computer differ, click Reject there.",
     "code_aria": "Confirmation code",
     "connect_wifi_btn": "Send over Wi-Fi instead",
+    "relay_sending": "Sending to Xade Code…",
+    "relay_sent": "Sent to Xade Code. Your computer will show a 4-digit code.",
+    "relay_failed": "Couldn't reach Xade Code automatically. Copy the answer instead.",
     "preparing": "Preparing…",
     "code_hint": "Your computer will then show a 4-digit code. Allow it only once this page shows the same code.",
-    "connect_help": "Copy or share the answer below and paste it into Xade Code Desktop. On the same Wi-Fi you can send it over Wi-Fi instead; that does not work on mobile data. To keep using the session on mobile data (5G/4G), switch your phone to mobile data before scanning. Switching networks mid-session ends the link; scan again to reconnect.",
+    "connect_help": "Xade Code gets your answer automatically. If it doesn't, copy or share the answer below and paste it into Xade Code Desktop, or send it over Wi-Fi. Switching networks mid-session ends the link; scan again to reconnect.",
     "answer": "Answer",
     "copy_answer": "Copy answer",
     "share_answer": "Share answer",
@@ -1430,9 +1433,9 @@
     "recent": "Recent",
     "nothing_yet": "Nothing yet",
     "no_sessions": "No sessions yet.",
-    "side_note": "Pair with Xade Code Desktop to see your open and stored sessions here: solo chats and multi-model teams. Use the same local network for one-tap setup, or paste the answer to connect over mobile data.",
+    "side_note": "Pair with Xade Code Desktop to see your open and stored sessions here: solo chats and multi-model teams, over Wi-Fi or mobile data.",
     "net_mobile": "Mobile",
-    "leave_warning": "Leaving this page closes the active link. On the same Wi-Fi, you can tap Reconnect when you return.",
+    "leave_warning": "Leaving this page closes the active link. You can reconnect when you return.",
     "untitled": "Untitled",
     "team": "Team",
     "session": "Session",

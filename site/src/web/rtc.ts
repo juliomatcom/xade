@@ -2,7 +2,7 @@
 // speaks the chunked JSON protocol on it. The only outside call is one STUN lookup of this
 // device's public address; no session data goes through any server.
 
-import { formatSas, packAnswer, sasCode, tokenHex } from "./codec.ts";
+import { formatSas, packAnswerBytes, b64urlEncode, sasCode, tokenHex } from "./codec.ts";
 import type { Offer } from "./codec.ts";
 import { Chunker, Reassembler } from "./chunk.ts";
 import { offerToSdp, parseAnswerSdp } from "./sdp.ts";
@@ -171,6 +171,8 @@ export interface Prepared {
   pc: RTCPeerConnection;
   dc: RTCDataChannel;
   packedAnswer: string;
+  /// The same answer as raw bytes, what the worker relay seals.
+  answerBytes: Uint8Array;
   pairUrl: string;
   /// The 4 digits both screens must show.
   sas: string;
@@ -244,7 +246,8 @@ export async function prepare(offer: Offer, tokenOverride?: string, savedCreds?:
   const sdp = pc.localDescription?.sdp;
   if (!sdp) throw new Error("no local description");
   const answer = parseAnswerSdp(sdp);
-  const packedAnswer = packAnswer(answer);
+  const answerBytes = packAnswerBytes(answer);
+  const packedAnswer = b64urlEncode(answerBytes);
   const sas = formatSas(await sasCode(offer.fingerprint, answer.fingerprint));
   const tok = tokenOverride ?? tokenHex(offer);
   const pairUrl = `http://${offer.lanIps[0]}:${offer.httpPort}/pair?t=${tok}&ans=${packedAnswer}`;
@@ -252,6 +255,7 @@ export async function prepare(offer: Offer, tokenOverride?: string, savedCreds?:
     pc,
     dc,
     packedAnswer,
+    answerBytes,
     pairUrl,
     sas,
     certPersisted,
