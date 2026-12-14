@@ -135,7 +135,7 @@ export function Reconnect({
         <Hero title={t("title_reconnect")} />
         <p className="muted">{t("reconnect_stopped")}</p>
         <p className="muted small">
-          <a href={TROUBLESHOOT_URL} target="_blank" rel="noopener">{t("reconnect_help")}<ExternalIcon /></a>
+          <HelpLink text={t("reconnect_help")} />
         </p>
         <button className="primary big" onClick={onRetry}>
           {t("try_again")}
@@ -155,10 +155,12 @@ export function Reconnect({
         </p>
       </div>
       {snapshot.hint === "blocked" && (
-        <p className="muted small">
-          {t("reconnect_hint")}{" "}
-          <a href={TROUBLESHOOT_URL} target="_blank" rel="noopener">{t("reconnect_help")}<ExternalIcon /></a>
-        </p>
+        <>
+          <p className="muted small">{t("reconnect_hint")}</p>
+          <p className="muted small">
+            <HelpLink text={t("reconnect_help")} />
+          </p>
+        </>
       )}
       {snapshot.hint === "slow" && <p className="muted small">{t("reconnect_slow")}</p>}
       {showDiag && <p className="muted small" style={{ fontFamily: "ui-monospace, monospace" }}>{diagnostic(snapshot, prepared)}</p>}
@@ -167,6 +169,24 @@ export function Reconnect({
       </button>
       <button onClick={onStop}>{t("stop")}</button>
     </div>
+  );
+}
+
+/** The troubleshooting link; its last word and the external icon never wrap apart. */
+function HelpLink({ text }: { text: string }) {
+  // Scripts without spaces (Chinese) keep just the last character with the icon.
+  const space = text.lastIndexOf(" ");
+  const cut = space >= 0 ? space + 1 : Math.max(0, text.length - 1);
+  const head = text.slice(0, cut);
+  const tail = text.slice(cut);
+  return (
+    <a href={TROUBLESHOOT_URL} target="_blank" rel="noopener">
+      {head}
+      <span style={{ whiteSpace: "nowrap" }}>
+        {tail}
+        <ExternalIcon />
+      </span>
+    </a>
   );
 }
 
@@ -190,7 +210,9 @@ function debugMode(): boolean {
 function diagnostic(snapshot: ReconnectSnapshot, prepared: Prepared | null): string {
   const ice = prepared?.pc.iceConnectionState ?? "-";
   const dtls = prepared?.pc.sctp?.transport.state ?? "-";
-  return `#${snapshot.attempt} · last ${snapshot.lastDetail ?? "-"} · ice ${ice} · dtls ${dtls}`;
+  // Each "label value" pair stays on one line; the line may only wrap between pairs.
+  const pair = (label: string, value: string) => `${label}\u00a0${value}`.replaceAll(" ", "\u00a0");
+  return [`#${snapshot.attempt}`, pair("last", snapshot.lastDetail ?? "-"), pair("ice", ice), pair("dtls", dtls)].join(" · ");
 }
 
 /** A link was scanned: connect, then confirm the code. */
