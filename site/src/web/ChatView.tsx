@@ -5,8 +5,9 @@ import { Dot } from "./Sidebar.tsx";
 import { CliIcon } from "./Providers.tsx";
 import { buildTeamFeed, handleCompletions, liveMembers, setTargetPrefix } from "./team.ts";
 import { MAX_UPLOAD } from "./upload.ts";
+import { olderCursors } from "./store.ts";
 import type { Opened, Thread } from "./store.ts";
-import type { ClientMsg, RemoteMessage, RemotePermission, RemoteSessionSummary } from "./types.ts";
+import type { ClientMsg, OlderCursor, RemoteMessage, RemotePermission, RemoteSessionSummary } from "./types.ts";
 
 function ToolCard({ call, result }: { call: RemoteMessage; result?: RemoteMessage }) {
   const t = useT();
@@ -89,6 +90,8 @@ export function ChatView(props: {
   attach?: (file: File) => Promise<string>;
   /** Closes the session on the desktop, its window included; absent on older desktops. */
   close?: () => void;
+  /** Pages back the threads named; absent on desktops that send whole transcripts. */
+  loadOlder?: (cursors: OlderCursor[]) => void;
 }) {
   const t = useT();
   const { opened, summary, send } = props;
@@ -109,12 +112,39 @@ export function ChatView(props: {
 
   const scroller = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
+  // Where the view was when older messages were asked for: once they are in, it stays on the
+  // same message instead of jumping.
+  const anchor = useRef<{ height: number; top: number } | null>(null);
   useLayoutEffect(() => {
     const el = scroller.current;
-    if (el && stick.current) el.scrollTop = el.scrollHeight;
+    if (!el) return;
+    if (anchor.current && !opened.loadingOlder) {
+      el.scrollTop = anchor.current.top + (el.scrollHeight - anchor.current.height);
+      anchor.current = null;
+    } else if (stick.current) el.scrollTop = el.scrollHeight;
+  });
+  const older = props.loadOlder ? olderCursors(opened, isMulti ? activeTab : null) : [];
+  const pageBack = () => {
+    const el = scroller.current;
+    if (!el || !props.loadOlder || opened.loadingOlder || older.length === 0) return;
+    anchor.current = { height: el.scrollHeight, top: el.scrollTop };
+    props.loadOlder(older);
+  };
+  // A page too short to scroll can never reach the top by scrolling: fill the screen first, never
+  // asking twice from the same cursors.
+  const autoAsked = useRef("");
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el || opened.loadingOlder || older.length === 0 || el.scrollHeight > el.clientHeight + 8) return;
+    const key = JSON.stringify(older);
+    if (autoAsked.current === key) return;
+    autoAsked.current = key;
+    pageBack();
   });
   useEffect(() => {
     stick.current = true;
+    // An answer for the tab left behind must not move this one.
+    anchor.current = null;
   }, [opened.id, activeTab]);
 
   const [text, setText] = useState("");
@@ -181,12 +211,13 @@ export function ChatView(props: {
             aria-label={t("close_session")}
             title={t("close_session")}
             onClick={() => {
-              // A running turn stops with it: ask first.
-              if ((status === "streaming" || status === "starting") && !window.confirm(t("close_running"))) return;
+              // Always ask: a tap near the header must not close the session. A running turn stops with it.
+              const running = status === "streaming" || status === "starting";
+              if (!window.confirm(t(running ? "close_running" : "close_confirm"))) return;
               props.close?.();
             }}
           >
-            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
               <path d="M6 6l12 12M18 6L6 18" />
             </svg>
           </button>
@@ -220,8 +251,14 @@ export function ChatView(props: {
         onScroll={(e) => {
           const el = e.currentTarget;
           stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+          if (el.scrollTop < 200) pageBack();
         }}
       >
+        {opened.loadingOlder && (
+          <div className="older-loading small" role="status">
+            <span className="spinner small-spinner" aria-hidden="true" /> {t("loading_older")}
+          </div>
+        )}
         {isMulti && activeTab === "team" ? (
           <>
             {feed.map((m) =>

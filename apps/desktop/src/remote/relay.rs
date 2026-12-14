@@ -12,15 +12,19 @@ use xade_core::{
     SessionStatus, TeamId, TeamMessage, TeamMessageKind, WorkspaceId,
 };
 use xade_remote::{
-    ClientMsg, HostMsg, RemoteDelta, RemoteMemberSnapshot, RemoteMemberSummary, RemoteMessage,
-    RemotePermission, RemoteRole, RemoteSessionSummary, RemoteStatus, RemoteTeamMessage,
-    SessionKind, MAX_FRAME_SIZE, PROTOCOL_VERSION,
+    ClientMsg, HostMsg, OlderCursor, OlderPage, RemoteDelta, RemoteMemberSnapshot,
+    RemoteMemberSummary, RemoteMessage, RemotePermission, RemoteRole, RemoteSessionSummary,
+    RemoteStatus, RemoteTeamMessage, SessionKind, MAX_FRAME_SIZE, PROTOCOL_VERSION,
 };
 use xade_runtime::{AppEvent, AppEventKind, ManagerCmd};
 use xade_store::{SessionCard, StoreReader, WriterHandle};
 
 /// Most recent messages a snapshot carries.
 const SNAPSHOT_MESSAGES: usize = 300;
+/// Messages a snapshot or an older page carries per thread: the phone loads more as it scrolls up.
+const PAGE: usize = 50;
+/// Most threads one `LoadOlder` pages back (a team's feed and its members).
+const MAX_CURSORS: usize = 16;
 /// A snapshot has to cross a possibly lossy link in one piece, so it stays small: 1 MiB, far
 /// under the 4 MiB frame cap.
 const SNAPSHOT_BYTES: usize = 1024 * 1024;
@@ -277,6 +281,40 @@ fn fit_multi(
     for m in members {
         fit_within(m, each);
     }
+}
+
+/// The newest `PAGE` of `items` (oldest first) stored before `before`, all of them when `None`.
+/// A page never starts on a tool result whose call is just before it. True when older remain.
+fn page_of<T: Clone>(
+    items: &[T],
+    before: Option<i64>,
+    seq: impl Fn(&T) -> i64,
+    is_result: impl Fn(&T) -> bool,
+) -> (Vec<T>, bool) {
+    let end = before.map_or(items.len(), |b| {
+        items
+            .iter()
+            .position(|m| seq(m) >= b)
+            .unwrap_or(items.len())
+    });
+    let mut start = end.saturating_sub(PAGE);
+    while start > 0 && is_result(&items[start]) {
+        start -= 1;
+    }
+    (items[start..end].to_vec(), start > 0)
+}
+
+fn message_page(items: &[RemoteMessage], before: Option<i64>) -> (Vec<RemoteMessage>, bool) {
+    page_of(
+        items,
+        before,
+        |m| m.seq,
+        |m| m.role == RemoteRole::ToolResult,
+    )
+}
+
+fn team_page(items: &[RemoteTeamMessage], before: Option<i64>) -> (Vec<RemoteTeamMessage>, bool) {
+    page_of(items, before, |m| m.seq, |_| false)
 }
 
 /// Builds a snapshot at `SNAPSHOT_BYTES`, halving the budget until its JSON fits one frame
@@ -646,13 +684,15 @@ impl Relay {
                 };
                 let full: Vec<RemoteMessage> = stored.iter().map(remote_message).collect();
                 skip.extend(tail_keys(&full).map(|k| (id, k)));
+                let (page, older) = message_page(&full, None);
                 let live = self.live.get(&sid);
                 let live_text = live.map(|l| l.live_text.clone()).filter(|t| !t.is_empty());
                 let live_thinking = live.and_then(|l| l.live_thinking);
                 let pending = live.map(|l| l.pending.clone()).unwrap_or_default();
                 within_frame(|budget| {
-                    let mut messages = full.clone();
+                    let mut messages = page.clone();
                     fit_within(&mut messages, budget);
+                    let has_older = older || messages.len() < page.len();
                     HostMsg::SessionSnapshot {
                         id: id.to_string(),
                         kind,
@@ -663,6 +703,8 @@ impl Relay {
                         team_messages: Vec::new(),
                         member_snapshots: Vec::new(),
                         broadcast_paused: None,
+                        has_older,
+                        team_has_older: false,
                     }
                 })
             }
@@ -678,22 +720,25 @@ impl Relay {
                 for (session, stored) in &loaded.members {
                     let full: Vec<RemoteMessage> = stored.iter().map(remote_message).collect();
                     skip.extend(tail_keys(&full).map(|k| (session.id.0, k)));
+                    let (page, has_older) = message_page(&full, None);
                     let live = self.live.get(&session.id);
                     members.push(RemoteMemberSnapshot {
                         session_id: session.id.0.to_string(),
                         handle: session.agent_handle.clone().unwrap_or_default(),
                         status: status_of(live),
-                        messages: full,
+                        has_older,
+                        messages: page,
                         live_text: live.map(|l| l.live_text.clone()).filter(|t| !t.is_empty()),
                         live_thinking: live.and_then(|l| l.live_thinking),
                         pending_permissions: live.map(|l| l.pending.clone()).unwrap_or_default(),
                     });
                 }
-                let team: Vec<RemoteTeamMessage> = loaded
+                let all_team: Vec<RemoteTeamMessage> = loaded
                     .team_messages
                     .iter()
                     .map(remote_team_message)
                     .collect();
+                let (team, team_older) = team_page(&all_team, None);
                 let paused = self.multis.get(&mid).and_then(|m| m.paused);
                 within_frame(|budget| {
                     let mut team_messages = team.clone();
@@ -703,6 +748,10 @@ impl Relay {
                         .map(|m| &mut m.messages)
                         .collect();
                     fit_multi(&mut team_messages, &mut threads, budget);
+                    for (m, before) in member_snapshots.iter_mut().zip(&members) {
+                        m.has_older |= m.messages.len() < before.messages.len();
+                    }
+                    let team_has_older = team_older || team_messages.len() < team.len();
                     HostMsg::SessionSnapshot {
                         id: id.to_string(),
                         kind,
@@ -713,6 +762,8 @@ impl Relay {
                         team_messages,
                         member_snapshots,
                         broadcast_paused: paused,
+                        has_older: false,
+                        team_has_older,
                     }
                 })
             }
@@ -720,6 +771,103 @@ impl Relay {
         self.subscribed = Some((id, kind));
         self.skip = skip;
         Ok(msg)
+    }
+
+    /// One page back of each thread a cursor names, oldest first, all within one frame.
+    async fn older(&self, id: &str, kind: SessionKind, cursors: Vec<OlderCursor>) -> HostMsg {
+        let empty = |id: &str| HostMsg::Older {
+            id: id.to_string(),
+            kind,
+            pages: Vec::new(),
+        };
+        let Ok(uuid) = id.parse::<Uuid>() else {
+            return empty(id);
+        };
+        xade_runtime::flush(&self.deps.writer).await;
+        // Every thread of the session, as stored: `None` is the single thread or the Team feed.
+        let mut messages: HashMap<Option<String>, Vec<RemoteMessage>> = HashMap::new();
+        let mut team = Vec::new();
+        match kind {
+            SessionKind::Single => match self.deps.reader.load_session(SessionId(uuid)).await {
+                Ok((_, stored)) => {
+                    messages.insert(None, stored.iter().map(remote_message).collect());
+                }
+                Err(e) => {
+                    tracing::warn!(error = %e, "remote: loading older messages failed");
+                    return empty(id);
+                }
+            },
+            SessionKind::Multi => {
+                match self
+                    .deps
+                    .reader
+                    .load_multi_session(MultiSessionId(uuid))
+                    .await
+                {
+                    Ok(loaded) => {
+                        team = loaded
+                            .team_messages
+                            .iter()
+                            .map(remote_team_message)
+                            .collect();
+                        for (session, stored) in &loaded.members {
+                            messages.insert(
+                                Some(session.id.0.to_string()),
+                                stored.iter().map(remote_message).collect(),
+                            );
+                        }
+                    }
+                    Err(e) => {
+                        tracing::warn!(error = %e, "remote: loading older messages failed");
+                        return empty(id);
+                    }
+                }
+            }
+        }
+        let cursors: Vec<OlderCursor> = cursors.into_iter().take(MAX_CURSORS).collect();
+        let pages: Vec<(
+            OlderCursor,
+            Vec<RemoteMessage>,
+            Vec<RemoteTeamMessage>,
+            bool,
+        )> = cursors
+            .into_iter()
+            .map(|c| {
+                let before = Some(c.before_seq);
+                if kind == SessionKind::Multi && c.thread.is_none() {
+                    let (page, older) = team_page(&team, before);
+                    (c, Vec::new(), page, older)
+                } else {
+                    let thread = messages.get(&c.thread).map_or(&[][..], Vec::as_slice);
+                    let (page, older) = message_page(thread, before);
+                    (c, page, Vec::new(), older)
+                }
+            })
+            .collect();
+        within_frame(|budget| {
+            let each = budget / pages.len().max(1);
+            let pages = pages
+                .iter()
+                .map(|(c, msgs, team_msgs, older)| {
+                    let (mut messages, mut team_messages) = (msgs.clone(), team_msgs.clone());
+                    fit_within(&mut messages, each);
+                    trim(&mut team_messages, each, team_weight);
+                    OlderPage {
+                        thread: c.thread.clone(),
+                        has_older: *older
+                            || messages.len() < msgs.len()
+                            || team_messages.len() < team_msgs.len(),
+                        messages,
+                        team_messages,
+                    }
+                })
+                .collect();
+            HostMsg::Older {
+                id: id.to_string(),
+                kind,
+                pages,
+            }
+        })
     }
 
     // ---- client commands ----
@@ -822,6 +970,9 @@ impl Relay {
                     self.skip.clear();
                 }
                 Vec::new()
+            }
+            ClientMsg::LoadOlder { id, kind, cursors } => {
+                vec![self.older(&id, kind, cursors).await]
             }
             ClientMsg::Ping => vec![HostMsg::Ping],
             ClientMsg::Upload {
@@ -1302,9 +1453,12 @@ mod tests {
                     live_text: None,
                     live_thinking: None,
                     pending_permissions: Vec::new(),
+                    has_older: false,
                 })
                 .collect(),
             broadcast_paused: None,
+            has_older: false,
+            team_has_older: false,
         };
         let bytes = serde_json::to_vec(&msg).unwrap().len();
         assert!(bytes < MAX_FRAME_SIZE, "{bytes}");
@@ -1333,6 +1487,8 @@ mod tests {
                 team_messages: Vec::new(),
                 member_snapshots: Vec::new(),
                 broadcast_paused: None,
+                has_older: false,
+                team_has_older: false,
             }
         });
         assert!(serde_json::to_vec(&msg).unwrap().len() < MAX_FRAME_SIZE);
@@ -1870,5 +2026,110 @@ mod tests {
             l.cmds.try_recv(),
             Ok(ManagerCmd::CloseMulti { multi_id }) if multi_id.0 == mid
         ));
+    }
+
+    #[test]
+    fn a_page_is_the_newest_before_its_cursor_and_keeps_a_result_with_its_call() {
+        let mut items: Vec<RemoteMessage> = (1..=120).map(|i| big_message(i, 0)).collect();
+        let (page, older) = message_page(&items, None);
+        assert_eq!((page.len(), page[0].seq, older), (PAGE, 71, true));
+        let (page, older) = message_page(&items, Some(71));
+        assert_eq!(
+            (
+                page.first().map(|m| m.seq),
+                page.last().map(|m| m.seq),
+                older
+            ),
+            (Some(21), Some(70), true)
+        );
+        let (page, older) = message_page(&items, Some(21));
+        assert_eq!((page.len(), older), (20, false));
+        // A page that would open on a result starts at its call instead.
+        items[70].role = RemoteRole::ToolResult;
+        let (page, _) = message_page(&items, None);
+        assert_eq!(page[0].seq, 70);
+    }
+
+    #[tokio::test]
+    async fn a_long_session_opens_on_its_newest_page_and_pages_back() {
+        let mut l = launching();
+        let ws = xade_core::Workspace {
+            id: l.ws,
+            root_path: l._dir.path().to_path_buf(),
+            display_name: "repo".into(),
+            last_opened_at: time::OffsetDateTime::now_utc(),
+            is_open: true,
+        };
+        let session = created_session(l.ws, ProviderId::Claude);
+        let sid = session.id;
+        let messages = (1..=120)
+            .map(|i| Message {
+                id: Uuid::new_v4(),
+                session_id: sid,
+                seq: i,
+                role: Role::User,
+                content_text: format!("m{i}"),
+                thinking_text: None,
+                tool_name: None,
+                tool_use_id: None,
+                tool_payload_json: None,
+                is_error: false,
+                created_at: time::OffsetDateTime::now_utc(),
+                provider_id: None,
+                sender_handle: None,
+            })
+            .collect();
+        let writer = l.relay.deps.writer.clone();
+        writer
+            .send(xade_store::WriteOp::UpsertWorkspace(ws))
+            .unwrap();
+        writer
+            .send(xade_store::WriteOp::InsertSessionWithMessages { session, messages })
+            .unwrap();
+        let id = sid.0.to_string();
+        let out = l
+            .relay
+            .on_client(ClientMsg::Subscribe {
+                id: id.clone(),
+                kind: SessionKind::Single,
+            })
+            .await;
+        let [HostMsg::SessionSnapshot {
+            messages,
+            has_older,
+            ..
+        }] = out.as_slice()
+        else {
+            panic!("no snapshot: {out:?}");
+        };
+        assert_eq!(
+            (messages.len(), messages[0].seq, *has_older),
+            (PAGE, 71, true)
+        );
+        let mut before = 71;
+        let mut seen = PAGE;
+        loop {
+            let out = l
+                .relay
+                .on_client(ClientMsg::LoadOlder {
+                    id: id.clone(),
+                    kind: SessionKind::Single,
+                    cursors: vec![OlderCursor {
+                        thread: None,
+                        before_seq: before,
+                    }],
+                })
+                .await;
+            let [HostMsg::Older { pages, .. }] = out.as_slice() else {
+                panic!("no page: {out:?}");
+            };
+            let page = &pages[0];
+            seen += page.messages.len();
+            before = page.messages[0].seq;
+            if !page.has_older {
+                break;
+            }
+        }
+        assert_eq!((seen, before), (120, 1));
     }
 }

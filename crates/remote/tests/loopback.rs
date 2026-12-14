@@ -294,6 +294,8 @@ fn big_snapshot() -> HostMsg {
         team_messages: vec![],
         member_snapshots: vec![],
         broadcast_paused: None,
+        has_older: false,
+        team_has_older: false,
     }
 }
 

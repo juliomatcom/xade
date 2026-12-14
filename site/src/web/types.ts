@@ -70,6 +70,21 @@ export interface RemoteMemberSnapshot {
   live_text?: string | null;
   live_thinking?: number | null;
   pending_permissions: RemotePermission[];
+  /// Older messages are stored than the snapshot holds (protocol 3).
+  has_older?: boolean;
+}
+
+/// Where to page back from: a member's session id, or none for the single thread or Team feed.
+export interface OlderCursor {
+  thread?: string;
+  before_seq: number;
+}
+
+export interface OlderPage {
+  thread?: string | null;
+  messages?: RemoteMessage[];
+  team_messages?: RemoteTeamMessage[];
+  has_older: boolean;
 }
 
 export type RemoteDelta =
@@ -100,13 +115,16 @@ export type HostMsg =
       team_messages?: RemoteTeamMessage[];
       member_snapshots?: RemoteMemberSnapshot[];
       broadcast_paused?: number | null;
+      has_older?: boolean;
+      team_has_older?: boolean;
     }
   | { type: "session_event"; id: string; kind: SessionKind; event: RemoteDelta }
   | { type: "uploaded"; upload_id: string; mention: string }
   | { type: "upload_failed"; upload_id: string; error: string }
   | ({ type: "launchers" } & Launchers)
   | { type: "created"; request_id: string; id: string; kind: SessionKind }
-  | { type: "create_failed"; request_id: string; error: string };
+  | { type: "create_failed"; request_id: string; error: string }
+  | { type: "older"; id: string; kind: SessionKind; pages: OlderPage[] };
 
 export type ClientMsg =
   | { type: "subscribe"; id: string; kind: SessionKind }
@@ -121,4 +139,5 @@ export type ClientMsg =
   | { type: "new_session"; request_id: string; workspace_id: string; provider: string; model?: string }
   | { type: "new_multi"; request_id: string; workspace_id: string; team_id: string }
   | { type: "close"; id: string; kind: SessionKind }
+  | { type: "load_older"; id: string; kind: SessionKind; cursors: OlderCursor[] }
   | { type: "disconnect" };

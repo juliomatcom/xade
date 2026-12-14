@@ -16,7 +16,7 @@ The QR code expires after one minute; **New code** makes another. A pasted answe
 
 ## What the phone can do
 
-- List your open and recent sessions, Multi-Sessions included, and read their transcripts as they stream.
+- List your open and recent sessions, Multi-Sessions included, and read their transcripts as they stream. A chat opens on its latest messages; scroll up to load earlier ones.
 - Start a new chat with the pencil at the top: pick one of your open workspaces, then a ready CLI and a model (or the one you last used with it, with its effort and Auto mode), or one of your saved teams for a Multi-Session.
 - Close a chat with the × in its header: it closes on the desktop too, window included, and stays in Recent.
 - Send a prompt, steer a running turn, and stop it. In a Multi-Session, type `#` to pick the member to send it to.

@@ -19,7 +19,7 @@ import { initialState, reduce } from "./store.ts";
 import { Uploads } from "./upload.ts";
 import { versionGap } from "./version.ts";
 import type { State } from "./store.ts";
-import type { ClientMsg, HostMsg, SessionKind } from "./types.ts";
+import type { ClientMsg, HostMsg, OlderCursor, SessionKind } from "./types.ts";
 
 declare const __XADE_VERSION__: string;
 /// The Xade Code version this page was built with; the desktop should run the same one.
@@ -28,6 +28,8 @@ const PAGE_VERSION = __XADE_VERSION__;
 const SAVED_KEY = "xade_remote_session";
 /// How long New chat waits for the desktop's answer (the desktop itself gives up after 20 s).
 const CREATE_WAIT_MS = 30_000;
+/// A session being opened that sends nothing for this long did not open.
+const OPEN_STALL_MS = 15_000;
 
 interface SavedSession {
   packedOffer: string;
@@ -85,8 +87,14 @@ export default function App() {
   const [phase, setPhase] = useState<Phase>("instructions");
   const [prepared, setPrepared] = useState<Prepared | null>(null);
   const [state, dispatch] = useReducer(
-    (s: State, a: HostMsg | { type: "clear_notice" } | { type: "clear_opened" }): State =>
-      a.type === "clear_notice" ? { ...s, notice: null } : a.type === "clear_opened" ? { ...s, opened: null } : reduce(s, a),
+    (s: State, a: HostMsg | { type: "clear_notice" } | { type: "clear_opened" } | { type: "loading_older" }): State =>
+      a.type === "clear_notice"
+        ? { ...s, notice: null }
+        : a.type === "clear_opened"
+          ? { ...s, opened: null }
+          : a.type === "loading_older"
+            ? { ...s, opened: s.opened && { ...s.opened, loadingOlder: true } }
+            : reduce(s, a),
     initialState as State,
   );
   const [menu, setMenu] = useState(false);
@@ -95,6 +103,8 @@ export default function App() {
   // The session just asked for, until its snapshot arrives.
   const [picked, setPicked] = useState<string | null>(null);
   const [stalled, setStalled] = useState(false);
+  // How much of the session being opened has arrived, in percent; null until a large one streams.
+  const [loadPct, setLoadPct] = useState<number | null>(null);
   // The New chat screen is showing, the workspace picked on it, and the request it waits on.
   const [versionSeen, setVersionSeen] = useState<string | null>(null);
   const [newChat, setNewChat] = useState(false);
@@ -449,6 +459,13 @@ export default function App() {
     if (m.type === "created") pick({ id: m.id, kind: m.kind });
     else setCreateError(m.error);
   };
+  /// Asks the desktop for the page before what the open chat holds.
+  const loadOlder = (cursors: OlderCursor[]) => {
+    const o = state.opened;
+    if (!o || o.loadingOlder || cursors.length === 0) return;
+    dispatch({ type: "loading_older" });
+    send({ type: "load_older", id: o.id, kind: o.kind, cursors });
+  };
   /// Closes the open chat on the desktop (its window goes too) and returns to the list.
   const closeChat = () => {
     const current = lastSessionRef.current;
@@ -506,10 +523,18 @@ export default function App() {
 
   const opened = state.opened;
   const waiting = picked !== null && opened?.id !== picked;
+  // A large session arrives in many chunks over a slow link: it has stalled only once nothing of
+  // it arrived for OPEN_STALL_MS, however long the whole takes. Meanwhile the page shows how far it is.
   useEffect(() => {
+    setLoadPct(null);
     if (!waiting) return;
-    const timer = setTimeout(() => setStalled(true), 15000);
-    return () => clearTimeout(timer);
+    const since = Date.now();
+    const timer = setInterval(() => {
+      const p = link.current?.incoming() ?? null;
+      setLoadPct(p && p.count > 1 ? Math.floor((p.received / p.count) * 100) : null);
+      setStalled(Date.now() - Math.max(since, p?.at ?? 0) > OPEN_STALL_MS);
+    }, 250);
+    return () => clearInterval(timer);
   }, [waiting, picked]);
   const paired = phase === "preparing" || phase === "ready" || phase === "awaiting";
   const label = connected
@@ -541,6 +566,14 @@ export default function App() {
         <p className={state.notice || stalled ? "alert" : "muted"}>
           {state.notice || stalled ? state.notice || t("open_failed") : t("loading_session")}
         </p>
+        {loadPct !== null && !state.notice && (
+          <div className="load-progress" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={loadPct}>
+            <div className="load-bar">
+              <span style={{ width: `${loadPct}%` }} />
+            </div>
+            <span className="muted small">{loadPct}%</span>
+          </div>
+        )}
       </div>
     ) : opened ? (
       <ChatView
@@ -549,6 +582,7 @@ export default function App() {
         send={send}
         attach={state.protocol >= 2 ? attach : undefined}
         close={state.protocol >= 3 ? closeChat : undefined}
+        loadOlder={state.protocol >= 3 ? loadOlder : undefined}
       />
     ) : (
       <div className="card plain">

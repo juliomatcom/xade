@@ -4,6 +4,8 @@
 import type {
   HostMsg,
   Launchers,
+  OlderCursor,
+  OlderPage,
   RemoteDelta,
   RemoteMessage,
   RemotePermission,
@@ -20,6 +22,8 @@ export interface Thread {
   liveText: string;
   liveThinking: number | null;
   permissions: RemotePermission[];
+  /// Older messages are stored on the desktop than this holds: scrolling up loads them.
+  hasOlder: boolean;
 }
 
 export interface Opened {
@@ -30,6 +34,10 @@ export interface Opened {
   /// Team members by session id, with their handle.
   members: Record<string, { handle: string; thread: Thread }>;
   paused: number | null;
+  /// The Team feed has older entries stored than `teamMessages` holds.
+  teamHasOlder: boolean;
+  /// A `load_older` is in flight.
+  loadingOlder: boolean;
   error: string | null;
 }
 
@@ -55,6 +63,7 @@ const emptyThread = (status: RemoteStatus = "idle"): Thread => ({
   liveText: "",
   liveThinking: null,
   permissions: [],
+  hasOlder: false,
 });
 
 function applyToThread(t: Thread, e: RemoteDelta): Thread {
@@ -118,6 +127,9 @@ export function reduce(state: State, msg: HostMsg): State {
     case "created":
     case "create_failed":
       return state;
+    case "older":
+      if (!state.opened || state.opened.id !== msg.id) return state;
+      return { ...state, opened: applyOlder(state.opened, msg.pages) };
     case "launchers": {
       const { type: _, ...launchers } = msg;
       return { ...state, launchers };
@@ -140,6 +152,7 @@ export function reduce(state: State, msg: HostMsg): State {
             liveText: m.live_text ?? "",
             liveThinking: m.live_thinking ?? null,
             permissions: m.pending_permissions,
+            hasOlder: m.has_older ?? false,
           },
         };
       }
@@ -156,10 +169,13 @@ export function reduce(state: State, msg: HostMsg): State {
             liveText: msg.live_text ?? "",
             liveThinking: msg.live_thinking ?? null,
             permissions: msg.pending_permissions ?? [],
+            hasOlder: msg.has_older ?? false,
           },
           teamMessages: msg.team_messages ?? [],
           members,
           paused: msg.broadcast_paused ?? null,
+          teamHasOlder: msg.team_has_older ?? false,
+          loadingOlder: false,
           error: null,
         },
       };
@@ -171,4 +187,63 @@ export function reduce(state: State, msg: HostMsg): State {
       }
       return { ...state, opened: applyEvent(state.opened, msg.event) };
   }
+}
+
+/// Older items go before what is held; anything already held (by id) is kept once. Also says
+/// whether anything was added: a page that adds nothing ends paging for that thread.
+function prepend<T extends { id: string }>(older: T[] | undefined, held: T[]): [T[], boolean] {
+  if (!older?.length) return [held, false];
+  const ids = new Set(held.map((m) => m.id));
+  const fresh = older.filter((m) => !ids.has(m.id));
+  return [[...fresh, ...held], fresh.length > 0];
+}
+
+/// Adds the pages a `load_older` brought back to the threads they belong to.
+/// No pages means the desktop could not read the session: paging stops (reopening retries), so a
+/// screen that cannot scroll never asks again and again.
+export function applyOlder(o: Opened, pages: OlderPage[]): Opened {
+  if (pages.length === 0) {
+    const members = Object.fromEntries(Object.entries(o.members).map(([id, m]) => [id, { ...m, thread: { ...m.thread, hasOlder: false } }]));
+    return { ...o, loadingOlder: false, teamHasOlder: false, thread: { ...o.thread, hasOlder: false }, members };
+  }
+  let next: Opened = { ...o, loadingOlder: false };
+  for (const p of pages) {
+    const thread = p.thread ?? null;
+    if (thread === null && o.kind === "multi") {
+      const [teamMessages, added] = prepend(p.team_messages, next.teamMessages);
+      next = { ...next, teamMessages, teamHasOlder: added && p.has_older };
+    } else if (thread === null) {
+      const [messages, added] = prepend(p.messages, next.thread.messages);
+      next = { ...next, thread: { ...next.thread, messages, hasOlder: added && p.has_older } };
+    } else if (next.members[thread]) {
+      const m = next.members[thread];
+      const [messages, added] = prepend(p.messages, m.thread.messages);
+      next = { ...next, members: { ...next.members, [thread]: { ...m, thread: { ...m.thread, messages, hasOlder: added && p.has_older } } } };
+    }
+  }
+  return next;
+}
+
+/// The oldest stored seq held: live echoes carry 0 and are never a cursor.
+function oldestSeq(items: { seq: number }[]): number | null {
+  let min: number | null = null;
+  for (const m of items) if (m.seq > 0 && (min === null || m.seq < min)) min = m.seq;
+  return min;
+}
+
+/// What scrolling to the top of a tab pages back: the thread shown, or on the Team tab the feed
+/// and every member (its replies are part of the feed).
+export function olderCursors(o: Opened, tab: string | null): OlderCursor[] {
+  const out: OlderCursor[] = [];
+  const add = (hasOlder: boolean, items: { seq: number }[], thread?: string) => {
+    const before = oldestSeq(items);
+    if (hasOlder && before !== null) out.push(thread ? { thread, before_seq: before } : { before_seq: before });
+  };
+  if (o.kind === "single") add(o.thread.hasOlder, o.thread.messages);
+  else if (tab && tab !== "team" && o.members[tab]) add(o.members[tab].thread.hasOlder, o.members[tab].thread.messages, tab);
+  else {
+    add(o.teamHasOlder, o.teamMessages);
+    for (const [id, m] of Object.entries(o.members)) add(m.thread.hasOlder, m.thread.messages, id);
+  }
+  return out;
 }

@@ -306,6 +306,11 @@ export interface LinkOptions {
 export class Link {
   private readonly chunker = new Chunker();
   private readonly reasm = new Reassembler();
+
+  /** How far the largest frame still arriving has come, and when its last chunk arrived. */
+  incoming(): { received: number; count: number; at: number } | null {
+    return this.reasm.progress;
+  }
   /// The page was told the link ended (at most once per life of the link).
   private closed = false;
   /// `close()` was called here: the only state that makes `send` refuse by itself.

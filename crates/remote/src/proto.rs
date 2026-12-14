@@ -163,6 +163,31 @@ pub struct RemoteMemberSnapshot {
     pub live_thinking: Option<u32>,
     #[serde(default)]
     pub pending_permissions: Vec<RemotePermission>,
+    /// Older messages are stored than the snapshot carries (since protocol 3).
+    #[serde(default)]
+    pub has_older: bool,
+}
+
+/// Where to page back from in one thread of an open session: `thread` is a member's session id,
+/// or `None` for a single session's messages or a multi-session's Team feed.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OlderCursor {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thread: Option<String>,
+    /// The oldest stored `seq` the phone holds; the page holds what came before it.
+    pub before_seq: i64,
+}
+
+/// One page back of a thread, oldest first.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OlderPage {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thread: Option<String>,
+    #[serde(default)]
+    pub messages: Vec<RemoteMessage>,
+    #[serde(default)]
+    pub team_messages: Vec<RemoteTeamMessage>,
+    pub has_older: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -252,6 +277,12 @@ pub enum HostMsg {
         member_snapshots: Vec<RemoteMemberSnapshot>,
         #[serde(default)]
         broadcast_paused: Option<u32>,
+        /// Older messages are stored than `messages` holds (since protocol 3: a snapshot is the
+        /// newest page; `LoadOlder` pages back).
+        #[serde(default)]
+        has_older: bool,
+        #[serde(default)]
+        team_has_older: bool,
     },
     SessionEvent {
         id: String,
@@ -283,6 +314,12 @@ pub enum HostMsg {
     CreateFailed {
         request_id: String,
         error: String,
+    },
+    /// The pages a `LoadOlder` asked for.
+    Older {
+        id: String,
+        kind: SessionKind,
+        pages: Vec<OlderPage>,
     },
 }
 
@@ -346,6 +383,13 @@ pub enum ClientMsg {
         request_id: String,
         workspace_id: String,
         team_id: String,
+    },
+    /// Pages back the open session's threads from their cursors; answered by `Older`. Since
+    /// protocol 3.
+    LoadOlder {
+        id: String,
+        kind: SessionKind,
+        cursors: Vec<OlderCursor>,
     },
     /// Closes an open session or multi-session on the desktop, its window included; it stays
     /// in the recent list. Since protocol 3.
@@ -428,6 +472,8 @@ mod tests {
                 }],
                 member_snapshots: vec![],
                 broadcast_paused: Some(2),
+                has_older: false,
+                team_has_older: false,
             },
             HostMsg::SessionEvent {
                 id: "s".into(),

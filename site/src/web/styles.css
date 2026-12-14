@@ -44,6 +44,11 @@ button.attach:hover:not(:disabled) { color: var(--fg); background: transparent; 
 .launch-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
 .launch-status { display: flex; align-items: center; gap: 8px; margin: 0; }
 .spinner.small-spinner { align-self: auto; width: 16px; height: 16px; border-width: 2px; }
+/* Pinned to the top of the transcript while older messages load, however far it is scrolled. */
+.older-loading { position: sticky; top: 8px; z-index: 2; align-self: center; display: flex; align-items: center; gap: 8px; width: max-content; margin: 0 auto 8px; padding: 6px 14px; border: 1px solid var(--line-hi); border-radius: 999px; background: var(--panel); color: var(--fg); box-shadow: 0 2px 10px rgba(0, 0, 0, .35); }
+.load-progress { display: flex; align-items: center; gap: 10px; }
+.load-bar { flex: 1; height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; }
+.load-bar span { display: block; height: 100%; background: var(--accent); transition: width .2s; }
 button.stop { background: var(--bad); border-color: var(--bad); color: #fff; }
 button.stop:hover:not(:disabled) { background: var(--bad); filter: brightness(1.12); border-color: var(--bad); }
 button.big { width: 100%; min-height: 52px; font-size: 17px; }
@@ -158,7 +163,8 @@ textarea { font: inherit; color: var(--fg); background: var(--bg); border: 1px s
 /* Chat */
 .chat { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .chat-head { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-bottom: 1px solid var(--line); background: var(--panel); }
-.chat-head button.chat-close { width: 40px; height: 40px; min-height: 40px; padding: 0; display: inline-flex; align-items: center; justify-content: center; flex: none; }
+.chat-head button.chat-close { width: 32px; height: 32px; min-height: 32px; padding: 0; display: inline-flex; align-items: center; justify-content: center; flex: none; border: 0; background: transparent; color: var(--bad); }
+.chat-head button.chat-close:hover:not(:disabled) { color: var(--bad); background: rgba(248, 81, 73, .12); }
 .chat-title { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .chat-title > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .status { display: inline-flex; align-items: center; gap: 6px; }

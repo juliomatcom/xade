@@ -59,6 +59,17 @@ export class Reassembler {
     return this.partials.size;
   }
 
+  /** The largest frame still arriving, and when any chunk last arrived: what a long load shows. */
+  get progress(): { received: number; count: number; at: number } | null {
+    let best: Partial | null = null;
+    let at = 0;
+    for (const p of this.partials.values()) {
+      if (!best || p.count > best.count) best = p;
+      at = Math.max(at, p.started);
+    }
+    return best ? { received: best.received, count: best.count, at } : null;
+  }
+
   /** The whole message once its last chunk arrives, else null. A bad chunk throws and drops its frame. */
   push(chunk: Uint8Array, now: number = Date.now()): Uint8Array | null {
     for (const [id, p] of this.partials) {

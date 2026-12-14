@@ -398,3 +398,15 @@ test("the team feed merges prompts, member replies and broadcasts in order", () 
   });
   assert.deepEqual(feed.map((f) => `${f.kind}:${f.text}`), ["user:hi team", "member:on it", "broadcast:over to you", "member:done"]);
 });
+
+test("progress follows the largest frame still arriving and its last chunk", () => {
+  const r = new Reassembler();
+  assert.equal(r.progress, null);
+  const big = new Chunker().split(new Uint8Array(MAX_CHUNK_PAYLOAD * 4));
+  r.push(big[0], 1_000);
+  r.push(big[1], 2_000);
+  assert.deepEqual(r.progress, { received: 2, count: 4, at: 2_000 });
+  r.push(big[2], 3_000);
+  assert.equal(r.push(big[3], 4_000)?.length, MAX_CHUNK_PAYLOAD * 4);
+  assert.equal(r.progress, null);
+});
