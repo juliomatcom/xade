@@ -14,7 +14,7 @@ export interface Offer {
   sessionToken: Uint8Array; // 16
   httpPort: number;
   udpPort: number;
-  lanIps: string[]; // 1..=3 dotted IPv4, the first is the /pair target
+  lanIps: string[]; // 1..=3 dotted IPv4 host candidates
   srflx: { ip: string; port: number } | null; // the public address a STUN server saw, if known
   worker: string | null; // where the sealed answer is posted, if the desktop listens on one
 }

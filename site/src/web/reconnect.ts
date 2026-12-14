@@ -7,6 +7,8 @@ export const BACKOFF_MS = [2_000, 5_000, 10_000, 30_000] as const;
 export const WAKE_RESTART_AGE_MS = 10_000;
 /** After the channel opens, how long the desktop's `hello` may take before the attempt counts as failed. */
 export const HELLO_MS = 10_000;
+/** Retrying stops after this long without success; the user taps Try again to go on. */
+export const GIVE_UP_MS = 3 * 60_000;
 
 export function backoffDelay(failureCount: number): number {
   const idx = Math.max(0, Math.min(failureCount - 1, BACKOFF_MS.length - 1));
@@ -25,6 +27,7 @@ export type ReconnectStatus =
   | "waiting"
   | "paused_hidden"
   | "stopped"
+  | "gave_up"
   | "refused"
   | "tap_only"
   | "connected";
@@ -82,6 +85,8 @@ export class ReconnectLoop {
   private lastDetail: AttemptDetail | null = null;
   private opened = false;
   private attemptStartedAt = 0;
+  /** When this round of retrying began: `start`, coming back to the tab or the network waking. */
+  private retryingSince = 0;
   private hidden: boolean;
   private currentId = 0;
   private activeHandle: AttemptHandle | null = null;
@@ -124,6 +129,7 @@ export class ReconnectLoop {
     this.noReplyStreak = 0;
     this.refusedStreak = 0;
     this.lastOutcome = null;
+    this.retryingSince = this.clock.now();
     if (this.hidden) {
       this.currentId += 1;
       this.status = "paused_hidden";
@@ -171,7 +177,7 @@ export class ReconnectLoop {
   /** The desktop said `hello`: leaves the live handle open and stops further retries. */
   markConnected(id: number): void {
     if (id !== this.currentId) return;
-    if (this.status === "stopped" || this.status === "connected") return;
+    if (this.status === "stopped" || this.status === "gave_up" || this.status === "connected") return;
     this.clearTimers();
     this.activeHandle = null;
     this.failures = 0;
@@ -188,6 +194,7 @@ export class ReconnectLoop {
     this.hidden = hidden;
     if (
       this.status === "stopped" ||
+      this.status === "gave_up" ||
       this.status === "refused" ||
       this.status === "tap_only" ||
       this.status === "connected"
@@ -202,6 +209,7 @@ export class ReconnectLoop {
       this.emit();
     } else {
       this.failures = 0;
+      this.retryingSince = this.clock.now();
       this.launchAttempt();
     }
   }
@@ -218,6 +226,7 @@ export class ReconnectLoop {
       this.clearTimers();
       this.closeActive();
       this.failures = 0;
+      this.retryingSince = this.clock.now();
       this.launchAttempt();
       return;
     }
@@ -326,6 +335,12 @@ export class ReconnectLoop {
       this.noReplyStreak += 1;
     }
     this.failures += 1;
+    if (this.clock.now() - this.retryingSince >= GIVE_UP_MS) {
+      // Not forever: a phone away for an hour shows Try again instead of retrying all along.
+      this.status = "gave_up";
+      this.emit();
+      return;
+    }
     this.status = "waiting";
     this.emit();
     const delay = backoffDelay(this.failures);

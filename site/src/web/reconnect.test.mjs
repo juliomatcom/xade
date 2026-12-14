@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { ATTEMPT_MS, BACKOFF_MS, HELLO_MS, ReconnectLoop, WAKE_RESTART_AGE_MS, backoffDelay } from "./reconnect.ts";
+import { ATTEMPT_MS, BACKOFF_MS, GIVE_UP_MS, HELLO_MS, ReconnectLoop, WAKE_RESTART_AGE_MS, backoffDelay } from "./reconnect.ts";
 
 function fakeClock() {
   let now = 0;
@@ -88,6 +88,31 @@ test("backoff sequence follows 2s, 5s, 10s, 30s and caps at 30s", async () => {
     assert.equal(starts, i + 2);
   }
   assert.equal(closed.length, expectedBackoffs.length);
+  loop.stop();
+});
+
+test("retrying stops after the give-up window and Try again starts a fresh one", async () => {
+  const fc = fakeClock();
+  let starts = 0;
+  const loop = new ReconnectLoop({
+    clock: fc.clock,
+    onState: () => {},
+    startAttempt: async () => {
+      starts += 1;
+      return { close() {}, inspect: async () => "no_reply" };
+    },
+  });
+  loop.start();
+  await flush();
+  await fc.advance(GIVE_UP_MS + ATTEMPT_MS + 30_000);
+  assert.equal(loop.snapshot().status, "gave_up", "it does not retry forever");
+  const stoppedAt = starts;
+  await fc.advance(10 * 60_000);
+  assert.equal(starts, stoppedAt, "no attempts once stopped");
+  loop.start();
+  await flush();
+  assert.equal(starts, stoppedAt + 1, "Try again makes an attempt right away");
+  assert.equal(loop.snapshot().status, "retrying");
   loop.stop();
 });
 

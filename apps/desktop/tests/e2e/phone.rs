@@ -4,8 +4,7 @@
 //! (answers with `a=setup:active`, sends no candidates) and records what the desktop sends.
 
 use std::collections::VecDeque;
-use std::io::{Read, Write};
-use std::net::{Ipv4Addr, SocketAddr, TcpStream};
+use std::net::{Ipv4Addr, SocketAddr};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -26,7 +25,6 @@ enum Ctl {
 }
 
 pub struct Phone {
-    pub offer: OfferPayload,
     pub answer: AnswerPayload,
     pub sas: u16,
     cert: str0m::config::DtlsCert,
@@ -110,7 +108,6 @@ impl Phone {
         let (ctl, ctl_rx) = mpsc::unbounded_channel();
         let inbox = Arc::new(Mutex::new(Vec::new()));
         Phone {
-            offer,
             answer,
             sas,
             cert,
@@ -126,26 +123,6 @@ impl Phone {
                 inbox,
             }),
         }
-    }
-
-    /// Opens the desktop's `/pair` link, as tapping Connect does.
-    pub fn open_pair_link(&self) -> String {
-        self.open_link_with_token(&self.offer.token_hex())
-    }
-
-    /// Opens the desktop's `/pair` link using the session's reconnect token, as tapping Reconnect
-    /// does after the phone browser was suspended or killed.
-    pub fn open_reconnect_link(&self, reconnect_token: &str) -> String {
-        self.open_link_with_token(reconnect_token)
-    }
-
-    fn open_link_with_token(&self, token: &str) -> String {
-        let path = format!("/pair?t={token}&ans={}", self.answer.pack().unwrap());
-        let mut s = TcpStream::connect((Ipv4Addr::LOCALHOST, self.offer.http_port)).unwrap();
-        write!(s, "GET {path} HTTP/1.1\r\nHost: x\r\n\r\n").unwrap();
-        let mut out = String::new();
-        s.read_to_string(&mut out).unwrap();
-        out
     }
 
     /// Starts the connection; call once the desktop has the answer.

@@ -23,7 +23,6 @@ use tokio::task::JoinHandle;
 use uuid::Uuid;
 
 use crate::chunk::{Chunker, Reassembler};
-use crate::pair::{PairListener, ReconnectListener, ReconnectTokens};
 use crate::payload::{AnswerPayload, OfferPayload};
 use crate::proto::{ClientMsg, HostMsg};
 use crate::stun::{
@@ -36,7 +35,9 @@ pub const CHANNEL_LABEL: &str = "xade-v1";
 pub const CHANNEL_ID: u16 = 0;
 /// How long the public-address lookup may delay the QR code.
 const STUN_WAIT: Duration = Duration::from_millis(800);
-/// How long a pasted answer is accepted. Longer than the QR's `/pair` TTL: pairing over mobile
+/// How long the QR accepts an answer from the relay worker.
+pub const PAIR_TTL: Duration = Duration::from_secs(60);
+/// How long a pasted answer is accepted. Longer than the QR's [`PAIR_TTL`]: pairing over mobile
 /// data means copying the answer across devices, and a pasted answer carries no token.
 pub const MANUAL_TTL: Duration = Duration::from_secs(180);
 /// While waiting for an answer, the public address is re-asked this often so the router keeps
@@ -208,6 +209,13 @@ fn random_alnum<const N: usize>() -> [u8; N] {
     out
 }
 
+/// Active reconnect token plus the previous one while the phone has not yet confirmed receipt.
+#[derive(Clone, Copy)]
+pub(crate) struct ReconnectTokens {
+    pub current: [u8; 16],
+    pub previous: Option<[u8; 16]>,
+}
+
 /// Cloneable handle for the manual "paste answer" path.
 #[derive(Clone)]
 pub struct AnswerSender(mpsc::Sender<AnswerPayload>);
@@ -317,14 +325,14 @@ impl LocalRtc {
 pub struct PendingHost {
     offer: OfferPayload,
     qr_url: String,
-    pair: PairListener,
-    pair_port: u16,
     socket: UdpSocket,
     local: LocalRtc,
     manual_tx: mpsc::Sender<AnswerPayload>,
     manual_rx: mpsc::Receiver<AnswerPayload>,
     /// When a pasted answer stops being accepted.
     manual_deadline: tokio::time::Instant,
+    /// When the QR stops accepting an answer from the worker (the pairing TTL).
+    qr_deadline: tokio::time::Instant,
     /// The STUN server re-asked while waiting, when the public address was learned.
     stun_target: Option<SocketAddr>,
     /// The public address STUN reported, to notice it changing while pairing.
@@ -334,7 +342,7 @@ pub struct PendingHost {
 }
 
 impl PendingHost {
-    /// Binds the UDP and `/pair` sockets on `bind_ip` and builds the offer advertising
+    /// Binds the UDP socket on `bind_ip` and builds the offer advertising
     /// `lan_ips` (each at the UDP port). Pass `lan_ips = [bind_ip]` unless every advertised
     /// address reaches this socket.
     pub async fn start(
@@ -413,8 +421,6 @@ impl PendingHost {
             None => None,
         };
         let token = *Uuid::new_v4().as_bytes();
-        let pair = PairListener::bind(bind_ip, token, pair_ttl).await?;
-        let pair_port = pair.port()?;
 
         let ufrag = random_alnum::<4>();
         let pwd = random_alnum::<22>();
@@ -449,7 +455,7 @@ impl PendingHost {
             ufrag,
             pwd,
             session_token: token,
-            http_port: pair_port,
+            http_port: 0,
             udp_port,
             lan_ips,
             srflx: srflx.map(|a| (*a.ip(), a.port())),
@@ -460,13 +466,12 @@ impl PendingHost {
         Ok(Self {
             offer,
             qr_url,
-            pair,
-            pair_port,
             socket,
             local,
             manual_tx,
             manual_rx,
             manual_deadline: tokio::time::Instant::now() + MANUAL_TTL.max(pair_ttl),
+            qr_deadline: tokio::time::Instant::now() + pair_ttl,
             stun_target,
             stun_seen: stun_srflx,
             worker: net.worker,
@@ -484,10 +489,6 @@ impl PendingHost {
 
     pub fn qr_url(&self) -> &str {
         &self.qr_url
-    }
-
-    pub fn pair_port(&self) -> u16 {
-        self.pair_port
     }
 
     pub fn udp_port(&self) -> u16 {
@@ -509,7 +510,7 @@ impl PendingHost {
         AnswerSender(self.manual_tx.clone())
     }
 
-    /// When a pasted answer stops being accepted (the QR's `/pair` link expires earlier).
+    /// When a pasted answer stops being accepted (the QR's worker link expires earlier).
     pub fn manual_deadline(&self) -> std::time::Instant {
         let left = self
             .manual_deadline
@@ -529,40 +530,34 @@ impl PendingHost {
         self.stun_target = Some(addr);
     }
 
-    /// Waits for the first answer from `/pair` or the manual path, then connects. `/pair`
-    /// stops at its TTL; a pasted answer is still taken until `manual_deadline`, which ends
-    /// the wait with `Err(Expired)`.
+    /// Waits for the first answer from the relay worker or the manual path, then connects. The
+    /// worker stops being heard at the pairing TTL; a pasted answer is still taken until
+    /// `manual_deadline`, which ends the wait with `Err(Expired)`.
     pub async fn wait_for_answer(self) -> Result<RemoteHost, RemoteError> {
         let Self {
             offer,
-            pair,
             socket,
             local,
             manual_tx,
             mut manual_rx,
             manual_deadline,
+            qr_deadline,
             stun_target,
             stun_seen,
             worker,
             ..
         } = self;
         drop(manual_tx);
-        // Held for the whole wait: without a worker the sender stays so its arm never fires.
+        // `worker_tx` is held for the whole wait: without a worker its arm never fires.
         let (worker_tx, mut worker_rx) = mpsc::channel(1);
-        let _worker = match &worker {
-            Some(url) => Ok(crate::worker::spawn_pairing(
-                url.clone(),
-                offer.session_token,
-                worker_tx,
-            )),
-            None => Err(worker_tx),
-        };
+        let mut worker_guard = worker.as_ref().map(|url| {
+            crate::worker::spawn_pairing(url.clone(), offer.session_token, worker_tx.clone())
+        });
+        let mut worker_open = true;
         let mut early: VecDeque<(SocketAddr, Vec<u8>)> = VecDeque::new();
         let answer = {
-            // Pinned once: dropping `/pair` mid-request would reset the phone's connection.
-            let pair_wait = pair.accept_pair_ref();
-            tokio::pin!(pair_wait);
-            let mut pair_open = true;
+            let qr_expiry = tokio::time::sleep_until(qr_deadline);
+            tokio::pin!(qr_expiry);
             let deadline = tokio::time::sleep_until(manual_deadline);
             tokio::pin!(deadline);
             let mut refresh = tokio::time::interval_at(
@@ -574,17 +569,16 @@ impl PendingHost {
             let mut buf = [0u8; 2048];
             loop {
                 tokio::select! {
-                    r = &mut pair_wait, if pair_open => match r {
-                        Ok(a) => break a,
-                        // The QR link expired; a pasted answer still counts until its deadline.
-                        Err(RemoteError::Expired) => pair_open = false,
-                        Err(e) => return Err(e),
-                    },
+                    // The QR expired; a pasted answer still counts until its deadline.
+                    _ = &mut qr_expiry, if worker_open => {
+                        worker_open = false;
+                        worker_guard = None;
+                    }
                     Some(a) = manual_rx.recv() => break a,
-                    Some(a) = worker_rx.recv() => break a,
+                    Some(a) = worker_rx.recv(), if worker_open => break a,
                     _ = &mut deadline => return Err(RemoteError::Expired),
                     // Keeps the router's mapping for the advertised public address alive. Sent
-                    // without waiting so `/pair` keeps being served; the reply is read below.
+                    // without waiting so the other arms keep running; the reply is read below.
                     _ = refresh.tick(), if stun_target.is_some() => {
                         if let Some(target) = stun_target {
                             txn = random_txn();
@@ -615,28 +609,20 @@ impl PendingHost {
                 }
             }
         };
-        connect(offer, answer, socket, local, Some(pair), early, worker)
+        drop(worker_guard);
+        connect(offer, answer, socket, local, early, worker)
     }
 
-    /// Connects with an answer already in hand, keeping the `/pair` listener for reconnects.
+    /// Connects with an answer already in hand.
     pub fn submit_answer(self, answer: AnswerPayload) -> Result<RemoteHost, RemoteError> {
         let Self {
             offer,
-            pair,
             socket,
             local,
             worker,
             ..
         } = self;
-        connect(
-            offer,
-            answer,
-            socket,
-            local,
-            Some(pair),
-            VecDeque::new(),
-            worker,
-        )
+        connect(offer, answer, socket, local, VecDeque::new(), worker)
     }
 }
 
@@ -705,9 +691,9 @@ impl RemoteHost {
         let _ = self.ctl.send(Control::Approve);
     }
 
-    /// Arms the `/pair` listener with a fresh token so an already-approved phone can reconnect
-    /// without re-scanning a QR code or re-approving. Returns the 32-char hex token to send to
-    /// the phone over the encrypted channel.
+    /// Arms reconnects with a fresh token so an already-approved phone can come back through the
+    /// relay worker without re-scanning a QR code or re-approving. Returns the 32-char hex token
+    /// to send to the phone over the encrypted channel.
     pub fn enable_reconnect(&self) -> String {
         let token = *Uuid::new_v4().as_bytes();
         let hex = token_to_hex(token);
@@ -775,7 +761,6 @@ fn connect(
     answer: AnswerPayload,
     socket: UdpSocket,
     local_rtc: LocalRtc,
-    pair: Option<PairListener>,
     early: VecDeque<(SocketAddr, Vec<u8>)>,
     worker: Option<String>,
 ) -> Result<RemoteHost, RemoteError> {
@@ -801,7 +786,6 @@ fn connect(
         peer_fingerprint,
         approved_answer: answer,
         local_rtc,
-        pair,
         reconnect: None,
         worker,
         socket,
@@ -850,39 +834,27 @@ fn connect(
 
 struct ReconnectHandle {
     rx: mpsc::Receiver<AnswerPayload>,
+    /// Keeps `rx` open when there is no worker, so it waits instead of ending.
+    _tx: mpsc::Sender<AnswerPayload>,
     token_tx: watch::Sender<ReconnectTokens>,
-    task: JoinHandle<()>,
     worker: Option<JoinHandle<()>>,
 }
 
 impl ReconnectHandle {
-    fn spawn(
-        pair: PairListener,
-        initial_token: [u8; 16],
-        fingerprint: [u8; 32],
-        worker: Option<String>,
-    ) -> Self {
-        let (token_tx, token_rx) = watch::channel(ReconnectTokens {
+    fn spawn(initial_token: [u8; 16], fingerprint: [u8; 32], worker: Option<String>) -> Self {
+        let (token_tx, _) = watch::channel(ReconnectTokens {
             current: initial_token,
             previous: None,
         });
-        let listener: ReconnectListener = pair.into_reconnect(token_rx, fingerprint);
         let (tx, rx) = mpsc::channel(4);
-        // The same answers, posted from anywhere: the worker follows token rotations itself.
+        // Answers posted from anywhere: the worker follows token rotations itself.
         let worker = worker.map(|url| {
             crate::worker::spawn_reconnect(url, token_tx.subscribe(), fingerprint, tx.clone())
         });
-        let task = tokio::spawn(async move {
-            while let Ok(answer) = listener.accept().await {
-                if tx.send(answer).await.is_err() {
-                    break;
-                }
-            }
-        });
         Self {
             rx,
+            _tx: tx,
             token_tx,
-            task,
             worker,
         }
     }
@@ -890,7 +862,6 @@ impl ReconnectHandle {
 
 impl Drop for ReconnectHandle {
     fn drop(&mut self) {
-        self.task.abort();
         if let Some(m) = &self.worker {
             m.abort();
         }
@@ -932,9 +903,8 @@ struct Driver {
     /// Approved phone's answer (ICE credentials + pinned fingerprint), reused for direct dial-back.
     approved_answer: AnswerPayload,
     local_rtc: LocalRtc,
-    pair: Option<PairListener>,
     reconnect: Option<ReconnectHandle>,
-    /// Heard alongside `/pair` for reconnects once the phone is approved.
+    /// Heard for reconnects once the phone is approved.
     worker: Option<String>,
     socket: UdpSocket,
     local: SocketAddr,
@@ -1169,7 +1139,9 @@ impl Driver {
     ) {
         match source {
             Some(from) => tracing::info!(%from, "remote: phone reconnecting with a new connection"),
-            None => tracing::info!("remote: phone reconnecting with a new connection (Wi-Fi)"),
+            None => tracing::info!(
+                "remote: phone reconnecting with a new connection (Wi-Fi link or relay)"
+            ),
         }
         match build_peer(&self.local_rtc, &answer) {
             Ok((rtc, channel)) => {
@@ -1370,11 +1342,11 @@ impl Driver {
         //    interface probes and NAT port changes reuse `active_tiebreaker` and go straight to
         //    `self.rtc` with no pending peer. A newer attempt with a different tie-breaker and
         //    source replaces an older pending peer after the 2 s cooldown (newest attempt wins).
-        //    This skips the HTTP `/pair` token on purpose: str0m verifies the approved phone's
+        //    This skips the reconnect token on purpose: str0m verifies the approved phone's
         //    STUN ice-pwd and pinned DTLS fingerprint before `Event::Connected` can promote it.
         //    Someone holding the QR (and thus the host's ICE password) can keep the single pending
         //    slot busy, blocking dial-back, but cannot hijack the session (DTLS fingerprint pin)
-        //    and LAN `/pair` still works.
+        //    and the relay worker path still works.
         let distinct_tiebreaker =
             incoming_tb.is_some() && (self.rtc.is_none() || incoming_tb != self.active_tiebreaker);
         let can_replace_pending = self
@@ -1413,7 +1385,7 @@ impl Driver {
                 self.pending_rtc = previous;
             }
         }
-        // 4. Unpinned pending peer (e.g. `/pair` tap before its first STUN/ClientHello): route
+        // 4. Unpinned pending peer (e.g. a worker answer before its first STUN/ClientHello): route
         //    packets it accepts (never stealing from `active_source`).
         if let Some(pending) = &mut self.pending_rtc {
             let from_active = self.rtc.is_some() && self.active_source == Some(source);
@@ -1460,9 +1432,8 @@ impl Driver {
         match c {
             Control::Approve => self.approved = true,
             Control::EnableReconnect(token) => {
-                if let Some(pair) = self.pair.take() {
+                if self.reconnect.is_none() {
                     self.reconnect = Some(ReconnectHandle::spawn(
-                        pair,
                         token,
                         self.peer_fingerprint,
                         self.worker.clone(),
@@ -1471,14 +1442,12 @@ impl Driver {
             }
             Control::Reject => {
                 self.shutting_down = true;
-                self.pair = None;
                 self.reconnect = None;
                 self.pending_rtc = None;
                 self.end("rejected");
             }
             Control::Shutdown => {
                 self.shutting_down = true;
-                self.pair = None;
                 self.reconnect = None;
                 self.pending_rtc = None;
                 self.end("disconnected");
@@ -1672,7 +1641,7 @@ impl Driver {
                     return;
                 }
                 // Real traffic on the old peer means it recovered; drop any unpinned dial-back
-                // candidate early (a ClientHello-pinned reload or `/pair` keeps racing).
+                // candidate early (a ClientHello-pinned reload or worker answer keeps racing).
                 if self
                     .pending_rtc
                     .as_ref()

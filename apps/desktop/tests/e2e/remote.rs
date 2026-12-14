@@ -16,6 +16,7 @@ use xade_remote::{
 
 use crate::fake_provider::{ASK_PERMISSION_PROMPT, HOLD_PROMPT};
 use crate::phone::Phone;
+use crate::relay_worker::{token_bytes, FakeWorker};
 use crate::support::Xade;
 
 fn sessions(phone: &Phone) -> Option<Vec<RemoteSessionSummary>> {
@@ -52,7 +53,15 @@ fn a_phone_pairs_lists_sessions_and_drives_them() {
             (Role::Assistant, "an old answer"),
         ],
     )];
-    let mut x = Xade::start_with(&[("README.md", "hi")], [1280.0, 800.0], history);
+    // The phone's reconnect answers arrive through this stand-in for the relay worker.
+    let worker = FakeWorker::start();
+    let settings = format!(r#"{{"remote": {{"worker_url": "{}"}}}}"#, worker.url);
+    let mut x = Xade::start_with_history_and_settings(
+        &[("README.md", "hi")],
+        [1280.0, 800.0],
+        history,
+        &settings,
+    );
 
     // A stored single session came with the history; make the open one stored too.
     x.write("first prompt");
@@ -87,7 +96,10 @@ fn a_phone_pairs_lists_sessions_and_drives_them() {
     };
     let rt = x.rt().handle().clone();
     let mut phone = Phone::scan(&rt, &qr_url);
-    assert!(phone.open_pair_link().starts_with("HTTP/1.1 200"));
+    // The first pairing goes through the paste fallback, as a person with no link would do.
+    x.ui.state_mut().remote.manual = phone.answer.pack().unwrap();
+    x.ui.get_by_label(i18n::EN.windows.remote_manual_pair)
+        .click();
     phone.connect(&rt);
 
     // The desktop shows the same four digits the phone computed; nothing flows before Allow.
@@ -292,9 +304,9 @@ fn a_phone_pairs_lists_sessions_and_drives_them() {
     // A freshly opened browser reconnects using the saved offer, pinned DTLS cert, and reconnect
     // token, without scanning a new QR code or clicking Allow again.
     let mut phone2 = phone.reconnect_from(&rt, &qr_url);
-    assert!(phone2
-        .open_reconnect_link(&reconnect_token)
-        .starts_with("HTTP/1.1 200"));
+    let token = token_bytes(&reconnect_token);
+    worker.listening(&[token]);
+    worker.post(&token, &phone2.answer);
     phone2.connect(&rt);
     x.wait_for("reconnected", |ui| {
         matches!(ui.state().remote.phase(), Phase::Connected { .. })

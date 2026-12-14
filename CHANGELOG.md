@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.33.1
+
+- **Relay-only pairing**: the phone always sends its answer through the encrypted relay; the "Send over Wi-Fi" and "Reconnect over Wi-Fi" buttons and the desktop's local pairing listener are gone. Copy/paste stays as a fallback under "Trouble connecting?".
+- **Faster dead-link detection**: the phone page checks the link every few seconds and shows Reconnecting… within about 5 s of losing it, instead of after 20+ s.
+- **Try again**: reconnecting gives up after 3 minutes instead of retrying forever; Try again starts it over through the relay.
+
 ## 0.33.0
 
 - **Pair and reconnect your phone on Wi-Fi or mobile data (5G/4G)**: no copy/paste and, usually, no router port forward. The phone sends its connection details, end-to-end encrypted, through the Xade Code relay (relay.xadecode.workers.dev, a Cloudflare Worker), and your computer connects to it. Chats and session data still go only over the direct encrypted peer-to-peer link; the relay never sees them and can't read what it passes on.

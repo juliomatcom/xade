@@ -1,10 +1,9 @@
 //! Xade Code Remote Relay building blocks: compact pairing payloads, SDP synthesis, the JSON wire
-//! protocol, the 16 KiB chunker and the single-use `/pair` listener. Names no runtime or store.
+//! protocol, the 16 KiB chunker and the relay worker client. Names no runtime or store.
 
 pub mod chunk;
 pub mod host;
 pub mod net;
-pub mod pair;
 pub mod payload;
 pub mod portmap;
 pub mod proto;
@@ -15,9 +14,9 @@ pub mod worker;
 pub use chunk::{Chunker, Reassembler, MAX_CHUNK_PAYLOAD, MAX_FRAME_SIZE};
 pub use host::{
     AnswerSender, HostEvent, LinkMetrics, LinkStage, NetInfo, NetOptions, PendingHost, RemoteHost,
+    PAIR_TTL,
 };
 pub use net::{local_lan_ipv4s, primary_lan_ipv4};
-pub use pair::{PairListener, ReconnectListener, PAIR_TTL};
 pub use payload::{AnswerPayload, OfferPayload, QR_BASE_URL};
 pub use proto::*;
 pub use sdp::{answer_to_sdp, offer_to_sdp, parse_sdp_fingerprint};

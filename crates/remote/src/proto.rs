@@ -253,7 +253,7 @@ pub enum HostMsg {
     Hello {
         xade_version: String,
         protocol_version: u32,
-        /// Presented to `/pair` on reconnect so an already-approved phone can re-establish
+        /// Keys the relay channel on reconnect so an already-approved phone can re-establish
         /// WebRTC without scanning a new QR code or asking for Allow again.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         reconnect_token: Option<String>,

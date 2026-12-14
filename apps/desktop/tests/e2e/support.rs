@@ -62,6 +62,16 @@ impl Xade {
         Self::build(files, size, history, None, None, None)
     }
 
+    /// Like `start_with`, over a data folder that already holds `settings` as its `settings.json`.
+    pub fn start_with_history_and_settings(
+        files: &[(&str, &str)],
+        size: impl Into<Vec2>,
+        history: &[(&str, &[(Role, &str)])],
+        settings: &str,
+    ) -> Self {
+        Self::build(files, size, history, None, Some(settings), None)
+    }
+
     /// Like `start`, over a data folder that already holds `settings` as its `settings.json`.
     pub fn start_with_settings(size: impl Into<Vec2>, settings: &str) -> Self {
         Self::build(&[], size, &[], None, Some(settings), None)

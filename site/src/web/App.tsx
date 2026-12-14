@@ -89,6 +89,8 @@ export default function App() {
   const [prepared, setPrepared] = useState<Prepared | null>(null);
   // Whether the answer reached the offer's worker; null when the offer names none.
   const [relay, setRelay] = useState<RelayState | null>(null);
+  // The live link went quiet or the phone went offline: shown as "Reconnecting" until traffic is back.
+  const [linkStale, setLinkStale] = useState(false);
   const [state, dispatch] = useReducer(
     (s: State, a: HostMsg | { type: "clear_notice" } | { type: "clear_opened" } | { type: "loading_older" }): State =>
       a.type === "clear_notice"
@@ -214,8 +216,10 @@ export default function App() {
         const attemptLink = new Link(
           p,
           {
+            onStale: (s) => loop.isCurrent(id) && setLinkStale(s),
             onOpen: () => {
               if (!loop.isCurrent(id)) return;
+              setLinkStale(false);
               // Retrying stops on the desktop's hello, not on the channel opening.
               loop.markOpen(id);
             },
@@ -265,7 +269,8 @@ export default function App() {
           { openTimeoutMs: null },
         );
         link.current = attemptLink;
-        if (!p.autoDialing) return "tap_only";
+        // A fresh ICE identity cannot dial back on its own; only the relay can deliver it.
+        if (!p.autoDialing && !(offer.worker && token)) return "tap_only";
         return {
           close: () => {
             attemptLink.close();
@@ -337,7 +342,11 @@ export default function App() {
           setRelay(null);
         }
         link.current = new Link(p, {
-          onOpen: () => setPhase("awaiting"),
+          onStale: setLinkStale,
+          onOpen: () => {
+            setLinkStale(false);
+            setPhase("awaiting");
+          },
           onMessage: (m: HostMsg) => {
             if (m.type === "hello" && m.reconnect_token && packedOfferRef.current && certPersistedRef.current) {
               reconnectTokenRef.current = m.reconnect_token;
@@ -552,7 +561,9 @@ export default function App() {
   }, [waiting, picked]);
   const paired = phase === "preparing" || phase === "ready" || phase === "awaiting";
   const label = connected
-    ? t("status_connected")
+    ? linkStale
+      ? t("status_reconnecting")
+      : t("status_connected")
     : phase === "reconnect"
       ? t("status_reconnecting")
       : phase === "awaiting"
@@ -648,7 +659,7 @@ export default function App() {
           </button>
         </div>
         <span className={`conn${connected ? " on" : ""}`}>
-          <span className={`dot ${connected ? "running" : paired || phase === "reconnect" ? "approval" : "idle"}`} /> {label}
+          <span className={`dot ${connected && !linkStale ? "running" : connected || paired || phase === "reconnect" ? "approval" : "idle"}`} /> {label}
         </span>
         <div className="more">
           <button className="icon" onClick={() => setMore((v) => !v)} aria-label={t("menu_aria")} aria-haspopup="menu" aria-expanded={more}>

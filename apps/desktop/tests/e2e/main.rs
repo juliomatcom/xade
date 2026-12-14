@@ -17,6 +17,7 @@ mod local_ai;
 mod memory;
 mod multi_session;
 mod phone;
+mod relay_worker;
 mod remote;
 mod review;
 mod rewind;

@@ -79,7 +79,7 @@ export function Welcome({ phase }: { phase: "instructions" | "invalid" | "closed
   );
 }
 
-/** Previously approved session: auto-retries dial-back with backoff, or lets the user tap Wi-Fi /pair. */
+/** Previously approved session: retries with backoff, through dial-back and the relay. */
 export function Reconnect({
   prepared,
   snapshot,
@@ -102,19 +102,12 @@ export function Reconnect({
     const timer = setInterval(() => setTick((n) => n + 1), 1_000);
     return () => clearInterval(timer);
   }, [showDiag]);
-  const tapWifi = () => {
-    if (prepared) window.open(prepared.pairUrl, "_blank");
-  };
-
   if (snapshot.status === "tap_only") {
     return (
       <div className="card">
         <Hero title={t("title_reconnect")} />
-        <p className="muted">{t("reconnect_intro")}</p>
-        <button className="primary big" disabled={!prepared} onClick={tapWifi}>
-          {prepared ? t("reconnect_btn") : t("preparing")}
-        </button>
-        <button onClick={onForget}>{t("forget_device")}</button>
+        <p className="muted">{t("reconnect_scan_again")}</p>
+        <button className="primary big" onClick={onForget}>{t("forget_device")}</button>
       </div>
     );
   }
@@ -132,11 +125,11 @@ export function Reconnect({
     );
   }
 
-  if (snapshot.status === "stopped") {
+  if (snapshot.status === "stopped" || snapshot.status === "gave_up") {
     return (
       <div className="card">
         <Hero title={t("title_reconnect")} />
-        <p className="muted">{t("reconnect_stopped")}</p>
+        <p className="muted">{t(snapshot.status === "gave_up" ? "reconnect_gave_up" : "reconnect_stopped")}</p>
         <p className="muted small">
           <HelpLink text={t("reconnect_help")} />
         </p>
@@ -167,9 +160,8 @@ export function Reconnect({
       )}
       {snapshot.hint === "slow" && <p className="muted small">{t("reconnect_slow")}</p>}
       {showDiag && <p className="muted small" style={{ fontFamily: "ui-monospace, monospace" }}>{diagnostic(snapshot, prepared)}</p>}
-      <button disabled={!prepared} onClick={tapWifi}>
-        {t("reconnect_wifi_btn")}
-      </button>
+      {/* Skips the backoff wait: a new attempt now, sent through the relay as well. */}
+      <button onClick={onRetry}>{t("try_again")}</button>
       <button onClick={onStop}>{t("stop")}</button>
     </div>
   );
@@ -205,12 +197,6 @@ function ExternalIcon() {
 /** The user guide's steps for a router port forward, the fix when reconnecting over mobile data fails. */
 const TROUBLESHOOT_URL = "https://github.com/juliomatcom/xade-code/blob/main/docs/remote.md#forward-the-port-on-your-router-once";
 
-/** True only when the browser reports mobile data (Chrome on Android); the LAN /pair page is unreachable then. */
-function onCellular(): boolean {
-  const conn = (navigator as Navigator & { connection?: { type?: string } }).connection;
-  return conn?.type === "cellular";
-}
-
 function debugMode(): boolean {
   return typeof location !== "undefined" && new URLSearchParams(location.search).has("debug");
 }
@@ -238,6 +224,7 @@ export function Pairing({
 }) {
   const t = useT();
   const [copied, setCopied] = useState(false);
+  const [manual, setManual] = useState(false);
   const copy = async () => {
     if (!prepared) return;
     try {
@@ -269,25 +256,24 @@ export function Pairing({
         </>
       ) : (
         <>
-          <p className="muted small">{t("connect_help")}</p>
           {relay && <p className="muted small">{t(`relay_${relay}`)}</p>}
-          <label className="field">
-            <span>{t("answer")}</span>
-            <textarea readOnly rows={3} value={prepared?.packedAnswer ?? ""} onFocus={(e) => e.currentTarget.select()} />
-          </label>
-          <button className={relay === "sent" ? undefined : "primary big"} onClick={copy} disabled={!prepared}>
-            {!prepared ? t("preparing") : copied ? t("copied") : t("copy_answer")}
-          </button>
-          {canShare && <button onClick={share} disabled={!prepared}>{t("share_answer")}</button>}
-          {!onCellular() && (
-            <button
-              disabled={!prepared}
-              onClick={() => {
-                if (prepared) window.open(prepared.pairUrl, "_blank");
-              }}
-            >
-              {t("connect_wifi_btn")}
+          {/* Copy/paste is the fallback: shown up front only when the relay is off or failed. */}
+          {relay && relay !== "failed" && !manual ? (
+            <button onClick={() => setManual(true)}>
+              {t("trouble_connecting")}
             </button>
+          ) : (
+            <>
+              <p className="muted small">{t("connect_help")}</p>
+              <label className="field">
+                <span>{t("answer")}</span>
+                <textarea readOnly rows={3} value={prepared?.packedAnswer ?? ""} onFocus={(e) => e.currentTarget.select()} />
+              </label>
+              <button className="primary big" onClick={copy} disabled={!prepared}>
+                {!prepared ? t("preparing") : copied ? t("copied") : t("copy_answer")}
+              </button>
+              {canShare && <button onClick={share} disabled={!prepared}>{t("share_answer")}</button>}
+            </>
           )}
           <p className="muted small">{t("code_hint")}</p>
         </>

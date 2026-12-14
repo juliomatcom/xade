@@ -16,7 +16,7 @@ use tokio::sync::{mpsc, watch};
 use tokio::task::JoinHandle;
 use tokio_tungstenite::tungstenite::Message;
 
-use crate::pair::ReconnectTokens;
+use crate::host::ReconnectTokens;
 use crate::payload::AnswerPayload;
 
 /// The worker Xade Code uses unless `remote.worker_url` names another.
@@ -157,7 +157,7 @@ pub fn ws_url(base: &str, channel: &str) -> Option<String> {
 
 /// Hears `channel` on the worker until `tx` closes, passing on answers `accept` lets through.
 /// The worker is a convenience: when it is unreachable this keeps retrying quietly while the
-/// `/pair` link and the pasted answer keep working.
+/// pasted answer and the direct dial-back keep working.
 pub async fn listen(
     base: String,
     channel: Channel,

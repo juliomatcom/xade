@@ -2,7 +2,7 @@
 // speaks the chunked JSON protocol on it. The only outside call is one STUN lookup of this
 // device's public address; no session data goes through any server.
 
-import { formatSas, packAnswerBytes, b64urlEncode, sasCode, tokenHex } from "./codec.ts";
+import { formatSas, packAnswerBytes, b64urlEncode, sasCode } from "./codec.ts";
 import type { Offer } from "./codec.ts";
 import { Chunker, Reassembler } from "./chunk.ts";
 import { offerToSdp, parseAnswerSdp } from "./sdp.ts";
@@ -12,8 +12,13 @@ const GATHER_CAP_MS = 1500;
 const BUFFER_HIGH = 1 << 20;
 /// How long the desktop has to answer before the pairing is given up.
 const OPEN_TIMEOUT_MS = 5 * 60 * 1000;
-/// The desktop pings every 10 s; this long without any traffic means the link is dead.
-export const LIVENESS_MS = 25_000;
+/// The page pings after this much quiet and the desktop answers at once, so a live link is
+/// never silent much longer than this.
+export const HEARTBEAT_MS = 3_000;
+/// Quiet this long shows "Reconnecting" while the link may still heal on its own.
+export const STALE_MS = 5_000;
+/// This long without any traffic means the link is dead; a new one is opened.
+export const LIVENESS_MS = 10_000;
 /// After being hidden at least this long, probe the desktop immediately on resume.
 const RESUME_HIDE_MS = 15_000;
 /// How long to wait for the desktop's reply to a resume probe before offering Reconnect.
@@ -173,7 +178,6 @@ export interface Prepared {
   packedAnswer: string;
   /// The same answer as raw bytes, what the worker relay seals.
   answerBytes: Uint8Array;
-  pairUrl: string;
   /// The 4 digits both screens must show.
   sas: string;
   /// True when the DTLS certificate was persisted to IndexedDB and will survive a tab kill.
@@ -235,7 +239,7 @@ export async function prepare(offer: Offer, tokenOverride?: string, savedCreds?:
     } catch (e) {
       if (!loggedSdpFallback) {
         loggedSdpFallback = true;
-        console.warn("remote: browser refused saved ICE credentials; falling back to tap reconnect:", e);
+        console.warn("remote: browser refused saved ICE credentials; reconnecting through the relay only:", e);
       }
       await pc.setLocalDescription(rawAnswer);
     }
@@ -249,14 +253,11 @@ export async function prepare(offer: Offer, tokenOverride?: string, savedCreds?:
   const answerBytes = packAnswerBytes(answer);
   const packedAnswer = b64urlEncode(answerBytes);
   const sas = formatSas(await sasCode(offer.fingerprint, answer.fingerprint));
-  const tok = tokenOverride ?? tokenHex(offer);
-  const pairUrl = `http://${offer.lanIps[0]}:${offer.httpPort}/pair?t=${tok}&ans=${packedAnswer}`;
   return {
     pc,
     dc,
     packedAnswer,
     answerBytes,
-    pairUrl,
     sas,
     certPersisted,
     iceUfrag: answer.ufrag,
@@ -299,6 +300,8 @@ export interface LinkHandlers {
   onClose(): void;
   /** Called when the desktop explicitly ended sharing (instead of an unexpected drop). */
   onHostDisconnect?(): void;
+  /** The link went quiet (or the device went offline), or traffic came back. */
+  onStale?(stale: boolean): void;
 }
 
 export interface LinkOptions {
@@ -325,14 +328,35 @@ export class Link {
   private resumeUntil: number | null = null;
   private giveUp: ReturnType<typeof setTimeout> | undefined;
   private watchdog: ReturnType<typeof setTimeout> | undefined;
+  private heartbeat: ReturnType<typeof setTimeout> | undefined;
+  private staleTimer: ReturnType<typeof setTimeout> | undefined;
+  private stale = false;
   private readonly p: Prepared;
   private readonly end: () => void;
   private readonly onVisibility: () => void;
+  private readonly onOffline: () => void;
+  private readonly onOnline: () => void;
+  private readonly h: LinkHandlers;
 
-  /** Re-arms the liveness timer: silence for `ms` while visible ends the link. */
-  private alive(ms: number = LIVENESS_MS): void {
+  private setStale(stale: boolean): void {
+    if (this.stale === stale) return;
+    this.stale = stale;
+    this.h.onStale?.(stale);
+  }
+
+  private stopTimers(): void {
     clearTimeout(this.watchdog);
+    clearTimeout(this.heartbeat);
+    clearTimeout(this.staleTimer);
+  }
+
+  /** Re-arms the liveness timers: a ping after a short quiet, "Reconnecting" after a longer one,
+   * and silence for `ms` while visible ends the link. */
+  private alive(ms: number = LIVENESS_MS): void {
+    this.stopTimers();
     if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+    this.heartbeat = setTimeout(() => this.send({ type: "ping" }), Math.min(HEARTBEAT_MS, ms));
+    this.staleTimer = setTimeout(() => this.setStale(true), Math.min(STALE_MS, ms));
     this.watchdog = setTimeout(() => {
       const waiting = this.resumeUntil !== null && Date.now() < this.resumeUntil;
       if (waiting && this.p.pc.connectionState === "connected") {
@@ -352,11 +376,22 @@ export class Link {
 
   constructor(p: Prepared, h: LinkHandlers, options?: LinkOptions) {
     this.p = p;
+    this.h = h;
+    // Airplane mode or a lost network shows at once; coming back probes at once instead of
+    // waiting out the watchdog, so a dead link is replaced within seconds.
+    this.onOffline = () => {
+      if (this.opened && !this.closed) this.setStale(true);
+    };
+    this.onOnline = () => {
+      if (!this.opened || this.closed || this.manuallyClosed) return;
+      this.send({ type: "ping" });
+      this.alive(RESUME_PROBE_MS);
+    };
     this.onVisibility = () => {
       if (!this.opened || this.closed || this.manuallyClosed) return;
       if (document.visibilityState === "hidden") {
         this.hiddenAt = Date.now();
-        clearTimeout(this.watchdog);
+        this.stopTimers();
         // Tell the desktop before the browser freezes the tab: it stops sending at once, so
         // nothing unacknowledged backs off its retransmissions and the link is quick to resume.
         this.send({ type: "pause" });
@@ -389,10 +424,8 @@ export class Link {
       this.alive();
     };
     const end = (hostEnded = false) => {
-      clearTimeout(this.watchdog);
-      if (typeof document !== "undefined") {
-        document.removeEventListener("visibilitychange", this.onVisibility);
-      }
+      this.stopTimers();
+      this.unlisten();
       if (this.closed) return;
       this.closed = true;
       if (hostEnded && h.onHostDisconnect) h.onHostDisconnect();
@@ -401,6 +434,10 @@ export class Link {
     this.end = () => end(false);
     if (typeof document !== "undefined") {
       document.addEventListener("visibilitychange", this.onVisibility);
+    }
+    if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+      window.addEventListener("offline", this.onOffline);
+      window.addEventListener("online", this.onOnline);
     }
     p.dc.onopen = () => {
       if (this.manuallyClosed) return;
@@ -420,6 +457,13 @@ export class Link {
       const state = p.pc.connectionState;
       if (state === "closed") end(false);
       else if (state === "failed" && this.opened) this.resuming(RESUME_GRACE_MS);
+      else if (state === "disconnected" && this.opened && !this.closed) {
+        // The path dropped (a network switch, airplane mode): ask now and give the reply a few
+        // seconds, rather than waiting out the full watchdog on a link that may be gone.
+        this.setStale(true);
+        this.send({ type: "ping" });
+        this.alive(RESUME_PROBE_MS);
+      }
     };
     const openTimeoutMs = options?.openTimeoutMs === undefined ? OPEN_TIMEOUT_MS : options.openTimeoutMs;
     if (openTimeoutMs !== null) {
@@ -430,6 +474,7 @@ export class Link {
       // Any traffic, even half a large frame, shows the link is alive.
       if (this.opened) {
         this.resumeUntil = null;
+        this.setStale(false);
         this.alive();
       }
       try {
@@ -473,14 +518,22 @@ export class Link {
     if (this.p.dc.bufferedAmount > BUFFER_HIGH) console.debug("remote: send buffer is large");
   }
 
+  private unlisten(): void {
+    if (typeof document !== "undefined") {
+      document.removeEventListener("visibilitychange", this.onVisibility);
+    }
+    if (typeof window !== "undefined" && typeof window.removeEventListener === "function") {
+      window.removeEventListener("offline", this.onOffline);
+      window.removeEventListener("online", this.onOnline);
+    }
+  }
+
   close(): void {
     this.manuallyClosed = true;
     this.closed = true;
     clearTimeout(this.giveUp);
-    clearTimeout(this.watchdog);
-    if (typeof document !== "undefined") {
-      document.removeEventListener("visibilitychange", this.onVisibility);
-    }
+    this.stopTimers();
+    this.unlisten();
     this.p.dc.close();
     this.p.pc.close();
   }

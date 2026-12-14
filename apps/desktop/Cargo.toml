@@ -1,6 +1,6 @@
 [package]
 name = "xade"
-version = "0.33.0"
+version = "0.33.1"
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
@@ -74,6 +74,9 @@ winresource = "=0.1.34"
 str0m = { version = "=0.26.0", default-features = false, features = ["rust-crypto"] }
 egui_kittest = { version = "=0.37.0", features = ["eframe", "wgpu"] }
 tempfile = "=3.27.0"
+# The fake relay worker of the Remote Relay e2e test.
+tokio-tungstenite = { version = "=0.30.0", default-features = false, features = ["connect"] }
+futures-util = { version = "=0.3.34", default-features = false, features = ["sink", "std"] }
 
 [lints]
 workspace = true

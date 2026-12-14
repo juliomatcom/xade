@@ -21,7 +21,7 @@ import {
   unpackOfferBytes,
 } from "./codec.ts";
 import { answerToSdp, offerToSdp, parseAnswerSdp } from "./sdp.ts";
-import { LIVENESS_MS, Link, RESUME_GRACE_MS, RESUME_MAX_MS } from "./rtc.ts";
+import { HEARTBEAT_MS, LIVENESS_MS, Link, RESUME_GRACE_MS, RESUME_MAX_MS, STALE_MS } from "./rtc.ts";
 import { buildTeamFeed } from "./team.ts";
 import { Chunker, MAX_CHUNK_PAYLOAD, MAX_MESSAGE, MAX_FRAME_SIZE, Reassembler, STALE_AFTER_MS } from "./chunk.ts";
 
@@ -273,12 +273,12 @@ test("an answer that is not a DTLS client is refused", () => {
 
 // ---- Link: a failed ICE state while waiting for the desktop's answer is not the end ----
 
-function fakeLink() {
+function fakeLink(extra = {}) {
   const sent = [];
   const dc = { readyState: "connecting", bufferedAmount: 0, send: (c) => sent.push(c), close() {} };
   const pc = { connectionState: "connecting", close() {} };
   const events = [];
-  const link = new Link({ pc, dc }, { onOpen: () => events.push("open"), onMessage() {}, onClose: () => events.push("close") });
+  const link = new Link({ pc, dc }, { onOpen: () => events.push("open"), onMessage() {}, onClose: () => events.push("close"), ...extra });
   const open = () => {
     dc.readyState = "open";
     dc.onopen();
@@ -310,7 +310,7 @@ test("a failed connection gets a grace period and recovers in place", (t) => {
   assert.deepEqual(events, ["open"], "the old connection is kept");
   state("connected");
   dc.onmessage(hostFrame({ type: "ping" }));
-  t.mock.timers.tick(RESUME_GRACE_MS);
+  t.mock.timers.tick(LIVENESS_MS - 1_000);
   assert.deepEqual(events, ["open"], "traffic on the same connection keeps it");
   link.close();
 });
@@ -406,6 +406,37 @@ test("pings keep a quiet link alive and silence past the watchdog closes it", (t
   t.mock.timers.tick(LIVENESS_MS - 1_000);
   assert.deepEqual(events, ["open"]);
   t.mock.timers.tick(1_001);
+  assert.deepEqual(events, ["open", "close"]);
+  link.close();
+});
+
+test("a quiet link pings, shows stale, recovers on traffic, and ends when silent", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const stale = [];
+  const { link, events, open, dc, sent } = fakeLink({ onStale: (s) => stale.push(s) });
+  open();
+  const before = sent.length;
+  t.mock.timers.tick(HEARTBEAT_MS);
+  assert.equal(sent.length, before + 1, "a ping goes out after a short quiet");
+  t.mock.timers.tick(STALE_MS - HEARTBEAT_MS);
+  assert.deepEqual(stale, [true]);
+  dc.onmessage(hostFrame({ type: "ping" }));
+  assert.deepEqual(stale, [true, false], "traffic clears it");
+  t.mock.timers.tick(LIVENESS_MS + 1);
+  assert.deepEqual(events, ["open", "close"]);
+  link.close();
+});
+
+test("a dropped path probes at once and ends within seconds when nothing answers", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+  const stale = [];
+  const { link, events, open, state, sent } = fakeLink({ onStale: (s) => stale.push(s) });
+  open();
+  const before = sent.length;
+  state("disconnected");
+  assert.deepEqual(stale, [true]);
+  assert.equal(sent.length, before + 1, "a ping goes out right away");
+  t.mock.timers.tick(4_001);
   assert.deepEqual(events, ["open", "close"]);
   link.close();
 });

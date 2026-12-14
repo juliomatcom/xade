@@ -73,9 +73,11 @@ pub struct OfferPayload {
     pub ufrag: [u8; 4],
     pub pwd: [u8; 22],
     pub session_token: [u8; 16],
+    /// No longer used: the `/pair` listener is gone. Kept so older saved offers still parse;
+    /// always 0 in offers made now.
     pub http_port: u16,
     pub udp_port: u16,
-    /// 1..=3 private IPv4 addresses; the first is also the `/pair` target.
+    /// 1..=3 private IPv4 addresses.
     pub lan_ips: Vec<Ipv4Addr>,
     /// The public address a STUN server saw the UDP socket from, if it could be learned. It
     /// lets the phone reach the computer across NATs once paired.
@@ -207,7 +209,7 @@ impl OfferPayload {
         Ok(format!("{QR_BASE_URL}{}", self.pack()?))
     }
 
-    /// The token as the 32 lowercase hex chars carried by `/pair?t=`.
+    /// The token as the 32 lowercase hex chars used for the worker channel and reconnects.
     pub fn token_hex(&self) -> String {
         self.session_token
             .iter()
