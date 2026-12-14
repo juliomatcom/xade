@@ -3,7 +3,8 @@ name: Pages
 on:
   push:
     branches: [main]
-    paths: [site/**, .github/workflows/pages.yml]
+    # The page's version comes from the desktop's Cargo.toml: a version bump must redeploy it.
+    paths: [site/**, apps/desktop/Cargo.toml, .github/workflows/pages.yml]
   workflow_dispatch:
 
 permissions:
