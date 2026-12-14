@@ -256,7 +256,6 @@ export function Pairing({ phase, prepared, sas }: { phase: Phase; prepared: Prep
         </>
       ) : (
         <>
-          <p className="muted">{t("same_network")}</p>
           <p className="muted small">{t("connect_help")}</p>
           <label className="field">
             <span>{t("answer")}</span>

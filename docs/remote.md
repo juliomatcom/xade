@@ -4,7 +4,7 @@ Remote Relay lets you watch and drive your Xade Code sessions from a phone or an
 
 ## Pair a phone
 
-1. Connect the phone and the computer to the same local network, such as the same Wi-Fi.
+1. Use any network on the phone: the same Wi-Fi as the computer, or mobile data (5G/4G).
 2. In Xade Code, click the phone icon in the top bar (or open the app menu and choose **Remote Relay**), then click **Start sharing**.
 3. Scan the QR code with the phone's camera and open the link. Copy or share the answer the page shows and paste it into Xade Code Desktop. On the same Wi-Fi you can tap **Send over Wi-Fi instead**.
 4. The phone shows a 4-digit code. Xade Code shows one too.

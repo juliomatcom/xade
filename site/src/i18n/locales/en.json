@@ -302,7 +302,7 @@
         },
         "remote": {
           "q": "Can I control Xade Code from my phone?",
-          "a": "Yes. Remote Relay lets a phone or any browser on the same local network list your sessions, read them as they stream, send prompts, stop a turn and approve permissions. Open xadecode.com/remote, scan the QR code Xade Code shows and confirm the same 4-digit code on both screens. On the same local network it connects with one tap; to use a session over mobile data, switch your phone to mobile data before scanning and paste or share the answer into Xade Code. Either way the connection is a direct encrypted peer-to-peer link: no account and no cloud relay, and no session data goes through any server. Switching networks mid-session ends the link, so scan again."
+          "a": "Yes. Remote Relay lets a phone or any browser list your sessions, read them as they stream, send prompts, stop a turn and approve permissions. Open xadecode.com/remote, scan the QR code Xade Code shows and confirm the same 4-digit code on both screens. On the same Wi-Fi you can send the answer with one tap; to use a session over mobile data, switch your phone to mobile data before scanning and paste or share the answer into Xade Code. Either way the connection is a direct encrypted peer-to-peer link: no account and no cloud relay, and no session data goes through any server. Switching networks mid-session ends the link, so scan again."
         },
         "free": {
           "q": "Is Xade Code free? Do I need a subscription?",
@@ -1401,7 +1401,7 @@
     "alert_invalid": "That link is not valid or has expired. Start sharing again on your computer.",
     "alert_closed": "Disconnected — scan the QR again.",
     "alert_error": "Could not connect — scan the QR again.",
-    "step1": "Connect your phone and your computer to the same local network (Wi-Fi or Ethernet).",
+    "step1": "Use any network: the same Wi-Fi as your computer, or mobile data (5G/4G).",
     "step2": "In Xade Code Desktop, click the mobile icon in the top bar (or open the menu and choose **Remote Relay**), then click **Start sharing**.",
     "step3": "Scan the QR code shown on your computer.",
     "step4": "Click **Allow** on your computer only if it shows the same 4-digit code as this page.",
@@ -1410,7 +1410,6 @@
     "confirm_code": "Confirm this code on Xade Code Desktop and click **Allow**.",
     "code_differs": "If the digits on your computer differ, click Reject there.",
     "code_aria": "Confirmation code",
-    "same_network": "Make sure this device and your computer are on the same local network.",
     "connect_wifi_btn": "Send over Wi-Fi instead",
     "preparing": "Preparing…",
     "code_hint": "Your computer will then show a 4-digit code. Allow it only once this page shows the same code.",

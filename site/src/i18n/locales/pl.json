@@ -354,7 +354,7 @@
         },
         "remote": {
           "q": "Czy mogę sterować Xade Code z telefonu?",
-          "a": "Tak. Remote Relay pozwala telefonowi lub dowolnej przeglądarce w tej samej sieci lokalnej wyświetlić listę Twoich sesji, czytać je na bieżąco, wysyłać prompty, zatrzymywać turę i zatwierdzać uprawnienia. Otwórz xadecode.com/remote, zeskanuj kod QR wyświetlany przez Xade Code i potwierdź ten sam 4-cyfrowy kod na obu ekranach. W tej samej sieci lokalnej połączenie następuje jednym dotknięciem; aby korzystać z sesji przez dane komórkowe, przełącz telefon na dane komórkowe przed skanowaniem i wklej lub udostępnij odpowiedź w Xade Code. W obu przypadkach połączenie jest bezpośrednim, szyfrowanym linkiem peer-to-peer: bez konta i bez chmurowego przekaźnika, a żadne dane sesji nie przechodzą przez żaden serwer. Zmiana sieci w trakcie sesji kończy połączenie, więc zeskanuj ponownie."
+          "a": "Tak. Remote Relay pozwala telefonowi lub dowolnej przeglądarce wyświetlić listę Twoich sesji, czytać je na bieżąco, wysyłać prompty, zatrzymywać turę i zatwierdzać uprawnienia. Otwórz xadecode.com/remote, zeskanuj kod QR wyświetlany przez Xade Code i potwierdź ten sam 4-cyfrowy kod na obu ekranach. W tej samej sieci Wi-Fi możesz wysłać odpowiedź jednym dotknięciem; aby korzystać z sesji przez dane komórkowe, przełącz telefon na dane komórkowe przed skanowaniem i wklej lub udostępnij odpowiedź w Xade Code. W obu przypadkach połączenie jest bezpośrednim, szyfrowanym linkiem peer-to-peer: bez konta i bez chmurowego przekaźnika, a żadne dane sesji nie przechodzą przez żaden serwer. Zmiana sieci w trakcie sesji kończy połączenie, więc zeskanuj ponownie."
         }
       }
     },
@@ -1401,7 +1401,7 @@
     "alert_invalid": "Ten link jest nieprawidłowy lub wygasł. Uruchom udostępnianie ponownie na komputerze.",
     "alert_closed": "Rozłączono — zeskanuj kod QR ponownie.",
     "alert_error": "Nie udało się połączyć — zeskanuj kod QR ponownie.",
-    "step1": "Podłącz telefon i komputer do tej samej sieci lokalnej (Wi-Fi lub Ethernet).",
+    "step1": "Użyj dowolnej sieci: tej samej sieci Wi-Fi co komputer lub danych komórkowych (5G/4G).",
     "step2": "W Xade Code Desktop kliknij ikonę telefonu na górnym pasku (lub otwórz menu i wybierz **Remote Relay**), a potem kliknij **Start sharing**.",
     "step3": "Zeskanuj kod QR wyświetlony na komputerze.",
     "step4": "Kliknij **Allow** na komputerze tylko wtedy, gdy pokazuje ten sam 4-cyfrowy kod co ta strona.",
@@ -1410,7 +1410,6 @@
     "confirm_code": "Potwierdź ten kod w Xade Code Desktop i kliknij **Allow**.",
     "code_differs": "Jeśli cyfry na komputerze są inne, kliknij tam Reject.",
     "code_aria": "Kod potwierdzenia",
-    "same_network": "Upewnij się, że to urządzenie i komputer są w tej samej sieci lokalnej.",
     "connect_wifi_btn": "Wyślij przez Wi-Fi",
     "preparing": "Przygotowywanie…",
     "code_hint": "Komputer pokaże 4-cyfrowy kod. Zaakceptuj go dopiero, gdy ta strona pokaże ten sam.",

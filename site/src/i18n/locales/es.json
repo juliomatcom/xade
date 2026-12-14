@@ -354,7 +354,7 @@
         },
         "remote": {
           "q": "¿Puedo controlar Xade Code desde mi teléfono?",
-          "a": "Sí. Remote Relay permite que un teléfono o cualquier navegador en la misma red local vea tus sesiones, lea las respuestas mientras se transmiten, envíe prompts, detenga un turno y apruebe permisos. Abre xadecode.com/remote, escanea el código QR que muestra Xade Code y confirma el mismo código de 4 dígitos en ambas pantallas. En la misma red local se conecta con un toque; para usar una sesión con datos móviles, cambia tu teléfono a datos móviles antes de escanear y pega o comparte la respuesta en Xade Code. En cualquier caso, la conexión es un enlace directo y cifrado de punto a punto: sin cuenta ni relay en la nube, y ningún dato de sesión pasa por ningún servidor. Si cambias de red durante la sesión, el enlace se corta, así que vuelve a escanear."
+          "a": "Sí. Remote Relay permite que un teléfono o cualquier navegador vea tus sesiones, lea las respuestas mientras se transmiten, envíe prompts, detenga un turno y apruebe permisos. Abre xadecode.com/remote, escanea el código QR que muestra Xade Code y confirma el mismo código de 4 dígitos en ambas pantallas. En el mismo Wi-Fi puedes enviar la respuesta con un toque; para usar una sesión con datos móviles, cambia tu teléfono a datos móviles antes de escanear y pega o comparte la respuesta en Xade Code. En cualquier caso, la conexión es un enlace directo y cifrado de punto a punto: sin cuenta ni relay en la nube, y ningún dato de sesión pasa por ningún servidor. Si cambias de red durante la sesión, el enlace se corta, así que vuelve a escanear."
         }
       }
     },
@@ -1401,7 +1401,7 @@
     "alert_invalid": "Ese enlace no es válido o ha caducado. Vuelve a empezar a compartir en tu ordenador.",
     "alert_closed": "Desconectado: escanea el QR de nuevo.",
     "alert_error": "No se pudo conectar: escanea el QR de nuevo.",
-    "step1": "Conecta tu teléfono y tu ordenador a la misma red local (Wi-Fi o Ethernet).",
+    "step1": "Usa cualquier red: el mismo Wi-Fi que tu ordenador o datos móviles (5G/4G).",
     "step2": "En Xade Code Desktop, haz clic en el icono del móvil en la barra superior (o abre el menú y elige **Remote Relay**) y luego en **Start sharing**.",
     "step3": "Escanea el código QR que muestra tu ordenador.",
     "step4": "Haz clic en **Allow** en tu ordenador solo si muestra el mismo código de 4 dígitos que esta página.",
@@ -1410,7 +1410,6 @@
     "confirm_code": "Confirma este código en Xade Code Desktop y haz clic en **Allow**.",
     "code_differs": "Si los dígitos de tu ordenador son distintos, haz clic en Reject allí.",
     "code_aria": "Código de confirmación",
-    "same_network": "Asegúrate de que este dispositivo y tu ordenador estén en la misma red local.",
     "connect_wifi_btn": "Enviar por Wi-Fi",
     "preparing": "Preparando…",
     "code_hint": "Tu ordenador mostrará un código de 4 dígitos. Acéptalo solo cuando esta página muestre el mismo.",
