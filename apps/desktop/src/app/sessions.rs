@@ -439,44 +439,19 @@ impl App {
         provider_id: ProviderId,
         model: Option<String>,
     ) {
-        let Some(provider) = self.provider(provider_id) else {
+        let Some(provider) = self.provider(provider_id).cloned() else {
             return;
         };
         let Some(ws) = self.home.workspaces.iter().find(|w| w.id == ws_id) else {
             return;
         };
-        let (cmd_tx, reader) = (self.cmd_tx.clone(), self.reader.clone());
-        let (cwd, default_model) = (ws.root_path.clone(), provider.default_model());
-        let (models, levels) = (provider.models(), provider.effort_levels());
-        self.rt.spawn(async move {
-            let last = reader
-                .last_model_choice(provider_id)
-                .await
-                .unwrap_or_else(|e| {
-                    tracing::warn!(error = %e, "could not read the last model choice");
-                    None
-                });
-            let (model_id, effort, auto_mode) = match (model, last) {
-                (Some(model), last) => {
-                    (model, xade_core::Effort::Default, last.is_some_and(|l| l.2))
-                }
-                (None, last) => last.unwrap_or((default_model, xade_core::Effort::Default, false)),
-            };
-            let supported = composer::effort_choices(&models, &model_id, &levels);
-            let effort = if supported.contains(&effort) {
-                effort
-            } else {
-                xade_core::Effort::Default
-            };
-            let _ = cmd_tx.send(ManagerCmd::Create {
-                workspace_id: ws_id,
-                cwd,
-                provider: provider_id,
-                model_id,
-                effort,
-                auto_mode,
-            });
-        });
+        let (cmd_tx, reader, cwd) = (
+            self.cmd_tx.clone(),
+            self.reader.clone(),
+            ws.root_path.clone(),
+        );
+        self.rt
+            .spawn(create_session(cmd_tx, reader, ws_id, cwd, provider, model));
     }
 
     /// Opens a stored session (spawning it when not live) and shows it.
@@ -697,4 +672,51 @@ impl App {
             })
             .count()
     }
+}
+
+/// Sends `ManagerCmd::Create` for a session in `ws_id` on `provider`: on `model` if given, else
+/// with the model, effort and Auto mode of the last one of that provider, across restarts. False
+/// when there is no model to start on. Shared by the window and Remote Relay.
+pub(crate) async fn create_session(
+    cmd_tx: tokio::sync::mpsc::UnboundedSender<ManagerCmd>,
+    reader: StoreReader,
+    ws_id: WorkspaceId,
+    cwd: PathBuf,
+    provider: Arc<dyn AgentProvider>,
+    model: Option<String>,
+) -> bool {
+    let provider_id = provider.id();
+    let last = reader
+        .last_model_choice(provider_id)
+        .await
+        .unwrap_or_else(|e| {
+            tracing::warn!(error = %e, "could not read the last model choice");
+            None
+        });
+    let (model_id, effort, auto_mode) = match (model, last) {
+        (Some(model), last) => (model, xade_core::Effort::Default, last.is_some_and(|l| l.2)),
+        (None, last) => {
+            last.unwrap_or((provider.default_model(), xade_core::Effort::Default, false))
+        }
+    };
+    if model_id.is_empty() {
+        return false;
+    }
+    let supported =
+        composer::effort_choices(&provider.models(), &model_id, &provider.effort_levels());
+    let effort = if supported.contains(&effort) {
+        effort
+    } else {
+        xade_core::Effort::Default
+    };
+    cmd_tx
+        .send(ManagerCmd::Create {
+            workspace_id: ws_id,
+            cwd,
+            provider: provider_id,
+            model_id,
+            effort,
+            auto_mode,
+        })
+        .is_ok()
 }

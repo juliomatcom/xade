@@ -115,6 +115,7 @@ pub fn start(app: &mut App, ctx: &egui::Context) {
     };
     let settings = app.settings_path();
     app.remote.start(&rt, ctx, deps, seed, net, settings);
+    app.remote.sync_launch(app);
 }
 
 enum Action {
@@ -125,6 +126,7 @@ enum Action {
 
 /// Draws the modal while `app.remote.open`; Close, Esc or a click outside only hides it.
 pub fn show(app: &mut App, ctx: &egui::Context) {
+    app.remote.sync_launch(app);
     let phase = app.remote.phase();
     // The code must never go unseen: the pairing waits on the user's answer to it.
     let awaiting = matches!(phase, Phase::Awaiting { .. });

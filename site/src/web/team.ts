@@ -37,3 +37,23 @@ export function liveMembers(opened: Pick<Opened, "members">) {
     .filter(([, m]) => m.thread.status === "starting" || m.thread.status === "streaming" || m.thread.liveText !== "")
     .map(([sessionId, m]) => ({ sessionId, handle: m.handle, text: m.thread.liveText }));
 }
+
+/** Handles matching a `#prefix` typed at the start of the message (none once `:` or a space follows). */
+export function handleCompletions(text: string, handles: string[]): string[] {
+  const t = text.trimStart();
+  if (!t.startsWith("#")) return [];
+  const q = t.slice(1);
+  if (q.includes(":") || /\s/.test(q)) return [];
+  const lower = q.toLowerCase();
+  return handles.filter((h) => h.toLowerCase().startsWith(lower));
+}
+
+/** Points the message at `handle`: `#handle: ` replaces any `#prefix` or existing target. */
+export function setTargetPrefix(text: string, handles: string[], handle: string): string {
+  const t = text.trimStart();
+  let body = t;
+  const target = /^#([^\s:]+):\s*/.exec(t);
+  if (target && handles.some((h) => h.toLowerCase() === target[1].toLowerCase())) body = t.slice(target[0].length);
+  else if (/^#[^\s:]*$/.test(t)) body = "";
+  return `#${handle}: ${body}`;
+}

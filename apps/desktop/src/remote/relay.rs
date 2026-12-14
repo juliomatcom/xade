@@ -3,12 +3,13 @@
 //! network, so the pairing task owns the connection.
 
 use std::collections::{HashMap, HashSet};
+use std::time::{Duration, Instant};
 
 use uuid::Uuid;
 use xade_core::computer::{holds_screenshot, is_computer_call, stored_input, stored_output};
 use xade_core::{
-    Delivery, Message, MultiSessionId, ProviderEvent, Role, Session, SessionId, SessionStatus,
-    TeamMessage, TeamMessageKind,
+    Delivery, Message, MultiSessionId, ProviderEvent, ProviderId, Role, Session, SessionId,
+    SessionStatus, TeamId, TeamMessage, TeamMessageKind, WorkspaceId,
 };
 use xade_remote::{
     ClientMsg, HostMsg, RemoteDelta, RemoteMemberSnapshot, RemoteMemberSummary, RemoteMessage,
@@ -29,6 +30,21 @@ const LIST_SIZE: u32 = 100;
 /// Room left in a frame for what the budget does not count (live text, permissions).
 const FRAME_MARGIN: usize = 256 * 1024;
 const MIN_BUDGET: usize = 16 * 1024;
+/// How long a phone's New chat waits for the session to appear before it is told it failed.
+const CREATE_TIMEOUT: Duration = Duration::from_secs(20);
+
+/// What a phone asked to start, until the app reports it created.
+enum Target {
+    Single(ProviderId),
+    Multi(TeamId),
+}
+
+struct Creating {
+    request_id: String,
+    workspace_id: WorkspaceId,
+    target: Target,
+    until: Instant,
+}
 
 /// A session the desktop already had open when sharing started.
 pub struct SeedSession {
@@ -95,6 +111,10 @@ pub struct Relay {
     /// sent twice. A session's keys go when its turn ends or a new prompt starts one.
     skip: HashSet<(Uuid, String)>,
     dirty: bool,
+    uploads: super::upload::Uploads,
+    launch: tokio::sync::watch::Receiver<super::Launch>,
+    /// New sessions the phone asked for, oldest first; matched to the next one created alike.
+    creating: Vec<Creating>,
 }
 
 fn status_of(live: Option<&Live>) -> RemoteStatus {
@@ -274,7 +294,11 @@ fn within_frame(mut make: impl FnMut(usize) -> HostMsg) -> HostMsg {
 }
 
 impl Relay {
-    pub fn new(deps: Deps, seed: Seed) -> Self {
+    pub fn new(
+        deps: Deps,
+        seed: Seed,
+        launch: tokio::sync::watch::Receiver<super::Launch>,
+    ) -> Self {
         let mut relay = Self {
             deps,
             live: HashMap::new(),
@@ -282,6 +306,9 @@ impl Relay {
             subscribed: None,
             skip: HashSet::new(),
             dirty: false,
+            uploads: super::upload::Uploads::new(crate::chat::attach::dir()),
+            launch,
+            creating: Vec::new(),
         };
         for s in seed.singles {
             relay.seed(s, None);
@@ -324,6 +351,153 @@ impl Relay {
     pub fn clear_subscription(&mut self) {
         self.subscribed = None;
         self.skip.clear();
+        self.uploads.clear();
+    }
+
+    // ---- new sessions ----
+
+    /// What the phone can start a new session with.
+    pub fn launchers(&self) -> HostMsg {
+        self.launch.borrow().wire()
+    }
+
+    /// Fails the phone's requests no session answered in time.
+    pub fn expire_creates(&mut self) -> Vec<HostMsg> {
+        let now = Instant::now();
+        let (gone, kept) = std::mem::take(&mut self.creating)
+            .into_iter()
+            .partition(|c| c.until <= now);
+        self.creating = kept;
+        gone.into_iter()
+            .map(|c: Creating| {
+                tracing::warn!(request_id = %c.request_id, "remote: new session did not start in time");
+                create_failed(c.request_id, "the session did not start in time")
+            })
+            .collect()
+    }
+
+    /// The open workspace `id` names, with its folder.
+    fn open_workspace(&self, id: &str) -> Option<(WorkspaceId, std::path::PathBuf)> {
+        let uuid = id.parse::<Uuid>().ok()?;
+        self.launch
+            .borrow()
+            .workspaces
+            .iter()
+            .find(|w| w.id.0 == uuid)
+            .map(|w| (w.id, w.root_path.clone()))
+    }
+
+    async fn new_session(
+        &mut self,
+        request_id: String,
+        workspace_id: &str,
+        provider: ProviderId,
+    ) -> Vec<HostMsg> {
+        let Some((ws_id, cwd)) = self.open_workspace(workspace_id) else {
+            return vec![create_failed(
+                request_id,
+                "that workspace is not open on the desktop",
+            )];
+        };
+        let ready = self
+            .launch
+            .borrow()
+            .providers
+            .iter()
+            .find(|p| p.id() == provider)
+            .cloned();
+        let Some(ready) = ready else {
+            return vec![create_failed(
+                request_id,
+                "that CLI is not ready on the desktop",
+            )];
+        };
+        let (cmd_tx, reader) = (self.deps.cmd_tx.clone(), self.deps.reader.clone());
+        if !crate::app::create_session(cmd_tx, reader, ws_id, cwd, ready, None).await {
+            return vec![create_failed(
+                request_id,
+                "pick a model for that CLI on the desktop first",
+            )];
+        }
+        tracing::info!(%request_id, ?provider, "remote: phone started a session");
+        self.creating.push(Creating {
+            request_id,
+            workspace_id: ws_id,
+            target: Target::Single(provider),
+            until: Instant::now() + CREATE_TIMEOUT,
+        });
+        Vec::new()
+    }
+
+    fn new_multi(&mut self, request_id: String, workspace_id: &str, team_id: &str) -> Vec<HostMsg> {
+        let Some((ws_id, cwd)) = self.open_workspace(workspace_id) else {
+            return vec![create_failed(
+                request_id,
+                "that workspace is not open on the desktop",
+            )];
+        };
+        let start = {
+            let launch = self.launch.borrow();
+            let team = team_id
+                .parse::<Uuid>()
+                .ok()
+                .and_then(|id| launch.teams.iter().find(|t| t.id.0 == id));
+            match team {
+                None => Err("that team is no longer saved on the desktop"),
+                Some(t) if t.members.is_empty() => Err("that team has no members"),
+                Some(t)
+                    if !t
+                        .members
+                        .iter()
+                        .all(|m| launch.providers.iter().any(|p| p.id() == m.provider_id)) =>
+                {
+                    Err("a CLI of that team is not ready on the desktop")
+                }
+                Some(t) => Ok((t.id, crate::agents::teams::team_specs(t))),
+            }
+        };
+        let (team, members) = match start {
+            Ok(s) => s,
+            Err(e) => return vec![create_failed(request_id, e)],
+        };
+        let _ = self.deps.cmd_tx.send(ManagerCmd::CreateMulti {
+            workspace_id: ws_id,
+            cwd,
+            title: String::new(),
+            members,
+            team_id: Some(team),
+        });
+        tracing::info!(%request_id, "remote: phone started a multi-session");
+        self.creating.push(Creating {
+            request_id,
+            workspace_id: ws_id,
+            target: Target::Multi(team),
+            until: Instant::now() + CREATE_TIMEOUT,
+        });
+        Vec::new()
+    }
+
+    /// Answers the oldest request that `matches` the session just created.
+    fn created(
+        &mut self,
+        workspace_id: WorkspaceId,
+        matches: impl Fn(&Target) -> bool,
+        id: Uuid,
+        kind: SessionKind,
+    ) -> Vec<HostMsg> {
+        let Some(at) = self
+            .creating
+            .iter()
+            .position(|c| c.workspace_id == workspace_id && matches(&c.target))
+        else {
+            return Vec::new();
+        };
+        let c = self.creating.remove(at);
+        vec![HostMsg::Created {
+            request_id: c.request_id,
+            id: id.to_string(),
+            kind,
+        }]
     }
 
     // ---- sessions list ----
@@ -602,7 +776,28 @@ impl Relay {
                 }
                 Vec::new()
             }
+            ClientMsg::NewSession {
+                request_id,
+                workspace_id,
+                provider,
+            } => self.new_session(request_id, &workspace_id, provider).await,
+            ClientMsg::NewMulti {
+                request_id,
+                workspace_id,
+                team_id,
+            } => self.new_multi(request_id, &workspace_id, &team_id),
             ClientMsg::Ping => vec![HostMsg::Ping],
+            ClientMsg::Upload {
+                upload_id,
+                name,
+                index,
+                total,
+                data,
+            } => self
+                .uploads
+                .piece(upload_id, &name, index, total, &data)
+                .into_iter()
+                .collect(),
             // The host handles pause and resume itself; they never reach the relay.
             ClientMsg::Disconnect | ClientMsg::Pause | ClientMsg::Resume => Vec::new(),
         }
@@ -778,7 +973,16 @@ impl Relay {
             (_, AppEventKind::SessionCreated(s)) => {
                 self.register_session(&s);
                 self.dirty = true;
-                Vec::new()
+                if s.multi_session_id.is_some() {
+                    return Vec::new();
+                }
+                let provider = s.provider_id;
+                self.created(
+                    s.workspace_id,
+                    |t| matches!(t, Target::Single(p) if *p == provider),
+                    s.id.0,
+                    SessionKind::Single,
+                )
             }
             (_, AppEventKind::SessionOpened { session, .. }) => {
                 self.register_session(&session);
@@ -788,7 +992,15 @@ impl Relay {
             (_, AppEventKind::MultiCreated { multi, members }) => {
                 let refs: Vec<&Session> = members.iter().collect();
                 self.register_multi(multi.id, &refs);
-                Vec::new()
+                let Some(team) = multi.team_id else {
+                    return Vec::new();
+                };
+                self.created(
+                    multi.workspace_id,
+                    |t| matches!(t, Target::Multi(id) if *id == team),
+                    multi.id.0,
+                    SessionKind::Multi,
+                )
             }
             (_, AppEventKind::MultiOpened { multi, members, .. }) => {
                 let refs: Vec<&Session> = members.iter().map(|(s, _)| s).collect();
@@ -959,6 +1171,13 @@ impl Relay {
     }
 }
 
+fn create_failed(request_id: String, error: &str) -> HostMsg {
+    HostMsg::CreateFailed {
+        request_id,
+        error: error.into(),
+    }
+}
+
 fn error_event(id: &str, kind: SessionKind, member_id: Option<String>, message: &str) -> HostMsg {
     HostMsg::SessionEvent {
         id: id.into(),
@@ -1097,6 +1316,7 @@ mod tests {
                 cmd_tx,
             },
             Seed::default(),
+            tokio::sync::watch::channel(super::super::Launch::default()).1,
         );
         let sid = SessionId(Uuid::new_v4());
         relay.live.insert(sid, Live::new(SessionStatus::Idle));
@@ -1272,5 +1492,260 @@ mod tests {
         user.id = Uuid::new_v4().to_string();
         assert_eq!(added(r.message_event(sid, user)).len(), 1);
         assert_eq!(added(r.message_event(sid, tool)).len(), 1);
+    }
+
+    // ---- new sessions from the phone ----
+
+    struct Launching {
+        relay: Relay,
+        cmds: tokio::sync::mpsc::UnboundedReceiver<ManagerCmd>,
+        ws: WorkspaceId,
+        team: TeamId,
+        _launch: tokio::sync::watch::Sender<super::super::Launch>,
+        _dir: tempfile::TempDir,
+    }
+
+    /// A relay whose launch offers one open workspace, Claude, and a two-member Claude team.
+    fn launching() -> Launching {
+        let dir = tempfile::tempdir().expect("dir");
+        let db = dir.path().join("xade.db");
+        let writer = xade_store::StoreWriter::spawn(&db).expect("writer");
+        let reader = StoreReader::open(&db).expect("reader");
+        let (cmd_tx, cmds) = tokio::sync::mpsc::unbounded_channel();
+        let ws = WorkspaceId::new();
+        let member = |model: &str| xade_core::SavedTeamMember {
+            provider_id: ProviderId::Claude,
+            model_id: model.into(),
+            effort: xade_core::Effort::High,
+        };
+        let team = xade_core::SavedTeam {
+            id: TeamId::new(),
+            name: "pair".into(),
+            members: vec![member("opus"), member("sonnet")],
+        };
+        let launch = super::super::Launch {
+            workspaces: vec![xade_core::Workspace {
+                id: ws,
+                root_path: dir.path().to_path_buf(),
+                display_name: "repo".into(),
+                last_opened_at: time::OffsetDateTime::now_utc(),
+                is_open: true,
+            }],
+            providers: vec![std::sync::Arc::new(xade_claude::ClaudeProvider::new())],
+            teams: vec![team.clone()],
+        };
+        let (tx, rx) = tokio::sync::watch::channel(launch);
+        let relay = Relay::new(
+            Deps {
+                reader,
+                writer,
+                cmd_tx,
+            },
+            Seed::default(),
+            rx,
+        );
+        Launching {
+            relay,
+            cmds,
+            ws,
+            team: team.id,
+            _launch: tx,
+            _dir: dir,
+        }
+    }
+
+    fn created_session(ws: WorkspaceId, provider: ProviderId) -> Session {
+        let now = time::OffsetDateTime::now_utc();
+        Session {
+            id: SessionId::new(),
+            workspace_id: ws,
+            provider_id: provider,
+            provider_session_id: None,
+            origin: xade_core::SessionOrigin::Xade,
+            title: String::new(),
+            preview_snippet: String::new(),
+            model_id: "opus".into(),
+            effort: xade_core::Effort::Default,
+            sent_model_id: String::new(),
+            sent_effort: xade_core::Effort::Default,
+            auto_mode: false,
+            usage: xade_core::UsageTotals::default(),
+            created_at: now,
+            updated_at: now,
+            multi_session_id: None,
+            agent_handle: None,
+        }
+    }
+
+    fn event(kind: AppEventKind) -> AppEvent {
+        AppEvent {
+            session_id: None,
+            kind,
+        }
+    }
+
+    #[test]
+    fn launchers_offer_open_workspaces_ready_clis_and_team_handles() {
+        let l = launching();
+        let HostMsg::Launchers {
+            workspaces,
+            providers,
+            teams,
+        } = l.relay.launchers()
+        else {
+            panic!("not launchers");
+        };
+        assert_eq!(workspaces.len(), 1);
+        assert_eq!(workspaces[0].id, l.ws.0.to_string());
+        assert_eq!(providers[0].id, ProviderId::Claude);
+        assert_eq!(teams[0].name, "pair");
+        assert_eq!(teams[0].handles.len(), 2);
+    }
+
+    #[tokio::test]
+    async fn a_phone_session_starts_and_answers_with_its_id() {
+        let mut l = launching();
+        let out = l
+            .relay
+            .on_client(ClientMsg::NewSession {
+                request_id: "r1".into(),
+                workspace_id: l.ws.0.to_string(),
+                provider: ProviderId::Claude,
+            })
+            .await;
+        assert!(out.is_empty());
+        match l.cmds.try_recv().expect("create") {
+            ManagerCmd::Create {
+                workspace_id,
+                provider,
+                ..
+            } => {
+                assert_eq!(workspace_id, l.ws);
+                assert_eq!(provider, ProviderId::Claude);
+            }
+            _ => panic!("not a create"),
+        }
+        // A session somewhere else is not the answer.
+        let other = created_session(WorkspaceId::new(), ProviderId::Claude);
+        let out = l.relay.on_event(event(AppEventKind::SessionCreated(other)));
+        assert!(out.is_empty());
+        let mine = created_session(l.ws, ProviderId::Claude);
+        let id = mine.id;
+        let out = l.relay.on_event(event(AppEventKind::SessionCreated(mine)));
+        assert_eq!(
+            out,
+            vec![HostMsg::Created {
+                request_id: "r1".into(),
+                id: id.0.to_string(),
+                kind: SessionKind::Single,
+            }]
+        );
+        assert!(l.relay.creating.is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_phone_team_starts_from_its_saved_roster() {
+        let mut l = launching();
+        let out = l
+            .relay
+            .on_client(ClientMsg::NewMulti {
+                request_id: "r2".into(),
+                workspace_id: l.ws.0.to_string(),
+                team_id: l.team.0.to_string(),
+            })
+            .await;
+        assert!(out.is_empty());
+        match l.cmds.try_recv().expect("create multi") {
+            ManagerCmd::CreateMulti {
+                workspace_id,
+                members,
+                team_id,
+                ..
+            } => {
+                assert_eq!(workspace_id, l.ws);
+                assert_eq!(team_id, Some(l.team));
+                let models: Vec<_> = members.iter().map(|m| m.model_id.as_str()).collect();
+                assert_eq!(models, ["opus", "sonnet"]);
+                assert!(members.iter().all(|m| m.effort == xade_core::Effort::High));
+            }
+            _ => panic!("not a multi create"),
+        }
+        let now = time::OffsetDateTime::now_utc();
+        let multi = xade_core::MultiSession {
+            id: MultiSessionId(Uuid::new_v4()),
+            workspace_id: l.ws,
+            title: String::new(),
+            preview_snippet: String::new(),
+            created_at: now,
+            updated_at: now,
+            team_id: Some(l.team),
+        };
+        let mid = multi.id;
+        let out = l.relay.on_event(event(AppEventKind::MultiCreated {
+            multi,
+            members: Vec::new(),
+        }));
+        assert_eq!(
+            out,
+            vec![HostMsg::Created {
+                request_id: "r2".into(),
+                id: mid.0.to_string(),
+                kind: SessionKind::Multi,
+            }]
+        );
+    }
+
+    #[tokio::test]
+    async fn unknown_targets_fail_at_once_and_nothing_starts() {
+        let mut l = launching();
+        let failed = |out: Vec<HostMsg>| matches!(out.as_slice(), [HostMsg::CreateFailed { request_id, .. }] if request_id == "x");
+        let ws = l.ws.0.to_string();
+        let asks = [
+            ClientMsg::NewSession {
+                request_id: "x".into(),
+                workspace_id: Uuid::new_v4().to_string(),
+                provider: ProviderId::Claude,
+            },
+            ClientMsg::NewSession {
+                request_id: "x".into(),
+                workspace_id: ws.clone(),
+                provider: ProviderId::Codex,
+            },
+            ClientMsg::NewMulti {
+                request_id: "x".into(),
+                workspace_id: ws.clone(),
+                team_id: Uuid::new_v4().to_string(),
+            },
+            ClientMsg::NewMulti {
+                request_id: "x".into(),
+                workspace_id: "not-a-uuid".into(),
+                team_id: l.team.0.to_string(),
+            },
+        ];
+        for ask in asks {
+            assert!(failed(l.relay.on_client(ask).await));
+        }
+        assert!(l.cmds.try_recv().is_err());
+        assert!(l.relay.creating.is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_request_nothing_answers_fails_after_the_timeout() {
+        let mut l = launching();
+        let _ = l
+            .relay
+            .on_client(ClientMsg::NewSession {
+                request_id: "late".into(),
+                workspace_id: l.ws.0.to_string(),
+                provider: ProviderId::Claude,
+            })
+            .await;
+        assert!(l.relay.expire_creates().is_empty());
+        l.relay.creating[0].until = Instant::now();
+        assert!(matches!(
+            l.relay.expire_creates().as_slice(),
+            [HostMsg::CreateFailed { request_id, .. }] if request_id == "late"
+        ));
+        assert!(l.relay.creating.is_empty());
     }
 }

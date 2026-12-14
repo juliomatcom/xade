@@ -12,6 +12,7 @@ mod providers;
 mod rewind;
 mod session_vm;
 mod sessions;
+pub(crate) use sessions::create_session;
 mod settings;
 #[cfg(test)]
 mod stub;

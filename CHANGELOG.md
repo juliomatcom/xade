@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.32.0
+
+- **Start new chats from your phone**: the new pencil at the top of the Remote Relay page starts a session in any of your open workspaces, on a ready CLI with the model, effort and Auto mode you last used with it, or a Multi-Session from one of your saved teams; it opens on the phone and appears on the desktop, even while Xade Code is minimized.
+- **Attach files from your phone**: the paperclip at the bottom left of the composer sends files (up to 50 MB each) to Xade Code, which adds them to your message as `@path`, like a desktop attachment.
+- **`#` member picking on the phone**: in a Multi-Session, typing `#` suggests the members' handles, as on the desktop.
+- The phone page's top bar now reads logo, new chat, open chats, with larger touch targets.
+
 ## 0.31.4
 
 - **Remote Relay resumes in a second or two after the phone wakes**: the page tells Xade Code when it goes to the background and when it is back, so the desktop pauses at once and resumes the same connection (same mobile port) with your open chat re-subscribed, instead of dropping a live link while its data catches up. When reconnecting fails, the phone page and the relay dialog link to new step-by-step docs for forwarding one UDP port on your router.

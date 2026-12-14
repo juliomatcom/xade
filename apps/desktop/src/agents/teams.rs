@@ -5,7 +5,7 @@ pub mod modal;
 
 use std::collections::HashMap;
 
-use xade_core::{MultiSessionId, SavedTeam, SavedTeamMember, SessionId, TeamId};
+use xade_core::{MultiMemberSpec, MultiSessionId, SavedTeam, SavedTeamMember, SessionId, TeamId};
 use xade_runtime::{ManagerCmd, TeamRef};
 
 use crate::app::{App, SessionVm};
@@ -28,6 +28,20 @@ pub fn live_roster(
             provider_id: vm.session.provider_id,
             model_id: vm.session.model_id.clone(),
             effort: vm.session.effort,
+        })
+        .collect()
+}
+
+/// A saved team's roster as new members start it. Auto mode is not part of a team: members
+/// start as new ones do.
+pub fn team_specs(team: &SavedTeam) -> Vec<MultiMemberSpec> {
+    team.members
+        .iter()
+        .map(|m| MultiMemberSpec {
+            provider_id: m.provider_id,
+            model_id: m.model_id.clone(),
+            effort: m.effort,
+            auto_mode: true,
         })
         .collect()
 }

@@ -4,6 +4,13 @@ export type SessionKind = "single" | "multi";
 export type RemoteStatus = "closed" | "starting" | "idle" | "streaming" | "needs_approval" | "error";
 export type RemoteRole = "user" | "assistant" | "tool_call" | "tool_result" | "system";
 
+/// What the phone can start a new session with (protocol 3).
+export interface Launchers {
+  workspaces: { id: string; name: string }[];
+  providers: { id: string; name: string }[];
+  teams: { id: string; name: string; handles: string[]; providers: string[] }[];
+}
+
 export interface RemoteMemberSummary {
   session_id: string;
   handle: string;
@@ -94,7 +101,12 @@ export type HostMsg =
       member_snapshots?: RemoteMemberSnapshot[];
       broadcast_paused?: number | null;
     }
-  | { type: "session_event"; id: string; kind: SessionKind; event: RemoteDelta };
+  | { type: "session_event"; id: string; kind: SessionKind; event: RemoteDelta }
+  | { type: "uploaded"; upload_id: string; mention: string }
+  | { type: "upload_failed"; upload_id: string; error: string }
+  | ({ type: "launchers" } & Launchers)
+  | { type: "created"; request_id: string; id: string; kind: SessionKind }
+  | { type: "create_failed"; request_id: string; error: string };
 
 export type ClientMsg =
   | { type: "subscribe"; id: string; kind: SessionKind }
@@ -105,4 +117,7 @@ export type ClientMsg =
   | { type: "ping" }
   | { type: "pause" }
   | { type: "resume" }
+  | { type: "upload"; upload_id: string; name: string; index: number; total: number; data: string }
+  | { type: "new_session"; request_id: string; workspace_id: string; provider: string }
+  | { type: "new_multi"; request_id: string; workspace_id: string; team_id: string }
   | { type: "disconnect" };

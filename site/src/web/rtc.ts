@@ -443,6 +443,14 @@ export class Link {
     if (p.dc.readyState === "open") queueMicrotask(() => p.dc.onopen?.(new Event("open")));
   }
 
+  /** Resolves once the send buffer is under `BUFFER_HIGH`, so a large upload does not overfill it. */
+  async drain(): Promise<void> {
+    while (this.p.dc.readyState === "open" && !this.manuallyClosed && this.p.dc.bufferedAmount > BUFFER_HIGH) {
+      await new Promise((r) => setTimeout(r, 30));
+    }
+    if (this.manuallyClosed || this.p.dc.readyState !== "open") throw new Error("the link closed");
+  }
+
   send(msg: ClientMsg): void {
     // The channel itself is the truth: a flag set while it was still connecting must not mute it.
     if (this.manuallyClosed || this.p.dc.readyState !== "open") {

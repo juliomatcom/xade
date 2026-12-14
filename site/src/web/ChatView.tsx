@@ -3,7 +3,8 @@ import { CodeBlock, Markdown } from "./Markdown.tsx";
 import { rich, useT } from "./useT.ts";
 import { Dot } from "./Sidebar.tsx";
 import { CliIcon } from "./Providers.tsx";
-import { buildTeamFeed, liveMembers } from "./team.ts";
+import { buildTeamFeed, handleCompletions, liveMembers, setTargetPrefix } from "./team.ts";
+import { MAX_UPLOAD } from "./upload.ts";
 import type { Opened, Thread } from "./store.ts";
 import type { ClientMsg, RemoteMessage, RemotePermission, RemoteSessionSummary } from "./types.ts";
 
@@ -84,6 +85,8 @@ export function ChatView(props: {
   summary: RemoteSessionSummary | undefined;
   opened: Opened;
   send(m: ClientMsg): void;
+  /** Sends a file to the desktop and resolves with its `@path` mention; absent on older desktops. */
+  attach?: (file: File) => Promise<string>;
 }) {
   const t = useT();
   const { opened, summary, send } = props;
@@ -121,9 +124,42 @@ export function ChatView(props: {
     el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
   }, [text]);
 
+  // `#` at the start of a team message offers the members' handles, as on the desktop.
+  const handles = memberIds.map((id) => opened.members[id].handle);
+  const completions = isMulti ? handleCompletions(text, handles) : [];
+  const pickHandle = (h: string) => {
+    setText(setTargetPrefix(text, handles, h));
+    area.current?.focus();
+  };
+
+  const [note, setNote] = useState<string | null>(null);
+  const [attaching, setAttaching] = useState(false);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const attachFiles = async (files: File[]) => {
+    if (!props.attach) return;
+    setAttaching(true);
+    let failed: string | null = null;
+    for (const f of files) {
+      if (f.size > MAX_UPLOAD) {
+        failed = t("attach_too_big", { name: f.name, mb: MAX_UPLOAD / (1024 * 1024) });
+        continue;
+      }
+      setNote(t("attaching", { name: f.name }));
+      try {
+        const mention = await props.attach(f);
+        setText((prev) => `${prev}${prev && !/\s$/.test(prev) ? " " : ""}${mention} `);
+      } catch (e) {
+        failed = t("attach_failed", { name: f.name, error: (e as Error).message });
+      }
+    }
+    setNote(failed);
+    setAttaching(false);
+  };
+
   const submit = () => {
     const t = text.trim();
     if (!t) return;
+    setNote(null);
     send({ type: "send", id: opened.id, kind: opened.kind, text: t, steer: !isMulti && running });
     setText("");
     stick.current = true;
@@ -215,6 +251,16 @@ export function ChatView(props: {
       ))}
 
       <div className="composer-wrap">
+        {completions.length > 0 && (
+          <div className="handle-pop" role="listbox">
+            {completions.map((h) => (
+              <button key={h} type="button" role="option" aria-selected={false} onClick={() => pickHandle(h)}>
+                #{h}
+              </button>
+            ))}
+          </div>
+        )}
+        {note && <p className="muted small attach-note">{note}</p>}
         <form
           className="composer"
           onSubmit={(e) => {
@@ -222,6 +268,33 @@ export function ChatView(props: {
             submit();
           }}
         >
+          {props.attach && (
+            <>
+              <button
+                type="button"
+                className="attach"
+                aria-label={t("attach")}
+                title={t("attach")}
+                disabled={attaching}
+                onClick={() => fileInput.current?.click()}
+              >
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M21 11.5 12.6 19.9a5.5 5.5 0 0 1-7.8-7.8l8.5-8.5a3.7 3.7 0 0 1 5.2 5.2l-8.5 8.5a1.8 1.8 0 0 1-2.6-2.6l7.8-7.8" />
+                </svg>
+              </button>
+              <input
+                ref={fileInput}
+                type="file"
+                multiple
+                hidden
+                onChange={(e) => {
+                  const files = Array.from(e.currentTarget.files ?? []);
+                  e.currentTarget.value = "";
+                  void attachFiles(files);
+                }}
+              />
+            </>
+          )}
           <textarea
             ref={area}
             rows={1}
@@ -229,6 +302,11 @@ export function ChatView(props: {
             placeholder={isMulti ? t("placeholder_team") : t("placeholder")}
             onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => {
+              if (completions.length > 0 && (e.key === "Tab" || e.key === "Enter") && !e.shiftKey) {
+                e.preventDefault();
+                pickHandle(completions[0]);
+                return;
+              }
               if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && matchMedia("(hover: hover)").matches) {
                 e.preventDefault();
                 submit();

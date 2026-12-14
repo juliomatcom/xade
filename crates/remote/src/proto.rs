@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use xade_core::ids::ProviderId;
 use xade_core::model::SessionStatus;
 
-pub const PROTOCOL_VERSION: u32 = 1;
+pub const PROTOCOL_VERSION: u32 = 3;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -47,6 +47,29 @@ pub enum RemoteRole {
     ToolCall,
     ToolResult,
     System,
+}
+
+/// An open desktop workspace a new session can start in.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RemoteWorkspace {
+    pub id: String,
+    pub name: String,
+}
+
+/// A ready agent CLI a new single session can run on.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RemoteProvider {
+    pub id: ProviderId,
+    pub name: String,
+}
+
+/// A saved team a new multi-session can start from; `handles` in roster order.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RemoteTeam {
+    pub id: String,
+    pub name: String,
+    pub handles: Vec<String>,
+    pub providers: Vec<ProviderId>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -225,6 +248,32 @@ pub enum HostMsg {
         kind: SessionKind,
         event: RemoteDelta,
     },
+    /// A finished upload: `mention` is the `@path` token that points the agent at the file.
+    Uploaded {
+        upload_id: String,
+        mention: String,
+    },
+    UploadFailed {
+        upload_id: String,
+        error: String,
+    },
+    /// What a new session can start with; sent after `Sessions` and again when it changes.
+    /// Since protocol 3.
+    Launchers {
+        workspaces: Vec<RemoteWorkspace>,
+        providers: Vec<RemoteProvider>,
+        teams: Vec<RemoteTeam>,
+    },
+    /// The session a `NewSession` or `NewMulti` started; the phone subscribes to it.
+    Created {
+        request_id: String,
+        id: String,
+        kind: SessionKind,
+    },
+    CreateFailed {
+        request_id: String,
+        error: String,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -262,6 +311,29 @@ pub enum ClientMsg {
     Pause,
     /// The page is in front again: the desktop re-sends `Hello` and the session list.
     Resume,
+    /// One piece of a file the phone attaches, sent in order (`index` from 0 to `total - 1`,
+    /// `data` base64). The desktop saves it for the agent to read and answers `Uploaded`.
+    /// Since protocol 2.
+    Upload {
+        upload_id: String,
+        name: String,
+        index: u32,
+        total: u32,
+        data: String,
+    },
+    /// Starts a single session in an open workspace on a ready CLI, with that CLI's last model,
+    /// effort and Auto mode. Answered by `Created` or `CreateFailed`. Since protocol 3.
+    NewSession {
+        request_id: String,
+        workspace_id: String,
+        provider: ProviderId,
+    },
+    /// Starts a multi-session in an open workspace from a saved team. Since protocol 3.
+    NewMulti {
+        request_id: String,
+        workspace_id: String,
+        team_id: String,
+    },
     /// The phone user explicitly ended the session: stop sharing and invalidate reconnect.
     Disconnect,
 }

@@ -4,19 +4,23 @@
 
 mod dialog;
 mod how;
+mod launch;
 mod relay;
 mod session;
 mod sleep;
+mod upload;
 
 use std::net::Ipv4Addr;
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 use tokio::sync::mpsc::{unbounded_channel, UnboundedSender};
+use tokio::sync::watch;
 use xade_remote::AnswerPayload;
 use xade_runtime::AppEvent;
 
 pub use dialog::show;
+use launch::Launch;
 use relay::{Deps, Seed};
 
 /// Where the app tees every `AppEvent` while sharing; `None` otherwise, so an idle relay costs
@@ -108,6 +112,8 @@ pub struct Remote {
     /// The confirmation was showing last frame, to open the modal once when it appears.
     was_awaiting: bool,
     qr: Option<(String, dialog::QrMatrix)>,
+    /// What the phone can start new sessions with, while sharing.
+    launch: Option<watch::Sender<Launch>>,
 }
 
 impl Remote {
@@ -134,6 +140,8 @@ impl Remote {
         settings: Option<std::path::PathBuf>,
     ) {
         self.stop();
+        let (launch_tx, launch_rx) = watch::channel(Launch::default());
+        self.launch = Some(launch_tx);
         let (tee_tx, tee_rx) = unbounded_channel();
         *self.tee.lock().unwrap_or_else(|e| e.into_inner()) = Some(tee_tx);
         let (ctl_tx, ctl_rx) = unbounded_channel();
@@ -148,6 +156,7 @@ impl Remote {
             tee: self.tee.clone(),
             deps,
             seed,
+            launch: launch_rx,
             bind: self.bind_override,
             net,
             settings,
@@ -160,10 +169,27 @@ impl Remote {
         }
     }
 
+    /// Publishes what the phone can start new sessions with; the relay sends it on when it
+    /// changed. Cheap to call every frame.
+    pub(crate) fn sync_launch(&self, app: &crate::app::App) {
+        let Some(tx) = &self.launch else {
+            return;
+        };
+        let now = Launch::from_app(app);
+        tx.send_if_modified(|cur| {
+            let changed = !cur.same(&now);
+            if changed {
+                *cur = now;
+            }
+            changed
+        });
+    }
+
     /// Ends sharing and releases everything it held.
     pub fn stop(&mut self) {
         self.send(Ctl::Stop);
         self.ctl = None;
+        self.launch = None;
         *self.tee.lock().unwrap_or_else(|e| e.into_inner()) = None;
     }
 }

@@ -11,13 +11,18 @@ import { ReconnectLoop } from "./reconnect.ts";
 import type { ReconnectSnapshot } from "./reconnect.ts";
 import { inspectReconnectStats, Link, prepare } from "./rtc.ts";
 import type { IceCreds, Prepared } from "./rtc.ts";
+import { NewChat, NewChatIcon } from "./NewChat.tsx";
+import type { Start } from "./NewChat.tsx";
 import { Sidebar } from "./Sidebar.tsx";
 import { WaveGrid } from "./WaveGrid.tsx";
 import { initialState, reduce } from "./store.ts";
+import { Uploads } from "./upload.ts";
 import type { State } from "./store.ts";
-import type { ClientMsg, HostMsg, RemoteSessionSummary, SessionKind } from "./types.ts";
+import type { ClientMsg, HostMsg, SessionKind } from "./types.ts";
 
 const SAVED_KEY = "xade_remote_session";
+/// How long New chat waits for the desktop's answer (the desktop itself gives up after 20 s).
+const CREATE_WAIT_MS = 30_000;
 
 interface SavedSession {
   packedOffer: string;
@@ -84,6 +89,13 @@ export default function App() {
   // The session just asked for, until its snapshot arrives.
   const [picked, setPicked] = useState<string | null>(null);
   const [stalled, setStalled] = useState(false);
+  // The New chat screen is showing, the workspace picked on it, and the request it waits on.
+  const [newChat, setNewChat] = useState(false);
+  const [launchWs, setLaunchWs] = useState<string | null>(null);
+  const [creating, setCreating] = useState<string | null>(null);
+  const [createError, setCreateError] = useState<string | null>(null);
+  const creatingRef = useRef<string | null>(null);
+  const onCreated = useRef<(m: HostMsg) => void>(() => {});
   const [reconnectSnap, setReconnectSnap] = useState<ReconnectSnapshot>({
     status: "retrying",
     attempt: 0,
@@ -102,6 +114,14 @@ export default function App() {
   const reconnectTokenRef = useRef<string | null>(null);
   const lastSessionRef = useRef<{ id: string; kind: SessionKind } | null>(null);
   const pendingResubscribeRef = useRef<{ id: string; kind: SessionKind } | null>(null);
+
+  const uploads = useRef(new Uploads());
+  /// Sends a picked file to the desktop and resolves with the `@path` mention it saved it under.
+  const attach = useCallback(async (file: File) => {
+    const l = link.current;
+    if (!l) throw new Error("not connected");
+    return uploads.current.upload(l, file.name, new Uint8Array(await file.arrayBuffer()));
+  }, []);
 
   const send = useCallback((m: ClientMsg) => {
     if (!link.current) console.warn("remote: no link");
@@ -193,18 +213,22 @@ export default function App() {
                   });
                 }
               }
+              uploads.current.settle(m);
+              onCreated.current(m);
               resubscribeAfter(m);
               dispatch(m);
             },
             onHostDisconnect: () => {
               if (!loop.isCurrent(id)) return;
               loop.stop();
+              uploads.current.failAll("disconnected");
               clearSaved();
               reconnectTokenRef.current = null;
               setPhase("closed");
             },
             onClose: () => {
               if (!loop.isCurrent(id)) return;
+              uploads.current.failAll("the link closed");
               // Before hello the attempt never became the session: the same loop retries it.
               if (!gotHello) {
                 loop.markClosed(id);
@@ -294,15 +318,19 @@ export default function App() {
                 lastSession: lastSessionRef.current ?? undefined,
               });
             }
+            uploads.current.settle(m);
+            onCreated.current(m);
             resubscribeAfter(m);
             dispatch(m);
           },
           onHostDisconnect: () => {
+            uploads.current.failAll("disconnected");
             clearSaved();
             reconnectTokenRef.current = null;
             setPhase("closed");
           },
           onClose: () => {
+            uploads.current.failAll("the link closed");
             const saved = loadSaved();
             if (saved) startReconnect(saved);
             else setPhase("closed");
@@ -369,7 +397,8 @@ export default function App() {
     };
   }, [keepAwake]);
 
-  const pick = (s: RemoteSessionSummary) => {
+  const pick = (s: { id: string; kind: SessionKind }) => {
+    setNewChat(false);
     send({ type: "subscribe", id: s.id, kind: s.kind });
     dispatch({ type: "clear_notice" });
     setPicked(s.id);
@@ -386,8 +415,42 @@ export default function App() {
       });
     }
   };
+
+  /// Asks the desktop for a new session; its `created` reply opens it.
+  const startChat = (workspace: string, what: Start) => {
+    const requestId = crypto.randomUUID();
+    creatingRef.current = requestId;
+    setCreating(requestId);
+    setCreateError(null);
+    send(
+      what.kind === "single"
+        ? { type: "new_session", request_id: requestId, workspace_id: workspace, provider: what.provider }
+        : { type: "new_multi", request_id: requestId, workspace_id: workspace, team_id: what.team },
+    );
+    // The desktop gives up after 20 s; a reply lost to a dropped link must not spin forever.
+    setTimeout(() => {
+      if (creatingRef.current !== requestId) return;
+      creatingRef.current = null;
+      setCreating(null);
+      setCreateError(t("new_chat_no_answer"));
+    }, CREATE_WAIT_MS);
+  };
+  onCreated.current = (m: HostMsg) => {
+    if ((m.type !== "created" && m.type !== "create_failed") || m.request_id !== creatingRef.current) return;
+    creatingRef.current = null;
+    setCreating(null);
+    if (m.type === "created") pick({ id: m.id, kind: m.kind });
+    else setCreateError(m.error);
+  };
+  const openNewChat = () => {
+    setNewChat(true);
+    setCreateError(null);
+    setMenu(false);
+  };
+
   const disconnect = () => {
     setMore(false);
+    uploads.current.failAll("disconnected");
     reconnectLoopRef.current?.stop();
     reconnectLoopRef.current = null;
     clearSaved();
@@ -432,7 +495,18 @@ export default function App() {
           : t("status_not_connected");
 
   let main;
-  if (connected) {
+  if (connected && newChat && state.launchers) {
+    main = (
+      <NewChat
+        launchers={state.launchers}
+        workspace={launchWs}
+        onWorkspace={setLaunchWs}
+        busy={creating !== null}
+        error={createError}
+        onStart={startChat}
+      />
+    );
+  } else if (connected) {
     main = waiting ? (
       <div className="card plain">
         {!(state.notice || stalled) && <span className="spinner" role="status" aria-label={t("loading_session")} />}
@@ -441,7 +515,12 @@ export default function App() {
         </p>
       </div>
     ) : opened ? (
-      <ChatView summary={state.sessions.find((s) => s.id === opened.id)} opened={opened} send={send} />
+      <ChatView
+        summary={state.sessions.find((s) => s.id === opened.id)}
+        opened={opened}
+        send={send}
+        attach={state.protocol >= 2 ? attach : undefined}
+      />
     ) : (
       <div className="card plain">
         <Providers caption={t("select_session")} />
@@ -474,8 +553,18 @@ export default function App() {
     <div className="app">
       <header className="topbar">
         <div className="top-left">
+          <a href={href("/")} className="brand" onClick={confirmLeave}>
+            <img src="/favicon.svg" width={22} height={22} alt="Xade Code" />
+            <span>Xade Code</span>
+            <span className="badge brand-badge">Remote</span>
+          </a>
+          {connected && state.launchers && (
+            <button className="icon top-action" onClick={openNewChat} aria-label={t("new_chat")} title={t("new_chat")}>
+              <NewChatIcon />
+            </button>
+          )}
           <button
-            className="icon"
+            className="icon top-action"
             onClick={() => {
               setMenu((v) => !v);
               setCollapsed((v) => !v);
@@ -485,12 +574,6 @@ export default function App() {
           >
             <ChatsIcon />
           </button>
-          <a href={href("/")} className="brand" onClick={confirmLeave}>
-            <img src="/favicon.svg" width={22} height={22} alt="Xade Code" />
-            <span>Xade Code</span>
-            <span className="badge brand-badge">Remote</span>
-          </a>
-
         </div>
         <span className={`conn${connected ? " on" : ""}`}>
           <span className={`dot ${connected ? "running" : paired || phase === "reconnect" ? "approval" : "idle"}`} /> {label}
@@ -524,17 +607,17 @@ export default function App() {
         </div>
       </header>
       <div className="body">
-        {!(connected && opened) && <WaveGrid />}
+        {!(connected && opened && !newChat) && <WaveGrid />}
         <Sidebar
           sessions={state.sessions}
-          activeId={opened?.id ?? null}
+          activeId={newChat ? null : (opened?.id ?? null)}
           open={menu}
           collapsed={collapsed}
           connected={connected}
           onPick={pick}
           onClose={() => setMenu(false)}
         />
-        <main className={`work${connected && opened ? "" : " grid-bg"}`}>{main}</main>
+        <main className={`work${connected && opened && !newChat ? "" : " grid-bg"}`}>{main}</main>
       </div>
     </div>
   );

@@ -21,11 +21,16 @@ pub fn rejected_message(rejected: &[PathBuf]) -> String {
     (crate::i18n::t().chat.attach_not_found)(&names.join(", "))
 }
 
+/// Where pasted images and files sent from the phone are saved.
+pub fn dir() -> PathBuf {
+    std::env::temp_dir().join("xade-attachments")
+}
+
 /// Saves a pasted clipboard image as a PNG under the temp dir and returns its path.
 /// Blocking: encoding a large screenshot takes a while.
 pub fn save_pasted_image(image: &egui::ColorImage) -> Result<PathBuf, String> {
     let t = &crate::i18n::t().chat;
-    let dir = std::env::temp_dir().join("xade-attachments");
+    let dir = dir();
     std::fs::create_dir_all(&dir).map_err(|e| (t.attach_save_failed)(&e.to_string()))?;
     prune(&dir);
     let rgba: Vec<u8> = image
@@ -62,8 +67,8 @@ pub fn save_pasted_image(image: &egui::ColorImage) -> Result<PathBuf, String> {
     Ok(path)
 }
 
-/// Deletes old pasted images.
-fn prune(dir: &Path) {
+/// Deletes old pasted images and uploads.
+pub(crate) fn prune(dir: &Path) {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return;
     };

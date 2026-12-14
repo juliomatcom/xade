@@ -46,16 +46,7 @@ impl MultiCreateState {
         self.team = team.map(|t| t.id);
         self.save_as.clear();
         if let Some(team) = team {
-            self.rows = team
-                .members
-                .iter()
-                .map(|m| MultiMemberSpec {
-                    provider_id: m.provider_id,
-                    model_id: m.model_id.clone(),
-                    effort: m.effort,
-                    auto_mode: true,
-                })
-                .collect();
+            self.rows = crate::agents::teams::team_specs(team);
         }
     }
 

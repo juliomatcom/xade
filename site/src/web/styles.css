@@ -27,6 +27,19 @@ button.primary { background: var(--accent-fill); color: var(--on-accent); border
 button.primary:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); }
 button.danger { color: var(--bad); border-color: var(--bad); background: transparent; }
 button.send, button.stop { width: 32px; height: 32px; min-height: 32px; padding: 0; border-radius: 7px; display: inline-flex; align-items: center; justify-content: center; flex: none; }
+button.attach { width: 32px; height: 32px; min-height: 32px; padding: 0; border: 0; background: transparent; color: var(--mute); display: inline-flex; align-items: center; justify-content: center; flex: none; }
+button.attach:hover:not(:disabled) { color: var(--fg); background: transparent; }
+.handle-pop { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.handle-pop button { min-height: 32px; padding: 0 12px; font: 13px var(--font-mono); }
+.attach-note { margin: 0 0 8px; overflow-wrap: anywhere; }
+.new-chat h2 { margin: 0 0 8px; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--dim); }
+.field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--mute); }
+.field select { font: inherit; color: var(--fg); background: var(--panel-hi); border: 1px solid var(--line-hi); border-radius: 4px; padding: 8px 10px; min-height: 44px; }
+.launch-list { display: flex; flex-direction: column; gap: 8px; }
+.launch-list button { display: flex; align-items: center; gap: 10px; min-height: 48px; text-align: left; }
+.launch-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.launch-status { display: flex; align-items: center; gap: 8px; margin: 0; }
+.spinner.small-spinner { align-self: auto; width: 16px; height: 16px; border-width: 2px; }
 button.stop { background: var(--bad); border-color: var(--bad); color: #fff; }
 button.stop:hover:not(:disabled) { background: var(--bad); filter: brightness(1.12); border-color: var(--bad); }
 button.big { width: 100%; min-height: 52px; font-size: 17px; }
@@ -40,7 +53,9 @@ textarea { font: inherit; color: var(--fg); background: var(--bg); border: 1px s
 .topbar button { min-height: 32px; padding: 4px 12px; }
 .brand { display: inline-flex; align-items: center; gap: 8px; color: var(--fg); font-weight: 600; text-decoration: none; }
 .brand-badge { color: var(--accent-hi); border-color: var(--accent-deep); }
-.top-left { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.top-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.top-left .brand { margin-right: 6px; }
+.topbar button.top-action { width: 40px; height: 40px; min-height: 40px; padding: 0; display: inline-flex; align-items: center; justify-content: center; flex: none; }
 .more { justify-self: end; }
 .conn { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--mute); white-space: nowrap; }
 .conn.on { color: var(--accent-hi); }

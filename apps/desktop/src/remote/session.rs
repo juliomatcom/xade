@@ -22,6 +22,7 @@ pub(super) struct Args {
     pub tee: Tee,
     pub deps: Deps,
     pub seed: Seed,
+    pub launch: tokio::sync::watch::Receiver<super::Launch>,
     pub bind: Option<Ipv4Addr>,
     pub net: NetOptions,
     /// Where a first picked UDP port is saved, so it stays the same from then on.
@@ -34,6 +35,8 @@ struct Run {
     ctl_rx: UnboundedReceiver<Ctl>,
     tee_rx: UnboundedReceiver<AppEvent>,
     relay: Relay,
+    /// Wakes the link when what the phone can start sessions with changed.
+    launch: tokio::sync::watch::Receiver<super::Launch>,
     net: NetOptions,
     settings: Option<std::path::PathBuf>,
 }
@@ -51,7 +54,8 @@ pub(super) async fn run(a: Args) {
         ctx: a.ctx,
         ctl_rx: a.ctl_rx,
         tee_rx: a.tee_rx,
-        relay: Relay::new(a.deps, a.seed),
+        relay: Relay::new(a.deps, a.seed, a.launch.clone()),
+        launch: a.launch,
         net: a.net,
         settings: a.settings,
     };
@@ -254,6 +258,7 @@ async fn connected(r: &mut Run, host: &mut RemoteHost, initial_token: &str) -> b
     let first = vec![
         super::relay::Relay::hello(Some(initial_token.to_string())),
         r.relay.sessions().await,
+        r.relay.launchers(),
     ];
     if !push(host, first) {
         return true;
@@ -293,6 +298,7 @@ async fn connected(r: &mut Run, host: &mut RemoteHost, initial_token: &str) -> b
                     let first = vec![
                         super::relay::Relay::hello(Some(reconnect_token)),
                         r.relay.sessions().await,
+                        r.relay.launchers(),
                     ];
                     if !push(host, first) { return true; }
                     last_metrics = host.metrics();
@@ -310,6 +316,9 @@ async fn connected(r: &mut Run, host: &mut RemoteHost, initial_token: &str) -> b
             Some(ev) = r.tee_rx.recv() => {
                 let out = r.relay.on_event(ev);
                 if link_up && !push(host, out) { return true; }
+            }
+            Ok(()) = r.launch.changed() => {
+                if link_up && !push(host, vec![r.relay.launchers()]) { return true; }
             }
             _ = ping.tick() => {
                 if link_up && !push(host, vec![HostMsg::Ping]) { return true; }
@@ -330,6 +339,8 @@ async fn connected(r: &mut Run, host: &mut RemoteHost, initial_token: &str) -> b
                 }
             }
             _ = tick.tick() => {
+                let failed = r.relay.expire_creates();
+                if link_up && !push(host, failed) { return true; }
                 if link_up && r.relay.take_dirty() {
                     let sessions = r.relay.sessions().await;
                     if !push(host, vec![sessions]) { return true; }

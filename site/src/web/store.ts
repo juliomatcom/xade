@@ -3,6 +3,7 @@
 
 import type {
   HostMsg,
+  Launchers,
   RemoteDelta,
   RemoteMessage,
   RemotePermission,
@@ -34,13 +35,17 @@ export interface Opened {
 
 export interface State {
   hello: boolean;
+  /// The desktop's protocol version, from its hello (0 before it).
+  protocol: number;
   sessions: RemoteSessionSummary[];
   opened: Opened | null;
   /// The desktop could not open the session just asked for.
   notice: string | null;
+  /// What a new session can start with; null until the desktop sends it (protocol 3).
+  launchers: Launchers | null;
 }
 
-export const initialState: State = { hello: false, sessions: [], opened: null, notice: null };
+export const initialState: State = { hello: false, protocol: 0, sessions: [], opened: null, notice: null, launchers: null };
 
 const emptyThread = (status: RemoteStatus = "idle"): Thread => ({
   status,
@@ -106,9 +111,17 @@ export function reduce(state: State, msg: HostMsg): State {
   switch (msg.type) {
     case "disconnect":
     case "ping":
+    case "uploaded":
+    case "upload_failed":
+    case "created":
+    case "create_failed":
       return state;
+    case "launchers": {
+      const { type: _, ...launchers } = msg;
+      return { ...state, launchers };
+    }
     case "hello":
-      return { ...state, hello: true };
+      return { ...state, hello: true, protocol: msg.protocol_version };
     case "sessions": {
       // The sidebar's status also drives the open session's header and composer.
       const items = msg.items;
