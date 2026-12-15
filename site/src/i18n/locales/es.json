@@ -296,14 +296,21 @@
     },
     "install": {
       "title": "Instalar",
-      "text": "Un comando para macOS (Apple Silicon), Linux (x86_64, aarch64) y Windows (x86_64). Vuelve a ejecutarlo para actualizar.",
+      "recommended": "Recomendado",
+      "text": "La forma más rápida en macOS (Apple Silicon), Linux (x86_64, aarch64) y Windows (x86_64). Evita los avisos de Gatekeeper de macOS, enlaza la CLI xade y se actualiza con un solo comando.",
       "requires": "Requiere git y al menos uno de estos, instalado e iniciado sesión: Claude Code, Codex (<code>codex</code>), Antigravity (<code>agy</code>), OpenCode (<code>opencode</code>), Grok (<code>grok</code>) o GitHub Copilot (<code>copilot</code>). VS Code con el comando <code>code</code> es opcional. Linux necesita un controlador de GPU compatible con Vulkan.",
       "copy": "copiar",
       "copied": "copiado",
-      "orDownload": "O descarga una compilación",
+      "orDownload": "O descarga manualmente",
       "builds": "Las compilaciones se publican en cada envío a main.",
       "allReleases": "Todas las versiones",
-      "unsigned": "Compilaciones sin firmar: en macOS, abre Xade.app una vez y luego Ajustes del Sistema → Privacidad y seguridad → Abrir de todas formas; en Windows, SmartScreen → Más información → Ejecutar de todas formas."
+      "unsignedTitle": "Las descargas directas no están firmadas",
+      "unsignedHint": "¿Quieres cero avisos de seguridad? <install>Usa el comando de instalación de arriba</install>.",
+      "unsignedMac1": "Abre <strong>Xade.app</strong> una vez y pulsa <strong>Aceptar</strong> (no «Mover a la papelera»).",
+      "unsignedMac2": "Ve a <strong>Ajustes del Sistema → Privacidad y seguridad</strong> y baja hasta <strong>Seguridad</strong>.",
+      "unsignedMac3": "Pulsa <strong>Abrir de todas formas</strong> junto a Xade.app y confirma una vez.",
+      "unsignedWin1": "En el aviso de Windows SmartScreen, pulsa <strong>Más información</strong>.",
+      "unsignedWin2": "Pulsa <strong>Ejecutar de todas formas</strong> para abrir Xade."
     },
     "faq": {
       "title": "Preguntas frecuentes",

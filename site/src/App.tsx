@@ -189,6 +189,16 @@ function ShieldIcon({ className = "size-4 shrink-0" }: { className?: string }) {
   );
 }
 
+function AlertIcon({ className = "size-5" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z" />
+      <path d="M12 9v4" />
+      <path d="M12 17h.01" />
+    </svg>
+  );
+}
+
 function CheckCircleIcon({ className = "size-4 shrink-0" }: { className?: string }) {
   return (
     <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -406,8 +416,9 @@ export default function App() {
 
         <section data-toc={t("toc.home.install")} id="install" className="scroll-mt-24 pb-24">
           <div className="rounded-3xl border border-edge bg-gradient-to-br from-slab to-ink p-4 sm:p-8 md:p-12">
-            <h2 className="flex items-center gap-3 text-3xl font-semibold tracking-tight text-white">
+            <h2 className="flex flex-wrap items-center gap-3 text-3xl font-semibold tracking-tight text-white">
               <TerminalIcon className="size-7 text-jade" /> {t("home.install.title")}
+              <span className="rounded-full border border-jade-deep/60 bg-jade/15 px-3 py-0.5 font-mono text-xs font-medium tracking-normal text-jade">{t("home.install.recommended")}</span>
             </h2>
             <p className="mt-3 text-slate-400">{t("home.install.text")}</p>
             <div className="mt-6 space-y-3">
@@ -431,11 +442,44 @@ export default function App() {
             </p>
 
             <div id="download" className="mt-8 scroll-mt-24 border-t border-edge pt-8">
-              <h3 className="flex items-center gap-2.5 text-xl font-semibold text-white">
-                <DownloadIcon className="size-5 text-jade" /> {t("home.install.orDownload")}
-              </h3>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h3 className="flex items-center gap-2.5 text-xl font-semibold text-white">
+                  <DownloadIcon className="size-5 text-slate-400" /> {t("home.install.orDownload")}
+                </h3>
+                <a href={RELEASES} className="flex items-center gap-2 rounded-lg border border-edge px-3.5 py-1.5 text-sm font-medium text-slate-200 transition hover:border-slate-500 hover:text-white">
+                  <GitHubIcon className="size-4" /> {t("home.install.allReleases")}
+                </a>
+              </div>
               <p className="mt-2 text-slate-400">{t("home.install.builds")}</p>
-              <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="mt-5 rounded-2xl border border-amber-500/35 bg-amber-500/[0.06] p-5">
+                <div className="flex items-start gap-3">
+                  <AlertIcon className="mt-0.5 size-5 shrink-0 text-amber-400" />
+                  <div>
+                    <div className="text-sm font-semibold text-amber-200">{t("home.install.unsignedTitle")}</div>
+                    <p className="mt-1 text-sm text-slate-300">
+                      <Trans i18nKey="home.install.unsignedHint" components={{ install: <a href="#install" className="font-medium text-jade underline decoration-jade/40 underline-offset-4 transition hover:text-emerald-300" /> }} />
+                    </p>
+                  </div>
+                </div>
+                <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                  <div className="rounded-xl border border-edge/80 bg-ink/80 p-4">
+                    <div className="flex items-center gap-2 text-sm font-semibold text-white"><AppleIcon className="size-4 text-slate-200" /> macOS (Xade.app)</div>
+                    <ol className="mt-2.5 list-decimal space-y-1.5 pl-5 text-sm leading-relaxed text-slate-300 marker:text-amber-400/80">
+                      <li className="pl-1"><Trans i18nKey="home.install.unsignedMac1" components={{ strong: <strong className="font-medium text-white" /> }} /></li>
+                      <li className="pl-1"><Trans i18nKey="home.install.unsignedMac2" components={{ strong: <strong className="font-medium text-white" /> }} /></li>
+                      <li className="pl-1"><Trans i18nKey="home.install.unsignedMac3" components={{ strong: <strong className="font-medium text-white" /> }} /></li>
+                    </ol>
+                  </div>
+                  <div className="rounded-xl border border-edge/80 bg-ink/80 p-4">
+                    <div className="flex items-center gap-2 text-sm font-semibold text-white"><WindowsIcon className="size-4 text-slate-200" /> Windows (xade.exe)</div>
+                    <ol className="mt-2.5 list-decimal space-y-1.5 pl-5 text-sm leading-relaxed text-slate-300 marker:text-amber-400/80">
+                      <li className="pl-1"><Trans i18nKey="home.install.unsignedWin1" components={{ strong: <strong className="font-medium text-white" /> }} /></li>
+                      <li className="pl-1"><Trans i18nKey="home.install.unsignedWin2" components={{ strong: <strong className="font-medium text-white" /> }} /></li>
+                    </ol>
+                  </div>
+                </div>
+              </div>
+              <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 {downloads.map(([os, arch, file]) => (
                   <a key={file} href={`${REPO}/releases/latest/download/${file}`} className="group rounded-xl border border-edge bg-ink/60 p-5 transition hover:border-jade">
                     <div className="flex items-center gap-3 text-white">
@@ -446,12 +490,6 @@ export default function App() {
                     <div className="mt-4 font-mono text-xs text-slate-400 group-hover:text-jade">{file} ↓</div>
                   </a>
                 ))}
-              </div>
-              <div className="mt-6 flex flex-wrap items-center gap-4 text-sm text-slate-400">
-                <a href={RELEASES} className="flex items-center gap-2 rounded-lg border border-edge px-4 py-2 font-medium text-white transition hover:border-slate-500">
-                  <GitHubIcon className="size-4" /> {t("home.install.allReleases")}
-                </a>
-                <span>{t("home.install.unsigned")}</span>
               </div>
             </div>
           </div>

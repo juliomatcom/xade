@@ -296,14 +296,21 @@
     },
     "install": {
       "title": "Instalacja",
-      "text": "Jedno polecenie dla macOS (Apple Silicon), Linux (x86_64, aarch64) i Windows (x86_64). Uruchom ponownie, aby zaktualizować.",
+      "recommended": "Zalecane",
+      "text": "Najszybszy sposób na macOS (Apple Silicon), Linux (x86_64, aarch64) i Windows (x86_64). Pomija monity Gatekeepera w macOS, podlinkowuje CLI xade i aktualizuje się jednym poleceniem.",
       "requires": "Wymaga git i co najmniej jednego z poniższych, zainstalowanego i zalogowanego: Claude Code, Codex (<code>codex</code>), Antigravity (<code>agy</code>), OpenCode (<code>opencode</code>), Grok (<code>grok</code>) lub GitHub Copilot (<code>copilot</code>). VS Code z poleceniem <code>code</code> jest opcjonalny. Linux wymaga sterownika GPU z obsługą Vulkan.",
       "copy": "kopiuj",
       "copied": "skopiowano",
-      "orDownload": "Lub pobierz build",
+      "orDownload": "Lub pobierz ręcznie",
       "builds": "Buildy są publikowane przy każdym wypchnięciu do main.",
       "allReleases": "Wszystkie wydania",
-      "unsigned": "Buildy niepodpisane: na macOS otwórz raz Xade.app, a potem Ustawienia systemowe → Prywatność i ochrona → Otwórz mimo to; w Windows SmartScreen → Więcej informacji → Uruchom mimo to."
+      "unsignedTitle": "Bezpośrednie pobrania są niepodpisane",
+      "unsignedHint": "Chcesz uniknąć wszelkich monitów bezpieczeństwa? <install>Użyj polecenia instalacji powyżej</install>.",
+      "unsignedMac1": "Otwórz raz <strong>Xade.app</strong>, a potem kliknij <strong>Gotowe</strong> (nie „Przenieś do kosza”).",
+      "unsignedMac2": "Przejdź do <strong>Ustawienia systemowe → Prywatność i ochrona</strong> i przewiń do sekcji <strong>Bezpieczeństwo</strong>.",
+      "unsignedMac3": "Kliknij <strong>Otwórz mimo to</strong> obok Xade.app i potwierdź raz.",
+      "unsignedWin1": "W oknie Windows SmartScreen kliknij <strong>Więcej informacji</strong>.",
+      "unsignedWin2": "Kliknij <strong>Uruchom mimo to</strong>, aby uruchomić Xade."
     },
     "faq": {
       "title": "Często zadawane pytania",

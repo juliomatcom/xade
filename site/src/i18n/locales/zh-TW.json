@@ -296,14 +296,21 @@
     },
     "install": {
       "title": "安裝",
-      "text": "一行指令即可安裝於 macOS（Apple Silicon）、Linux（x86_64、aarch64）與 Windows（x86_64）。再次執行即可更新。",
+      "recommended": "建議",
+      "text": "在 macOS（Apple Silicon）、Linux（x86_64、aarch64）與 Windows（x86_64）上最快的方式。可略過 macOS Gatekeeper 提示、連結 xade CLI，並以一行指令更新。",
       "requires": "需要 git，以及下列至少一項已安裝並登入的工具：Claude Code、Codex（<code>codex</code>）、Antigravity（<code>agy</code>）、OpenCode（<code>opencode</code>）、Grok（<code>grok</code>）或 GitHub Copilot（<code>copilot</code>）。VS Code 與 <code>code</code> 指令為選用。Linux 需要支援 Vulkan 的 GPU 驅動程式。",
       "copy": "複製",
       "copied": "已複製",
-      "orDownload": "或下載建置版本",
+      "orDownload": "或手動下載",
       "builds": "每次推送到 main 都會發布建置版本。",
       "allReleases": "所有發行版",
-      "unsigned": "未簽署的建置版本：macOS 請先開啟一次 Xade.app，再到系統設定 → 隱私權與安全性 → 仍要打開；Windows 請在 SmartScreen 中選擇「其他資訊」→「仍要執行」。"
+      "unsignedTitle": "直接下載的版本未經簽署",
+      "unsignedHint": "想完全避開安全性提示？<install>請使用上方的安裝指令</install>。",
+      "unsignedMac1": "先開啟一次 <strong>Xade.app</strong>，然後點選<strong>完成</strong>（不要選「移到垃圾桶」）。",
+      "unsignedMac2": "前往<strong>系統設定 → 隱私權與安全性</strong>，捲動到<strong>安全性</strong>。",
+      "unsignedMac3": "點選 Xade.app 旁的<strong>仍要打開</strong>，並確認一次。",
+      "unsignedWin1": "在 Windows SmartScreen 提示中，點選<strong>其他資訊</strong>。",
+      "unsignedWin2": "點選<strong>仍要執行</strong>即可啟動 Xade。"
     },
     "faq": {
       "title": "常見問題",

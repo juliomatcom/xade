@@ -296,14 +296,21 @@
     },
     "install": {
       "title": "Install",
-      "text": "One command for macOS (Apple Silicon), Linux (x86_64, aarch64) and Windows (x86_64). Run it again to update.",
+      "recommended": "Recommended",
+      "text": "Fastest way on macOS (Apple Silicon), Linux (x86_64, aarch64) and Windows (x86_64). Skips macOS Gatekeeper prompts, links the xade CLI, and updates in one command.",
       "requires": "Requires git and at least one of these, installed and signed in: Claude Code, Codex (<code>codex</code>), Antigravity (<code>agy</code>), OpenCode (<code>opencode</code>) Grok (<code>grok</code>) or GitHub Copilot (<code>copilot</code>). VS Code with the <code>code</code> command is optional. Linux needs a Vulkan-capable GPU driver.",
       "copy": "copy",
       "copied": "copied",
-      "orDownload": "Or download a build",
+      "orDownload": "Or download manually",
       "builds": "Builds are published on every push to main.",
       "allReleases": "All releases",
-      "unsigned": "Unsigned builds: on macOS, open Xade.app once then System Settings → Privacy & Security → Open Anyway; on Windows, SmartScreen → More info → Run anyway."
+      "unsignedTitle": "Direct downloads are unsigned",
+      "unsignedHint": "Want zero security prompts? <install>Use the install command above</install>.",
+      "unsignedMac1": "Open <strong>Xade.app</strong> once, then click <strong>Done</strong> (not Move to Trash).",
+      "unsignedMac2": "Go to <strong>System Settings → Privacy & Security</strong> and scroll to <strong>Security</strong>.",
+      "unsignedMac3": "Click <strong>Open Anyway</strong> next to Xade.app and confirm once.",
+      "unsignedWin1": "On the Windows SmartScreen prompt, click <strong>More info</strong>.",
+      "unsignedWin2": "Click <strong>Run anyway</strong> to launch Xade."
     },
     "faq": {
       "title": "Frequently asked questions",
