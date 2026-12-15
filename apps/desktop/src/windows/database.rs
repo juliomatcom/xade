@@ -593,7 +593,7 @@ mod tests {
         assert_eq!(fmt_bytes(1536), "1.5 KB");
         assert_eq!(fmt_bytes(5 * 1024 * 1024), "5.0 MB");
         assert_eq!(fmt_bytes(3 * 1024 * 1024 * 1024), "3.0 GB");
-        assert_eq!(fmt_bytes(u64::MAX).split(' ').last(), Some("GB"));
+        assert_eq!(fmt_bytes(u64::MAX).split(' ').next_back(), Some("GB"));
     }
 
     #[test]

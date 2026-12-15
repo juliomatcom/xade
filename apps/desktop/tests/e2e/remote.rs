@@ -88,8 +88,13 @@ fn a_phone_pairs_lists_sessions_and_drives_them() {
     x.ui.get_by_label(icons::REMOTE_RELAY).click();
     x.settle();
     x.ui.get_by_label(i18n::EN.windows.remote_start).click();
+    // Wait on the drawn button, not only the phase: a background task can move the phase after
+    // the last frame, which still shows the previous one.
     x.wait_for("the pairing code", |ui| {
         matches!(ui.state().remote.phase(), Phase::Waiting { .. })
+            && ui
+                .query_by_label(i18n::EN.windows.remote_manual_pair)
+                .is_some()
     });
     let Phase::Waiting { qr_url, .. } = x.ui.state().remote.phase() else {
         unreachable!()
