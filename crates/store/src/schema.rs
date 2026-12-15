@@ -15,7 +15,7 @@ use xade_core::{
 use crate::StoreError;
 
 /// Migrations in order; `PRAGMA user_version` is the count already applied.
-const MIGRATIONS: &[&str] = &[V1, V2, V3, V4, V5, V6, V7, V8, V9];
+const MIGRATIONS: &[&str] = &[V1, V2, V3, V4, V5, V6, V7, V8, V9, V10];
 
 pub const SCHEMA_VERSION: u32 = MIGRATIONS.len() as u32;
 
@@ -37,6 +37,12 @@ UPDATE sessions SET sent_model_id = model_id, sent_effort = effort;
 /// The provider that wrote a message when it is not its session's (a fork's copied history).
 const V5: &str = "
 ALTER TABLE messages ADD COLUMN provider_id TEXT;
+";
+
+/// How the scheduled run that started a session is going or ended: `running`, `success`,
+/// `blocked` or `failed`; `NULL` for every other session.
+const V10: &str = "
+ALTER TABLE sessions ADD COLUMN schedule_status TEXT;
 ";
 
 /// The members a directed broadcast reached: comma-separated handles, `NULL` for the whole team

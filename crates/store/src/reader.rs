@@ -8,8 +8,8 @@ use rusqlite::{params, Connection, OptionalExtension, Row};
 use time::OffsetDateTime;
 use xade_core::{
     Delivery, Effort, Message, MultiMemberBadge, MultiSession, MultiSessionId, ProviderId,
-    QuotaWindow, Session, SessionId, SessionOrigin, TeamMessage, TeamMessageKind, UsageTotals,
-    Workspace, WorkspaceId,
+    QuotaWindow, ScheduleStatus, Session, SessionId, SessionOrigin, TeamMessage, TeamMessageKind,
+    UsageTotals, Workspace, WorkspaceId,
 };
 
 use crate::schema::{self, to_u64};
@@ -212,6 +212,9 @@ pub(crate) fn card_from_union_row(r: &Row) -> rusqlite::Result<SessionCard> {
         provider_id: schema::parse_provider(9, &r.get::<_, String>(9)?)?,
         members: Vec::new(),
         team_id: None,
+        schedule_status: r
+            .get::<_, Option<String>>(10)?
+            .and_then(|s| ScheduleStatus::from_str(&s)),
     })
 }
 
@@ -295,14 +298,15 @@ pub(crate) fn list_sessions(
     )?;
     let mut stmt = tx.prepare(
         "SELECT 's' AS row_kind, id, workspace_id, title, preview_snippet, model_id,
-                updated_at, origin, provider_session_id, provider_id
+                updated_at, origin, provider_session_id, provider_id, schedule_status
          FROM sessions
          WHERE multi_session_id IS NULL
            AND (?1 IS NULL OR workspace_id = ?1)
            AND (?2 IS NULL OR origin = ?2)
          UNION ALL
          SELECT 'm' AS row_kind, id, workspace_id, title, preview_snippet, '' AS model_id,
-                updated_at, 'xade' AS origin, NULL AS provider_session_id, 'claude' AS provider_id
+                updated_at, 'xade' AS origin, NULL AS provider_session_id, 'claude' AS provider_id,
+                NULL AS schedule_status
          FROM multi_sessions
          WHERE (?1 IS NULL OR workspace_id = ?1)
            AND (?2 IS NULL OR 'xade' = ?2)
@@ -365,7 +369,7 @@ fn import_index(
 const SESSION_COLS: &str = "id, workspace_id, provider_id, provider_session_id, title,
     preview_snippet, model_id, effort, auto_mode, context_tokens_used, context_window_max,
     input_tokens, output_tokens, cache_read_tokens, cost_usd, created_at, updated_at,
-    origin, sent_model_id, sent_effort, multi_session_id, agent_handle";
+    origin, sent_model_id, sent_effort, multi_session_id, agent_handle, schedule_status";
 
 fn session_from_row(r: &Row) -> rusqlite::Result<Session> {
     Ok(Session {
@@ -396,6 +400,10 @@ fn session_from_row(r: &Row) -> rusqlite::Result<Session> {
             .map(|id| schema::multi_session_id(20, &id))
             .transpose()?,
         agent_handle: r.get(21)?,
+        // An unknown value (written by a newer version) reads as none, never as a failure.
+        schedule_status: r
+            .get::<_, Option<String>>(22)?
+            .and_then(|s| ScheduleStatus::from_str(&s)),
     })
 }
 

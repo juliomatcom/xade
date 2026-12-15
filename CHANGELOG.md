@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.35.0
+
+- **Scheduled tasks**: open **Schedules…** from the app menu to run prompts once, every N minutes, daily, or on chosen weekdays while Xade is open and your computer is on. Pick the workspace, provider, model, thinking effort, and Auto permissions (on by default).
+- **Unattended runs with clear outcomes**: scheduled tasks run in the background without interrupting your open windows and appear in Home with a clock icon and a **Running**, **Success**, **Blocked**, or **Failed** badge (missed runs when the computer was off show **Failed**). Open any scheduled session to read the report and continue chatting normally.
+
 ## 0.34.0
 
 - **Database window**: open **Database** from the top-left menu to inspect local storage, SQLite engine metrics, table row counts, and a live schema diagram in a workspace window that refreshes automatically while you work, with one-click **Export backup**.

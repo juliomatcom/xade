@@ -218,7 +218,7 @@ pub(crate) fn cell(ui: &mut egui::Ui, width: f32, add: impl FnOnce(&mut egui::Ui
     );
 }
 
-fn auto_toggle_button(ui: &mut egui::Ui, on: &mut bool) {
+pub(crate) fn auto_toggle_button(ui: &mut egui::Ui, on: &mut bool) {
     let tw = &crate::i18n::t().windows;
     let (text, fill, fg, stroke) = if *on {
         (

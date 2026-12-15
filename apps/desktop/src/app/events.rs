@@ -226,10 +226,14 @@ impl App {
         );
         let actions = ctx.input_mut(|i| keymap::poll(i, &mut self.chord, now, terminal_focused));
         for action in actions {
-            if self.teams_modal.is_none() {
+            if self.schedules_modal.is_some() {
+                // The dialog is on top: the shortcut saves there, and the rest wait.
+                if action == Action::Save {
+                    self.save_in_schedules_modal();
+                }
+            } else if self.teams_modal.is_none() {
                 self.run_action(action);
             } else if action == Action::Save {
-                // The dialog is on top: the shortcut saves there, and the rest wait.
                 self.save_in_teams_modal();
             }
         }
@@ -241,7 +245,11 @@ impl App {
                 .iter()
                 .any(|e| matches!(e, egui::Event::Text(t) if t == "?"))
         });
-        if typed_help && self.teams_modal.is_none() && !ctx.egui_wants_keyboard_input() {
+        if typed_help
+            && self.teams_modal.is_none()
+            && self.schedules_modal.is_none()
+            && !ctx.egui_wants_keyboard_input()
+        {
             self.keymaps_open = true;
         }
     }
@@ -377,6 +385,9 @@ impl App {
                 if let Some(modal) = self.teams_modal.as_mut() {
                     modal.on_error();
                 }
+                if let Some(modal) = self.schedules_modal.as_mut() {
+                    modal.on_error();
+                }
                 self.report(ErrorReport::new(crate::i18n::t().app.err_generic, msg));
             }
             (Some(id), AppEventKind::SessionRewound { messages, .. }) => {
@@ -403,7 +414,10 @@ impl App {
                 self.open_session(id);
             }
             (Some(_), AppEventKind::SessionCreated(s)) => {
-                self.insert_vm(s, Vec::new());
+                // A scheduled run starts headless: no window until the user opens it.
+                if s.schedule_status.is_none() {
+                    self.insert_vm(s, Vec::new());
+                }
                 self.refresh_workspaces();
                 self.refresh_cards();
             }
@@ -442,6 +456,12 @@ impl App {
                     }
                     // A rewind closes the runtime's actor; the window stays.
                     if self.rewinding.contains(&id) {
+                        return;
+                    }
+                    // An unattended scheduled run closing has no window to drop.
+                    if !self.sessions.contains_key(&id)
+                        && !self.open_windows.contains(&WindowKind::Session(id))
+                    {
                         return;
                     }
                     return self.drop_session(id);
@@ -625,6 +645,11 @@ impl App {
                     mvm.broadcasts_paused = paused;
                     mvm.paused_hops = hops;
                 }
+            }
+            (_, AppEventKind::SchedulesUpdated(tasks)) => {
+                self.on_schedules_updated(tasks);
+                // A card shows how its run is going.
+                self.refresh_cards();
             }
             (_, AppEventKind::TeamsListed(teams)) => self.on_teams_listed(teams),
             (_, AppEventKind::TeamSaved(team)) => self.on_team_saved(team),

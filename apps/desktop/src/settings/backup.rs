@@ -1,5 +1,5 @@
 //! Export and import of a backup file: the whole conversation history plus `settings.json`, the
-//! saved teams and the memory files, as one JSON document. CLI credentials are never read.
+//! saved teams, the scheduled tasks and the memory files, as one JSON document. CLI credentials are never read.
 //!
 //! An import is checked in full before anything is touched (`read_and_validate`), then applied
 //! with the database first: it is one transaction, so a failure leaves nothing behind and the
@@ -14,7 +14,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use time::format_description::well_known::Rfc3339;
 use time::OffsetDateTime;
-use xade_core::SavedTeam;
+use xade_core::{SavedTeam, ScheduleId, ScheduledTask};
+use xade_runtime::ScheduleStore;
 use xade_store::{BackupImportCounts, StoreBackup, StoreReader, WriteOp, WriterHandle};
 
 pub const BACKUP_FORMAT: &str = "xade-backup";
@@ -37,6 +38,9 @@ pub struct Backup {
     pub teams: BTreeMap<String, String>,
     #[serde(default)]
     pub memory: BTreeMap<String, String>,
+    /// The tasks of `schedules.json`; absent from a backup made before scheduling.
+    #[serde(default)]
+    pub schedules: Vec<ScheduledTask>,
 }
 
 /// Where the files a backup covers live.
@@ -45,6 +49,7 @@ pub struct BackupPaths {
     pub settings: PathBuf,
     pub teams_dir: PathBuf,
     pub memory_dir: PathBuf,
+    pub schedules: PathBuf,
 }
 
 impl BackupPaths {
@@ -55,6 +60,7 @@ impl BackupPaths {
             settings: data_dir.join("settings.json"),
             teams_dir: data_dir.join("teams"),
             memory_dir: data_dir.join("memory"),
+            schedules: data_dir.join("schedules.json"),
         }
     }
 }
@@ -116,6 +122,8 @@ pub struct ImportOutcome {
     pub settings_replaced: bool,
     pub team_files_added: usize,
     pub memory_files_added: usize,
+    /// Tasks whose id was not in `schedules.json` yet.
+    pub schedules_added: usize,
     /// Files that could not be written after the database import succeeded.
     pub warnings: Vec<String>,
 }
@@ -156,6 +164,7 @@ pub async fn export_to_path(
             store,
             teams: read_teams(&paths.teams_dir)?,
             memory: read_memory(&paths.memory_dir)?,
+            schedules: read_schedules(&paths.schedules)?,
         };
         let json = serde_json::to_string_pretty(&backup)
             .map_err(|e| (crate::i18n::t().settings.backup_err_encode)(&e.to_string()))?;
@@ -209,6 +218,12 @@ fn visible_entries(dir: &Path) -> Result<Vec<std::fs::DirEntry>, String> {
         .collect();
     found.sort_by_key(std::fs::DirEntry::file_name);
     Ok(found)
+}
+
+fn read_schedules(path: &Path) -> Result<Vec<ScheduledTask>, String> {
+    ScheduleStore::new(path.to_path_buf()).load().map_err(|e| {
+        (crate::i18n::t().settings.backup_err_read)(&path.display().to_string(), &e.to_string())
+    })
 }
 
 fn read_teams(dir: &Path) -> Result<BTreeMap<String, String>, String> {
@@ -424,6 +439,7 @@ pub fn apply_import(
         store,
         teams,
         memory,
+        schedules,
         ..
     } = validated.backup;
 
@@ -451,7 +467,51 @@ pub fn apply_import(
     }
     outcome.team_files_added = add_missing(&paths.teams_dir, &teams, &mut outcome.warnings);
     outcome.memory_files_added = add_missing(&paths.memory_dir, &memory, &mut outcome.warnings);
+    outcome.schedules_added = merge_schedules(&paths.schedules, schedules, &mut outcome.warnings);
     Ok(outcome)
+}
+
+/// Adds the tasks whose id `path` does not hold yet; the count added. A task that would never
+/// run (invalid) is skipped, and an unreadable `schedules.json` is left alone.
+fn merge_schedules(path: &Path, incoming: Vec<ScheduledTask>, warnings: &mut Vec<String>) -> usize {
+    if incoming.is_empty() {
+        return 0;
+    }
+    let t = &crate::i18n::t().settings;
+    let store = ScheduleStore::new(path.to_path_buf());
+    let mut tasks = match store.load() {
+        Ok(tasks) => tasks,
+        Err(e) => {
+            warnings.push((t.backup_err_read)(
+                &path.display().to_string(),
+                &e.to_string(),
+            ));
+            return 0;
+        }
+    };
+    let mut known: HashSet<ScheduleId> = tasks.iter().map(|task| task.id).collect();
+    let before = tasks.len();
+    for task in incoming {
+        if let Err(e) = task.validate() {
+            tracing::warn!(error = %e, "scheduled task skipped on import");
+        } else if known.insert(task.id) {
+            tasks.push(task);
+        }
+    }
+    let added = tasks.len() - before;
+    if added == 0 {
+        return 0;
+    }
+    match store.save_all(&tasks) {
+        Ok(()) => added,
+        Err(e) => {
+            warnings.push((t.backup_err_write)(
+                &path.display().to_string(),
+                &e.to_string(),
+            ));
+            0
+        }
+    }
 }
 
 fn replace_settings(path: &Path, text: &str) -> Result<(), String> {
@@ -607,6 +667,7 @@ mod tests {
             updated_at: now,
             multi_session_id: None,
             agent_handle: None,
+            schedule_status: None,
         }
     }
 
@@ -761,6 +822,135 @@ mod tests {
             !dest.paths.memory_dir.join(".lock").exists(),
             "the lock file is not part of a backup"
         );
+    }
+
+    fn scheduled(title: &str) -> ScheduledTask {
+        use xade_core::{Recurrence, ScheduleId};
+        ScheduledTask {
+            id: ScheduleId::new(),
+            title: title.into(),
+            prompt: "run the tests".into(),
+            workspace_path: "/tmp/backup-project".into(),
+            provider_id: ProviderId::Claude,
+            model_id: "sonnet".into(),
+            effort: Effort::Default,
+            auto_approve: true,
+            recurrence: Recurrence::Every { minutes: 30 },
+            enabled: true,
+            created_at: OffsetDateTime::now_utc(),
+            last_run_at: None,
+            last_session_id: None,
+            last_outcome: None,
+            last_error: None,
+        }
+    }
+
+    #[test]
+    fn schedules_and_a_scheduled_session_survive_a_round_trip_and_merge_by_id() {
+        let src = Data::new();
+        let (sid, _) = fill(&src);
+        src.writer
+            .send(WriteOp::SetSessionScheduleStatus {
+                session_id: sid,
+                status: xade_core::ScheduleStatus::Success,
+            })
+            .unwrap();
+        let (nightly, weekly) = (scheduled("Nightly"), scheduled("Weekly"));
+        ScheduleStore::new(src.paths.schedules.clone())
+            .save_all(&[nightly.clone(), weekly.clone()])
+            .unwrap();
+        let validated = read_and_validate(&src.export("backup.json")).unwrap();
+        assert_eq!(
+            validated.backup.schedules,
+            [nightly.clone(), weekly.clone()]
+        );
+
+        // A fresh folder gets both tasks and the session's status.
+        let dest = Data::new();
+        let outcome = apply_import(&dest.writer, validated.clone(), &dest.paths).unwrap();
+        assert_eq!(outcome.schedules_added, 2);
+        assert!(outcome.warnings.is_empty());
+        dest.writer.flush().unwrap();
+        assert_eq!(
+            ScheduleStore::new(dest.paths.schedules.clone())
+                .load()
+                .unwrap(),
+            [nightly.clone(), weekly.clone()]
+        );
+        let (restored, _) = block_on(dest.reader.load_session(sid)).unwrap();
+        assert_eq!(
+            restored.schedule_status,
+            Some(xade_core::ScheduleStatus::Success)
+        );
+
+        // A folder with the same id keeps its own copy; only the new id is added.
+        let other = Data::new();
+        let mut mine = nightly.clone();
+        mine.title = "Mine".into();
+        ScheduleStore::new(other.paths.schedules.clone())
+            .save_all(std::slice::from_ref(&mine))
+            .unwrap();
+        let outcome = apply_import(&other.writer, validated.clone(), &other.paths).unwrap();
+        assert_eq!(outcome.schedules_added, 1);
+        assert_eq!(
+            ScheduleStore::new(other.paths.schedules.clone())
+                .load()
+                .unwrap(),
+            [mine, weekly]
+        );
+        // Importing again adds nothing.
+        let again = apply_import(&other.writer, validated, &other.paths).unwrap();
+        assert_eq!(again.schedules_added, 0);
+    }
+
+    #[test]
+    fn a_task_that_could_never_run_is_not_imported() {
+        let src = Data::new();
+        fill(&src);
+        let mut bad = scheduled("Bad");
+        bad.prompt = "  ".into();
+        let good = scheduled("Good");
+        ScheduleStore::new(src.paths.schedules.clone())
+            .save_all(&[bad, good.clone()])
+            .unwrap();
+        let validated = read_and_validate(&src.export("backup.json")).unwrap();
+        let dest = Data::new();
+        assert_eq!(
+            apply_import(&dest.writer, validated, &dest.paths)
+                .unwrap()
+                .schedules_added,
+            1
+        );
+        assert_eq!(
+            ScheduleStore::new(dest.paths.schedules.clone())
+                .load()
+                .unwrap(),
+            [good]
+        );
+    }
+
+    #[test]
+    fn a_backup_from_before_scheduling_imports_without_schedules() {
+        let mut value: Value = serde_json::from_str(&envelope(|_| {})).unwrap();
+        let obj = value.as_object_mut().unwrap();
+        assert!(obj.remove("schedules").is_some());
+        for s in value["store"]["sessions"].as_array_mut().unwrap() {
+            s.as_object_mut().unwrap().remove("schedule_status");
+        }
+        let validated = validate_text(&value.to_string()).unwrap();
+        assert!(validated.backup.schedules.is_empty());
+
+        let dest = Data::new();
+        let outcome = apply_import(&dest.writer, validated, &dest.paths).unwrap();
+        assert_eq!(outcome.schedules_added, 0);
+        assert!(!dest.paths.schedules.exists());
+        dest.writer.flush().unwrap();
+        let restored = block_on(dest.reader.export_backup()).unwrap();
+        assert!(!restored.sessions.is_empty());
+        assert!(restored
+            .sessions
+            .iter()
+            .all(|s| s.schedule_status.is_none()));
     }
 
     #[test]
@@ -1031,6 +1221,7 @@ mod tests {
             "store",
             "teams",
             "memory",
+            "schedules",
         ] {
             assert!(keys.contains(&key), "{key}");
         }

@@ -197,9 +197,22 @@ pub(super) fn card_cli_providers(card: &SessionCard) -> Vec<ProviderId> {
     }
 }
 
-/// The text a card previews.
-pub(super) fn excerpt_of(card: &SessionCard) -> &str {
-    card.excerpt.as_deref().unwrap_or(&card.preview_snippet)
+/// The text a card previews, without a scheduled run's status tag.
+pub(super) fn excerpt_of(card: &SessionCard) -> std::borrow::Cow<'_, str> {
+    crate::chat::rich::message::displayed(card.excerpt.as_deref().unwrap_or(&card.preview_snippet))
+}
+
+/// The label and color of a scheduled run's badge.
+fn schedule_badge(status: xade_core::ScheduleStatus) -> (&'static str, egui::Color32) {
+    let t = &crate::i18n::t().schedules;
+    match status {
+        xade_core::ScheduleStatus::Running => (t.status_running, theme::accent()),
+        xade_core::ScheduleStatus::Success => (t.status_success, theme::ok()),
+        xade_core::ScheduleStatus::Blocked => (t.status_blocked, theme::warn()),
+        xade_core::ScheduleStatus::Failed => (t.status_failed, theme::danger()),
+        xade_core::ScheduleStatus::Missed => (t.status_missed, theme::danger()),
+        xade_core::ScheduleStatus::Skipped => (t.status_skipped, theme::text_muted()),
+    }
 }
 
 /// Draws one card inside `rect`, clipped to it; returns what was clicked. The room left for the
@@ -390,6 +403,11 @@ pub(super) fn card_ui(
             }
         } else {
             origin_badge(ui, card.origin);
+            if let Some(status) = card.schedule_status {
+                let (label, color) = schedule_badge(status);
+                ui.label(RichText::new(icons::SCHEDULE).small().color(color));
+                crate::ui::controls::badge(ui, label, color);
+            }
             ui.label(
                 RichText::new(app.provider_name(card.provider_id))
                     .small()
@@ -469,7 +487,12 @@ pub(super) fn card_excerpt(
         ui.set_opacity(1.0);
         ui.style_mut().override_text_style = Some(egui::TextStyle::Small);
         ui.visuals_mut().override_text_color = Some(theme::text_muted());
-        markdown(ui, cache, ("card_md", card.target.uuid()), excerpt_of(card));
+        markdown(
+            ui,
+            cache,
+            ("card_md", card.target.uuid()),
+            &excerpt_of(card),
+        );
     });
 }
 

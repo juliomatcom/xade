@@ -1,7 +1,7 @@
 //! Traditional Chinese (Taiwan). Fields left out read as English. Drawn with a system CJK font
 //! that `settings::config::cjk_font` finds off the UI thread.
 
-use super::{agents, app, chat, settings, ui, windows, workspace, Strings, EN};
+use super::{agents, app, chat, schedules, settings, ui, windows, workspace, Strings, EN};
 
 // `..EN` stays: a field added later falls back to English until translated.
 #[allow(clippy::needless_update, clippy::format_in_format_args)]
@@ -364,6 +364,7 @@ pub const ZH_TW: Strings = Strings {
         tool_show_all: "顯示全部",
         ..chat::EN
     },
+    schedules: schedules::EN,
     settings: settings::Strings {
         language: "語言",
         language_auto: "自動（跟隨系統）",

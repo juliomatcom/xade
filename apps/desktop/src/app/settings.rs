@@ -123,6 +123,7 @@ impl App {
             settings,
             teams_dir: self.memory_dir.with_file_name("teams"),
             memory_dir: self.memory_dir.clone(),
+            schedules: self.memory_dir.with_file_name("schedules.json"),
         }
     }
 

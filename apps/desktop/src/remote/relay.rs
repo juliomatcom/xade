@@ -1161,7 +1161,8 @@ impl Relay {
             (_, AppEventKind::SessionCreated(s)) => {
                 self.register_session(&s);
                 self.dirty = true;
-                if s.multi_session_id.is_some() {
+                // A scheduled run is not a chat the phone started or follows.
+                if s.multi_session_id.is_some() || s.schedule_status.is_some() {
                     return Vec::new();
                 }
                 let provider = s.provider_id;
@@ -1767,6 +1768,7 @@ mod tests {
             updated_at: now,
             multi_session_id: None,
             agent_handle: None,
+            schedule_status: None,
         }
     }
 
@@ -1819,6 +1821,14 @@ mod tests {
             }
             _ => panic!("not a create"),
         }
+        // A scheduled run in the same workspace is not the answer either.
+        let mut scheduled = created_session(l.ws, ProviderId::Claude);
+        scheduled.schedule_status = Some(xade_core::ScheduleStatus::Running);
+        let out = l
+            .relay
+            .on_event(event(AppEventKind::SessionCreated(scheduled)));
+        assert!(out.is_empty());
+        assert_eq!(l.relay.creating.len(), 1);
         // A session somewhere else is not the answer.
         let other = created_session(WorkspaceId::new(), ProviderId::Claude);
         let out = l.relay.on_event(event(AppEventKind::SessionCreated(other)));

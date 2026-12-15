@@ -1,6 +1,6 @@
 //! Polish. Fields left out read as English.
 
-use super::{agents, app, chat, settings, ui, windows, workspace, Strings, EN};
+use super::{agents, app, chat, schedules, settings, ui, windows, workspace, Strings, EN};
 
 /// Picks the Polish plural form: 1 is `one`; 2-4 (not 12-14) `few`; everything else `many`.
 fn plural(n: usize, one: &'static str, few: &'static str, many: &'static str) -> &'static str {
@@ -390,6 +390,7 @@ pub const PL: Strings = Strings {
         tool_show_all: "Pokaż wszystko",
         ..chat::EN
     },
+    schedules: schedules::EN,
     settings: settings::Strings {
         language: "Język",
         language_auto: "Auto (system)",

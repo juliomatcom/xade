@@ -287,6 +287,7 @@ impl App {
         whats_new::show(self, &ctx);
         crate::app::dialogs::status::show(self, &ctx);
         crate::agents::local_models::modal::show(self, &ctx);
+        crate::agents::schedules::modal::show(self, &ctx);
         crate::workspace::git::modal::show(self, &ctx);
         crate::app::dialogs::help::show(self, &ctx);
         crate::workspace::find::show(self, &ctx);

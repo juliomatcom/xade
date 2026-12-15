@@ -7,6 +7,7 @@ pub const EN: Strings = Strings {
     agents: agents::EN,
     app: app::EN,
     chat: chat::EN,
+    schedules: schedules::EN,
     settings: settings::EN,
     ui: ui::EN,
     windows: windows::EN,

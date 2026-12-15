@@ -6,6 +6,7 @@ use uuid::Uuid;
 
 use crate::computer::ComputerMcpSpec;
 use crate::ids::{MultiSessionId, ProviderId, SessionId, WorkspaceId};
+use crate::schedule::ScheduleStatus;
 
 const TITLE_MAX_CHARS: usize = 60;
 
@@ -119,6 +120,9 @@ pub struct Session {
     pub multi_session_id: Option<MultiSessionId>,
     /// Team handle without the leading `#` (e.g. `opus-1`), set when `multi_session_id` is `Some`.
     pub agent_handle: Option<String>,
+    /// How the scheduled run that started this session is going or ended; `None` for any other.
+    #[serde(default)]
+    pub schedule_status: Option<ScheduleStatus>,
 }
 
 impl Session {

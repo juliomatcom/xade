@@ -55,14 +55,15 @@ struct Filter<'a> {
 fn scoped_cards(conn: &Connection, f: Filter) -> Result<Vec<SessionCard>, StoreError> {
     let mut stmt = conn.prepare(
         "SELECT 's' AS row_kind, id, workspace_id, title, preview_snippet, model_id,
-                updated_at, origin, provider_session_id, provider_id
+                updated_at, origin, provider_session_id, provider_id, schedule_status
          FROM sessions
          WHERE multi_session_id IS NULL
            AND (?1 IS NULL OR workspace_id = ?1)
            AND (?2 IS NULL OR origin = ?2)
          UNION ALL
          SELECT 'm' AS row_kind, id, workspace_id, title, preview_snippet, '' AS model_id,
-                updated_at, 'xade' AS origin, NULL AS provider_session_id, 'claude' AS provider_id
+                updated_at, 'xade' AS origin, NULL AS provider_session_id, 'claude' AS provider_id,
+                NULL AS schedule_status
          FROM multi_sessions
          WHERE (?1 IS NULL OR workspace_id = ?1)
            AND (?2 IS NULL OR 'xade' = ?2)
@@ -79,7 +80,7 @@ fn like_search(conn: &Connection, f: Filter, q: &str) -> Result<Vec<SessionCard>
         .replace('_', "\\_");
     let mut stmt = conn.prepare(
         "SELECT 's' AS row_kind, id, workspace_id, title, preview_snippet, model_id,
-                updated_at, origin, provider_session_id, provider_id
+                updated_at, origin, provider_session_id, provider_id, schedule_status
          FROM sessions
          WHERE multi_session_id IS NULL
            AND (?1 IS NULL OR workspace_id = ?1)
@@ -87,7 +88,8 @@ fn like_search(conn: &Connection, f: Filter, q: &str) -> Result<Vec<SessionCard>
            AND (title LIKE ?3 ESCAPE '\\' OR preview_snippet LIKE ?3 ESCAPE '\\')
          UNION ALL
          SELECT 'm' AS row_kind, id, workspace_id, title, preview_snippet, '' AS model_id,
-                updated_at, 'xade' AS origin, NULL AS provider_session_id, 'claude' AS provider_id
+                updated_at, 'xade' AS origin, NULL AS provider_session_id, 'claude' AS provider_id,
+                NULL AS schedule_status
          FROM multi_sessions
          WHERE (?1 IS NULL OR workspace_id = ?1)
            AND (?2 IS NULL OR 'xade' = ?2)

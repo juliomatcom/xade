@@ -11,8 +11,8 @@ use rusqlite::{params, Connection, OptionalExtension, Transaction, TransactionBe
 use time::OffsetDateTime;
 use xade_core::{
     panic_message, Delivery, Effort, Message, MultiSession, MultiSessionId, QuotaWindow, Role,
-    Session, SessionId, SessionOrigin, TeamId, TeamMessage, TeamMessageKind, UsageTotals,
-    Workspace, WorkspaceId,
+    ScheduleStatus, Session, SessionId, SessionOrigin, TeamId, TeamMessage, TeamMessageKind,
+    UsageTotals, Workspace, WorkspaceId,
 };
 
 use crate::schema::{self, fmt_ts, to_i64};
@@ -123,6 +123,14 @@ pub enum WriteOp {
         backup: StoreBackup,
         reply: mpsc::Sender<Result<BackupImportCounts, String>>,
     },
+    /// Records how a scheduled run's session is going or ended. Other statuses (`Missed`,
+    /// `Skipped`) belong to no session and are ignored.
+    SetSessionScheduleStatus {
+        session_id: SessionId,
+        status: ScheduleStatus,
+    },
+    /// Crash recovery on startup: a session still `running` cannot be, so it becomes `failed`.
+    FailStaleScheduledSessions,
     /// Replies once every earlier op has been applied.
     Flush(mpsc::Sender<()>),
     /// Panics the writer thread, to exercise its supervision. Debug builds only.
@@ -533,6 +541,20 @@ fn apply(conn: &mut Connection, op: WriteOp) -> rusqlite::Result<()> {
                 params![id.0.to_string()],
             )?;
         }
+        WriteOp::SetSessionScheduleStatus { session_id, status } => {
+            if status.is_session_status() {
+                tx.execute(
+                    "UPDATE sessions SET schedule_status = ?2 WHERE id = ?1",
+                    params![session_id.0.to_string(), status.as_str()],
+                )?;
+            }
+        }
+        WriteOp::FailStaleScheduledSessions => {
+            tx.execute(
+                "UPDATE sessions SET schedule_status = 'failed' WHERE schedule_status = 'running'",
+                [],
+            )?;
+        }
         WriteOp::Flush(_) => {}
         #[cfg(debug_assertions)]
         WriteOp::Poison => panic!("forced store writer failure"),
@@ -546,9 +568,9 @@ fn insert_session(tx: &Transaction, s: &Session, member_order: i64) -> rusqlite:
             preview_snippet, model_id, effort, auto_mode, context_tokens_used,
             context_window_max, input_tokens, output_tokens, cache_read_tokens, cost_usd,
             created_at, updated_at, origin, sent_model_id, sent_effort,
-            multi_session_id, agent_handle, member_order)
+            multi_session_id, agent_handle, member_order, schedule_status)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17,
-            ?18, ?19, ?20, ?21, ?22, ?23)",
+            ?18, ?19, ?20, ?21, ?22, ?23, ?24)",
         params![
             s.id.0.to_string(),
             s.workspace_id.0.to_string(),
@@ -573,6 +595,7 @@ fn insert_session(tx: &Transaction, s: &Session, member_order: i64) -> rusqlite:
             s.multi_session_id.map(|id| id.0.to_string()),
             s.agent_handle,
             member_order,
+            s.schedule_status.map(ScheduleStatus::as_str),
         ],
     )?;
     Ok(())

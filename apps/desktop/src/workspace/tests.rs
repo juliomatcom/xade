@@ -48,6 +48,7 @@ fn vm() -> SessionVm {
         updated_at: now,
         multi_session_id: None,
         agent_handle: None,
+        schedule_status: None,
     };
     let edit = r#"{"file_path":"/tmp/nope/a.rs","old_string":"a","new_string":"b"}"#;
     let patch = r#"{"structuredPatch":[{"oldStart":3,"newStart":3,"lines":["-a","+b"]}]}"#;

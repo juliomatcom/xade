@@ -1,6 +1,6 @@
 //! Spanish. Fields left out read as English.
 
-use super::{agents, app, chat, settings, ui, windows, workspace, Strings, EN};
+use super::{agents, app, chat, schedules, settings, ui, windows, workspace, Strings, EN};
 
 // `..EN` stays: a field added later falls back to English until translated.
 #[allow(clippy::needless_update, clippy::format_in_format_args)]
@@ -381,6 +381,7 @@ pub const ES: Strings = Strings {
         tool_show_all: "Mostrar todo",
         ..chat::EN
     },
+    schedules: schedules::EN,
     settings: settings::Strings {
         language: "Idioma",
         language_auto: "Automático (sistema)",

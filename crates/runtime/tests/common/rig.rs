@@ -156,6 +156,7 @@ pub async fn rig() -> Rig {
         h.reader.clone(),
         Some(h.forks.clone()),
         Some(memory.clone()),
+        None,
     );
     h.tx = tx;
     h.rx = rx;

@@ -283,6 +283,7 @@ pub fn backend_with(
             writer.clone(),
             reader.clone(),
             dir.join("memory"),
+            Some(dir.join("schedules.json")),
         )
     };
     let launch = Launch {

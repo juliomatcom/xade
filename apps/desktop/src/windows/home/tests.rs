@@ -394,6 +394,7 @@ fn test_card(provider_session_id: Option<&str>, age_secs: i64) -> SessionCard {
         provider_id: ProviderId::Claude,
         members: Vec::new(),
         team_id: None,
+        schedule_status: None,
     }
 }
 
@@ -441,6 +442,35 @@ fn render_card(app: &App, ctx: &egui::Context, card: &SessionCard) -> (Vec<Strin
         walk(&c.shape, &mut texts, &mut circles);
     }
     (texts, circles)
+}
+
+#[test]
+fn a_scheduled_card_shows_its_status_and_hides_the_status_tag() {
+    use xade_core::ScheduleStatus;
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .unwrap();
+    let dir = std::env::temp_dir().join(format!("xade-card-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let ctx = egui::Context::default();
+    crate::settings::theme::apply(&ctx);
+    let app = App::for_test(&ctx, rt.handle().clone(), &dir.join("workspace.db"));
+    let mut card = test_card(None, 60);
+    card.schedule_status = Some(ScheduleStatus::Blocked);
+    card.preview_snippet = "Could not log in.\n\n<schedule_status>blocked</schedule_status>".into();
+    render_card(&app, &ctx, &card);
+    let (texts, _) = render_card(&app, &ctx, &card);
+    let all = texts.join("|");
+    assert!(all.contains("Blocked"), "{all}");
+    assert!(all.contains(crate::ui::icons::SCHEDULE), "{all}");
+    assert!(all.contains("Could not log in."), "{all}");
+    assert!(!all.contains("schedule_status"), "{all}");
+
+    // An ordinary card has neither.
+    card.schedule_status = None;
+    let (texts, _) = render_card(&app, &ctx, &card);
+    assert!(!texts.join("|").contains(crate::ui::icons::SCHEDULE));
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -1194,6 +1224,7 @@ fn card_cli_providers_deduplicates_multi_members_in_roster_order() {
         updated_at: now,
         members: Vec::new(),
         team_id: None,
+        schedule_status: None,
     };
     assert_eq!(card_cli_providers(&single), vec![ProviderId::Antigravity]);
 
@@ -1209,6 +1240,7 @@ fn card_cli_providers_deduplicates_multi_members_in_roster_order() {
         excerpt: None,
         updated_at: now,
         team_id: None,
+        schedule_status: None,
         members: vec![
             xade_core::MultiMemberBadge {
                 handle: "opus-1".into(),

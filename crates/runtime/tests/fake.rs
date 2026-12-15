@@ -1683,6 +1683,7 @@ async fn an_imported_session_forks_into_an_xade_session() {
         updated_at: now,
         multi_session_id: None,
         agent_handle: None,
+        schedule_status: None,
     };
     let message = |seq, role, text: &str| xade_core::Message {
         id: uuid::Uuid::new_v4(),

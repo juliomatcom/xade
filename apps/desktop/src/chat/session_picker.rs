@@ -238,6 +238,7 @@ mod tests {
             provider_id: xade_core::ProviderId::Claude,
             members: Vec::new(),
             team_id: None,
+            schedule_status: None,
         }
     }
 

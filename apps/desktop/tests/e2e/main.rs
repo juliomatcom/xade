@@ -22,6 +22,7 @@ mod remote;
 mod review;
 mod rewind;
 mod rich_output;
+mod schedules;
 mod support;
 mod teams;
 #[cfg(unix)]

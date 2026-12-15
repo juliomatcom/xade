@@ -4,4 +4,5 @@ pub mod computer;
 pub mod local_models;
 pub mod memory;
 pub mod running;
+pub mod schedules;
 pub mod teams;

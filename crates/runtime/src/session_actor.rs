@@ -24,6 +24,17 @@ use crate::review::{guest_message, guest_review_context, GuestReview};
 use crate::team::{TeamStore, TeamStoreError};
 use crate::{AppEvent, AppEventKind};
 
+/// What a scheduled run's first turn tells the manager, which decides how the run ended.
+pub(crate) enum ScheduledSignal {
+    /// A finished assistant text block, whose last `<schedule_status>` tag is the verdict.
+    AssistantText { session_id: SessionId, text: String },
+    /// The first turn ended: the session went idle, failed, or was closed.
+    TurnEnded {
+        session_id: SessionId,
+        error: Option<String>,
+    },
+}
+
 pub(crate) enum ActorCmd {
     /// Text, delivery, and context the provider gets in front of the text.
     Send(String, Option<Delivery>, Option<String>, Option<Uuid>),
@@ -122,6 +133,10 @@ pub(crate) struct Actor {
     /// The reviews sent with the running prompt and not yet seen processed (no output since): put
     /// back when the turn ends first, like `handoff_sent`.
     guest_reviews_sent: Vec<(String, String)>,
+    /// Set for a scheduled run until its first turn ends; follow-up turns never signal.
+    scheduled: Option<UnboundedSender<ScheduledSignal>>,
+    /// The scheduled run's prompt was sent, so the next idle or error is its turn ending.
+    scheduled_sent: bool,
 }
 
 impl Actor {
@@ -167,7 +182,15 @@ impl Actor {
             guest_reviews: VecDeque::new(),
             pending_guest_reviews: Vec::new(),
             guest_reviews_sent: Vec::new(),
+            scheduled: None,
+            scheduled_sent: false,
         }
+    }
+
+    /// Reports the first turn to the manager as a scheduled run.
+    pub(crate) fn with_scheduled(mut self, tx: Option<UnboundedSender<ScheduledSignal>>) -> Self {
+        self.scheduled = tx;
+        self
     }
 
     /// A session that is not in the store yet.
@@ -361,6 +384,7 @@ impl Actor {
             tx.send_replace(status.clone());
         }
         self.emit(AppEventKind::Status(status.clone()));
+        self.end_scheduled_turn(&status);
         if let (Some((tx, generation)), Some(multi_id)) =
             (&self.team, self.session.multi_session_id)
         {
@@ -370,6 +394,26 @@ impl Actor {
                 session_id: self.session.id,
                 dispatch_seq: self.dispatch_seq,
                 status,
+            });
+        }
+    }
+
+    /// Ends a scheduled run's signalling once its first turn is over, so a follow-up turn the
+    /// user starts after opening the session never reaches the scheduler.
+    fn end_scheduled_turn(&mut self, status: &SessionStatus) {
+        if !self.scheduled_sent {
+            return;
+        }
+        let error = match status {
+            SessionStatus::Idle => None,
+            SessionStatus::Error(msg) => Some(msg.clone()),
+            SessionStatus::Closed => Some("The session was closed before it finished".to_string()),
+            _ => return,
+        };
+        if let Some(tx) = self.scheduled.take() {
+            let _ = tx.send(ScheduledSignal::TurnEnded {
+                session_id: self.session.id,
+                error,
             });
         }
     }
@@ -624,9 +668,13 @@ impl Actor {
         }
         self.store_message(msg);
         self.mark_sent_if_changed();
-        // A message that steers a running turn does not change who started it.
+        // A message that steers a running turn does not change who started it. A scheduled
+        // run's prompt is nobody's live choice, so its reply may not change memory unasked.
+        if self.scheduled.is_some() {
+            self.scheduled_sent = true;
+        }
         if self.status != SessionStatus::Streaming {
-            self.human_turn = true;
+            self.human_turn = self.scheduled.is_none();
             self.set_status(SessionStatus::Streaming);
         }
         let prompt = self.build_prompt(context, text).await;
@@ -788,6 +836,12 @@ impl Actor {
                         session_id: self.session.id,
                         text: text.clone(),
                         created_at: event_at,
+                    });
+                }
+                if let Some(tx) = &self.scheduled {
+                    let _ = tx.send(ScheduledSignal::AssistantText {
+                        session_id: self.session.id,
+                        text: text.clone(),
                     });
                 }
                 // Before the reply is shown, so the window knows what was saved.
@@ -1039,6 +1093,7 @@ mod tests {
             updated_at: now,
             multi_session_id: None,
             agent_handle: None,
+            schedule_status: None,
         };
         let (cmd_tx, _cmd_rx) = mpsc::unbounded_channel();
         let (ev_tx, ev_rx) = mpsc::unbounded_channel();

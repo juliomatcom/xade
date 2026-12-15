@@ -21,6 +21,8 @@ use xade_core::{
 };
 use xade_store::{throwaway, StoreReader, WriteOp, WriterHandle};
 
+mod scheduler;
+
 use crate::fork::ForkJob;
 use crate::handoff;
 use crate::memory::{Memory, MemorySource, Place, TeamRef};
@@ -29,7 +31,7 @@ use crate::multi::{
     MAX_BROADCAST_HOPS,
 };
 use crate::review::{guest_message, split_suggested_prompt, GuestReview, ReviewDone, ReviewJob};
-use crate::session_actor::{Actor, ActorCmd};
+use crate::session_actor::{Actor, ActorCmd, ScheduledSignal};
 use crate::team::{TeamStore, TeamStoreError};
 use crate::throwaway::Throwaways;
 use crate::transcript::{transcript, transcript_sections};
@@ -82,6 +84,12 @@ pub struct SessionManager {
     places: HashMap<SessionId, Place>,
     /// Saved teams, kept beside the memory folder; `None` without one.
     teams_on_disk: Option<TeamStore>,
+    /// The scheduled tasks and their timer; `None` without a schedules file.
+    scheduler: Option<scheduler::Scheduler>,
+    /// Where scheduled sessions report their first turn.
+    scheduled_tx: UnboundedSender<ScheduledSignal>,
+    /// Scheduled runs still going, by their session.
+    active_runs: HashMap<SessionId, scheduler::ActiveScheduledRun>,
 }
 
 /// A live session actor's command channel and mirrored status watch.
@@ -121,7 +129,14 @@ impl SessionManager {
         writer: WriterHandle,
         reader: StoreReader,
     ) -> (UnboundedSender<ManagerCmd>, UnboundedReceiver<AppEvent>) {
-        Self::start_with(providers, writer, reader, handoff::default_dir(), None)
+        Self::start_with(
+            providers,
+            writer,
+            reader,
+            handoff::default_dir(),
+            None,
+            None,
+        )
     }
 
     /// Like `start`, with fork hand-off files in `forks_dir` instead of the temp folder.
@@ -131,15 +146,17 @@ impl SessionManager {
         reader: StoreReader,
         forks_dir: PathBuf,
     ) -> (UnboundedSender<ManagerCmd>, UnboundedReceiver<AppEvent>) {
-        Self::start_with(providers, writer, reader, Some(forks_dir), None)
+        Self::start_with(providers, writer, reader, Some(forks_dir), None, None)
     }
 
-    /// Like `start`, with shared memory kept in `memory_dir`.
+    /// Like `start`, with shared memory kept in `memory_dir` and scheduled tasks in the file
+    /// `schedules_path` (`None`: no scheduling).
     pub fn start_with_memory(
         providers: Vec<Arc<dyn AgentProvider>>,
         writer: WriterHandle,
         reader: StoreReader,
         memory_dir: PathBuf,
+        schedules_path: Option<PathBuf>,
     ) -> (UnboundedSender<ManagerCmd>, UnboundedReceiver<AppEvent>) {
         Self::start_with(
             providers,
@@ -147,23 +164,26 @@ impl SessionManager {
             reader,
             handoff::default_dir(),
             Some(memory_dir),
+            schedules_path,
         )
     }
 
-    /// Both folders chosen by the caller. Without `forks_dir` fork hand-offs go inline; without
-    /// `memory_dir` there is no shared memory.
+    /// Everything chosen by the caller. Without `forks_dir` fork hand-offs go inline; without
+    /// `memory_dir` there is no shared memory; without `schedules_path` nothing is scheduled.
     pub fn start_with(
         providers: Vec<Arc<dyn AgentProvider>>,
         writer: WriterHandle,
         reader: StoreReader,
         forks_dir: Option<PathBuf>,
         memory_dir: Option<PathBuf>,
+        schedules_path: Option<PathBuf>,
     ) -> (UnboundedSender<ManagerCmd>, UnboundedReceiver<AppEvent>) {
         let (cmd_tx, cmd_rx) = mpsc::unbounded_channel();
         let (events, event_rx) = mpsc::unbounded_channel();
         let (import_tx, import_rx) = mpsc::unbounded_channel();
         let (team_tx, team_rx) = mpsc::unbounded_channel();
         let (review_tx, review_rx) = mpsc::unbounded_channel();
+        let (scheduled_tx, scheduled_rx) = mpsc::unbounded_channel();
         let supervisor_events = events.clone();
         // Snapshot conversations an earlier run left: hidden from imports until deleted.
         let leftovers = forks_dir.as_deref().map(handoff::read_markers);
@@ -204,8 +224,18 @@ impl SessionManager {
             teams_on_disk: memory_dir.clone().map(TeamStore::beside),
             memory: memory_dir.map(Memory::new),
             places: HashMap::new(),
+            scheduler: None,
+            scheduled_tx,
+            active_runs: HashMap::new(),
         };
-        let task = tokio::spawn(manager.run(cmd_rx, import_rx, team_rx, review_rx));
+        let task = tokio::spawn(manager.run(
+            cmd_rx,
+            import_rx,
+            team_rx,
+            review_rx,
+            scheduled_rx,
+            schedules_path,
+        ));
         tokio::spawn(supervise(
             task,
             "The session manager",
@@ -222,8 +252,14 @@ impl SessionManager {
         mut imports: UnboundedReceiver<Vec<(ProviderId, Vec<ImportedSession>)>>,
         mut team_signals: UnboundedReceiver<MemberSignal>,
         mut review_done: UnboundedReceiver<ReviewDone>,
+        mut scheduled: UnboundedReceiver<ScheduledSignal>,
+        schedules_path: Option<PathBuf>,
     ) {
+        if let Some(path) = schedules_path {
+            self.start_scheduler(path).await;
+        }
         loop {
+            let wake = self.scheduler_wake();
             let cmd = tokio::select! {
                 cmd = rx.recv() => match cmd {
                     Some(c) => c,
@@ -240,6 +276,19 @@ impl SessionManager {
                 }
                 Some(done) = review_done.recv() => {
                     self.finish_review(done);
+                    continue;
+                }
+                Some(sig) = scheduled.recv() => {
+                    self.on_scheduled_signal(sig).await;
+                    continue;
+                }
+                () = async {
+                    match wake {
+                        Some(after) => tokio::time::sleep(after).await,
+                        None => std::future::pending().await,
+                    }
+                } => {
+                    self.scheduler_tick().await;
                     continue;
                 }
             };
@@ -271,6 +320,7 @@ impl SessionManager {
                         updated_at: now,
                         multi_session_id: None,
                         agent_handle: None,
+                        schedule_status: None,
                     };
                     self.create(session, cwd).await;
                 }
@@ -392,11 +442,7 @@ impl SessionManager {
                             AppEventKind::Status(SessionStatus::Closed),
                         );
                     }
-                    if let Some(actor) = self.live.remove(&session_id) {
-                        let _ = actor.tx.send(ActorCmd::Close);
-                    }
-                    self.cancel_review(session_id);
-                    self.places.remove(&session_id);
+                    self.close_live(session_id);
                 }
                 ManagerCmd::DeleteSession { session_id } => self.delete(session_id).await,
                 ManagerCmd::Fork {
@@ -515,6 +561,9 @@ impl SessionManager {
                 ManagerCmd::RenameMulti { multi_id, title } => self.rename_multi(multi_id, title),
                 ManagerCmd::CloseMulti { multi_id } => self.close_multi(multi_id),
                 ManagerCmd::DeleteMulti { multi_id } => self.delete_multi(multi_id).await,
+                ManagerCmd::SaveSchedule(task) => self.save_schedule(task).await,
+                ManagerCmd::DeleteSchedule(id) => self.delete_schedule(id).await,
+                ManagerCmd::RunScheduleNow(id) => self.run_schedule_now(id).await,
                 ManagerCmd::ShutdownAll(done) => {
                     let _ = self.fork_cancel.send(true);
                     for review in self.reviews.values() {
@@ -535,6 +584,15 @@ impl SessionManager {
                 }
             }
         }
+    }
+
+    /// Stops a live session's process and forgets where it works; nothing for one not live.
+    fn close_live(&mut self, session_id: SessionId) {
+        if let Some(actor) = self.live.remove(&session_id) {
+            let _ = actor.tx.send(ActorCmd::Close);
+        }
+        self.cancel_review(session_id);
+        self.places.remove(&session_id);
     }
 
     fn emit(&self, session_id: Option<SessionId>, kind: AppEventKind) {
@@ -946,8 +1004,20 @@ impl SessionManager {
     }
 
     async fn create(&mut self, session: Session, cwd: std::path::PathBuf) {
+        if let Err(e) = self.try_create(session, cwd, false).await {
+            self.emit(None, AppEventKind::Error(e));
+        }
+    }
+
+    /// Starts a new live session. `scheduled` makes its first turn report to the scheduler.
+    async fn try_create(
+        &mut self,
+        session: Session,
+        cwd: std::path::PathBuf,
+        scheduled: bool,
+    ) -> Result<(), String> {
         let Some(provider) = self.provider(session.provider_id) else {
-            return self.emit(None, AppEventKind::Error("unknown provider".into()));
+            return Err("unknown provider".into());
         };
         let cfg = SpawnConfig {
             cwd: cwd.clone(),
@@ -957,10 +1027,7 @@ impl SessionManager {
             resume: None,
             computer_use: None,
         };
-        let handle = match provider.spawn(cfg) {
-            Ok(h) => h,
-            Err(e) => return self.emit(None, AppEventKind::Error(e.to_string())),
-        };
+        let handle = provider.spawn(cfg).map_err(|e| e.to_string())?;
         let _ = self
             .writer
             .send(WriteOp::TouchWorkspace(session.workspace_id));
@@ -980,7 +1047,8 @@ impl SessionManager {
         )
         .unstored()
         .with_handoff(handoff)
-        .with_memory(self.memory.clone());
+        .with_memory(self.memory.clone())
+        .with_scheduled(scheduled.then(|| self.scheduled_tx.clone()));
         self.settle(id, workspace_id, &place_cwd, None);
         self.push_memory_snapshot(Place {
             workspace_id,
@@ -989,6 +1057,7 @@ impl SessionManager {
         });
         self.start_actor(actor);
         self.emit(Some(id), AppEventKind::Status(SessionStatus::Idle));
+        Ok(())
     }
 
     /// Xade-origin sessions only. The provider copy goes first: if that fails nothing is
@@ -1354,6 +1423,9 @@ impl SessionManager {
     }
 
     async fn open(&mut self, id: SessionId) {
+        if self.open_scheduled_run(id).await {
+            return;
+        }
         self.open_inner(id, true).await;
     }
 
@@ -1697,6 +1769,7 @@ impl SessionManager {
                 updated_at: now,
                 multi_session_id: Some(multi_id),
                 agent_handle: Some(handle.clone()),
+                schedule_status: None,
             });
             team_members.push(TeamMember {
                 session_id: sid,
@@ -1909,6 +1982,7 @@ impl SessionManager {
                 updated_at: multi_created_at,
                 multi_session_id: Some(multi_id),
                 agent_handle: Some(handle.clone()),
+                schedule_status: None,
             };
             let msgs = if idx == 0 {
                 filtered
@@ -3047,6 +3121,7 @@ fn imported_rows(
         updated_at: imp.updated_at,
         multi_session_id: None,
         agent_handle: None,
+        schedule_status: None,
     };
     (session, messages, imp.cwd)
 }

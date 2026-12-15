@@ -933,6 +933,7 @@ async fn promote_to_multi_copies_conversation_without_tool_calls_and_survives_re
         updated_at: earlier,
         multi_session_id: None,
         agent_handle: None,
+        schedule_status: None,
     };
     let mk = |seq: i64, role: Role, text: &str| xade_core::Message {
         id: uuid::Uuid::new_v4(),
@@ -1106,6 +1107,7 @@ async fn open_multi_prepends_seeded_history_for_member_with_messages_and_no_prov
         updated_at: earlier,
         multi_session_id: None,
         agent_handle: None,
+        schedule_status: None,
     };
     let mk = |seq: i64, role: Role, text: &str| xade_core::Message {
         id: uuid::Uuid::new_v4(),
@@ -1333,6 +1335,7 @@ async fn promote_to_multi_attributes_replaced_row0_to_source_model() {
         updated_at: earlier,
         multi_session_id: None,
         agent_handle: None,
+        schedule_status: None,
     };
     let mk = |seq: i64, role: Role, text: &str| xade_core::Message {
         id: uuid::Uuid::new_v4(),

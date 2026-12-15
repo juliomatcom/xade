@@ -298,6 +298,10 @@ pub struct App {
     pub update_status: Option<crate::settings::update::UpdateStatus>,
     /// The pictures chat shows, shared by every window.
     pub(crate) media: MediaCache,
+    /// Every scheduled task, as last reported.
+    pub(crate) schedules: Vec<xade_core::ScheduledTask>,
+    /// The Schedules dialog, while open.
+    pub(crate) schedules_modal: Option<crate::agents::schedules::modal::SchedulesModal>,
     /// Every saved team, as last reported.
     pub(crate) saved_teams: Vec<SavedTeam>,
     /// The Teams dialog, while open.
@@ -479,6 +483,8 @@ impl App {
             git_checked: Instant::now(),
             update_status: None,
             media: MediaCache::default(),
+            schedules: Vec::new(),
+            schedules_modal: None,
             saved_teams: Vec::new(),
             teams_modal: None,
             memory,
@@ -635,6 +641,8 @@ impl App {
             git_checked: Instant::now(),
             update_status: None,
             media: MediaCache::default(),
+            schedules: Vec::new(),
+            schedules_modal: None,
             saved_teams: Vec::new(),
             teams_modal: None,
             memory: SharedMemory::default(),

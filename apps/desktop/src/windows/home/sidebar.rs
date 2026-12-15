@@ -392,6 +392,11 @@ pub(super) fn app_menu(app: &mut App, ui: &mut egui::Ui) {
             app.open_teams(app.focused_team(), Tab::Members);
             ui.close();
         }
+        let schedules = crate::i18n::t().schedules.menu_item;
+        if ui.button(icons::with(icons::SCHEDULE, schedules)).clicked() {
+            app.open_schedules_modal();
+            ui.close();
+        }
         let local_btn = match provider_icon(ui.ctx(), ProviderId::Local) {
             Some(icon) => egui::Button::image_and_text(icon, w.menu_local_models),
             None => egui::Button::new(w.menu_local_models),

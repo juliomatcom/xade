@@ -9,6 +9,7 @@ use std::sync::OnceLock;
 pub mod agents;
 pub mod app;
 pub mod chat;
+pub mod schedules;
 pub mod settings;
 pub mod ui;
 pub mod windows;
@@ -30,6 +31,7 @@ pub struct Strings {
     pub agents: agents::Strings,
     pub app: app::Strings,
     pub chat: chat::Strings,
+    pub schedules: schedules::Strings,
     pub settings: settings::Strings,
     pub ui: ui::Strings,
     pub windows: windows::Strings,

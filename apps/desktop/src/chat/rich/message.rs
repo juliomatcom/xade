@@ -1,6 +1,7 @@
 //! Draws assistant text as its blocks: markdown, inline SVGs and images (with the lightbox that
 //! zooms them) and canvas cards. Shared by single and multi-session chats.
 
+use std::borrow::Cow;
 use std::fmt::Debug;
 use std::hash::Hash;
 use std::path::Path;
@@ -50,9 +51,27 @@ pub struct RichView<'a> {
     pub find: Option<&'a mut find::ChatFind>,
 }
 
+/// `text` as drawn: a scheduled run's `<schedule_status>` verdict is for the app, not the reader.
+/// Only the drawing changes; the stored message keeps the tag. Cheap for the usual text, which
+/// has no tag, because it runs for every message on every frame.
+pub(crate) fn displayed(text: &str) -> Cow<'_, str> {
+    const TAG: &[u8] = b"<schedule_status>";
+    let has_tag = text.match_indices('<').any(|(i, _)| {
+        text.as_bytes()
+            .get(i..i + TAG.len())
+            .is_some_and(|w| w.eq_ignore_ascii_case(TAG))
+    });
+    if has_tag {
+        Cow::Owned(xade_core::strip_schedule_status(text))
+    } else {
+        Cow::Borrowed(text)
+    }
+}
+
 impl RichView<'_> {
     /// A finished message (`id` names its text); returns a clicked file link.
     pub fn message(&mut self, ui: &mut egui::Ui, id: Uuid, text: &str) -> Option<ChatLink> {
+        let text = &*displayed(text);
         let mut clicked = None;
         let blocks = self.blocks.blocks(id, text);
         let mut i = 0;
@@ -100,6 +119,7 @@ impl RichView<'_> {
 
     /// The text streamed so far; `salt` names the stream.
     pub fn live(&mut self, ui: &mut egui::Ui, salt: impl Hash + Debug + Copy, text: &str) {
+        let text = &*displayed(text);
         for (i, block) in parse_streaming(text).into_iter().enumerate() {
             let id = egui::Id::unique(("rich_live", salt, i));
             draw(ui, self.md_cache, self.media, self.cwd, id, block);
@@ -826,6 +846,24 @@ mod tests {
     fn click(harness: &mut Harness<'static, Chat>, label: &str) {
         harness.get_by_label(label).click();
         harness.run_steps(3);
+    }
+
+    #[test]
+    fn a_schedule_status_tag_is_hidden_outside_code_and_kept_inside() {
+        assert_eq!(displayed("plain <b> text"), "plain <b> text");
+        assert!(matches!(displayed("no tag"), Cow::Borrowed(_)));
+        assert_eq!(
+            displayed("Done.\n\n<schedule_status>success</schedule_status>"),
+            "Done."
+        );
+        let code = "Reply with `<schedule_status>blocked</schedule_status>`.";
+        assert_eq!(displayed(code), code);
+
+        let h = chat("Report ready.\n\n<schedule_status>blocked</schedule_status>");
+        assert!(h.query_by_label_contains("Report ready.").is_some());
+        assert!(h.query_by_label_contains("schedule_status").is_none());
+        let h = chat("Tell it: `<schedule_status>success</schedule_status>`");
+        assert!(h.query_by_label_contains("schedule_status").is_some());
     }
 
     #[test]

@@ -117,6 +117,8 @@ pub struct SessionCard {
     pub members: Vec<MultiMemberBadge>,
     /// Saved team linked to a multi-session card; `None` for standalone or one-off sessions.
     pub team_id: Option<xade_core::TeamId>,
+    /// How the scheduled run that started a standalone session is going or ended.
+    pub schedule_status: Option<xade_core::ScheduleStatus>,
 }
 
 impl SessionCard {

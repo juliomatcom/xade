@@ -8,6 +8,7 @@ mod manager;
 mod memory;
 mod multi;
 mod review;
+mod schedule;
 mod session_actor;
 mod team;
 mod throwaway;
@@ -19,7 +20,8 @@ use tokio::sync::oneshot;
 use xade_core::{
     ComputerMcpSpec, Delivery, Effort, MemoryOp, MemoryScope, Message, MultiMemberSpec,
     MultiSession, MultiSessionId, ProviderEvent, ProviderId, QuotaWindow, SavedTeam,
-    SavedTeamMember, Session, SessionId, SessionStatus, TeamId, TeamMessage, WorkspaceId,
+    SavedTeamMember, ScheduleId, ScheduledTask, Session, SessionId, SessionStatus, TeamId,
+    TeamMessage, WorkspaceId,
 };
 use xade_store::WriterHandle;
 
@@ -34,6 +36,7 @@ pub use review::{
     parse_review_suggested_prompt, parse_review_usage, ReviewUsage, BUNDLED_DIFF_REVIEW_PROMPT,
     DIFF_REVIEW_TOOL,
 };
+pub use schedule::{next_after, within_grace, ScheduleStore, ScheduleStoreError, GRACE_WINDOW};
 pub use team::{TeamStore, TeamStoreError};
 pub use transcript::transcript;
 
@@ -270,6 +273,13 @@ pub enum ManagerCmd {
     DeleteMulti {
         multi_id: MultiSessionId,
     },
+    /// Creates or updates a scheduled task; the manager keeps the fields it owns (`last_*`) of an
+    /// existing one. Replies with `SchedulesUpdated`, or `Error` for an invalid task.
+    SaveSchedule(ScheduledTask),
+    /// Deletes a scheduled task; a run already going finishes. Replies with `SchedulesUpdated`.
+    DeleteSchedule(ScheduleId),
+    /// Runs a task now, apart from its schedule; nothing while it is already running.
+    RunScheduleNow(ScheduleId),
     /// Replies once every child has exited.
     ShutdownAll(oneshot::Sender<()>),
 }
@@ -466,6 +476,9 @@ pub enum AppEventKind {
     TeamMemoryConflict {
         team_id: TeamId,
     },
+    /// Every scheduled task, sent at start and after each change, run or finished run. Global
+    /// event; nothing without a schedules file.
+    SchedulesUpdated(Vec<ScheduledTask>),
     Error(String),
 }
 

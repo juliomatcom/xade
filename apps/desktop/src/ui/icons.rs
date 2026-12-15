@@ -61,6 +61,7 @@ pub const REMOTE_RELAY: &str = "\u{10E1E0}"; // device-mobile
 pub const SECURE: &str = "\u{10E40C}"; // shield-check
 pub const STAR: &str = "\u{10E46A}"; // star
 pub const COMPUTER: &str = "\u{10E1DC}"; // cursor
+pub const SCHEDULE: &str = "\u{10E19A}"; // clock
 
 /// `"{icon} {label}"`.
 pub fn with(icon: &str, label: &str) -> String {
@@ -128,6 +129,7 @@ mod tests {
             SECURE,
             STAR,
             COMPUTER,
+            SCHEDULE,
         ];
         // Every font the app can set, including the one it falls back to when a family fails.
         for family in [None, Some(config::BUNDLED_FONT), Some("No Such Family")] {

@@ -8,8 +8,8 @@ use tempfile::TempDir;
 use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
 use xade_core::{
-    Delivery, Effort, Message, ProviderId, QuotaKind, QuotaWindow, Role, Session, SessionId,
-    SessionOrigin, UsageTotals, Workspace, WorkspaceId,
+    Delivery, Effort, Message, ProviderId, QuotaKind, QuotaWindow, Role, ScheduleStatus, Session,
+    SessionId, SessionOrigin, UsageTotals, Workspace, WorkspaceId,
 };
 use xade_store::{StoreReader, StoreWriter, WriteOp, WriterHandle, SCHEMA_VERSION};
 
@@ -114,6 +114,7 @@ fn session(ws: WorkspaceId, title: &str, at: OffsetDateTime) -> Session {
         updated_at: at,
         multi_session_id: None,
         agent_handle: None,
+        schedule_status: None,
     }
 }
 
@@ -198,6 +199,7 @@ fn a_database_from_before_message_providers_opens_unchanged_and_gains_the_column
          ALTER TABLE sessions DROP COLUMN multi_session_id;
          ALTER TABLE sessions DROP COLUMN agent_handle;
          ALTER TABLE sessions DROP COLUMN member_order;
+         ALTER TABLE sessions DROP COLUMN schedule_status;
          DROP TABLE multi_sessions;
          ALTER TABLE messages DROP COLUMN sender_handle;
          ALTER TABLE messages DROP COLUMN provider_id;
@@ -2170,4 +2172,172 @@ fn db_stats_counts_rows_and_foreign_keys_after_writes() {
         .tables
         .iter()
         .all(|t| !t.name.starts_with("search_index_")));
+}
+
+// ---- scheduled runs ----
+
+fn stored_status(f: &Fixture, id: SessionId) -> Option<ScheduleStatus> {
+    f.writer.flush().unwrap();
+    block_on(f.reader.load_session(id))
+        .unwrap()
+        .0
+        .schedule_status
+}
+
+#[test]
+fn a_database_from_before_scheduled_runs_gains_the_column() {
+    let dir = TempDir::new().unwrap();
+    let path = dir.path().join("workspace.db");
+    let (ws, id) = (WorkspaceId::new(), SessionId::new());
+    {
+        let writer = StoreWriter::spawn(&path).unwrap();
+        writer
+            .send(WriteOp::UpsertWorkspace(workspace(ws, "/tmp/project")))
+            .unwrap();
+        let mut s = session(ws, "Old", OffsetDateTime::now_utc());
+        s.id = id;
+        writer.send(WriteOp::InsertSession(s)).unwrap();
+        writer.flush().unwrap();
+    }
+    let conn = rusqlite::Connection::open(&path).unwrap();
+    conn.execute_batch(
+        "ALTER TABLE sessions DROP COLUMN schedule_status; PRAGMA user_version = 9;",
+    )
+    .unwrap();
+    drop(conn);
+
+    let writer = StoreWriter::spawn(&path).unwrap();
+    let reader = StoreReader::open(&path).unwrap();
+    assert_eq!(user_version(&path), SCHEMA_VERSION);
+    assert_eq!(
+        block_on(reader.load_session(id)).unwrap().0.schedule_status,
+        None
+    );
+    writer
+        .send(WriteOp::SetSessionScheduleStatus {
+            session_id: id,
+            status: ScheduleStatus::Success,
+        })
+        .unwrap();
+    writer.flush().unwrap();
+    assert_eq!(
+        block_on(reader.load_session(id)).unwrap().0.schedule_status,
+        Some(ScheduleStatus::Success)
+    );
+}
+
+#[test]
+fn a_session_keeps_its_schedule_status_through_insert_and_fork() {
+    let f = Fixture::new();
+    let mut s = session(f.ws, "Nightly", f.base);
+    s.schedule_status = Some(ScheduleStatus::Running);
+    let id = s.id;
+    f.writer.send(WriteOp::InsertSession(s)).unwrap();
+    assert_eq!(stored_status(&f, id), Some(ScheduleStatus::Running));
+
+    let mut forked = session(f.ws, "Fork", f.base);
+    forked.schedule_status = Some(ScheduleStatus::Blocked);
+    let fork_id = forked.id;
+    f.writer
+        .send(WriteOp::InsertSessionWithMessages {
+            session: forked,
+            messages: vec![message(fork_id, 1, Role::User, "hi")],
+        })
+        .unwrap();
+    assert_eq!(stored_status(&f, fork_id), Some(ScheduleStatus::Blocked));
+
+    let plain = f.add_session("Plain", 5);
+    assert_eq!(stored_status(&f, plain), None);
+}
+
+#[test]
+fn only_session_statuses_are_written_and_stale_runs_fail() {
+    let f = Fixture::new();
+    let (running, done, plain) = (
+        f.add_session("Running", 3),
+        f.add_session("Done", 2),
+        f.add_session("Plain", 1),
+    );
+    for (session_id, status) in [
+        (running, ScheduleStatus::Running),
+        (done, ScheduleStatus::Running),
+    ] {
+        f.writer
+            .send(WriteOp::SetSessionScheduleStatus { session_id, status })
+            .unwrap();
+    }
+    f.writer
+        .send(WriteOp::SetSessionScheduleStatus {
+            session_id: done,
+            status: ScheduleStatus::Success,
+        })
+        .unwrap();
+    // Missed and Skipped have no session: nothing is written.
+    for status in [ScheduleStatus::Missed, ScheduleStatus::Skipped] {
+        f.writer
+            .send(WriteOp::SetSessionScheduleStatus {
+                session_id: plain,
+                status,
+            })
+            .unwrap();
+    }
+    assert_eq!(stored_status(&f, running), Some(ScheduleStatus::Running));
+    assert_eq!(stored_status(&f, done), Some(ScheduleStatus::Success));
+    assert_eq!(stored_status(&f, plain), None);
+
+    f.writer.send(WriteOp::FailStaleScheduledSessions).unwrap();
+    assert_eq!(stored_status(&f, running), Some(ScheduleStatus::Failed));
+    assert_eq!(stored_status(&f, done), Some(ScheduleStatus::Success));
+    assert_eq!(stored_status(&f, plain), None);
+}
+
+#[test]
+fn a_backup_keeps_schedule_status_and_an_older_one_imports_without_it() {
+    let (src, _) = backup_source();
+    let scheduled = src.add_session("Scheduled", 10);
+    src.writer
+        .send(WriteOp::SetSessionScheduleStatus {
+            session_id: scheduled,
+            status: ScheduleStatus::Success,
+        })
+        .unwrap();
+    src.writer.flush().unwrap();
+    let exported = block_on(src.reader.export_backup()).unwrap();
+    let status_of = |b: &xade_store::StoreBackup| {
+        b.sessions
+            .iter()
+            .find(|s| s.id == scheduled)
+            .unwrap()
+            .schedule_status
+    };
+    assert_eq!(status_of(&exported), Some(ScheduleStatus::Success));
+
+    let dest = Fixture::new();
+    import_backup(&dest, &exported).unwrap();
+    dest.writer.flush().unwrap();
+    assert_eq!(
+        block_on(dest.reader.export_backup())
+            .unwrap()
+            .sessions
+            .len(),
+        exported.sessions.len()
+    );
+    assert_eq!(
+        stored_status(&dest, scheduled),
+        Some(ScheduleStatus::Success)
+    );
+
+    // A V9-shaped file has no `schedule_status` on its sessions.
+    let mut json = serde_json::to_value(&exported).unwrap();
+    for s in json["sessions"].as_array_mut().unwrap() {
+        s.as_object_mut()
+            .unwrap()
+            .remove("schedule_status")
+            .unwrap();
+    }
+    let backup: xade_store::StoreBackup = serde_json::from_value(json).unwrap();
+    assert_eq!(status_of(&backup), None);
+    let old = Fixture::new();
+    import_backup(&old, &backup).unwrap();
+    assert_eq!(stored_status(&old, scheduled), None);
 }

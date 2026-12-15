@@ -28,6 +28,7 @@ pub(crate) fn vm(input: String) -> SessionVm {
             updated_at: now,
             multi_session_id: None,
             agent_handle: None,
+            schedule_status: None,
         },
         cwd: "/tmp".into(),
         status: SessionStatus::Idle,

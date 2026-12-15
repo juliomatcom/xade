@@ -896,3 +896,48 @@ fn live_assistant_reply_sorts_before_its_broadcast_despite_ui_delay() {
 
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn a_scheduled_run_starts_without_a_window_until_the_user_opens_it() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let (mut app, dir) = test_app(&rt);
+    let mut session = crate::chat::composer::test_support::vm(String::new()).session;
+    session.schedule_status = Some(xade_core::ScheduleStatus::Running);
+    let id = session.id;
+    let windows = app.open_windows.clone();
+
+    app.on_app_event(AppEvent {
+        session_id: Some(id),
+        kind: AppEventKind::SessionCreated(session.clone()),
+    });
+    assert!(!app.sessions.contains_key(&id));
+    assert_eq!(app.open_windows, windows);
+
+    // The run's own events, and its closing, find no window and change nothing.
+    for status in [SessionStatus::Streaming, SessionStatus::Closed] {
+        app.on_app_event(AppEvent {
+            session_id: Some(id),
+            kind: AppEventKind::Status(status),
+        });
+    }
+    assert!(!app.sessions.contains_key(&id));
+    assert_eq!(app.open_windows, windows);
+
+    // The manager answers an Open of a run still going with its history.
+    app.on_app_event(AppEvent {
+        session_id: Some(id),
+        kind: AppEventKind::SessionOpened {
+            session,
+            messages: Vec::new(),
+        },
+    });
+    assert!(app.sessions.contains_key(&id));
+    assert!(app.open_windows.contains(&WindowKind::Session(id)));
+
+    app.on_app_event(AppEvent {
+        session_id: None,
+        kind: AppEventKind::SchedulesUpdated(Vec::new()),
+    });
+    assert!(app.schedules.is_empty());
+    let _ = std::fs::remove_dir_all(dir);
+}
