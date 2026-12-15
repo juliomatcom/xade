@@ -25,7 +25,7 @@ export default function Schedules() {
             </a>
           </div>
 
-          <figure className="mx-auto mt-12 max-w-5xl">
+          <figure className="mx-auto mt-12 max-w-2xl">
             <img src="/schedules.webp" alt={t("schedules.hero.imageAlt")} width={1344} height={756} className="w-full rounded-2xl border border-emerald-500/40 shadow-[0_30px_120px_-30px_#10b981]" />
           </figure>
         </section>
