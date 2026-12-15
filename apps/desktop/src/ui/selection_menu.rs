@@ -497,6 +497,7 @@ fn window_at(app: &App, ctx: &egui::Context, pos: Pos2) -> Option<WindowKind> {
             WindowKind::Editor(id) => app.editors.map.get(&id).is_none_or(|vm| vm.collapsed),
             WindowKind::Terminal(id) => app.terminals.get(id).is_none_or(|vm| vm.collapsed),
             WindowKind::Guide => app.guide.as_ref().is_none_or(|vm| vm.collapsed),
+            WindowKind::Database => app.database.as_ref().is_none_or(|vm| vm.collapsed),
         };
         !collapsed && layer.id == win_id(kind)
     })
@@ -855,6 +856,7 @@ mod tests {
         let id = crate::workspace::editor::EditorId(1);
         assert!(searchable(Some(WindowKind::Editor(id))));
         assert!(!searchable(Some(WindowKind::Guide)));
+        assert!(!searchable(Some(WindowKind::Database)));
         assert!(!searchable(None));
     }
 

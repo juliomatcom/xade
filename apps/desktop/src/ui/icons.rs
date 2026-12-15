@@ -7,6 +7,7 @@ pub const NEW_SESSION: &str = "\u{10E34C}"; // note-pencil
 pub const ADD_DIR: &str = "\u{10E258}"; // folder-plus
 pub const TILE: &str = "\u{10E464}"; // squares-four
 pub const HOME: &str = "\u{10E466}"; // stack
+pub const DATABASE: &str = "\u{10E1DE}"; // database
 pub const WORKSPACE: &str = "\u{10E560}"; // desktop
 pub const STOP: &str = "\u{10E46C}"; // stop
 pub const CLOSE: &str = "\u{10E4F6}"; // x
@@ -81,6 +82,7 @@ mod tests {
             ADD_DIR,
             TILE,
             HOME,
+            DATABASE,
             WORKSPACE,
             STOP,
             CLOSE,

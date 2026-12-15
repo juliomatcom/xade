@@ -2095,3 +2095,79 @@ fn truncating_messages_erases_them_search_rows_and_the_provider_session() {
     assert_eq!(session.sent_effort, Effort::Default);
     assert!(f.titles("quokka").is_empty());
 }
+
+#[test]
+fn db_stats_on_a_fresh_database_lists_tables_without_fts_shadows() {
+    let dir = TempDir::new().unwrap();
+    let path = dir.path().join("fresh.db");
+    let writer = StoreWriter::spawn(&path).unwrap();
+    writer.flush().unwrap();
+    let reader = StoreReader::open(&path).unwrap();
+    let stats = block_on(reader.db_stats()).unwrap();
+
+    assert_eq!(stats.path, path);
+    assert_eq!(stats.schema_version, SCHEMA_VERSION);
+    assert_eq!(stats.journal_mode, "wal");
+    assert!(stats.db_bytes > 0);
+    assert!(stats.page_size > 0 && stats.page_count > 0);
+    assert!(!stats.sqlite_version.is_empty());
+    assert!(stats.trigger_count > 0);
+    assert!(stats.busy_timeout_ms > 0);
+    assert!(stats.cache_size_bytes > 0);
+    assert!(stats.tables.iter().all(|t| t.row_count == 0));
+    let names: Vec<&str> = stats.tables.iter().map(|t| t.name.as_str()).collect();
+    for expected in ["workspaces", "sessions", "messages", "search_index"] {
+        assert!(names.contains(&expected), "{expected} missing in {names:?}");
+    }
+    assert!(names.iter().all(|n| !n.starts_with("search_index_")));
+    let fts = stats
+        .tables
+        .iter()
+        .find(|t| t.name == "search_index")
+        .unwrap();
+    assert!(fts.is_virtual);
+    let sessions = stats.tables.iter().find(|t| t.name == "sessions").unwrap();
+    assert!(!sessions.is_virtual);
+    assert!(sessions.columns.iter().any(|c| c.name == "id" && c.pk));
+    assert!(sessions.index_count > 0);
+    // Empty tables tie on rows, so they sort by name.
+    let mut sorted = names.clone();
+    sorted.sort_unstable();
+    assert_eq!(names, sorted);
+}
+
+#[test]
+fn db_stats_counts_rows_and_foreign_keys_after_writes() {
+    let f = Fixture::new();
+    let s = f.add_session("one", 0);
+    f.add_message(s, 1, Role::User, "hello world");
+    f.add_message(s, 2, Role::Assistant, "hi there");
+    f.writer.flush().unwrap();
+    let stats = block_on(f.reader.db_stats()).unwrap();
+
+    let rows = |name: &str| {
+        stats
+            .tables
+            .iter()
+            .find(|t| t.name == name)
+            .unwrap()
+            .row_count
+    };
+    assert_eq!(rows("workspaces"), 1);
+    assert_eq!(rows("sessions"), 1);
+    assert_eq!(rows("messages"), 2);
+    assert!(rows("search_index") >= 2);
+    assert!(stats.wal_bytes > 0 || stats.db_bytes > 0);
+    let sizes: Vec<u64> = stats.tables.iter().map(|t| t.row_count).collect();
+    assert!(sizes.windows(2).all(|w| w[0] >= w[1]));
+    assert!(stats.foreign_keys.iter().any(|e| {
+        e.from_table == "messages" && e.from_column == "session_id" && e.to_table == "sessions"
+    }));
+    assert!(stats.foreign_keys.iter().any(|e| {
+        e.from_table == "sessions" && e.from_column == "workspace_id" && e.to_table == "workspaces"
+    }));
+    assert!(stats
+        .tables
+        .iter()
+        .all(|t| !t.name.starts_with("search_index_")));
+}

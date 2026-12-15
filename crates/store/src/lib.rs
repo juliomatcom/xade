@@ -3,6 +3,7 @@
 mod reader;
 mod schema;
 mod search;
+mod stats;
 pub mod throwaway;
 mod writer;
 
@@ -17,6 +18,7 @@ use xade_core::{
 
 pub use reader::{ImportRef, LoadedMultiSession, StoreReader};
 pub use schema::SCHEMA_VERSION;
+pub use stats::{ColumnInfo, DbStats, ForeignKeyEdge, TableStats};
 pub use writer::{PruneCounts, StoreWriter, WriteOp, WriterHandle};
 
 #[derive(Debug, Error)]

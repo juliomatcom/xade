@@ -30,6 +30,11 @@ pub enum UiMsg {
     },
     /// The store holds no session at all, after the first import.
     NoSessions,
+    /// A database statistics read for the Database window, tagged with the request it answers.
+    DbStats {
+        gen: u64,
+        result: Result<xade_store::DbStats, String>,
+    },
     /// Provider of the latest Xade Code session, the default for a new one.
     LastProvider(Option<ProviderId>),
     /// The fork prompts, read off the UI thread; `warning` says why a bundled one is used.

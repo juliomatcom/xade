@@ -470,6 +470,13 @@ pub(super) fn app_menu(app: &mut App, ui: &mut egui::Ui) {
             app.status_open = true;
         }
         if ui
+            .button(icons::with(icons::DATABASE, w.menu_database))
+            .clicked()
+        {
+            app.open_database();
+            ui.close();
+        }
+        if ui
             .button(icons::with(icons::GUIDE, w.menu_setup_guide))
             .clicked()
         {

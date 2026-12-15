@@ -162,6 +162,11 @@ pub struct WriterHandle {
 }
 
 impl WriterHandle {
+    /// False once the writer thread has stopped or panicked.
+    pub fn is_alive(&self) -> bool {
+        !self.health.dead.load(Ordering::SeqCst)
+    }
+
     /// A failed send means the writer thread is gone; see [`WriterHandle::take_failure`].
     pub fn send(&self, op: WriteOp) -> Result<(), StoreError> {
         self.tx.send(op).map_err(|_| {

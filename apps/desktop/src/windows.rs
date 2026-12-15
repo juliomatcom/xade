@@ -1,5 +1,6 @@
 //! The windows of the app: home, session, multi-session, and their header and status bar.
 
+pub mod database;
 pub mod guide;
 pub mod header;
 pub mod home;

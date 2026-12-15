@@ -142,6 +142,8 @@ impl App {
                     self.request_close_editor(id);
                 } else if in_workspace && self.focused == Some(WindowKind::Guide) {
                     self.close_guide();
+                } else if in_workspace && self.focused == Some(WindowKind::Database) {
+                    self.close_database();
                 } else if let (true, Some(WindowKind::Terminal(id))) = (in_workspace, self.focused)
                 {
                     self.close_terminal(id);

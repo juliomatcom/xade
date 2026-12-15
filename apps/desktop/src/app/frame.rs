@@ -112,6 +112,7 @@ impl App {
         self.check_editors(ctx, false);
         self.poll_running();
         self.poll_provider_quota();
+        self.poll_database(ctx);
         self.refresh_tree();
         self.run_due_import();
         ctx.request_repaint_after(running::POLL);
@@ -163,7 +164,10 @@ impl App {
                     WindowKind::MultiSession(mid) => {
                         Some((k, self.multi_sessions.get(&mid)?.window_rect?))
                     }
-                    WindowKind::Editor(_) | WindowKind::Terminal(_) | WindowKind::Guide => None,
+                    WindowKind::Editor(_)
+                    | WindowKind::Terminal(_)
+                    | WindowKind::Guide
+                    | WindowKind::Database => None,
                 })
                 .collect();
             let chat_windows: Vec<WindowKind> = self

@@ -330,6 +330,8 @@ pub struct Strings {
     pub menu_shortcuts: &'static str,
     /// App menu: status window.
     pub menu_status: &'static str,
+    /// App menu entry opening the Database window.
+    pub menu_database: &'static str,
     /// App menu: setup guide.
     pub menu_setup_guide: &'static str,
     /// App menu: help.
@@ -645,6 +647,64 @@ pub struct Strings {
     pub multi_steer_now_tip: fn(&str) -> String,
     /// Tooltip of the queue button.
     pub multi_queue_later_tip: fn(&str) -> String,
+    /// Close tooltip of the Database window.
+    pub db_close: &'static str,
+    /// Header badge of the Database window.
+    pub db_badge: &'static str,
+    /// Header title of the Database window.
+    pub db_title: &'static str,
+    /// Refresh button of the Database window.
+    pub db_refresh: &'static str,
+    /// Overview tab of the Database window.
+    pub db_tab_overview: &'static str,
+    /// Schema tab of the Database window.
+    pub db_tab_schema: &'static str,
+    /// Metric card: size of the database file.
+    pub db_card_disk: &'static str,
+    /// Metric card: write-ahead log and shared-memory file sizes.
+    pub db_card_wal: &'static str,
+    /// Metric card: free (reusable) pages.
+    pub db_card_free: &'static str,
+    /// Metric card: schema version and journal mode.
+    pub db_card_schema: &'static str,
+    /// Overview column: table name.
+    pub db_col_table: &'static str,
+    /// Overview column: row count.
+    pub db_col_rows: &'static str,
+    /// Overview column: column count.
+    pub db_col_cols: &'static str,
+    /// Overview column: index count.
+    pub db_col_indexes: &'static str,
+    /// Badge of a full-text search (virtual) table.
+    pub db_fts_badge: &'static str,
+    /// Schema card tag: primary key column.
+    pub db_pk: &'static str,
+    /// Schema card tag: foreign key column.
+    pub db_fk: &'static str,
+    /// Shown while the first read is pending.
+    pub db_loading: &'static str,
+    /// Shown when the database could not be read, with the reason.
+    pub db_error: fn(&str) -> String,
+    /// Schema card header and Overview caption: a row count.
+    pub db_rows_n: fn(u64) -> String,
+    /// Metric card: SQLite engine version.
+    pub db_card_sqlite: &'static str,
+    /// Metric card: open database connections.
+    pub db_card_connections: &'static str,
+    /// Metric card: pages in the database file.
+    pub db_card_pages: &'static str,
+    /// Metric card: rows across all tables.
+    pub db_card_objects: &'static str,
+    /// Connections sublabel: one writer thread and one reader.
+    pub db_sub_connections: &'static str,
+    /// Connections sublabel when the writer thread has stopped.
+    pub db_sub_writer_stopped: &'static str,
+    /// SQLite card sublabel: the busy timeout in milliseconds.
+    pub db_sub_timeout: fn(u64) -> String,
+    /// Pages card sublabel: page size and cache size, already formatted.
+    pub db_sub_pages: fn(&str, &str) -> String,
+    /// Objects card sublabel: table and trigger counts.
+    pub db_sub_objects: fn(usize, usize) -> String,
 }
 
 pub const EN: Strings = Strings {
@@ -814,6 +874,7 @@ pub const EN: Strings = Strings {
     menu_import_backup_tip: "Restore settings and add sessions from a backup file; existing sessions are kept",
     menu_shortcuts: "Shortcuts",
     menu_status: "Status",
+    menu_database: "Database",
     menu_setup_guide: "Setup guide",
     menu_help: "Help",
     menu_whats_new: "What's new",
@@ -992,4 +1053,33 @@ pub const EN: Strings = Strings {
     multi_queue: "Queue",
     multi_steer_now_tip: |other| format!("Send immediately into running turn ({other})"),
     multi_queue_later_tip: |other| format!("Queue until running turn finishes ({other})"),
+    db_close: "Close database",
+    db_badge: "Database",
+    db_title: "SQLite database",
+    db_refresh: "Refresh",
+    db_tab_overview: "Overview",
+    db_tab_schema: "Schema",
+    db_card_disk: "On disk",
+    db_card_wal: "WAL / SHM",
+    db_card_free: "Free pages",
+    db_card_schema: "Schema",
+    db_col_table: "Table",
+    db_col_rows: "Rows",
+    db_col_cols: "Cols",
+    db_col_indexes: "Indexes",
+    db_fts_badge: "FTS5",
+    db_pk: "PK",
+    db_fk: "FK",
+    db_loading: "Reading the database…",
+    db_error: |e| format!("Could not read the database: {e}"),
+    db_rows_n: |n| if n == 1 { "1 row".to_string() } else { format!("{n} rows") },
+    db_card_sqlite: "SQLite",
+    db_card_connections: "Connections",
+    db_card_pages: "Pages",
+    db_card_objects: "Objects",
+    db_sub_connections: "1 writer thread \u{b7} 1 reader",
+    db_sub_writer_stopped: "writer stopped \u{b7} 1 reader",
+    db_sub_timeout: |ms| format!("timeout {ms} ms"),
+    db_sub_pages: |page, cache| format!("{page}/page \u{b7} {cache} cache"),
+    db_sub_objects: |tables, triggers| format!("{tables} tables \u{b7} {triggers} triggers"),
 };

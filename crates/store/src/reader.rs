@@ -35,6 +35,7 @@ pub struct LoadedMultiSession {
 #[derive(Clone)]
 pub struct StoreReader {
     conn: Arc<Mutex<Connection>>,
+    path: PathBuf,
 }
 
 impl StoreReader {
@@ -42,7 +43,15 @@ impl StoreReader {
     pub fn open(path: &Path) -> Result<Self, StoreError> {
         Ok(Self {
             conn: Arc::new(Mutex::new(schema::open_reader(path)?)),
+            path: path.to_path_buf(),
         })
+    }
+
+    /// File sizes, pragmas, tables and foreign keys of the database, for the Database window.
+    pub async fn db_stats(&self) -> Result<crate::DbStats, StoreError> {
+        let path = self.path.clone();
+        self.with_conn(move |c| crate::stats::db_stats(c, &path))
+            .await
     }
 
     async fn with_conn<T, F>(&self, f: F) -> Result<T, StoreError>

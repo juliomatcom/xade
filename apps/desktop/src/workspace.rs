@@ -25,6 +25,7 @@ use crate::app::{App, SessionVm};
 use crate::chat::media::MediaCache;
 use crate::settings::config::SendMode;
 use crate::settings::theme;
+use crate::windows::database::{self, DatabaseVm};
 use crate::windows::guide::{self, GuideVm};
 use crate::windows::multi::{self, MultiSessionVm};
 use crate::windows::session;
@@ -61,6 +62,8 @@ pub enum WindowKind {
     Editor(EditorId),
     Terminal(TerminalId),
     Guide,
+    /// Live statistics and schema of the SQLite database.
+    Database,
 }
 
 impl WindowKind {
@@ -70,7 +73,8 @@ impl WindowKind {
             WindowKind::MultiSession(_)
             | WindowKind::Editor(_)
             | WindowKind::Terminal(_)
-            | WindowKind::Guide => None,
+            | WindowKind::Guide
+            | WindowKind::Database => None,
         }
     }
 }
@@ -89,6 +93,7 @@ enum Taken {
     Editor(Box<EditorVm>),
     Terminal(TerminalId, Box<TerminalVm>),
     Guide(GuideVm),
+    Database(Box<DatabaseVm>),
 }
 
 type Geom<'a> = (&'a mut bool, &'a mut Option<Rect>, &'a mut Option<Rect>);
@@ -102,6 +107,7 @@ impl Taken {
             Taken::Editor(vm) => (&mut vm.collapsed, &mut vm.window_rect, &mut vm.apply_rect),
             Taken::Terminal(_, vm) => (&mut vm.collapsed, &mut vm.window_rect, &mut vm.apply_rect),
             Taken::Guide(vm) => (&mut vm.collapsed, &mut vm.window_rect, &mut vm.apply_rect),
+            Taken::Database(vm) => (&mut vm.collapsed, &mut vm.window_rect, &mut vm.apply_rect),
         }
     }
 }
@@ -127,6 +133,10 @@ pub(crate) fn geom_of(app: &mut App, kind: WindowKind) -> Option<Geom<'_>> {
             .map(|vm| (&mut vm.collapsed, &mut vm.window_rect, &mut vm.apply_rect)),
         WindowKind::Guide => app
             .guide
+            .as_mut()
+            .map(|vm| (&mut vm.collapsed, &mut vm.window_rect, &mut vm.apply_rect)),
+        WindowKind::Database => app
+            .database
             .as_mut()
             .map(|vm| (&mut vm.collapsed, &mut vm.window_rect, &mut vm.apply_rect)),
     }
@@ -260,6 +270,9 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         None => Vec::new(),
     };
     let mut guide_action = None;
+    let writer_alive = app.writer.is_alive();
+    let mut refresh_database = false;
+    let mut export_backup = false;
     let mut edit_team = None;
     let mut promote_multi = None;
     let mut review = None;
@@ -291,6 +304,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                 .remove(id)
                 .map(|vm| Taken::Terminal(id, Box::new(vm))),
             WindowKind::Guide => app.guide.take().map(Taken::Guide),
+            WindowKind::Database => app.database.take().map(|vm| Taken::Database(Box::new(vm))),
         };
         let Some(mut taken) = taken else {
             continue;
@@ -347,9 +361,10 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             prev_min
         };
         let fill = match kind {
-            WindowKind::Session(_) | WindowKind::MultiSession(_) | WindowKind::Guide => {
-                theme::bg_window()
-            }
+            WindowKind::Session(_)
+            | WindowKind::MultiSession(_)
+            | WindowKind::Guide
+            | WindowKind::Database => theme::bg_window(),
             WindowKind::Editor(_) | WindowKind::Terminal(_) => theme::bg_file(),
         };
         let win = window(
@@ -387,6 +402,9 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                 Taken::Guide(vm) => {
                     out = guide::show(ui, vm, &guide_rows, is_maximized, focused);
                 }
+                Taken::Database(vm) => {
+                    out = database::show(ui, vm, writer_alive, is_maximized, focused);
+                }
             })
         }));
         let resp = match shown {
@@ -407,6 +425,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                     }
                     (Taken::Terminal(id, vm), _) => app.terminals.put(id, *vm),
                     (Taken::Guide(vm), WindowKind::Guide) => app.guide = Some(vm),
+                    (Taken::Database(vm), WindowKind::Database) => app.database = Some(*vm),
                     _ => {}
                 }
                 resume_unwind(payload)
@@ -478,6 +497,8 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         reveals.extend(out.reveal_in_sidebar.take());
         explorers.extend(out.reveal_in_explorer.take());
         guide_action = guide_action.or(out.guide);
+        refresh_database |= out.refresh_database;
+        export_backup |= out.export_backup;
         edit_team = edit_team.or(out.edit_team);
         {
             let (c, w, a) = taken.geom();
@@ -548,6 +569,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             }
             Taken::Terminal(id, vm) => app.terminals.put(id, *vm),
             Taken::Guide(vm) => app.guide = Some(vm),
+            Taken::Database(vm) => app.database = Some(*vm),
         }
     }
     for job in highlights {
@@ -590,10 +612,17 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             WindowKind::Editor(id) => app.request_close_editor(id),
             WindowKind::Terminal(id) => app.close_terminal(id),
             WindowKind::Guide => app.close_guide(),
+            WindowKind::Database => app.close_database(),
         }
     }
     if let Some(team) = edit_team {
         app.open_teams(Some(team), Tab::Members);
+    }
+    if refresh_database {
+        app.refresh_database();
+    }
+    if export_backup {
+        app.export_backup();
     }
     match guide_action {
         Some(guide::GuideAction::CheckAgain) => app.recheck_providers(),

@@ -50,6 +50,10 @@ pub struct ViewOut {
     pub edit_team: Option<xade_core::TeamId>,
     /// A button of the guide window.
     pub guide: Option<crate::windows::guide::GuideAction>,
+    /// The Database window's Refresh button.
+    pub refresh_database: bool,
+    /// The Database window's Export backup button.
+    pub export_backup: bool,
 }
 
 pub fn show(

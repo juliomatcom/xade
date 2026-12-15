@@ -101,6 +101,7 @@ impl App {
             WindowKind::Editor(id) => self.editors.map.contains_key(&id),
             WindowKind::Terminal(id) => self.terminals.contains(id),
             WindowKind::Guide => self.guide.is_some(),
+            WindowKind::Database => self.database.is_some(),
         }
     }
 
@@ -163,7 +164,7 @@ impl App {
                 WindowKind::MultiSession(id) => Some(Saved::MultiSession(*id)),
                 WindowKind::Editor(id) => self.editors.map.get(id)?.path.clone().map(Saved::File),
                 // A shell cannot be brought back.
-                WindowKind::Terminal(_) | WindowKind::Guide => None,
+                WindowKind::Terminal(_) | WindowKind::Guide | WindowKind::Database => None,
             })
             .collect();
         if now == self.windows_saved {
@@ -300,7 +301,7 @@ impl App {
                         return Some(vm.cwd.clone());
                     }
                 }
-                Some(WindowKind::Guide) | None => {}
+                Some(WindowKind::Guide | WindowKind::Database) | None => {}
             }
         }
         let ws = &self.home.workspaces;

@@ -3,6 +3,7 @@
 pub mod dialogs;
 pub mod errors;
 
+mod database;
 mod events;
 mod files;
 mod frame;
@@ -65,6 +66,7 @@ use crate::settings::keymaps_modal;
 use crate::settings::theme;
 use crate::ui::file_picker::{self, FilePicker};
 use crate::ui::loading;
+use crate::windows::database::DatabaseVm;
 use crate::windows::guide::GuideVm;
 use crate::windows::home::HomeState;
 use crate::windows::multi::modal::{self as multi_modal, MultiCreateState};
@@ -165,6 +167,8 @@ pub struct App {
     pub tree: FileTree,
     /// The "Get started" window while it is open.
     pub guide: Option<GuideVm>,
+    /// The Database window while it is open.
+    pub database: Option<DatabaseVm>,
     /// The startup checks have reported and the guide was opened if none passed or no sessions exist.
     guide_offered: bool,
     /// The first import of the run finished, so the stored session count is final.
@@ -390,6 +394,7 @@ impl App {
             terminals: Terminals::default(),
             tree: FileTree::default(),
             guide: None,
+            database: None,
             guide_offered: false,
             first_import_done: false,
             quota: Vec::new(),
@@ -541,6 +546,7 @@ impl App {
             terminals: Terminals::default(),
             tree: FileTree::default(),
             guide: None,
+            database: None,
             guide_offered: false,
             first_import_done: false,
             quota: Vec::new(),
@@ -1103,6 +1109,7 @@ impl App {
                 self.retry_preflight(id);
             }
             UiMsg::Local(msg) => self.on_local_msg(msg),
+            UiMsg::DbStats { gen, result } => self.on_db_stats(gen, result),
             UiMsg::NoSessions => {
                 if self.sessions.is_empty() && self.multi_sessions.is_empty() {
                     self.open_guide();

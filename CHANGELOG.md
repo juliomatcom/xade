@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.34.0
+
+- **Database window**: open **Database** from the top-left menu to inspect local storage, SQLite engine metrics, table row counts, and a live schema diagram in a workspace window that refreshes automatically while you work, with one-click **Export backup**.
+
 ## 0.33.1
 
 - **Relay-only pairing**: the phone always sends its answer through the encrypted relay; the "Send over Wi-Fi" and "Reconnect over Wi-Fi" buttons and the desktop's local pairing listener are gone. Copy/paste stays as a fallback under "Trouble connecting?".
