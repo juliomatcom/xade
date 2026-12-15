@@ -54,6 +54,12 @@
       "ogTitle": "Xade Code Rewind: podróż w czasie po kodzie do dowolnej tury",
       "ogDescription": "Precyzyjne cofanie drzewa roboczego dla agentów kodujących. Przywracaj wyłącznie pliki zmienione w późniejszych turach bez utraty własnych zmian."
     },
+    "schedules": {
+      "title": "Zaplanowane zadania Xade Code: agenty kodujące, które pracują, gdy Cię nie ma",
+      "description": "Zaplanuj prompt tak, by uruchomił się raz, co kilka minut, codziennie lub w wybrane dni robocze. Xade Code uruchamia go w tle wybranym modelem i zostawia wynik na Home jako zwykły czat, który możesz otworzyć i kontynuować.",
+      "ogTitle": "Zaplanowane zadania Xade Code: agenty kodujące, które pracują, gdy Cię nie ma",
+      "ogDescription": "Zaplanuj uruchamianie promptów agentów bez nadzoru w tle. Przeczytaj wynik na Home, a potem pisz dalej."
+    },
     "web": {
       "title": "Xade Code Remote: steruj Xade Code z telefonu | Xade Code",
       "description": "Steruj sesjami Xade Code z telefonu lub przeglądarki przez Wi-Fi lub dane komórkowe, na bezpośrednim, szyfrowanym połączeniu peer-to-peer. Bez konta.",
@@ -83,6 +89,7 @@
       "openMenu": "Otwórz menu",
       "computerUse": "Computer Use",
       "rewind": "Rewind",
+      "schedules": "Schedules",
       "features": "Najważniejsze",
       "remote": "Zdalnie"
     },
@@ -106,12 +113,14 @@
       "licenseNote": "Kod źródłowy Xade Code udostępniono na <license>licencji MIT</license>. Xade Code oraz logo Xade Code są znakami towarowymi: {{owner}}; licencja nie przyznaje praw do nazwy ani logo.",
       "computerUse": "Computer Use",
       "x": "X",
-      "rewind": "Rewind"
+      "rewind": "Rewind",
+      "schedules": "Zaplanowane zadania"
     },
     "featuresMenu": {
       "teams": "Wiele modeli, jedno okno i jeden folder roboczy",
       "localAi": "Uruchamiaj otwarte modele GGUF lokalnie, bez klucza API",
       "rewind": "Cofnij drzewo robocze w czasie do dowolnej tury",
+      "schedules": "Uruchamiaj prompty agentów w tle według harmonogramu",
       "computerUse": "Pozwól agentowi widzieć i obsługiwać aplikacje",
       "sharedMemory": "Trwałe notatki współdzielone między dostawcami"
     }
@@ -246,6 +255,10 @@
       "rewind": {
         "title": "Rewind (Podróż w czasie)",
         "desc": "Cofnij drzewo robocze do stanu sprzed dowolnej tury. Cofane są wyłącznie pliki zmienione w tych turach — Twoje inne niezatwierdzone zmiany pozostają nienaruszone."
+      },
+      "schedules": {
+        "title": "Zaplanowane zadania",
+        "desc": "Uruchom prompt raz, co kilka minut, codziennie lub w wybrane dni robocze. Działa w tle, a wynik czeka na Home jako zwykły czat."
       },
       "direct": {
         "title": "Bezpośrednie wiadomości zespołu",
@@ -1236,6 +1249,13 @@
       "files": "Pliki",
       "limits": "Zakres",
       "questions": "FAQ"
+    },
+    "schedules": {
+      "hero": "Zaplanowane zadania",
+      "how": "Jak to działa",
+      "when": "Kiedy się uruchamia",
+      "limits": "Ograniczenia",
+      "questions": "FAQ"
     }
   },
   "rewind": {
@@ -1363,6 +1383,134 @@
         "stored": {
           "q": "Co Rewind przechowuje na moim komputerze?",
           "a": "Kopie plików tekstowych zmienionych przez każdą turę, do 512 KB każda, w folderze dostępnym tylko dla Twojego konta użytkownika, wewnątrz folderu danych Xade Code. Pliki ignorowane przez git, takie jak .env, nigdy nie są kopiowane. Usunięcie sesji usuwa jej kopie."
+        }
+      }
+    }
+  },
+  "schedules": {
+    "hero": {
+      "eyebrow": "Zaplanowane zadania",
+      "heading": "Agenty, które pracują",
+      "headingAccent": "gdy Cię nie ma",
+      "intro": "Wybierz prompt, folder i godzinę. Xade Code uruchamia go w tle z wybranym dostawcą i modelem, a wynik czeka na Home jako zwykły czat, który możesz otworzyć i kontynuować.",
+      "cta": "Wypróbuj",
+      "github": "Zobacz na GitHub",
+      "imageAlt": "Ilustracja Xade Code Scheduled Tasks: szmaragdowy, świecący zegar wysyła zaplanowane uruchomienia do kart Home z odznakami Success, Blocked i Running."
+    },
+    "how": {
+      "title": "Jak to działa",
+      "steps": {
+        "create": {
+          "title": "Skonfiguruj w jednym oknie",
+          "text": "Otwórz Schedules z menu aplikacji, wybierz obszar roboczy, dostawcę, model i poziom myślenia, napisz prompt i zapisz. Auto jest domyślnie włączone, więc uruchomienie nie zatrzyma się na prośby o zgodę."
+        },
+        "cadence": {
+          "title": "Raz, co N minut, codziennie lub tygodniowo",
+          "text": "Uruchom zadanie raz w podanej dacie i godzinie, co kilka minut (najkrócej co 5), codziennie o wybranej porze lub w zaznaczone dni robocze. Godziny są czasem lokalnym komputera, a okno pokazuje następne uruchomienie przed zapisem."
+        },
+        "quiet": {
+          "title": "Działa cicho w tle",
+          "text": "Uruchomienie nie otwiera okna i nie przejmuje fokusa. Sesja startuje w tle i zamyka się po zakończeniu, chyba że ją otworzysz."
+        },
+        "unattended": {
+          "title": "Agent wie, że nikt nie patrzy",
+          "text": "Prompt wysyłany jest z krótką notatką: nikt nie jest obecny, przyjmij rozsądne założenia i zakończ. Agent kończy ze statusem success, blocked lub failure, który Xade Code odczytuje i ukrywa w czacie."
+        },
+        "home": {
+          "title": "Wyniki na Home",
+          "text": "Każde uruchomienie pojawia się na Home z ikoną zegara i odznaką: Trwa, Success, Blocked lub Failed. Otwórz kartę, aby przeczytać raport, a potem wyślij wiadomość uzupełniającą jak w każdym innym czacie."
+        },
+        "backup": {
+          "title": "Przechowywane w folderze danych",
+          "text": "Zadania są w pliku schedules.json w folderze danych Xade Code i są częścią Export Backup oraz Import Backup. Run now uruchamia zapisane zadanie od razu."
+        }
+      }
+    },
+    "table": {
+      "title": "Co się dzieje, gdy uruchomienie jest należne",
+      "situation": "Sytuacja",
+      "result": "Co robi Xade Code",
+      "rows": {
+        "ontime": {
+          "situation": "Xade Code jest otwarty o zaplanowanej porze",
+          "result": "Zadanie uruchamia się w tle."
+        },
+        "late": {
+          "situation": "Uruchomienie spóźnia się do 2 minut, np. po wybudzeniu komputera",
+          "result": "Nadal się uruchamia."
+        },
+        "missed": {
+          "situation": "Uruchomienie spóźnia się o ponad 2 minuty, bo Xade Code był zamknięty lub komputer wyłączony",
+          "result": "Nie jest odtwarzane. Zapisywane jest jako Failed (Missed, PC off), a jednorazowe zadanie zostaje wyłączone. Powtarzalne zadania czekają na następny termin."
+        },
+        "overlap": {
+          "situation": "Poprzednie uruchomienie zadania wciąż trwa",
+          "result": "Nowe uruchomienie zostaje pominięte."
+        },
+        "manual": {
+          "situation": "Klikasz Run now przy zapisanym zadaniu",
+          "result": "Startuje od razu, bez czekania na swoją porę."
+        },
+        "closing": {
+          "situation": "Xade Code zamyka się w trakcie uruchomienia",
+          "result": "Uruchomienie zapisywane jest jako Failed."
+        }
+      }
+    },
+    "limits": {
+      "title": "Uczciwie o tym, czego potrzebuje",
+      "intro": "Schedules działa wewnątrz Xade Code, więc zawsze wiesz, gdzie się znajduje.",
+      "items": {
+        "open": {
+          "title": "Xade Code otwarty, komputer włączony",
+          "text": "Nie ma zadań cron, launchd ani systemd. Zadania działają tylko wtedy, gdy Xade Code jest otwarty, a komputer włączony."
+        },
+        "interval": {
+          "title": "Co najmniej 5 minut",
+          "text": "Powtarzalne zadanie nie może działać częściej niż co 5 minut, a jednorazowe wymaga godziny w przyszłości."
+        },
+        "auto": {
+          "title": "Auto decyduje o uprawnieniach",
+          "text": "Przy włączonym Auto uruchomienie nie zatrzymuje się na zgody. Przy wyłączonym uruchomienie wymagające zgody czeka, aż otworzysz jego sesję."
+        },
+        "local": {
+          "title": "Czas lokalny",
+          "text": "Godziny idą według zegara komputera. Godzina pominięta przez zmianę zegara przesuwa się o godzinę później."
+        },
+        "storage": {
+          "title": "Jeden plik, z kopią zapasową",
+          "text": "Zadania są zapisane w schedules.json i uwzględnione w Export Backup oraz Import Backup. Import scala zadania po id."
+        }
+      }
+    },
+    "docsLink": "Przeczytaj przewodnik po zaplanowanych zadaniach",
+    "rewindLink": "Zobacz Rewind",
+    "faq": {
+      "title": "FAQ",
+      "items": {
+        "closed": {
+          "q": "Czy zadanie uruchomi się, gdy Xade Code jest zamknięty?",
+          "a": "Nie. Schedules działa wewnątrz Xade Code, więc wymaga, by był otwarty, a komputer włączony. Uruchomienie spóźnione o ponad 2 minuty zapisywane jest jako Failed i nie jest później odtwarzane."
+        },
+        "cron": {
+          "q": "Czy używa cron, launchd lub systemd?",
+          "a": "Nie. Nic nie jest instalowane w systemie operacyjnym. Harmonogram żyje w Xade Code i w pliku schedules.json w jego folderze danych."
+        },
+        "window": {
+          "q": "Czy uruchomienie przerwie moją pracę?",
+          "a": "Nie. Zaplanowane uruchomienie nie otwiera okna i nie przejmuje fokusa. Jego karta pojawia się na Home, gdy chcesz zajrzeć."
+        },
+        "approval": {
+          "q": "Co, jeśli agent potrzebuje zgody?",
+          "a": "Auto jest włączone, więc uruchomienie nie pyta. Jeśli je wyłączysz, uruchomienie czeka, aż otworzysz sesję i odpowiesz."
+        },
+        "continue": {
+          "q": "Czy mogę pisać dalej po uruchomieniu?",
+          "a": "Tak. Otwórz kartę na Home lub Open session w oknie Schedules. To zwykły czat, a wiadomość uzupełniająca kontynuuje go jak każdą inną sesję."
+        },
+        "backup": {
+          "q": "Czy harmonogramy są częścią kopii zapasowej?",
+          "a": "Tak. Export Backup je zawiera, a Import Backup scala je po id."
         }
       }
     }

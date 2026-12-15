@@ -7,7 +7,7 @@
     <xhtml:link rel="alternate" hreflang="pl" href="https://xadecode.com/pl/"/>
     <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://xadecode.com/zh-tw/"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://xadecode.com/"/>
-    <lastmod>2026-12-10</lastmod>
+    <lastmod>2026-12-15</lastmod>
     <changefreq>daily</changefreq>
     <priority>1.0</priority>
     <image:image><image:loc>https://xadecode.com/og.png</image:loc></image:image>
@@ -44,6 +44,18 @@
     <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://xadecode.com/zh-tw/rewind/"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://xadecode.com/rewind/"/>
     <lastmod>2026-12-12</lastmod>
+    <changefreq>daily</changefreq>
+    <priority>0.8</priority>
+    <image:image><image:loc>https://xadecode.com/og.png</image:loc></image:image>
+  </url>
+  <url>
+    <loc>https://xadecode.com/schedules/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://xadecode.com/schedules/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://xadecode.com/es/schedules/"/>
+    <xhtml:link rel="alternate" hreflang="pl" href="https://xadecode.com/pl/schedules/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://xadecode.com/zh-tw/schedules/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://xadecode.com/schedules/"/>
+    <lastmod>2026-12-15</lastmod>
     <changefreq>daily</changefreq>
     <priority>0.8</priority>
     <image:image><image:loc>https://xadecode.com/og.png</image:loc></image:image>
@@ -101,7 +113,7 @@
     <xhtml:link rel="alternate" hreflang="pl" href="https://xadecode.com/pl/"/>
     <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://xadecode.com/zh-tw/"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://xadecode.com/"/>
-    <lastmod>2026-12-10</lastmod>
+    <lastmod>2026-12-15</lastmod>
     <changefreq>daily</changefreq>
     <priority>1.0</priority>
     <image:image><image:loc>https://xadecode.com/og.png</image:loc></image:image>
@@ -138,6 +150,18 @@
     <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://xadecode.com/zh-tw/rewind/"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://xadecode.com/rewind/"/>
     <lastmod>2026-12-12</lastmod>
+    <changefreq>daily</changefreq>
+    <priority>0.8</priority>
+    <image:image><image:loc>https://xadecode.com/og.png</image:loc></image:image>
+  </url>
+  <url>
+    <loc>https://xadecode.com/es/schedules/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://xadecode.com/schedules/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://xadecode.com/es/schedules/"/>
+    <xhtml:link rel="alternate" hreflang="pl" href="https://xadecode.com/pl/schedules/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://xadecode.com/zh-tw/schedules/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://xadecode.com/schedules/"/>
+    <lastmod>2026-12-15</lastmod>
     <changefreq>daily</changefreq>
     <priority>0.8</priority>
     <image:image><image:loc>https://xadecode.com/og.png</image:loc></image:image>
@@ -195,7 +219,7 @@
     <xhtml:link rel="alternate" hreflang="pl" href="https://xadecode.com/pl/"/>
     <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://xadecode.com/zh-tw/"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://xadecode.com/"/>
-    <lastmod>2026-12-10</lastmod>
+    <lastmod>2026-12-15</lastmod>
     <changefreq>daily</changefreq>
     <priority>1.0</priority>
     <image:image><image:loc>https://xadecode.com/og.png</image:loc></image:image>
@@ -232,6 +256,18 @@
     <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://xadecode.com/zh-tw/rewind/"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://xadecode.com/rewind/"/>
     <lastmod>2026-12-12</lastmod>
+    <changefreq>daily</changefreq>
+    <priority>0.8</priority>
+    <image:image><image:loc>https://xadecode.com/og.png</image:loc></image:image>
+  </url>
+  <url>
+    <loc>https://xadecode.com/pl/schedules/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://xadecode.com/schedules/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://xadecode.com/es/schedules/"/>
+    <xhtml:link rel="alternate" hreflang="pl" href="https://xadecode.com/pl/schedules/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://xadecode.com/zh-tw/schedules/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://xadecode.com/schedules/"/>
+    <lastmod>2026-12-15</lastmod>
     <changefreq>daily</changefreq>
     <priority>0.8</priority>
     <image:image><image:loc>https://xadecode.com/og.png</image:loc></image:image>
@@ -289,7 +325,7 @@
     <xhtml:link rel="alternate" hreflang="pl" href="https://xadecode.com/pl/"/>
     <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://xadecode.com/zh-tw/"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://xadecode.com/"/>
-    <lastmod>2026-12-10</lastmod>
+    <lastmod>2026-12-15</lastmod>
     <changefreq>daily</changefreq>
     <priority>1.0</priority>
     <image:image><image:loc>https://xadecode.com/og.png</image:loc></image:image>
@@ -326,6 +362,18 @@
     <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://xadecode.com/zh-tw/rewind/"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://xadecode.com/rewind/"/>
     <lastmod>2026-12-12</lastmod>
+    <changefreq>daily</changefreq>
+    <priority>0.8</priority>
+    <image:image><image:loc>https://xadecode.com/og.png</image:loc></image:image>
+  </url>
+  <url>
+    <loc>https://xadecode.com/zh-tw/schedules/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://xadecode.com/schedules/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://xadecode.com/es/schedules/"/>
+    <xhtml:link rel="alternate" hreflang="pl" href="https://xadecode.com/pl/schedules/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hant" href="https://xadecode.com/zh-tw/schedules/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://xadecode.com/schedules/"/>
+    <lastmod>2026-12-15</lastmod>
     <changefreq>daily</changefreq>
     <priority>0.8</priority>
     <image:image><image:loc>https://xadecode.com/og.png</image:loc></image:image>

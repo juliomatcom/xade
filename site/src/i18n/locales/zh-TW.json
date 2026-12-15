@@ -54,6 +54,12 @@
       "ogTitle": "Xade Code Rewind：將程式碼時光倒流至任意回合",
       "ogDescription": "專為程式代理打造的精準工作樹回溯。只還原後續回合修改的檔案，不遺失你自己的未提交變更。"
     },
+    "schedules": {
+      "title": "Xade Code 排程任務：讓代理在你離開時持續運作",
+      "description": "排程一則提示，讓它執行一次、每隔幾分鐘、每天或在指定的平日執行。Xade Code 會以你選擇的模型在背景執行，並將結果保留在 Home 上，成為可開啟並接續對話的一般聊天。",
+      "ogTitle": "Xade Code 排程任務：讓代理在你離開時持續運作",
+      "ogDescription": "排程代理提示在背景無人值守地執行。在 Home 讀取結果，然後繼續對話。"
+    },
     "web": {
       "title": "Xade Code Remote：從手機控制 Xade Code | Xade Code",
       "description": "透過 Wi-Fi 或行動數據，從手機或瀏覽器控制你的 Xade Code 工作階段，使用直接加密的點對點連線。無需帳號。",
@@ -83,6 +89,7 @@
       "openMenu": "開啟選單",
       "computerUse": "Computer Use",
       "rewind": "Rewind",
+      "schedules": "Schedules",
       "features": "亮點功能",
       "remote": "遠端"
     },
@@ -106,12 +113,14 @@
       "licenseNote": "Xade Code 原始碼以 <license>MIT License</license> 釋出。Xade Code 與 Xade Code 標誌為 {{owner}} 的商標；本授權不授予名稱或標誌的使用權。",
       "computerUse": "Computer Use",
       "x": "X",
-      "rewind": "Rewind"
+      "rewind": "Rewind",
+      "schedules": "排程任務"
     },
     "featuresMenu": {
       "teams": "多個模型，同一視窗、同一工作資料夾",
       "localAi": "在本機執行開放 GGUF 模型，無需 API 金鑰",
       "rewind": "將你的工作樹時光倒流至任意回合",
+      "schedules": "依排程在背景執行代理提示",
       "computerUse": "讓代理檢視並操作桌面應用程式",
       "sharedMemory": "跨所有供應商共用的持久化筆記"
     }
@@ -246,6 +255,10 @@
       "rewind": {
         "title": "Rewind（時光倒流）",
         "desc": "將工作樹回溯到任意回合之前的狀態。只會還原這些回合修改的檔案，你其他未提交的編輯完整保留。"
+      },
+      "schedules": {
+        "title": "排程任務",
+        "desc": "執行一則提示一次、每隔幾分鐘、每天或指定的平日。它在背景執行，結果會以一般聊天的形式等待在 Home。"
       },
       "direct": {
         "title": "團隊直接訊息",
@@ -1236,6 +1249,13 @@
       "files": "檔案",
       "limits": "限制",
       "questions": "常見問題"
+    },
+    "schedules": {
+      "hero": "排程任務",
+      "how": "運作方式",
+      "when": "執行時機",
+      "limits": "限制",
+      "questions": "常見問題"
     }
   },
   "rewind": {
@@ -1363,6 +1383,134 @@
         "stored": {
           "q": "Rewind 會在我的電腦上保存什麼？",
           "a": "每個回合所變更之文字檔案的副本，每個最多 512 KB，存放在 Xade Code 資料夾內僅你的使用者帳號可讀取的資料夾中。像 .env 這類被 git 忽略的檔案絕不會被複製。刪除工作階段會移除其副本。"
+        }
+      }
+    }
+  },
+  "schedules": {
+    "hero": {
+      "eyebrow": "排程任務",
+      "heading": "代理持續工作",
+      "headingAccent": "你不在時也不停歇",
+      "intro": "選擇提示、資料夾與時間。Xade Code 會以你選擇的供應商與模型在背景執行，結果以一般聊天的形式保留在 Home，你可以開啟並接續對話。",
+      "cta": "試用",
+      "github": "在 GitHub 上查看",
+      "imageAlt": "Xade Code Scheduled Tasks 插圖：一座發光的翠綠色時鐘將排程執行送往 Home 卡片，卡片上帶有 Success、Blocked 與 Running 標章。"
+    },
+    "how": {
+      "title": "運作方式",
+      "steps": {
+        "create": {
+          "title": "一個對話框即可設定",
+          "text": "從應用程式選單開啟 Schedules，接著選擇工作區、供應商、模型與思考強度，撰寫提示後儲存。Auto 預設為開啟，因此執行時不會停下來要求核准。"
+        },
+        "cadence": {
+          "title": "一次、每 N 分鐘、每天或每週",
+          "text": "可在指定日期與時間執行一次、每隔幾分鐘（最短 5 分鐘）、每天固定時間，或在你勾選的平日執行。時間以電腦的本機時間為準，對話框會在儲存前顯示下次執行時間。"
+        },
+        "quiet": {
+          "title": "在背景安靜執行",
+          "text": "執行時不會開啟視窗，也不會搶走焦點。工作階段會在背景啟動，執行完畢後關閉，除非你將它開啟。"
+        },
+        "unattended": {
+          "title": "告知沒有人在看",
+          "text": "提示會附上一段簡短說明：目前沒有使用者在場，請自行做合理假設並完成任務。代理最後會以 success、blocked 或 failure 的狀態結束，Xade Code 會讀取此狀態並在對話中隱藏。"
+        },
+        "home": {
+          "title": "結果顯示在 Home",
+          "text": "每次執行都會在 Home 顯示，附有時鐘圖示與標籤：執行中、Success、Blocked 或 Failed。開啟卡片即可閱讀報告，之後如同其他對話一樣傳送後續訊息。"
+        },
+        "backup": {
+          "title": "保存在 Xade Code 的資料夾",
+          "text": "任務儲存在 Xade Code 資料夾中的 schedules.json，並包含在 Export Backup 與 Import Backup 中。Run now 可立即執行已儲存的任務。"
+        }
+      }
+    },
+    "table": {
+      "title": "排程到期時會發生什麼事",
+      "situation": "情況",
+      "result": "Xade Code 會做什麼",
+      "rows": {
+        "ontime": {
+          "situation": "Xade Code 在排程時間仍開啟",
+          "result": "任務會在背景執行。"
+        },
+        "late": {
+          "situation": "執行延遲不超過 2 分鐘，例如電腦剛被喚醒後",
+          "result": "仍會執行。"
+        },
+        "missed": {
+          "situation": "因 Xade Code 已關閉或電腦關機，執行延遲超過 2 分鐘",
+          "result": "不會補執行。會記錄為 Failed（Missed, PC off），單次任務會被關閉。重複任務則等待下一個時間點。"
+        },
+        "overlap": {
+          "situation": "該任務的上一次執行仍在進行中",
+          "result": "略過這次新的執行。"
+        },
+        "manual": {
+          "situation": "你在已儲存的任務上按下 Run now",
+          "result": "立即開始，不必等待其排定時間。"
+        },
+        "closing": {
+          "situation": "Xade Code 在執行中關閉",
+          "result": "該次執行會記錄為 Failed。"
+        }
+      }
+    },
+    "limits": {
+      "title": "誠實說明它需要什麼",
+      "intro": "排程在 Xade Code 內執行，因此你隨時知道它存放在哪裡。",
+      "items": {
+        "open": {
+          "title": "Xade Code 開啟、電腦開機",
+          "text": "不使用 cron、launchd 或 systemd 工作。任務只有在 Xade Code 開啟且電腦開機時才會執行。"
+        },
+        "interval": {
+          "title": "至少 5 分鐘",
+          "text": "重複任務的執行頻率不能高於每 5 分鐘一次，單次任務則需要設定未來的時間。"
+        },
+        "auto": {
+          "title": "由 Auto 決定權限",
+          "text": "Auto 開啟時，執行不會停下來要求核准。關閉時，需要核准的執行會等待，直到你開啟其工作階段。"
+        },
+        "local": {
+          "title": "本機時間",
+          "text": "時間依電腦時鐘計算。因時鐘變更而跳過的時間會延後一小時。"
+        },
+        "storage": {
+          "title": "單一檔案，已備份",
+          "text": "任務儲存在 schedules.json 中，並包含在 Export Backup 與 Import Backup 內。匯入時會依 id 合併任務。"
+        }
+      }
+    },
+    "docsLink": "閱讀排程任務指南",
+    "rewindLink": "查看 Rewind",
+    "faq": {
+      "title": "常見問題",
+      "items": {
+        "closed": {
+          "q": "Xade Code 關閉時，任務會執行嗎？",
+          "a": "不會。排程在 Xade Code 內執行，因此需要它開啟且電腦開機。超過 2 分鐘未執行的任務會記錄為 Failed，之後也不會補執行。"
+        },
+        "cron": {
+          "q": "它是否使用 cron、launchd 或 systemd？",
+          "a": "不是。不會在作業系統中安裝任何東西。排程存在於 Xade Code 內，以及其資料夾中的 schedules.json。"
+        },
+        "window": {
+          "q": "執行會打斷我的工作嗎？",
+          "a": "不會。排程執行不會開啟視窗，也不會搶走焦點。你想查看時，它的卡片會出現在 Home。"
+        },
+        "approval": {
+          "q": "如果代理需要核准怎麼辦？",
+          "a": "Auto 預設為開啟，因此執行不會詢問。若關閉它，執行會等待，直到你開啟工作階段並回覆。"
+        },
+        "continue": {
+          "q": "執行後可以繼續聊天嗎？",
+          "a": "可以。在 Home 開啟卡片，或在 Schedules 對話框中按 Open session。它是一般聊天，後續訊息會像其他工作階段一樣接續對話。"
+        },
+        "backup": {
+          "q": "排程是否包含在備份中？",
+          "a": "是的。Export Backup 會包含它們，Import Backup 會依 id 合併。"
         }
       }
     }

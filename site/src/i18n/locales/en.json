@@ -54,6 +54,12 @@
       "ogTitle": "Xade Code Rewind: time travel your code to any turn",
       "ogDescription": "Surgical working-tree rollback for coding agents. Restore only the files changed by later turns without losing your own uncommitted work."
     },
+    "schedules": {
+      "title": "Xade Code Scheduled Tasks: coding agents that run while you're away",
+      "description": "Schedule a prompt to run once, every few minutes, daily or on chosen weekdays. Xade Code runs it in the background with the model you pick and leaves the result on Home as a normal chat you can open and continue.",
+      "ogTitle": "Xade Code Scheduled Tasks: coding agents that run while you're away",
+      "ogDescription": "Schedule agent prompts to run unattended in the background. Read the result on Home, then keep chatting."
+    },
     "web": {
       "title": "Xade Code Remote: control Xade Code from your phone | Xade Code",
       "description": "Control your Xade Code sessions from a phone or browser over Wi-Fi or mobile data, on a direct encrypted peer-to-peer link. No account.",
@@ -74,6 +80,7 @@
     "header": {
       "teams": "Agent Teams",
       "rewind": "Rewind",
+      "schedules": "Schedules",
       "localAi": "Local AI",
       "why": "Why Xade Code",
       "install": "Install",
@@ -91,6 +98,7 @@
       "viewOnGithub": "View on GitHub",
       "teams": "Teams",
       "rewind": "Rewind",
+      "schedules": "Scheduled Tasks",
       "localAi": "Local AI",
       "sharedMemory": "Shared Memory",
       "why": "Why Xade Code",
@@ -112,6 +120,7 @@
       "teams": "Several models, one window and one working folder",
       "localAi": "Run open GGUF models locally, no API key",
       "rewind": "Time travel your working tree to any turn",
+      "schedules": "Run agent prompts in the background on a schedule",
       "computerUse": "Let an agent see and control desktop apps",
       "sharedMemory": "Persistent notes shared across every provider"
     }
@@ -246,6 +255,10 @@
       "rewind": {
         "title": "Rewind (Time Travel)",
         "desc": "Roll your working tree back to before any turn. Only the files changed by those turns revert—your other uncommitted edits stay intact."
+      },
+      "schedules": {
+        "title": "Scheduled Tasks",
+        "desc": "Run a prompt once, every few minutes, daily or on chosen weekdays. It runs in the background and the result waits on Home as a normal chat."
       },
       "direct": {
         "title": "Direct team messages",
@@ -1236,6 +1249,13 @@
       "files": "Files",
       "limits": "Limits",
       "questions": "FAQ"
+    },
+    "schedules": {
+      "hero": "Scheduled Tasks",
+      "how": "How it works",
+      "when": "When it runs",
+      "limits": "Limits",
+      "questions": "FAQ"
     }
   },
   "rewind": {
@@ -1363,6 +1383,134 @@
         "stored": {
           "q": "What does Rewind keep on my computer?",
           "a": "Copies of the text files each turn changed, up to 512 KB each, in a folder only your user can read inside Xade Code's data folder. Files git ignores, such as .env, are never copied. Deleting a session removes its copies."
+        }
+      }
+    }
+  },
+  "schedules": {
+    "hero": {
+      "eyebrow": "Scheduled Tasks",
+      "heading": "Agents that work",
+      "headingAccent": "while you're away",
+      "intro": "Pick a prompt, a folder and a time. Xade Code runs it in the background with the provider and model you choose, and the result waits on Home as a normal chat you can open and continue.",
+      "cta": "Try it",
+      "github": "View on GitHub",
+      "imageAlt": "Illustration of Xade Code Scheduled Tasks: a glowing emerald clock sending scheduled runs to Home cards with Success, Blocked and Running badges."
+    },
+    "how": {
+      "title": "How it works",
+      "steps": {
+        "create": {
+          "title": "Set it up in one dialog",
+          "text": "Open Schedules from the app menu, then pick a workspace, provider, model and thinking effort, write the prompt and save. Auto starts on, so the run does not stop to ask for approvals."
+        },
+        "cadence": {
+          "title": "Once, every N minutes, daily or weekly",
+          "text": "Run a task once at a date and time, every few minutes (5 at the shortest), every day at a time, or on the weekdays you tick. Times are your computer's local time, and the dialog shows the next run before you save."
+        },
+        "quiet": {
+          "title": "Runs quietly in the background",
+          "text": "A run opens no window and takes no focus. The session starts in the background and closes when it finishes, unless you open it."
+        },
+        "unattended": {
+          "title": "Told that nobody is watching",
+          "text": "The prompt is sent with a short note: no user is present, make reasonable assumptions and finish. The agent ends with a status of success, blocked or failure, which Xade Code reads and hides from the chat."
+        },
+        "home": {
+          "title": "Results on Home",
+          "text": "Each run shows up on Home with a clock icon and a badge: Running, Success, Blocked or Failed. Open the card to read the report, then send a follow-up message like in any other chat."
+        },
+        "backup": {
+          "title": "Kept in your data folder",
+          "text": "Tasks live in schedules.json in Xade Code's data folder and are part of Export and Import Backup. Run now starts a saved task at once."
+        }
+      }
+    },
+    "table": {
+      "title": "What happens when a run is due",
+      "situation": "Situation",
+      "result": "What Xade Code does",
+      "rows": {
+        "ontime": {
+          "situation": "Xade Code is open at the scheduled time",
+          "result": "The task runs in the background."
+        },
+        "late": {
+          "situation": "The run is overdue by up to 2 minutes, for example after the computer wakes",
+          "result": "It still runs."
+        },
+        "missed": {
+          "situation": "The run is more than 2 minutes late because Xade Code was closed or the computer was off",
+          "result": "It is not replayed. It is recorded as Failed (Missed, PC off), and a one-time task is turned off. Repeating tasks wait for their next time."
+        },
+        "overlap": {
+          "situation": "The previous run of the task is still going",
+          "result": "The new run is skipped."
+        },
+        "manual": {
+          "situation": "You click Run now on a saved task",
+          "result": "It starts at once, without waiting for its time."
+        },
+        "closing": {
+          "situation": "Xade Code closes while a run is going",
+          "result": "The run is recorded as Failed."
+        }
+      }
+    },
+    "limits": {
+      "title": "Honest about what it needs",
+      "intro": "Schedules run inside Xade Code, so you always know where they live.",
+      "items": {
+        "open": {
+          "title": "Xade Code open, computer on",
+          "text": "There is no cron, launchd or systemd job. Tasks run only while Xade Code is open and your computer is turned on."
+        },
+        "interval": {
+          "title": "At least 5 minutes",
+          "text": "A repeating task cannot run more often than every 5 minutes, and a one-time task needs a time in the future."
+        },
+        "auto": {
+          "title": "Auto decides the permissions",
+          "text": "With Auto on, the run does not stop for approvals. With it off, a run that needs approval waits until you open its session."
+        },
+        "local": {
+          "title": "Local time",
+          "text": "Times follow your computer's clock. A time skipped by a clock change moves an hour later."
+        },
+        "storage": {
+          "title": "One file, backed up",
+          "text": "Tasks are saved in schedules.json and included in Export and Import Backup. Importing merges tasks by id."
+        }
+      }
+    },
+    "docsLink": "Read the Scheduled Tasks guide",
+    "rewindLink": "See Rewind",
+    "faq": {
+      "title": "FAQ",
+      "items": {
+        "closed": {
+          "q": "Will a task run if Xade Code is closed?",
+          "a": "No. Schedules run inside Xade Code, so they need it open and your computer on. A run missed for longer than 2 minutes is recorded as Failed and is not replayed later."
+        },
+        "cron": {
+          "q": "Does it use cron, launchd or systemd?",
+          "a": "No. Nothing is installed in your operating system. The schedule lives in Xade Code and in schedules.json in its data folder."
+        },
+        "window": {
+          "q": "Will a run interrupt my work?",
+          "a": "No. A scheduled run opens no window and takes no focus. Its card appears on Home when you want to look."
+        },
+        "approval": {
+          "q": "What if the agent needs approval?",
+          "a": "Auto starts on, so the run does not ask. If you turn it off, the run waits until you open the session and answer."
+        },
+        "continue": {
+          "q": "Can I keep chatting after a run?",
+          "a": "Yes. Open the card on Home or Open session in the Schedules dialog. It is a normal chat, and a follow-up message continues it like any other session."
+        },
+        "backup": {
+          "q": "Are schedules part of my backup?",
+          "a": "Yes. Export Backup includes them and Import Backup merges them by id."
         }
       }
     }

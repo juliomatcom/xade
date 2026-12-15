@@ -5,6 +5,7 @@
 - [Multi-Session](multi-session.md): several models in one window and one folder.
 - [Saved Teams](teams.md): reusable rosters with their own instructions and memory.
 - [Rewind](rewind.md): take a chat back to one of your messages and put the files it changed back.
+- [Scheduled Tasks](schedules.md): run a prompt in the background at a time you choose, and read the result on Home.
 - [Terminal](terminal.md): your shell in a window beside the chats.
 - [Computer Use](computer-use.md): let a session see and control other apps on your computer.
 - [Remote Relay](remote.md): drive your sessions from your phone, on Wi-Fi or mobile data.

@@ -281,6 +281,17 @@ function useFeatureMenuItems() {
       ),
     },
     {
+      href: href("/schedules/"),
+      title: t("layout.header.schedules"),
+      desc: t("layout.featuresMenu.schedules"),
+      icon: (
+        <svg viewBox="0 0 16 16" className="size-4 shrink-0 text-jade" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <circle cx="8" cy="8" r="5.6" />
+          <path d="M8 4.8V8l2.2 1.4" />
+        </svg>
+      ),
+    },
+    {
       href: href("/computer-use/"),
       title: t("layout.header.computerUse"),
       desc: t("layout.featuresMenu.computerUse"),
@@ -518,6 +529,7 @@ export function Footer() {
               <li><a href={href("/local-ai/")} className="hover:text-white">{t("layout.footer.localAi")}</a></li>
               <li><a href={href("/computer-use/")} className="hover:text-white">{t("layout.footer.computerUse")}</a></li>
               <li><a href={href("/rewind/")} className="hover:text-white">{t("layout.footer.rewind")}</a></li>
+              <li><a href={href("/schedules/")} className="hover:text-white">{t("layout.footer.schedules")}</a></li>
               <li><a href={href("/shared-memory/")} className="hover:text-white">{t("layout.footer.sharedMemory")}</a></li>
               <li><a href={href("/#why")} className="hover:text-white">{t("layout.footer.why")}</a></li>
               <li><a href={href("/#install")} className="hover:text-white">{t("layout.footer.install")}</a></li>

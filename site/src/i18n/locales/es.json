@@ -54,6 +54,12 @@
       "ogTitle": "Xade Code Rewind: viaja en el tiempo por tu código hasta cualquier turno",
       "ogDescription": "Reversión quirúrgica del árbol de trabajo para agentes de código. Restaura solo los archivos cambiados por turnos posteriores sin perder tus propios cambios."
     },
+    "schedules": {
+      "title": "Tareas programadas de Xade Code: agentes de código que trabajan mientras no estás",
+      "description": "Programa un prompt para que se ejecute una vez, cada pocos minutos, a diario o en los días laborables que elijas. Xade Code lo ejecuta en segundo plano con el modelo que elijas y deja el resultado en Home como un chat normal que puedes abrir y continuar.",
+      "ogTitle": "Tareas programadas de Xade Code: agentes de código que trabajan mientras no estás",
+      "ogDescription": "Programa prompts de agentes para que se ejecuten sin supervisión en segundo plano. Lee el resultado en Home y luego sigue chateando."
+    },
     "web": {
       "title": "Xade Code Remote: controla Xade Code desde tu teléfono | Xade Code",
       "description": "Controla tus sesiones de Xade Code desde un teléfono o navegador, por Wi-Fi o datos móviles, en un enlace directo y cifrado punto a punto. Sin cuenta.",
@@ -83,6 +89,7 @@
       "openMenu": "Abrir menú",
       "computerUse": "Computer Use",
       "rewind": "Rewind",
+      "schedules": "Schedules",
       "features": "Destacados",
       "remote": "Remoto"
     },
@@ -106,12 +113,14 @@
       "licenseNote": "El código fuente de Xade Code se publica bajo la <license>licencia MIT</license>. Xade Code y el logotipo de Xade Code son marcas de {{owner}}; la licencia no concede derechos sobre el nombre ni el logotipo.",
       "computerUse": "Computer Use",
       "x": "X",
-      "rewind": "Rewind"
+      "rewind": "Rewind",
+      "schedules": "Tareas programadas"
     },
     "featuresMenu": {
       "teams": "Varios modelos, una ventana y una carpeta de trabajo",
       "localAi": "Ejecuta modelos GGUF en local, sin clave API",
       "rewind": "Viaja en el tiempo por tu código hasta cualquier turno",
+      "schedules": "Ejecuta prompts de agentes en segundo plano según un horario",
       "computerUse": "Deja que un agente vea y controle apps de escritorio",
       "sharedMemory": "Notas persistentes compartidas entre proveedores"
     }
@@ -246,6 +255,10 @@
       "rewind": {
         "title": "Rewind (Viaje en el tiempo)",
         "desc": "Devuelve tu árbol de trabajo al estado anterior a cualquier turno. Solo se revierten los archivos que esos turnos modificaron; tus demás cambios sin confirmar siguen intactos."
+      },
+      "schedules": {
+        "title": "Tareas programadas",
+        "desc": "Ejecuta un prompt una vez, cada pocos minutos, a diario o en los días laborables que elijas. Se ejecuta en segundo plano y el resultado espera en Home como un chat normal."
       },
       "direct": {
         "title": "Mensajes directos al equipo",
@@ -1236,6 +1249,13 @@
       "files": "Archivos",
       "limits": "Límites",
       "questions": "FAQ"
+    },
+    "schedules": {
+      "hero": "Tareas programadas",
+      "how": "Cómo funciona",
+      "when": "Cuándo se ejecuta",
+      "limits": "Límites",
+      "questions": "Preguntas frecuentes"
     }
   },
   "rewind": {
@@ -1363,6 +1383,134 @@
         "stored": {
           "q": "¿Qué guarda Rewind en mi computadora?",
           "a": "Copias de los archivos de texto que cambió cada turno, de hasta 512 KB cada una, en una carpeta que solo tu usuario puede leer dentro de la carpeta de datos de Xade Code. Los archivos que ignora git, como .env, nunca se copian. Al eliminar una sesión, se borran sus copias."
+        }
+      }
+    }
+  },
+  "schedules": {
+    "hero": {
+      "eyebrow": "Tareas programadas",
+      "heading": "Agentes que trabajan",
+      "headingAccent": "mientras no estás",
+      "intro": "Elige un prompt, una carpeta y una hora. Xade Code lo ejecuta en segundo plano con el proveedor y el modelo que elijas, y el resultado espera en Home como un chat normal que puedes abrir y continuar.",
+      "cta": "Pruébalo",
+      "github": "Ver en GitHub",
+      "imageAlt": "Ilustración de Xade Code Scheduled Tasks: un reloj esmeralda luminoso envía ejecuciones programadas a tarjetas de Home con insignias Success, Blocked y Running."
+    },
+    "how": {
+      "title": "Cómo funciona",
+      "steps": {
+        "create": {
+          "title": "Configúralo en un solo diálogo",
+          "text": "Abre Schedules desde el menú de la app, elige un espacio de trabajo, proveedor, modelo y esfuerzo de razonamiento, escribe el prompt y guarda. Auto viene activado, así que la ejecución no se detiene a pedir aprobaciones."
+        },
+        "cadence": {
+          "title": "Una vez, cada N minutos, a diario o semanal",
+          "text": "Ejecuta una tarea una vez en una fecha y hora, cada pocos minutos (5 como mínimo), todos los días a una hora fija, o en los días laborables que marques. Las horas son la hora local de tu equipo, y el diálogo muestra la próxima ejecución antes de guardar."
+        },
+        "quiet": {
+          "title": "Se ejecuta en silencio en segundo plano",
+          "text": "Una ejecución no abre ninguna ventana ni roba el foco. La sesión arranca en segundo plano y se cierra al terminar, a menos que la abras."
+        },
+        "unattended": {
+          "title": "Se le indica que nadie está mirando",
+          "text": "El prompt se envía con una nota breve: no hay ningún usuario presente, haz suposiciones razonables y termina. El agente acaba con un estado de success, blocked o failure, que Xade Code lee y oculta del chat."
+        },
+        "home": {
+          "title": "Resultados en Home",
+          "text": "Cada ejecución aparece en Home con un icono de reloj y una insignia: En curso, Success, Blocked o Failed. Abre la tarjeta para leer el informe y luego envía un mensaje de seguimiento como en cualquier otro chat."
+        },
+        "backup": {
+          "title": "Guardado en tu carpeta de datos",
+          "text": "Las tareas viven en schedules.json en la carpeta de datos de Xade Code y forman parte de Export Backup e Import Backup. Run now inicia una tarea guardada al instante."
+        }
+      }
+    },
+    "table": {
+      "title": "Qué pasa cuando una ejecución toca",
+      "situation": "Situación",
+      "result": "Qué hace Xade Code",
+      "rows": {
+        "ontime": {
+          "situation": "Xade Code está abierto a la hora programada",
+          "result": "La tarea se ejecuta en segundo plano."
+        },
+        "late": {
+          "situation": "La ejecución va retrasada hasta 2 minutos, por ejemplo tras despertar el equipo",
+          "result": "Se ejecuta igualmente."
+        },
+        "missed": {
+          "situation": "La ejecución lleva más de 2 minutos de retraso porque Xade Code estaba cerrado o el equipo apagado",
+          "result": "No se repite. Se registra como Failed (Missed, PC off) y una tarea de ejecución única se desactiva. Las tareas repetidas esperan a su próxima hora."
+        },
+        "overlap": {
+          "situation": "La ejecución anterior de la tarea sigue en marcha",
+          "result": "La nueva ejecución se omite."
+        },
+        "manual": {
+          "situation": "Haces clic en Run now en una tarea guardada",
+          "result": "Empieza al instante, sin esperar a su hora."
+        },
+        "closing": {
+          "situation": "Xade Code se cierra mientras una ejecución está en marcha",
+          "result": "La ejecución se registra como Failed."
+        }
+      }
+    },
+    "limits": {
+      "title": "Sincero sobre lo que necesita",
+      "intro": "Schedules se ejecuta dentro de Xade Code, así que siempre sabes dónde vive.",
+      "items": {
+        "open": {
+          "title": "Xade Code abierto, equipo encendido",
+          "text": "No hay tareas de cron, launchd ni systemd. Las tareas solo se ejecutan mientras Xade Code está abierto y tu equipo encendido."
+        },
+        "interval": {
+          "title": "Al menos 5 minutos",
+          "text": "Una tarea repetida no puede ejecutarse más de una vez cada 5 minutos, y una tarea de ejecución única necesita una hora futura."
+        },
+        "auto": {
+          "title": "Auto decide los permisos",
+          "text": "Con Auto activado, la ejecución no se detiene para pedir aprobaciones. Con Auto desactivado, una ejecución que necesite aprobación espera hasta que abras su sesión."
+        },
+        "local": {
+          "title": "Hora local",
+          "text": "Las horas siguen el reloj de tu equipo. Una hora que se salta por un cambio de reloj se desplaza una hora más tarde."
+        },
+        "storage": {
+          "title": "Un solo archivo, con copia de seguridad",
+          "text": "Las tareas se guardan en schedules.json y se incluyen en Export Backup e Import Backup. Al importar, las tareas se fusionan por id."
+        }
+      }
+    },
+    "docsLink": "Lee la guía de Tareas programadas",
+    "rewindLink": "Ver Rewind",
+    "faq": {
+      "title": "Preguntas frecuentes",
+      "items": {
+        "closed": {
+          "q": "¿Se ejecutará una tarea si Xade Code está cerrado?",
+          "a": "No. Schedules se ejecuta dentro de Xade Code, así que necesita estar abierto y tu equipo encendido. Una ejecución perdida durante más de 2 minutos se registra como Failed y no se repite después."
+        },
+        "cron": {
+          "q": "¿Usa cron, launchd o systemd?",
+          "a": "No. No se instala nada en tu sistema operativo. El horario vive en Xade Code y en schedules.json dentro de su carpeta de datos."
+        },
+        "window": {
+          "q": "¿Una ejecución interrumpirá mi trabajo?",
+          "a": "No. Una ejecución programada no abre ninguna ventana ni roba el foco. Su tarjeta aparece en Home cuando quieras verla."
+        },
+        "approval": {
+          "q": "¿Qué pasa si el agente necesita una aprobación?",
+          "a": "Auto viene activado, así que la ejecución no pregunta. Si lo desactivas, la ejecución espera hasta que abras la sesión y respondas."
+        },
+        "continue": {
+          "q": "¿Puedo seguir chateando después de una ejecución?",
+          "a": "Sí. Abre la tarjeta en Home o Open session en el diálogo de Schedules. Es un chat normal, y un mensaje de seguimiento lo continúa como cualquier otra sesión."
+        },
+        "backup": {
+          "q": "¿Las tareas programadas forman parte de mi copia de seguridad?",
+          "a": "Sí. Export Backup las incluye e Import Backup las fusiona por id."
         }
       }
     }

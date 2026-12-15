@@ -37,6 +37,7 @@ Works with Claude Code, Codex, Antigravity, OpenCode, Grok and GitHub Copilot, a
 - Select message text to copy or quote it into the prompt. Local file links (including `file:line`) open directly at that line in Xade Code's editor; web links open in your default browser.
 - The git branch and changed-file count stay visible in the bottom bar.
 - Auto mode and the model choice carry over to new sessions.
+- **Scheduled Tasks.** Run a prompt in the background once, every N minutes, daily or on chosen weekdays, and read the result on Home as a normal chat. Runs only while Xade Code is open and your computer is on. [How it works](docs/schedules.md).
 - **Computer Use.** Let a session see and control other apps on your computer, with a Stop shortcut and approvals as usual. macOS first; Windows and Linux X11 are a preview. [How it works](docs/computer-use.md).
 
 ## How it works
