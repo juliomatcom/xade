@@ -52,6 +52,16 @@ cat > "$STAGE/Contents/Info.plist" <<EOF
 </plist>
 EOF
 
+# Seal Info.plist and resources; the linker-only signature alone breaks Gatekeeper.
+xattr -cr "$STAGE"
+IDENTITY="${CODESIGN_IDENTITY:--}"
+if [ "$IDENTITY" = "-" ]; then
+  codesign --force --deep --sign - "$STAGE"
+else
+  codesign --force --deep --options runtime --timestamp --sign "$IDENTITY" "$STAGE"
+fi
+codesign --verify --deep --strict "$STAGE"
+
 rm -rf "$APP"
 mv "$STAGE" "$APP"
 echo "Installed $APP"

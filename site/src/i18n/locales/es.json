@@ -303,7 +303,7 @@
       "orDownload": "O descarga una compilación",
       "builds": "Las compilaciones se publican en cada envío a main.",
       "allReleases": "Todas las versiones",
-      "unsigned": "Compilaciones sin firmar: en macOS, clic derecho en Xade.app → Abrir; en Windows, SmartScreen → Más información → Ejecutar de todas formas."
+      "unsigned": "Compilaciones sin firmar: en macOS, abre Xade.app una vez y luego Ajustes del Sistema → Privacidad y seguridad → Abrir de todas formas; en Windows, SmartScreen → Más información → Ejecutar de todas formas."
     },
     "faq": {
       "title": "Preguntas frecuentes",

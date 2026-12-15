@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.35.1
+
+- **macOS app bundle fix**: downloaded `Xade.app` bundles are now properly ad-hoc signed so macOS no longer rejects them as damaged; open Xade once and allow it under **System Settings → Privacy & Security → Open Anyway**, or install with `install.sh`.
+
 ## 0.35.0
 
 - **Scheduled tasks**: open **Schedules** from the app menu to run prompts once, every N minutes, daily, or on chosen weekdays while Xade is open and your computer is on. Pick the workspace, provider, model, thinking effort, and Auto permissions (on by default).

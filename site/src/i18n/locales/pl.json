@@ -303,7 +303,7 @@
       "orDownload": "Lub pobierz build",
       "builds": "Buildy są publikowane przy każdym wypchnięciu do main.",
       "allReleases": "Wszystkie wydania",
-      "unsigned": "Buildy niepodpisane: na macOS kliknij prawym przyciskiem Xade.app → Otwórz; w Windows SmartScreen → Więcej informacji → Uruchom mimo to."
+      "unsigned": "Buildy niepodpisane: na macOS otwórz raz Xade.app, a potem Ustawienia systemowe → Prywatność i ochrona → Otwórz mimo to; w Windows SmartScreen → Więcej informacji → Uruchom mimo to."
     },
     "faq": {
       "title": "Często zadawane pytania",

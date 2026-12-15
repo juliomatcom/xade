@@ -303,7 +303,7 @@
       "orDownload": "或下載建置版本",
       "builds": "每次推送到 main 都會發布建置版本。",
       "allReleases": "所有發行版",
-      "unsigned": "未簽署的建置版本：macOS 請在 Xade.app 上按右鍵 → 開啟；Windows 請在 SmartScreen 中選擇「其他資訊」→「仍要執行」。"
+      "unsigned": "未簽署的建置版本：macOS 請先開啟一次 Xade.app，再到系統設定 → 隱私權與安全性 → 仍要打開；Windows 請在 SmartScreen 中選擇「其他資訊」→「仍要執行」。"
     },
     "faq": {
       "title": "常見問題",

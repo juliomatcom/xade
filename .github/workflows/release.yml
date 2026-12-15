@@ -163,5 +163,5 @@ jobs:
             gh release create "$TAG" release-assets/* \
               --target "${{ github.sha }}" \
               --title "Xade $VERSION" \
-              --notes "Automated build of ${{ github.sha }}. Unsigned: right-click Xade.app > Open the first time on macOS; SmartScreen > More info > Run anyway on Windows."
+              --notes "Automated build of ${{ github.sha }}. Unsigned: on macOS, open Xade.app once then System Settings > Privacy & Security > Open Anyway (or use install.sh); on Windows, SmartScreen > More info > Run anyway."
           fi

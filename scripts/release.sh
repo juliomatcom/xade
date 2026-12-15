@@ -60,6 +60,6 @@ else
   retry gh release create "$TAG" "$ASSET" \
     --target "$SHA" \
     --title "Xade $VERSION" \
-    --notes "Local build of $SHA. Unsigned: right-click Xade.app > Open the first time."
+    --notes "Local build of $SHA. Unsigned: on macOS, open Xade.app once then System Settings > Privacy & Security > Open Anyway (or use install.sh)."
 fi
 echo "Released $(basename "$ASSET") to $TAG"

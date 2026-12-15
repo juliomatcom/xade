@@ -19,7 +19,7 @@ arch="$(uname -m)"
 case "$os-$arch" in
   Darwin-arm64)
     asset="Xade-macos-arm64.zip"
-    command -v unzip >/dev/null 2>&1 || die "unzip is required"
+    command -v ditto >/dev/null 2>&1 || die "ditto is required"
     ;;
   Linux-x86_64 | Linux-aarch64 | Linux-arm64)
     case "$arch" in arm64) arch="aarch64" ;; esac
@@ -39,7 +39,7 @@ curl -fsSL -o "$tmp/$asset" "$url" || die "download failed: $url"
 mkdir "$tmp/x"
 
 if [ "$os" = "Darwin" ]; then
-  unzip -q "$tmp/$asset" -d "$tmp/x" || die "could not unpack $asset"
+  ditto -x -k "$tmp/$asset" "$tmp/x" || die "could not unpack $asset"
   [ -d "$tmp/x/Xade.app" ] || die "Xade.app not found in $asset"
   app_dir="${XADE_APP_DIR:-/Applications}"
   if [ -z "${XADE_APP_DIR:-}" ] && [ ! -w "$app_dir" ]; then
