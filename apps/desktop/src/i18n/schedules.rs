@@ -118,7 +118,7 @@ pub struct Strings {
 }
 
 pub const EN: Strings = Strings {
-    menu_item: "Schedules\u{2026}",
+    menu_item: "Schedules",
     title: "Schedules",
     status_running: "Running",
     status_success: "Success",

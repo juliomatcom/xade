@@ -234,7 +234,7 @@ pub const EN: Strings = Strings {
     composer_auto_off: "Auto: OFF",
     composer_auto_on: "Auto: ON",
     composer_cancel_queued: "Cancel this queued message",
-    composer_manage_local: "Manage local models\u{2026}",
+    composer_manage_local: "Manage local models",
     composer_next_turn: "applies to next turn",
     composer_placeholder_queue: |key| format!("Message ({key} to queue)"),
     composer_placeholder_send: |key| format!("Message ({key} to send)"),
