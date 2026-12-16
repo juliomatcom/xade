@@ -119,6 +119,8 @@ pub struct Relay {
     launch: tokio::sync::watch::Receiver<super::Launch>,
     /// New sessions the phone asked for, oldest first; matched to the next one created alike.
     creating: Vec<Creating>,
+    /// The phone's recordings on their way to text.
+    voice: super::voice::Dictations,
 }
 
 fn status_of(live: Option<&Live>) -> RemoteStatus {
@@ -347,6 +349,7 @@ impl Relay {
             uploads: super::upload::Uploads::new(crate::chat::attach::dir()),
             launch,
             creating: Vec::new(),
+            voice: super::voice::Dictations::off(),
         };
         for s in seed.singles {
             relay.seed(s, None);
@@ -378,11 +381,18 @@ impl Relay {
         std::mem::take(&mut self.dirty)
     }
 
-    pub fn hello(reconnect_token: Option<String>) -> HostMsg {
+    /// Has the phone's recordings transcribed by `voice` (the desktop's voice input).
+    pub fn with_voice(mut self, voice: super::voice::Dictations) -> Self {
+        self.voice = voice;
+        self
+    }
+
+    pub fn hello(&self, reconnect_token: Option<String>) -> HostMsg {
         HostMsg::Hello {
             xade_version: env!("CARGO_PKG_VERSION").into(),
             protocol_version: PROTOCOL_VERSION,
             reconnect_token,
+            voice_ready: Some(self.voice.ready()),
         }
     }
 
@@ -390,6 +400,8 @@ impl Relay {
         self.subscribed = None;
         self.skip.clear();
         self.uploads.clear();
+        // A recording whose answer has nowhere to go is not worth transcribing.
+        self.voice.clear();
     }
 
     // ---- new sessions ----
@@ -986,6 +998,20 @@ impl Relay {
                 .piece(upload_id, &name, index, total, &data)
                 .into_iter()
                 .collect(),
+            ClientMsg::Transcribe {
+                job_id,
+                index,
+                total,
+                data,
+            } => self
+                .voice
+                .piece(job_id, index, total, &data)
+                .into_iter()
+                .collect(),
+            ClientMsg::CancelTranscribe { job_id } => {
+                self.voice.cancel(&job_id);
+                Vec::new()
+            }
             // The host handles pause and resume itself; they never reach the relay.
             ClientMsg::Disconnect | ClientMsg::Pause | ClientMsg::Resume => Vec::new(),
         }
@@ -2141,5 +2167,80 @@ mod tests {
             }
         }
         assert_eq!((seen, before), (120, 1));
+    }
+
+    #[tokio::test]
+    async fn hello_tells_the_phone_whether_voice_works_and_recordings_reach_the_worker() {
+        use crate::remote::voice::{Dictations, VoiceLink, VoiceState};
+        use crate::voice::{FakeTranscriber, VoiceWorker};
+        use base64::Engine;
+
+        let l = launching();
+        // A desktop with no voice input wired in is not ready, and refuses a recording.
+        let mut relay = l.relay;
+        assert!(matches!(
+            relay.hello(None),
+            HostMsg::Hello {
+                voice_ready: Some(false),
+                ..
+            }
+        ));
+        let one = |relay_job: &str| ClientMsg::Transcribe {
+            job_id: relay_job.into(),
+            index: 0,
+            total: 1,
+            data: "AA==".into(),
+        };
+        assert!(matches!(
+            relay.on_client(one("j")).await.as_slice(),
+            [HostMsg::TranscribeFailed { error, .. }] if error == "not_ready"
+        ));
+
+        let worker = std::sync::Arc::new(VoiceWorker::new(std::sync::Arc::new(
+            FakeTranscriber::new(Ok("spoken".into())),
+        )));
+        let (_tx, state) = tokio::sync::watch::channel(VoiceState {
+            ready: true,
+            lang: None,
+        });
+        let (replies, mut done) = tokio::sync::mpsc::unbounded_channel();
+        let link = VoiceLink { worker, state };
+        let mut relay = relay.with_voice(Dictations::new(link, replies));
+        assert!(matches!(
+            relay.hello(None),
+            HostMsg::Hello {
+                voice_ready: Some(true),
+                ..
+            }
+        ));
+        // Not a WAV file: refused before the worker; a real one is answered by job.
+        assert!(matches!(
+            relay.on_client(one("bad")).await.as_slice(),
+            [HostMsg::TranscribeFailed { error, .. }] if error == "invalid_audio"
+        ));
+        let wav = crate::voice::wav::encode_wav(&vec![5000i16; 1600]);
+        let data = base64::engine::general_purpose::STANDARD.encode(wav);
+        let sent = ClientMsg::Transcribe {
+            job_id: "ok".into(),
+            index: 0,
+            total: 1,
+            data,
+        };
+        assert!(relay.on_client(sent).await.is_empty());
+        let answer = tokio::time::timeout(Duration::from_secs(5), done.recv())
+            .await
+            .expect("answer in time");
+        assert_eq!(
+            answer,
+            Some(HostMsg::Transcribed {
+                job_id: "ok".into(),
+                text: "spoken".into()
+            })
+        );
+        relay
+            .on_client(ClientMsg::CancelTranscribe {
+                job_id: "ok".into(),
+            })
+            .await;
     }
 }

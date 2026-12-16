@@ -9,6 +9,7 @@ mod relay;
 mod session;
 mod sleep;
 mod upload;
+pub(crate) mod voice;
 
 use std::net::Ipv4Addr;
 use std::sync::{Arc, Mutex};
@@ -132,6 +133,7 @@ impl Remote {
     }
 
     /// Starts sharing: pairs one phone, then relays until it leaves or `stop`.
+    #[allow(clippy::too_many_arguments)]
     pub fn start(
         &mut self,
         rt: &tokio::runtime::Handle,
@@ -140,6 +142,7 @@ impl Remote {
         seed: Seed,
         net: xade_remote::NetOptions,
         settings: Option<std::path::PathBuf>,
+        voice: voice::VoiceLink,
     ) {
         self.stop();
         let (launch_tx, launch_rx) = watch::channel(Launch::default());
@@ -162,6 +165,7 @@ impl Remote {
             bind: self.bind_override,
             net,
             settings,
+            voice,
         }));
     }
 

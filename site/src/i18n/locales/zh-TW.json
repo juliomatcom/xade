@@ -263,6 +263,10 @@
       "direct": {
         "title": "團隊直接訊息",
         "desc": "在 Multi-Session 中，模型可以訊息整個團隊，或透過 #代號 只訊息一位隊友。"
+      },
+      "voice": {
+        "title": "語音輸入",
+        "desc": "以語音輸入提示詞。100% 本機運作：語音由 whisper.cpp 在你的裝置上轉錄，音訊永遠不會離開裝置。可在桌面輸入框使用，也能透過 Remote 從手機使用。"
       }
     },
     "accountSafety": {
@@ -1606,6 +1610,23 @@
     "attaching": "正在附加 {{name}}…",
     "attach_failed": "無法附加 {{name}}：{{error}}",
     "attach_too_big": "{{name}} 超過 {{mb}} MB",
+    "voice_dictate": "語音輸入",
+    "voice_stop": "停止並轉錄",
+    "voice_discard": "捨棄錄音",
+    "voice_cancel": "取消轉錄",
+    "voice_retry": "重新轉錄上一段錄音",
+    "voice_recording": "錄音中",
+    "voice_transcribing": "正在本機轉錄…",
+    "voice_setup": "在 Xade Desktop 設定語音",
+    "voice_denied": "麥克風權限遭拒。請在瀏覽器設定中允許此頁面使用，然後再試一次。",
+    "voice_no_mic": "找不到麥克風",
+    "voice_capture_failed": "無法從麥克風錄音",
+    "voice_nothing": "沒有聽到聲音",
+    "voice_busy": "桌面版正在轉錄，請稍後再試。",
+    "voice_invalid": "無法讀取錄音，請重新錄製。",
+    "voice_too_large": "錄音太長，上限為 5 分鐘。",
+    "voice_failed": "轉錄失敗，點選重試再試一次。",
+    "voice_background": "頁面切到背景時錄音已停止，點選重試即可轉錄。",
     "new_chat": "新增對話",
     "new_chat_workspace": "工作資料夾",
     "new_chat_session": "工作階段",

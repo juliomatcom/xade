@@ -123,6 +123,16 @@ function ClockIcon({ className = "size-4 shrink-0" }: { className?: string } = {
   );
 }
 
+function MicIcon({ className = "size-4 shrink-0" }: { className?: string } = {}) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <rect x="9" y="3" width="6" height="11" />
+      <path d="M5 11a7 7 0 0 0 14 0" />
+      <line x1="12" y1="18" x2="12" y2="21" />
+    </svg>
+  );
+}
+
 function GitBranchIcon({ className = "size-4 shrink-0" }: { className?: string } = {}) {
   return (
     <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -147,6 +157,7 @@ const getFeatures = (t: TFunction): [string, string, () => ReactNode, string?][]
   [t("home.features.schedules.title"), t("home.features.schedules.desc"), () => <ClockIcon />, "/schedules/"],
   [t("home.features.direct.title"), t("home.features.direct.desc"), () => <GridIcon />, "/teams/"],
   [t("home.features.computerUse.title"), t("home.features.computerUse.desc"), () => <CursorIcon className="size-4 shrink-0" />, "/computer-use/"],
+  [t("home.features.voice.title"), t("home.features.voice.desc"), () => <MicIcon />],
 ];
 
 const downloads = [

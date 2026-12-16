@@ -9,6 +9,7 @@ mod paste;
 pub(crate) mod test_support;
 #[cfg(test)]
 mod typing_tests;
+pub(crate) mod voice;
 
 pub(crate) use controls::{attach_button, effort_choices, effort_label};
 pub use mention_popup::{append_mentions, insert_mentions};
@@ -77,6 +78,11 @@ pub fn show(ui: &mut egui::Ui, vm: &mut SessionVm, env: &Env) -> ComposerOut {
         || vm.rewind.sending
         || vm.rewind.busy;
 
+    // Voice input: this window's recording row, if any (the hub is the app's).
+    let owner = WindowKind::Session(id);
+    let voice = voice::slot(ui.ctx(), owner);
+    voice::take_escape(ui, &voice);
+
     // `Some(other)`: send requested, `other` = the opposite of the setting while running.
     let mut send: Option<bool> = None;
     let input_id = ui.scope_id().with("composer_input");
@@ -121,12 +127,18 @@ pub fn show(ui: &mut egui::Ui, vm: &mut SessionVm, env: &Env) -> ComposerOut {
     let review_stop = vm.review_running.filter(|_| !vm.review_cancelling);
     let input_box = crate::ui::controls::message_box(focused).show(ui, |ui| {
         ui.horizontal_top(|ui| {
-            let extra = review_stop.map_or(0.0, |_| BUTTON_SIZE + ui.spacing().item_spacing.x);
+            let extra = review_stop.map_or(0.0, |_| BUTTON_SIZE + ui.spacing().item_spacing.x)
+                + voice::extra_width(ui, &voice);
             let w = (input_width(ui, streaming.then_some("")) - extra).max(40.0);
             // A pasted wall of text scrolls inside the box instead of growing the panel.
             let max_h = INPUT_MAX_ROWS as f32 * ui.text_style_height(&egui::TextStyle::Body);
-            let input_h = ui
-                .allocate_ui(egui::vec2(w, max_h), |ui| {
+            let input_h = if voice.active() {
+                // The input is the recording's: no text while the microphone is in use.
+                let h = INPUT_MIN_ROWS as f32 * ui.text_style_height(&egui::TextStyle::Body);
+                voice::panel(ui, egui::vec2(w, h), &voice);
+                h
+            } else {
+                ui.allocate_ui(egui::vec2(w, max_h), |ui| {
                     let scrolled = egui::ScrollArea::vertical()
                         .id_salt("composer_scroll")
                         .animated(false)
@@ -181,8 +193,13 @@ pub fn show(ui: &mut egui::Ui, vm: &mut SessionVm, env: &Env) -> ComposerOut {
                 })
                 .response
                 .rect
-                .height();
+                .height()
+            };
             side_buttons(ui, input_h, |ui| {
+                if voice.active() {
+                    voice::active_buttons(ui, &voice);
+                    return;
+                }
                 if streaming && stop_button(ui, "", t.composer_stop).clicked() {
                     vm.queued.clear();
                     let _ = env.cmd_tx.send(ManagerCmd::Interrupt { session_id: id });
@@ -203,6 +220,17 @@ pub fn show(ui: &mut egui::Ui, vm: &mut SessionVm, env: &Env) -> ComposerOut {
                     }
                 }
                 let can_send = (idle || running) && !vm.input.trim().is_empty() && !attaching;
+                // An empty, idle input offers the microphone where Send would be.
+                let mic = voice.installed && idle && !running && vm.input.trim().is_empty();
+                if mic {
+                    if voice::mic_button(ui, !voice.blocked && !attaching).clicked() {
+                        voice::request(ui.ctx(), voice::Request::Start(owner));
+                    }
+                    if voice.retry && voice::retry_button(ui).clicked() {
+                        voice::request(ui.ctx(), voice::Request::Retry(owner));
+                    }
+                    return;
+                }
                 let mut resp = send_button(ui, can_send);
                 if streaming {
                     let other = keymap::send_other_hint_key(env.send_on_enter);
@@ -223,6 +251,9 @@ pub fn show(ui: &mut egui::Ui, vm: &mut SessionVm, env: &Env) -> ComposerOut {
                         send = Some(true);
                     }
                 }
+                if voice.retry && voice::retry_button(ui).clicked() {
+                    voice::request(ui.ctx(), voice::Request::Retry(owner));
+                }
             });
         });
     });
@@ -242,6 +273,7 @@ pub fn show(ui: &mut egui::Ui, vm: &mut SessionVm, env: &Env) -> ComposerOut {
         });
     }
     if let Some(other) = send {
+        voice::request(ui.ctx(), voice::Request::Forget(owner));
         if let Some(memory) = SharedMemory::active(ui.ctx()) {
             memory.lock().clear_notice(WindowKind::Session(id));
         }

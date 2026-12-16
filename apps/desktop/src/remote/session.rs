@@ -27,6 +27,8 @@ pub(super) struct Args {
     pub net: NetOptions,
     /// Where a first picked UDP port is saved, so it stays the same from then on.
     pub settings: Option<std::path::PathBuf>,
+    /// The desktop's voice input, which transcribes the phone's recordings.
+    pub voice: super::voice::VoiceLink,
 }
 
 struct Run {
@@ -39,6 +41,10 @@ struct Run {
     launch: tokio::sync::watch::Receiver<super::Launch>,
     net: NetOptions,
     settings: Option<std::path::PathBuf>,
+    /// The phone's transcriptions as they finish.
+    voice_rx: UnboundedReceiver<HostMsg>,
+    /// Wakes the link when voice input became ready or stopped being.
+    voice_state: tokio::sync::watch::Receiver<super::voice::VoiceState>,
 }
 
 impl Run {
@@ -49,15 +55,20 @@ impl Run {
 }
 
 pub(super) async fn run(a: Args) {
+    let (voice_tx, voice_rx) = tokio::sync::mpsc::unbounded_channel();
+    let voice_state = a.voice.state.clone();
+    let dictations = super::voice::Dictations::new(a.voice, voice_tx);
     let mut r = Run {
         phase: a.phase,
         ctx: a.ctx,
         ctl_rx: a.ctl_rx,
         tee_rx: a.tee_rx,
-        relay: Relay::new(a.deps, a.seed, a.launch.clone()),
+        relay: Relay::new(a.deps, a.seed, a.launch.clone()).with_voice(dictations),
         launch: a.launch,
         net: a.net,
         settings: a.settings,
+        voice_rx,
+        voice_state,
     };
     let end = go(&mut r, a.bind).await;
     *a.tee.lock().unwrap_or_else(|e| e.into_inner()) = None;
@@ -256,7 +267,7 @@ async fn connected(r: &mut Run, host: &mut RemoteHost, initial_token: &str) -> b
     let code = host.sas_code();
     let net = host.net_info();
     let first = vec![
-        super::relay::Relay::hello(Some(initial_token.to_string())),
+        r.relay.hello(Some(initial_token.to_string())),
         r.relay.sessions().await,
         r.relay.launchers(),
     ];
@@ -296,7 +307,7 @@ async fn connected(r: &mut Run, host: &mut RemoteHost, initial_token: &str) -> b
                     link_up = true;
                     r.relay.clear_subscription();
                     let first = vec![
-                        super::relay::Relay::hello(Some(reconnect_token)),
+                        r.relay.hello(Some(reconnect_token)),
                         r.relay.sessions().await,
                         r.relay.launchers(),
                     ];
@@ -319,6 +330,21 @@ async fn connected(r: &mut Run, host: &mut RemoteHost, initial_token: &str) -> b
             }
             Ok(()) = r.launch.changed() => {
                 if link_up && !push(host, vec![r.relay.launchers()]) { return true; }
+            }
+            Some(done) = r.voice_rx.recv() => {
+                if link_up && !push(host, vec![done]) { return true; }
+            }
+            Ok(()) = r.voice_state.changed() => {
+                r.voice_state.borrow_and_update();
+                // `hello` carries `voice_ready`; the bundle is what every page version handles on a reconnect.
+                if link_up {
+                    let bundle = vec![
+                        r.relay.hello(None),
+                        r.relay.sessions().await,
+                        r.relay.launchers(),
+                    ];
+                    if !push(host, bundle) { return true; }
+                }
             }
             _ = ping.tick() => {
                 if link_up && !push(host, vec![HostMsg::Ping]) { return true; }

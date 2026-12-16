@@ -263,6 +263,10 @@
       "direct": {
         "title": "Mensajes directos al equipo",
         "desc": "En una Multisesión, los modelos pueden escribir a todo el equipo o solo a un compañero por su #handle."
+      },
+      "voice": {
+        "title": "Entrada de voz",
+        "desc": "Dicta los prompts por voz. 100% local: el habla se transcribe en tu dispositivo con whisper.cpp y el audio nunca sale de él. Funciona desde el compositor del escritorio y desde tu teléfono por Remote."
       }
     },
     "accountSafety": {
@@ -1606,6 +1610,23 @@
     "attaching": "Adjuntando {{name}}…",
     "attach_failed": "No se pudo adjuntar {{name}}: {{error}}",
     "attach_too_big": "{{name}} supera los {{mb}} MB",
+    "voice_dictate": "Dictar",
+    "voice_stop": "Detener y transcribir",
+    "voice_discard": "Descartar grabación",
+    "voice_cancel": "Cancelar transcripción",
+    "voice_retry": "Volver a transcribir la última grabación",
+    "voice_recording": "Grabando",
+    "voice_transcribing": "Transcribiendo en local…",
+    "voice_setup": "Configura la voz en Xade Desktop",
+    "voice_denied": "Se denegó el acceso al micrófono. Permítelo para esta página en la configuración del navegador y vuelve a intentarlo.",
+    "voice_no_mic": "No se encontró ningún micrófono",
+    "voice_capture_failed": "No se pudo grabar desde el micrófono",
+    "voice_nothing": "No se oyó nada",
+    "voice_busy": "El escritorio está transcribiendo. Inténtalo de nuevo en un momento.",
+    "voice_invalid": "No se pudo leer la grabación. Grábala de nuevo.",
+    "voice_too_large": "La grabación es demasiado larga. El límite es de 5 minutos.",
+    "voice_failed": "La transcripción falló. Pulsa reintentar para volver a intentarlo.",
+    "voice_background": "La grabación se detuvo al pasar la página a segundo plano. Pulsa reintentar para transcribirla.",
     "new_chat": "Nuevo chat",
     "new_chat_workspace": "Carpeta de trabajo",
     "new_chat_session": "Sesión",

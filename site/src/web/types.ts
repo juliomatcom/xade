@@ -102,7 +102,9 @@ export type RemoteDelta =
 export type HostMsg =
   | { type: "disconnect"; reason: string }
   | { type: "ping" }
-  | { type: "hello"; xade_version: string; protocol_version: number; reconnect_token?: string | null }
+  | { type: "hello"; xade_version: string; protocol_version: number; reconnect_token?: string | null; voice_ready?: boolean }
+  | { type: "transcribed"; job_id: string; text: string }
+  | { type: "transcribe_failed"; job_id: string; error: string }
   | { type: "sessions"; items: RemoteSessionSummary[] }
   | {
       type: "session_snapshot";
@@ -136,6 +138,8 @@ export type ClientMsg =
   | { type: "pause" }
   | { type: "resume" }
   | { type: "upload"; upload_id: string; name: string; index: number; total: number; data: string }
+  | { type: "transcribe"; job_id: string; index: number; total: number; data: string }
+  | { type: "cancel_transcribe"; job_id: string }
   | { type: "new_session"; request_id: string; workspace_id: string; provider: string; model?: string }
   | { type: "new_multi"; request_id: string; workspace_id: string; team_id: string }
   | { type: "close"; id: string; kind: SessionKind }

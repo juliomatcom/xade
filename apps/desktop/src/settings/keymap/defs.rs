@@ -185,6 +185,13 @@ pub(super) static DEFS: &[Def] = &[
         Title::new(|t| t.keymap_toggle_auto),
         "cmd+shift+a",
     ),
+    row(
+        "toggle_voice",
+        Action::ToggleVoice,
+        Group::Chat,
+        Title::new(|t| t.keymap_toggle_voice),
+        "cmd+shift+m",
+    ),
     focus("focus_window_1", 1, "cmd+1"),
     focus("focus_window_2", 2, "cmd+2"),
     focus("focus_window_3", 3, "cmd+3"),

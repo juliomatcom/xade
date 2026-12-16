@@ -13,6 +13,7 @@ use xade_local::DEFAULT_DISABLED_TOOLS;
 use crate::i18n::Locale;
 use crate::settings::keymap::{self, Keymap};
 use crate::settings::theme::{Mode, Palette};
+use crate::voice::models::DEFAULT_MODEL_ID;
 
 mod file;
 mod fonts;
@@ -137,6 +138,13 @@ pub struct Config {
     pub remote_port_mapping: bool,
     /// `remote.worker_url`: where the phone posts its sealed answer; `""` turns it off (`None`).
     pub remote_worker_url: Option<String>,
+    /// `voice.cli_path`: the `whisper-cli` to run; `None` looks for `whisper-cli` and
+    /// `whisper-cpp` on the usual folders.
+    pub voice_cli_path: Option<String>,
+    /// `voice.model`: a preset id (`voice::models::PRESETS`) or the path of a ggml model file.
+    pub voice_model: String,
+    /// `voice.language`: `"auto"` or a two or three letter ISO 639 code.
+    pub voice_language: String,
     pub shortcuts: Arc<Keymap>,
     /// The interface language; `None` is `"auto"`, the system's (`i18n::system_locale`).
     pub language: Option<Locale>,
@@ -195,20 +203,15 @@ impl Default for Config {
             remote_udp_port: 0,
             remote_port_mapping: true,
             remote_worker_url: Some(xade_remote::worker::DEFAULT_URL.into()),
+            voice_cli_path: None,
+            voice_model: DEFAULT_MODEL_ID.to_string(),
+            voice_language: "auto".to_string(),
             shortcuts: Arc::default(),
             language: None,
             theme_mode: Mode::default(),
             theme: Palette::default(),
             theme_light: Palette::preset(Mode::Light),
         }
-    }
-}
-
-/// `~/…` as the user wrote it, under their home folder.
-fn expand_home(path: &str) -> PathBuf {
-    match (path.strip_prefix("~/"), dirs::home_dir()) {
-        (Some(rest), Some(home)) => home.join(rest),
-        _ => PathBuf::from(path),
     }
 }
 
@@ -300,7 +303,8 @@ impl Config {
             None | Some(Value::Null) => {}
             Some(Value::String(s)) => {
                 let shell = s.trim();
-                cfg.terminal_shell = (!shell.is_empty()).then(|| expand_home(shell));
+                cfg.terminal_shell =
+                    (!shell.is_empty()).then(|| xade_core::proc::expand_home(shell));
             }
             Some(_) => return Err("terminal_shell must be null or a program path".into()),
         }
@@ -404,6 +408,39 @@ impl Config {
                 }
             }
             Some(_) => return Err("remote must be an object".into()),
+        }
+        match obj.get("voice") {
+            None | Some(Value::Null) => {}
+            Some(Value::Object(block)) => {
+                match block.get("cli_path") {
+                    None | Some(Value::Null) => {}
+                    Some(Value::String(s)) => {
+                        let path = s.trim();
+                        cfg.voice_cli_path = (!path.is_empty()).then(|| path.to_string());
+                    }
+                    Some(_) => return Err("voice.cli_path must be null or a program path".into()),
+                }
+                match block.get("model") {
+                    None | Some(Value::Null) => {}
+                    Some(Value::String(s)) if !s.trim().is_empty() => {
+                        cfg.voice_model = s.trim().to_string();
+                    }
+                    Some(_) => return Err("voice.model must be a model name or a file path".into()),
+                }
+                match block.get("language") {
+                    None | Some(Value::Null) => {}
+                    Some(Value::String(s)) if crate::voice::valid_language(s.trim()) => {
+                        cfg.voice_language = s.trim().to_string();
+                    }
+                    Some(_) => {
+                        return Err(
+                            "voice.language must be \"auto\" or a language code such as \"en\""
+                                .into(),
+                        )
+                    }
+                }
+            }
+            Some(_) => return Err("voice must be a block of settings".into()),
         }
         match obj.get("shortcuts") {
             None => {}

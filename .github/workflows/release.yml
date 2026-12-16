@@ -128,7 +128,7 @@ jobs:
         run: |
           if command -v apt-get >/dev/null && sudo -n true 2>/dev/null; then
             sudo apt-get update
-            sudo apt-get install -y --no-install-recommends libxkbcommon-dev libwayland-dev pkg-config
+            sudo apt-get install -y --no-install-recommends libxkbcommon-dev libwayland-dev libasound2-dev pkg-config
           fi
       - name: Bundle Xade-linux-${{ matrix.arch }}.tar.gz
         run: ./scripts/bundle-linux.sh "$PWD/dist"

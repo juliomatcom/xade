@@ -1,7 +1,7 @@
 //! Traditional Chinese (Taiwan). Fields left out read as English. Drawn with a system CJK font
 //! that `settings::config::cjk_font` finds off the UI thread.
 
-use super::{agents, app, chat, schedules, settings, ui, windows, workspace, Strings, EN};
+use super::{agents, app, chat, schedules, settings, ui, voice, windows, workspace, Strings, EN};
 
 // `..EN` stays: a field added later falls back to English until translated.
 #[allow(clippy::needless_update, clippy::format_in_format_args)]
@@ -386,6 +386,7 @@ pub const ZH_TW: Strings = Strings {
         keymap_send_other: "執行中以另一種方式傳送（排隊／引導）",
         keymap_stop: "停止目前的回合",
         keymap_toggle_auto: "切換自動模式（目前工作階段）",
+        keymap_toggle_voice: "口述：開始或停止語音輸入（目前工作階段）",
         keymap_next_window: "下一個視窗",
         keymap_prev_window: "上一個視窗",
         keymap_maximize: "最大化／還原目前聚焦的視窗",
@@ -472,6 +473,52 @@ pub const ZH_TW: Strings = Strings {
         selection_quote: "引用",
         selection_search: "用 Google 搜尋",
         ..ui::EN
+    },
+    voice: voice::Strings {
+        mic_tip: "口述",
+        stop_tip: "停止並轉寫",
+        discard_tip: "捨棄錄音",
+        cancel_tip: "取消轉寫",
+        retry_tip: "重新轉寫上一段錄音",
+        transcribing: "正在本機轉寫\u{2026}",
+        nothing_heard: "沒有聽到內容",
+        no_microphone: "找不到麥克風",
+        mic_denied: "無法存取麥克風。請在系統的隱私權設定中允許 Xade 使用。",
+        mic_denied_mac: "無法存取麥克風。請在 系統設定 \u{203a} 隱私權與安全性 \u{203a} 麥克風 中允許 Xade。",
+        capture_failed: |reason| format!("錄音失敗：{reason}"),
+        transcribe_failed: |reason| format!("{reason}。錄音已保留：請使用重試。"),
+        busy: "語音輸入忙碌中，請稍後再試。",
+        target_gone: "文字無處可去：其視窗已關閉。",
+        download_failed: |reason| format!("模型下載失敗：{reason}"),
+        setup_title: "語音輸入",
+        local_note: "100% 本機處理 \u{2014} 音訊永遠不會離開您的裝置。",
+        engine_title: "引擎",
+        engine_found: |path| format!("已找到 whisper-cli：{path}"),
+        engine_missing: "找不到 whisper-cli。",
+        install_mac: "使用以下指令安裝：brew install whisper-cpp",
+        install_linux: "請以套件管理員安裝 whisper.cpp（Arch 請從 AUR 安裝），使 whisper-cli 位於 PATH 中。",
+        install_windows: "請從 github.com/ggml-org/whisper.cpp 下載發行版，解壓縮後在 settings.json 中將 voice.cli_path 設為 whisper-cli.exe。",
+        recheck: "重新檢查",
+        models_title: "模型",
+        model_size: |mb| format!("{mb} MB"),
+        hint_balanced: "建議選擇",
+        hint_accurate: "最準確；搭配 GPU 效果最佳",
+        hint_light: "最快，準確度較低",
+        model_ready: "就緒",
+        download: "下載",
+        downloading: |done, total| format!("{done} / {total} MB"),
+        cancel_download: "取消",
+        language_title: "語言",
+        language_auto: "自動偵測",
+        use_file: "使用現有檔案\u{2026}",
+        custom_model: |path| format!("使用 {path}"),
+        done: "完成",
+        status_name: "語音（whisper-cli）",
+        status_checking: "檢查中\u{2026}",
+        status_ready: "就緒",
+        status_no_engine: "未安裝 whisper-cli",
+        status_no_model: "尚未下載模型",
+        status_setup: "設定\u{2026}",
     },
     windows: windows::Strings {
         win_expand: "展開",
@@ -597,6 +644,7 @@ pub const ZH_TW: Strings = Strings {
         menu_refresh_sessions: "重新整理工作階段",
         menu_stop_turn: "停止回合",
         menu_toggle_auto: "切換自動模式",
+        menu_toggle_voice: "口述",
         menu_fork_session: "分岔工作階段",
         menu_promote_multi: "以多工作階段繼續",
         menu_files: "檔案",

@@ -59,7 +59,7 @@ impl Xade {
         size: impl Into<Vec2>,
         history: &[(&str, &[(Role, &str)])],
     ) -> Self {
-        Self::build(files, size, history, None, None, None)
+        Self::build(files, size, history, None, None, None, None)
     }
 
     /// Like `start_with`, over a data folder that already holds `settings` as its `settings.json`.
@@ -69,12 +69,12 @@ impl Xade {
         history: &[(&str, &[(Role, &str)])],
         settings: &str,
     ) -> Self {
-        Self::build(files, size, history, None, Some(settings), None)
+        Self::build(files, size, history, None, Some(settings), None, None)
     }
 
     /// Like `start`, over a data folder that already holds `settings` as its `settings.json`.
     pub fn start_with_settings(size: impl Into<Vec2>, settings: &str) -> Self {
-        Self::build(&[], size, &[], None, Some(settings), None)
+        Self::build(&[], size, &[], None, Some(settings), None, None)
     }
 
     /// Like `start`, with a Local provider built over the data folder by `local`: the way a test
@@ -84,7 +84,7 @@ impl Xade {
         size: impl Into<Vec2>,
         local: impl FnOnce(&Path) -> Arc<xade_local::LocalProvider> + 'static,
     ) -> Self {
-        Self::build(files, size, &[], Some(Box::new(local)), None, None)
+        Self::build(files, size, &[], Some(Box::new(local)), None, None, None)
     }
 
     /// Like `start`, with a model that offers Computer Use, run by `computer`.
@@ -92,7 +92,13 @@ impl Xade {
         size: impl Into<Vec2>,
         computer: xade_computer::ComputerController,
     ) -> Self {
-        Self::build(&[], size, &[], None, None, Some(computer))
+        Self::build(&[], size, &[], None, None, Some(computer), None)
+    }
+
+    /// Like `start`, with voice input recording and transcribing through `voice` instead of a
+    /// real microphone and `whisper-cli`.
+    pub fn start_with_voice(size: impl Into<Vec2>, voice: xade::voice::VoiceFakes) -> Self {
+        Self::build(&[], size, &[], None, None, None, Some(voice))
     }
 
     /// Starts the app as the very first launch: a new, empty data folder (no settings, no saved
@@ -136,6 +142,7 @@ impl Xade {
         local: Option<LocalBuilder>,
         settings: Option<&str>,
         computer: Option<xade_computer::ComputerController>,
+        voice: Option<xade::voice::VoiceFakes>,
     ) -> Self {
         isolate();
         // Under the target dir, not the system temp dir: imports skip temp dirs.
@@ -176,6 +183,7 @@ impl Xade {
             xade::backend_with(&dir.join("data"), providers).expect("backend starts");
         launch.local = local.clone();
         launch.computer = computer;
+        launch.voice = voice;
         let ui = Harness::builder()
             .with_size(size)
             // Background tasks (git, tree, running polls) wake the UI via `Bridge::send`, so a

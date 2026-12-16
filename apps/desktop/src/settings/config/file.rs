@@ -50,6 +50,14 @@ pub(super) fn defaults_json() -> String {
             json_object([("udp_port", value(0)), ("port_mapping", value(true))]),
         ),
         (
+            "voice",
+            json_object([
+                ("cli_path", value(Value::Null)),
+                ("model", value(DEFAULT_MODEL_ID)),
+                ("language", value("auto")),
+            ]),
+        ),
+        (
             "local_ai",
             json_object([(
                 "disabled_tools",
@@ -246,6 +254,30 @@ pub(super) fn with_remote_udp_port(text: &str, port: u16) -> Result<String, Stri
     block.insert("udp_port".into(), Value::from(port));
     let raw = json_object(block.iter().map(|(k, v)| (k.as_str(), v.to_string())));
     with_raw_key(text, &object, "remote", &raw)
+}
+
+/// Sets `voice.<key>` (`cli_path`, `model` or `language`; `None` is `null`), keeping the block's
+/// other keys. Blocking.
+pub fn save_voice_key(path: &Path, key: &str, value: Option<&str>) -> Result<(), String> {
+    let path = std::fs::canonicalize(path).map_err(|e| format!("cannot read settings ({e})"))?;
+    let text = std::fs::read_to_string(&path).map_err(|e| format!("cannot read settings ({e})"))?;
+    let next = with_voice_key(&text, key, value)?;
+    crate::workspace::editor::write_atomic(&path, &next)
+        .map_err(|e| format!("could not write settings ({e})"))
+}
+
+/// `text` with `voice.<key>` set; the `voice` block is rewritten in place (or added first) with its
+/// other keys kept.
+pub(super) fn with_voice_key(text: &str, key: &str, value: Option<&str>) -> Result<String, String> {
+    let object: serde_json::Map<String, Value> =
+        serde_json::from_str(text).map_err(|e| format!("settings.json is invalid ({e})"))?;
+    let mut block = match object.get("voice") {
+        Some(Value::Object(b)) => b.clone(),
+        _ => serde_json::Map::new(),
+    };
+    block.insert(key.into(), value.map_or(Value::Null, Value::from));
+    let raw = json_object(block.iter().map(|(k, v)| (k.as_str(), v.to_string())));
+    with_raw_key(text, &object, "voice", &raw)
 }
 
 fn save_string_key(path: &Path, key: &str, value: &str) -> Result<(), String> {

@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use xade_core::ids::ProviderId;
 use xade_core::model::SessionStatus;
 
-pub const PROTOCOL_VERSION: u32 = 3;
+pub const PROTOCOL_VERSION: u32 = 4;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -257,6 +257,11 @@ pub enum HostMsg {
         /// WebRTC without scanning a new QR code or asking for Allow again.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         reconnect_token: Option<String>,
+        /// Whether the desktop can turn speech into text now (since protocol 4); absent from an
+        /// older desktop, which has no voice input. A change is sent as a fresh `hello` (with the
+        /// sessions and launchers), which every page version already handles.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        voice_ready: Option<bool>,
     },
     Sessions {
         items: Vec<RemoteSessionSummary>,
@@ -320,6 +325,16 @@ pub enum HostMsg {
         id: String,
         kind: SessionKind,
         pages: Vec<OlderPage>,
+    },
+    /// The text of a `Transcribe`: the phone puts it in its own input and never sends it by
+    /// itself. Since protocol 4.
+    Transcribed {
+        job_id: String,
+        text: String,
+    },
+    TranscribeFailed {
+        job_id: String,
+        error: String,
     },
 }
 
@@ -397,6 +412,20 @@ pub enum ClientMsg {
         id: String,
         kind: SessionKind,
     },
+    /// One piece of a recording to turn into text, sent in order (`index` from 0 to `total - 1`,
+    /// `data` base64 of the bytes of one 16 kHz mono 16-bit WAV file). It is held in memory only,
+    /// never saved or attached to a session. Answered by `Transcribed` or `TranscribeFailed`.
+    /// Since protocol 4.
+    Transcribe {
+        job_id: String,
+        index: u32,
+        total: u32,
+        data: String,
+    },
+    /// Drops the recording `job_id` and stops its transcription. Since protocol 4.
+    CancelTranscribe {
+        job_id: String,
+    },
     /// The phone user explicitly ended the session: stop sharing and invalidate reconnect.
     Disconnect,
 }
@@ -451,6 +480,15 @@ mod tests {
                 xade_version: "0.29.2".into(),
                 protocol_version: PROTOCOL_VERSION,
                 reconnect_token: Some("0123456789abcdef0123456789abcdef".into()),
+                voice_ready: Some(true),
+            },
+            HostMsg::Transcribed {
+                job_id: "j".into(),
+                text: "hello there".into(),
+            },
+            HostMsg::TranscribeFailed {
+                job_id: "j".into(),
+                error: "no engine".into(),
             },
             HostMsg::Sessions {
                 items: vec![summary],
@@ -554,12 +592,64 @@ mod tests {
             ClientMsg::ResumeBroadcasts {
                 multi_id: "a".into(),
             },
+            ClientMsg::Transcribe {
+                job_id: "j".into(),
+                index: 1,
+                total: 3,
+                data: "UklGRg==".into(),
+            },
+            ClientMsg::CancelTranscribe { job_id: "j".into() },
             ClientMsg::Disconnect,
         ] {
             let s = serde_json::to_string(&m).unwrap();
             assert_eq!(serde_json::from_str::<ClientMsg>(&s).unwrap(), m);
         }
         assert!(serde_json::from_str::<ClientMsg>(r#"{"type":"nope"}"#).is_err());
+    }
+
+    #[test]
+    fn voice_fields_are_absent_from_an_older_hello_and_stable_on_the_wire() {
+        // A desktop before protocol 4 sends no `voice_ready`; a phone reads that as no voice.
+        let old: HostMsg = serde_json::from_value(json!({
+            "type":"hello","xade_version":"0.35.0","protocol_version":3
+        }))
+        .unwrap();
+        assert!(matches!(
+            old,
+            HostMsg::Hello {
+                voice_ready: None,
+                ..
+            }
+        ));
+        let none = serde_json::to_value(HostMsg::Hello {
+            xade_version: "1".into(),
+            protocol_version: 4,
+            reconnect_token: None,
+            voice_ready: None,
+        })
+        .unwrap();
+        assert!(none.get("voice_ready").is_none());
+        assert_eq!(
+            serde_json::to_value(HostMsg::TranscribeFailed {
+                job_id: "j".into(),
+                error: "e".into()
+            })
+            .unwrap(),
+            json!({"type":"transcribe_failed","job_id":"j","error":"e"})
+        );
+        let c: ClientMsg = serde_json::from_value(
+            json!({"type":"transcribe","job_id":"j","index":0,"total":1,"data":"AA=="}),
+        )
+        .unwrap();
+        assert_eq!(
+            c,
+            ClientMsg::Transcribe {
+                job_id: "j".into(),
+                index: 0,
+                total: 1,
+                data: "AA==".into()
+            }
+        );
     }
 
     #[test]

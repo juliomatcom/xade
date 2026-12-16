@@ -30,6 +30,11 @@ Xade Code reads `settings.json` from its data folder (`<data dir>/xade/`, or `XA
 | `theme_mode` | `"dark"` | `"dark"` or `"light"`. The menu's Theme item writes it. |
 | `theme` | see below | Dark theme colors by key. |
 | `theme_light` | see below | Light theme colors by key. |
+| `voice.cli_path` | `null` | Path of the `whisper-cli` program (whisper.cpp). `null` looks for `whisper-cli` then `whisper-cpp` on PATH, `~/.local/bin`, `/opt/homebrew/bin` and `/usr/local/bin`. |
+| `voice.model` | `"small-q5_1"` | A model preset id: `"small-q5_1"`, `"large-v3-turbo-q5_0"` or `"base"`; or the path of a ggml model file. |
+| `voice.language` | `"auto"` | `"auto"` or an ISO 639 code such as `"en"`, `"es"`. |
+
+Voice input is 100% local: audio is recorded on the device, transcribed by whisper-cli and never leaves the computer; models download only when you press Download in the Voice input dialog.
 
 ## Local AI prompt size
 
@@ -102,6 +107,7 @@ While Computer Use is on, `Ctrl+Alt+Shift+K` (`⌃⌥⇧K` on macOS) works from 
 | `send_other` | `cmd+shift+enter` | Send the other way while running (queue / steer) |
 | `stop` | `cmd+period` | Stop the current turn |
 | `toggle_auto` | `cmd+shift+a` | Toggle Auto mode (focused session) |
+| `toggle_voice` | `cmd+shift+m` | Dictate: start or stop voice input in the focused session (the transcribed text is appended to the composer and never sent automatically) |
 
 **Layout**
 

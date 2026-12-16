@@ -28,6 +28,14 @@ The page is updated with each Xade Code release. When the page and your desktop 
 
 The phone never sees your settings, credentials or quota. Typed text and screenshots from Computer Use are not sent: the phone sees the same cleaned records the transcript stores.
 
+## Voice input (protocol 4)
+
+The phone can dictate a prompt. Transcription is local only: audio goes from the phone to the desktop over the encrypted link, is transcribed by the desktop's `whisper-cli`, and is never saved. The transcript returns to the phone only; it is never inserted into a desktop composer.
+
+- Host `hello.voice_ready` reports whether desktop voice input is ready; a change is sent as a fresh `hello` (with sessions and launchers). The phone shows the mic only when protocol 4 is negotiated and voice is ready.
+- Client `transcribe` {job_id, index, total, data}: ordered base64 WAV pieces (16 kHz mono, 10 MB cap, held in memory). Client `cancel_transcribe` stops a job. A pause, a lost link or a disconnect also cancels the connection's jobs.
+- Host `transcribed` {job_id, text} on success; `transcribe_failed` {job_id, error} with one of `not_ready`, `busy`, `nothing_heard`, `invalid_audio`, `too_large`, `bad_pieces`, `failed`.
+
 ## Privacy
 
 - **Sessions never touch a server:** Once connected, all chat traffic goes straight between your phone and your computer over an encrypted peer-to-peer WebRTC link. Chats, prompts and all session data never go through the relay or any server; the relay carries only the encrypted connection setup (see below). STUN requests to `stun.cloudflare.com:3478` are still sent during pairing only.

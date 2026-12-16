@@ -43,6 +43,7 @@ impl App {
             Action::ToggleAuto => self
                 .auto_target()
                 .is_some_and(|id| self.sessions.contains_key(&id)),
+            Action::ToggleVoice => self.voice_toggle_enabled(),
             _ => true,
         }
     }
@@ -202,6 +203,7 @@ impl App {
                     });
                 }
             }
+            Action::ToggleVoice => self.toggle_voice(),
             Action::Shortcuts => self.keymaps_open = !self.keymaps_open,
             #[cfg(debug_assertions)]
             Action::DebugPanic => panic!("forced panic (debug key)"),

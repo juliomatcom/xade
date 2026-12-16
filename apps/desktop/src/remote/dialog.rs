@@ -115,7 +115,8 @@ pub fn start(app: &mut App, ctx: &egui::Context) {
         worker: app.config.remote_worker_url.clone(),
     };
     let settings = app.settings_path();
-    app.remote.start(&rt, ctx, deps, seed, net, settings);
+    let voice = app.voice.link();
+    app.remote.start(&rt, ctx, deps, seed, net, settings, voice);
     app.remote.sync_launch(app);
 }
 

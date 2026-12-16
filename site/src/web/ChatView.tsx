@@ -6,6 +6,9 @@ import { CliIcon } from "./Providers.tsx";
 import { buildTeamFeed, handleCompletions, liveMembers, setTargetPrefix } from "./team.ts";
 import { MAX_UPLOAD } from "./upload.ts";
 import { olderCursors } from "./store.ts";
+import { MicButton, RetryButton, useVoice, VoicePanel } from "./Voice.tsx";
+import type { VoiceApi } from "./Voice.tsx";
+import { appendTranscript } from "./voice.ts";
 import type { Opened, Thread } from "./store.ts";
 import type { ClientMsg, OlderCursor, RemoteMessage, RemotePermission, RemoteSessionSummary } from "./types.ts";
 
@@ -92,6 +95,8 @@ export function ChatView(props: {
   close?: () => void;
   /** Pages back the threads named; absent on desktops that send whole transcripts. */
   loadOlder?: (cursors: OlderCursor[]) => void;
+  /** Voice input; absent when the desktop is older than protocol 4 or never said it has voice. */
+  voice?: VoiceApi;
 }) {
   const t = useT();
   const { opened, summary, send } = props;
@@ -164,6 +169,16 @@ export function ChatView(props: {
     area.current?.focus();
   };
 
+  // A transcript lands in the input, then the input gets the focus (it is not on screen while recording).
+  const [focusInput, setFocusInput] = useState(0);
+  const voice = useVoice(props.voice, opened.id, (spoken) => {
+    setText((prev) => appendTranscript(prev, spoken));
+    setFocusInput((n) => n + 1);
+  });
+  useEffect(() => {
+    if (focusInput > 0) area.current?.focus();
+  }, [focusInput]);
+
   const [note, setNote] = useState<string | null>(null);
   const [attaching, setAttaching] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -192,6 +207,7 @@ export function ChatView(props: {
     const t = text.trim();
     if (!t) return;
     setNote(null);
+    voice.forget();
     send({ type: "send", id: opened.id, kind: opened.kind, text: t, steer: !isMulti && running });
     setText("");
     stick.current = true;
@@ -316,6 +332,11 @@ export function ChatView(props: {
           </div>
         )}
         {note && <p className="muted small attach-note">{note}</p>}
+        {voice.notice && (
+          <p className="muted small attach-note" role="status">
+            {voice.notice}
+          </p>
+        )}
         <form
           className="composer"
           onSubmit={(e) => {
@@ -330,7 +351,7 @@ export function ChatView(props: {
                 className="attach"
                 aria-label={t("attach")}
                 title={t("attach")}
-                disabled={attaching}
+                disabled={attaching || voice.busy}
                 onClick={() => fileInput.current?.click()}
               >
                 <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -350,31 +371,43 @@ export function ChatView(props: {
               />
             </>
           )}
-          <textarea
-            ref={area}
-            rows={1}
-            value={text}
-            placeholder={isMulti ? t("placeholder_team") : t("placeholder")}
-            onChange={(e) => setText(e.target.value)}
-            onKeyDown={(e) => {
-              if (completions.length > 0 && (e.key === "Tab" || e.key === "Enter") && !e.shiftKey) {
-                e.preventDefault();
-                pickHandle(completions[0]);
-                return;
-              }
-              if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && matchMedia("(hover: hover)").matches) {
-                e.preventDefault();
-                submit();
-              }
-            }}
-          />
-          <button type="submit" className="primary send" aria-label={t("send")} title={t("send")} disabled={!text.trim()}>
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="M12 19V5M5 12l7-7 7 7" />
-            </svg>
-          </button>
+          {voice.busy ? (
+            <VoicePanel v={voice} />
+          ) : (
+            <textarea
+              ref={area}
+              rows={1}
+              value={text}
+              placeholder={isMulti ? t("placeholder_team") : t("placeholder")}
+              onChange={(e) => setText(e.target.value)}
+              onKeyDown={(e) => {
+                if (completions.length > 0 && (e.key === "Tab" || e.key === "Enter") && !e.shiftKey) {
+                  e.preventDefault();
+                  pickHandle(completions[0]);
+                  return;
+                }
+                if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && matchMedia("(hover: hover)").matches) {
+                  e.preventDefault();
+                  submit();
+                }
+              }}
+            />
+          )}
+          {/* One slot, by priority: recording or transcribing (their own controls) > the turn's Stop > Send > Mic. */}
+          {!voice.busy && props.voice && voice.hasBuffer && <RetryButton onClick={voice.retry} />}
+          {!voice.busy && props.voice && !running && !text.trim() ? (
+            <MicButton onClick={voice.begin} />
+          ) : (
+            !voice.busy && (
+              <button type="submit" className="primary send" aria-label={t("send")} title={t("send")} disabled={!text.trim()}>
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M12 19V5M5 12l7-7 7 7" />
+                </svg>
+              </button>
+            )
+          )}
           {/* Stop always sits rightmost, as on the desktop. */}
-          {running && (
+          {running && !voice.busy && (
             <button type="button" className="stop" aria-label={t("stop")} title={t("stop")} onClick={() => send({ type: "interrupt", id: opened.id, kind: opened.kind })}>
               <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
                 <rect x="5" y="5" width="14" height="14" fill="currentColor" />

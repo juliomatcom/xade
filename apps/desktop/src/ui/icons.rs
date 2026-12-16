@@ -62,6 +62,7 @@ pub const SECURE: &str = "\u{10E40C}"; // shield-check
 pub const STAR: &str = "\u{10E46A}"; // star
 pub const COMPUTER: &str = "\u{10E1DC}"; // cursor
 pub const SCHEDULE: &str = "\u{10E19A}"; // clock
+pub const MIC: &str = "\u{10E326}"; // microphone
 
 /// `"{icon} {label}"`.
 pub fn with(icon: &str, label: &str) -> String {
@@ -130,6 +131,7 @@ mod tests {
             STAR,
             COMPUTER,
             SCHEDULE,
+            MIC,
         ];
         // Every font the app can set, including the one it falls back to when a family fails.
         for family in [None, Some(config::BUNDLED_FONT), Some("No Such Family")] {

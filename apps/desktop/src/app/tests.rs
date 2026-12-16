@@ -8,6 +8,7 @@ mod files;
 mod providers;
 mod sessions;
 mod settings;
+mod voice;
 mod windows;
 
 fn key(key: egui::Key) -> egui::Event {

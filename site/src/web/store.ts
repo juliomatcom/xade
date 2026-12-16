@@ -47,6 +47,8 @@ export interface State {
   protocol: number;
   /// The desktop's Xade Code version, from its hello ("" before it).
   desktopVersion: string;
+  /// Whether the desktop can transcribe now; null when it never said (before protocol 4).
+  voiceReady: boolean | null;
   sessions: RemoteSessionSummary[];
   opened: Opened | null;
   /// The desktop could not open the session just asked for.
@@ -55,7 +57,7 @@ export interface State {
   launchers: Launchers | null;
 }
 
-export const initialState: State = { hello: false, protocol: 0, desktopVersion: "", sessions: [], opened: null, notice: null, launchers: null };
+export const initialState: State = { hello: false, protocol: 0, desktopVersion: "", voiceReady: null, sessions: [], opened: null, notice: null, launchers: null };
 
 const emptyThread = (status: RemoteStatus = "idle"): Thread => ({
   status,
@@ -126,6 +128,8 @@ export function reduce(state: State, msg: HostMsg): State {
     case "upload_failed":
     case "created":
     case "create_failed":
+    case "transcribed":
+    case "transcribe_failed":
       return state;
     case "older":
       if (!state.opened || state.opened.id !== msg.id) return state;
@@ -135,7 +139,7 @@ export function reduce(state: State, msg: HostMsg): State {
       return { ...state, launchers };
     }
     case "hello":
-      return { ...state, hello: true, protocol: msg.protocol_version, desktopVersion: msg.xade_version };
+      return { ...state, hello: true, protocol: msg.protocol_version, desktopVersion: msg.xade_version, voiceReady: msg.voice_ready ?? null };
     case "sessions": {
       // The sidebar's status also drives the open session's header and composer.
       const items = msg.items;
@@ -186,6 +190,9 @@ export function reduce(state: State, msg: HostMsg): State {
         return msg.event.type === "error" && !msg.event.member_id ? { ...state, notice: msg.event.message } : state;
       }
       return { ...state, opened: applyEvent(state.opened, msg.event) };
+    default:
+      // A message this page does not know (a newer desktop) changes nothing.
+      return state;
   }
 }
 

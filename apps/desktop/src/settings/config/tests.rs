@@ -380,7 +380,7 @@ fn invalid_content_is_an_error() {
         r#"{"shortcuts":[]}"#,
         r#"{"shortcuts":{"new_session":"cmd+"}}"#,
         r#"{"shortcuts":{"no_such_action":"cmd+j"}}"#,
-        r#"{"shortcuts":{"new_session":"cmd+n"}}"#,
+        r#"{"shortcuts":{"new_session":"cmd+j","new_file":"cmd+j"}}"#,
     ] {
         assert!(Config::parse(bad).is_err(), "{bad:?}");
     }
@@ -831,4 +831,76 @@ fn remote_udp_port_is_saved_into_the_remote_block() {
     let c =
         Config::parse(&file::with_remote_udp_port(&file::defaults_json(), 47832).unwrap()).unwrap();
     assert_eq!(c.remote_udp_port, 47832);
+}
+
+#[test]
+fn voice_block_sets_the_binary_model_and_language() {
+    let d = Config::default();
+    assert_eq!(
+        (
+            d.voice_cli_path.as_deref(),
+            d.voice_model.as_str(),
+            d.voice_language.as_str()
+        ),
+        (None, "small-q5_1", "auto")
+    );
+    let c = Config::parse(
+        r#"{"voice":{"cli_path":" /opt/whisper/whisper-cli ","model":"large-v3-turbo-q5_0","language":"es"}}"#,
+    )
+    .unwrap();
+    assert_eq!(
+        c.voice_cli_path.as_deref(),
+        Some("/opt/whisper/whisper-cli")
+    );
+    assert_eq!(
+        (c.voice_model.as_str(), c.voice_language.as_str()),
+        ("large-v3-turbo-q5_0", "es")
+    );
+    // A key left out, `null`, or the whole block missing keeps the defaults; a blank path is none.
+    for text in [
+        "{}",
+        r#"{"voice":null}"#,
+        r#"{"voice":{}}"#,
+        r#"{"voice":{"cli_path":null,"model":null,"language":null}}"#,
+        r#"{"voice":{"cli_path":""}}"#,
+    ] {
+        assert_eq!(Config::parse(text).unwrap(), Config::default(), "{text}");
+    }
+    let own = Config::parse(r#"{"voice":{"model":"~/models/ggml-medium.bin"}}"#).unwrap();
+    assert_eq!(own.voice_model, "~/models/ggml-medium.bin");
+    for bad in [
+        r#"{"voice":true}"#,
+        r#"{"voice":{"cli_path":3}}"#,
+        r#"{"voice":{"model":""}}"#,
+        r#"{"voice":{"model":false}}"#,
+        r#"{"voice":{"language":"english"}}"#,
+        r#"{"voice":{"language":"-m"}}"#,
+        r#"{"voice":{"language":"EN"}}"#,
+        r#"{"voice":{"language":""}}"#,
+    ] {
+        assert!(Config::parse(bad).is_err(), "{bad}");
+    }
+}
+
+#[test]
+fn voice_keys_are_saved_into_the_voice_block() {
+    let text = file::with_voice_key(&file::defaults_json(), "language", Some("es")).unwrap();
+    let text = file::with_voice_key(&text, "model", Some("medium-q5_0")).unwrap();
+    let text = file::with_voice_key(&text, "cli_path", Some("/opt/whisper-cli")).unwrap();
+    let c = Config::parse(&text).unwrap();
+    assert_eq!(
+        (
+            c.voice_cli_path.as_deref(),
+            c.voice_model.as_str(),
+            c.voice_language.as_str()
+        ),
+        (Some("/opt/whisper-cli"), "medium-q5_0", "es")
+    );
+    // `None` clears the path; a file with no `voice` block gets one; the rest is kept.
+    let cleared = file::with_voice_key(&text, "cli_path", None).unwrap();
+    assert_eq!(Config::parse(&cleared).unwrap().voice_cli_path, None);
+    let added = file::with_voice_key(r#"{"font_size":15}"#, "language", Some("pl")).unwrap();
+    let c = Config::parse(&added).unwrap();
+    assert_eq!(c.voice_language, "pl");
+    assert_eq!(c.font_size, 15.0);
 }

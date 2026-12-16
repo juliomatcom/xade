@@ -2,6 +2,7 @@
 
 pub mod dialogs;
 pub mod errors;
+pub mod voice;
 
 mod database;
 mod events;
@@ -314,6 +315,8 @@ pub struct App {
     pub(crate) rewind_store: Arc<crate::chat::rewind_store::RewindStore>,
     /// Computer Use.
     pub(crate) computer: Computer,
+    /// Voice input: the microphone, the transcription queue and the speech engine.
+    pub(crate) voice: voice::VoiceApp,
 }
 
 impl App {
@@ -493,6 +496,10 @@ impl App {
                 config_path.with_file_name("rewind"),
             )),
             computer: Computer::new(config_path.parent().unwrap_or(Path::new("."))),
+            voice: voice::VoiceApp::new(
+                &cc.egui_ctx,
+                config_path.parent().unwrap_or(Path::new(".")).to_path_buf(),
+            ),
         };
         for e in [upgrade_warning, config_error].into_iter().flatten() {
             app.warn(e);
@@ -651,6 +658,7 @@ impl App {
                 db.with_file_name("rewind"),
             )),
             computer: Computer::new(db.parent().unwrap_or(Path::new("."))),
+            voice: voice::VoiceApp::new(ctx, db.parent().unwrap_or(Path::new(".")).to_path_buf()),
         }
     }
 
@@ -765,7 +773,13 @@ impl App {
         {
             self.set_fonts(ctx, &next);
         }
+        let voice_changed = (&next.voice_cli_path, &next.voice_model)
+            != (&self.config.voice_cli_path, &self.config.voice_model);
         self.config = next;
+        if voice_changed {
+            self.check_voice_engine();
+        }
+        self.publish_voice_state();
     }
 
     /// Installs `config`'s fonts, plus the CJK font once it was found.
@@ -1140,6 +1154,22 @@ impl App {
             }
             UiMsg::Report(report) => self.report(report),
             UiMsg::Warn(message) => self.warn(message),
+            UiMsg::VoiceEngine {
+                gen,
+                status,
+                transcriber,
+            } => self.on_voice_engine(gen, status, transcriber),
+            UiMsg::VoiceStarted { owner, gen, result } => self.on_voice_started(owner, gen, result),
+            UiMsg::VoiceRecorded { owner, gen, result } => {
+                self.on_voice_recorded(owner, gen, result)
+            }
+            UiMsg::VoiceTranscribed { owner, gen, result } => {
+                self.on_voice_transcribed(owner, gen, result)
+            }
+            UiMsg::VoiceDownload(msg) => self.on_voice_download(msg),
+            UiMsg::VoiceModelPicked(path) => {
+                self.set_voice_model(path.to_string_lossy().into_owned())
+            }
             UiMsg::Computer(msg) => self.on_computer_msg(msg),
             UiMsg::CjkFont(Some(font)) => {
                 self.cjk_font = Some(font);

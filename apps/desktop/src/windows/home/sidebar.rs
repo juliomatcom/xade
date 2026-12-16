@@ -334,6 +334,7 @@ pub(super) fn app_menu(app: &mut App, ui: &mut egui::Ui) {
             ui.separator();
             action_item(app, ui, w.menu_stop_turn, Action::Stop);
             action_item(app, ui, w.menu_toggle_auto, Action::ToggleAuto);
+            action_item(app, ui, w.menu_toggle_voice, Action::ToggleVoice);
             ui.separator();
             focused_session_items(app, ui);
         });

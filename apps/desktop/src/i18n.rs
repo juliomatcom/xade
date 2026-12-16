@@ -12,6 +12,7 @@ pub mod chat;
 pub mod schedules;
 pub mod settings;
 pub mod ui;
+pub mod voice;
 pub mod windows;
 pub mod workspace;
 
@@ -34,6 +35,7 @@ pub struct Strings {
     pub schedules: schedules::Strings,
     pub settings: settings::Strings,
     pub ui: ui::Strings,
+    pub voice: voice::Strings,
     pub windows: windows::Strings,
     pub workspace: workspace::Strings,
 }

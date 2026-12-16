@@ -213,22 +213,40 @@ fn invalid_shortcuts_are_errors() {
         json!({"new_session": 3}),
         json!({"new_session": null}),
         json!({"new_session": "cmd+"}),
-        json!({"new_session": "cmd+n"}),
         json!({"new_session": "escape"}),
-        // A lone key that starts a chord.
-        json!({"new_session": "cmd+k"}),
-        json!({"toggle_sidebar": "cmd+k"}),
-        json!({"send": "cmd+k cmd+enter"}),
+        // Two of the user's own bindings on one key.
+        json!({"new_session": "cmd+j", "new_file": "cmd+j"}),
+        // A lone key of their own that starts a chord of their own.
+        json!({"new_session": "cmd+j", "toggle_sidebar": "cmd+j cmd+l"}),
     ] {
         assert!(with(bad.clone()).is_err(), "{bad}");
     }
-    // Moving a key away frees it for another action.
-    assert!(with(json!({"new_file": "cmd+j", "new_session": "cmd+n"})).is_ok());
-    let err = with(json!({"new_session": "cmd+n"})).unwrap_err();
+    let err = with(json!({"new_session": "cmd+j", "new_file": "cmd+j"})).unwrap_err();
     assert!(
         err.contains("new_session") && err.contains("new_file"),
         "{err}"
     );
+}
+
+#[test]
+fn a_binding_on_the_keys_of_a_default_takes_them_and_unbinds_that_default() {
+    // Cmd+N is New File's default: giving it to New Session leaves New File unbound.
+    let km = with(json!({"new_session": "cmd+n"})).unwrap();
+    assert!(km.find(Action::NewFile).is_none());
+    assert_eq!(
+        km.find(Action::NewSession).unwrap().keys,
+        [Stroke {
+            mods: CMD,
+            key: Key::N
+        }]
+    );
+    // Moving that default away yourself leaves nothing to unbind.
+    let km = with(json!({"new_file": "cmd+j", "new_session": "cmd+n"})).unwrap();
+    assert!(km.find(Action::NewFile).is_some());
+    assert_eq!(km.bindings().len(), DEFS.len());
+    // A lone key that starts default chords unbinds those chords.
+    let km = with(json!({"new_session": "cmd+k"})).unwrap();
+    assert!(km.find(Action::Maximize).is_none());
 }
 
 #[test]
@@ -324,4 +342,24 @@ fn a_focused_terminal_keeps_ctrl_keys_and_leaves_the_app_its_own() {
     assert!(!terminal_owns(ctrl, Key::Tab));
     assert!(!terminal_owns(ctrl, Key::Num1));
     assert!(!terminal_owns(Modifiers::NONE, Key::A));
+}
+
+#[test]
+fn a_users_binding_on_the_keys_of_a_default_unbinds_that_default() {
+    let default = Keymap::default();
+    let keys = default.find(Action::ToggleVoice).unwrap().keys.clone();
+    // The user's own binding takes the default's keys: the default goes, the block stays valid.
+    let km = with(json!({"new_multi_session": "cmd+shift+m"})).unwrap();
+    assert_eq!(km.find(Action::NewMultiSession).unwrap().keys, keys);
+    assert!(km.find(Action::ToggleVoice).is_none());
+    assert_eq!(km.bindings().len(), DEFS.len() - 1);
+    // Only the user's own bindings clash with one another, and a default clashing with a chord
+    // the user set is dropped the same way.
+    assert!(with(json!({"new_multi_session": "cmd+shift+m", "new_file": "cmd+shift+m"})).is_err());
+    let chord = with(json!({"new_file": "cmd+shift+m cmd+k"})).unwrap();
+    assert!(chord.find(Action::ToggleVoice).is_none());
+    // Giving the default its own keys back as an override still clashes with the user's binding.
+    assert!(
+        with(json!({"new_multi_session": "cmd+shift+m", "toggle_voice": "cmd+shift+m"})).is_err()
+    );
 }

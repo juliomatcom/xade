@@ -50,6 +50,8 @@ pub enum Action {
     Retile,
     ToggleView,
     ToggleAuto,
+    /// Starts voice input in the focused chat, or stops it and transcribes.
+    ToggleVoice,
     Shortcuts,
     OpenSettings,
     CloseModal,
@@ -206,8 +208,10 @@ impl Default for Keymap {
 
 impl Keymap {
     /// The defaults with `overrides` (action name -> keys text) applied. An unknown action, an
-    /// invalid shortcut, two actions on the same keys, or a single key that also starts a
-    /// chord is an error.
+    /// invalid shortcut, two of the user's own bindings on the same keys, or a single key that
+    /// also starts a chord is an error. A default the user's own binding takes the keys of is
+    /// dropped instead (that action stays unbound), so a shortcut added in a later version never
+    /// voids a user's settings.
     pub fn parse(overrides: &serde_json::Map<String, serde_json::Value>) -> Result<Keymap, String> {
         if let Some(name) = overrides
             .keys()
@@ -216,6 +220,7 @@ impl Keymap {
             return Err(format!("shortcuts: unknown action \"{name}\""));
         }
         let mut bindings = Vec::with_capacity(DEFS.len());
+        let mut overridden = Vec::with_capacity(DEFS.len());
         for d in DEFS {
             let who = d.name.unwrap_or(d.title.get());
             let text = match d.name.and_then(|n| overrides.get(n)) {
@@ -223,6 +228,7 @@ impl Keymap {
                 Some(serde_json::Value::String(s)) => s,
                 Some(_) => return Err(format!("shortcuts.{who}: expected a string")),
             };
+            overridden.push(d.name.is_some_and(|n| overrides.contains_key(n)));
             let keys = parse_keys(text).map_err(|e| format!("shortcuts.{who}: {e}"))?;
             if d.action.is_local() && keys.len() != 1 {
                 return Err(format!("shortcuts.{who}: must be a single key"));
@@ -236,12 +242,27 @@ impl Keymap {
                 show: d.show,
             });
         }
+        let mut dropped = vec![false; bindings.len()];
         for (i, a) in bindings.iter().enumerate() {
-            for b in &bindings[i + 1..] {
+            for (j, b) in bindings.iter().enumerate().skip(i + 1) {
+                if dropped[i] || dropped[j] {
+                    continue;
+                }
                 let clash = a.keys == b.keys
                     || matches!((a.keys.as_slice(), b.keys.as_slice()),
                         ([s], [f, _]) | ([f, _], [s]) if s == f);
                 if clash {
+                    // The user's own binding can take keys from a default the user could have
+                    // rebound, but not from a fixed one (Escape, Enter).
+                    let default = if overridden[i] { j } else { i };
+                    if overridden[i] != overridden[j] && bindings[default].name.is_some() {
+                        dropped[default] = true;
+                        tracing::debug!(
+                            action = bindings[default].name.unwrap_or("fixed"),
+                            "a default shortcut is unbound: your own binding uses its keys"
+                        );
+                        continue;
+                    }
                     return Err(format!(
                         "shortcuts: {} and {} clash (same keys, or one is the start of the other's chord)",
                         a.name.unwrap_or(a.title.get()),
@@ -250,6 +271,11 @@ impl Keymap {
                 }
             }
         }
+        let mut index = 0;
+        bindings.retain(|_| {
+            index += 1;
+            !dropped[index - 1]
+        });
         Ok(Keymap { bindings })
     }
 

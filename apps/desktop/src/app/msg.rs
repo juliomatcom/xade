@@ -182,6 +182,35 @@ pub enum UiMsg {
     BackupValidated(Result<backup::ValidatedBackup, String>),
     /// Import Backup was applied, or refused with nothing changed.
     BackupImported(Result<backup::ImportOutcome, String>),
+    /// The speech engine check of request `gen` finished.
+    VoiceEngine {
+        gen: u64,
+        status: voice::EngineStatus,
+        /// What runs the transcriptions now, built off the UI thread; `None` when not ready.
+        transcriber: Option<Arc<dyn crate::voice::Transcriber>>,
+    },
+    /// The microphone opened for `owner`'s recording `gen`, or could not.
+    VoiceStarted {
+        owner: WindowKind,
+        gen: u64,
+        result: Result<Box<dyn crate::voice::capture::AudioSource>, crate::voice::VoiceError>,
+    },
+    /// The recording `gen` stopped: its audio as a WAV file.
+    VoiceRecorded {
+        owner: WindowKind,
+        gen: u64,
+        result: Result<Vec<u8>, crate::voice::VoiceError>,
+    },
+    /// The text of the recording `gen`, or why there is none.
+    VoiceTranscribed {
+        owner: WindowKind,
+        gen: u64,
+        result: Result<String, crate::voice::VoiceError>,
+    },
+    /// A speech model download moved on or ended.
+    VoiceDownload(voice::DownloadMsg),
+    /// A model file picked in the voice setup dialog.
+    VoiceModelPicked(PathBuf),
     /// A save finished; `revision` is the text version that was written.
     Saved {
         id: EditorId,

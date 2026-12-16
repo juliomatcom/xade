@@ -365,6 +365,7 @@ impl App {
         self.quit = Some(Quit::default());
         xade_core::proc::signal_shutdown();
         self.terminals.close_all();
+        self.shutdown_voice();
         let (tx, rx) = tokio::sync::oneshot::channel();
         // A manager that is gone drops `tx`, which ends the wait at once.
         let _ = self.cmd_tx.send(ManagerCmd::ShutdownAll(tx));

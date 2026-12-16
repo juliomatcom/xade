@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.36.0
+
+- **Local voice input**: a mic button in the composer records your speech, transcribes it on your computer with whisper.cpp, and appends the text to your prompt. Nothing is sent automatically. **Stop** or **×** (Esc) ends a recording, **Retry** repeats a failed transcription, and Cmd/Ctrl+Shift+M toggles recording.
+- **Setup and models**: the **Voice input** dialog finds `whisper-cli` and downloads a model with one click, verified by SHA-256. A **Voice** row in Status opens it.
+- **Voice from your phone**: with voice set up on the desktop, the Remote page shows the mic. Its transcript returns to the phone only (protocol 4, so update both the desktop and the page).
+- **Voice settings**: `voice.cli_path`, `voice.model` and `voice.language`, and the `toggle_voice` shortcut.
+- **Shortcut defaults**: a custom shortcut that takes the keys of a new default now unbinds that default, instead of invalidating the whole `shortcuts` block.
+
 ## 0.35.2
 
 - **Fuller backups**: backups now include your custom prompt files (fork, diff review and rich output) and your diff review model and effort choices. Importing never replaces a prompt you changed, or a review choice you already made; older backups still import as before.

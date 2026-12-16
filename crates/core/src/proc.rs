@@ -13,6 +13,11 @@ pub trait LeadGroup {
     fn lead_group(&mut self) -> &mut Self;
     /// Hides the console window on Windows (no-op on Unix); use for short background commands.
     fn no_window(&mut self) -> &mut Self;
+    /// Has the kernel kill the child when this process dies, so a crash or a kill of the app
+    /// leaves nothing running. On Linux the signal follows the thread that spawns the child, so
+    /// spawn from a thread that outlives it; Windows needs [`kill_on_exit`] after the spawn;
+    /// elsewhere it does nothing.
+    fn die_with_parent(&mut self) -> &mut Self;
 }
 
 impl LeadGroup for Command {
@@ -35,6 +40,45 @@ impl LeadGroup for Command {
         }
         self
     }
+
+    fn die_with_parent(&mut self) -> &mut Self {
+        #[cfg(target_os = "linux")]
+        {
+            // SAFETY: `getpid` is read before the fork; the closure runs between fork and exec and
+            // only makes the async-signal-safe calls `prctl` and `getppid`.
+            unsafe {
+                let parent = libc::getpid();
+                std::os::unix::process::CommandExt::pre_exec(self, move || {
+                    if libc::prctl(
+                        libc::PR_SET_PDEATHSIG,
+                        libc::SIGKILL as libc::c_ulong,
+                        0,
+                        0,
+                        0,
+                    ) == -1
+                    {
+                        return Err(std::io::Error::last_os_error());
+                    }
+                    // The parent may have died before the signal was armed.
+                    if libc::getppid() != parent {
+                        return Err(std::io::Error::from_raw_os_error(libc::ESRCH));
+                    }
+                    Ok(())
+                });
+            }
+        }
+        self
+    }
+}
+
+/// Makes `child` die with this process on Windows, by placing it in a job object that kills its
+/// members when the last handle to it closes (which the system does when this process ends).
+/// Does nothing elsewhere; see [`LeadGroup::die_with_parent`].
+pub fn kill_on_exit(child: &std::process::Child) {
+    #[cfg(windows)]
+    win::kill_on_exit(child);
+    #[cfg(not(windows))]
+    let _ = child;
 }
 
 impl LeadGroup for tokio::process::Command {
@@ -46,6 +90,19 @@ impl LeadGroup for tokio::process::Command {
     fn no_window(&mut self) -> &mut Self {
         self.as_std_mut().no_window();
         self
+    }
+
+    fn die_with_parent(&mut self) -> &mut Self {
+        self.as_std_mut().die_with_parent();
+        self
+    }
+}
+
+/// `~/…` as the user wrote it, under their home folder; any other path as it is.
+pub fn expand_home(path: &str) -> PathBuf {
+    match (path.strip_prefix("~/"), home_dir()) {
+        (Some(rest), Some(home)) => home.join(rest),
+        _ => PathBuf::from(path),
     }
 }
 
@@ -299,7 +356,12 @@ mod win {
     use std::os::windows::process::CommandExt;
     use std::process::{Command, Stdio};
 
-    use windows_sys::Win32::Foundation::{CloseHandle, STILL_ACTIVE};
+    use windows_sys::Win32::Foundation::{CloseHandle, HANDLE, STILL_ACTIVE};
+    use windows_sys::Win32::System::JobObjects::{
+        AssignProcessToJobObject, CreateJobObjectW, JobObjectExtendedLimitInformation,
+        SetInformationJobObject, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
+        JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
+    };
     use windows_sys::Win32::System::Threading::{
         GetExitCodeProcess, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
     };
@@ -323,6 +385,46 @@ mod win {
             .status();
         // An exited child makes taskkill fail, which is fine.
         let _ = run;
+    }
+
+    /// The job every child is placed in, made once and never closed: the system closes it when the
+    /// process ends, which kills whatever still runs in it. `None` when it could not be made.
+    fn job() -> Option<HANDLE> {
+        static JOB: std::sync::OnceLock<Option<usize>> = std::sync::OnceLock::new();
+        let handle = *JOB.get_or_init(|| {
+            // SAFETY: a new unnamed job; the limit structure is plain data, zeroed then set.
+            unsafe {
+                let job = CreateJobObjectW(std::ptr::null(), std::ptr::null());
+                if job.is_null() {
+                    return None;
+                }
+                let mut info: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = std::mem::zeroed();
+                info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+                let set = SetInformationJobObject(
+                    job,
+                    JobObjectExtendedLimitInformation,
+                    std::ptr::from_ref(&info).cast(),
+                    std::mem::size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
+                );
+                if set == 0 {
+                    CloseHandle(job);
+                    return None;
+                }
+                Some(job as usize)
+            }
+        });
+        handle.map(|h| h as HANDLE)
+    }
+
+    pub fn kill_on_exit(child: &std::process::Child) {
+        use std::os::windows::io::AsRawHandle;
+        let Some(job) = job() else {
+            return;
+        };
+        // SAFETY: both handles are valid; a child that already left the job or exited just fails.
+        unsafe {
+            AssignProcessToJobObject(job, child.as_raw_handle() as HANDLE);
+        }
     }
 
     pub fn pid_alive(pid: u32) -> bool {
@@ -352,6 +454,41 @@ mod tests {
         assert!(pid_alive(child.id()));
         kill_group(child.id(), true);
         child.wait().expect("reap");
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_child_dies_with_the_thread_that_started_it() {
+        use std::os::unix::process::ExitStatusExt;
+        // The kernel ties the kill to the spawning thread: when it ends, so does the child.
+        let mut child = std::thread::spawn(|| {
+            Command::new("sleep")
+                .arg("30")
+                .lead_group()
+                .die_with_parent()
+                .spawn()
+                .expect("spawn sleep")
+        })
+        .join()
+        .expect("spawner");
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let status = loop {
+            if let Some(status) = child.try_wait().expect("wait") {
+                break status;
+            }
+            assert!(Instant::now() < deadline, "the child outlived its parent");
+            std::thread::sleep(Duration::from_millis(10));
+        };
+        assert_eq!(status.signal(), Some(libc::SIGKILL));
+    }
+
+    #[test]
+    fn home_paths_expand_and_others_stay() {
+        assert_eq!(expand_home("/etc/x"), PathBuf::from("/etc/x"));
+        assert_eq!(expand_home("rel/x"), PathBuf::from("rel/x"));
+        if let Some(home) = home_dir() {
+            assert_eq!(expand_home("~/m/x.bin"), home.join("m/x.bin"));
+        }
     }
 
     fn sh(script: &str, timeout: Duration) -> Result<(), String> {

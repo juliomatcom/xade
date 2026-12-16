@@ -263,6 +263,10 @@
       "direct": {
         "title": "Bezpośrednie wiadomości zespołu",
         "desc": "W Multi-Session modele mogą napisać do całego zespołu albo do jednego członka po jego #uchwycie."
+      },
+      "voice": {
+        "title": "Wprowadzanie głosem",
+        "desc": "Dyktuj prompty głosem. 100% lokalnie: mowa jest transkrybowana na urządzeniu przez whisper.cpp, a dźwięk go nie opuszcza. Działa w polu wpisywania na komputerze i w telefonie przez Remote."
       }
     },
     "accountSafety": {
@@ -1606,6 +1610,23 @@
     "attaching": "Załączanie {{name}}…",
     "attach_failed": "Nie udało się załączyć {{name}}: {{error}}",
     "attach_too_big": "{{name}} przekracza {{mb}} MB",
+    "voice_dictate": "Dyktuj",
+    "voice_stop": "Zatrzymaj i transkrybuj",
+    "voice_discard": "Odrzuć nagranie",
+    "voice_cancel": "Anuluj transkrypcję",
+    "voice_retry": "Transkrybuj ponownie ostatnie nagranie",
+    "voice_recording": "Nagrywanie",
+    "voice_transcribing": "Transkrypcja lokalnie…",
+    "voice_setup": "Skonfiguruj głos w Xade Desktop",
+    "voice_denied": "Odmówiono dostępu do mikrofonu. Zezwól na niego dla tej strony w ustawieniach przeglądarki i spróbuj ponownie.",
+    "voice_no_mic": "Nie znaleziono mikrofonu",
+    "voice_capture_failed": "Nie udało się nagrać z mikrofonu",
+    "voice_nothing": "Nic nie usłyszano",
+    "voice_busy": "Komputer jest zajęty transkrypcją. Spróbuj ponownie za chwilę.",
+    "voice_invalid": "Nie udało się odczytać nagrania. Nagraj je ponownie.",
+    "voice_too_large": "Nagranie jest za długie. Limit to 5 minut.",
+    "voice_failed": "Transkrypcja się nie powiodła. Dotknij ponów, aby spróbować ponownie.",
+    "voice_background": "Nagrywanie zatrzymało się, gdy strona przeszła w tło. Dotknij ponów, aby je transkrybować.",
     "new_chat": "Nowy czat",
     "new_chat_workspace": "Folder roboczy",
     "new_chat_session": "Sesja",

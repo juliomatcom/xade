@@ -162,14 +162,24 @@ pub(super) fn unified_composer(
     // Input box matching standalone `composer.rs`: same min/max rows, frame, and Send and
     // Stop All buttons in its bottom right corner.
     let stop_label = any_busy.then_some(tw.multi_stop_all);
+    // Voice input: this team's recording row, if any (the hub is the app's).
+    let owner = WindowKind::MultiSession(vm.multi.id);
+    let voice = composer::voice::slot(ui.ctx(), owner);
+    composer::voice::take_escape(ui, &voice);
     composer::show_attach_note(ui, &mut vm.attach_note);
     card::notice(ui, WindowKind::MultiSession(vm.multi.id));
     let input_box = controls::message_box(input_focused).show(ui, |ui| {
         ui.horizontal_top(|ui| {
-            let w = composer::input_width(ui, stop_label);
+            let w = (composer::input_width(ui, stop_label)
+                - composer::voice::extra_width(ui, &voice))
+            .max(40.0);
             let max_h = INPUT_MAX_ROWS as f32 * ui.text_style_height(&egui::TextStyle::Body);
-            let input_h = ui
-                .allocate_ui(egui::vec2(w, max_h), |ui| {
+            let input_h = if voice.active() {
+                let h = INPUT_MIN_ROWS as f32 * ui.text_style_height(&egui::TextStyle::Body);
+                composer::voice::panel(ui, egui::vec2(w, h), &voice);
+                h
+            } else {
+                ui.allocate_ui(egui::vec2(w, max_h), |ui| {
                     let scrolled = egui::ScrollArea::vertical()
                         .id_salt(("multi_input_scroll", vm.multi.id))
                         .animated(false)
@@ -212,14 +222,29 @@ pub(super) fn unified_composer(
                 })
                 .response
                 .rect
-                .height();
+                .height()
+            };
             composer::side_buttons(ui, input_h, |ui| {
+                if voice.active() {
+                    composer::voice::active_buttons(ui, &voice);
+                    return;
+                }
                 if let Some(label) = stop_label {
                     if composer::stop_button(ui, label, tw.multi_stop_all_tip).clicked() {
                         let _ = env.cmd_tx.send(ManagerCmd::InterruptMultiAll {
                             multi_id: vm.multi.id,
                         });
                     }
+                }
+                // An empty, idle input offers the microphone where Send would be.
+                if voice.installed && !any_busy && vm.input.trim().is_empty() {
+                    if composer::voice::mic_button(ui, !voice.blocked && !attaching).clicked() {
+                        composer::voice::request(ui.ctx(), composer::voice::Request::Start(owner));
+                    }
+                    if voice.retry && composer::voice::retry_button(ui).clicked() {
+                        composer::voice::request(ui.ctx(), composer::voice::Request::Retry(owner));
+                    }
+                    return;
                 }
                 let mut resp =
                     composer::send_button(ui, can_send).on_disabled_hover_text(if !target_alive {
@@ -237,6 +262,9 @@ pub(super) fn unified_composer(
                 if resp.clicked() {
                     do_send = true;
                     steer = env.send_mode == SendMode::Steer;
+                }
+                if voice.retry && composer::voice::retry_button(ui).clicked() {
+                    composer::voice::request(ui.ctx(), composer::voice::Request::Retry(owner));
                 }
             });
         });
@@ -330,6 +358,7 @@ pub(super) fn unified_composer(
                 let window = WindowKind::MultiSession(vm.multi.id);
                 memory.lock().clear_notice(window);
             }
+            composer::voice::request(ui.ctx(), composer::voice::Request::Forget(owner));
             let text = std::mem::take(&mut vm.input);
             vm.attach_note = None;
             vm.handle_popup_dismissed = false;

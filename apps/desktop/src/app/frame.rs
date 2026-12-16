@@ -31,6 +31,7 @@ impl eframe::App for App {
     fn on_exit(&mut self) {
         xade_core::proc::signal_shutdown();
         self.remote.stop();
+        self.shutdown_voice();
         self.computer.controller.shutdown();
         self.terminals.close_all();
         let dirty = self.editors.map.values().filter(|vm| vm.dirty).count();
@@ -94,6 +95,7 @@ impl App {
             self.on_msg(msg);
         }
         self.poll_computer(ctx);
+        self.poll_voice(ctx);
         for id in self.terminals.poll_exits() {
             self.close_terminal(id);
         }
@@ -286,6 +288,7 @@ impl App {
         crate::remote::show(self, &ctx);
         whats_new::show(self, &ctx);
         crate::app::dialogs::status::show(self, &ctx);
+        crate::app::dialogs::voice::show(self, &ctx);
         crate::agents::local_models::modal::show(self, &ctx);
         crate::agents::schedules::modal::show(self, &ctx);
         crate::workspace::git::modal::show(self, &ctx);

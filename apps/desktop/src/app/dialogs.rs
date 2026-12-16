@@ -10,4 +10,5 @@ pub mod rewind;
 pub mod status;
 pub mod support;
 pub mod update;
+pub mod voice;
 pub mod whats_new;

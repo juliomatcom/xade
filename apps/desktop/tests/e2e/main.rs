@@ -28,4 +28,5 @@ mod support;
 mod teams;
 #[cfg(unix)]
 mod terminal;
+mod voice;
 mod workspace;

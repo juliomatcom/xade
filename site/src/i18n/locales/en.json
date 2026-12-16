@@ -263,6 +263,10 @@
       "direct": {
         "title": "Direct team messages",
         "desc": "In a Multi-Session, models can message the whole team or just one teammate by its #handle."
+      },
+      "voice": {
+        "title": "Voice Input",
+        "desc": "Dictate prompts by voice. 100% local: speech is transcribed on your device with whisper.cpp, audio never leaves it. Works from the desktop composer and from your phone over Remote."
       }
     },
     "accountSafety": {
@@ -1606,6 +1610,23 @@
     "attaching": "Attaching {{name}}…",
     "attach_failed": "Could not attach {{name}}: {{error}}",
     "attach_too_big": "{{name}} is over {{mb}} MB",
+    "voice_dictate": "Dictate",
+    "voice_stop": "Stop and transcribe",
+    "voice_discard": "Discard recording",
+    "voice_cancel": "Cancel transcription",
+    "voice_retry": "Transcribe the last recording again",
+    "voice_recording": "Recording",
+    "voice_transcribing": "Transcribing locally…",
+    "voice_setup": "Set up Voice in Xade Desktop",
+    "voice_denied": "Microphone access was denied. Allow it for this page in your browser settings, then try again.",
+    "voice_no_mic": "No microphone found",
+    "voice_capture_failed": "Could not record from the microphone",
+    "voice_nothing": "Nothing heard",
+    "voice_busy": "The desktop is busy transcribing. Try again in a moment.",
+    "voice_invalid": "The recording could not be read. Record it again.",
+    "voice_too_large": "The recording is too long. The limit is 5 minutes.",
+    "voice_failed": "Transcription failed. Tap retry to try again.",
+    "voice_background": "Recording stopped when the page went to the background. Tap retry to transcribe it.",
     "new_chat": "New chat",
     "new_chat_workspace": "Workspace",
     "new_chat_session": "Session",

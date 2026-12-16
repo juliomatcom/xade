@@ -10,6 +10,7 @@ pub const EN: Strings = Strings {
     schedules: schedules::EN,
     settings: settings::EN,
     ui: ui::EN,
+    voice: voice::EN,
     windows: windows::EN,
     workspace: workspace::EN,
 };

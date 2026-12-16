@@ -127,6 +127,9 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
     let mut update = None;
     let mut update_all = false;
     let mut manage_local = false;
+    let mut setup_voice = false;
+    let voice_state = super::voice::status_line(app.voice.engine.as_ref());
+    let voice_missing = app.voice.engine.as_ref().is_some_and(|e| !e.ready());
     let resp = crate::ui::modal(ctx, egui::Id::unique("status")).show(ctx, |ui| {
         ui.set_min_width(400.0);
         ui.set_max_width(560.0);
@@ -181,7 +184,28 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                     });
                     ui.end_row();
                 }
+                // Voice input: the speech engine dictation runs on.
+                let v = &crate::i18n::t().voice;
+                ui.horizontal(|ui| {
+                    let (rect, _) =
+                        ui.allocate_exact_size(egui::vec2(10.0, 10.0), egui::Sense::hover());
+                    ui.painter()
+                        .circle_filled(rect.center(), 4.0, voice_state.1);
+                    ui.label(v.status_name);
+                });
+                ui.label("");
+                ui.label(RichText::new(voice_state.0).color(theme::text_muted()));
+                setup_voice = ui.button(v.status_setup).clicked();
+                ui.end_row();
             });
+        if voice_missing {
+            ui.add_space(4.0);
+            ui.label(
+                RichText::new(super::voice::install_hint())
+                    .small()
+                    .color(theme::text_muted()),
+            );
+        }
         if can_update_any {
             ui.add_space(8.0);
             let all = egui::Button::new(t.status_update_all);
@@ -213,6 +237,10 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
     }
     if manage_local {
         app.open_local_models = true;
+        app.status_open = false;
+    }
+    if setup_voice {
+        app.voice.setup_open = true;
         app.status_open = false;
     }
     if close || resp.should_close() {

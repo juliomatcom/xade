@@ -8,6 +8,7 @@ mod logging;
 pub mod remote;
 mod settings;
 mod ui;
+pub mod voice;
 mod windows;
 mod workspace;
 
@@ -197,6 +198,9 @@ pub struct Launch {
     /// Replaces the app's Computer Use controller, with no system-wide stop shortcut: for the
     /// e2e tests, which must not touch this machine's desktop.
     pub computer: Option<xade_computer::ComputerController>,
+    /// Replaces the microphone and the transcriber of voice input: for the e2e tests, which have
+    /// neither a microphone nor `whisper-cli`.
+    pub voice: Option<voice::VoiceFakes>,
     writer: xade_store::WriterHandle,
     reader: StoreReader,
     config_path: PathBuf,
@@ -226,6 +230,10 @@ impl Launch {
         if let Some(controller) = self.computer {
             app.computer = agents::computer::Computer::with(controller, false);
             app.watch_computer(&cc.egui_ctx);
+        }
+        if let Some(fakes) = self.voice {
+            app.voice.with_fakes(fakes);
+            app.publish_voice_state();
         }
         // `App::new` applied the settings before the provider was attached.
         if let Some(local) = &app.local {
@@ -293,6 +301,7 @@ pub fn backend_with(
         providers,
         local: None,
         computer: None,
+        voice: None,
         writer,
         reader,
         config_path: settings::config::path(dir),

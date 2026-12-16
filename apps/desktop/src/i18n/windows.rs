@@ -256,6 +256,8 @@ pub struct Strings {
     pub menu_stop_turn: &'static str,
     /// Sessions submenu: toggle auto mode.
     pub menu_toggle_auto: &'static str,
+    /// Sessions submenu: start or stop voice input.
+    pub menu_toggle_voice: &'static str,
     /// Sessions menu: fork the focused session.
     pub menu_fork_session: &'static str,
     /// Sessions menu: continue the focused session as a multi-session.
@@ -837,6 +839,7 @@ pub const EN: Strings = Strings {
     menu_refresh_sessions: "Refresh Sessions",
     menu_stop_turn: "Stop Turn",
     menu_toggle_auto: "Toggle Auto Mode",
+    menu_toggle_voice: "Dictate",
     menu_fork_session: "Fork session",
     menu_promote_multi: "Continue as Multi-Session",
     menu_files: "Files",

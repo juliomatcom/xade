@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useReducer, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { ChatView } from "./ChatView.tsx";
 import { unpackOffer } from "./codec.ts";
 import type { Offer } from "./codec.ts";
@@ -17,6 +17,7 @@ import { Sidebar } from "./Sidebar.tsx";
 import { WaveGrid } from "./WaveGrid.tsx";
 import { initialState, reduce } from "./store.ts";
 import { Uploads } from "./upload.ts";
+import { VoiceJobs, voiceMode } from "./voice.ts";
 import { postAnswer, tokenFromHex } from "./worker.ts";
 import { versionGap } from "./version.ts";
 import type { State } from "./store.ts";
@@ -138,6 +139,16 @@ export default function App() {
   const pendingResubscribeRef = useRef<{ id: string; kind: SessionKind } | null>(null);
 
   const uploads = useRef(new Uploads());
+  const voiceJobs = useRef(new VoiceJobs());
+  const voiceLink = useMemo(
+    () => ({
+      send: (m: ClientMsg) => link.current?.send(m),
+      drain: () => (link.current ? link.current.drain() : Promise.reject(new Error("not connected"))),
+    }),
+    [],
+  );
+  const mode = voiceMode(state.protocol, state.voiceReady);
+  const voiceApi = useMemo(() => (mode === "off" ? undefined : { mode, jobs: voiceJobs.current, link: voiceLink }), [mode, voiceLink]);
   /// Sends a picked file to the desktop and resolves with the `@path` mention it saved it under.
   const attach = useCallback(async (file: File) => {
     const l = link.current;
@@ -240,7 +251,10 @@ export default function App() {
                   });
                 }
               }
+              // A resumed channel: the desktop cancelled the jobs when the link dropped, so none will answer.
+              if (m.type === "hello") voiceJobs.current.failAll("link");
               uploads.current.settle(m);
+              voiceJobs.current.settle(m);
               onCreated.current(m);
               resubscribeAfter(m);
               dispatch(m);
@@ -249,6 +263,7 @@ export default function App() {
               if (!loop.isCurrent(id)) return;
               loop.stop();
               uploads.current.failAll("disconnected");
+              voiceJobs.current.failAll();
               clearSaved();
               reconnectTokenRef.current = null;
               setPhase("closed");
@@ -256,6 +271,7 @@ export default function App() {
             onClose: () => {
               if (!loop.isCurrent(id)) return;
               uploads.current.failAll("the link closed");
+              voiceJobs.current.failAll();
               // Before hello the attempt never became the session: the same loop retries it.
               if (!gotHello) {
                 loop.markClosed(id);
@@ -358,19 +374,23 @@ export default function App() {
                 lastSession: lastSessionRef.current ?? undefined,
               });
             }
+            if (m.type === "hello") voiceJobs.current.failAll("link");
             uploads.current.settle(m);
+            voiceJobs.current.settle(m);
             onCreated.current(m);
             resubscribeAfter(m);
             dispatch(m);
           },
           onHostDisconnect: () => {
             uploads.current.failAll("disconnected");
+            voiceJobs.current.failAll();
             clearSaved();
             reconnectTokenRef.current = null;
             setPhase("closed");
           },
           onClose: () => {
             uploads.current.failAll("the link closed");
+            voiceJobs.current.failAll();
             const saved = loadSaved();
             if (saved) startReconnect(saved);
             else setPhase("closed");
@@ -519,6 +539,7 @@ export default function App() {
   const disconnect = () => {
     setMore(false);
     uploads.current.failAll("disconnected");
+    voiceJobs.current.failAll();
     reconnectLoopRef.current?.stop();
     reconnectLoopRef.current = null;
     clearSaved();
@@ -608,6 +629,7 @@ export default function App() {
         attach={state.protocol >= 2 ? attach : undefined}
         close={state.protocol >= 3 ? closeChat : undefined}
         loadOlder={state.protocol >= 3 ? loadOlder : undefined}
+        voice={voiceApi}
       />
     ) : (
       <div className="card plain">

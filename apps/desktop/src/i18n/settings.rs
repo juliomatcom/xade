@@ -41,6 +41,8 @@ pub struct Strings {
     pub keymap_stop: &'static str,
     /// Shortcut description: Toggle Auto mode (focused session).
     pub keymap_toggle_auto: &'static str,
+    /// Shortcut description: Dictate (voice input, focused session).
+    pub keymap_toggle_voice: &'static str,
     /// Shortcut description: Next window.
     pub keymap_next_window: &'static str,
     /// Shortcut description: Previous window.
@@ -197,6 +199,7 @@ pub const EN: Strings = Strings {
     keymap_send_other: "Send the other way while running (queue / steer)",
     keymap_stop: "Stop the current turn",
     keymap_toggle_auto: "Toggle Auto mode (focused session)",
+    keymap_toggle_voice: "Dictate: start or stop voice input (focused session)",
     keymap_next_window: "Next window",
     keymap_prev_window: "Previous window",
     keymap_maximize: "Maximize / restore the focused window",

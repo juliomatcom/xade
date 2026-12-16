@@ -56,7 +56,7 @@ jobs:
       - name: Install build and test dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libxkbcommon-dev libwayland-dev pkg-config python3
+          sudo apt-get install -y --no-install-recommends libxkbcommon-dev libwayland-dev libasound2-dev pkg-config python3
       - name: Format
         run: cargo fmt --all --check
       - name: Clippy
@@ -96,7 +96,7 @@ jobs:
       - name: Install build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libxkbcommon-dev libwayland-dev pkg-config
+          sudo apt-get install -y --no-install-recommends libxkbcommon-dev libwayland-dev libasound2-dev pkg-config
       - name: Bundle Xade-linux-${{ matrix.arch }}.tar.gz
         run: ./scripts/bundle-linux.sh "$PWD/dist"
 
