@@ -162,6 +162,10 @@
       "computer": {
         "label": "Computer Use",
         "alt": "Xade Code Computer Use demo: enabling desktop control for a session and posting a release message to a chat window in the background while the Stop strip stays visible"
+      },
+      "usage": {
+        "label": "Usage",
+        "alt": "Xade Code Usage window, Overview tab: cost, tokens, cache reads, prompts and active days for the last 30 days, with charts by provider and by workspace"
       }
     },
     "scroll": {
@@ -267,6 +271,10 @@
       "voice": {
         "title": "Voice Input",
         "desc": "Dictate on the desktop or from your phone. 100% local: audio never leaves your computer, with no API keys or fees, works offline, and phone dictation stays on your local network."
+      },
+      "usage": {
+        "title": "Usage history",
+        "desc": "See tokens, cache reads, prompts and estimated cost by provider, model and workspace, from the last 7 days to a full year. Counted on your computer."
       }
     },
     "accountSafety": {

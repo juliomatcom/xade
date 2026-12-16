@@ -20,7 +20,7 @@ Verified against the unified `grok` 2.0.9 with fixtures in `crates/grok/fixtures
 - `session/resume` `{sessionId, cwd, mcpServers:[]}` → `modes`, `models`, `configOptions`; no history replay; context and model kept, so only a model that differs from `currentValue` is set. Unknown id → `-32603 "Path not found."`, `data.code:"FS_NOT_FOUND"` (bad_resume).
 
 ## Turn
-- `session/prompt` → `{stopReason, _meta:{modelId, inputTokens, outputTokens, cachedReadTokens, reasoningTokens, totalTokens, usage:{…}}}`. Usage is under `_meta`, per turn, `inputTokens` includes cache reads (two_turns). There is no `usage_update`; the context size is the model's `totalContextTokens`.
+- `session/prompt` → `{stopReason, _meta:{modelId, inputTokens, outputTokens, cachedReadTokens, reasoningTokens, totalTokens, usage:{…}}}`. Usage is under `_meta`, per turn, `inputTokens` includes cache reads, so they are subtracted (two_turns). There is no `usage_update`; the context size is the model's `totalContextTokens`.
 - `session/update` kinds used: `agent_message_chunk`, `agent_thought_chunk`, `tool_call`, `tool_call_update`; `session_info_update` and `config_option_update` are ignored.
 - Every `_x.ai/*` notification (`session/setup`, `session_notification`, `queue/changed`, `sessions/changed`, `models/update`, `settings/update`, `announcements/update`, `mcp/*`, `session/prompt_complete`) is ignored, and so is a response whose id matches no request (`{"id":"skills-reload",…}`).
 - Tool call: `tool_call` carries `title` = tool name, plain `rawInput` and `_meta["x.ai/tool"].name`; updates add `kind` and a human `title`. Names seen: `run_terminal_command`, `search_replace`, `grep`, `read_file`, `glob`.

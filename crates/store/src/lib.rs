@@ -5,6 +5,7 @@ mod schema;
 mod search;
 mod stats;
 pub mod throwaway;
+mod usage;
 mod writer;
 
 use serde::{Deserialize, Serialize};
@@ -19,6 +20,7 @@ use xade_core::{
 pub use reader::{ImportRef, LoadedMultiSession, StoreReader};
 pub use schema::SCHEMA_VERSION;
 pub use stats::{ColumnInfo, DbStats, ForeignKeyEdge, TableStats};
+pub use usage::{ActivityRow, TurnRow, UsageReport};
 pub use writer::{PruneCounts, StoreWriter, WriteOp, WriterHandle};
 
 #[derive(Debug, Error)]

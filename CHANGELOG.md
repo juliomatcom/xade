@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.39.0
+
+- **Usage window**: a new **Usage** menu item opens your history over 7, 30 or 90 days or a year, for all providers or one. **Overview** shows cost, tokens, cache reads, prompts and active days; **Cost**, **Providers**, **Workspaces** and **Activity** go into detail. Everything is counted on your computer, from sessions created in Xade Code.
+- **Estimated cost**: what your turns would cost at API prices, for providers whose CLI reports it. It is counted from this version on, and it is not a bill.
+- **Token counts corrected**: Claude's input now includes the tokens it writes to its cache, OpenCode's counts include cache writes and thinking, and Copilot and Grok no longer count cache reads as new input. Saved Copilot and Grok totals are corrected on first start.
+- **Git menu item**: it now sits below **Files**.
+
 ## 0.38.1
 
 - **Sessions toggle**: the top bar's **Home** toggle now reads **Sessions**, translated into Spanish, Polish and Traditional Chinese too.

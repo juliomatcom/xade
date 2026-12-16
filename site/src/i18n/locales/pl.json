@@ -162,6 +162,10 @@
       "computer": {
         "label": "Computer Use",
         "alt": "Demo Computer Use w Xade Code: włączenie sterowania pulpitem w sesji i wysłanie wiadomości w tle przy widocznym pasku Stop"
+      },
+      "usage": {
+        "label": "Użycie",
+        "alt": "Okno użycia Xade Code, karta przeglądu: koszt, tokeny, odczyty z cache, prompty i aktywne dni z ostatnich 30 dni, z wykresami według dostawcy i obszaru roboczego"
       }
     },
     "scroll": {
@@ -267,6 +271,10 @@
       "voice": {
         "title": "Wprowadzanie głosem",
         "desc": "Dyktuj na komputerze lub z telefonu. 100% lokalnie: dźwięk nigdy nie opuszcza komputera, bez kluczy API i opłat, działa offline, a dyktowanie z telefonu pozostaje w sieci lokalnej."
+      },
+      "usage": {
+        "title": "Historia użycia",
+        "desc": "Sprawdź tokeny, odczyty z cache, prompty i szacowany koszt według dostawcy, modelu i obszaru roboczego, od ostatnich 7 dni do całego roku. Liczone na Twoim komputerze."
       }
     },
     "accountSafety": {

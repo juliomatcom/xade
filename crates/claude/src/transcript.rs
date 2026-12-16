@@ -305,9 +305,9 @@ impl Builder {
             self.model = Some(m.to_string());
         }
         if let Some(u) = message.get("usage").filter(|u| u.is_object()) {
-            let input = token(u, "input_tokens");
+            let input = token(u, "input_tokens") + token(u, "cache_creation_input_tokens");
             let cache_read = token(u, "cache_read_input_tokens");
-            self.context_used = input + cache_read + token(u, "cache_creation_input_tokens");
+            self.context_used = input + cache_read;
             let key = message.get("id").and_then(Value::as_str).map_or_else(
                 || format!("entry-{}", self.usage_by_message.len()),
                 String::from,
@@ -464,7 +464,8 @@ mod tests {
         let s = fixture();
         // Two entries share each message id; output tokens are counted once per message.
         assert_eq!(s.usage.output_tokens, 258 + 222 + 153 + 5);
-        assert_eq!(s.usage.input_tokens, 2 * 4);
+        // With the cache writes.
+        assert_eq!(s.usage.input_tokens, 2 * 4 + 8076 + 10268 + 332 + 266);
         assert_eq!(s.usage.context_tokens_used, 2 + 46036 + 266);
         assert_eq!(s.usage.context_window_max, 0);
         assert_eq!(s.usage.cost_usd, 0.0);

@@ -996,3 +996,25 @@ fn closing_a_running_session_prompts_before_closing() {
     assert!(!app.sessions.contains_key(&busy_id));
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn usage_is_read_only_while_its_window_is_open() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let (mut app, dir) = test_app(&rt);
+    let ctx = egui::Context::default();
+    app.poll_usage(&ctx);
+    assert!(app.usage.is_none());
+
+    app.open_usage();
+    assert_eq!(app.focused(), Some(WindowKind::Usage));
+    let gen = app.usage.as_ref().unwrap().gen;
+    assert!(app.usage.as_ref().unwrap().in_flight);
+    app.on_usage(gen, Ok(xade_store::UsageReport::default()));
+    app.poll_usage(&ctx);
+    assert!(!app.usage.as_ref().unwrap().in_flight, "read just now");
+
+    app.close_usage();
+    app.on_usage(gen, Ok(xade_store::UsageReport::default()));
+    assert!(app.usage.is_none() && app.layout.is_empty());
+    let _ = std::fs::remove_dir_all(dir);
+}

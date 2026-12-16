@@ -10,3 +10,4 @@ pub mod multi;
 pub mod saved;
 pub mod session;
 pub mod status_bar;
+pub mod usage;

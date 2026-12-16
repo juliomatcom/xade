@@ -91,9 +91,11 @@ impl Translator {
     ) -> Vec<ProviderEvent> {
         // `usage` is absent when the turn was cancelled.
         let usage = result.get("usage").unwrap_or(&Value::Null);
-        self.turn_usage.input_tokens += u64_field(usage, "inputTokens");
+        // `inputTokens` includes the cache reads, which are counted apart.
+        let cached = u64_field(usage, "cachedReadTokens");
+        self.turn_usage.input_tokens += u64_field(usage, "inputTokens").saturating_sub(cached);
         self.turn_usage.output_tokens += u64_field(usage, "outputTokens");
-        self.turn_usage.cache_read_tokens += u64_field(usage, "cachedReadTokens");
+        self.turn_usage.cache_read_tokens += cached;
         if !last {
             return self.flush_text();
         }
@@ -739,7 +741,7 @@ mod tests {
         let usage = UsageTotals {
             context_tokens_used: 1234,
             context_window_max: 128_000,
-            input_tokens: 100,
+            input_tokens: 60,
             output_tokens: 7,
             cache_read_tokens: 40,
             cost_usd: 0.0,

@@ -33,6 +33,7 @@ use crate::windows::git::{self as git_window, GitWindowVm};
 use crate::windows::guide::{self, GuideVm};
 use crate::windows::multi::{self, MultiSessionVm};
 use crate::windows::session;
+use crate::windows::usage::{self, UsageVm};
 use crate::workspace::diff::modal::{self, ModalAction};
 use crate::workspace::editor::{EditorId, EditorVm};
 use crate::workspace::layout::PaneId;
@@ -70,6 +71,8 @@ pub enum WindowKind {
     Guide,
     /// Live statistics and schema of the SQLite database.
     Database,
+    /// Tokens, cost and activity charts.
+    Usage,
     /// The git repositories of the workspaces and what changed in them.
     Git,
 }
@@ -83,6 +86,7 @@ impl WindowKind {
             | WindowKind::Terminal(_)
             | WindowKind::Guide
             | WindowKind::Database
+            | WindowKind::Usage
             | WindowKind::Git => None,
         }
     }
@@ -104,6 +108,7 @@ enum Taken {
     Terminal(TerminalId, Box<TerminalVm>),
     Guide(GuideVm),
     Database(Box<DatabaseVm>),
+    Usage(Box<UsageVm>),
     Git(Box<GitWindowVm>),
 }
 
@@ -213,6 +218,10 @@ fn tab_infos(app: &App, tabs: &[WindowKind]) -> Vec<TabInfo> {
                 ),
                 WindowKind::Guide => (tw.guide_title.to_string(), TabIcon::Guide, tw.guide_close),
                 WindowKind::Database => (tw.db_title.to_string(), TabIcon::Database, tw.db_close),
+                WindowKind::Usage => {
+                    let tu = &crate::i18n::t().usage;
+                    (tu.title.to_string(), TabIcon::Usage, tu.close)
+                }
                 WindowKind::Git => (tw.gw_title.to_string(), TabIcon::Git, tw.gw_close),
             };
             TabInfo {
@@ -490,6 +499,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                     .map(|vm| Taken::Terminal(id, Box::new(vm))),
                 WindowKind::Guide => app.guide.take().map(Taken::Guide),
                 WindowKind::Database => app.database.take().map(|vm| Taken::Database(Box::new(vm))),
+                WindowKind::Usage => app.usage.take().map(|vm| Taken::Usage(Box::new(vm))),
                 WindowKind::Git => app.git_window.take().map(|vm| Taken::Git(Box::new(vm))),
             }
         };
@@ -545,6 +555,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             | WindowKind::MultiSession(_)
             | WindowKind::Guide
             | WindowKind::Database
+            | WindowKind::Usage
             | WindowKind::Git => theme::bg_window(),
             WindowKind::Editor(_) | WindowKind::Terminal(_) => theme::bg_file(),
         };
@@ -593,6 +604,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                     Some(Taken::Database(vm)) => {
                         out = database::show(ui, vm, writer_alive);
                     }
+                    Some(Taken::Usage(vm)) => usage::show(ui, vm, env.providers),
                     Some(Taken::Git(vm)) => {
                         let view = git_window::GitView {
                             workspaces: &app.home.workspaces,
@@ -626,6 +638,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                     (Some(Taken::Database(vm)), WindowKind::Database) => {
                         app.database = Some(*vm);
                     }
+                    (Some(Taken::Usage(vm)), WindowKind::Usage) => app.usage = Some(*vm),
                     (Some(Taken::Git(vm)), WindowKind::Git) => app.git_window = Some(*vm),
                     _ => {}
                 }
@@ -798,6 +811,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             Some(Taken::Terminal(id, vm)) => app.terminals.put(id, *vm),
             Some(Taken::Guide(vm)) => app.guide = Some(vm),
             Some(Taken::Database(vm)) => app.database = Some(*vm),
+            Some(Taken::Usage(vm)) => app.usage = Some(*vm),
             Some(Taken::Git(vm)) => app.git_window = Some(*vm),
         }
     }

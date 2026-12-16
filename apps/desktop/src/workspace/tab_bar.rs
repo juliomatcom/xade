@@ -34,6 +34,7 @@ pub enum TabIcon {
     Terminal,
     Guide,
     Database,
+    Usage,
     Git,
 }
 
@@ -434,6 +435,7 @@ fn paint_icon(ui: &mut egui::Ui, icon: &TabIcon, rect: Rect, active: bool) {
         TabIcon::Terminal => controls::paint_centered_glyph(ui, rect, icons::TERMINAL, ICON, muted),
         TabIcon::Guide => controls::paint_centered_glyph(ui, rect, icons::GUIDE, ICON, muted),
         TabIcon::Database => controls::paint_centered_glyph(ui, rect, icons::DATABASE, ICON, muted),
+        TabIcon::Usage => controls::paint_centered_glyph(ui, rect, icons::USAGE, ICON, muted),
         TabIcon::Git => controls::paint_centered_glyph(ui, rect, icons::GIT_BRANCH, ICON, muted),
     }
 }

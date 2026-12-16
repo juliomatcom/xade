@@ -54,6 +54,11 @@ impl StoreReader {
             .await
     }
 
+    /// What was used in the last `days` days, for the Usage window.
+    pub async fn usage(&self, days: u32) -> Result<crate::UsageReport, StoreError> {
+        self.with_conn(move |c| crate::usage::usage(c, days)).await
+    }
+
     async fn with_conn<T, F>(&self, f: F) -> Result<T, StoreError>
     where
         T: Send + 'static,

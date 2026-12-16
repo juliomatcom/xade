@@ -31,6 +31,7 @@ still team "$web/app.webp" 2960x
 magick "$out/team.png" -resize 1480x -quality 80 "$web/app-poster.webp"
 still home "$web/app-home.webp" 2960x
 still terminals "$web/app-terminals.webp" 2960x
+still usage "$web/app-usage.webp" 2960x
 # The New Multi-Session dialog alone, cut from the middle of its frame.
 magick "$out/modal.png" -gravity center -crop 2420x1342+0+0 +repage -resize 1620x \
   -quality 86 "$web/multi-session-new.webp"

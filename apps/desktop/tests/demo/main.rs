@@ -10,6 +10,7 @@ mod lens;
 mod provider;
 mod stage;
 mod story;
+mod usage;
 mod voice;
 
 #[test]
@@ -24,6 +25,13 @@ fn record() {
 fn record_terminals() {
     let out = std::env::var_os("XADE_DEMO_OUT").expect("set XADE_DEMO_OUT to an output folder");
     story::record_terminals(std::path::Path::new(&out));
+}
+
+#[test]
+#[ignore = "renders media on a GPU or Mesa; run scripts/record-demo.sh"]
+fn record_usage() {
+    let out = std::env::var_os("XADE_DEMO_OUT").expect("set XADE_DEMO_OUT to an output folder");
+    usage::record(std::path::Path::new(&out));
 }
 
 #[test]

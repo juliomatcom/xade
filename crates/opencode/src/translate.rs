@@ -298,8 +298,11 @@ impl Translator {
         interrupted: bool,
     ) -> Vec<ProviderEvent> {
         let usage = result.get("usage").unwrap_or(&Value::Null);
-        self.turn_usage.input_tokens += u64_field(usage, "inputTokens");
-        self.turn_usage.output_tokens += u64_field(usage, "outputTokens");
+        // Cache writes and thinking are reported beside the input and output they belong to.
+        self.turn_usage.input_tokens +=
+            u64_field(usage, "inputTokens") + u64_field(usage, "cachedWriteTokens");
+        self.turn_usage.output_tokens +=
+            u64_field(usage, "outputTokens") + u64_field(usage, "thoughtTokens");
         self.turn_usage.cache_read_tokens += u64_field(usage, "cachedReadTokens");
         let mut out = Vec::new();
         self.flush(&mut out);
@@ -1048,6 +1051,23 @@ mod tests {
         let ev = t.on_prompt_result(&result("end_turn", 1, 1, 1), true, false);
         assert!(
             matches!(&ev[0], ProviderEvent::TurnComplete { usage, .. } if usage.input_tokens == 1)
+        );
+    }
+
+    #[test]
+    fn cache_writes_are_input_and_thinking_is_output() {
+        let mut t = Translator::new();
+        let r = json!({"stopReason": "end_turn", "usage": {"inputTokens": 15, "outputTokens": 152,
+            "thoughtTokens": 20, "cachedReadTokens": 26650, "cachedWriteTokens": 6818,
+            "totalTokens": 33655}});
+        let ev = t.on_prompt_result(&r, true, false);
+        let Some(ProviderEvent::TurnComplete { usage, .. }) = ev.last() else {
+            panic!("{ev:?}");
+        };
+        assert_eq!((usage.input_tokens, usage.output_tokens), (6833, 172));
+        assert_eq!(
+            usage.input_tokens + usage.output_tokens + usage.cache_read_tokens,
+            33655
         );
     }
 

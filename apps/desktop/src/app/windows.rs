@@ -105,6 +105,7 @@ impl App {
             WindowKind::Terminal(id) => self.terminals.contains(id),
             WindowKind::Guide => self.guide.is_some(),
             WindowKind::Database => self.database.is_some(),
+            WindowKind::Usage => self.usage.is_some(),
             WindowKind::Git => self.git_window.is_some(),
         }
     }
@@ -114,8 +115,8 @@ impl App {
         self.layout.focused_kind()
     }
 
-    /// The saved form of a window, if it can be reopened (shells, the guide, the database view
-    /// and unsaved files cannot).
+    /// The saved form of a window, if it can be reopened (shells, the guide, the database and
+    /// usage views and unsaved files cannot).
     fn saved_of(&self, kind: WindowKind) -> Option<Saved> {
         match kind {
             WindowKind::Session(id) => Some(Saved::Session(id)),
@@ -124,6 +125,7 @@ impl App {
             WindowKind::Terminal(_)
             | WindowKind::Guide
             | WindowKind::Database
+            | WindowKind::Usage
             | WindowKind::Git => None,
         }
     }
@@ -242,6 +244,7 @@ impl App {
                 WindowKind::Terminal(id) => self.close_terminal(id),
                 WindowKind::Guide => self.close_guide(),
                 WindowKind::Database => self.close_database(),
+                WindowKind::Usage => self.close_usage(),
                 WindowKind::Git => self.close_git_window(),
             }
         }
@@ -525,7 +528,10 @@ impl App {
                         return Some(vm.cwd.clone());
                     }
                 }
-                Some(WindowKind::Guide | WindowKind::Database | WindowKind::Git) | None => {}
+                Some(
+                    WindowKind::Guide | WindowKind::Database | WindowKind::Usage | WindowKind::Git,
+                )
+                | None => {}
             }
         }
         let ws = &self.home.workspaces;

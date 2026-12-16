@@ -92,9 +92,11 @@ impl Translator {
         // fields are the last call only; `_meta.totalTokens` is the context in use after it.
         let meta = result.get("_meta").unwrap_or(&Value::Null);
         let usage = meta.get("usage").filter(|u| u.is_object()).unwrap_or(meta);
-        self.turn_usage.input_tokens += u64_field(usage, "inputTokens");
+        // `inputTokens` includes the cache reads, which are counted apart.
+        let cached = u64_field(usage, "cachedReadTokens");
+        self.turn_usage.input_tokens += u64_field(usage, "inputTokens").saturating_sub(cached);
         self.turn_usage.output_tokens += u64_field(usage, "outputTokens");
-        self.turn_usage.cache_read_tokens += u64_field(usage, "cachedReadTokens");
+        self.turn_usage.cache_read_tokens += cached;
         // A result without `totalTokens` (a turn cut short) keeps the last known figure.
         if let Some(total) = meta.get("totalTokens").and_then(Value::as_u64) {
             self.context_used = total;
@@ -561,7 +563,7 @@ mod tests {
                     usage: UsageTotals {
                         context_tokens_used: 500,
                         context_window_max: 1000,
-                        input_tokens: 10,
+                        input_tokens: 3,
                         output_tokens: 2,
                         cache_read_tokens: 7,
                         cost_usd: 0.0,
@@ -592,13 +594,13 @@ mod tests {
                         usage.output_tokens,
                         usage.cache_read_tokens
                     ),
-                    (15, 3, 3)
+                    (12, 3, 3)
                 );
             }
             other => panic!("{other:?}"),
         }
         // The next turn starts from zero.
-        let ev = t.on_prompt_result(&result("end_turn", 1, 1, 1), true, false);
+        let ev = t.on_prompt_result(&result("end_turn", 1, 1, 0), true, false);
         assert!(
             matches!(&ev[0], ProviderEvent::TurnComplete { usage, .. } if usage.input_tokens == 1)
         );
@@ -641,7 +643,7 @@ mod tests {
                 usage.output_tokens,
                 usage.cache_read_tokens
             ),
-            (30, 4, 20)
+            (10, 4, 20)
         );
         assert_eq!(usage.context_tokens_used, 9);
         // Without `usage` the flat fields are read.

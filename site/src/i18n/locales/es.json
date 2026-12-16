@@ -162,6 +162,10 @@
       "computer": {
         "label": "Computer Use",
         "alt": "Demo de Computer Use en Xade Code: activar el control del escritorio en una sesión y enviar un mensaje de versión en segundo plano mientras la barra Stop permanece visible"
+      },
+      "usage": {
+        "label": "Uso",
+        "alt": "Ventana de uso de Xade Code, pestaña de resumen: coste, tokens, lecturas de caché, prompts y días activos de los últimos 30 días, con gráficos por proveedor y por espacio de trabajo"
       }
     },
     "scroll": {
@@ -267,6 +271,10 @@
       "voice": {
         "title": "Entrada de voz",
         "desc": "Dicta en el escritorio o desde tu teléfono. 100% local: el audio nunca sale de tu equipo, sin claves de API ni cuotas, funciona sin conexión y el dictado desde el teléfono se queda en tu red local."
+      },
+      "usage": {
+        "title": "Historial de uso",
+        "desc": "Consulta tokens, lecturas de caché, prompts y coste estimado por proveedor, modelo y espacio de trabajo, desde los últimos 7 días hasta un año entero. Se cuenta en tu equipo."
       }
     },
     "accountSafety": {

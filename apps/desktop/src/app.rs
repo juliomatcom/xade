@@ -21,6 +21,7 @@ mod settings;
 mod stub;
 #[cfg(test)]
 mod tests;
+mod usage;
 mod windows;
 
 use std::collections::{HashMap, HashSet};
@@ -74,6 +75,7 @@ use crate::windows::home::HomeState;
 use crate::windows::multi::modal::{self as multi_modal, MultiCreateState};
 use crate::windows::multi::{MultiSessionVm, MultiTab};
 use crate::windows::saved::Saved;
+use crate::windows::usage::UsageVm;
 use crate::windows::{home, status_bar};
 use crate::workspace::diff::model::{is_code_change, DiffData};
 use crate::workspace::editor::{self, CloseChoice, EditorId, Editors, SaveOutcome};
@@ -180,6 +182,8 @@ pub struct App {
     pub guide: Option<GuideVm>,
     /// The Database window while it is open.
     pub database: Option<DatabaseVm>,
+    /// The Usage window while it is open.
+    pub usage: Option<UsageVm>,
     /// The startup checks have reported and the guide was opened if none passed or no sessions exist.
     guide_offered: bool,
     /// The first import of the run finished, so the stored session count is final.
@@ -428,6 +432,7 @@ impl App {
             tree: FileTree::default(),
             guide: None,
             database: None,
+            usage: None,
             guide_offered: false,
             first_import_done: false,
             quota: Vec::new(),
@@ -594,6 +599,7 @@ impl App {
             tree: FileTree::default(),
             guide: None,
             database: None,
+            usage: None,
             guide_offered: false,
             first_import_done: false,
             quota: Vec::new(),
@@ -1188,6 +1194,7 @@ impl App {
             }
             UiMsg::Local(msg) => self.on_local_msg(msg),
             UiMsg::DbStats { gen, result } => self.on_db_stats(gen, result),
+            UiMsg::Usage { gen, result } => self.on_usage(gen, result),
             UiMsg::NoSessions => {
                 if self.sessions.is_empty() && self.multi_sessions.is_empty() {
                     self.open_guide();

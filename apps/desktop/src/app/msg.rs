@@ -35,6 +35,11 @@ pub enum UiMsg {
         gen: u64,
         result: Result<xade_store::DbStats, String>,
     },
+    /// The Usage window's figures, tagged with the request they answer.
+    Usage {
+        gen: u64,
+        result: Result<xade_store::UsageReport, String>,
+    },
     /// Provider of the latest Xade Code session, the default for a new one.
     LastProvider(Option<ProviderId>),
     /// The fork prompts, read off the UI thread; `warning` says why a bundled one is used.

@@ -33,6 +33,7 @@ Works with Claude Code, Codex, Antigravity, OpenCode, Grok and GitHub Copilot, a
 - Review code changes in a side-by-side diff before they are applied, or bring in any other available agent for a one-click read-only diff review of the session's changes (with customizable review instructions, token usage, and a one-click suggested follow-up prompt).
 - Turn auto-approve on or off per session. With it on, changes still show up for review afterwards.
 - See usage quota in the top bar for providers that report it, with reset times on hover.
+- See tokens, cache reads, prompts and estimated cost by provider, model and workspace in the **Usage** window, from 7 days to a year.
 - Pick the model and effort level, and see context and token meters.
 - Select message text to copy or quote it into the prompt. Local file links (including `file:line`) open directly at that line in Xade Code's editor; web links open in your default browser.
 - The git branch and changed-file count stay visible in the bottom bar.

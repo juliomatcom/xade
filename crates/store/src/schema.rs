@@ -15,7 +15,7 @@ use xade_core::{
 use crate::StoreError;
 
 /// Migrations in order; `PRAGMA user_version` is the count already applied.
-const MIGRATIONS: &[&str] = &[V1, V2, V3, V4, V5, V6, V7, V8, V9, V10];
+const MIGRATIONS: &[&str] = &[V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12];
 
 pub const SCHEMA_VERSION: u32 = MIGRATIONS.len() as u32;
 
@@ -37,6 +37,57 @@ UPDATE sessions SET sent_model_id = model_id, sent_effort = effort;
 /// The provider that wrote a message when it is not its session's (a fork's copied history).
 const V5: &str = "
 ALTER TABLE messages ADD COLUMN provider_id TEXT;
+";
+
+/// Copilot and Grok count cache reads as input too; they were stored in both columns.
+const V12: &str = "
+UPDATE sessions SET input_tokens = MAX(input_tokens - cache_read_tokens, 0)
+    WHERE provider_id IN ('copilot', 'grok');
+UPDATE turn_usage SET input_tokens = MAX(input_tokens - cache_read_tokens, 0)
+    WHERE provider_id IN ('copilot', 'grok');
+";
+
+/// One row per finished turn of a Xade Code session, kept when its session is deleted. A `NULL` cost is one the provider
+/// did not report. Tokens spent before this table existed are spread over the days each session
+/// was active, by its share of messages, and marked `estimated`.
+///
+/// `reported_cost_usd` is the running total the provider last reported for the conversation, so a
+/// turn's cost is the increase; `NULL` when unknown. `cost_usd` from before it added that total
+/// again on every turn, so it is too high and is not carried over.
+const V11: &str = "
+ALTER TABLE sessions ADD COLUMN reported_cost_usd REAL;
+UPDATE sessions SET reported_cost_usd = 0 WHERE provider_session_id IS NULL;
+
+CREATE TABLE turn_usage (
+    id INTEGER PRIMARY KEY,
+    session_id TEXT NOT NULL,
+    workspace_id TEXT NOT NULL,
+    provider_id TEXT NOT NULL,
+    model_id TEXT NOT NULL,
+    input_tokens INTEGER NOT NULL,
+    output_tokens INTEGER NOT NULL,
+    cache_read_tokens INTEGER NOT NULL,
+    cost_usd REAL,
+    estimated INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL
+);
+CREATE INDEX turn_usage_created ON turn_usage(created_at);
+
+INSERT INTO turn_usage (session_id, workspace_id, provider_id, model_id, input_tokens,
+    output_tokens, cache_read_tokens, estimated, created_at)
+SELECT s.id, s.workspace_id, s.provider_id, s.model_id,
+    CAST(ROUND(s.input_tokens * d.share) AS INTEGER),
+    CAST(ROUND(s.output_tokens * d.share) AS INTEGER),
+    CAST(ROUND(s.cache_read_tokens * d.share) AS INTEGER),
+    1, d.at
+FROM sessions s JOIN (
+    SELECT m.session_id AS id, MAX(m.created_at) AS at,
+        COUNT(*) * 1.0 / SUM(COUNT(*)) OVER (PARTITION BY m.session_id) AS share
+    FROM messages m JOIN sessions o ON o.id = m.session_id
+    WHERE m.role IN ('assistant', 'tool_call') AND m.created_at >= o.created_at
+    GROUP BY m.session_id, substr(m.created_at, 1, 10)
+) d ON d.id = s.id
+WHERE s.origin = 'xade' AND s.input_tokens + s.output_tokens + s.cache_read_tokens > 0;
 ";
 
 /// How the scheduled run that started a session is going or ended: `running`, `success`,
@@ -479,6 +530,89 @@ mod tests {
             .pragma_query_value(None, "user_version", |r| r.get(0))
             .unwrap();
         assert_eq!(v, SCHEMA_VERSION);
+    }
+
+    #[test]
+    fn v11_spreads_past_tokens_over_the_days_a_session_was_active() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        for sql in &MIGRATIONS[..10] {
+            conn.execute_batch(sql).unwrap();
+        }
+        conn.pragma_update(None, "user_version", 10).unwrap();
+        conn.execute_batch(
+            "INSERT INTO workspaces VALUES ('w', '/p', 'p', 't', 0);
+             INSERT INTO sessions (id, workspace_id, provider_id, provider_session_id, title,
+                model_id, effort, input_tokens, output_tokens, cost_usd, created_at, updated_at)
+             VALUES ('s', 'w', 'claude', 'abc', 't', 'opus', 'default', 400, 40, 99,
+                '2026-01-01T00:00:00Z', '2026-01-02T00:00:00Z');
+             INSERT INTO messages (id, session_id, seq, role, content_text, created_at) VALUES
+                ('a', 's', 1, 'assistant', '', '2025-12-31T10:00:00Z'),
+                ('b', 's', 2, 'user', '', '2026-01-01T10:00:00Z'),
+                ('c', 's', 3, 'assistant', '', '2026-01-01T11:00:00Z'),
+                ('d', 's', 4, 'tool_call', '', '2026-01-02T10:00:00Z'),
+                ('e', 's', 5, 'tool_call', '', '2026-01-02T11:00:00Z'),
+                ('f', 's', 6, 'assistant', '', '2026-01-02T12:00:00Z');",
+        )
+        .unwrap();
+        migrate(&mut conn).unwrap();
+        let rows: Vec<(String, i64, i64, Option<f64>, bool)> = conn
+            .prepare(
+                "SELECT created_at, input_tokens, output_tokens, cost_usd, estimated
+                 FROM turn_usage ORDER BY created_at",
+            )
+            .unwrap()
+            .query_map([], |r| {
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
+            })
+            .unwrap()
+            .map(Result::unwrap)
+            .collect();
+        assert_eq!(
+            rows,
+            [
+                ("2026-01-01T11:00:00Z".into(), 100, 10, None, true),
+                ("2026-01-02T12:00:00Z".into(), 300, 30, None, true),
+            ]
+        );
+        let known: Option<f64> = conn
+            .query_row("SELECT reported_cost_usd FROM sessions", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(known, None);
+    }
+
+    #[test]
+    fn v12_takes_cache_reads_out_of_copilot_and_grok_input() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        for sql in &MIGRATIONS[..11] {
+            conn.execute_batch(sql).unwrap();
+        }
+        conn.pragma_update(None, "user_version", 11).unwrap();
+        conn.execute_batch("INSERT INTO workspaces VALUES ('w', '/p', 'p', 't', 0);")
+            .unwrap();
+        for provider in ["grok", "copilot", "codex"] {
+            conn.execute_batch(&format!(
+                "INSERT INTO sessions (id, workspace_id, provider_id, title, model_id, effort,
+                    input_tokens, cache_read_tokens, created_at, updated_at)
+                 VALUES ('{provider}', 'w', '{provider}', 't', 'm', 'default', 100, 40, 't', 't');
+                 INSERT INTO turn_usage (session_id, workspace_id, provider_id, model_id,
+                    input_tokens, output_tokens, cache_read_tokens, created_at)
+                 VALUES ('{provider}', 'w', '{provider}', 'm', 100, 1, 40, 't');"
+            ))
+            .unwrap();
+        }
+        migrate(&mut conn).unwrap();
+        for (provider, input) in [("grok", 60), ("copilot", 60), ("codex", 100)] {
+            for table in ["sessions", "turn_usage"] {
+                let got: i64 = conn
+                    .query_row(
+                        &format!("SELECT input_tokens FROM {table} WHERE provider_id = ?1"),
+                        [provider],
+                        |r| r.get(0),
+                    )
+                    .unwrap();
+                assert_eq!(got, input, "{provider} {table}");
+            }
+        }
     }
 
     #[test]

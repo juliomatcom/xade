@@ -8,6 +8,7 @@ pub const ADD_DIR: &str = "\u{10E258}"; // folder-plus
 pub const TILE: &str = "\u{10E464}"; // squares-four
 pub const HOME: &str = "\u{10E466}"; // stack
 pub const DATABASE: &str = "\u{10E1DE}"; // database
+pub const USAGE: &str = "\u{10E152}"; // chart-bar-horizontal, stood up by subset-icons.py
 pub const WORKSPACE: &str = "\u{10E560}"; // desktop
 pub const STOP: &str = "\u{10E46C}"; // stop
 pub const CLOSE: &str = "\u{10E4F6}"; // x

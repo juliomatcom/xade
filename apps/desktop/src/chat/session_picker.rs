@@ -38,6 +38,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
             | WindowKind::Terminal(_)
             | WindowKind::Guide
             | WindowKind::Database
+            | WindowKind::Usage
             | WindowKind::Git => None,
         })
         .filter(|(_, name)| name.to_lowercase().contains(&needle))

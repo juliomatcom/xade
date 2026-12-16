@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { activeLocale } from "./i18n";
 
 // A video slide shows `src` until it plays: keep that still small, it is the largest paint of the page.
-type SlideIcon = "multi" | "computer" | "terminals" | "home";
+type SlideIcon = "multi" | "computer" | "terminals" | "home" | "usage";
 type Slide = { label: string; src: string; alt: string; icon: SlideIcon; video?: string };
 
 const getSlides = (t: TFunction): Slide[] => [
@@ -12,6 +12,7 @@ const getSlides = (t: TFunction): Slide[] => [
   { label: t("home.carousel.computer.label"), src: "/computer-use-poster.webp", icon: "computer", video: "/computer-use", alt: t("home.carousel.computer.alt") },
   { label: t("home.carousel.terminals.label"), src: "/app-terminals.webp", icon: "terminals", alt: t("home.carousel.terminals.alt") },
   { label: t("home.carousel.home.label"), src: "/app-home.webp", icon: "home", alt: t("home.carousel.home.alt") },
+  { label: t("home.carousel.usage.label"), src: "/app-usage.webp", icon: "usage", alt: t("home.carousel.usage.alt") },
 ];
 
 export function CursorIcon({ className = "size-4 shrink-0" }: { className?: string }) {
@@ -19,6 +20,16 @@ export function CursorIcon({ className = "size-4 shrink-0" }: { className?: stri
     <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M5 3l14 9.5-6.2 1.4-2.8 6.1L5 3z" />
       <path d="M12.5 14l4 4" />
+    </svg>
+  );
+}
+
+export function ChartIcon() {
+  return (
+    <svg className="size-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <rect x="3" y="12" width="5" height="9" />
+      <rect x="9.5" y="3" width="5" height="18" />
+      <rect x="16" y="8" width="5" height="13" />
     </svg>
   );
 }
@@ -45,6 +56,9 @@ function TabIcon({ kind }: { kind: SlideIcon }) {
         <line x1="12" y1="19" x2="20" y2="19" />
       </svg>
     );
+  }
+  if (kind === "usage") {
+    return <ChartIcon />;
   }
   return (
     <svg {...props}>

@@ -21,6 +21,9 @@ OFFSET = 0x100000
 # Phosphor's cursor (E1DC) leans 45° left; rotating 18° clockwise makes its left edge vertical
 # like a desktop pointer while keeping the glyph centered and sized with the other icons.
 CURSOR_CP = OFFSET + 0xE1DC
+# Phosphor's upright bar chart rises like a signal meter; its horizontal one (E152) has uneven bars,
+# so that one is stood up.
+CHART_CP = OFFSET + 0xE152
 
 
 def straighten_cursor(font: TTFont) -> None:
@@ -40,6 +43,18 @@ def straighten_cursor(font: TTFont) -> None:
     for i, (x, y) in enumerate(rot):
         g.coordinates[i] = (round((x - cx) * scale + 512.0), round((y - cy) * scale + 448.0))
     g.recalcBounds(glyf)
+
+
+def stand_chart_up(font: TTFont) -> None:
+    gname = font.getBestCmap().get(CHART_CP)
+    if not gname:
+        return
+    glyf = font["glyf"]
+    g = glyf[gname]
+    for i, (x, y) in enumerate(g.getCoordinates(glyf)[0]):
+        g.coordinates[i] = (512 - (y - 448), 448 + (x - 512))
+    g.recalcBounds(glyf)
+
 
 if len(sys.argv) != 2:
     sys.exit(__doc__)
@@ -68,6 +83,7 @@ table.platformID, table.platEncID, table.language = 3, 10, 0
 table.cmap = {c: glyphs[c - OFFSET] for c in wanted}
 font["cmap"].tables = [table]
 straighten_cursor(font)
+stand_chart_up(font)
 out = root / "assets/fonts/XadeIcons.ttf"
 font.save(out)
 print(f"{out.relative_to(root)}: {len(wanted)} icons, {out.stat().st_size} bytes")

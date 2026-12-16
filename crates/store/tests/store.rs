@@ -200,6 +200,8 @@ fn a_database_from_before_message_providers_opens_unchanged_and_gains_the_column
          ALTER TABLE sessions DROP COLUMN agent_handle;
          ALTER TABLE sessions DROP COLUMN member_order;
          ALTER TABLE sessions DROP COLUMN schedule_status;
+         ALTER TABLE sessions DROP COLUMN reported_cost_usd;
+         DROP TABLE turn_usage;
          DROP TABLE multi_sessions;
          ALTER TABLE messages DROP COLUMN sender_handle;
          ALTER TABLE messages DROP COLUMN provider_id;
@@ -831,19 +833,19 @@ fn update_session_and_usage_accumulate() {
             usage: None,
         })
         .unwrap();
-    let turn = |ctx, inp| UsageTotals {
+    let turn = |ctx, inp, cost_usd| UsageTotals {
         context_tokens_used: ctx,
         context_window_max: 200_000,
         input_tokens: inp,
         output_tokens: 2,
         cache_read_tokens: 3,
-        cost_usd: 0.25,
+        cost_usd,
     };
-    for (ctx, inp) in [(10, 1), (40, 10)] {
+    for (ctx, inp, cost) in [(10, 1, 0.25), (40, 10, 0.5)] {
         f.writer
             .send(WriteOp::ApplyTurnUsage {
                 session_id: id,
-                turn: turn(ctx, inp),
+                turn: turn(ctx, inp, cost),
             })
             .unwrap();
     }
@@ -1170,16 +1172,19 @@ fn import_never_touches_xade_origin_and_keeps_local_fields() {
     // Imported rows keep effort, cost and a known context max across updates.
     let (id, op) = import_op(&f, "other", "t", &["x"], 5);
     f.writer.send(op).unwrap();
-    f.writer
-        .send(WriteOp::ApplyTurnUsage {
-            session_id: id,
-            turn: UsageTotals {
-                cost_usd: 1.5,
-                context_window_max: 1000,
-                ..Default::default()
-            },
-        })
-        .unwrap();
+    // The first total only says where Xade Code starts counting.
+    for cost_usd in [1.0, 2.5] {
+        f.writer
+            .send(WriteOp::ApplyTurnUsage {
+                session_id: id,
+                turn: UsageTotals {
+                    cost_usd,
+                    context_window_max: 1000,
+                    ..Default::default()
+                },
+            })
+            .unwrap();
+    }
     f.writer
         .send(WriteOp::UpdateSession {
             id,
@@ -2201,7 +2206,10 @@ fn a_database_from_before_scheduled_runs_gains_the_column() {
     }
     let conn = rusqlite::Connection::open(&path).unwrap();
     conn.execute_batch(
-        "ALTER TABLE sessions DROP COLUMN schedule_status; PRAGMA user_version = 9;",
+        "ALTER TABLE sessions DROP COLUMN schedule_status;
+         ALTER TABLE sessions DROP COLUMN reported_cost_usd;
+         DROP TABLE turn_usage;
+         PRAGMA user_version = 9;",
     )
     .unwrap();
     drop(conn);
@@ -2340,4 +2348,83 @@ fn a_backup_keeps_schedule_status_and_an_older_one_imports_without_it() {
     let old = Fixture::new();
     import_backup(&old, &backup).unwrap();
     assert_eq!(stored_status(&old, scheduled), None);
+}
+
+#[test]
+fn usage_counts_what_the_cost_grew_by_and_outlives_the_session() {
+    let f = Fixture::new();
+    let id = f.add_session("one", 0);
+    f.add_message(id, 1, Role::User, "hello");
+    let turn = |cost_usd| {
+        f.writer
+            .send(WriteOp::ApplyTurnUsage {
+                session_id: id,
+                turn: UsageTotals {
+                    input_tokens: 10,
+                    output_tokens: 5,
+                    cost_usd,
+                    ..Default::default()
+                },
+            })
+            .unwrap();
+    };
+    let provider_session = |name: &str| {
+        f.writer
+            .send(WriteOp::UpdateSession {
+                id,
+                title: None,
+                provider_session_id: Some(name.into()),
+                model_id: None,
+                effort: None,
+                auto_mode: None,
+                preview_snippet: None,
+                usage: None,
+            })
+            .unwrap();
+    };
+    provider_session("first");
+    turn(1.0);
+    // The same conversation, resumed: the total goes on.
+    provider_session("first");
+    turn(1.5);
+    // Nothing reported, then a new conversation counting from zero.
+    turn(0.0);
+    provider_session("second");
+    turn(2.0);
+    f.writer.flush().unwrap();
+
+    let report = block_on(f.reader.usage(30)).unwrap();
+    assert_eq!(report.turns.iter().map(|r| r.turns).sum::<u64>(), 4);
+    assert_eq!(report.turns.iter().map(|r| r.costed_turns).sum::<u64>(), 3);
+    assert_eq!(report.turns.iter().map(|r| r.cost_usd).sum::<f64>(), 3.5);
+    assert_eq!(report.turns.iter().map(|r| r.input_tokens).sum::<u64>(), 40);
+    assert!(report.turns.iter().all(|r| !r.estimated));
+    assert_eq!(report.workspaces.len(), 1);
+
+    f.writer.send(WriteOp::DeleteSession(id)).unwrap();
+    f.writer.flush().unwrap();
+    let after = block_on(f.reader.usage(30)).unwrap();
+    assert_eq!(after.turns, report.turns);
+}
+
+#[test]
+fn an_imported_session_counts_neither_tokens_nor_prompts() {
+    let f = Fixture::new();
+    let (id, op) = import_op(&f, "other", "t", &["x"], 5);
+    f.writer.send(op).unwrap();
+    f.add_message(id, 2, Role::User, "continued here");
+    f.writer
+        .send(WriteOp::ApplyTurnUsage {
+            session_id: id,
+            turn: UsageTotals {
+                input_tokens: 10,
+                ..Default::default()
+            },
+        })
+        .unwrap();
+    f.writer.flush().unwrap();
+    let report = block_on(f.reader.usage(730)).unwrap();
+    assert!(report.turns.is_empty() && report.activity.is_empty());
+    let (s, _) = block_on(f.reader.load_session(id)).unwrap();
+    assert_eq!(s.usage.input_tokens, 17, "its own totals still grow");
 }

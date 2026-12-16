@@ -45,6 +45,19 @@ erDiagram
         INTEGER is_error
         TEXT created_at
     }
+    turn_usage {
+        INTEGER id PK
+        TEXT session_id "kept after its session is deleted"
+        TEXT workspace_id
+        TEXT provider_id
+        TEXT model_id
+        INTEGER input_tokens
+        INTEGER output_tokens
+        INTEGER cache_read_tokens
+        REAL cost_usd "NULL when not reported"
+        INTEGER estimated "1: spread from a session's total"
+        TEXT created_at
+    }
     search_index {
         TEXT text "FTS5 trigram"
         TEXT session_id "unindexed"
@@ -67,6 +80,7 @@ erDiagram
 | `workspaces` | One row per project directory (`root_path` is unique). `is_open` decides what the sidebar lists. |
 | `sessions` | One row per conversation: provider ids, model and effort, auto mode, token and cost totals, timestamps. `origin` tells Xade-created sessions from ones imported from Claude Code. |
 | `messages` | The transcript: user prompts, finalized assistant blocks, tool calls and results. Streaming deltas are never stored. |
+| `turn_usage` | One row per finished turn of a session created in Xade Code: tokens, and what it cost when the provider reports it. Read by the Usage window. |
 | `search_index` | FTS5 virtual table (trigram tokenizer), filled only by triggers. |
 | `quota` | Last known usage window per kind (may be stale; check `resets_at`). |
 
@@ -103,6 +117,8 @@ flowchart LR
 | 1 | `workspaces`, `sessions`, `messages`, `search_index` and its triggers |
 | 2 | `sessions.origin`, unique `(provider_id, provider_session_id)`, `quota` table |
 | 3 | `workspaces.is_pinned` renamed to `is_open`; only the most recently opened workspace stays open |
+| 11 | `turn_usage`, filled with estimates for earlier sessions; `sessions.reported_cost_usd` |
+| 12 | Takes cache reads out of the stored input of Copilot and Grok |
 
 ## Conventions
 

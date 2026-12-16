@@ -17,7 +17,7 @@ Verified against opencode 2.4.2 with fixtures in `crates/opencode/fixtures/` (re
 - `session/resume` returns `configOptions` (no `sessionId`), replays no history, keeps context, model and effort (resume); an unknown id is `-32602` "session not found" (bad_resume).
 
 ## Turn
-- `session/prompt` → `{stopReason, usage:{inputTokens, outputTokens, totalTokens, thoughtTokens?, cachedReadTokens?}}`; usage is per turn (two_turns) and `inputTokens` excludes cache reads. A cancelled prompt may carry no usage (interrupt).
+- `session/prompt` → `{stopReason, usage:{inputTokens, outputTokens, totalTokens, thoughtTokens?, cachedReadTokens?}}`; usage is per turn (two_turns) and `inputTokens` excludes cache reads and `cachedWriteTokens`, `outputTokens` excludes `thoughtTokens`: both are added. A cancelled prompt may carry no usage (interrupt).
 - `session/update` kinds used: `agent_message_chunk`, `agent_thought_chunk` (thinking), `tool_call`, `tool_call_update`, `usage_update` `{used,size,cost}`; others are skipped.
 - A tool call opens as `tool_call` `pending` with empty or `{cwd}`-only `rawInput`; arguments arrive in `tool_call_update`, which omits `name`; an update without `status` is not terminal (tool_allow, edit).
 - Tools: `shell`, `read`, `write`, `edit` (tool_allow, edit); GPT models edit through `patch` with `rawInput.patchText` (patch).

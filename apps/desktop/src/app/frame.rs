@@ -116,6 +116,7 @@ impl App {
         self.poll_running();
         self.poll_provider_quota();
         self.poll_database(ctx);
+        self.poll_usage(ctx);
         self.poll_git_window(ctx);
         self.finish_restore();
         self.refresh_tree();

@@ -134,7 +134,8 @@ impl Translator {
             usage: UsageTotals {
                 context_tokens_used: self.context_tokens_used,
                 context_window_max: self.context_window_max,
-                input_tokens: usage.input_tokens,
+                // Claude leaves cache writes out of its input; they are not read from the cache either.
+                input_tokens: usage.input_tokens + usage.cache_creation_input_tokens,
                 output_tokens: usage.output_tokens,
                 cache_read_tokens: usage.cache_read_input_tokens,
                 cost_usd: r.total_cost_usd.unwrap_or(0.0),
@@ -244,6 +245,18 @@ mod tests {
             other => panic!("{other:?}"),
         }
         assert_eq!(t.context_tokens_used, 10);
+    }
+
+    #[test]
+    fn cache_writes_count_as_input() {
+        let mut t = Translator::default();
+        let result = r#"{"type":"result","subtype":"success","is_error":false,"usage":{"input_tokens":2,"output_tokens":5,"cache_read_input_tokens":900,"cache_creation_input_tokens":40}}"#;
+        match feed(&mut t, result).as_slice() {
+            [ProviderEvent::TurnComplete { usage, .. }] => {
+                assert_eq!((usage.input_tokens, usage.cache_read_tokens), (42, 900));
+            }
+            other => panic!("{other:?}"),
+        }
     }
 
     #[test]

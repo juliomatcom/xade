@@ -226,6 +226,15 @@ palette! {
     /// Behind SVGs in chat and canvases in the browser: dark strokes and text stay readable.
     media_bg = "#ffffff", "#ffffff";
     claude = "#d97757", "#a14726";
+    /// Usage charts, one per provider. Neighbours in this order stay apart for color-blind
+    /// readers: change them together.
+    chart_blue = "#5193da", "#537fbb";
+    chart_orange = "#c0784e", "#ae5829";
+    chart_aqua = "#0aa78f", "#0b8f77";
+    chart_yellow = "#ad7c21", "#976c0f";
+    chart_magenta = "#be7093", "#c1688d";
+    chart_green = "#62934e", "#468249";
+    chart_violet = "#897eca", "#716ab6";
 }
 
 /// QR code colors: fixed in both themes, since cameras read dark modules on a light ground.

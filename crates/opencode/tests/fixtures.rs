@@ -431,7 +431,7 @@ fn simple_turn() {
     let u = usages(&ev)[0];
     assert_eq!(
         (u.input_tokens, u.output_tokens, u.cache_read_tokens),
-        (1131, 4, 5760)
+        (1131, 19, 5760)
     );
     assert_eq!(
         (u.context_tokens_used, u.context_window_max),
@@ -452,7 +452,10 @@ fn two_turns_report_per_turn_usage() {
     let responses: Vec<u64> = lines("two_turns")
         .iter()
         .filter(|(d, _)| d == "out")
-        .filter_map(|(_, f)| f["result"]["usage"]["outputTokens"].as_u64())
+        .filter_map(|(_, f)| {
+            let usage = &f["result"]["usage"];
+            Some(usage["outputTokens"].as_u64()? + usage["thoughtTokens"].as_u64()?)
+        })
         .collect();
     let u = usages(&ev);
     assert_eq!(responses, [u[0].output_tokens, u[1].output_tokens]);

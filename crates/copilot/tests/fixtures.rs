@@ -375,7 +375,7 @@ fn allow_all_in_the_environment_skips_every_request_though_allow_all_reads_off()
     let u = usages(&ev)[0];
     assert_eq!(
         (u.input_tokens, u.output_tokens, u.cache_read_tokens),
-        (33913, 97, 25600)
+        (8313, 97, 25600)
     );
 }
 
@@ -426,7 +426,7 @@ fn a_turn_thinks_searches_edits_and_runs_a_gated_shell_command() {
     let u = usages(&ev)[0];
     assert_eq!(
         (u.input_tokens, u.output_tokens, u.cache_read_tokens),
-        (51074, 203, 42496)
+        (8578, 203, 42496)
     );
     assert_eq!(
         (u.context_tokens_used, u.context_window_max),

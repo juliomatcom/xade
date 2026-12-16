@@ -56,7 +56,8 @@ pub enum WriteOp {
         model_id: String,
         effort: Effort,
     },
-    /// Adds the turn's token and cost deltas; replaces the context figures.
+    /// Adds the turn's tokens, and what its cost (a running total) grew by; replaces the context
+    /// figures and records the turn of a Xade Code session in `turn_usage`.
     ApplyTurnUsage {
         session_id: SessionId,
         turn: UsageTotals,
@@ -325,6 +326,8 @@ fn apply(conn: &mut Connection, op: WriteOp) -> rusqlite::Result<()> {
             tx.execute(
                 "UPDATE sessions SET
                     title = COALESCE(?2, title),
+                    reported_cost_usd = CASE WHEN ?3 <> COALESCE(provider_session_id, '')
+                        THEN 0 ELSE reported_cost_usd END,
                     provider_session_id = COALESCE(?3, provider_session_id),
                     model_id = COALESCE(?4, model_id),
                     effort = COALESCE(?5, effort),
@@ -392,7 +395,8 @@ fn apply(conn: &mut Connection, op: WriteOp) -> rusqlite::Result<()> {
                 |r| r.get(0),
             )?;
             tx.execute(
-                "UPDATE sessions SET provider_session_id = NULL, preview_snippet = ?2,
+                "UPDATE sessions SET provider_session_id = NULL, reported_cost_usd = 0,
+                    preview_snippet = ?2,
                     updated_at = ?3,
                     sent_model_id = CASE WHEN ?4 = 0 THEN '' ELSE sent_model_id END,
                     sent_effort = CASE WHEN ?4 = 0 THEN 'default' ELSE sent_effort END
@@ -438,27 +442,68 @@ fn apply(conn: &mut Connection, op: WriteOp) -> rusqlite::Result<()> {
             )?;
         }
         WriteOp::ApplyTurnUsage { session_id, turn } => {
+            let id = session_id.0.to_string();
+            let total = (turn.cost_usd > 0.0).then_some(turn.cost_usd);
+            let before: Option<f64> = tx
+                .query_row(
+                    "SELECT reported_cost_usd FROM sessions WHERE id = ?1",
+                    [&id],
+                    |r| r.get(0),
+                )
+                .optional()?
+                .flatten();
+            // A total below the last one means the provider started counting again.
+            let cost = total.zip(before).map(|(total, before)| {
+                if total < before {
+                    total
+                } else {
+                    total - before
+                }
+            });
             tx.execute(
                 "UPDATE sessions SET
                     input_tokens = input_tokens + ?2,
                     output_tokens = output_tokens + ?3,
                     cache_read_tokens = cache_read_tokens + ?4,
-                    cost_usd = cost_usd + ?5,
+                    cost_usd = cost_usd + COALESCE(?5, 0),
+                    reported_cost_usd = COALESCE(?9, reported_cost_usd),
                     context_tokens_used = ?6,
                     context_window_max = ?7,
                     updated_at = ?8
                  WHERE id = ?1",
                 params![
-                    session_id.0.to_string(),
+                    id,
                     to_i64(turn.input_tokens),
                     to_i64(turn.output_tokens),
                     to_i64(turn.cache_read_tokens),
-                    turn.cost_usd,
+                    cost,
                     to_i64(turn.context_tokens_used),
                     to_i64(turn.context_window_max),
                     now,
+                    total,
                 ],
             )?;
+            if turn.input_tokens + turn.output_tokens + turn.cache_read_tokens > 0 || cost.is_some()
+            {
+                // Not for imported sessions: an import replaces their messages, so the prompts
+                // sent here could not be told from the rest and counted too.
+                tx.execute(
+                    "INSERT INTO turn_usage (session_id, workspace_id, provider_id, model_id,
+                        input_tokens, output_tokens, cache_read_tokens, cost_usd, created_at)
+                     SELECT id, workspace_id, provider_id,
+                        CASE sent_model_id WHEN '' THEN model_id ELSE sent_model_id END,
+                        ?2, ?3, ?4, ?5, ?6
+                     FROM sessions WHERE id = ?1 AND origin = 'xade'",
+                    params![
+                        id,
+                        to_i64(turn.input_tokens),
+                        to_i64(turn.output_tokens),
+                        to_i64(turn.cache_read_tokens),
+                        cost,
+                        now,
+                    ],
+                )?;
+            }
         }
         WriteOp::UpsertQuota(q) => {
             tx.execute(
@@ -568,9 +613,9 @@ fn insert_session(tx: &Transaction, s: &Session, member_order: i64) -> rusqlite:
             preview_snippet, model_id, effort, auto_mode, context_tokens_used,
             context_window_max, input_tokens, output_tokens, cache_read_tokens, cost_usd,
             created_at, updated_at, origin, sent_model_id, sent_effort,
-            multi_session_id, agent_handle, member_order, schedule_status)
+            multi_session_id, agent_handle, member_order, schedule_status, reported_cost_usd)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17,
-            ?18, ?19, ?20, ?21, ?22, ?23, ?24)",
+            ?18, ?19, ?20, ?21, ?22, ?23, ?24, CASE WHEN ?4 IS NULL THEN 0 END)",
         params![
             s.id.0.to_string(),
             s.workspace_id.0.to_string(),
@@ -722,7 +767,7 @@ fn import_session(
                     context_tokens_used = ?6,
                     context_window_max = CASE WHEN ?7 > 0 THEN ?7 ELSE context_window_max END,
                     input_tokens = ?8, output_tokens = ?9, cache_read_tokens = ?10,
-                    created_at = ?11, updated_at = ?12
+                    created_at = ?11, updated_at = ?12, reported_cost_usd = NULL
                  WHERE id = ?1",
                 params![
                     id,

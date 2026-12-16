@@ -82,16 +82,18 @@ pub struct UsageTotals {
     pub input_tokens: u64,
     pub output_tokens: u64,
     pub cache_read_tokens: u64,
+    /// On a turn: what the provider says its whole conversation has cost so far, 0 when it does
+    /// not say. On a session: the sum the store keeps.
     pub cost_usd: f64,
 }
 
 impl UsageTotals {
-    /// Adds the turn's input, output, cache-read and cost; replaces the context figures.
+    /// Adds the turn's input, output and cache-read; replaces the context figures. Cost is left to
+    /// the store, which knows the total it last saw.
     pub fn accumulate(&mut self, turn: &UsageTotals) {
         self.input_tokens += turn.input_tokens;
         self.output_tokens += turn.output_tokens;
         self.cache_read_tokens += turn.cache_read_tokens;
-        self.cost_usd += turn.cost_usd;
         self.context_tokens_used = turn.context_tokens_used;
         self.context_window_max = turn.context_window_max;
     }
@@ -341,7 +343,7 @@ mod tests {
         assert_eq!(total.input_tokens, 11);
         assert_eq!(total.output_tokens, 22);
         assert_eq!(total.cache_read_tokens, 33);
-        assert_eq!(total.cost_usd, 0.75);
+        assert_eq!(total.cost_usd, 0.5);
         assert_eq!(total.context_tokens_used, 40);
         assert_eq!(total.context_window_max, 200);
     }

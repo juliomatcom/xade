@@ -477,6 +477,11 @@ fn unknown_method_is_method_not_found() {
         .starts_with("Method not found"));
 }
 
+/// Grok's `inputTokens` includes the cache reads; ours does not.
+fn new_input(meta: &Value) -> u64 {
+    meta["inputTokens"].as_u64().expect("in") - meta["cachedReadTokens"].as_u64().expect("cache")
+}
+
 #[test]
 fn simple_turn() {
     let ev = run("simple_turn");
@@ -487,7 +492,7 @@ fn simple_turn() {
     assert_eq!(
         (u.input_tokens, u.output_tokens, u.cache_read_tokens),
         (
-            m["inputTokens"].as_u64().expect("in"),
+            new_input(m),
             m["outputTokens"].as_u64().expect("out"),
             m["cachedReadTokens"].as_u64().expect("cache")
         )
@@ -512,7 +517,7 @@ fn two_turns_report_per_turn_usage() {
         assert_eq!(
             (u[i].input_tokens, u[i].cache_read_tokens),
             (
-                m[i]["inputTokens"].as_u64().expect("in"),
+                new_input(&m[i]),
                 m[i]["cachedReadTokens"].as_u64().expect("cache")
             )
         );
@@ -754,7 +759,10 @@ fn steer_queues_the_second_prompt_and_sums_usage() {
     assert_eq!(u.len(), 1);
     let m = prompt_metas("steer");
     let sum = |key: &str| -> u64 { m.iter().map(|x| x["usage"][key].as_u64().expect(key)).sum() };
-    assert_eq!(u[0].input_tokens, sum("inputTokens"));
+    assert_eq!(
+        u[0].input_tokens,
+        sum("inputTokens") - sum("cachedReadTokens")
+    );
     assert_eq!(u[0].output_tokens, sum("outputTokens"));
     assert_eq!(u[0].cache_read_tokens, sum("cachedReadTokens"));
     assert!(lines("steer").iter().any(|(d, f)| d == "out"

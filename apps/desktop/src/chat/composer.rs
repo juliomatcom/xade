@@ -2,7 +2,7 @@
 
 mod controls;
 mod mention_popup;
-mod meters;
+pub(crate) mod meters;
 mod notes;
 mod paste;
 #[cfg(test)]

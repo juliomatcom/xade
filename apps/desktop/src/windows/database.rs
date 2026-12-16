@@ -130,7 +130,12 @@ pub fn show(ui: &mut egui::Ui, vm: &mut DatabaseVm, writer_alive: bool) -> ViewO
 }
 
 /// One flat tab: muted until selected (bold, underlined in the accent), tinted under the pointer.
-fn tab_item(ui: &mut egui::Ui, id_salt: impl egui::AsIdSalt, selected: bool, label: &str) -> bool {
+pub(crate) fn tab_item(
+    ui: &mut egui::Ui,
+    id_salt: impl egui::AsIdSalt,
+    selected: bool,
+    label: &str,
+) -> bool {
     let mut prepared = egui::Frame::new()
         .inner_margin(Margin::symmetric(8, 4))
         .begin(ui);

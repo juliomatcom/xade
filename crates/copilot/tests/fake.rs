@@ -37,7 +37,7 @@ async fn a_prompt_queued_during_the_handshake_runs_in_order() {
         (12043, 128_000),
         "the context comes from usage_update"
     );
-    assert_eq!((usage.input_tokens, usage.output_tokens), (11960, 84));
+    assert_eq!((usage.input_tokens, usage.output_tokens), (2744, 84));
     assert!(evs.iter().any(|e| matches!(e, ProviderEvent::TextDelta(_))));
     assert!(evs
         .iter()

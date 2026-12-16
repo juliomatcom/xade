@@ -175,3 +175,10 @@ While Computer Use is on, `Ctrl+Alt+Shift+K` (`⌃⌥⇧K` on macOS) works from 
 | `broadcast_border` | `#2e4d70` | `#7ca2d4` | Model-to-model broadcast container border in Multi-Session views. |
 | `media_bg` | `#ffffff` | `#ffffff` | Background behind SVGs in chat and behind canvases in the browser. |
 | `claude` | `#d97757` | `#a14726` | The Claude origin badge and avatar tint. |
+| `chart_blue` | `#5193da` | `#537fbb` | Antigravity in the Usage charts. |
+| `chart_orange` | `#c0784e` | `#ae5829` | Claude in the Usage charts. |
+| `chart_aqua` | `#0aa78f` | `#0b8f77` | Codex in the Usage charts. |
+| `chart_yellow` | `#ad7c21` | `#976c0f` | OpenCode in the Usage charts. |
+| `chart_magenta` | `#be7093` | `#c1688d` | Copilot in the Usage charts. |
+| `chart_green` | `#62934e` | `#468249` | Local models in the Usage charts. |
+| `chart_violet` | `#897eca` | `#716ab6` | Grok in the Usage charts. |

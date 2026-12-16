@@ -1,7 +1,7 @@
 import type { TFunction } from "i18next";
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { Trans, useTranslation } from "react-i18next";
-import Carousel, { CursorIcon } from "./Carousel";
+import Carousel, { ChartIcon, CursorIcon } from "./Carousel";
 import Backdrop from "./Backdrop";
 import ScrollArrows from "./ScrollArrows";
 import SpeedCharts from "./SpeedCharts";
@@ -153,6 +153,7 @@ const getFeatures = (t: TFunction): [string, string, () => ReactNode, string?][]
   [t("home.features.search.title"), t("home.features.search.desc"), () => <SearchIcon />],
   [t("home.features.model.title"), t("home.features.model.desc"), () => <SlidersIcon />],
   [t("home.features.git.title"), t("home.features.git.desc"), () => <GitBranchIcon />],
+  [t("home.features.usage.title"), t("home.features.usage.desc"), () => <ChartIcon />],
   [t("home.features.rewind.title"), t("home.features.rewind.desc"), () => <RewindIcon />, "/rewind/"],
   [t("home.features.schedules.title"), t("home.features.schedules.desc"), () => <ClockIcon />, "/schedules/"],
   [t("home.features.direct.title"), t("home.features.direct.desc"), () => <GridIcon />, "/teams/"],
