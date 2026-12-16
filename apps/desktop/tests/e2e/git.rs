@@ -130,9 +130,10 @@ fn an_unselected_workspace_is_scanned_when_it_is_clicked() {
             is_open: true,
         }))
         .unwrap();
-    x.ui.state().refresh_workspaces();
     let w = &xade::i18n::EN.windows;
+    // The write is queued behind the writer thread, so read again until it shows.
     x.wait_for("the second workspace", |ui| {
+        ui.state().refresh_workspaces();
         ui.state().home.workspaces.len() == 2
     });
     x.ui.get_by_role_and_label(Role::Button, w.bar_git_window_tip)

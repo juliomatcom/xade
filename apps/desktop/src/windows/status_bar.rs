@@ -157,7 +157,7 @@ pub fn show(app: &App, ui: &mut egui::Ui) -> Click {
             ui.horizontal(|ui| {
                 clicked = left(app, ui);
                 let left_end = ui.min_rect().right();
-                let mut right_start = area.right() - GITHUB_SIZE - 8.0 - GIT_BTN - 8.0;
+                let mut right_start = area.right() - GITHUB_SIZE - 8.0;
                 if app.config.show_fps {
                     right_start -= FPS_SLOT_WIDTH + 8.0;
                 }
@@ -191,18 +191,15 @@ pub fn show(app: &App, ui: &mut egui::Ui) -> Click {
                             },
                         );
                     }
-                    if git_window_button(ui, t.bar_git_window_tip) {
-                        clicked = Click::GitWindow;
-                    }
                 });
             });
         });
     clicked
 }
 
-/// The icon left of the frame rate that opens the Git window.
+/// The icon before the git section that opens the Git window.
 fn git_window_button(ui: &mut egui::Ui, tip: &str) -> bool {
-    let button = egui::Button::new(RichText::new(icons::FORK).color(theme::text_muted()))
+    let button = egui::Button::new(RichText::new(icons::GIT_BRANCH).color(theme::text_muted()))
         .frame(false)
         .min_size(egui::vec2(GIT_BTN, ui.spacing().interact_size.y));
     let resp = ui.add(button);
@@ -332,6 +329,10 @@ fn left(app: &App, ui: &mut egui::Ui) -> Click {
         ui.label(muted(warning.to_string()));
     }
     let Some(dir) = app.active_dir() else {
+        // Reachable with or without a directory.
+        if git_window_button(ui, t.bar_git_window_tip) {
+            clicked = Click::GitWindow;
+        }
         ui.label(muted(t.bar_no_directory.into()));
         return clicked;
     };
@@ -340,6 +341,9 @@ fn left(app: &App, ui: &mut egui::Ui) -> Click {
         |n| n.to_string_lossy().into_owned(),
     );
     ui.label(muted(name));
+    if git_window_button(ui, t.bar_git_window_tip) {
+        clicked = Click::GitWindow;
+    }
     match app.git.get(&dir) {
         None => {}
         Some(GitState::NotARepo) => {
@@ -777,6 +781,16 @@ mod tests {
                 pair[1]
             );
         }
+        let at = |what: &dyn Fn(&str) -> bool| rects.iter().position(|(t, _)| what(t)).unwrap();
+        let (name, glyph, git) = (
+            at(&|t| t == long),
+            at(&|t| t == icons::GIT_BRANCH),
+            at(&|t| t.starts_with("git: ")),
+        );
+        assert!(
+            name < glyph && glyph < git,
+            "the button sits before the git section"
+        );
         let last = rects.last().unwrap();
         assert!(last.1.max.x <= w, "{last:?}");
         assert!(provider.1.min.x < 40.0, "{provider:?}");
@@ -836,16 +850,14 @@ mod tests {
             (badge.center().x - w / 2.0).abs() < 40.0,
             "badge should sit near the center: {badge:?}"
         );
-        // The Git window button sits at the right, between the badge and the GitHub mark and
-        // clear of the frame rate, and inside the window.
+        // The Git window button leads the git section on the left, clear of the badge.
         let (_, git) = texts
             .iter()
-            .find(|(t, _)| t == icons::FORK)
+            .find(|(t, _)| t == icons::GIT_BRANCH)
             .expect("git window button drawn");
-        assert!(badge.max.x <= git.min.x, "{badge:?} overlaps {git:?}");
-        assert!(git.max.x <= w - GITHUB_SIZE - 12.0, "{git:?}");
+        assert!(git.max.x <= badge.min.x, "{git:?} overlaps {badge:?}");
         if let Some((_, fps)) = texts.iter().find(|(t, _)| t.ends_with("fps")) {
-            assert!(git.max.x <= fps.min.x + 0.5, "{git:?} overlaps {fps:?}");
+            assert!(badge.max.x <= fps.min.x + 0.5, "{badge:?} overlaps {fps:?}");
         }
     }
 }

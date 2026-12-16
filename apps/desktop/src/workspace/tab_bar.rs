@@ -307,33 +307,15 @@ fn tab_ui(
     );
     out.zones.push(close);
     let r = ui.interact(close, base.with(("close", tab.kind)), Sense::click());
-    let bg = theme::diff_del_bg();
-    let fg = theme::danger();
-    let radius = egui::CornerRadius::same(theme::BUTTON_RADIUS);
-    let down = r.is_pointer_button_down_on();
-    let fill = if down {
-        bg.blend(fg.gamma_multiply(0.35))
-    } else {
-        bg
-    };
-    let painter = ui.painter();
-    painter.rect_filled(close, radius, fill);
-    let outline = if r.has_focus() {
-        Some(theme::accent())
-    } else if r.hovered() || down {
-        Some(fg)
-    } else {
-        None
-    };
-    if let Some(color) = outline {
-        painter.rect_stroke(
-            close,
-            radius,
-            egui::Stroke::new(1.0, color),
-            egui::StrokeKind::Inside,
-        );
+    if r.hovered() {
+        ui.painter().rect_filled(close, 0.0, theme::bg_hover());
     }
-    controls::paint_centered_glyph(ui, close, icons::CLOSE, 10.0, fg);
+    let glyph_color = if r.hovered() {
+        theme::text()
+    } else {
+        theme::text_muted()
+    };
+    controls::paint_centered_glyph(ui, close, icons::CLOSE, 10.0, glyph_color);
     r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tab.close_tip));
     if r.on_hover_text(tab.close_tip).clicked() {
         out.close_tab = Some(tab.kind);
@@ -452,7 +434,7 @@ fn paint_icon(ui: &mut egui::Ui, icon: &TabIcon, rect: Rect, active: bool) {
         TabIcon::Terminal => controls::paint_centered_glyph(ui, rect, icons::TERMINAL, ICON, muted),
         TabIcon::Guide => controls::paint_centered_glyph(ui, rect, icons::GUIDE, ICON, muted),
         TabIcon::Database => controls::paint_centered_glyph(ui, rect, icons::DATABASE, ICON, muted),
-        TabIcon::Git => controls::paint_centered_glyph(ui, rect, icons::FORK, ICON, muted),
+        TabIcon::Git => controls::paint_centered_glyph(ui, rect, icons::GIT_BRANCH, ICON, muted),
     }
 }
 
