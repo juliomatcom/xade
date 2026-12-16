@@ -3,7 +3,7 @@ use std::sync::Mutex;
 
 use super::*;
 use crate::chat::composer::voice::{request, Phase, Request};
-use crate::voice::capture::FakeSource;
+use crate::voice::capture::{CaptureDiag, FakeSource, TestStatus};
 use crate::voice::{FakeTranscriber, VoiceError, VoiceFakes};
 
 /// An app with one session, a microphone that hears `source` once and `transcriber` as the engine.
@@ -222,4 +222,135 @@ fn every_error_reads_in_the_interface_language_and_a_missing_engine_opens_the_se
     assert!(!app.voice.setup_open);
     app.voice_error(&VoiceError::NoModel);
     assert!(app.voice.setup_open);
+}
+
+fn testing(app: &App) -> bool {
+    app.voice.test.running
+}
+
+#[test]
+fn the_microphone_test_shows_the_device_and_what_arrives_and_ends_with_the_dialog() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let source = FakeSource::speech().with_level(0.7);
+    let cancelled = source.cancelled_flag();
+    let (mut app, owner, ctx) = voice_app(&rt, source, FakeTranscriber::echo());
+    app.open_voice_setup();
+    assert!(app.voice.setup_open);
+    assert_eq!(app.voice.default_input.as_deref(), Some("Fake Microphone"));
+
+    app.start_mic_test();
+    assert!(testing(&app) && app.voice.test.opening);
+    // The composer's microphone is taken while the test runs, and Dictate does nothing.
+    assert!(app.voice.hub.lock().testing);
+    assert!(!app.voice_toggle_enabled());
+    app.start_voice(owner);
+    assert!(app.voice.idle());
+
+    run_until(&mut app, &ctx, |a| a.voice.test.diag.is_some());
+    let test = &app.voice.test;
+    assert!(!test.opening && test.level > 0.5);
+    let diag = test.diag.as_ref().unwrap();
+    let device = diag.device.as_ref().unwrap();
+    assert_eq!(
+        (device.name.as_str(), device.rate, device.channels),
+        ("Fake Microphone", 48_000, 2)
+    );
+    assert_eq!(diag.status(test.elapsed), TestStatus::Receiving);
+
+    // Closing the dialog ends the test and lets the microphone go.
+    app.voice.setup_open = false;
+    app.poll_voice(&ctx);
+    assert!(!testing(&app) && !app.voice.hub.lock().testing);
+    let until = std::time::Instant::now() + Duration::from_secs(5);
+    while !cancelled.load(Ordering::Relaxed) && std::time::Instant::now() < until {
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert!(cancelled.load(Ordering::Relaxed));
+    assert!(app.voice_toggle_enabled());
+}
+
+#[test]
+fn the_microphone_test_reports_zeros_a_silent_device_and_a_failed_open() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let zeros = CaptureDiag {
+        nonzero: false,
+        ..CaptureDiag::fake()
+    };
+    let silent = CaptureDiag {
+        callbacks: 0,
+        nonzero: false,
+        ..CaptureDiag::fake()
+    };
+    for (diag, expected) in [
+        (zeros, TestStatus::OnlyZeros),
+        (silent, TestStatus::NoCallbacks),
+    ] {
+        let source = FakeSource::speech()
+            .with_diag(diag)
+            .with_elapsed(Duration::from_secs(2));
+        let (mut app, _owner, ctx) = voice_app(&rt, source, FakeTranscriber::echo());
+        app.voice.setup_open = true;
+        app.start_mic_test();
+        run_until(&mut app, &ctx, |a| a.voice.test.diag.is_some());
+        let test = &app.voice.test;
+        assert_eq!(test.diag.as_ref().unwrap().status(test.elapsed), expected);
+        app.shutdown_voice();
+        assert!(!testing(&app));
+    }
+
+    // The factory has nothing the second time: the failure is shown and the lock released.
+    let (mut app, _owner, ctx) = voice_app(&rt, FakeSource::speech(), FakeTranscriber::echo());
+    app.voice.setup_open = true;
+    app.start_mic_test();
+    run_until(&mut app, &ctx, |a| a.voice.test.diag.is_some());
+    app.stop_mic_test();
+    app.start_mic_test();
+    run_until(&mut app, &ctx, |a| !testing(a));
+    assert_eq!(
+        app.voice.test.error.as_deref(),
+        Some(crate::i18n::t().voice.no_microphone)
+    );
+    assert!(!app.voice.hub.lock().testing);
+}
+
+#[test]
+fn the_test_waits_while_a_recording_holds_the_microphone() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let (mut app, owner, ctx) = voice_app(&rt, FakeSource::speech(), FakeTranscriber::echo());
+    request(&ctx, Request::Start(owner));
+    run_until(&mut app, &ctx, |a| {
+        phase_is(a, |p| matches!(p, Phase::Recording { .. }))
+    });
+    app.start_mic_test();
+    assert!(!testing(&app));
+}
+
+#[test]
+fn no_signal_and_a_denied_microphone_say_what_to_do() {
+    let v = &crate::i18n::t().voice;
+    assert_eq!(
+        crate::app::voice::voice_message(&VoiceError::NoSignal("USB Mic".into())),
+        Some((v.no_signal)("USB Mic"))
+    );
+    assert!((v.no_signal)("USB Mic").contains("USB Mic"));
+    assert!(v
+        .mic_denied_mac
+        .contains("tccutil reset Microphone com.github.juliomatcom.xade"));
+    assert!(v.mic_denied_mac_terminal.contains("terminal"));
+}
+
+#[test]
+fn an_app_bundle_is_told_apart_from_a_terminal_run() {
+    use crate::app::voice::inside_app_bundle;
+    use std::path::Path;
+    assert!(inside_app_bundle(Path::new(
+        "/Applications/Xade.app/Contents/MacOS/xade"
+    )));
+    assert!(!inside_app_bundle(Path::new(
+        "/Users/me/xade/target/release/xade"
+    )));
+    assert!(!inside_app_bundle(Path::new(
+        "/Applications/Xade.app/Contents/Resources/xade"
+    )));
+    assert!(!inside_app_bundle(Path::new("xade")));
 }

@@ -7,6 +7,9 @@
 - **Voice from your phone**: with voice set up on the desktop, the Remote page shows the mic. Its transcript returns to the phone only (protocol 4, so update both the desktop and the page).
 - **Voice settings**: `voice.cli_path`, `voice.model` and `voice.language`, and the `toggle_voice` shortcut.
 - **Shortcut defaults**: a custom shortcut that takes the keys of a new default now unbinds that default, instead of invalidating the whole `shortcuts` block.
+- **Voice… menu item and microphone test**: the top-left menu opens the Voice dialog at any time, where **Test microphone** shows the default input's device, level and live status.
+- **Clearer voice errors**: a device that sends no audio, a microphone that only records zeros, and a recording with nothing heard each say so.
+- **Multichannel audio interfaces**: interfaces with more than two channels are recorded from their first channel instead of coming out as silence.
 
 ## 0.35.2
 

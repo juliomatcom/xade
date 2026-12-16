@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex};
 use egui::{Key, Modifiers};
 use egui_kittest::kittest::Queryable;
 use xade::icons;
-use xade::voice::capture::{AudioSource, FakeSource};
+use xade::voice::capture::{AudioSource, CaptureDiag, FakeSource};
 use xade::voice::{FakeTranscriber, Transcriber, VoiceError, VoiceFakes};
 
 use crate::support::Xade;
@@ -195,4 +195,103 @@ fn a_failed_transcription_offers_retry_and_the_retry_fills_the_chat_box() {
     x.settle();
     assert_eq!(x.draft(), "second time lucky");
     assert!(!has(&x, w.retry_tip), "Retry is gone once it worked");
+}
+
+/// A microphone that reports `diag` and has been recording for two seconds; the flags tell which
+/// were let go.
+fn mic_with(diag: CaptureDiag) -> (VoiceFakes, Arc<Mutex<Vec<Arc<AtomicBool>>>>) {
+    let flags: Arc<Mutex<Vec<Arc<AtomicBool>>>> = Arc::default();
+    let seen = flags.clone();
+    let fakes = VoiceFakes {
+        source: Arc::new(move || {
+            let source = FakeSource::speech()
+                .with_diag(diag.clone())
+                .with_elapsed(std::time::Duration::from_secs(2));
+            seen.lock().unwrap().push(source.cancelled_flag());
+            Ok(Box::new(source) as Box<dyn AudioSource>)
+        }),
+        transcriber: Arc::new(FakeTranscriber::new(Ok("unused".into()))),
+    };
+    (fakes, flags)
+}
+
+fn open_voice_from_the_menu(x: &mut Xade) {
+    let w = words();
+    x.ui.get_by_label(icons::MENU).click();
+    x.settle();
+    x.ui.get_by_label(&icons::with(icons::MIC, xade::i18n::EN.windows.menu_voice))
+        .click();
+    x.wait_for("the Voice dialog", |ui| {
+        ui.query_by_label(&icons::with(icons::MIC, w.setup_title))
+            .is_some()
+    });
+}
+
+/// The top-left menu opens the Voice dialog at any time; Test microphone shows the device and the
+/// live state, and closing the dialog lets the microphone go.
+#[test]
+fn the_voice_menu_item_opens_a_microphone_test_that_ends_with_the_dialog() {
+    let w = words();
+    let (fakes, flags) = mic_with(CaptureDiag::fake());
+    let mut x = Xade::start_with_voice(SIZE, fakes);
+    open_voice_from_the_menu(&mut x);
+    assert!(has(&x, w.mic_title));
+    assert!(has(&x, &(w.mic_default)("Fake Microphone")));
+    assert!(!has(&x, w.mic_receiving), "nothing before the test");
+
+    click(&mut x, w.mic_test);
+    x.wait_for("the live state", |ui| {
+        ui.query_by_label(w.mic_receiving).is_some()
+    });
+    assert!(has(
+        &x,
+        &(w.mic_device)("Fake Microphone", 48_000, 2, "f32")
+    ));
+    assert!(has(&x, w.mic_test_stop));
+
+    click(&mut x, w.mic_test_stop);
+    x.wait_for("the test over", |ui| {
+        ui.query_by_label(w.mic_test).is_some() && ui.query_by_label(w.mic_receiving).is_none()
+    });
+    click(&mut x, w.mic_test);
+    x.wait_for("the second test", |ui| {
+        ui.query_by_label(w.mic_receiving).is_some()
+    });
+    click(&mut x, w.done);
+    x.wait_until("both microphones released", |_| {
+        let flags = flags.lock().unwrap();
+        flags.len() == 2 && flags.iter().all(|f| f.load(Ordering::Relaxed))
+    });
+}
+
+/// A microphone that hands over only zeros, or never calls back, is named as such.
+#[test]
+fn the_microphone_test_names_zeros_and_a_device_that_never_calls_back() {
+    let w = words();
+    let zeros = CaptureDiag {
+        nonzero: false,
+        ..CaptureDiag::fake()
+    };
+    let (fakes, _) = mic_with(zeros);
+    let mut x = Xade::start_with_voice(SIZE, fakes);
+    open_voice_from_the_menu(&mut x);
+    click(&mut x, w.mic_test);
+    x.wait_for("only zeros", |ui| {
+        ui.query_by_label(w.mic_only_zeros).is_some()
+    });
+    assert!(!has(&x, w.mic_receiving));
+    drop(x);
+
+    let silent = CaptureDiag {
+        callbacks: 0,
+        nonzero: false,
+        ..CaptureDiag::fake()
+    };
+    let (fakes, _) = mic_with(silent);
+    let mut x = Xade::start_with_voice(SIZE, fakes);
+    open_voice_from_the_menu(&mut x);
+    click(&mut x, w.mic_test);
+    x.wait_for("no callbacks", |ui| {
+        ui.query_by_label(w.mic_no_callbacks).is_some()
+    });
 }

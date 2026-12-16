@@ -240,7 +240,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
         app.status_open = false;
     }
     if setup_voice {
-        app.voice.setup_open = true;
+        app.open_voice_setup();
         app.status_open = false;
     }
     if close || resp.should_close() {

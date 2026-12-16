@@ -21,8 +21,12 @@ pub struct Strings {
     pub no_microphone: &'static str,
     /// Toast: the system refused the microphone.
     pub mic_denied: &'static str,
-    /// Toast: the system refused the microphone, on macOS.
+    /// Toast: the system refused the microphone, on macOS, for Xade started from its app.
     pub mic_denied_mac: &'static str,
+    /// Toast: the same, for Xade started from a terminal (the terminal app holds the permission).
+    pub mic_denied_mac_terminal: &'static str,
+    /// Toast: the microphone opened but no audio came from it (the device's name).
+    pub no_signal: fn(&str) -> String,
     /// Toast: recording failed (the reason).
     pub capture_failed: fn(&str) -> String,
     /// Toast: transcription failed (the reason).
@@ -77,6 +81,32 @@ pub struct Strings {
     pub use_file: &'static str,
     /// The model file in use, when it is not one of the presets (its path).
     pub custom_model: fn(&str) -> String,
+    /// Heading of the microphone part.
+    pub mic_title: &'static str,
+    /// Says which device records and where to change it.
+    pub mic_default_note: &'static str,
+    /// The system's default input device (its name).
+    pub mic_default: fn(&str) -> String,
+    /// Starts the live microphone test.
+    pub mic_test: &'static str,
+    /// Ends the live microphone test.
+    pub mic_test_stop: &'static str,
+    /// While the microphone opens for the test.
+    pub mic_opening: &'static str,
+    /// The device a test opened (name, kHz, channels, sample format).
+    pub mic_device: fn(&str, u32, u16, &str) -> String,
+    /// Test status: no news yet.
+    pub mic_listening: &'static str,
+    /// Test status: audio arrives.
+    pub mic_receiving: &'static str,
+    /// Test status: audio arrives but all of it is zeros.
+    pub mic_only_zeros: &'static str,
+    /// Test status: the device never called back.
+    pub mic_no_callbacks: &'static str,
+    /// Test status: the audio stream failed (the reason).
+    pub mic_error: fn(&str) -> String,
+    /// Test status: the default input changed while testing.
+    pub mic_device_changed: &'static str,
     /// Closes the setup dialog.
     pub done: &'static str,
     /// The Status row's name.
@@ -103,7 +133,9 @@ pub const EN: Strings = Strings {
     nothing_heard: "Nothing heard",
     no_microphone: "No microphone found",
     mic_denied: "Microphone access was denied. Allow it for Xade in your system's privacy settings.",
-    mic_denied_mac: "Microphone access was denied. Allow Xade in System Settings \u{203a} Privacy & Security \u{203a} Microphone.",
+    mic_denied_mac: "Microphone access was denied. Allow Xade in System Settings \u{203a} Privacy & Security \u{203a} Microphone, or reset it with `tccutil reset Microphone com.github.juliomatcom.xade` and relaunch Xade.",
+    mic_denied_mac_terminal: "Microphone access was denied. Xade was started from a terminal, so macOS asks for that terminal app's permission: allow it in System Settings \u{203a} Privacy & Security \u{203a} Microphone, then relaunch.",
+    no_signal: |device| format!("No audio arrived from {device}. Check that it is connected and not muted, and that it is the default input in your system's Sound settings."),
     capture_failed: |reason| format!("Recording failed: {reason}"),
     transcribe_failed: |reason| format!("{reason}. Your recording is kept: use Retry."),
     busy: "Voice input is busy. Try again in a moment.",
@@ -131,6 +163,21 @@ pub const EN: Strings = Strings {
     language_auto: "Detect automatically",
     use_file: "Use existing file\u{2026}",
     custom_model: |path| format!("Using {path}"),
+    mic_title: "Microphone",
+    mic_default_note: "Xade records from your system's default input device. To use another, change it in your system's Sound settings.",
+    mic_default: |name| format!("Default input: {name}"),
+    mic_test: "Test microphone",
+    mic_test_stop: "Stop test",
+    mic_opening: "Opening the microphone\u{2026}",
+    mic_device: |name, rate, channels, format| {
+        format!("{name} \u{b7} {} kHz \u{b7} {channels} ch \u{b7} {format}", f64::from(rate) / 1000.0)
+    },
+    mic_listening: "Listening\u{2026}",
+    mic_receiving: "Receiving audio",
+    mic_only_zeros: "Only zeros received",
+    mic_no_callbacks: "No audio callbacks received from the device",
+    mic_error: |reason| format!("Microphone error: {reason}"),
+    mic_device_changed: "The system's default input changed. Stop the test and start it again to use the new one.",
     done: "Done",
     status_name: "Voice (whisper-cli)",
     status_checking: "Checking\u{2026}",

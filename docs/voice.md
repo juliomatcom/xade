@@ -42,6 +42,15 @@ The dialog offers three multilingual ggml models. A model downloads only when yo
 - The recording is a temporary WAV file that exists only while `whisper-cli` runs, then it is deleted.
 - The last recording stays in memory so **Retry** works after a failure. It is gone when the app quits.
 
+## Microphone
+
+- The top-left menu has **Voice…**, which opens the **Voice input** dialog at any time.
+- Its **Microphone** section shows the system's default input device. **Test microphone** shows the device name, sample rate, channels and format, a live level bar, and a live status: **Receiving audio**, **Only zeros received**, **No audio callbacks received from the device**, or **Listening…**.
+- Xade always records from the system's default input. To change it, use the OS Sound settings.
+- The test and the composer microphone never run at the same time.
+- Multichannel interfaces (more than two channels) are recorded from their first channel.
+- On macOS, **Only zeros received** means the system denied the microphone. If Xade was started from a terminal, the permission belongs to that terminal app. Otherwise, reset it with `tccutil reset Microphone com.github.juliomatcom.xade` and relaunch Xade.
+
 ## Microphone access
 
 - **macOS**: asked on first use. The app is ad-hoc signed, so macOS may ask again after an update; allow it under **System Settings › Privacy & Security › Microphone**.

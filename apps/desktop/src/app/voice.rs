@@ -11,7 +11,9 @@ use std::time::{Duration, Instant};
 
 use super::*;
 use crate::chat::composer::voice::{Phase, Request, VoiceHub, HISTORY};
-use crate::voice::capture::{cpal_factory, AudioSource, SourceFactory};
+use crate::voice::capture::{
+    cpal_factory, default_input_name, AudioSource, CaptureDiag, SourceFactory,
+};
 use crate::voice::models::{self, ModelPreset};
 use crate::voice::{
     Transcriber, VoiceError, VoiceFakes, VoiceJob, VoiceWorker, WhisperCliTranscriber,
@@ -62,6 +64,20 @@ pub enum DownloadMsg {
     },
 }
 
+/// The setup dialog's live microphone test: what the open microphone reports, read each frame.
+#[derive(Default)]
+pub struct MicTest {
+    /// Opening or listening: the test holds the microphone.
+    pub running: bool,
+    /// The microphone is still opening.
+    pub opening: bool,
+    pub level: f32,
+    pub elapsed: Duration,
+    pub diag: Option<CaptureDiag>,
+    /// Why the test could not start.
+    pub error: Option<String>,
+}
+
 /// Everything the app keeps for voice input.
 pub struct VoiceApp {
     pub hub: VoiceHub,
@@ -83,6 +99,13 @@ pub struct VoiceApp {
     ready: tokio::sync::watch::Sender<crate::remote::voice::VoiceState>,
     sampled: Instant,
     pub setup_open: bool,
+    /// The microphone test of the setup dialog.
+    pub test: MicTest,
+    test_source: Option<Box<dyn AudioSource>>,
+    /// Counts tests; the answer of an older one is stale.
+    test_gen: u64,
+    /// The system's default input device, asked when the setup dialog opens.
+    pub default_input: Option<String>,
     pub download: Option<Download>,
     pub download_error: Option<String>,
     data_dir: PathBuf,
@@ -104,6 +127,10 @@ impl VoiceApp {
             last: None,
             sampled: Instant::now(),
             setup_open: false,
+            test: MicTest::default(),
+            test_source: None,
+            test_gen: 0,
+            default_input: None,
             download: None,
             download_error: None,
             data_dir,
@@ -115,6 +142,7 @@ impl VoiceApp {
         self.source_factory = fakes.source;
         self.worker.set_transcriber(fakes.transcriber);
         self.fake = true;
+        self.default_input = Some("Fake Microphone".into());
         self.engine = Some(EngineStatus {
             cli: Some(PathBuf::from("fake-whisper-cli")),
             model: Some(PathBuf::from("fake-model.bin")),
@@ -241,7 +269,98 @@ impl App {
         if let Some(source) = self.voice.source.take() {
             source.cancel();
         }
+        if let Some(source) = self.voice.test_source.take() {
+            source.cancel();
+        }
+        self.voice.test = MicTest::default();
+        self.voice.hub.lock().testing = false;
         self.voice.worker.shutdown();
+    }
+
+    // ----- the setup dialog -----
+
+    /// Opens the Voice input dialog and looks at the engine and the default microphone again.
+    pub(crate) fn open_voice_setup(&mut self) {
+        self.voice.setup_open = true;
+        self.check_voice_engine();
+        if !self.voice.fake {
+            let bridge = self.bridge.clone();
+            self.rt.spawn_blocking(move || {
+                bridge.send(UiMsg::VoiceDefaultInput(default_input_name()))
+            });
+        }
+    }
+
+    /// Opens the microphone for the dialog's test, unless it is in use.
+    pub(crate) fn start_mic_test(&mut self) {
+        if self.voice.test.running || !self.voice.idle() {
+            return;
+        }
+        self.voice.test_gen += 1;
+        let gen = self.voice.test_gen;
+        self.voice.test = MicTest {
+            running: true,
+            opening: true,
+            ..MicTest::default()
+        };
+        self.voice.hub.lock().testing = true;
+        let (factory, bridge) = (self.voice.source_factory.clone(), self.bridge.clone());
+        self.rt.spawn_blocking(move || {
+            bridge.send(UiMsg::VoiceTestStarted {
+                gen,
+                result: factory(),
+            });
+        });
+    }
+
+    pub(crate) fn on_voice_test_started(
+        &mut self,
+        gen: u64,
+        result: Result<Box<dyn AudioSource>, VoiceError>,
+    ) {
+        let current = gen == self.voice.test_gen && self.voice.test.running;
+        match result {
+            Ok(source) if current => {
+                self.voice.test.opening = false;
+                self.voice.test_source = Some(source);
+            }
+            // Ended while the microphone opened: let it go again.
+            Ok(source) => {
+                self.rt.spawn_blocking(move || source.cancel());
+            }
+            Err(e) if current => {
+                self.voice.test = MicTest {
+                    error: voice_message(&e),
+                    ..MicTest::default()
+                };
+                self.voice.hub.lock().testing = false;
+            }
+            Err(_) => {}
+        }
+    }
+
+    /// Ends the test and lets the microphone go.
+    pub(crate) fn stop_mic_test(&mut self) {
+        self.voice.test_gen += 1;
+        self.voice.test = MicTest::default();
+        self.voice.hub.lock().testing = false;
+        if let Some(source) = self.voice.test_source.take() {
+            self.rt.spawn_blocking(move || source.cancel());
+        }
+    }
+
+    /// Reads what the testing microphone reports; a test ends with its dialog.
+    fn follow_mic_test(&mut self, ctx: &egui::Context) {
+        if self.voice.test.running && !self.voice.setup_open {
+            self.stop_mic_test();
+        }
+        let Some(source) = self.voice.test_source.as_ref() else {
+            return;
+        };
+        self.voice.test.level = source.level();
+        self.voice.test.elapsed = source.elapsed();
+        self.voice.test.diag = Some(source.diagnostics());
+        ctx.request_repaint_after(SAMPLE_EVERY);
     }
 
     // ----- settings -----
@@ -394,6 +513,7 @@ impl App {
             self.voice.hub.lock().retry = None;
         }
         self.follow_recording(ctx);
+        self.follow_mic_test(ctx);
     }
 
     /// Reads the meter while recording and ends the recording at the length cap.
@@ -430,11 +550,11 @@ impl App {
 
     /// Opens the microphone for `owner`, or the setup dialog when the engine is not there.
     pub(crate) fn start_voice(&mut self, owner: WindowKind) {
-        if !self.voice.idle() || !self.window_exists(owner) {
+        if !self.voice.idle() || self.voice.test.running || !self.window_exists(owner) {
             return;
         }
         if !self.voice.engine_ready() {
-            self.voice.setup_open = true;
+            self.open_voice_setup();
             return;
         }
         self.voice.gen += 1;
@@ -679,7 +799,8 @@ impl App {
     }
 
     pub(crate) fn voice_toggle_enabled(&self) -> bool {
-        self.voice.recording() || (self.voice.idle() && self.voice_target().is_some())
+        self.voice.recording()
+            || (self.voice.idle() && !self.voice.test.running && self.voice_target().is_some())
     }
 
     /// Dictate: stops a recording, or starts one in the focused window.
@@ -696,25 +817,54 @@ impl App {
     /// Tells the user why voice input stopped, in the interface language. Only a technical reason
     /// (the program's own error line) is shown as it came.
     pub(crate) fn voice_error(&mut self, error: &VoiceError) {
-        let v = &crate::i18n::t().voice;
-        let message = match error {
-            VoiceError::SilentAudio => v.nothing_heard.to_string(),
-            VoiceError::NoMicrophone => v.no_microphone.to_string(),
-            VoiceError::MicDenied if cfg!(target_os = "macos") => v.mic_denied_mac.to_string(),
-            VoiceError::MicDenied => v.mic_denied.to_string(),
-            VoiceError::Busy => v.busy.to_string(),
-            VoiceError::NoBinary | VoiceError::NoModel => {
-                self.voice.setup_open = true;
-                return;
-            }
-            VoiceError::Cancelled => return,
-            VoiceError::Capture(reason) => (v.capture_failed)(reason),
-            VoiceError::Download(reason) => (v.download_failed)(reason),
-            VoiceError::InvalidWav(reason) | VoiceError::Transcribe(reason) => {
-                (v.transcribe_failed)(reason)
-            }
-        };
-        self.warn(message);
+        match voice_message(error) {
+            Some(message) => self.warn(message),
+            None if !matches!(error, VoiceError::Cancelled) => self.open_voice_setup(),
+            None => {}
+        }
+    }
+}
+
+/// What to tell the user about `error`; `None` when there is nothing to say (a cancel) or the
+/// fix is the setup dialog (no engine, no model).
+pub(crate) fn voice_message(error: &VoiceError) -> Option<String> {
+    let v = &crate::i18n::t().voice;
+    Some(match error {
+        VoiceError::SilentAudio => v.nothing_heard.to_string(),
+        VoiceError::NoSignal(device) => (v.no_signal)(device),
+        VoiceError::NoMicrophone => v.no_microphone.to_string(),
+        VoiceError::MicDenied if cfg!(target_os = "macos") => mac_denied_hint().to_string(),
+        VoiceError::MicDenied => v.mic_denied.to_string(),
+        VoiceError::Busy => v.busy.to_string(),
+        VoiceError::NoBinary | VoiceError::NoModel | VoiceError::Cancelled => return None,
+        VoiceError::Capture(reason) => (v.capture_failed)(reason),
+        VoiceError::Download(reason) => (v.download_failed)(reason),
+        VoiceError::InvalidWav(reason) | VoiceError::Transcribe(reason) => {
+            (v.transcribe_failed)(reason)
+        }
+    })
+}
+
+/// Whether `exe` is the program of an app bundle (`Xade.app/Contents/MacOS/xade`).
+pub(crate) fn inside_app_bundle(exe: &Path) -> bool {
+    exe.parent().is_some_and(|dir| {
+        dir.ends_with("Contents/MacOS")
+            && dir
+                .ancestors()
+                .nth(2)
+                .is_some_and(|app| app.extension().is_some_and(|e| e == "app"))
+    })
+}
+
+/// How to fix a denied microphone on macOS: the permission belongs to the app that launched
+/// Xade, which is the terminal when Xade is not run from its own bundle.
+pub(crate) fn mac_denied_hint() -> &'static str {
+    let v = &crate::i18n::t().voice;
+    let bundled = std::env::current_exe().is_ok_and(|exe| inside_app_bundle(&exe));
+    if bundled {
+        v.mic_denied_mac
+    } else {
+        v.mic_denied_mac_terminal
     }
 }
 

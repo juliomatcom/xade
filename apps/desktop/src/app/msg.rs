@@ -195,6 +195,13 @@ pub enum UiMsg {
         gen: u64,
         result: Result<Box<dyn crate::voice::capture::AudioSource>, crate::voice::VoiceError>,
     },
+    /// The microphone opened for the setup dialog's test `gen`, or could not.
+    VoiceTestStarted {
+        gen: u64,
+        result: Result<Box<dyn crate::voice::capture::AudioSource>, crate::voice::VoiceError>,
+    },
+    /// The name of the system's default input device, if it has one.
+    VoiceDefaultInput(Option<String>),
     /// The recording `gen` stopped: its audio as a WAV file.
     VoiceRecorded {
         owner: WindowKind,

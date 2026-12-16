@@ -31,6 +31,9 @@ pub enum VoiceError {
     MicDenied,
     #[error("nothing was heard")]
     SilentAudio,
+    /// The microphone opened but delivered no audio at all (the device it was).
+    #[error("no audio arrived from {0}")]
+    NoSignal(String),
     #[error("invalid audio: {0}")]
     InvalidWav(String),
     #[error("cancelled")]

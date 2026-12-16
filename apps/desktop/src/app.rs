@@ -1160,6 +1160,8 @@ impl App {
                 transcriber,
             } => self.on_voice_engine(gen, status, transcriber),
             UiMsg::VoiceStarted { owner, gen, result } => self.on_voice_started(owner, gen, result),
+            UiMsg::VoiceTestStarted { gen, result } => self.on_voice_test_started(gen, result),
+            UiMsg::VoiceDefaultInput(name) => self.voice.default_input = name,
             UiMsg::VoiceRecorded { owner, gen, result } => {
                 self.on_voice_recorded(owner, gen, result)
             }

@@ -80,6 +80,8 @@ pub struct HubState {
     pub phase: Phase,
     /// The window whose last recording is kept after a failed transcription.
     pub retry: Option<WindowKind>,
+    /// The setup dialog's microphone test holds the microphone.
+    pub testing: bool,
     requests: Vec<Request>,
 }
 
@@ -207,7 +209,7 @@ pub fn slot(ctx: &egui::Context, owner: WindowKind) -> Slot {
         installed: true,
         state,
         retry: hub.retry == Some(owner) && hub.phase.owner().is_none(),
-        blocked: hub.phase.owner().is_some() && !mine,
+        blocked: (hub.phase.owner().is_some() && !mine) || hub.testing,
     }
 }
 

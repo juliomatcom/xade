@@ -17,8 +17,14 @@ const BYTES_PER_SAMPLE: usize = 2;
 /// Bytes of audio per second, as the header's byte rate says.
 const BYTE_RATE: u32 = SAMPLE_RATE * BYTES_PER_SAMPLE as u32;
 
-/// Turns interleaved `f32` frames at any rate into 16 kHz mono, a chunk at a time: channels are
-/// averaged and the rate is converted by linear interpolation. The position carries across
+/// Most channels that are averaged into one. A device with more (an audio interface, BlackHole,
+/// an aggregate device) has the microphone on its first channel and silence on the rest, which an
+/// average would attenuate by 1/N into nothing.
+pub const MAX_MIXED_CHANNELS: usize = 2;
+
+/// Turns interleaved `f32` frames at any rate into 16 kHz mono, a chunk at a time: one or two
+/// channels are averaged, more than two are reduced to the first channel, and the rate is
+/// converted by linear interpolation. The position carries across
 /// `push` calls, so chunk boundaries leave no seam.
 pub struct Resampler {
     channels: usize,
@@ -51,7 +57,13 @@ impl Resampler {
         let ch = self.channels;
         let mono: Vec<f32> = samples
             .chunks_exact(ch)
-            .map(|frame| frame.iter().sum::<f32>() / ch as f32)
+            .map(|frame| {
+                if ch > MAX_MIXED_CHANNELS {
+                    frame[0]
+                } else {
+                    frame.iter().sum::<f32>() / ch as f32
+                }
+            })
             .collect();
         if mono.is_empty() {
             return;
@@ -319,6 +331,22 @@ mod tests {
         let mut faint = vec![0i16; 16_000];
         faint[100] = 1;
         assert!(!is_digital_silence(&faint));
+    }
+
+    #[test]
+    fn more_than_two_channels_keep_the_first_at_full_level() {
+        // An 8-channel interface with the microphone on channel 0 and silence on the rest.
+        let frames = 1_600;
+        let mut src = Vec::new();
+        for _ in 0..frames {
+            src.extend_from_slice(&[0.5, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]);
+        }
+        let out = mix_and_resample(&src, 8, 16_000);
+        assert_eq!(out.len(), frames);
+        assert!(out.iter().all(|s| *s == to_i16(0.5)), "{:?}", &out[..4]);
+        // Stereo is still the average of its two channels.
+        let stereo = mix_and_resample(&[0.5, 0.1, 0.5, 0.1], 2, 16_000);
+        assert_eq!(stereo, vec![to_i16(0.3); 2]);
     }
 
     fn valid() -> Vec<u8> {

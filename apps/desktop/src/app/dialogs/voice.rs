@@ -4,11 +4,12 @@
 
 use egui::RichText;
 
-use crate::app::voice::EngineStatus;
+use crate::app::voice::{mac_denied_hint, EngineStatus};
 use crate::app::App;
 use crate::settings::theme;
 use crate::ui::controls;
 use crate::ui::icons;
+use crate::voice::capture::TestStatus;
 use crate::voice::models::{self, ModelHint, ModelPreset};
 
 const MB: u64 = 1024 * 1024;
@@ -73,6 +74,7 @@ struct Actions {
     cancel_download: bool,
     pick_file: bool,
     language: Option<String>,
+    toggle_test: bool,
     close: bool,
 }
 
@@ -106,6 +108,10 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
         language_section(app, ui, &mut act);
 
         ui.add_space(12.0);
+        ui.strong(v.mic_title);
+        microphone_section(app, ui, &mut act);
+
+        ui.add_space(12.0);
         ui.horizontal(|ui| {
             if ui.add(controls::primary_button(v.done)).clicked() {
                 act.close = true;
@@ -130,8 +136,17 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
     if let Some(language) = act.language {
         app.set_voice_language(language);
     }
+    if act.toggle_test {
+        if app.voice.test.running {
+            app.stop_mic_test();
+        } else {
+            app.start_mic_test();
+        }
+    }
     if act.close || resp.should_close() {
         app.voice.setup_open = false;
+        // The test ends with the dialog, and the microphone is let go at once.
+        app.stop_mic_test();
     }
 }
 
@@ -248,4 +263,86 @@ fn language_section(app: &App, ui: &mut egui::Ui, act: &mut Actions) {
                 pick(ui, code);
             }
         });
+}
+
+/// The default device and the live test: what the microphone is and whether sound arrives.
+fn microphone_section(app: &App, ui: &mut egui::Ui, act: &mut Actions) {
+    let v = &crate::i18n::t().voice;
+    let test = &app.voice.test;
+    if let Some(name) = &app.voice.default_input {
+        ui.label((v.mic_default)(name));
+    }
+    ui.label(RichText::new(v.mic_default_note).color(theme::text_muted()));
+    let busy = !app.voice.idle();
+    let label = if test.running {
+        v.mic_test_stop
+    } else {
+        v.mic_test
+    };
+    ui.horizontal(|ui| {
+        if ui
+            .add_enabled(test.running || !busy, egui::Button::new(label))
+            .clicked()
+        {
+            act.toggle_test = true;
+        }
+        if test.opening {
+            crate::ui::spinner(ui, 12.0);
+            ui.label(RichText::new(v.mic_opening).color(theme::text_muted()));
+        }
+    });
+    if let Some(error) = &test.error {
+        ui.colored_label(theme::danger(), error);
+    }
+    let Some(diag) = test.diag.as_ref().filter(|_| test.running) else {
+        return;
+    };
+    if let Some(device) = &diag.device {
+        ui.label(
+            RichText::new((v.mic_device)(
+                &device.name,
+                device.rate,
+                device.channels,
+                &device.format,
+            ))
+            .color(theme::text_muted()),
+        );
+    }
+    level_bar(ui, test.level);
+    let (text, color) = match diag.status(test.elapsed) {
+        TestStatus::Error(reason) => ((v.mic_error)(&reason), theme::danger()),
+        TestStatus::Receiving => (v.mic_receiving.to_string(), theme::ok()),
+        TestStatus::OnlyZeros => (v.mic_only_zeros.to_string(), theme::warn()),
+        TestStatus::NoCallbacks => (v.mic_no_callbacks.to_string(), theme::warn()),
+        TestStatus::Listening => (v.mic_listening.to_string(), theme::text_muted()),
+    };
+    ui.label(RichText::new(text).color(color));
+    if diag.status(test.elapsed) == TestStatus::OnlyZeros {
+        let hint = if cfg!(target_os = "macos") {
+            mac_denied_hint()
+        } else {
+            v.mic_denied
+        };
+        ui.label(RichText::new(hint).color(theme::text_muted()));
+    }
+    if diag.device_changed {
+        ui.label(RichText::new(v.mic_device_changed).color(theme::warn()));
+    }
+}
+
+/// A square meter: the level so far across a track.
+fn level_bar(ui: &mut egui::Ui, level: f32) {
+    let width = ui.available_width().min(360.0);
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(width, 8.0), egui::Sense::hover());
+    let painter = ui.painter_at(rect);
+    painter.rect_filled(rect, 0.0, theme::bg_panel());
+    painter.rect_stroke(
+        rect,
+        0.0,
+        egui::Stroke::new(1.0, theme::border()),
+        egui::StrokeKind::Inside,
+    );
+    let mut filled = rect;
+    filled.set_width(rect.width() * level.clamp(0.0, 1.0));
+    painter.rect_filled(filled, 0.0, theme::accent());
 }

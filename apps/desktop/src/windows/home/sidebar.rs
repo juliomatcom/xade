@@ -475,6 +475,9 @@ pub(super) fn app_menu(app: &mut App, ui: &mut egui::Ui) {
         {
             app.status_open = true;
         }
+        if ui.button(icons::with(icons::MIC, w.menu_voice)).clicked() {
+            app.open_voice_setup();
+        }
         if ui
             .button(icons::with(icons::DATABASE, w.menu_database))
             .clicked()

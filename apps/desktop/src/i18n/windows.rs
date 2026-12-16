@@ -332,6 +332,8 @@ pub struct Strings {
     pub menu_shortcuts: &'static str,
     /// App menu: status window.
     pub menu_status: &'static str,
+    /// Opens the Voice input dialog.
+    pub menu_voice: &'static str,
     /// App menu entry opening the Database window.
     pub menu_database: &'static str,
     /// App menu: setup guide.
@@ -877,6 +879,7 @@ pub const EN: Strings = Strings {
     menu_import_backup_tip: "Restore settings and add sessions from a backup file; existing sessions are kept",
     menu_shortcuts: "Shortcuts",
     menu_status: "Status",
+    menu_voice: "Voice\u{2026}",
     menu_database: "Database",
     menu_setup_guide: "Setup guide",
     menu_help: "Help",
