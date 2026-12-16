@@ -76,7 +76,7 @@ xade <path>    # opens that folder as a workspace in a new window; `xade .` for 
 
 ### Downloads
 
-Releases are published at https://github.com/juliomatcom/xade-code/releases/latest: `Xade-macos-arm64.zip` (unsigned: open Xade.app once, then System Settings > Privacy & Security > Open Anyway, or use the curl installer above), `Xade-linux-x86_64.tar.gz` / `Xade-linux-aarch64.tar.gz` (unpack, run `./xade`) and `Xade-windows-x86_64.zip` (unsigned: SmartScreen > More info > Run anyway the first time).
+Releases are published at https://github.com/juliomatcom/xade-code/releases/latest: `Xade-macos-arm64.zip` / `Xade-macos-x86_64.zip` (unsigned: open Xade.app once, then System Settings > Privacy & Security > Open Anyway, or use the curl installer above), `Xade-linux-x86_64.tar.gz` / `Xade-linux-aarch64.tar.gz` (unpack, run `./xade`) and `Xade-windows-x86_64.zip` (unsigned: SmartScreen > More info > Run anyway the first time).
 
 Linux needs a Vulkan-capable GPU driver and, for file dialogs, xdg-desktop-portal.
 

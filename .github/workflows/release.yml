@@ -11,6 +11,10 @@ on:
         description: Build Xade-macos-arm64.zip
         type: boolean
         default: true
+      macos_intel:
+        description: Build Xade-macos-x86_64.zip
+        type: boolean
+        default: true
       linux_x86_64:
         description: Build Xade-linux-x86_64.tar.gz
         type: boolean
@@ -39,6 +43,7 @@ jobs:
       - id: plan
         env:
           MACOS: ${{ inputs.macos }}
+          MACOS_INTEL: ${{ inputs.macos_intel }}
           X86_64: ${{ inputs.linux_x86_64 }}
           AARCH64: ${{ inputs.linux_aarch64 }}
           WINDOWS: ${{ inputs.windows }}
@@ -49,7 +54,7 @@ jobs:
           inc=""
           [ "$X86_64" = true ] && inc="$inc{\"runner\":[\"self-hosted\",\"linux\",\"x64\"],\"arch\":\"x86_64\"},"
           [ "$AARCH64" = true ] && inc="$inc{\"runner\":[\"ubuntu-24.04-arm\"],\"arch\":\"aarch64\"},"
-          if [ "$MACOS" != true ] && [ "$WINDOWS" != true ] && [ -z "$inc" ]; then
+          if [ "$MACOS" != true ] && [ "$MACOS_INTEL" != true ] && [ "$WINDOWS" != true ] && [ -z "$inc" ]; then
             echo "::error::Pick at least one target."; exit 1
           fi
           echo "linux={\"include\":[${inc%,}]}" >> "$GITHUB_OUTPUT"
@@ -72,6 +77,26 @@ jobs:
         with:
           name: xade-macos
           path: Xade-macos-arm64.zip
+          if-no-files-found: error
+
+  build-macos-intel:
+    needs: plan
+    if: ${{ inputs.macos_intel }}
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - name: Bundle Xade.app
+        run: |
+          mkdir -p dist
+          ./scripts/bundle-macos.sh "$PWD/dist"
+      - name: Zip
+        run: ditto -c -k --keepParent dist/Xade.app Xade-macos-x86_64.zip
+      - uses: actions/upload-artifact@v7
+        with:
+          name: xade-macos-intel
+          path: Xade-macos-x86_64.zip
           if-no-files-found: error
 
   build-windows:
@@ -140,7 +165,7 @@ jobs:
 
   publish:
     # A skipped build (target not chosen) must not skip the release; a failed one must.
-    needs: [build-macos, build-windows, build-linux]
+    needs: [build-macos, build-macos-intel, build-windows, build-linux]
     if: ${{ !failure() && !cancelled() }}
     runs-on: ubuntu-latest
     permissions:
