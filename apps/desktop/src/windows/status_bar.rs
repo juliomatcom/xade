@@ -194,11 +194,11 @@ pub fn show(app: &App, ui: &mut egui::Ui) -> Click {
     clicked
 }
 
-/// The icon before the git section that opens the Git window.
-fn git_window_button(ui: &mut egui::Ui, tip: &str) -> bool {
+/// The icon and label before the git section that opens the Git window.
+fn git_window_button(ui: &mut egui::Ui, label: &str, tip: &str) -> bool {
     let resp = ui.add(
         egui::Label::new(
-            RichText::new(icons::GIT_BRANCH)
+            RichText::new(icons::with(icons::GIT_BRANCH, label))
                 .small()
                 .color(theme::text_muted()),
         )
@@ -332,7 +332,7 @@ fn left(app: &App, ui: &mut egui::Ui) -> Click {
     }
     let Some(dir) = app.active_dir() else {
         // Reachable with or without a directory.
-        if git_window_button(ui, t.bar_git_window_tip) {
+        if git_window_button(ui, t.bar_git_repos, t.bar_git_window_tip) {
             clicked = Click::GitWindow;
         }
         ui.label(muted(t.bar_no_directory.into()));
@@ -343,7 +343,7 @@ fn left(app: &App, ui: &mut egui::Ui) -> Click {
         |n| n.to_string_lossy().into_owned(),
     );
     ui.label(muted(name));
-    if git_window_button(ui, t.bar_git_window_tip) {
+    if git_window_button(ui, t.bar_git_repos, t.bar_git_window_tip) {
         clicked = Click::GitWindow;
     }
     match app.git.get(&dir) {
@@ -786,7 +786,7 @@ mod tests {
         let at = |what: &dyn Fn(&str) -> bool| rects.iter().position(|(t, _)| what(t)).unwrap();
         let (name, glyph, git) = (
             at(&|t| t == long),
-            at(&|t| t == icons::GIT_BRANCH),
+            at(&|t| t.starts_with(icons::GIT_BRANCH)),
             at(&|t| t.starts_with("git: ")),
         );
         assert!(
@@ -855,7 +855,7 @@ mod tests {
         // The Git window button leads the git section on the left, clear of the badge.
         let (_, git) = texts
             .iter()
-            .find(|(t, _)| t == icons::GIT_BRANCH)
+            .find(|(t, _)| t.starts_with(icons::GIT_BRANCH))
             .expect("git window button drawn");
         assert!(git.max.x <= badge.min.x, "{git:?} overlaps {badge:?}");
         if let Some((_, fps)) = texts.iter().find(|(t, _)| t.ends_with("fps")) {

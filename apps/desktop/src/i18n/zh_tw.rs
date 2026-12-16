@@ -593,6 +593,7 @@ pub const ZH_TW: Strings = Strings {
         bar_git_clean: "乾淨",
         bar_review_changes: "檢閱本機變更",
         menu_git: "Git",
+        bar_git_repos: "儲存庫",
         bar_git_window_tip: "Git 儲存庫",
         gw_close: "關閉 Git 視窗",
         gw_badge: "Git",

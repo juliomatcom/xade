@@ -137,6 +137,7 @@ pub struct Strings {
     /// Top-left menu item that opens the Git window.
     pub menu_git: &'static str,
     /// Tooltip of the status bar button that opens the Git window.
+    pub bar_git_repos: &'static str,
     pub bar_git_window_tip: &'static str,
     /// Close tooltip of the Git window.
     pub gw_close: &'static str,
@@ -841,6 +842,7 @@ pub const EN: Strings = Strings {
     bar_git_clean: "clean",
     bar_review_changes: "Review local changes",
     menu_git: "Git",
+    bar_git_repos: "Repos",
     bar_git_window_tip: "Git repositories",
     gw_close: "Close Git window",
     gw_badge: "Git",

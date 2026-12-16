@@ -634,6 +634,7 @@ pub const PL: Strings = Strings {
         bar_git_clean: "czysto",
         bar_review_changes: "Przejrzyj lokalne zmiany",
         menu_git: "Git",
+        bar_git_repos: "Repozytoria",
         bar_git_window_tip: "Repozytoria git",
         gw_close: "Zamknij okno Git",
         gw_badge: "Git",
