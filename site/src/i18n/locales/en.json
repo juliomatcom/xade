@@ -301,7 +301,7 @@
     "install": {
       "title": "Install",
       "recommended": "Recommended",
-      "text": "Fastest way on macOS (Apple Silicon), Linux (x86_64, aarch64) and Windows (x86_64). Skips macOS Gatekeeper prompts, links the xade CLI, and updates in one command.",
+      "text": "Fastest way on macOS (Apple Silicon and Intel), Linux (x86_64, aarch64) and Windows (x86_64). Skips macOS Gatekeeper prompts, links the xade CLI, and updates in one command.",
       "requires": "Requires git and at least one of these, installed and signed in: Claude Code, Codex (<code>codex</code>), Antigravity (<code>agy</code>), OpenCode (<code>opencode</code>) Grok (<code>grok</code>) or GitHub Copilot (<code>copilot</code>). VS Code with the <code>code</code> command is optional. Linux needs a Vulkan-capable GPU driver.",
       "copy": "copy",
       "copied": "copied",
@@ -370,7 +370,7 @@
         },
         "platforms": {
           "q": "What platforms does Xade Code run on?",
-          "a": "macOS (Apple Silicon), Linux (x86_64 and aarch64) and Windows (x86_64). Linux needs a Vulkan-capable GPU driver."
+          "a": "macOS (Apple Silicon and Intel), Linux (x86_64 and aarch64) and Windows (x86_64). Linux needs a Vulkan-capable GPU driver."
         },
         "fast": {
           "q": "Why is Xade Code fast?",
@@ -464,7 +464,7 @@
     "switchTitle": "Try it in minutes",
     "switching": "Switching takes minutes. Xade Code runs the Claude Code, Codex, Antigravity, OpenCode, Grok and GitHub Copilot you already have, with your existing logins, subscriptions, API keys, MCP servers, skills and subagents. It also imports your existing Claude Code and Codex sessions, so nothing has to be rebuilt.",
     "switchTo": "Switch to Xade Code",
-    "free": "Free · macOS (Apple Silicon), Linux and Windows",
+    "free": "Free · macOS (Apple Silicon and Intel), Linux and Windows",
     "questionsTitle": "Common questions",
     "questions": {
       "best": {
@@ -713,7 +713,7 @@
         },
         "platforms": {
           "title": "Platforms",
-          "text": "macOS (Apple Silicon), Linux and Windows (x64)."
+          "text": "macOS (Apple Silicon and Intel), Linux and Windows (x64)."
         },
         "safety": {
           "title": "Same safety as other agents",
@@ -750,7 +750,7 @@
         },
         "platforms": {
           "q": "Which platforms does Local AI support?",
-          "a": "macOS (Apple Silicon), Linux and Windows (x64). One local model runs at a time."
+          "a": "macOS (Apple Silicon and Intel), Linux and Windows (x64). One local model runs at a time."
         }
       }
     },

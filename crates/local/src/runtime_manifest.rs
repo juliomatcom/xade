@@ -50,6 +50,11 @@ const LLAMA_MACOS_ARM64: AssetSpec = tar(
     "0b1f700ab0f40d4f147078c601a772503c4b70c02e93bff38b697917c6bbb60d",
     17_078_784,
 );
+const LLAMA_MACOS_X64: AssetSpec = tar(
+    "llama-b13007-bin-macos-x64.tar.gz",
+    "4134c6a57a80dedef50fb1f8e0dbd38f21253dd30b52dfe20ce272b29b78ff79",
+    12_796_764,
+);
 const LLAMA_LINUX_X64_CPU: AssetSpec = tar(
     "llama-b13007-bin-ubuntu-x64.tar.gz",
     "c6b8e8aae5298804cb811eee195a4424464351ad2fa172eecf504a0da86fd7f1",
@@ -86,6 +91,11 @@ const OPENCODE_MACOS_ARM64: AssetSpec = zip(
     "97077ee772f5ec5f6a5ab9c8365b1022c3fe83368f4aec83d38eb544dfb3400e",
     117_406_524,
 );
+const OPENCODE_MACOS_X64: AssetSpec = zip(
+    "opencode-darwin-x64.zip",
+    "22dd67fc7d02acae1e9d0a3241fc39212aad43357bfee97bd2344f8da2bf1c86",
+    117_664_049,
+);
 const OPENCODE_LINUX_X64: AssetSpec = tar(
     "opencode-linux-x64.tar.gz",
     "51a439e5522d4dd05c2ac8e97cf3cfddeffdc3d4116f644acb901741d940fdff",
@@ -104,8 +114,9 @@ const OPENCODE_WIN_X64: AssetSpec = zip(
 
 /// Every pinned asset, for the checksum test.
 #[cfg(test)]
-const ALL: [AssetSpec; 11] = [
+const ALL: [AssetSpec; 13] = [
     LLAMA_MACOS_ARM64,
+    LLAMA_MACOS_X64,
     LLAMA_LINUX_X64_CPU,
     LLAMA_LINUX_X64_VULKAN,
     LLAMA_LINUX_ARM64_CPU,
@@ -113,6 +124,7 @@ const ALL: [AssetSpec; 11] = [
     LLAMA_WIN_X64_CPU,
     LLAMA_WIN_X64_VULKAN,
     OPENCODE_MACOS_ARM64,
+    OPENCODE_MACOS_X64,
     OPENCODE_LINUX_X64,
     OPENCODE_LINUX_ARM64,
     OPENCODE_WIN_X64,
@@ -125,8 +137,9 @@ fn unsupported(os: &str, arch: &str) -> LocalError {
 /// The `llama-server` archive for a platform; `gpu` picks the Vulkan build where there is one.
 pub fn llama_asset_for(os: &str, arch: &str, gpu: bool) -> Result<AssetSpec, LocalError> {
     match (os, arch, gpu) {
-        // Metal is in the one macOS build.
+        // Metal is in the one macOS build per arch (the Intel build runs on the CPU).
         ("macos", "aarch64", _) => Ok(LLAMA_MACOS_ARM64),
+        ("macos", "x86_64", _) => Ok(LLAMA_MACOS_X64),
         ("linux", "x86_64", false) => Ok(LLAMA_LINUX_X64_CPU),
         ("linux", "x86_64", true) => Ok(LLAMA_LINUX_X64_VULKAN),
         ("linux", "aarch64", false) => Ok(LLAMA_LINUX_ARM64_CPU),
@@ -149,6 +162,7 @@ pub fn llama_asset(hw: &HardwareInfo) -> Result<AssetSpec, LocalError> {
 pub fn opencode_asset_for(os: &str, arch: &str) -> Result<AssetSpec, LocalError> {
     match (os, arch) {
         ("macos", "aarch64") => Ok(OPENCODE_MACOS_ARM64),
+        ("macos", "x86_64") => Ok(OPENCODE_MACOS_X64),
         ("linux", "x86_64") => Ok(OPENCODE_LINUX_X64),
         ("linux", "aarch64") => Ok(OPENCODE_LINUX_ARM64),
         ("windows", "x86_64") => Ok(OPENCODE_WIN_X64),
@@ -198,7 +212,7 @@ mod tests {
             assert!(seen.insert(asset.sha256), "{} repeats a hash", asset.name);
             assert!(asset.size_bytes > 0);
         }
-        assert_eq!(seen.len(), 11);
+        assert_eq!(seen.len(), 13);
     }
 
     #[test]
@@ -206,6 +220,12 @@ mod tests {
         let cpu = |os, arch| llama_asset_for(os, arch, false).unwrap().name;
         let gpu = |os, arch| llama_asset_for(os, arch, true).unwrap().name;
         assert_eq!(cpu("macos", "aarch64"), gpu("macos", "aarch64"));
+        assert_eq!(cpu("macos", "x86_64"), "llama-b13007-bin-macos-x64.tar.gz");
+        assert_eq!(cpu("macos", "x86_64"), gpu("macos", "x86_64"));
+        assert_eq!(
+            opencode_asset_for("macos", "x86_64").unwrap().name,
+            "opencode-darwin-x64.zip"
+        );
         assert_eq!(cpu("linux", "x86_64"), "llama-b13007-bin-ubuntu-x64.tar.gz");
         assert_eq!(
             gpu("linux", "x86_64"),
@@ -228,11 +248,7 @@ mod tests {
 
     #[test]
     fn other_platforms_are_unsupported() {
-        for (os, arch) in [
-            ("macos", "x86_64"),
-            ("windows", "aarch64"),
-            ("freebsd", "x86_64"),
-        ] {
+        for (os, arch) in [("windows", "aarch64"), ("freebsd", "x86_64")] {
             assert!(matches!(
                 llama_asset_for(os, arch, false),
                 Err(LocalError::UnsupportedPlatform(_))

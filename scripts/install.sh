@@ -21,12 +21,16 @@ case "$os-$arch" in
     asset="Xade-macos-arm64.zip"
     command -v ditto >/dev/null 2>&1 || die "ditto is required"
     ;;
+  Darwin-x86_64)
+    asset="Xade-macos-x86_64.zip"
+    command -v ditto >/dev/null 2>&1 || die "ditto is required"
+    ;;
   Linux-x86_64 | Linux-aarch64 | Linux-arm64)
     case "$arch" in arm64) arch="aarch64" ;; esac
     asset="Xade-linux-$arch.tar.gz"
     command -v tar >/dev/null 2>&1 || die "tar is required"
     ;;
-  *) die "unsupported platform $os/$arch (supported: macOS arm64, Linux x86_64 and aarch64)" ;;
+  *) die "unsupported platform $os/$arch (supported: macOS arm64 and x86_64, Linux x86_64 and aarch64)" ;;
 esac
 url="${XADE_ASSET_URL:-$RELEASE_URL/$asset}"
 

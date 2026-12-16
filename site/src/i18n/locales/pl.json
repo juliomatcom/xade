@@ -301,7 +301,7 @@
     "install": {
       "title": "Instalacja",
       "recommended": "Zalecane",
-      "text": "Najszybszy sposób na macOS (Apple Silicon), Linux (x86_64, aarch64) i Windows (x86_64). Pomija monity Gatekeepera w macOS, podlinkowuje CLI xade i aktualizuje się jednym poleceniem.",
+      "text": "Najszybszy sposób na macOS (Apple Silicon i Intel), Linux (x86_64, aarch64) i Windows (x86_64). Pomija monity Gatekeepera w macOS, podlinkowuje CLI xade i aktualizuje się jednym poleceniem.",
       "requires": "Wymaga git i co najmniej jednego z poniższych, zainstalowanego i zalogowanego: Claude Code, Codex (<code>codex</code>), Antigravity (<code>agy</code>), OpenCode (<code>opencode</code>), Grok (<code>grok</code>) lub GitHub Copilot (<code>copilot</code>). VS Code z poleceniem <code>code</code> jest opcjonalny. Linux wymaga sterownika GPU z obsługą Vulkan.",
       "copy": "kopiuj",
       "copied": "skopiowano",
@@ -366,7 +366,7 @@
         },
         "platforms": {
           "q": "Na jakich platformach działa Xade Code?",
-          "a": "macOS (Apple Silicon), Linux (x86_64 i aarch64) oraz Windows (x86_64). Linux wymaga sterownika GPU z obsługą Vulkan."
+          "a": "macOS (Apple Silicon i Intel), Linux (x86_64 i aarch64) oraz Windows (x86_64). Linux wymaga sterownika GPU z obsługą Vulkan."
         },
         "fast": {
           "q": "Dlaczego Xade Code jest szybki?",
@@ -464,7 +464,7 @@
     "switchTitle": "Wypróbuj w kilka minut",
     "switching": "Przejście zajmuje kilka minut. Xade Code uruchamia Claude Code, Codex, Antigravity, OpenCode, Grok i GitHub Copilot, które już masz, wraz z istniejącymi logowaniami, subskrypcjami, kluczami API, serwerami MCP, skillami i subagentami. Importuje też istniejące sesje Claude Code i Codex, więc nic nie trzeba budować od nowa.",
     "switchTo": "Przejdź do Xade Code",
-    "free": "Za darmo · macOS (Apple Silicon), Linux i Windows",
+    "free": "Za darmo · macOS (Apple Silicon i Intel), Linux i Windows",
     "questionsTitle": "Częste pytania",
     "questions": {
       "best": {
@@ -713,7 +713,7 @@
         },
         "platforms": {
           "title": "Platformy",
-          "text": "macOS (Apple Silicon), Linux i Windows (x64)."
+          "text": "macOS (Apple Silicon i Intel), Linux i Windows (x64)."
         },
         "safety": {
           "title": "Takie samo bezpieczeństwo jak w innych agentach",
@@ -750,7 +750,7 @@
         },
         "platforms": {
           "q": "Jakie platformy obsługuje Lokalne AI?",
-          "a": "macOS (Apple Silicon), Linux i Windows (x64). Naraz działa jeden model lokalny."
+          "a": "macOS (Apple Silicon i Intel), Linux i Windows (x64). Naraz działa jeden model lokalny."
         }
       }
     },

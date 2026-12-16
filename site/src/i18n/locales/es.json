@@ -301,7 +301,7 @@
     "install": {
       "title": "Instalar",
       "recommended": "Recomendado",
-      "text": "La forma más rápida en macOS (Apple Silicon), Linux (x86_64, aarch64) y Windows (x86_64). Evita los avisos de Gatekeeper de macOS, enlaza la CLI xade y se actualiza con un solo comando.",
+      "text": "La forma más rápida en macOS (Apple Silicon e Intel), Linux (x86_64, aarch64) y Windows (x86_64). Evita los avisos de Gatekeeper de macOS, enlaza la CLI xade y se actualiza con un solo comando.",
       "requires": "Requiere git y al menos uno de estos, instalado e iniciado sesión: Claude Code, Codex (<code>codex</code>), Antigravity (<code>agy</code>), OpenCode (<code>opencode</code>), Grok (<code>grok</code>) o GitHub Copilot (<code>copilot</code>). VS Code con el comando <code>code</code> es opcional. Linux necesita un controlador de GPU compatible con Vulkan.",
       "copy": "copiar",
       "copied": "copiado",
@@ -366,7 +366,7 @@
         },
         "platforms": {
           "q": "¿En qué plataformas funciona Xade Code?",
-          "a": "macOS (Apple Silicon), Linux (x86_64 y aarch64) y Windows (x86_64). Linux necesita un controlador de GPU compatible con Vulkan."
+          "a": "macOS (Apple Silicon e Intel), Linux (x86_64 y aarch64) y Windows (x86_64). Linux necesita un controlador de GPU compatible con Vulkan."
         },
         "fast": {
           "q": "¿Por qué Xade Code es rápido?",
@@ -464,7 +464,7 @@
     "switchTitle": "Pruébalo en minutos",
     "switching": "Cambiar toma minutos. Xade Code ejecuta el Claude Code, Codex, Antigravity, OpenCode, Grok y GitHub Copilot que ya tienes, con tus inicios de sesión, suscripciones, claves de API, servidores MCP, skills y subagentes existentes. También importa tus sesiones existentes de Claude Code y Codex, así que no hay que reconstruir nada.",
     "switchTo": "Cambiar a Xade Code",
-    "free": "Gratis · macOS (Apple Silicon), Linux y Windows",
+    "free": "Gratis · macOS (Apple Silicon e Intel), Linux y Windows",
     "questionsTitle": "Preguntas comunes",
     "questions": {
       "best": {
@@ -713,7 +713,7 @@
         },
         "platforms": {
           "title": "Plataformas",
-          "text": "macOS (Apple Silicon), Linux y Windows (x64)."
+          "text": "macOS (Apple Silicon e Intel), Linux y Windows (x64)."
         },
         "safety": {
           "title": "La misma seguridad que otros agentes",
@@ -750,7 +750,7 @@
         },
         "platforms": {
           "q": "¿En qué plataformas funciona la IA local?",
-          "a": "macOS (Apple Silicon), Linux y Windows (x64). Se ejecuta un modelo local a la vez."
+          "a": "macOS (Apple Silicon e Intel), Linux y Windows (x64). Se ejecuta un modelo local a la vez."
         }
       }
     },

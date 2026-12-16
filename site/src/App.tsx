@@ -162,6 +162,7 @@ const getFeatures = (t: TFunction): [string, string, () => ReactNode, string?][]
 
 const downloads = [
   ["macOS", "Apple Silicon", "Xade-macos-arm64.zip"],
+  ["macOS", "Intel", "Xade-macos-x86_64.zip"],
   ["Linux", "x86_64", "Xade-linux-x86_64.tar.gz"],
   ["Linux", "aarch64", "Xade-linux-aarch64.tar.gz"],
   ["Windows", "x86_64", "Xade-windows-x86_64.zip"],
@@ -490,7 +491,7 @@ export default function App() {
                   </div>
                 </div>
               </div>
-              <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                 {downloads.map(([os, arch, file]) => (
                   <a key={file} href={`${REPO}/releases/latest/download/${file}`} className="group rounded-xl border border-edge bg-ink/60 p-5 transition hover:border-jade">
                     <div className="flex items-center gap-3 text-white">
