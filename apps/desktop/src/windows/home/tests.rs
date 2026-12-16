@@ -276,7 +276,7 @@ fn session_controls_group_open_new_and_provider_on_the_left() {
     let multi = find(icons::MULTI);
     let provider = find("Claude");
     let search = find("Search sessions");
-    let home = find("Home");
+    let home = find(crate::i18n::EN.windows.top_home);
     assert!(open.right() < new.left(), "{open:?} vs {new:?}");
     assert!(new.right() < terminal.left(), "{new:?} vs {terminal:?}");
     assert!(terminal.right() < multi.left(), "{terminal:?} vs {multi:?}");

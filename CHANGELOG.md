@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.38.1
+
+- **Sessions toggle**: the top bar's **Home** toggle now reads **Sessions**, translated into Spanish, Polish and Traditional Chinese too.
+- **Directories heading**: the sidebar heading that read **Workspaces** now reads **Directories**, translated in the same three languages.
+- **Git repositories window**: the grey toolbar strip under its title is gone. **Refresh** now sits centred in the window's header bar, and the scanning spinner and partial-scan warning moved up into that header.
+- **Media files in diffs**: git diffs of images, video and audio files now say so straight away instead of trying to load the file.
+- **Workspace menu**: right-clicking a workspace row in the sidebar now offers **New Multi-Session** beside **New Session**, and **Open in terminal** moves up to sit with them at the top of the menu.
+- **macOS 13.3 minimum**: the macOS app now requires macOS 13.3 or later, up from 12.0, because its bundled voice-input program needs a system routine that only exists from 13.3. On macOS 12, dictation could crash.
+
 ## 0.38.0
 
 - **Nested git repos and submodules**: workspaces without a root git repository (or with submodules inside) now detect the repository of the file you open, save, or edit. The status bar, Git changes dialog, and sidebar highlights follow that repository automatically.

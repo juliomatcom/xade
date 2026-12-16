@@ -235,11 +235,11 @@ pub struct Strings {
     pub quota_no_data: fn(&str) -> String,
     /// Time until a quota window resets.
     pub quota_resets_in: fn(&str) -> String,
-    /// Top bar toggle: Home.
+    /// Top bar toggle: Sessions.
     pub top_home: &'static str,
     /// Top bar toggle: Workspace.
     pub top_workspace: &'static str,
-    /// Tooltip of the Home / Workspace toggle with its shortcut.
+    /// Tooltip of the Sessions / Workspace toggle with its shortcut.
     pub top_toggle_tip: fn(&str) -> String,
     /// Hint of the session search field.
     pub top_search_hint: &'static str,
@@ -892,9 +892,9 @@ pub const EN: Strings = Strings {
     quota_used: |label, pct| format!("{label}: {pct:.0}% used"),
     quota_no_data: |label| format!("{label}: no data"),
     quota_resets_in: |time| format!("Resets in {time}"),
-    top_home: "Home",
+    top_home: "Sessions",
     top_workspace: "Workspace",
-    top_toggle_tip: |key| format!("Home / Workspace ({key})"),
+    top_toggle_tip: |key| format!("Sessions / Workspace ({key})"),
     top_search_hint: "Search sessions",
     top_search_tip: |key| format!("Search sessions ({key})"),
     top_shortcuts_tip: |key| format!("Keyboard shortcuts ({key})"),
@@ -914,7 +914,7 @@ pub const EN: Strings = Strings {
     top_no_provider: "No provider is available",
     top_multi: "Multi",
     top_new_multi_tip: |key| format!("New multi-session ({key})"),
-    sidebar_workspaces: "Workspaces",
+    sidebar_workspaces: "Directories",
     sidebar_hide: "Hide sidebar",
     sidebar_show: "Show sidebar",
     sidebar_view_in_explorer: "View in explorer",

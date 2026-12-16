@@ -7,8 +7,7 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use egui::{
-    pos2, vec2, Align, Align2, CornerRadius, Layout, Margin, Rect, RichText, Sense, Stroke,
-    TextStyle,
+    pos2, vec2, Align2, CornerRadius, Layout, Margin, Rect, RichText, Sense, Stroke, TextStyle,
 };
 use xade_core::{Workspace, WorkspaceId};
 use xade_runtime::GitState;
@@ -23,6 +22,8 @@ use crate::workspace::git::discover::{children, Discovery, RepoKind};
 
 const ROW_H: f32 = 24.0;
 const INDENT: f32 = 18.0;
+/// Width of the header's centered Refresh button.
+const REFRESH_W: f32 = 104.0;
 const BAR_W: f32 = 120.0;
 const BAR_H: f32 = 6.0;
 
@@ -149,6 +150,11 @@ pub fn show(ui: &mut egui::Ui, vm: &mut GitWindowVm, view: &GitView) -> ViewOut 
         .values()
         .any(|s| s.discovery.as_ref().is_some_and(|d| d.partial));
     header::header(ui, &|ui| controls::header_badge(ui, t.gw_badge), |ui| {
+        // Refresh sits centered on the bar; the text beside it stops short of that slot so a
+        // long summary truncates instead of running under the button.
+        let bar = ui.max_rect();
+        let slot = Rect::from_center_size(bar.center(), vec2(REFRESH_W, bar.height()));
+        ui.set_max_width((slot.left() - bar.left() - 8.0).max(0.0));
         ui.add(egui::Label::new(RichText::new(t.gw_title).strong()).truncate());
         ui.add(
             egui::Label::new(
@@ -158,33 +164,35 @@ pub fn show(ui: &mut egui::Ui, vm: &mut GitWindowVm, view: &GitView) -> ViewOut 
             )
             .truncate(),
         );
-    });
-    egui::Frame::new()
-        .fill(theme::bg_raised())
-        .stroke(Stroke::new(1.0, theme::border()))
-        .inner_margin(Margin::symmetric(8, 4))
-        .show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.horizontal(|ui| {
-                if scanning {
-                    crate::ui::spinner(ui, 12.0);
-                    ui.label(
-                        RichText::new(t.gw_scanning)
-                            .small()
-                            .color(theme::text_muted()),
-                    );
-                }
-                if partial {
-                    ui.label(RichText::new(t.gw_partial).small().color(theme::warn()))
-                        .on_hover_text(t.gw_partial_tip);
-                }
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+        if scanning {
+            crate::ui::spinner(ui, 12.0);
+            ui.add(
+                egui::Label::new(
+                    RichText::new(t.gw_scanning)
+                        .small()
+                        .color(theme::text_muted()),
+                )
+                .truncate(),
+            );
+        }
+        if partial {
+            ui.add(
+                egui::Label::new(RichText::new(t.gw_partial).small().color(theme::warn()))
+                    .truncate(),
+            )
+            .on_hover_text(t.gw_partial_tip);
+        }
+        ui.scope_builder(egui::UiBuilder::new().max_rect(slot), |ui| {
+            ui.with_layout(
+                Layout::centered_and_justified(egui::Direction::LeftToRight),
+                |ui| {
                     if ui.button(icons::with(icons::RETRY, t.gw_refresh)).clicked() {
                         action = Some(GitAction::Refresh);
                     }
-                });
-            });
+                },
+            );
         });
+    });
     let lines = lines(vm, view);
     egui::Frame::new()
         .inner_margin(Margin::same(12))

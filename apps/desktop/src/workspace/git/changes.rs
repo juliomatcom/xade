@@ -15,6 +15,21 @@ use crate::workspace::diff::model::DiffData;
 /// Bigger or binary files are refused rather than buffered into memory.
 const MAX_BYTES: u64 = 512 * 1024;
 const GIT_TIMEOUT: Duration = Duration::from_secs(5);
+/// Video and audio; images come from `editor::is_image_path`.
+const AV_EXTS: [&str; 12] = [
+    "mp4", "webm", "mov", "avi", "mkv", "m4v", "mp3", "m4a", "wav", "flac", "ogg", "aac",
+];
+
+/// Media never diffs as text, so it is refused by name: `git show` is never spawned and
+/// megabytes are never read only to hit the NUL-byte check in [`decode_text`].
+fn is_media(path: &Path) -> bool {
+    crate::workspace::editor::is_image_path(path)
+        || path.extension().is_some_and(|e| {
+            AV_EXTS
+                .iter()
+                .any(|ext| e.to_str().is_some_and(|e| ext.eq_ignore_ascii_case(e)))
+        })
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Status {
@@ -481,6 +496,9 @@ pub async fn diff(top: &Path, base: &str, file: &ChangedFile) -> Result<DiffData
     if file.status != Status::Deleted && std::fs::symlink_metadata(&path).is_ok_and(|m| m.is_dir())
     {
         return Err(crate::i18n::t().workspace.git_nested_repo.into());
+    }
+    if is_media(&path) {
+        return Err(crate::i18n::t().workspace.git_diff_binary.into());
     }
     let rev = file.base_override.as_deref().unwrap_or(base);
     let old = match file.status {

@@ -518,7 +518,7 @@ fn open_tree(cam: &mut Camera) {
 
 /// The Home grid, with the team listed as one card among older sessions.
 fn home(cam: &mut Camera, out: &Path) {
-    cam.click(&icons::with(icons::HOME, "Home"));
+    cam.click(&icons::with(icons::HOME, "Sessions"));
     // A lone workspace is selected at launch, which would hide the other projects' cards.
     cam.open_dropdown("acme-store");
     cam.click("All Workspaces");

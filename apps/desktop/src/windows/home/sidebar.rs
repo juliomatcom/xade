@@ -39,6 +39,7 @@ pub fn sidebar(app: &mut App, ui: &mut egui::Ui) {
                     let mut actions = Vec::new();
                     let mut close = None;
                     let mut new_session = None;
+                    let mut new_multi = None;
                     let mut next_scope = None;
                     let mut scrolled = false;
                     let selected_file = focused_file(app);
@@ -84,8 +85,32 @@ pub fn sidebar(app: &mut App, ui: &mut egui::Ui) {
                                         new_session = Some(*id);
                                         ui.close();
                                     }
-                                    ui.separator();
+                                    let multi = ui.add_enabled(
+                                        !app.selectable_providers().is_empty(),
+                                        egui::Button::new(icons::with(
+                                            icons::MULTI,
+                                            t.menu_new_multi_session,
+                                        ))
+                                        .shortcut_text(
+                                            keymap::shortcut_text(Action::NewMultiSession),
+                                        ),
+                                    );
+                                    if multi.clicked() {
+                                        new_multi = Some(*id);
+                                        ui.close();
+                                    }
                                     let tree = &crate::i18n::t().workspace;
+                                    if ui
+                                        .button(icons::with(
+                                            icons::TERMINAL,
+                                            tree.tree_open_terminal,
+                                        ))
+                                        .clicked()
+                                    {
+                                        actions.push(TreeAction::OpenTerminal(root.clone()));
+                                        ui.close();
+                                    }
+                                    ui.separator();
                                     if ui
                                         .button(icons::with(icons::NEW_FILE, tree.tree_new_file))
                                         .clicked()
@@ -126,16 +151,6 @@ pub fn sidebar(app: &mut App, ui: &mut egui::Ui) {
                                         .clicked()
                                     {
                                         actions.push(TreeAction::GitChanges(root.clone()));
-                                        ui.close();
-                                    }
-                                    if ui
-                                        .button(icons::with(
-                                            icons::TERMINAL,
-                                            tree.tree_open_terminal,
-                                        ))
-                                        .clicked()
-                                    {
-                                        actions.push(TreeAction::OpenTerminal(root.clone()));
                                         ui.close();
                                     }
                                     if ui
@@ -189,6 +204,11 @@ pub fn sidebar(app: &mut App, ui: &mut egui::Ui) {
                     if let Some(id) = new_session {
                         set_scope(app, Some(id));
                         app.new_session_in(id);
+                    }
+                    // The dialog builds itself from the selected workspace, so scope moves first.
+                    if let Some(id) = new_multi {
+                        set_scope(app, Some(id));
+                        app.open_multi_create();
                     }
                 });
             });
