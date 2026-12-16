@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.37.1
+
+- **Window splits**: splitting a tab right or down (from the tab menu or by dragging to a window edge) now always tiles into the split layout even after windows were moved or resized by hand.
+
 ## 0.37.0
 
 - **Tabbed windows**: each window has a tab bar. New sessions, multi-sessions, files and terminals open as tabs of the focused window, **+** adds a session, and a window closes with its last tab. A tab's right-click menu moves it to a window of its own, splits it right or down, or closes it and the others.
