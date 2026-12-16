@@ -384,6 +384,9 @@ fn a_search_of_a_folder_looks_that_folder_up_and_a_loose_file_keeps_the_target()
 fn real_git_nested_repo_and_submodule_are_found_and_report_their_own_changes() {
     let rt = tokio::runtime::Runtime::new().unwrap();
     let dir = std::env::temp_dir().join(format!("xade-nested-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&dir).unwrap();
+    // On macOS temp_dir() lives under /var -> /private/var; git rev-parse returns the real path.
+    let dir = dir.canonicalize().unwrap();
     let git = |cwd: &Path, args: &[&str]| {
         let out = std::process::Command::new("git")
             .arg("-C")
