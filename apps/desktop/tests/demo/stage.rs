@@ -11,10 +11,12 @@ use std::time::{Duration, Instant};
 use egui::{pos2, vec2, Event, Key, Modifiers, Pos2, Rect, Vec2};
 use egui_kittest::kittest::Queryable;
 use egui_kittest::Harness;
+use xade::i18n::EN;
 use xade::App;
 use xade_core::{ProviderEvent, UsageTotals};
 
 use crate::provider::Stage;
+use crate::voice::{Mic, WORDS_PER_SEC};
 use crate::{cursor, lens};
 
 pub const FPS: u32 = 30;
@@ -89,14 +91,16 @@ pub struct Camera {
     taped: u32,
     beats: Vec<(u32, &'static str)>,
     master: Option<PathBuf>,
+    mic: Mic,
 }
 
 impl Camera {
-    pub fn new(ui: Harness<'static, App>, stage: Arc<Stage>, workspace: PathBuf) -> Self {
+    pub fn new(ui: Harness<'static, App>, stage: Arc<Stage>, workspace: PathBuf, mic: Mic) -> Self {
         Self {
             ui,
             stage,
             workspace,
+            mic,
             cues: BTreeMap::new(),
             frame: 0,
             encoder: None,
@@ -260,6 +264,7 @@ impl Camera {
         }
         // Gives the session actors time to carry the events to the UI's channel.
         std::thread::sleep(Duration::from_millis(12));
+        self.mic.tick(self.shot);
         self.ui.step();
         self.aim();
         if let Some(child) = &mut self.encoder {
@@ -564,6 +569,50 @@ impl Camera {
         self.click_at(at);
         // Out of the way of the words about to be typed.
         self.point_at(at + Vec2::new(140.0, 46.0));
+    }
+
+    /// Speaks `words` into the chat box of the window whose `label` is given (the only one, when
+    /// `None`): mic, the wave while talking, ✓, the transcribing strip, the words in the box.
+    pub fn dictate(&mut self, label: Option<&str>, words: &str) {
+        let w = &EN.voice;
+        let inputs = self
+            .ui
+            .get_all_by_role(egui::accesskit::Role::MultilineTextInput);
+        let input = match label {
+            Some(label) => {
+                let x = self.ui.get_by_label(label).rect().center().x;
+                inputs.map(|b| b.rect()).find(|r| r.x_range().contains(x))
+            }
+            None => inputs.map(|b| b.rect()).next(),
+        }
+        .expect("a chat box to speak into");
+        let edge = input.right_center();
+        let mic = self
+            .ui
+            .get_all_by_label(w.mic_tip)
+            .map(|b| b.rect().center())
+            .min_by(|a, b| a.distance(edge).total_cmp(&b.distance(edge)))
+            .expect("the microphone");
+        self.mic.say(words);
+        self.click_at(mic);
+        self.run_until_ui("the recording", |c| {
+            c.ui.query_by_label(w.stop_tip).is_some()
+        });
+        let frames = (words.split_whitespace().count() as f32 / WORDS_PER_SEC * FPS as f32) as u32;
+        let begin = self.shot;
+        while self.shot - begin < frames {
+            // The wave takes a sample every 33 ms of the clock on the wall, not of the video.
+            std::thread::sleep(Duration::from_millis(25));
+            self.run(1);
+        }
+        self.click(w.stop_tip);
+        self.run(20);
+        self.mic.release();
+        self.run_until_ui("the words", |c| {
+            c.ui.query_by_label(w.transcribing).is_none()
+                && c.ui.query_by_label(w.cancel_tip).is_none()
+        });
+        self.run(8);
     }
 
     pub fn type_text(&mut self, text: &str, per_frame: usize) {

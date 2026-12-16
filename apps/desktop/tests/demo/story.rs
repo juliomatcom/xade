@@ -20,6 +20,7 @@ use xade_runtime::TeamStore;
 
 use crate::provider::{DemoProvider, Stage, FABLE, FLASH, NEON, OPUS, SONNET};
 use crate::stage::{Camera, FPS, SCALE, SIZE};
+use crate::voice::Mic;
 
 /// Frames a zoom takes, each way.
 const ZOOM: u32 = 27;
@@ -51,8 +52,8 @@ fn saved_team(data: &Path) -> SavedTeam {
 }
 
 const SOLO_PROMPT: &str = "Product search takes 2s on big catalogs. Find out why and fix it.";
-const TEAM_PROMPT: &str =
-    "#neon-1: Add rate limiting to checkout. Plan it, then hand the rest to the team.";
+const TEAM_TARGET: &str = "#neon-1: ";
+const TEAM_PROMPT: &str = "Add rate limiting to checkout. Plan it, then hand the rest to the team.";
 
 const CHECKOUT_RS: &str = r#"pub async fn checkout(cart: Cart) -> Result<Order, CheckoutError> {
     let order = Order::from(cart);
@@ -212,7 +213,9 @@ pub fn record(out: &Path) {
         }),
     ];
     saved_team(&root.join("data"));
-    let (_rt, launch) = xade::backend_with(&root.join("data"), providers).expect("backend");
+    let (_rt, mut launch) = xade::backend_with(&root.join("data"), providers).expect("backend");
+    let mic = Mic::default();
+    launch.voice = Some(mic.fakes());
     let workspace = shop.clone();
     let ui = Harness::builder()
         .with_size(SIZE)
@@ -224,7 +227,7 @@ pub fn record(out: &Path) {
         .with_render_cursor(false)
         .wgpu()
         .build_eframe(|cc| launch.into_app(cc, Some(workspace)));
-    let mut cam = Camera::new(ui, stage, shop);
+    let mut cam = Camera::new(ui, stage, shop, mic);
 
     team_and_solo(&mut cam, out);
     home(&mut cam, out);
@@ -294,8 +297,10 @@ fn team_and_solo(cam: &mut Camera, out: &Path) {
     // Brief the lead.
     cam.beat("Brief the lead");
     cam.focus_chat("Team");
-    cam.type_text(TEAM_PROMPT, 1);
+    cam.type_text(TEAM_TARGET, 1);
     cam.run(6);
+    cam.dictate(Some("Team"), TEAM_PROMPT);
+    cam.run(10);
     cam.press(Modifiers::COMMAND, Key::Enter);
     cam.await_prompt(NEON, 1);
     lead_plans(cam);
@@ -601,7 +606,9 @@ pub fn record_terminals(out: &Path) {
         history: Vec::new(),
         computer: true,
     })];
-    let (_rt, launch) = xade::backend_with(&root.join("data"), providers).expect("backend");
+    let (_rt, mut launch) = xade::backend_with(&root.join("data"), providers).expect("backend");
+    let mic = Mic::default();
+    launch.voice = Some(mic.fakes());
     let workspace = shop.clone();
     let ui = Harness::builder()
         .with_size(TERMINALS_SIZE)
@@ -611,7 +618,7 @@ pub fn record_terminals(out: &Path) {
         .with_accessibility_check(false)
         .wgpu()
         .build_eframe(|cc| launch.into_app(cc, Some(workspace)));
-    let mut cam = Camera::new(ui, stage, shop);
+    let mut cam = Camera::new(ui, stage, shop, mic);
 
     cam.run_until_ui("the workspace's session window", |c| {
         c.ui.query_by_label(&icons::with(icons::AUTO, "Auto: OFF"))

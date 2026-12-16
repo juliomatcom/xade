@@ -10,6 +10,7 @@ mod lens;
 mod provider;
 mod stage;
 mod story;
+mod voice;
 
 #[test]
 #[ignore = "renders media on a GPU or Mesa; run scripts/record-demo.sh"]

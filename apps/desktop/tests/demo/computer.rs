@@ -21,6 +21,7 @@ use xade_core::{AgentProvider, ProviderId, SessionId};
 use crate::provider::{DemoProvider, Stage, FABLE};
 use crate::stage::{Camera, FPS, SCALE, VIDEO};
 use crate::story::{isolate, shop};
+use crate::voice::Mic;
 
 /// Xade Code's window, at the top left of the screen.
 const XADE: [f32; 2] = [1280.0, 1017.0];
@@ -389,6 +390,8 @@ pub fn record(out: &Path) {
     let computer = computer(&root.join("driver"));
     let (_rt, mut launch) = xade::backend_with(&root.join("data"), providers).expect("backend");
     launch.computer = Some(computer.clone());
+    let mic = Mic::default();
+    launch.voice = Some(mic.fakes());
     let folder = workspace.clone();
     let ui = Harness::builder()
         .with_size(XADE)
@@ -404,7 +407,7 @@ pub fn record(out: &Path) {
     let chat = Rc::new(RefCell::new(Chat::default()));
     let version = Rc::new(RefCell::new(0));
     let window = chat_window(chat.clone(), version.clone());
-    let mut cam = Camera::new(ui, stage, workspace);
+    let mut cam = Camera::new(ui, stage, workspace, mic);
     cam.desktop(vec2(DESKTOP[0], DESKTOP[1]), PACE, desktop(window));
     cam.pointer = pos2(760.0, 560.0);
     let act = |change: &dyn Fn(&mut Chat)| {
@@ -459,8 +462,8 @@ pub fn record(out: &Path) {
         .center();
     cam.beat("Ask for the task");
     cam.click_at(input);
-    cam.type_text(PROMPT, 7);
-    cam.run(6);
+    cam.dictate(None, PROMPT);
+    cam.run(10);
     cam.press(Modifiers::COMMAND, Key::Enter);
     cam.await_prompt(FABLE, 1);
 
