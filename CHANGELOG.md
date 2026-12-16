@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.38.0
+
+- **Nested git repos and submodules**: workspaces without a root git repository (or with submodules inside) now detect the repository of the file you open, save, or edit. The status bar, Git changes dialog, and sidebar highlights follow that repository automatically.
+- **Git repositories window**: a new **Git** menu item and **Repos** button in the status bar open a live tree of every git repository found in your selected workspace, with branch, change bars, and expandable modified files. Clicking a repository or file opens its diff directly; other open workspaces appear below and scan on click.
+- **Open in terminal & menu icons**: right-clicking any folder or workspace row in the sidebar now offers **Open in terminal**, and every context menu item carries an icon.
+- **Horizontal scroll in diffs**: side-by-side diffs now scroll horizontally together with trackpad swipe, Shift+wheel, or a scrollbar while keeping line numbers pinned.
+
 ## 0.37.2
 
 - **Dictate while the model works**: the microphone stays in the chat box during a turn, in a session and in a team, so a follow-up can be spoken and then queued or steered. It used to give way to a Send button that was disabled anyway.
