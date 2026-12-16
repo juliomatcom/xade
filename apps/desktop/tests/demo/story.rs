@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Arc;
 
-use egui::{Key, Modifiers};
+use egui::{Key, Modifiers, Pos2};
 use egui_kittest::kittest::Queryable;
 use egui_kittest::Harness;
 use time::OffsetDateTime;
@@ -284,7 +284,7 @@ fn team_and_solo(cam: &mut Camera, out: &Path) {
     cam.run(30);
     cam.still(&out.join("modal.png"));
     cam.mime_click("Start Multi-Session");
-    // The team takes the left tile; off camera, so no frame shows it arriving on the right.
+    // The team opens as a tab beside the solo session, off camera.
     cam.off_camera(|cam| {
         cam.click("Start Multi-Session");
         cam.run_until_ui("the multi-session window", |c| {
@@ -293,6 +293,12 @@ fn team_and_solo(cam: &mut Camera, out: &Path) {
         cam.run(4);
     });
     cam.run(6);
+
+    // Split the team to the right: the solo session stays on the left, behind its tab.
+    cam.beat("Split the team to the right");
+    cam.right_click_last_window_tab();
+    cam.click("Split right");
+    cam.run(30);
 
     // Brief the lead.
     cam.beat("Brief the lead");
@@ -640,11 +646,29 @@ pub fn record_terminals(out: &Path) {
             cam.await_prompt(FABLE, 1);
             cam.ui.remove_cursor();
         }
+        if count == 3 {
+            // The session's pane takes the third, under it.
+            let (_, tab) = cam
+                .active_tabs()
+                .into_iter()
+                .find(|(l, _)| l.starts_with("Answer 429"))
+                .expect("the session's tab");
+            cam.click_at(tab.center());
+        }
+        let before = cam.active_tabs();
         cam.press(Modifiers::COMMAND | Modifiers::SHIFT, Key::T);
         cam.run_until_ui("the shell's prompt", |c| {
             let screens = c.ui.state().terminal_screens();
             screens.len() == count && screens.iter().all(|(_, text)| text.contains('$'))
         });
+        // A new terminal is a tab of the focused pane; split it out to fill the grid.
+        cam.right_click_new_tab(&before);
+        cam.click(if count == 1 {
+            "Split right"
+        } else {
+            "Split down"
+        });
+        cam.run(30);
     }
 
     let t = cam.now();
@@ -661,16 +685,23 @@ pub fn record_terminals(out: &Path) {
     let end = cam.done(t + 2, FABLE, 24_000);
     cam.run_until(end + 10);
 
-    for (window, command, shown) in [
-        (Key::Num2, "cargo test", "test result"),
-        (Key::Num3, "cargo run", "/health"),
+    // The three terminals' tiles, found by their tabs now that the panes are split.
+    let mut tiles: Vec<Pos2> = cam
+        .active_tabs()
+        .into_iter()
+        .filter(|(l, _)| !l.starts_with("Answer 429"))
+        .map(|(_, r)| r.center() + egui::vec2(0.0, 120.0))
+        .collect();
+    tiles.sort_by(|a, b| (a.x, a.y).partial_cmp(&(b.x, b.y)).unwrap());
+    for (tile, (command, shown)) in tiles.into_iter().zip([
+        ("cargo test", "test result"),
+        ("cargo run", "/health"),
         (
-            Key::Num4,
             "git status -s && git log --oneline --graph -7",
             "Initial commit",
         ),
-    ] {
-        cam.press(Modifiers::COMMAND, window);
+    ]) {
+        cam.click_at(tile);
         cam.type_text("clear", 200);
         cam.press(Modifiers::NONE, Key::Enter);
         cam.run(10);
@@ -681,7 +712,6 @@ pub fn record_terminals(out: &Path) {
             screens.iter().any(|(_, text)| text.contains(shown))
         });
     }
-    cam.press(Modifiers::COMMAND, Key::Num2);
     cam.ui.remove_cursor();
     cam.run(2 * FPS);
     cam.still(&out.join("terminals.png"));

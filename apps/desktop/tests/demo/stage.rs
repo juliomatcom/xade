@@ -9,6 +9,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use egui::{pos2, vec2, Event, Key, Modifiers, Pos2, Rect, Vec2};
+use egui_kittest::kittest::NodeT;
 use egui_kittest::kittest::Queryable;
 use egui_kittest::Harness;
 use xade::i18n::EN;
@@ -518,6 +519,65 @@ impl Camera {
         if self.encoder.is_none() {
             self.ui.remove_cursor();
         }
+    }
+
+    /// Right-clicks at `at`, as `click_at` clicks.
+    pub fn right_click_at(&mut self, at: Pos2) {
+        self.point_at(at);
+        self.ui.event(Event::PointerMoved(at));
+        for pressed in [true, false] {
+            self.ui.event(Event::PointerButton {
+                pos: at,
+                button: egui::PointerButton::Secondary,
+                pressed,
+                modifiers: Modifiers::NONE,
+            });
+            self.run(1);
+        }
+        self.run(10);
+    }
+
+    /// Every window tab that is the active one of its pane, with where it sits.
+    pub fn active_tabs(&self) -> Vec<(String, Rect)> {
+        self.ui
+            .get_all_by_role(egui::accesskit::Role::Tab)
+            .filter(|n| NodeT::accesskit_node(n).toggled() == Some(egui::accesskit::Toggled::True))
+            .map(|n| {
+                (
+                    NodeT::accesskit_node(&n).label().unwrap_or_default(),
+                    n.rect(),
+                )
+            })
+            .collect()
+    }
+
+    /// Right-clicks the tab that became active since `before` was taken: the window just opened.
+    pub fn right_click_new_tab(&mut self, before: &[(String, Rect)]) {
+        let tabs = self.active_tabs();
+        let at = tabs
+            .iter()
+            .find(|t| !before.contains(t))
+            .expect("the new tab")
+            .1
+            .center();
+        self.right_click_at(at);
+    }
+
+    /// Right-clicks the rightmost tab of the top tab bar: the window opened last.
+    pub fn right_click_last_window_tab(&mut self) {
+        let tabs: Vec<_> = self
+            .ui
+            .get_all_by_role(egui::accesskit::Role::Tab)
+            .map(|n| n.rect())
+            .collect();
+        let top = tabs.iter().map(|r| r.top()).fold(f32::MAX, f32::min);
+        let at = tabs
+            .iter()
+            .filter(|r| (r.top() - top).abs() < 2.0)
+            .max_by(|a, b| a.left().total_cmp(&b.left()))
+            .expect("a window tab")
+            .center();
+        self.right_click_at(at);
     }
 
     pub fn click(&mut self, label: &str) {
