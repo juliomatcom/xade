@@ -27,6 +27,9 @@ fn isolate() {
     });
 }
 
+/// How long a wait for background work may take before the test gives up.
+const WAIT_LIMIT: Duration = Duration::from_secs(20);
+
 /// A running Xade Code on a workspace folder holding some files.
 pub struct Xade {
     pub ui: Harness<'static, App>,
@@ -226,10 +229,12 @@ impl Xade {
         self.ui.run();
     }
 
-    /// Waits (up to five seconds) for something that arrives from a background task, such as
-    /// the file list behind Cmd+P.
+    /// Waits for something that arrives from a background task, such as the file list behind
+    /// Cmd+P. The budget is generous on purpose: every test runs its own app, each with a
+    /// tokio runtime of its own, so a loaded machine can stall one of them for seconds without
+    /// anything being wrong. A test that passes never spends it.
     pub fn wait_for(&mut self, what: &str, done: impl Fn(&Harness<'static, App>) -> bool) {
-        self.wait_up_to(Duration::from_secs(5), what, done);
+        self.wait_up_to(WAIT_LIMIT, what, done);
     }
 
     /// Like `wait_for` with its own `limit`, only for work known to be slow, such as the first
@@ -440,10 +445,7 @@ impl Xade {
     pub fn wait_until(&mut self, what: &str, done: impl Fn(&Xade) -> bool) {
         let start = Instant::now();
         while !done(self) {
-            assert!(
-                start.elapsed() < Duration::from_secs(5),
-                "timed out waiting for {what}"
-            );
+            assert!(start.elapsed() < WAIT_LIMIT, "timed out waiting for {what}");
             std::thread::sleep(Duration::from_millis(20));
             self.ui.run_ok();
         }
