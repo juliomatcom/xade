@@ -32,6 +32,8 @@ pub struct GitWindowVm {
     pub expanded: HashSet<PathBuf>,
     /// Workspaces other than the selected one that are open in the list.
     pub open_ws: HashSet<WorkspaceId>,
+    /// Selected workspaces the user collapsed.
+    pub closed_ws: HashSet<WorkspaceId>,
     /// When the repos' statuses were last asked for again (`App::poll_git_window`).
     pub last_poll: Instant,
 }
@@ -41,7 +43,28 @@ impl Default for GitWindowVm {
         Self {
             expanded: HashSet::new(),
             open_ws: HashSet::new(),
+            closed_ws: HashSet::new(),
             last_poll: Instant::now(),
+        }
+    }
+}
+
+impl GitWindowVm {
+    fn ws_open(&self, id: WorkspaceId, selected: bool) -> bool {
+        if selected {
+            !self.closed_ws.contains(&id)
+        } else {
+            self.open_ws.contains(&id)
+        }
+    }
+
+    fn toggle_ws(&mut self, id: WorkspaceId, selected: bool) {
+        if selected {
+            if !self.closed_ws.remove(&id) {
+                self.closed_ws.insert(id);
+            }
+        } else if !self.open_ws.remove(&id) {
+            self.open_ws.insert(id);
         }
     }
 }
@@ -67,15 +90,24 @@ pub struct GitView<'a> {
     pub git: &'a HashMap<PathBuf, GitState>,
 }
 
+/// Git info attached directly to a workspace row when the workspace folder itself is a repo
+/// (or sits inside a containing repo), avoiding a duplicate child row with the same name.
+struct WorkspaceRepo<'a> {
+    parent_repo: bool,
+    state: Option<&'a GitState>,
+}
+
 /// One line of the list.
 enum Line<'a> {
     Workspace {
         id: WorkspaceId,
+        path: &'a Path,
         name: &'a str,
         selected: bool,
         scanned: bool,
         scanning: bool,
         open: bool,
+        root_repo: Option<WorkspaceRepo<'a>>,
     },
     Repo(RepoLine<'a>),
     File {
@@ -217,16 +249,27 @@ fn lines<'a>(vm: &GitWindowVm, view: &'a GitView) -> Vec<Line<'a>> {
     for w in order {
         let selected = view.scope == Some(w.id);
         let scan = view.scans.get(&w.id);
-        let open = selected || vm.open_ws.contains(&w.id);
+        let open = vm.ws_open(w.id, selected);
+        let found = scan.and_then(|s| s.discovery.as_ref());
+        let root_repo = found.and_then(|d| {
+            let is_root = d.repos.iter().any(|r| r.path == w.root_path);
+            let is_containing = !is_root && d.containing_repo.is_some();
+            (is_root || is_containing).then(|| WorkspaceRepo {
+                parent_repo: is_containing,
+                state: view.git.get(&w.root_path),
+            })
+        });
         out.push(Line::Workspace {
             id: w.id,
+            path: &w.root_path,
             name: &w.display_name,
             selected,
-            scanned: scan.is_some_and(|s| s.discovery.is_some()),
+            scanned: found.is_some(),
             scanning: scan.is_some_and(|s| s.scanning),
             open,
+            root_repo,
         });
-        let Some(found) = scan.and_then(|s| s.discovery.as_ref()).filter(|_| open) else {
+        let Some(found) = found.filter(|_| open) else {
             continue;
         };
         workspace_lines(&mut out, vm, view, w, found);
@@ -242,7 +285,8 @@ fn workspace_lines<'a>(
     found: &'a Discovery,
 ) {
     let t = &crate::i18n::t().windows;
-    let root_repo = found.repos.iter().find(|r| r.path == w.root_path);
+    let has_root_repo =
+        found.repos.iter().any(|r| r.path == w.root_path) || found.containing_repo.is_some();
     let mut externals: Vec<&Path> = found
         .external_symlinks
         .iter()
@@ -251,45 +295,39 @@ fn workspace_lines<'a>(
     externals.sort();
     if found.repos.is_empty() && found.containing_repo.is_none() {
         out.push(Line::Note(t.gw_empty));
-    } else if let Some(r) = root_repo {
-        push_repo(
-            out,
-            vm,
-            view,
-            found,
-            &w.root_path,
-            Some(r.kind),
-            false,
-            false,
-            &w.display_name,
-            Vec::new(),
-            true,
-        );
-    } else if found.containing_repo.is_some() {
-        // The workspace is a folder of a bigger repo: that repo is the root of the tree.
-        push_repo(
-            out,
-            vm,
-            view,
-            found,
-            &w.root_path,
-            None,
-            true,
-            false,
-            &w.display_name,
-            Vec::new(),
-            true,
-        );
     } else {
-        let top = children(found, &w.root_path);
-        for (i, r) in top.iter().enumerate() {
+        let kids = children(found, &w.root_path);
+        // When the workspace itself is a repo, its own changed files sit directly under it.
+        if has_root_repo {
+            if let Some(GitState::Repo {
+                files,
+                files_truncated,
+                ..
+            }) = view.git.get(&w.root_path)
+            {
+                let is_child = |p: &Path| kids.iter().any(|k| k.path == w.root_path.join(p));
+                let file_trail = vec![!kids.is_empty()];
+                for (rel, letter) in files.iter().filter(|(p, _)| !is_child(p)) {
+                    out.push(Line::File {
+                        repo: &w.root_path,
+                        rel,
+                        letter: *letter,
+                        trail: file_trail.clone(),
+                    });
+                }
+                if *files_truncated {
+                    out.push(Line::More { trail: file_trail });
+                }
+            }
+        }
+        for (i, r) in kids.iter().enumerate() {
             let label = r
                 .path
                 .strip_prefix(&w.root_path)
                 .unwrap_or(&r.path)
                 .display()
                 .to_string();
-            let last = i + 1 == top.len() && externals.is_empty();
+            let last = i + 1 == kids.len() && externals.is_empty();
             push_repo(
                 out,
                 vm,
@@ -300,7 +338,7 @@ fn workspace_lines<'a>(
                 false,
                 r.is_symlink,
                 &label,
-                Vec::new(),
+                vec![false],
                 last,
             );
         }
@@ -413,13 +451,15 @@ fn paint_line(ui: &mut egui::Ui, vm: &mut GitWindowVm, line: &Line) -> Option<Gi
     match line {
         Line::Workspace {
             id,
+            path,
             name,
             selected,
             scanned,
             scanning,
             open,
+            root_repo,
         } => {
-            let chevron = if *open {
+            let chevron_glyph = if *open {
                 icons::EXPANDED
             } else {
                 icons::COLLAPSED
@@ -429,14 +469,40 @@ fn paint_line(ui: &mut egui::Ui, vm: &mut GitWindowVm, line: &Line) -> Option<Gi
             } else {
                 theme::text_muted()
             };
-            let text = painter.text(
-                pos2(rect.left() + 2.0, mid),
-                Align2::LEFT_CENTER,
-                icons::with(chevron, name),
+            let chevron = Rect::from_min_size(pos2(rect.left(), rect.top()), vec2(18.0, ROW_H));
+            let chevron_hit = ui.interact(
+                chevron,
+                egui::Id::unique(("git_ws_chevron", *id)),
+                Sense::click(),
+            );
+            painter.text(
+                chevron.center(),
+                Align2::CENTER_CENTER,
+                chevron_glyph,
                 font.clone(),
                 color,
             );
-            if !*scanned && !*scanning {
+            chevron_hit.widget_info(|| {
+                egui::WidgetInfo::labeled(
+                    egui::Role::Button,
+                    true,
+                    format!("{chevron_glyph} {name}"),
+                )
+            });
+            let text = painter.text(
+                pos2(rect.left() + 20.0, mid),
+                Align2::LEFT_CENTER,
+                *name,
+                font.clone(),
+                color,
+            );
+            let mut cursor = text.right() + 8.0;
+            if let Some(wr) = root_repo {
+                if wr.parent_repo {
+                    cursor = paint_badge(&painter, cursor, mid, &small, t.gw_kind_containing);
+                }
+                paint_git_status(&painter, rect, cursor, mid, &small, wr.state);
+            } else if !*scanned && !*scanning {
                 painter.text(
                     pos2(text.right() + 10.0, mid),
                     Align2::LEFT_CENTER,
@@ -453,14 +519,25 @@ fn paint_line(ui: &mut egui::Ui, vm: &mut GitWindowVm, line: &Line) -> Option<Gi
                     theme::text_muted(),
                 );
             }
+            if chevron_hit.clicked() {
+                if !*scanned && !*scanning {
+                    vm.open_ws.insert(*id);
+                    vm.closed_ws.remove(id);
+                    return Some(GitAction::Scan(*id));
+                }
+                vm.toggle_ws(*id, *selected);
+                return None;
+            }
             if resp.clicked() {
                 if !*scanned && !*scanning {
                     vm.open_ws.insert(*id);
+                    vm.closed_ws.remove(id);
                     return Some(GitAction::Scan(*id));
                 }
-                if !*selected && !vm.open_ws.remove(id) {
-                    vm.open_ws.insert(*id);
+                if root_repo.is_some() {
+                    return Some(GitAction::OpenRepo(path.to_path_buf()));
                 }
+                vm.toggle_ws(*id, *selected);
             }
             None
         }
@@ -600,22 +677,49 @@ fn paint_repo(
         badges.push(t.gw_kind_symlink);
     }
     for b in badges {
-        let galley = painter.layout_no_wrap(b.to_string(), small.clone(), theme::text_muted());
-        let pill = Rect::from_min_size(pos2(cursor, mid - 8.0), vec2(galley.size().x + 10.0, 16.0));
-        painter.rect_stroke(
-            pill,
-            CornerRadius::ZERO,
-            Stroke::new(1.0, theme::border()),
-            egui::StrokeKind::Inside,
-        );
-        painter.galley(
-            pos2(pill.left() + 5.0, mid - galley.size().y / 2.0),
-            galley,
-            theme::text_muted(),
-        );
-        cursor = pill.right() + 6.0;
+        cursor = paint_badge(painter, cursor, mid, small, b);
     }
-    match r.state {
+    paint_git_status(painter, rect, cursor, mid, small, r.state);
+    if resp.clicked() && action.is_none() {
+        action = Some(GitAction::OpenRepo(r.path.to_path_buf()));
+    }
+    action
+}
+
+fn paint_badge(
+    painter: &egui::Painter,
+    cursor: f32,
+    mid: f32,
+    small: &egui::FontId,
+    label: &str,
+) -> f32 {
+    let galley = painter.layout_no_wrap(label.to_string(), small.clone(), theme::text_muted());
+    let pill = Rect::from_min_size(pos2(cursor, mid - 8.0), vec2(galley.size().x + 10.0, 16.0));
+    painter.rect_stroke(
+        pill,
+        CornerRadius::ZERO,
+        Stroke::new(1.0, theme::border()),
+        egui::StrokeKind::Inside,
+    );
+    painter.galley(
+        pos2(pill.left() + 5.0, mid - galley.size().y / 2.0),
+        galley,
+        theme::text_muted(),
+    );
+    pill.right() + 6.0
+}
+
+fn paint_git_status(
+    painter: &egui::Painter,
+    rect: Rect,
+    cursor: f32,
+    mid: f32,
+    small: &egui::FontId,
+    state: Option<&GitState>,
+) {
+    let t = &crate::i18n::t().windows;
+    let dirty = counts(state).is_some_and(|(s, m, u)| s + m + u > 0);
+    match state {
         Some(GitState::Repo {
             branch,
             detached_sha,
@@ -647,12 +751,11 @@ fn paint_repo(
             let label = if *staged + *modified + *untracked == 0 {
                 t.gw_clean.to_string()
             } else {
-                let w = &crate::i18n::t().windows;
                 let mut parts = Vec::new();
                 for (n, word) in [
-                    (*staged, w.bar_git_staged),
-                    (*modified, w.bar_git_modified),
-                    (*untracked, w.bar_git_untracked),
+                    (*staged, t.bar_git_staged),
+                    (*modified, t.bar_git_modified),
+                    (*untracked, t.bar_git_untracked),
                 ] {
                     if n > 0 {
                         parts.push(format!("{n} {word}"));
@@ -696,10 +799,6 @@ fn paint_repo(
             );
         }
     }
-    if resp.clicked() && action.is_none() {
-        action = Some(GitAction::OpenRepo(r.path.to_path_buf()));
-    }
-    action
 }
 
 /// Staged (green), modified (amber) and untracked (grey) as shares of one square bar.
@@ -988,21 +1087,18 @@ mod tests {
     fn clicking_a_repo_opens_its_changes_and_a_file_opens_with_itself_selected() {
         let (ctx, mut vm, f) = window();
         let (texts, _) = frame(&ctx, &mut vm, &f, vec![]);
+        // A workspace that is itself a git repo draws once, not duplicated as a child row.
+        assert_eq!(
+            texts.iter().filter(|(t, _, _)| t == "main").count(),
+            1,
+            "workspace root repo must not be duplicated: {texts:?}"
+        );
         let web = at(&texts, "apps/web").1.center();
         assert_eq!(
             click(&ctx, &mut vm, &f, web),
             Some(GitAction::OpenRepo(PathBuf::from("/w/main/apps/web")))
         );
-        // The chevron of the root repo lists its changed files, minus the child repo.
-        let (texts, _) = frame(&ctx, &mut vm, &f, vec![]);
-        let chevron = texts
-            .iter()
-            .filter(|(t, _, _)| t == icons::COLLAPSED)
-            .map(|(_, r, _)| r.center())
-            .min_by(|a, b| a.y.total_cmp(&b.y))
-            .expect("a chevron on a dirty repo");
-        assert_eq!(click(&ctx, &mut vm, &f, chevron), None);
-        assert!(vm.expanded.contains(Path::new("/w/main")));
+        // The root repo's own changed files appear directly under it (minus the child repo).
         let (texts, _) = frame(&ctx, &mut vm, &f, vec![]);
         let file = at(&texts, "src/a.rs").1.center();
         assert_eq!(
@@ -1017,6 +1113,30 @@ mod tests {
                 "src/a.rs".into()
             ))
         );
+        // Clicking the selected workspace's chevron collapses it like any other workspace.
+        let (texts, _) = frame(&ctx, &mut vm, &f, vec![]);
+        let chevron = texts
+            .iter()
+            .filter(|(t, _, _)| t == icons::EXPANDED)
+            .map(|(_, r, _)| r.center())
+            .min_by(|a, b| a.y.total_cmp(&b.y))
+            .expect("expanded chevron on the selected workspace");
+        assert_eq!(click(&ctx, &mut vm, &f, chevron), None);
+        assert!(vm.closed_ws.contains(&f.main));
+        let (texts, _) = frame(&ctx, &mut vm, &f, vec![]);
+        assert!(
+            !texts.iter().any(|(t, _, _)| t == "apps/web"),
+            "collapsing the selected workspace hides its repos"
+        );
+        // Clicking the chevron again expands it.
+        let collapsed = texts
+            .iter()
+            .filter(|(t, _, _)| t == icons::COLLAPSED)
+            .map(|(_, r, _)| r.center())
+            .min_by(|a, b| a.y.total_cmp(&b.y))
+            .expect("collapsed chevron on the selected workspace");
+        assert_eq!(click(&ctx, &mut vm, &f, collapsed), None);
+        assert!(!vm.closed_ws.contains(&f.main));
     }
 
     #[test]
