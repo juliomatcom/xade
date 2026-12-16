@@ -7,6 +7,7 @@ use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
+use crate::settings::keymap::{self, Action};
 use crate::settings::theme;
 use crate::ui::icons;
 use crate::workspace::WindowKind;
@@ -338,6 +339,15 @@ pub fn panel(ui: &mut egui::Ui, size: egui::Vec2, slot: &Slot) {
     }
 }
 
+fn with_shortcut(name: &str, action: Action) -> String {
+    let key = keymap::shortcut_text(action);
+    if key.is_empty() {
+        name.to_string()
+    } else {
+        format!("{name} ({key})")
+    }
+}
+
 /// A square control of the composer's button height with `glyph` painted in `color`.
 fn glyph_button(
     ui: &mut egui::Ui,
@@ -352,7 +362,7 @@ fn glyph_button(
     let color = color(&resp, ui);
     crate::ui::controls::paint_centered_glyph(ui, resp.rect, glyph, size, color);
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, name));
-    resp.on_hover_text(name)
+    resp
 }
 
 /// The button an empty, idle composer shows in Send's place.
@@ -367,6 +377,7 @@ pub fn mic_button(ui: &mut egui::Ui, enabled: bool) -> egui::Response {
         |_, _| theme::on_accent(),
         name,
     )
+    .on_hover_text(with_shortcut(name, Action::ToggleVoice))
 }
 
 /// Ends the recording and transcribes it: a filled button with a check mark.
@@ -381,6 +392,7 @@ pub fn stop_recording_button(ui: &mut egui::Ui, enabled: bool) -> egui::Response
         |_, _| theme::on_accent(),
         name,
     )
+    .on_hover_text(with_shortcut(name, Action::ToggleVoice))
 }
 
 fn plain_color(resp: &egui::Response, ui: &egui::Ui) -> egui::Color32 {
@@ -398,6 +410,7 @@ pub fn close_button(ui: &mut egui::Ui, name: &str) -> egui::Response {
         plain_color,
         name,
     )
+    .on_hover_text(name)
 }
 
 /// Transcribes the last recording again.
@@ -412,6 +425,7 @@ pub fn retry_button(ui: &mut egui::Ui) -> egui::Response {
         plain_color,
         name,
     )
+    .on_hover_text(name)
 }
 
 /// The buttons of an active slot, added right to left: Stop (once the recording has begun) and ×.

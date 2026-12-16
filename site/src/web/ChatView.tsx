@@ -3,7 +3,7 @@ import { CodeBlock, Markdown } from "./Markdown.tsx";
 import { rich, useT } from "./useT.ts";
 import { Dot } from "./Sidebar.tsx";
 import { CliIcon } from "./Providers.tsx";
-import { buildTeamFeed, handleCompletions, liveMembers, setTargetPrefix } from "./team.ts";
+import { buildTeamFeed, handleCompletions, hasTeamBody, liveMembers, setTargetPrefix } from "./team.ts";
 import { MAX_UPLOAD } from "./upload.ts";
 import { olderCursors } from "./store.ts";
 import { MicButton, RetryButton, useVoice, VoicePanel } from "./Voice.tsx";
@@ -395,7 +395,7 @@ export function ChatView(props: {
           )}
           {/* One slot, by priority: recording or transcribing (their own controls) > the turn's Stop > Send > Mic. */}
           {!voice.busy && props.voice && voice.hasBuffer && <RetryButton onClick={voice.retry} />}
-          {!voice.busy && props.voice && !running && !text.trim() ? (
+          {!voice.busy && props.voice && !running && !(isMulti ? hasTeamBody(text, handles) : text.trim().length > 0) ? (
             <MicButton onClick={voice.begin} />
           ) : (
             !voice.busy && (

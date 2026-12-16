@@ -57,3 +57,14 @@ export function setTargetPrefix(text: string, handles: string[], handle: string)
   else if (/^#[^\s:]*$/.test(t)) body = "";
   return `#${handle}: ${body}`;
 }
+
+/** Whether a team input holds message text beyond an optional `#handle:` target prefix. */
+export function hasTeamBody(text: string, handles: string[]): boolean {
+  const t = text.trimStart();
+  const target = /^#([^\s:]+):\s*/.exec(t);
+  const body =
+    target && handles.some((h) => h.toLowerCase() === target[1].toLowerCase())
+      ? t.slice(target[0].length)
+      : t;
+  return body.trim().length > 0;
+}
