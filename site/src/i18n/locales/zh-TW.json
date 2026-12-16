@@ -297,7 +297,7 @@
     "install": {
       "title": "安裝",
       "recommended": "建議",
-      "text": "在 macOS（Apple Silicon）、Linux（x86_64、aarch64）與 Windows（x86_64）上最快的方式。可略過 macOS Gatekeeper 提示、連結 xade CLI，並以一行指令更新。",
+      "text": "在 macOS（Apple Silicon 與 Intel）、Linux（x86_64、aarch64）與 Windows（x86_64）上最快的方式。可略過 macOS Gatekeeper 提示、連結 xade CLI，並以一行指令更新。",
       "requires": "需要 git，以及下列至少一項已安裝並登入的工具：Claude Code、Codex（<code>codex</code>）、Antigravity（<code>agy</code>）、OpenCode（<code>opencode</code>）、Grok（<code>grok</code>）或 GitHub Copilot（<code>copilot</code>）。VS Code 與 <code>code</code> 指令為選用。Linux 需要支援 Vulkan 的 GPU 驅動程式。",
       "copy": "複製",
       "copied": "已複製",
@@ -362,7 +362,7 @@
         },
         "platforms": {
           "q": "Xade Code 支援哪些平台？",
-          "a": "macOS（Apple Silicon）、Linux（x86_64 與 aarch64）與 Windows（x86_64）。Linux 需要支援 Vulkan 的 GPU 驅動程式。"
+          "a": "macOS（Apple Silicon 與 Intel）、Linux（x86_64 與 aarch64）與 Windows（x86_64）。Linux 需要支援 Vulkan 的 GPU 驅動程式。"
         },
         "fast": {
           "q": "為什麼 Xade Code 很快？",
@@ -460,7 +460,7 @@
     "switchTitle": "幾分鐘內即可試用",
     "switching": "切換只需幾分鐘。Xade Code 會執行你已有的 Claude Code、Codex、Antigravity、OpenCode、Grok 與 GitHub Copilot，沿用你現有的登入、訂閱、API 金鑰、MCP 伺服器、技能與子代理。它也會匯入你既有的 Claude Code 與 Codex 工作階段，因此無需重新建置任何東西。",
     "switchTo": "切換到 Xade Code",
-    "free": "免費 · macOS（Apple Silicon）、Linux 與 Windows",
+    "free": "免費 · macOS（Apple Silicon 與 Intel）、Linux 與 Windows",
     "questionsTitle": "常見問題",
     "questions": {
       "best": {
@@ -709,7 +709,7 @@
         },
         "platforms": {
           "title": "平台",
-          "text": "macOS（Apple Silicon）、Linux 與 Windows（x64）。"
+          "text": "macOS（Apple Silicon 與 Intel）、Linux 與 Windows（x64）。"
         },
         "safety": {
           "title": "與其他代理相同的安全性",
@@ -746,7 +746,7 @@
         },
         "platforms": {
           "q": "本機 AI 支援哪些平台？",
-          "a": "macOS（Apple Silicon）、Linux 與 Windows（x64）。一次只執行一個本機模型。"
+          "a": "macOS（Apple Silicon 與 Intel）、Linux 與 Windows（x64）。一次只執行一個本機模型。"
         }
       }
     },
