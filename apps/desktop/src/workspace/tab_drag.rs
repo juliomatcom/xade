@@ -248,6 +248,7 @@ pub fn drive(app: &mut App, ctx: &egui::Context, mut panes: Vec<PaneGeom>) {
     app.tab_drag = None;
     if let (Some(target), Some(pos)) = (target, pos) {
         drop_tab(app, &drag, target, pos);
+        ctx.request_repaint();
     }
 }
 
@@ -271,7 +272,12 @@ pub fn drop_tab(app: &mut App, drag: &TabDrag, target: DropTarget, pos: Pos2) {
             .layout
             .move_tab_to_pane(from, kind, pane, None)
             .then_some(pane),
-        DropTarget::Split { pane, dir } => app.layout.move_tab_to_split(from, kind, pane, dir),
+        DropTarget::Split { pane, dir } => {
+            if !app.tiling.auto {
+                app.layout.rebuild_tree_from_rects();
+            }
+            app.layout.move_tab_to_split(from, kind, pane, dir)
+        }
         DropTarget::Detach { dir } => {
             if from_tabs >= 2 {
                 app.layout.move_tab_to_new_window(from, kind, dir)
@@ -304,8 +310,11 @@ pub fn drop_tab(app: &mut App, drag: &TabDrag, target: DropTarget, pos: Pos2) {
     }
     app.activate(kind);
     app.request_composer_focus(kind);
-    // No `retile`: it would turn auto-tiling back on and snap free-floating windows (and the
-    // detached one) into tiles. With tiling on, the changed tree re-tiles by itself.
+    // An edge split always tiles into the previewed half; a free-floating detach stays where it
+    // was dropped (with tiling on, the changed tree re-tiles by itself).
+    if matches!(target, DropTarget::Split { .. }) {
+        app.tiling.retile();
+    }
     app.save_windows();
 }
 

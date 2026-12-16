@@ -821,8 +821,11 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         ctx.move_to_top(egui::LayerId::new(Order::Middle, pane_win_id(id)));
     }
     app.close_tabs(closes);
-    for (pane, kind, dir) in moves {
-        app.move_tab_to_window(pane, kind, dir);
+    if !moves.is_empty() {
+        for (pane, kind, dir) in moves {
+            app.move_tab_to_window(pane, kind, dir);
+        }
+        ctx.request_repaint();
     }
     if new_drag.is_some() {
         app.tab_drag = new_drag;

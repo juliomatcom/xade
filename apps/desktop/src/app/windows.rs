@@ -255,6 +255,9 @@ impl App {
         dir: Option<SplitDir>,
     ) {
         let dir = dir.unwrap_or_else(|| self.layout.default_dir(pane));
+        if !self.tiling.auto {
+            self.layout.rebuild_tree_from_rects();
+        }
         if self
             .layout
             .move_tab_to_new_window(pane, kind, dir)
@@ -262,8 +265,7 @@ impl App {
         {
             self.activate(kind);
             self.request_composer_focus(kind);
-            // A new pane of free-floating windows stays free; tiling on lays it out by itself
-            // (the tree changed).
+            self.tiling.retile();
             self.save_windows();
         }
     }
