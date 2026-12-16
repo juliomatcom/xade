@@ -45,7 +45,7 @@ cat > "$STAGE/Contents/Info.plist" <<EOF
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>$VERSION</string>
   <key>CFBundleVersion</key><string>$VERSION</string>
-  <key>LSMinimumSystemVersion</key><string>12.0</string>
+  <key>LSMinimumSystemVersion</key><string>13.3</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>NSLocalNetworkUsageDescription</key><string>Xade uses your local network to connect your phone to Remote Relay sessions without any cloud server.</string>
   <key>NSMicrophoneUsageDescription</key><string>Xade uses your microphone to turn your speech into text on this Mac. Audio is transcribed locally and never leaves your device.</string>
@@ -76,7 +76,7 @@ build_whisper() {
     [ "$(shasum -a 256 "$WORK/whisper.tar.gz" | cut -d' ' -f1)" = "$WHISPER_SHA256" ] &&
     tar -xzf "$WORK/whisper.tar.gz" -C "$src" --strip-components=1 &&
     cmake -S "$src" -B "$build" -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DGGML_NATIVE=OFF \
-      -DGGML_METAL=ON -DGGML_METAL_EMBED_LIBRARY=ON -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0 \
+      -DGGML_METAL=ON -DGGML_METAL_EMBED_LIBRARY=ON -DCMAKE_OSX_DEPLOYMENT_TARGET=13.3 \
       -DWHISPER_BUILD_TESTS=OFF -DWHISPER_BUILD_EXAMPLES=ON >/dev/null &&
     cmake --build "$build" --config Release --target whisper-cli -j "$(sysctl -n hw.ncpu)" >/dev/null &&
     cp "$build/bin/whisper-cli" "$STAGE/Contents/MacOS/whisper-cli" &&
