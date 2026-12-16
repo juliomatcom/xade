@@ -627,3 +627,88 @@ async fn an_invalid_task_is_refused_and_a_deleted_one_is_gone_from_the_file() {
     e.until_tasks(<[ScheduledTask]>::is_empty).await;
     assert!(e.stored().is_empty());
 }
+
+#[tokio::test]
+async fn tasks_added_to_the_file_from_outside_are_live_after_a_reload() {
+    let mut e = env(Gated::new(false, &[])).await;
+    let mine = task(&e.h, "Mine");
+    e.save(&mine).await;
+
+    // A backup import writes the file behind the manager's back.
+    let imported = task(&e.h, "Imported");
+    ScheduleStore::new(e.schedules.clone())
+        .save_all(&[mine.clone(), imported.clone()])
+        .unwrap();
+    e.h.tx.send(ManagerCmd::ReloadSchedules).unwrap();
+    let seen = e.until_tasks(|ts| ts.len() == 2).await;
+    let latest = tasks_of(seen.last().unwrap()).unwrap();
+    assert!(latest.iter().any(|t| t.id == imported.id));
+
+    // The imported task is not run, or marked missed, just because it was never seen before.
+    assert!(latest.iter().all(|t| t.last_outcome.is_none()));
+
+    // A later save from the window keeps it.
+    let mut renamed = mine.clone();
+    renamed.title = "Renamed".into();
+    e.h.tx.send(ManagerCmd::SaveSchedule(renamed)).unwrap();
+    e.until_tasks(|ts| ts.iter().any(|t| t.title == "Renamed"))
+        .await;
+    let stored = e.stored();
+    assert_eq!(stored.len(), 2);
+    assert!(stored.iter().any(|t| t.id == imported.id));
+
+    // And it can run.
+    e.run_now(imported.id);
+    e.until_tasks(|ts| {
+        ts.iter()
+            .any(|t| t.id == imported.id && t.last_outcome == Some(ScheduleStatus::Success))
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn a_reload_keeps_the_record_of_a_run_still_going() {
+    let provider = Gated::new(true, &["Done."]);
+    let mut e = env(provider.clone()).await;
+    let t = task(&e.h, "Busy");
+    e.save(&t).await;
+    e.run_now(t.id);
+    e.until_tasks(|ts| ts[0].last_outcome == Some(ScheduleStatus::Running))
+        .await;
+
+    // The file on disk still has the run's start; make it forget by rewriting the bare task.
+    ScheduleStore::new(e.schedules.clone())
+        .save_all(std::slice::from_ref(&t))
+        .unwrap();
+    e.h.tx.send(ManagerCmd::ReloadSchedules).unwrap();
+    let seen = e.until_tasks(|ts| ts.len() == 1).await;
+    let latest = tasks_of(seen.last().unwrap()).unwrap();
+    assert_eq!(latest[0].last_outcome, Some(ScheduleStatus::Running));
+    assert!(latest[0].last_session_id.is_some());
+
+    provider.gate.add_permits(1);
+    e.until_tasks(|ts| ts[0].last_outcome == Some(ScheduleStatus::Success))
+        .await;
+}
+
+#[tokio::test]
+async fn a_reload_of_an_unreadable_file_reports_it_and_stops_writing() {
+    let mut e = env(Gated::new(false, &[])).await;
+    let t = task(&e.h, "Mine");
+    e.save(&t).await;
+    std::fs::write(&e.schedules, "{ not json").unwrap();
+    e.h.tx.send(ManagerCmd::ReloadSchedules).unwrap();
+    e.h.until(
+        10,
+        |ev| matches!(&ev.kind, AppEventKind::Error(m) if m.contains("could not be read")),
+    )
+    .await;
+    let other = task(&e.h, "Other");
+    e.h.tx.send(ManagerCmd::SaveSchedule(other)).unwrap();
+    e.h.until(
+        10,
+        |ev| matches!(&ev.kind, AppEventKind::Error(m) if m.contains("read-only")),
+    )
+    .await;
+    assert_eq!(std::fs::read_to_string(&e.schedules).unwrap(), "{ not json");
+}

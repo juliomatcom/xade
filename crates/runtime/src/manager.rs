@@ -563,6 +563,7 @@ impl SessionManager {
                 ManagerCmd::DeleteMulti { multi_id } => self.delete_multi(multi_id).await,
                 ManagerCmd::SaveSchedule(task) => self.save_schedule(task).await,
                 ManagerCmd::DeleteSchedule(id) => self.delete_schedule(id).await,
+                ManagerCmd::ReloadSchedules => self.reload_schedules().await,
                 ManagerCmd::RunScheduleNow(id) => self.run_schedule_now(id).await,
                 ManagerCmd::ShutdownAll(done) => {
                     let _ = self.fork_cancel.send(true);

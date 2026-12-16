@@ -30,6 +30,20 @@ pub fn ensure_default_prompts(data_dir: &Path) {
     }
 }
 
+/// The bundled text of the prompt file named `file_name` (`fork-handoff.md`, ...), `None` for any
+/// other name.
+pub fn bundled_default(file_name: &str) -> Option<&'static str> {
+    [
+        (DEFAULT_FORK_PROMPT_FILE, BUNDLED_FORK_PROMPT),
+        (DEFAULT_FORK_RESUME_PROMPT_FILE, BUNDLED_FORK_RESUME_PROMPT),
+        (DEFAULT_RICH_OUTPUT_PROMPT_FILE, BUNDLED_RICH_OUTPUT_PROMPT),
+        (DEFAULT_DIFF_REVIEW_PROMPT_FILE, BUNDLED_DIFF_REVIEW_PROMPT),
+    ]
+    .into_iter()
+    .find(|(file, _)| file.strip_prefix("prompts/") == Some(file_name))
+    .map(|(_, text)| text)
+}
+
 /// The fork prompt in `path`, or the bundled one plus a warning when it is missing, empty or
 /// unreadable. Blocking.
 pub fn read_fork_prompt(path: Option<&Path>) -> (String, Option<String>) {

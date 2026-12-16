@@ -420,6 +420,63 @@ impl SessionManager {
         self.persist_schedules().await;
     }
 
+    /// Takes `schedules.json` as it is on disk after something outside the manager changed it (a
+    /// backup import). A task already waiting keeps its due time, a new one is due a whole
+    /// period from now, and a run in flight keeps its record.
+    pub(super) async fn reload_schedules(&mut self) {
+        let Some(store) = self.scheduler.as_ref().map(|s| s.store.clone()) else {
+            return;
+        };
+        let loaded = tokio::task::spawn_blocking(move || store.load())
+            .await
+            .map_err(|e| e.to_string())
+            .and_then(|r| r.map_err(|e| e.to_string()));
+        let mut tasks = match loaded {
+            Ok(tasks) => tasks,
+            Err(e) => {
+                tracing::error!(error = %e, "scheduled tasks not reloaded");
+                if let Some(s) = self.scheduler.as_mut() {
+                    s.read_only = true;
+                }
+                return self.emit(
+                    None,
+                    AppEventKind::Error(format!("Scheduled tasks could not be read: {e}")),
+                );
+            }
+        };
+        let running: Vec<ScheduleId> = self.active_runs.values().map(|r| r.schedule_id).collect();
+        let now_local = Local::now();
+        let Some(s) = self.scheduler.as_mut() else {
+            return;
+        };
+        for task in &mut tasks {
+            if !running.contains(&task.id) {
+                continue;
+            }
+            if let Some(old) = s.tasks.iter().find(|t| t.id == task.id) {
+                task.last_run_at = old.last_run_at;
+                task.last_session_id = old.last_session_id;
+                task.last_outcome = old.last_outcome;
+                task.last_error.clone_from(&old.last_error);
+            }
+        }
+        let expected = tasks
+            .iter()
+            .filter(|t| t.enabled)
+            .filter_map(|t| {
+                let at = match s.expected.get(&t.id) {
+                    Some(at) => *at,
+                    None => next_after(t, now_local)?,
+                };
+                Some((t.id, at))
+            })
+            .collect();
+        s.tasks = tasks.clone();
+        s.expected = expected;
+        s.read_only = false;
+        self.emit(None, AppEventKind::SchedulesUpdated(tasks));
+    }
+
     pub(super) async fn delete_schedule(&mut self, id: ScheduleId) {
         if !self.scheduler_is_writable() {
             return;

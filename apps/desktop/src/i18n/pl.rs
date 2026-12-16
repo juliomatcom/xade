@@ -444,10 +444,11 @@ pub const PL: Strings = Strings {
             format!("{sessions} {}", plural(sessions, "sesja", "sesje", "sesji")),
             format!("{multis} {}", plural(multis, "sesja wieloagentowa", "sesje wieloagentowe", "sesji wieloagentowych")),
         ),
-        backup_adds_if_none: |teams, files| format!(
-            "{}, {}: dodawane tylko tam, gdzie ich brak.",
+        backup_adds_if_none: |teams, files, schedules| format!(
+            "{}, {}, {}: dodawane tylko tam, gdzie ich brak.",
             format!("{teams} {}", plural(teams, "zapisany zespół", "zapisane zespoły", "zapisanych zespołów")),
             format!("{files} {}", plural(files, "plik pamięci", "pliki pamięci", "plików pamięci")),
+            format!("{schedules} {}", plural(schedules, "zaplanowane zadanie", "zaplanowane zadania", "zaplanowanych zadań")),
         ),
         backup_settings_replace: "Ustawienia zastąpią obecne; bieżący plik zostanie zachowany jako settings.json.bak.",
         backup_settings_none: "Ta kopia nie zawiera ustawień; Twoje pozostaną bez zmian.",
@@ -482,6 +483,7 @@ pub const PL: Strings = Strings {
         backup_damaged_feed_position: "kanał zespołu powtarza pozycję",
         backup_unsafe_name: |key| format!("Ta kopia zawiera plik o niebezpiecznej nazwie (\"{key}\"), więc nic nie zaimportowano."),
         backup_team_invalid: |e| format!("Zespół w tej kopii jest nieprawidłowy ({e})."),
+        backup_review_prefs_invalid: |e| format!("Wybory przeglądu zmian w tej kopii są nieprawidłowe ({e})."),
         backup_db_unavailable: |e| format!("Baza danych jest niedostępna: {e}"),
         backup_db_stopped: "Baza danych zatrzymała się przed zakończeniem importu.",
         backup_import_failed: |e| format!("Import się nie powiódł i nic nie zmieniono ({e})."),

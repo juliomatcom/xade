@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.35.2
+
+- **Fuller backups**: backups now include your custom prompt files (fork, diff review and rich output) and your diff review model and effort choices. Importing never replaces a prompt you changed, or a review choice you already made; older backups still import as before.
+- **Imported scheduled tasks start working right away**: tasks restored from a backup are active at once, with no restart needed, and the import confirmation now lists how many scheduled tasks it brings.
+
 ## 0.35.1
 
 - **macOS app bundle fix**: downloaded `Xade.app` bundles are now properly ad-hoc signed so macOS no longer rejects them as damaged; open Xade once and allow it under **System Settings → Privacy & Security → Open Anyway**, or install with `install.sh`.

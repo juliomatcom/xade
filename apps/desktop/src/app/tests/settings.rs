@@ -97,6 +97,133 @@ fn backup_results_are_reported_and_a_checked_file_waits_for_confirmation() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// What an import changed for the running app: the manager re-reads imported schedules, the
+/// prompts and the diff review choices apply without a restart.
+#[test]
+fn an_import_updates_the_running_schedules_prompts_and_review_choices() {
+    use xade_core::{Effort, ProviderId};
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let (mut app, dir) = test_app(&rt);
+    let (cmd_tx, mut cmd_rx) = tokio::sync::mpsc::unbounded_channel();
+    app.cmd_tx = cmd_tx;
+    app.config.rich_output_prompt = None;
+    app.config_watch = Some(config::Watch::new(config::path(&dir)));
+    // Every command the import sent so far (the window refreshes send others too).
+    let sent = |rx: &mut tokio::sync::mpsc::UnboundedReceiver<ManagerCmd>| {
+        let mut all = Vec::new();
+        while let Ok(cmd) = rx.try_recv() {
+            all.push(cmd);
+        }
+        all
+    };
+    let import = |app: &mut App, outcome: backup::ImportOutcome| {
+        app.on_msg(UiMsg::BackupImported(Ok(outcome)));
+    };
+
+    // Nothing new: nothing to reload, nothing changed.
+    import(&mut app, backup::ImportOutcome::default());
+    let cmds = sent(&mut cmd_rx);
+    assert!(!cmds
+        .iter()
+        .any(|c| matches!(c, ManagerCmd::ReloadSchedules | ManagerCmd::SetPreamble(_))));
+    assert!(app.review_prefs.is_empty());
+
+    import(
+        &mut app,
+        backup::ImportOutcome {
+            schedules_added: 2,
+            ..backup::ImportOutcome::default()
+        },
+    );
+    let cmds = sent(&mut cmd_rx);
+    assert_eq!(
+        cmds.iter()
+            .filter(|c| matches!(c, ManagerCmd::ReloadSchedules))
+            .count(),
+        1
+    );
+
+    // New prompt files reload the preamble, unless the settings reload already does.
+    import(
+        &mut app,
+        backup::ImportOutcome {
+            prompt_files_added: 1,
+            ..backup::ImportOutcome::default()
+        },
+    );
+    assert!(sent(&mut cmd_rx)
+        .iter()
+        .any(|c| matches!(c, ManagerCmd::SetPreamble(None))));
+    import(
+        &mut app,
+        backup::ImportOutcome {
+            prompt_files_added: 1,
+            settings_replaced: true,
+            ..backup::ImportOutcome::default()
+        },
+    );
+    assert!(!sent(&mut cmd_rx)
+        .iter()
+        .any(|c| matches!(c, ManagerCmd::SetPreamble(_))));
+
+    let merged =
+        std::iter::once((ProviderId::Claude, ("opus".to_string(), Effort::High))).collect();
+    import(
+        &mut app,
+        backup::ImportOutcome {
+            review_prefs_added: 1,
+            updated_review_prefs: Some(merged),
+            ..backup::ImportOutcome::default()
+        },
+    );
+    assert_eq!(
+        app.review_prefs.get(&ProviderId::Claude),
+        Some(&("opus".to_string(), Effort::High))
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn the_confirm_modal_counts_the_scheduled_tasks_of_the_backup() {
+    use xade_core::{Effort, ProviderId, Recurrence, ScheduleId, ScheduledTask};
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let (app, dir) = test_app(&rt);
+    let paths = app.backup_paths();
+    let task = ScheduledTask {
+        id: ScheduleId::new(),
+        title: "Nightly".into(),
+        prompt: "run the tests".into(),
+        workspace_path: dir.clone(),
+        provider_id: ProviderId::Claude,
+        model_id: "sonnet".into(),
+        effort: Effort::Default,
+        auto_approve: true,
+        recurrence: Recurrence::Every { minutes: 30 },
+        enabled: true,
+        created_at: OffsetDateTime::now_utc(),
+        last_run_at: None,
+        last_session_id: None,
+        last_outcome: None,
+        last_error: None,
+    };
+    xade_runtime::ScheduleStore::new(paths.schedules.clone())
+        .save_all(&[task])
+        .unwrap();
+    let file = dir.join("backup.json");
+    rt.block_on(backup::export_to_path(
+        &app.writer,
+        &app.reader,
+        &paths,
+        &file,
+    ))
+    .unwrap();
+    let validated = backup::read_and_validate(&file).unwrap();
+    assert_eq!(validated.schedules(), 1);
+    let lines = backup_modal::confirm_lines(&validated);
+    assert!(lines[2].contains("1 scheduled task"), "{}", lines[2]);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn a_panic_in_a_step_is_reported_and_does_not_propagate() {
     let rt = tokio::runtime::Builder::new_current_thread()

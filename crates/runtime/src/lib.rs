@@ -278,6 +278,9 @@ pub enum ManagerCmd {
     SaveSchedule(ScheduledTask),
     /// Deletes a scheduled task; a run already going finishes. Replies with `SchedulesUpdated`.
     DeleteSchedule(ScheduleId),
+    /// Re-reads `schedules.json` after it changed outside the manager (a backup import). Replies
+    /// with `SchedulesUpdated`, or `Error` when the file cannot be read.
+    ReloadSchedules,
     /// Runs a task now, apart from its schedule; nothing while it is already running.
     RunScheduleNow(ScheduleId),
     /// Replies once every child has exited.

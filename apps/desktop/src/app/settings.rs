@@ -124,17 +124,14 @@ impl App {
             teams_dir: self.memory_dir.with_file_name("teams"),
             memory_dir: self.memory_dir.clone(),
             schedules: self.memory_dir.with_file_name("schedules.json"),
+            prompts_dir: self.memory_dir.with_file_name("prompts"),
+            review_prefs: self.review_prefs_path.clone(),
         }
     }
 
     /// Asks where to save, then writes the backup off the UI thread.
     pub fn export_backup(&self) {
-        let (writer, reader, bridge) = (
-            self.writer.clone(),
-            self.reader.clone(),
-            self.bridge.clone(),
-        );
-        let paths = self.backup_paths();
+        let job = self.export_job();
         let name = format!(
             "xade-backup-{}.json",
             chrono::Local::now().format("%Y-%m-%d")
@@ -149,12 +146,23 @@ impl App {
             else {
                 return;
             };
-            let target = file.path().to_path_buf();
-            let result = backup::export_to_path(&writer, &reader, &paths, &target)
-                .await
-                .map(|summary| (target, summary));
-            bridge.send(UiMsg::BackupExported(result));
+            job.run(file.path().to_path_buf()).await;
         });
+    }
+
+    /// Writes the backup to `target` off the UI thread, with no dialog.
+    pub fn export_backup_to(&self, target: PathBuf) {
+        let job = self.export_job();
+        self.rt.spawn(job.run(target));
+    }
+
+    fn export_job(&self) -> ExportJob {
+        ExportJob {
+            writer: self.writer.clone(),
+            reader: self.reader.clone(),
+            bridge: self.bridge.clone(),
+            paths: self.backup_paths(),
+        }
     }
 
     /// Asks for a backup file and checks it off the UI thread; a good one waits for the user's
@@ -170,15 +178,15 @@ impl App {
             else {
                 return;
             };
-            let path = file.path().to_path_buf();
-            let result = rt
-                .spawn_blocking(move || backup::read_and_validate(&path))
-                .await
-                .unwrap_or_else(|e| {
-                    Err((crate::i18n::t().app.backup_check_stopped)(&e.to_string()))
-                });
-            bridge.send(UiMsg::BackupValidated(result));
+            validate_backup(rt, bridge, file.path().to_path_buf()).await;
         });
+    }
+
+    /// Checks the backup at `path` off the UI thread, with no dialog; a good one waits for the
+    /// user's confirmation in `pending_import`.
+    pub fn import_backup_from(&self, path: PathBuf) {
+        self.rt
+            .spawn(validate_backup(self.rt.clone(), self.bridge.clone(), path));
     }
 
     /// Applies the confirmed backup off the UI thread.
@@ -253,6 +261,16 @@ impl App {
         self.list_teams();
         if outcome.settings_replaced {
             self.reload_settings_now();
+        }
+        if outcome.schedules_added > 0 {
+            let _ = self.cmd_tx.send(ManagerCmd::ReloadSchedules);
+        }
+        // A settings reload re-reads the rich output prompt too.
+        if outcome.prompt_files_added > 0 && !outcome.settings_replaced {
+            self.load_preamble(false);
+        }
+        if let Some(prefs) = outcome.updated_review_prefs {
+            self.review_prefs = prefs;
         }
     }
 
@@ -349,4 +367,30 @@ impl App {
             self.open_path(path);
         }
     }
+}
+
+/// What writing a backup needs, so a dialog's task and `export_backup_to` share it.
+struct ExportJob {
+    writer: WriterHandle,
+    reader: StoreReader,
+    bridge: Bridge,
+    paths: backup::BackupPaths,
+}
+
+impl ExportJob {
+    async fn run(self, target: PathBuf) {
+        let result = backup::export_to_path(&self.writer, &self.reader, &self.paths, &target)
+            .await
+            .map(|summary| (target, summary));
+        self.bridge.send(UiMsg::BackupExported(result));
+    }
+}
+
+/// Reads and checks the backup at `path` off the UI thread, then hands it to the confirm modal.
+async fn validate_backup(rt: Handle, bridge: Bridge, path: PathBuf) {
+    let result = rt
+        .spawn_blocking(move || backup::read_and_validate(&path))
+        .await
+        .unwrap_or_else(|e| Err((crate::i18n::t().app.backup_check_stopped)(&e.to_string())));
+    bridge.send(UiMsg::BackupValidated(result));
 }

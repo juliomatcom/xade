@@ -96,7 +96,7 @@ pub struct Strings {
     /// Import summary: workspaces, sessions and multi-sessions to add.
     pub backup_adds: fn(usize, usize, usize) -> String,
     /// Import summary: teams and memory files added only where missing.
-    pub backup_adds_if_none: fn(usize, usize) -> String,
+    pub backup_adds_if_none: fn(usize, usize, usize) -> String,
     /// Import summary: the backup replaces settings.
     pub backup_settings_replace: &'static str,
     /// Import summary: the backup has no settings.
@@ -163,6 +163,7 @@ pub struct Strings {
     pub backup_unsafe_name: fn(&str) -> String,
     /// Refusal: a team inside is invalid (reason).
     pub backup_team_invalid: fn(&str) -> String,
+    pub backup_review_prefs_invalid: fn(&str) -> String,
     /// Import error: the database is gone (reason).
     pub backup_db_unavailable: fn(&str) -> String,
     /// Import error: the database stopped midway.
@@ -232,11 +233,12 @@ pub const EN: Strings = Strings {
             plural(multis, "multi-session", "multi-sessions"),
         )
     },
-    backup_adds_if_none: |teams, files| {
+    backup_adds_if_none: |teams, files, schedules| {
         format!(
-            "{}, {}: added only where you have none.",
+            "{}, {}, {}: added only where you have none.",
             plural(teams, "saved team", "saved teams"),
             plural(files, "memory file", "memory files"),
+            plural(schedules, "scheduled task", "scheduled tasks"),
         )
     },
     backup_settings_replace:
@@ -292,6 +294,9 @@ pub const EN: Strings = Strings {
         )
     },
     backup_team_invalid: |e| format!("A team in this backup is invalid ({e})."),
+    backup_review_prefs_invalid: |e| {
+        format!("The diff review choices in this backup are invalid ({e}).")
+    },
     backup_db_unavailable: |e| format!("The database is not available: {e}"),
     backup_db_stopped: "The database stopped before the import finished.",
     backup_import_failed: |e| format!("The import failed and nothing was changed ({e})."),

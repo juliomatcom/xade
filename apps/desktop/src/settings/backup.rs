@@ -1,5 +1,6 @@
 //! Export and import of a backup file: the whole conversation history plus `settings.json`, the
-//! saved teams, the scheduled tasks and the memory files, as one JSON document. CLI credentials are never read.
+//! saved teams, the scheduled tasks, the memory files, the prompt files and the diff review
+//! choices, as one JSON document. CLI credentials are never read.
 //!
 //! An import is checked in full before anything is touched (`read_and_validate`), then applied
 //! with the database first: it is one transaction, so a failure leaves nothing behind and the
@@ -10,6 +11,8 @@ use std::ffi::OsString;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
+use crate::app::dialogs::review::{self, ReviewPrefs};
+use crate::settings::config;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use time::format_description::well_known::Rfc3339;
@@ -24,7 +27,8 @@ pub const BACKUP_FORMAT_VERSION: u32 = 1;
 const TEAM_FILES: [&str; 2] = ["team.json", "instructions.md"];
 const SETTINGS_BACKUP: &str = "settings.json.bak";
 
-/// The backup file. `teams` keys are `<team folder>/<file>`; `memory` keys are file names.
+/// The backup file. `teams` keys are `<team folder>/<file>`; `memory` and `prompts` keys are file
+/// names. A field a backup made by an older version lacks reads as empty.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Backup {
     pub format: String,
@@ -41,6 +45,12 @@ pub struct Backup {
     /// The tasks of `schedules.json`; absent from a backup made before scheduling.
     #[serde(default)]
     pub schedules: Vec<ScheduledTask>,
+    /// The `prompts/*.md` files (fork, diff review, rich output).
+    #[serde(default)]
+    pub prompts: BTreeMap<String, String>,
+    /// The text of `review_prefs.json`.
+    #[serde(default)]
+    pub review_prefs: Option<String>,
 }
 
 /// Where the files a backup covers live.
@@ -50,6 +60,8 @@ pub struct BackupPaths {
     pub teams_dir: PathBuf,
     pub memory_dir: PathBuf,
     pub schedules: PathBuf,
+    pub prompts_dir: PathBuf,
+    pub review_prefs: PathBuf,
 }
 
 impl BackupPaths {
@@ -61,6 +73,8 @@ impl BackupPaths {
             teams_dir: data_dir.join("teams"),
             memory_dir: data_dir.join("memory"),
             schedules: data_dir.join("schedules.json"),
+            prompts_dir: data_dir.join("prompts"),
+            review_prefs: data_dir.join("review_prefs.json"),
         }
     }
 }
@@ -113,6 +127,14 @@ impl ValidatedBackup {
     pub fn memory_files(&self) -> usize {
         self.backup.memory.len()
     }
+
+    pub fn schedules(&self) -> usize {
+        self.backup.schedules.len()
+    }
+
+    pub fn prompt_files(&self) -> usize {
+        self.backup.prompts.len()
+    }
 }
 
 /// What an import did.
@@ -124,6 +146,12 @@ pub struct ImportOutcome {
     pub memory_files_added: usize,
     /// Tasks whose id was not in `schedules.json` yet.
     pub schedules_added: usize,
+    /// Prompt files written: new ones, and ones that still held the bundled text.
+    pub prompt_files_added: usize,
+    /// Providers whose diff review choice was added.
+    pub review_prefs_added: usize,
+    /// All the diff review choices after the merge, when any was added.
+    pub updated_review_prefs: Option<ReviewPrefs>,
     /// Files that could not be written after the database import succeeded.
     pub warnings: Vec<String>,
 }
@@ -138,7 +166,8 @@ pub struct ExportSummary {
 
 // ---- export ----------------------------------------------------------------------------------
 
-/// Writes the backup to `target`. Settings, team and memory files are read off the async worker.
+/// Writes the backup to `target`. Settings, team, memory and prompt files are read off the async
+/// worker.
 pub async fn export_to_path(
     writer: &WriterHandle,
     reader: &StoreReader,
@@ -163,8 +192,10 @@ pub async fn export_to_path(
             settings: read_optional(&paths.settings)?,
             store,
             teams: read_teams(&paths.teams_dir)?,
-            memory: read_memory(&paths.memory_dir)?,
+            memory: read_markdown_dir(&paths.memory_dir)?,
             schedules: read_schedules(&paths.schedules)?,
+            prompts: read_markdown_dir(&paths.prompts_dir)?,
+            review_prefs: read_optional(&paths.review_prefs)?,
         };
         let json = serde_json::to_string_pretty(&backup)
             .map_err(|e| (crate::i18n::t().settings.backup_err_encode)(&e.to_string()))?;
@@ -241,7 +272,8 @@ fn read_teams(dir: &Path) -> Result<BTreeMap<String, String>, String> {
     Ok(out)
 }
 
-fn read_memory(dir: &Path) -> Result<BTreeMap<String, String>, String> {
+/// The visible `*.md` files of `dir` by name; a missing folder has none.
+fn read_markdown_dir(dir: &Path) -> Result<BTreeMap<String, String>, String> {
     let mut out = BTreeMap::new();
     for file in visible_entries(dir)? {
         let path = file.path();
@@ -257,7 +289,7 @@ fn read_memory(dir: &Path) -> Result<BTreeMap<String, String>, String> {
             }
             // A file that is not text is not memory Xade Code wrote.
             Err(e) if e.kind() == std::io::ErrorKind::InvalidData => {
-                tracing::warn!(path = %path.display(), "memory file skipped: not UTF-8");
+                tracing::warn!(path = %path.display(), "markdown file skipped: not UTF-8");
             }
             Err(e) => {
                 return Err((crate::i18n::t().settings.backup_err_read)(
@@ -413,10 +445,13 @@ fn check_files(backup: &Backup) -> Result<(), String> {
                 .map_err(|e| (t.backup_team_invalid)(&e.to_string()))?;
         }
     }
-    for key in backup.memory.keys() {
+    for key in backup.memory.keys().chain(backup.prompts.keys()) {
         if !safe_name(key) || !key.ends_with(".md") {
             return Err(unsafe_path(key));
         }
+    }
+    if let Some(text) = &backup.review_prefs {
+        review::parse_prefs(text).map_err(|e| (t.backup_review_prefs_invalid)(&e))?;
     }
     Ok(())
 }
@@ -427,7 +462,8 @@ fn check_files(backup: &Backup) -> Result<(), String> {
 ///
 /// The database goes first and is all or nothing; when it fails no file is touched. Then
 /// `settings.json` is replaced (the old one is kept as `settings.json.bak`), and team and memory
-/// files are added where there is none: an existing file is never overwritten.
+/// files are added where there is none: an existing file is never overwritten. A prompt file is
+/// also replaced while it still holds the bundled text, which a fresh install has just written.
 pub fn apply_import(
     writer: &WriterHandle,
     validated: ValidatedBackup,
@@ -440,6 +476,8 @@ pub fn apply_import(
         teams,
         memory,
         schedules,
+        prompts,
+        review_prefs,
         ..
     } = validated.backup;
 
@@ -468,7 +506,102 @@ pub fn apply_import(
     outcome.team_files_added = add_missing(&paths.teams_dir, &teams, &mut outcome.warnings);
     outcome.memory_files_added = add_missing(&paths.memory_dir, &memory, &mut outcome.warnings);
     outcome.schedules_added = merge_schedules(&paths.schedules, schedules, &mut outcome.warnings);
+    outcome.prompt_files_added = merge_prompts(&paths.prompts_dir, &prompts, &mut outcome.warnings);
+    (outcome.review_prefs_added, outcome.updated_review_prefs) =
+        merge_review_prefs(&paths.review_prefs, review_prefs, &mut outcome.warnings);
     Ok(outcome)
+}
+
+/// Writes the prompt files `dir` lacks, and those that still hold the bundled text (a fresh
+/// install seeds them) over it; the count written. A prompt the user changed is kept.
+fn merge_prompts(
+    dir: &Path,
+    files: &BTreeMap<String, String>,
+    warnings: &mut Vec<String>,
+) -> usize {
+    let t = &crate::i18n::t().settings;
+    let mut added = 0;
+    for (key, text) in files {
+        let path = dir.join(key);
+        if path.exists() {
+            match std::fs::read_to_string(&path) {
+                Ok(existing) if existing == *text => continue,
+                Ok(existing) if config::bundled_default(key) == Some(existing.as_str()) => {}
+                Ok(_) => continue,
+                Err(e) => {
+                    warnings.push((t.backup_err_read)(
+                        &path.display().to_string(),
+                        &e.to_string(),
+                    ));
+                    continue;
+                }
+            }
+        }
+        match write_atomic(&path, text) {
+            Ok(()) => added += 1,
+            Err(e) => warnings.push((t.backup_err_write)(
+                &path.display().to_string(),
+                &e.to_string(),
+            )),
+        }
+    }
+    added
+}
+
+/// Adds the providers' diff review choices that `path` lacks; how many, and every choice after
+/// the merge when any was added. A choice already made is kept, and an unreadable file is left
+/// alone.
+fn merge_review_prefs(
+    path: &Path,
+    incoming: Option<String>,
+    warnings: &mut Vec<String>,
+) -> (usize, Option<ReviewPrefs>) {
+    let Some(incoming) = incoming else {
+        return (0, None);
+    };
+    let t = &crate::i18n::t().settings;
+    let incoming = match review::parse_prefs(&incoming) {
+        Ok(prefs) => prefs,
+        Err(e) => {
+            warnings.push((t.backup_review_prefs_invalid)(&e));
+            return (0, None);
+        }
+    };
+    let mut prefs = match std::fs::read_to_string(path) {
+        Ok(text) => match review::parse_prefs(&text) {
+            Ok(prefs) => prefs,
+            Err(e) => {
+                warnings.push((t.backup_err_read)(&path.display().to_string(), &e));
+                return (0, None);
+            }
+        },
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => ReviewPrefs::new(),
+        Err(e) => {
+            warnings.push((t.backup_err_read)(
+                &path.display().to_string(),
+                &e.to_string(),
+            ));
+            return (0, None);
+        }
+    };
+    let before = prefs.len();
+    for (provider, choice) in incoming {
+        prefs.entry(provider).or_insert(choice);
+    }
+    let added = prefs.len() - before;
+    if added == 0 {
+        return (0, None);
+    }
+    match review::save_prefs(path, &prefs) {
+        Ok(()) => (added, Some(prefs)),
+        Err(e) => {
+            warnings.push((t.backup_err_write)(
+                &path.display().to_string(),
+                &e.to_string(),
+            ));
+            (0, None)
+        }
+    }
 }
 
 /// Adds the tasks whose id `path` does not hold yet; the count added. A task that would never
@@ -1222,9 +1355,197 @@ mod tests {
             "teams",
             "memory",
             "schedules",
+            "prompts",
+            "review_prefs",
         ] {
             assert!(keys.contains(&key), "{key}");
         }
         assert!(!text.contains(".lock"));
+    }
+
+    fn prefs(entries: &[(ProviderId, &str, Effort)]) -> ReviewPrefs {
+        entries
+            .iter()
+            .map(|(p, m, e)| (*p, ((*m).to_string(), *e)))
+            .collect()
+    }
+
+    /// Saves `entries` as the `review_prefs.json` of `data`.
+    fn save_prefs_of(data: &Data, entries: &[(ProviderId, &str, Effort)]) {
+        review::save_prefs(&data.paths.review_prefs, &prefs(entries)).unwrap();
+    }
+
+    fn read(path: &Path) -> String {
+        std::fs::read_to_string(path).unwrap()
+    }
+
+    #[test]
+    fn prompt_files_and_review_choices_survive_a_round_trip_and_import_once() {
+        let src = Data::new();
+        fill(&src);
+        write(&src.paths.prompts_dir.join("fork-handoff.md"), "my handoff");
+        write(&src.paths.prompts_dir.join("extra.md"), "my extra");
+        write(&src.paths.prompts_dir.join("notes.txt"), "not a prompt");
+        write(&src.paths.prompts_dir.join(".hidden.md"), "hidden");
+        let chosen = [
+            (ProviderId::Claude, "opus", Effort::High),
+            (ProviderId::Codex, "gpt", Effort::Default),
+        ];
+        save_prefs_of(&src, &chosen);
+        let validated = read_and_validate(&src.export("backup.json")).unwrap();
+        assert_eq!(validated.prompt_files(), 2);
+
+        let dest = Data::new();
+        let outcome = apply_import(&dest.writer, validated.clone(), &dest.paths).unwrap();
+        assert!(outcome.warnings.is_empty(), "{:?}", outcome.warnings);
+        assert_eq!(
+            (outcome.prompt_files_added, outcome.review_prefs_added),
+            (2, 2)
+        );
+        assert_eq!(outcome.updated_review_prefs, Some(prefs(&chosen)));
+        assert_eq!(
+            read(&dest.paths.prompts_dir.join("fork-handoff.md")),
+            "my handoff"
+        );
+        assert_eq!(read(&dest.paths.prompts_dir.join("extra.md")), "my extra");
+        assert!(!dest.paths.prompts_dir.join("notes.txt").exists());
+        assert!(!dest.paths.prompts_dir.join(".hidden.md").exists());
+        assert_eq!(review::load_prefs(&dest.paths.review_prefs), prefs(&chosen));
+
+        // The same file again adds nothing.
+        let again = apply_import(&dest.writer, validated, &dest.paths).unwrap();
+        assert_eq!((again.prompt_files_added, again.review_prefs_added), (0, 0));
+        assert_eq!(again.updated_review_prefs, None);
+    }
+
+    #[test]
+    fn a_prompt_over_the_untouched_bundled_text_is_restored_and_an_edited_one_is_kept() {
+        let src = Data::new();
+        fill(&src);
+        write(
+            &src.paths.prompts_dir.join("fork-handoff.md"),
+            "custom handoff",
+        );
+        write(
+            &src.paths.prompts_dir.join("diff-review.md"),
+            "custom review",
+        );
+        write(
+            &src.paths.prompts_dir.join("fork-resume.md"),
+            "custom resume",
+        );
+        let validated = read_and_validate(&src.export("backup.json")).unwrap();
+
+        // A fresh install seeded the defaults; the user edited one prompt since.
+        let dest = Data::new();
+        config::ensure_default_prompts(&dest.dir);
+        write(&dest.paths.prompts_dir.join("diff-review.md"), "mine");
+        let resume = dest.paths.prompts_dir.join("fork-resume.md");
+        std::fs::write(&resume, "custom resume").unwrap();
+        let outcome = apply_import(&dest.writer, validated, &dest.paths).unwrap();
+        assert!(outcome.warnings.is_empty(), "{:?}", outcome.warnings);
+        // Only the untouched default was replaced: not the edited one, not the identical one.
+        assert_eq!(outcome.prompt_files_added, 1);
+        assert_eq!(
+            read(&dest.paths.prompts_dir.join("fork-handoff.md")),
+            "custom handoff"
+        );
+        assert_eq!(read(&dest.paths.prompts_dir.join("diff-review.md")), "mine");
+        assert_eq!(read(&resume), "custom resume");
+        // The seeded rich output prompt is not in the backup and stays.
+        assert_eq!(
+            read(&dest.paths.prompts_dir.join("rich-output.md")),
+            config::BUNDLED_RICH_OUTPUT_PROMPT
+        );
+    }
+
+    #[test]
+    fn imported_review_choices_never_replace_one_already_made() {
+        let src = Data::new();
+        fill(&src);
+        save_prefs_of(
+            &src,
+            &[
+                (ProviderId::Claude, "opus", Effort::High),
+                (ProviderId::Codex, "gpt", Effort::Low),
+            ],
+        );
+        let validated = read_and_validate(&src.export("backup.json")).unwrap();
+
+        let dest = Data::new();
+        let mine = [(ProviderId::Claude, "sonnet", Effort::Default)];
+        save_prefs_of(&dest, &mine);
+        let outcome = apply_import(&dest.writer, validated.clone(), &dest.paths).unwrap();
+        assert_eq!(outcome.review_prefs_added, 1);
+        let merged = prefs(&[
+            (ProviderId::Claude, "sonnet", Effort::Default),
+            (ProviderId::Codex, "gpt", Effort::Low),
+        ]);
+        assert_eq!(outcome.updated_review_prefs, Some(merged.clone()));
+        assert_eq!(review::load_prefs(&dest.paths.review_prefs), merged);
+
+        let again = apply_import(&dest.writer, validated, &dest.paths).unwrap();
+        assert_eq!(again.review_prefs_added, 0);
+        assert_eq!(again.updated_review_prefs, None);
+    }
+
+    #[test]
+    fn an_unreadable_local_review_file_is_left_alone() {
+        let src = Data::new();
+        fill(&src);
+        save_prefs_of(&src, &[(ProviderId::Claude, "opus", Effort::High)]);
+        let validated = read_and_validate(&src.export("backup.json")).unwrap();
+        let dest = Data::new();
+        write(&dest.paths.review_prefs, "{ not json");
+        let outcome = apply_import(&dest.writer, validated, &dest.paths).unwrap();
+        assert_eq!(outcome.review_prefs_added, 0);
+        assert_eq!(outcome.warnings.len(), 1, "{:?}", outcome.warnings);
+        assert_eq!(read(&dest.paths.review_prefs), "{ not json");
+    }
+
+    #[test]
+    fn unsafe_prompt_names_and_broken_review_choices_are_refused() {
+        for key in [
+            "../x.md",
+            "a/b.md",
+            "a\\b.md",
+            ".hidden.md",
+            "notes.txt",
+            "..md",
+            ".md",
+            "",
+        ] {
+            let msg = rejects(|v| v["prompts"][key] = Value::from("x"));
+            assert!(msg.contains("unsafe name"), "{key}: {msg}");
+        }
+        for text in [
+            "{ not json",
+            "[1]",
+            r#"{"claude":{"model":3}}"#,
+            r#"{"nobody":{"model":"m","effort":"high"}}"#,
+        ] {
+            let msg = rejects(|v| v["review_prefs"] = Value::from(text));
+            assert!(msg.contains("diff review choices"), "{text}: {msg}");
+        }
+    }
+
+    #[test]
+    fn a_backup_from_before_prompts_were_covered_imports_cleanly() {
+        let mut value: Value = serde_json::from_str(&envelope(|_| {})).unwrap();
+        let obj = value.as_object_mut().unwrap();
+        assert!(obj.remove("prompts").is_some());
+        assert!(obj.remove("review_prefs").is_some());
+        let validated = validate_text(&value.to_string()).unwrap();
+        assert_eq!(validated.prompt_files(), 0);
+
+        let dest = Data::new();
+        let outcome = apply_import(&dest.writer, validated, &dest.paths).unwrap();
+        assert!(outcome.warnings.is_empty());
+        assert_eq!(
+            (outcome.prompt_files_added, outcome.review_prefs_added),
+            (0, 0)
+        );
+        assert_eq!(outcome.updated_review_prefs, None);
+        assert!(!dest.paths.prompts_dir.exists() && !dest.paths.review_prefs.exists());
     }
 }

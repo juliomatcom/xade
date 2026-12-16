@@ -47,4 +47,4 @@ Schedules run inside Xade Code. They do not use cron, launchd or systemd, so the
 
 ## Where it is stored
 
-Tasks are saved in `schedules.json` in Xade Code's data folder. They are included in **Export Backup** and **Import Backup**; importing merges tasks by id.
+Tasks are saved in `schedules.json` in Xade Code's data folder. They are included in **Export Backup** and **Import Backup**; importing merges tasks by id, and an imported task is active at once.

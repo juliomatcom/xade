@@ -104,22 +104,27 @@ struct Pref {
     effort: Effort,
 }
 
+/// Reads the text of a `review_prefs.json`.
+pub fn parse_prefs(text: &str) -> Result<ReviewPrefs, String> {
+    serde_json::from_str::<HashMap<ProviderId, Pref>>(text)
+        .map(|map| {
+            map.into_iter()
+                .map(|(k, p)| (k, (p.model, p.effort)))
+                .collect()
+        })
+        .map_err(|e| e.to_string())
+}
+
 /// The saved choices; a missing or unreadable file is an empty set, never an error: it only
 /// pre-fills a dialog.
 pub fn load_prefs(path: &Path) -> ReviewPrefs {
     let Ok(text) = std::fs::read_to_string(path) else {
         return ReviewPrefs::new();
     };
-    match serde_json::from_str::<HashMap<ProviderId, Pref>>(&text) {
-        Ok(map) => map
-            .into_iter()
-            .map(|(k, p)| (k, (p.model, p.effort)))
-            .collect(),
-        Err(e) => {
-            tracing::warn!(error = %e, "review_prefs.json ignored");
-            ReviewPrefs::new()
-        }
-    }
+    parse_prefs(&text).unwrap_or_else(|e| {
+        tracing::warn!(error = %e, "review_prefs.json ignored");
+        ReviewPrefs::new()
+    })
 }
 
 /// Writes the choices whole, through a temp file so a crash never leaves half of them.
@@ -137,6 +142,9 @@ pub fn save_prefs(path: &Path, prefs: &ReviewPrefs) -> std::io::Result<()> {
         })
         .collect();
     let text = serde_json::to_string_pretty(&map).map_err(std::io::Error::other)?;
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
     let tmp = path.with_extension("json.tmp");
     std::fs::write(&tmp, text)?;
     std::fs::rename(&tmp, path)

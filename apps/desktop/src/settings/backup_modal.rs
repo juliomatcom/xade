@@ -24,6 +24,21 @@ fn exported_text(at: &str) -> String {
     }
 }
 
+/// What the confirm modal says an import brings.
+pub(crate) fn confirm_lines(p: &ValidatedBackup) -> [String; 4] {
+    let t = &crate::i18n::t().settings;
+    [
+        (t.backup_exported)(&exported_text(p.exported_at()), p.app_version()),
+        (t.backup_adds)(p.workspaces(), p.sessions(), p.multi_sessions()),
+        (t.backup_adds_if_none)(p.teams(), p.memory_files(), p.schedules()),
+        if p.has_settings() {
+            t.backup_settings_replace.to_string()
+        } else {
+            t.backup_settings_none.to_string()
+        },
+    ]
+}
+
 /// Draws the modal when an import is pending or was refused.
 pub fn show(app: &mut App, ctx: &egui::Context) {
     let Some(pending) = app.pending_import.as_ref() else {
@@ -56,16 +71,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
             }
         }
         PendingImport::Confirm(p) => {
-            let lines = [
-                (t.backup_exported)(&exported_text(p.exported_at()), p.app_version()),
-                (t.backup_adds)(p.workspaces(), p.sessions(), p.multi_sessions()),
-                (t.backup_adds_if_none)(p.teams(), p.memory_files()),
-                if p.has_settings() {
-                    t.backup_settings_replace.to_string()
-                } else {
-                    t.backup_settings_none.to_string()
-                },
-            ];
+            let lines = confirm_lines(p);
             let (mut import, mut cancel) = (false, false);
             let resp =
                 crate::ui::modal(ctx, egui::Id::unique("confirm_import_backup")).show(ctx, |ui| {

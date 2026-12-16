@@ -435,10 +435,11 @@ pub const ES: Strings = Strings {
             if sessions == 1 { "sesión" } else { "sesiones" },
             if multis == 1 { "multisesión" } else { "multisesiones" },
         ),
-        backup_adds_if_none: |teams, files| format!(
-            "{teams} {}, {files} {}: se añaden solo donde no haya ninguno.",
+        backup_adds_if_none: |teams, files, schedules| format!(
+            "{teams} {}, {files} {}, {schedules} {}: se añaden solo donde no haya ninguno.",
             if teams == 1 { "equipo guardado" } else { "equipos guardados" },
             if files == 1 { "archivo de memoria" } else { "archivos de memoria" },
+            if schedules == 1 { "tarea programada" } else { "tareas programadas" },
         ),
         backup_settings_replace: "Los ajustes reemplazan los actuales; el archivo actual se conserva como settings.json.bak.",
         backup_settings_none: "Esta copia no tiene ajustes; los actuales se mantienen.",
@@ -473,6 +474,7 @@ pub const ES: Strings = Strings {
         backup_damaged_feed_position: "el historial de un equipo repite una posición",
         backup_unsafe_name: |key| format!("Esta copia contiene un archivo con un nombre no seguro (\"{key}\"), así que no se importó nada."),
         backup_team_invalid: |e| format!("Un equipo de esta copia no es válido ({e})."),
+        backup_review_prefs_invalid: |e| format!("Las preferencias de revisión de cambios de esta copia no son válidas ({e})."),
         backup_db_unavailable: |e| format!("La base de datos no está disponible: {e}"),
         backup_db_stopped: "La base de datos se detuvo antes de terminar la importación.",
         backup_import_failed: |e| format!("La importación falló y no se cambió nada ({e})."),
