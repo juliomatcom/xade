@@ -388,6 +388,12 @@ fn open_stream(
             failed.device_changed.store(true, Ordering::Relaxed);
             return;
         }
+        // Recoverable buffer underrun/overrun (common on Linux pipewire-alsa): cpal recovers the
+        // stream automatically, so keep recording without spamming warnings or failing diagnostics.
+        if e.kind() == ErrorKind::Xrun {
+            tracing::debug!("microphone buffer underrun/overrun (recovered)");
+            return;
+        }
         tracing::warn!(error = %e, "microphone stream error");
         if let Ok(mut failure) = failed.failure.lock() {
             *failure = Some(e.to_string());
