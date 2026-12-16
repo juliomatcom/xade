@@ -38,21 +38,21 @@ impl eframe::App for App {
         if dirty > 0 {
             tracing::warn!(dirty, "exiting with unsaved editors");
         }
-        if self.quit.as_ref().is_some_and(|q| q.done) {
-            self.stop_local_servers();
-            return;
-        }
-        let (tx, rx) = tokio::sync::oneshot::channel();
-        if self.cmd_tx.send(ManagerCmd::ShutdownAll(tx)).is_ok() {
-            // The timer must be built inside the runtime; on this thread there is none.
-            let waited = self
-                .rt
-                .block_on(async { tokio::time::timeout(SHUTDOWN_LIMIT, rx).await });
-            if waited.is_err() {
-                tracing::warn!("sessions did not shut down in time");
+        if !self.quit.as_ref().is_some_and(|q| q.done) {
+            let (tx, rx) = tokio::sync::oneshot::channel();
+            if self.cmd_tx.send(ManagerCmd::ShutdownAll(tx)).is_ok() {
+                // The timer must be built inside the runtime; on this thread there is none.
+                let waited = self
+                    .rt
+                    .block_on(async { tokio::time::timeout(SHUTDOWN_LIMIT, rx).await });
+                if waited.is_err() {
+                    tracing::warn!("sessions did not shut down in time");
+                }
             }
         }
         self.stop_local_servers();
+        // Last: whatever asking did not end, including the children a CLI started itself.
+        xade_core::proc::kill_descendants();
     }
 }
 

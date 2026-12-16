@@ -171,7 +171,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         viewport,
         ..Default::default()
     };
-    eframe::run_native(
+    let window = eframe::run_native(
         "Xade",
         options,
         Box::new(move |cc| {
@@ -179,9 +179,13 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
             app.check_for_updates();
             Ok(Box::new(app))
         }),
-    )?;
+    );
     // Bounded: a blocking import or quota call on a hung CLI must not stall quit.
     rt.shutdown_timeout(std::time::Duration::from_secs(2));
+    // Also when the window loop ended without `on_exit`, such as on an error: nothing this
+    // process started may be left behind for launchd to adopt.
+    xade_core::proc::kill_descendants();
+    window?;
     Ok(())
 }
 

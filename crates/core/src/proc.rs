@@ -174,6 +174,70 @@ pub fn cli_version(binary: &Path) -> Option<String> {
         .and_then(|_| parse_cli_version(&stdout))
 }
 
+/// Ends whatever this process still has running under it: every descendant's group gets SIGTERM,
+/// then SIGKILL for what is left. The last step of quitting, after the orderly shutdown has had
+/// its turn, so a CLI that ignored it — or the MCP servers and shells it started, which are its
+/// children and not ours — cannot outlive the app. macOS hands such an orphan to launchd, which
+/// then reports the app as running in the background.
+///
+/// `die_with_parent` covers a crash on Linux and Windows; macOS has no equivalent, and this is
+/// what stands in for it on a normal quit. Safe to call more than once.
+#[cfg(unix)]
+pub fn kill_descendants() {
+    let mut groups = descendants(std::process::id());
+    if groups.is_empty() {
+        return;
+    }
+    groups.sort_unstable();
+    groups.dedup();
+    for pid in &groups {
+        kill_group(*pid, false);
+    }
+    // One short grace period for the whole tree, not one per child.
+    std::thread::sleep(Duration::from_millis(200));
+    for pid in &groups {
+        kill_group(*pid, true);
+    }
+}
+
+#[cfg(not(unix))]
+pub fn kill_descendants() {}
+
+/// Every process below `root`, deepest last. Read in one pass of the process table: a child
+/// started with `lead_group` leads a group of its own, so each one is killed by itself.
+#[cfg(unix)]
+fn descendants(root: u32) -> Vec<u32> {
+    let Ok(out) = Command::new("/bin/ps")
+        .args(["-axo", "pid=,ppid="])
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+    else {
+        return Vec::new();
+    };
+    let table: Vec<(u32, u32)> = String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .filter_map(|line| {
+            let mut fields = line.split_whitespace();
+            let pid = fields.next()?.parse().ok()?;
+            let ppid = fields.next()?.parse().ok()?;
+            Some((pid, ppid))
+        })
+        .collect();
+    let mut found = Vec::new();
+    let mut front = vec![root];
+    while let Some(parent) = front.pop() {
+        for (pid, _) in table.iter().filter(|(_, ppid)| *ppid == parent) {
+            // A table that somehow loops must not spin here.
+            if *pid != root && !found.contains(pid) {
+                found.push(*pid);
+                front.push(*pid);
+            }
+        }
+    }
+    found
+}
+
 static SHUTDOWN: AtomicBool = AtomicBool::new(false);
 
 /// The app is exiting: CLI updates still running are cancelled and their process groups killed.
@@ -563,6 +627,44 @@ mod tests {
         canceller.join().expect("canceller");
         assert_eq!(result, Err("cancelled".into()));
         assert!(started.elapsed() < Duration::from_secs(5));
+    }
+
+    /// What `kill_descendants` sweeps. The sweep itself is not run here: it reaches the whole
+    /// test process, whose other tests have children of their own.
+    #[test]
+    fn the_tree_walk_reaches_a_grandchild() {
+        // `sh` outlives its own child, so the grandchild is only found by walking.
+        let mut child = Command::new("/bin/sh")
+            .args(["-c", "sleep 30 & wait"])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .lead_group()
+            .spawn()
+            .expect("spawn sh");
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let grandchild = loop {
+            if let Some(pid) = descendants(child.id())
+                .into_iter()
+                .find(|p| *p != child.id())
+            {
+                break pid;
+            }
+            assert!(Instant::now() < deadline, "the grandchild never started");
+            std::thread::sleep(Duration::from_millis(20));
+        };
+        assert!(descendants(std::process::id()).contains(&grandchild));
+        kill_group(child.id(), true);
+        child.wait().expect("reap");
+        // The signal lands at once; launchd still has to reap the orphan it inherits.
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while pid_alive(grandchild) {
+            assert!(
+                Instant::now() < deadline,
+                "the group kill missed the grandchild"
+            );
+            std::thread::sleep(Duration::from_millis(20));
+        }
     }
 
     #[test]
