@@ -17,6 +17,8 @@ pub mod store;
 #[allow(clippy::unwrap_used)]
 mod testing;
 
+pub use download::{agent, install_archive, DownloadCancel};
 pub use error::LocalError;
 pub use provider::{LocalProvider, LocalStatus, DEFAULT_DISABLED_TOOLS};
+pub use runtime_manifest::{ArchiveKind, AssetSpec};
 pub use store::LocalModelStore;

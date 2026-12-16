@@ -266,7 +266,7 @@
       },
       "voice": {
         "title": "語音輸入",
-        "desc": "以語音輸入提示詞。100% 本機運作：語音由 whisper.cpp 在你的裝置上轉錄，音訊永遠不會離開裝置。可在桌面輸入框使用，也能透過 Remote 從手機使用。"
+        "desc": "在桌面或手機上口述輸入。100% 本機處理：音訊永遠不會離開你的電腦，無需 API 金鑰或費用，離線即可使用，手機口述只會在你的區域網路內傳輸。"
       }
     },
     "accountSafety": {
@@ -1611,7 +1611,7 @@
     "attach_failed": "無法附加 {{name}}：{{error}}",
     "attach_too_big": "{{name}} 超過 {{mb}} MB",
     "voice_dictate": "語音輸入",
-    "voice_stop": "停止並轉錄",
+    "voice_stop": "完成 — 轉錄",
     "voice_discard": "捨棄錄音",
     "voice_cancel": "取消轉錄",
     "voice_retry": "重新轉錄上一段錄音",

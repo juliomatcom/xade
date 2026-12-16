@@ -266,7 +266,7 @@
       },
       "voice": {
         "title": "Wprowadzanie głosem",
-        "desc": "Dyktuj prompty głosem. 100% lokalnie: mowa jest transkrybowana na urządzeniu przez whisper.cpp, a dźwięk go nie opuszcza. Działa w polu wpisywania na komputerze i w telefonie przez Remote."
+        "desc": "Dyktuj na komputerze lub z telefonu. 100% lokalnie: dźwięk nigdy nie opuszcza komputera, bez kluczy API i opłat, działa offline, a dyktowanie z telefonu pozostaje w sieci lokalnej."
       }
     },
     "accountSafety": {
@@ -1611,7 +1611,7 @@
     "attach_failed": "Nie udało się załączyć {{name}}: {{error}}",
     "attach_too_big": "{{name}} przekracza {{mb}} MB",
     "voice_dictate": "Dyktuj",
-    "voice_stop": "Zatrzymaj i transkrybuj",
+    "voice_stop": "Gotowe — transkrybuj",
     "voice_discard": "Odrzuć nagranie",
     "voice_cancel": "Anuluj transkrypcję",
     "voice_retry": "Transkrybuj ponownie ostatnie nagranie",

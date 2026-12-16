@@ -4,13 +4,14 @@
 
 use egui::RichText;
 
-use crate::app::voice::{mac_denied_hint, EngineStatus};
+use crate::app::voice::{mac_denied_hint, EngineStatus, ENGINE_DOWNLOAD};
 use crate::app::App;
 use crate::settings::theme;
 use crate::ui::controls;
 use crate::ui::icons;
 use crate::voice::capture::TestStatus;
 use crate::voice::models::{self, ModelHint, ModelPreset};
+use crate::voice::runtime;
 
 const MB: u64 = 1024 * 1024;
 
@@ -69,6 +70,7 @@ fn hint(preset: &ModelPreset) -> &'static str {
 #[derive(Default)]
 struct Actions {
     recheck: bool,
+    install_engine: bool,
     use_model: Option<&'static str>,
     download: Option<&'static ModelPreset>,
     cancel_download: bool,
@@ -121,6 +123,9 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
     if act.recheck {
         app.check_voice_engine();
     }
+    if act.install_engine {
+        app.install_voice_engine();
+    }
     if let Some(id) = act.use_model {
         app.set_voice_model(id.to_string());
     }
@@ -166,11 +171,61 @@ fn engine_section(app: &App, ui: &mut egui::Ui, act: &mut Actions) {
         }
         Some(_) => {
             ui.label(RichText::new(v.engine_missing).color(theme::warn()));
-            ui.label(RichText::new(install_hint()).color(theme::text_muted()));
+            install_section(app, ui, act);
         }
     }
     if ui.button(icons::with(icons::RETRY, v.recheck)).clicked() {
         act.recheck = true;
+    }
+}
+
+/// How to get the engine: a download Xade makes itself where there is a build to download, the
+/// system's own way otherwise (and when the download failed).
+fn install_section(app: &App, ui: &mut egui::Ui, act: &mut Actions) {
+    let v = &crate::i18n::t().voice;
+    let Some((spec, _)) = runtime::asset() else {
+        ui.label(RichText::new(install_hint()).color(theme::text_muted()));
+        return;
+    };
+    let installing = app
+        .voice
+        .download
+        .as_ref()
+        .filter(|d| d.preset == ENGINE_DOWNLOAD);
+    ui.label(RichText::new(v.engine_install_note).color(theme::text_muted()));
+    ui.horizontal(|ui| {
+        if let Some(d) = installing {
+            if ui.button(v.cancel_download).clicked() {
+                act.cancel_download = true;
+            }
+            ui.label(RichText::new((v.downloading)(d.done / MB, d.total / MB)).small());
+        } else if ui
+            .add_enabled(
+                app.voice.download.is_none(),
+                egui::Button::new((v.install_engine)(spec.size_bytes / MB)),
+            )
+            .clicked()
+        {
+            act.install_engine = true;
+        }
+    });
+    if let Some(d) = installing {
+        let fraction = if d.total == 0 {
+            0.0
+        } else {
+            d.done as f32 / d.total as f32
+        };
+        ui.add(
+            egui::ProgressBar::new(fraction.clamp(0.0, 1.0))
+                .desired_height(8.0)
+                .corner_radius(egui::CornerRadius::ZERO)
+                .animate(false)
+                .fill(theme::accent()),
+        );
+    }
+    if let Some(error) = &app.voice.engine_error {
+        ui.colored_label(theme::danger(), (v.engine_install_failed)(error));
+        ui.label(RichText::new(install_hint()).color(theme::text_muted()));
     }
 }
 

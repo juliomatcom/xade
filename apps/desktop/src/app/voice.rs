@@ -15,6 +15,7 @@ use crate::voice::capture::{
     cpal_factory, default_input_name, AudioSource, CaptureDiag, SourceFactory,
 };
 use crate::voice::models::{self, ModelPreset};
+use crate::voice::runtime;
 use crate::voice::{
     Transcriber, VoiceError, VoiceFakes, VoiceJob, VoiceWorker, WhisperCliTranscriber,
 };
@@ -43,7 +44,10 @@ impl EngineStatus {
     }
 }
 
-/// A model download in progress.
+/// What `Download::preset` says when the download is the speech engine, not a model.
+pub const ENGINE_DOWNLOAD: &str = "whisper-cli";
+
+/// A model download (or the engine's install) in progress; only one runs at a time.
 pub struct Download {
     pub preset: &'static str,
     pub done: u64,
@@ -108,6 +112,10 @@ pub struct VoiceApp {
     pub default_input: Option<String>,
     pub download: Option<Download>,
     pub download_error: Option<String>,
+    /// Why installing the speech engine failed.
+    pub engine_error: Option<String>,
+    /// A model the user asked for while the engine was missing: it follows the engine's install.
+    pending_model: Option<&'static ModelPreset>,
     data_dir: PathBuf,
 }
 
@@ -133,6 +141,8 @@ impl VoiceApp {
             default_input: None,
             download: None,
             download_error: None,
+            engine_error: None,
+            pending_model: None,
             data_dir,
         }
     }
@@ -172,6 +182,12 @@ impl VoiceApp {
     }
 }
 
+/// Whether a model download must install the engine first: the check found no program and there
+/// is a build to download for this system. An engine not checked yet is not assumed missing.
+fn engine_first(engine: Option<&EngineStatus>, can_install: bool) -> bool {
+    can_install && engine.is_some_and(|e| e.cli.is_none())
+}
+
 /// `existing` and the dictated `text` as one input: a space between them unless one is there.
 pub fn join_text(existing: &str, text: &str) -> String {
     let text = text.trim();
@@ -203,7 +219,7 @@ impl App {
         self.rt.spawn_blocking(move || {
             models::sweep_partial(&dir);
             let status = EngineStatus {
-                cli: models::detect_cli(cli.as_deref()),
+                cli: models::detect_cli(cli.as_deref(), &dir),
                 model: models::resolve_model(&dir, &model),
                 downloaded: models::PRESETS
                     .iter()
@@ -418,6 +434,21 @@ impl App {
         if self.voice.download.is_some() {
             return;
         }
+        // No engine to run it: install one first (where there is a build to download), then
+        // this model, as one step.
+        if engine_first(self.voice.engine.as_ref(), runtime::asset().is_some()) {
+            self.voice.pending_model = Some(preset);
+            self.install_voice_engine();
+            return;
+        }
+        self.start_model_download(preset);
+    }
+
+    /// Downloads `preset` without asking whether the engine is there.
+    fn start_model_download(&mut self, preset: &'static ModelPreset) {
+        if self.voice.download.is_some() {
+            return;
+        }
         let cancel = Arc::new(AtomicBool::new(false));
         self.voice.download_error = None;
         self.voice.download = Some(Download {
@@ -446,7 +477,41 @@ impl App {
         });
     }
 
+    /// Downloads and installs Xade's own `whisper-cli` (Linux and Windows). Never starts by itself.
+    pub(crate) fn install_voice_engine(&mut self) {
+        let Some((spec, _)) = runtime::asset() else {
+            return;
+        };
+        if self.voice.download.is_some() {
+            return;
+        }
+        let cancel = Arc::new(AtomicBool::new(false));
+        self.voice.engine_error = None;
+        self.voice.download = Some(Download {
+            preset: ENGINE_DOWNLOAD,
+            done: 0,
+            total: spec.size_bytes,
+            cancel: cancel.clone(),
+        });
+        let (bridge, dir) = (self.bridge.clone(), self.voice.data_dir.clone());
+        self.rt.spawn_blocking(move || {
+            let progress = bridge.clone();
+            let result = runtime::install(&dir, &cancel, move |done, total| {
+                progress.send(UiMsg::VoiceDownload(DownloadMsg::Progress {
+                    preset: ENGINE_DOWNLOAD,
+                    done,
+                    total,
+                }));
+            });
+            bridge.send(UiMsg::VoiceDownload(DownloadMsg::Finished {
+                preset: ENGINE_DOWNLOAD,
+                result: result.map(|_| ()),
+            }));
+        });
+    }
+
     pub(crate) fn cancel_voice_download(&mut self) {
+        self.voice.pending_model = None;
         if let Some(d) = &self.voice.download {
             d.cancel.store(true, Ordering::Relaxed);
         }
@@ -461,6 +526,24 @@ impl App {
             } => {
                 if let Some(d) = self.voice.download.as_mut().filter(|d| d.preset == preset) {
                     (d.done, d.total) = (done, total);
+                }
+            }
+            DownloadMsg::Finished { preset, result } if preset == ENGINE_DOWNLOAD => {
+                self.voice.download = None;
+                let pending = self.voice.pending_model.take();
+                match result {
+                    Ok(()) => {
+                        self.check_voice_engine();
+                        if let Some(model) = pending {
+                            self.start_model_download(model);
+                        }
+                    }
+                    Err(VoiceError::Cancelled) => {}
+                    Err(e) => {
+                        let reason = reason_of(&e);
+                        self.warn((crate::i18n::t().voice.engine_install_failed)(&reason));
+                        self.voice.engine_error = Some(reason);
+                    }
                 }
             }
             DownloadMsg::Finished { preset, result } => {
@@ -728,6 +811,7 @@ impl App {
     /// Throws the recording away, or gives up on the transcription (its audio is kept for Retry).
     pub(crate) fn cancel_voice(&mut self) {
         let phase = std::mem::take(&mut self.voice.hub.lock().phase);
+        tracing::debug!(?phase, "voice: cancel requested");
         match phase {
             Phase::Idle => {}
             Phase::Starting(_) => self.voice.gen += 1,
@@ -890,6 +974,20 @@ mod tests {
         assert_eq!(join_text("fix", "the bug"), "fix the bug");
         assert_eq!(join_text("fix ", "the bug"), "fix the bug");
         assert_eq!(join_text("fix\n", "the bug"), "fix\nthe bug");
+    }
+
+    #[test]
+    fn a_model_download_installs_a_missing_engine_first_where_there_is_a_build() {
+        let missing = EngineStatus::default();
+        let found = EngineStatus {
+            cli: Some(PathBuf::from("whisper-cli")),
+            ..EngineStatus::default()
+        };
+        assert!(engine_first(Some(&missing), true));
+        // macOS and other systems have no build to download; a found or unchecked engine is left be.
+        assert!(!engine_first(Some(&missing), false));
+        assert!(!engine_first(Some(&found), true));
+        assert!(!engine_first(None, true));
     }
 
     #[test]

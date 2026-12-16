@@ -30,7 +30,7 @@ Xade Code reads `settings.json` from its data folder (`<data dir>/xade/`, or `XA
 | `theme_mode` | `"dark"` | `"dark"` or `"light"`. The menu's Theme item writes it. |
 | `theme` | see below | Dark theme colors by key. |
 | `theme_light` | see below | Light theme colors by key. |
-| `voice.cli_path` | `null` | Path of the `whisper-cli` program (whisper.cpp). `null` looks for `whisper-cli` then `whisper-cpp` on PATH, `~/.local/bin`, `/opt/homebrew/bin` and `/usr/local/bin`. |
+| `voice.cli_path` | `null` | Path of the `whisper-cli` program (whisper.cpp). `null` uses the `whisper-cli` bundled beside Xade (macOS app), the one Xade installed from the Voice dialog (Linux and Windows), then `whisper-cli` or `whisper-cpp` on PATH, `~/.local/bin`, `/opt/homebrew/bin` and `/usr/local/bin`. |
 | `voice.model` | `"small-q5_1"` | A model preset id: `"small-q5_1"`, `"large-v3-turbo-q5_0"` or `"base"`; or the path of a ggml model file. |
 | `voice.language` | `"auto"` | `"auto"` or an ISO 639 code such as `"en"`, `"es"`. |
 

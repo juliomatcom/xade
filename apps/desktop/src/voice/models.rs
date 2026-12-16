@@ -111,24 +111,45 @@ fn search_dirs(path_var: Option<OsString>) -> Vec<PathBuf> {
         .unwrap_or_default()
 }
 
-/// The `whisper-cli` to run: `override_path` when it names a file, else `whisper-cli` and then
-/// `whisper-cpp` (what older builds called the program) on the usual folders. Homebrew's formula
-/// is named `whisper-cpp` but installs `whisper-cli`.
-pub fn detect_cli(override_path: Option<&str>) -> Option<PathBuf> {
-    detect_cli_in(&candidate_dirs(), override_path)
+/// The `whisper-cli` to run, first match wins: `override_path` (`voice.cli_path`) when it names a
+/// file; the one beside Xade's own program (the build the macOS app bundle ships); the one Xade
+/// installed itself (`runtime::install`); then `whisper-cli` and `whisper-cpp` (what older builds
+/// called it) on the usual folders. Homebrew's formula is named `whisper-cpp` but installs
+/// `whisper-cli`.
+pub fn detect_cli(override_path: Option<&str>, data_dir: &Path) -> Option<PathBuf> {
+    let beside = std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(Path::to_path_buf));
+    detect_cli_in(
+        &candidate_dirs(),
+        override_path,
+        beside.as_deref(),
+        super::runtime::installed_binary(data_dir),
+    )
 }
 
-fn detect_cli_in(dirs: &[PathBuf], override_path: Option<&str>) -> Option<PathBuf> {
+fn detect_cli_in(
+    dirs: &[PathBuf],
+    override_path: Option<&str>,
+    beside: Option<&Path>,
+    installed: Option<PathBuf>,
+) -> Option<PathBuf> {
     let chosen = override_path
         .map(str::trim)
         .filter(|p| !p.is_empty())
         .map(xade_core::proc::expand_home)
         .filter(|p| p.is_file());
-    chosen.or_else(|| {
-        ["whisper-cli", "whisper-cpp"]
-            .iter()
-            .find_map(|name| xade_core::proc::find_program(dirs, name))
-    })
+    chosen
+        .or_else(|| {
+            beside
+                .and_then(|dir| xade_core::proc::find_program(&[dir.to_path_buf()], "whisper-cli"))
+        })
+        .or(installed)
+        .or_else(|| {
+            ["whisper-cli", "whisper-cpp"]
+                .iter()
+                .find_map(|name| xade_core::proc::find_program(dirs, name))
+        })
 }
 
 /// The model file `setting` (`voice.model`) points at, when it is there: a preset's downloaded
@@ -376,24 +397,76 @@ mod tests {
         std::fs::write(&own, "").unwrap();
         std::fs::write(b.join("whisper-cpp"), "").unwrap();
         let dirs = vec![a.clone(), b.clone()];
-        assert_eq!(detect_cli_in(&dirs, None), Some(b.join("whisper-cpp")));
+        assert_eq!(
+            detect_cli_in(&dirs, None, None, None),
+            Some(b.join("whisper-cpp"))
+        );
         std::fs::write(b.join("whisper-cli"), "").unwrap();
-        assert_eq!(detect_cli_in(&dirs, None), Some(b.join("whisper-cli")));
+        assert_eq!(
+            detect_cli_in(&dirs, None, None, None),
+            Some(b.join("whisper-cli"))
+        );
         // whisper-cli wins over a whisper-cpp earlier on the path.
         std::fs::write(a.join("whisper-cpp"), "").unwrap();
-        assert_eq!(detect_cli_in(&dirs, None), Some(b.join("whisper-cli")));
+        assert_eq!(
+            detect_cli_in(&dirs, None, None, None),
+            Some(b.join("whisper-cli"))
+        );
         let own_str = own.to_str().unwrap();
-        assert_eq!(detect_cli_in(&dirs, Some(own_str)), Some(own.clone()));
+        assert_eq!(
+            detect_cli_in(&dirs, Some(own_str), None, None),
+            Some(own.clone())
+        );
         // An override that does not exist, or is blank, falls back to the search.
         assert_eq!(
-            detect_cli_in(&dirs, Some("/nonexistent/whisper")),
+            detect_cli_in(&dirs, Some("/nonexistent/whisper"), None, None),
             Some(b.join("whisper-cli"))
         );
         assert_eq!(
-            detect_cli_in(&dirs, Some("  ")),
+            detect_cli_in(&dirs, Some("  "), None, None),
             Some(b.join("whisper-cli"))
         );
-        assert_eq!(detect_cli_in(&[], None), None);
+        assert_eq!(detect_cli_in(&[], None, None, None), None);
+    }
+
+    #[test]
+    fn detect_cli_orders_override_then_beside_xade_then_its_install_then_the_path() {
+        let path_dir = temp("order-path");
+        let beside = temp("order-beside");
+        let installed = temp("order-installed").join("whisper-cli");
+        let own = temp("order-own").join("my-whisper");
+        for file in [
+            path_dir.join("whisper-cli"),
+            beside.join("whisper-cli"),
+            installed.clone(),
+            own.clone(),
+        ] {
+            std::fs::write(file, "").unwrap();
+        }
+        let dirs = vec![path_dir.clone()];
+        let own_str = own.to_str().unwrap();
+        let detect = |over: Option<&str>, beside: Option<&Path>, installed: Option<&PathBuf>| {
+            detect_cli_in(&dirs, over, beside, installed.cloned())
+        };
+        assert_eq!(
+            detect(Some(own_str), Some(&beside), Some(&installed)),
+            Some(own.clone())
+        );
+        assert_eq!(
+            detect(None, Some(&beside), Some(&installed)),
+            Some(beside.join("whisper-cli"))
+        );
+        assert_eq!(
+            detect(None, None, Some(&installed)),
+            Some(installed.clone())
+        );
+        assert_eq!(detect(None, None, None), Some(path_dir.join("whisper-cli")));
+        // A folder beside Xade without the program changes nothing.
+        let empty = temp("order-empty");
+        assert_eq!(
+            detect(None, Some(&empty), Some(&installed)),
+            Some(installed)
+        );
     }
 
     #[test]

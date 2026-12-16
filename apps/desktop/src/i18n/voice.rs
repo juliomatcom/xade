@@ -13,6 +13,8 @@ pub struct Strings {
     pub cancel_tip: &'static str,
     /// Name and tooltip of the button that transcribes the last recording again.
     pub retry_tip: &'static str,
+    /// What the input says while the microphone opens.
+    pub opening: &'static str,
     /// What the input says while the model works.
     pub transcribing: &'static str,
     /// Toast: the recording held no speech.
@@ -53,6 +55,12 @@ pub struct Strings {
     pub install_linux: &'static str,
     /// How to install the engine on Windows.
     pub install_windows: &'static str,
+    /// Starts the engine's download (its size in megabytes).
+    pub install_engine: fn(u64) -> String,
+    /// What the engine download is: pinned, verified, kept in Xade's own folder.
+    pub engine_install_note: &'static str,
+    /// Toast and dialog: the engine could not be installed (the reason).
+    pub engine_install_failed: fn(&str) -> String,
     /// Looks for the engine and the models again.
     pub recheck: &'static str,
     /// Heading of the model part.
@@ -125,10 +133,11 @@ pub struct Strings {
 
 pub const EN: Strings = Strings {
     mic_tip: "Dictate",
-    stop_tip: "Stop and transcribe",
+    stop_tip: "Done \u{2014} transcribe",
     discard_tip: "Discard recording",
     cancel_tip: "Cancel transcription",
     retry_tip: "Transcribe the last recording again",
+    opening: "Opening microphone\u{2026}",
     transcribing: "Transcribing locally\u{2026}",
     nothing_heard: "Nothing heard",
     no_microphone: "No microphone found",
@@ -142,13 +151,16 @@ pub const EN: Strings = Strings {
     target_gone: "The text had nowhere to go: its window was closed.",
     download_failed: |reason| format!("Model download failed: {reason}"),
     setup_title: "Voice input",
-    local_note: "100% local \u{2014} audio never leaves your device.",
+    local_note: "100% local \u{2014} audio never leaves your machine, with no API keys or fees. Works offline; phone dictation stays on your local network.",
     engine_title: "Engine",
     engine_found: |path| format!("whisper-cli found: {path}"),
     engine_missing: "whisper-cli was not found.",
     install_mac: "Install it with: brew install whisper-cpp",
     install_linux: "Install whisper.cpp with your package manager (on Arch, from the AUR) so that whisper-cli is on your PATH.",
     install_windows: "Download a release from github.com/ggml-org/whisper.cpp, unzip it, and set voice.cli_path in settings.json to whisper-cli.exe.",
+    install_engine: |mb| format!("Install speech engine ({mb} MB)"),
+    engine_install_note: "Xade downloads a pinned whisper.cpp build, checks its checksum and keeps it in its own data folder.",
+    engine_install_failed: |reason| format!("Could not install the speech engine: {reason}"),
     recheck: "Recheck",
     models_title: "Model",
     model_size: |mb| format!("{mb} MB"),

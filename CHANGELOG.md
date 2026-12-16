@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.36.1
+
+- **Automatic `whisper-cli` setup**: the engine is bundled in the macOS app, installs with one click from the Voice dialog on Linux and Windows, and a model download installs it first when none is present.
+- **Recording controls**: **×** discards a recording and **✓** (Done — transcribe) stops and transcribes, on desktop and phone. The input shows "Opening microphone…" while the mic opens, and the waveform fills wide windows.
+- **Live microphone diagnostics**: the **Voice…** menu item and **Test microphone** show the default input's device, level and live status, with clearer no-audio, zeros-only and nothing-heard errors.
+- **Multichannel audio interfaces**: interfaces with more than two channels are recorded from their first channel.
+- **Clearer local-voice copy**: the Voice dialog states that audio stays on your machine, with no API keys or fees, works offline, and phone dictation stays on your local network.
+
 ## 0.36.0
 
 - **Local voice input**: a mic button in the composer records your speech, transcribes it on your computer with whisper.cpp, and appends the text to your prompt. Nothing is sent automatically. **Stop** or **×** (Esc) ends a recording, **Retry** repeats a failed transcription, and Cmd/Ctrl+Shift+M toggles recording.

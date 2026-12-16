@@ -13,8 +13,9 @@ use crate::workspace::WindowKind;
 
 use super::BUTTON_SIZE;
 
-/// Loudness samples kept for the wave: the most recent ones are drawn.
-pub const HISTORY: usize = 96;
+/// Loudness samples kept for the wave: the most recent ones are drawn. Enough to span a very wide
+/// window (512 bars of 5 px are 2,560 px), so the wave always fills the strip.
+pub const HISTORY: usize = 512;
 /// Width of a wave bar and the gap after it.
 const BAR_WIDTH: f32 = 3.0;
 const BAR_GAP: f32 = 2.0;
@@ -23,8 +24,7 @@ const BAR_MIN: f32 = 2.0;
 /// Radius of the recording dot, and the room it and the timer take before the wave.
 const DOT_RADIUS: f32 = 4.0;
 const SIDE_MARGIN: f32 = 8.0;
-/// Side of the painted stop square, and the size of the glyphs of the small buttons.
-const STOP_SQUARE: f32 = 12.0;
+/// Size of the glyphs of the small buttons.
 const GLYPH_SIZE: f32 = 16.0;
 const MIC_SIZE: f32 = 18.0;
 /// How often a drawn wave asks for a new frame.
@@ -47,6 +47,22 @@ pub enum Phase {
     },
     /// The recording is being turned into text.
     Converting(WindowKind),
+}
+
+impl std::fmt::Debug for Phase {
+    /// Without the wave, which would fill a log line.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Phase::Idle => f.write_str("Idle"),
+            Phase::Starting(owner) => f.debug_tuple("Starting").field(owner).finish(),
+            Phase::Recording { owner, elapsed, .. } => f
+                .debug_struct("Recording")
+                .field("owner", owner)
+                .field("elapsed", elapsed)
+                .finish_non_exhaustive(),
+            Phase::Converting(owner) => f.debug_tuple("Converting").field(owner).finish(),
+        }
+    }
 }
 
 impl Phase {
@@ -275,6 +291,15 @@ pub fn panel(ui: &mut egui::Ui, size: egui::Vec2, slot: &Slot) {
         )
     };
     match &slot.state {
+        State::Recording { starting: true, .. } => {
+            painter.text(
+                egui::pos2(left, mid),
+                egui::Align2::LEFT_CENTER,
+                crate::i18n::t().voice.opening,
+                font,
+                theme::text_muted(),
+            );
+        }
         State::Recording {
             elapsed, history, ..
         } => {
@@ -344,17 +369,18 @@ pub fn mic_button(ui: &mut egui::Ui, enabled: bool) -> egui::Response {
     )
 }
 
-/// Ends the recording and transcribes it: a filled button with a square, like Stop.
+/// Ends the recording and transcribes it: a filled button with a check mark.
 pub fn stop_recording_button(ui: &mut egui::Ui, enabled: bool) -> egui::Response {
     let name = crate::i18n::t().voice.stop_tip;
-    let resp = ui.add_enabled(
+    glyph_button(
+        ui,
+        crate::ui::controls::primary_button(""),
         enabled,
-        crate::ui::controls::primary_button("").min_size(egui::Vec2::splat(BUTTON_SIZE)),
-    );
-    let square = egui::Rect::from_center_size(resp.rect.center(), egui::Vec2::splat(STOP_SQUARE));
-    ui.painter().rect_filled(square, 0.0, theme::on_accent());
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, name));
-    resp.on_hover_text(name)
+        icons::APPROVE,
+        GLYPH_SIZE,
+        |_, _| theme::on_accent(),
+        name,
+    )
 }
 
 fn plain_color(resp: &egui::Response, ui: &egui::Ui) -> egui::Color32 {
@@ -441,6 +467,11 @@ mod tests {
         assert_eq!(bar_levels(&[0.1, 0.2, 0.3, 0.4], 2), [0.3, 0.4]);
         assert_eq!(bar_levels(&[2.0, -1.0], 2), [1.0, 0.0]);
         assert!(bar_levels(&[0.5], 0).is_empty());
+        // A full history fills even a very wide strip: no empty bars on the left.
+        assert_eq!(HISTORY, 512);
+        let wide = bar_levels(&[0.5; HISTORY], bar_count(1200.0));
+        assert_eq!(wide.len(), bar_count(1200.0));
+        assert!(wide.iter().all(|l| *l == 0.5), "leading zeros in {wide:?}");
         assert_eq!(bar_count(8.0), 2);
         assert_eq!(bar_count(0.0), 0);
         assert_eq!(bar_count(-5.0), 0);
@@ -542,7 +573,16 @@ mod tests {
             state: State::Converting,
             ..recording.clone()
         };
-        for slot in [&recording, &converting] {
+        let opening = Slot {
+            state: State::Recording {
+                starting: true,
+                level: 0.0,
+                elapsed: Duration::ZERO,
+                history: vec![],
+            },
+            ..recording.clone()
+        };
+        for slot in [&recording, &converting, &opening] {
             for _ in 0..2 {
                 frame(&ctx, vec![], &mut |ui| {
                     panel(ui, egui::vec2(400.0, 40.0), slot);
@@ -599,6 +639,10 @@ mod tests {
         harness.get_by_label(t.cancel_tip).click();
         harness.step();
         assert_eq!(hub.lock().take_requests(), [Request::Stop, Request::Cancel]);
+        // The × of a recording discards it.
+        harness.get_by_label(t.discard_tip).click();
+        harness.step();
+        assert_eq!(hub.lock().take_requests(), [Request::Cancel]);
     }
 
     #[test]

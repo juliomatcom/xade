@@ -266,7 +266,7 @@
       },
       "voice": {
         "title": "Entrada de voz",
-        "desc": "Dicta los prompts por voz. 100% local: el habla se transcribe en tu dispositivo con whisper.cpp y el audio nunca sale de él. Funciona desde el compositor del escritorio y desde tu teléfono por Remote."
+        "desc": "Dicta en el escritorio o desde tu teléfono. 100% local: el audio nunca sale de tu equipo, sin claves de API ni cuotas, funciona sin conexión y el dictado desde el teléfono se queda en tu red local."
       }
     },
     "accountSafety": {
@@ -1611,7 +1611,7 @@
     "attach_failed": "No se pudo adjuntar {{name}}: {{error}}",
     "attach_too_big": "{{name}} supera los {{mb}} MB",
     "voice_dictate": "Dictar",
-    "voice_stop": "Detener y transcribir",
+    "voice_stop": "Listo — transcribir",
     "voice_discard": "Descartar grabación",
     "voice_cancel": "Cancelar transcripción",
     "voice_retry": "Volver a transcribir la última grabación",

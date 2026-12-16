@@ -6867,7 +6867,7 @@ dependencies = [
 
 [[package]]
 name = "xade"
-version = "0.36.0"
+version = "0.36.1"
 dependencies = [
  "arboard",
  "base64 0.23.1",
@@ -6879,6 +6879,7 @@ dependencies = [
  "egui_commonmark",
  "egui_extras",
  "egui_kittest",
+ "flate2",
  "fontdb 0.24.0",
  "futures-util",
  "global-hotkey",
@@ -6897,6 +6898,7 @@ dependencies = [
  "similar",
  "str0m",
  "sys-locale",
+ "tar",
  "tempfile",
  "thiserror 2.0.21",
  "time",
@@ -6928,7 +6930,7 @@ dependencies = [
 
 [[package]]
 name = "xade-acp"
-version = "0.36.0"
+version = "0.36.1"
 dependencies = [
  "serde_json",
  "tokio",
@@ -6938,7 +6940,7 @@ dependencies = [
 
 [[package]]
 name = "xade-antigravity"
-version = "0.36.0"
+version = "0.36.1"
 dependencies = [
  "libc",
  "serde_json",
@@ -6952,7 +6954,7 @@ dependencies = [
 
 [[package]]
 name = "xade-claude"
-version = "0.36.0"
+version = "0.36.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -6966,7 +6968,7 @@ dependencies = [
 
 [[package]]
 name = "xade-codex"
-version = "0.36.0"
+version = "0.36.1"
 dependencies = [
  "libc",
  "serde_json",
@@ -6979,7 +6981,7 @@ dependencies = [
 
 [[package]]
 name = "xade-computer"
-version = "0.36.0"
+version = "0.36.1"
 dependencies = [
  "flate2",
  "hex",
@@ -6998,7 +7000,7 @@ dependencies = [
 
 [[package]]
 name = "xade-copilot"
-version = "0.36.0"
+version = "0.36.1"
 dependencies = [
  "libc",
  "serde_json",
@@ -7011,7 +7013,7 @@ dependencies = [
 
 [[package]]
 name = "xade-core"
-version = "0.36.0"
+version = "0.36.1"
 dependencies = [
  "libc",
  "serde",
@@ -7025,7 +7027,7 @@ dependencies = [
 
 [[package]]
 name = "xade-grok"
-version = "0.36.0"
+version = "0.36.1"
 dependencies = [
  "libc",
  "serde_json",
@@ -7039,7 +7041,7 @@ dependencies = [
 
 [[package]]
 name = "xade-local"
-version = "0.36.0"
+version = "0.36.1"
 dependencies = [
  "flate2",
  "hex",
@@ -7061,7 +7063,7 @@ dependencies = [
 
 [[package]]
 name = "xade-opencode"
-version = "0.36.0"
+version = "0.36.1"
 dependencies = [
  "libc",
  "serde_json",
@@ -7075,7 +7077,7 @@ dependencies = [
 
 [[package]]
 name = "xade-remote"
-version = "0.36.0"
+version = "0.36.1"
 dependencies = [
  "aes-gcm",
  "base64 0.23.1",
@@ -7097,7 +7099,7 @@ dependencies = [
 
 [[package]]
 name = "xade-runtime"
-version = "0.36.0"
+version = "0.36.1"
 dependencies = [
  "chrono",
  "libc",
@@ -7121,7 +7123,7 @@ dependencies = [
 
 [[package]]
 name = "xade-store"
-version = "0.36.0"
+version = "0.36.1"
 dependencies = [
  "nucleo-matcher",
  "rusqlite",

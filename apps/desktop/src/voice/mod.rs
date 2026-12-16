@@ -5,6 +5,7 @@
 
 pub mod capture;
 pub mod models;
+pub mod runtime;
 pub mod wav;
 
 use std::collections::VecDeque;

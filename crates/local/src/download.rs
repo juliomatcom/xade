@@ -50,6 +50,11 @@ impl DownloadCancel {
         Self::default()
     }
 
+    /// A cancel that reads `flag`: another part of the app may already own the switch.
+    pub fn from_flag(flag: Arc<AtomicBool>) -> Self {
+        Self(flag)
+    }
+
     pub fn cancel(&self) {
         self.0.store(true, Ordering::Relaxed);
     }
@@ -89,7 +94,8 @@ impl Reporter<'_> {
     }
 }
 
-fn agent() -> ureq::Agent {
+/// The HTTP client every download here uses.
+pub fn agent() -> ureq::Agent {
     ureq::Agent::config_builder()
         .http_status_as_error(false)
         .max_redirects(5)
@@ -467,7 +473,7 @@ pub fn install_runtime(
     });
     install_archive(
         &agent(),
-        store,
+        &store.downloads_dir(),
         &llama_url(&spec),
         &spec,
         &store.runtime_dir(),
@@ -493,7 +499,7 @@ pub fn install_opencode(
     });
     install_archive(
         &agent(),
-        store,
+        &store.downloads_dir(),
         &opencode_url(&spec),
         &spec,
         &store.opencode_dir(),
@@ -504,12 +510,13 @@ pub fn install_opencode(
     )
 }
 
-/// Downloads `spec` from `url`, checks it, unpacks it into a fresh folder and swaps that in as
-/// `dest`, with `marker` written last. Skips the work when `dest` already holds the binary.
+/// Downloads `spec` from `url` into `downloads`, checks it, unpacks it into a fresh folder and
+/// swaps that in as `dest`, with `marker` written last. Skips the work when `dest` already holds
+/// the binary. The archive's single top folder is dropped, so `binary` is relative to it.
 #[allow(clippy::too_many_arguments)]
-fn install_archive(
+pub fn install_archive(
     agent: &ureq::Agent,
-    store: &LocalModelStore,
+    downloads: &Path,
     url: &str,
     spec: &AssetSpec,
     dest: &Path,
@@ -522,7 +529,7 @@ fn install_archive(
     if dest.join(marker.0).is_file() && installed.is_file() {
         return Ok(installed);
     }
-    let archive = store.downloads_dir().join(spec.name);
+    let archive = downloads.join(spec.name);
     let target = Target {
         url,
         dest: &archive,
@@ -1080,7 +1087,7 @@ mod tests {
         let (tx, _rx) = channel();
         let path = install_archive(
             &agent(),
-            &store,
+            &store.downloads_dir(),
             &mock.url("/a.tar.gz"),
             &spec,
             &dest,
@@ -1101,7 +1108,7 @@ mod tests {
         let before = mock.seen().len();
         install_archive(
             &agent(),
-            &store,
+            &store.downloads_dir(),
             &mock.url("/a.tar.gz"),
             &spec,
             &dest,
@@ -1126,7 +1133,7 @@ mod tests {
         bad.sha256 = Box::leak(sha(b"nope").into_boxed_str());
         let err = install_archive(
             &agent(),
-            &store,
+            &store.downloads_dir(),
             &mock.url("/a.tar.gz"),
             &bad,
             &dest,
@@ -1142,7 +1149,7 @@ mod tests {
         let good = spec_for(&archive, "a.tar.gz");
         let err = install_archive(
             &agent(),
-            &store,
+            &store.downloads_dir(),
             &mock.url("/a.tar.gz"),
             &good,
             &dest,

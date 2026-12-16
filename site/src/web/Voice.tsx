@@ -280,9 +280,9 @@ export function VoicePanel({ v }: { v: ReturnType<typeof useVoice> }) {
           </button>
           {v.phase === "recording" && (
             <button type="button" className="voice-btn stop-rec" aria-label={t("voice_stop")} title={t("voice_stop")} onClick={v.stop}>
-              <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
-                <rect x="5" y="5" width="14" height="14" fill="currentColor" />
-              </svg>
+              <Icon size={18}>
+                <path d="M5 12.5l4.5 4.5L19 7.5" strokeWidth="2.5" />
+              </Icon>
             </button>
           )}
         </>

@@ -64,12 +64,48 @@ cat > "$WORK/entitlements.plist" <<EOF
 </plist>
 EOF
 
+# Voice input runs whisper.cpp's `whisper-cli`: build the pinned release as one static,
+# Metal-accelerated program beside Xade, so dictation works with nothing to install. Without
+# cmake (or if the build fails) the app is still made and falls back to a `whisper-cli` on PATH.
+WHISPER_TAG="b5907"
+WHISPER_SHA256="6896da37782405144d9c26160d51bac9eca265dfe6b15c744b25342aa46fd56b"
+build_whisper() {
+  local src="$WORK/whisper-src" build="$WORK/whisper-build"
+  mkdir -p "$src" &&
+    curl -fsSL "https://github.com/ggml-org/whisper.cpp/archive/refs/tags/$WHISPER_TAG.tar.gz" -o "$WORK/whisper.tar.gz" &&
+    [ "$(shasum -a 256 "$WORK/whisper.tar.gz" | cut -d' ' -f1)" = "$WHISPER_SHA256" ] &&
+    tar -xzf "$WORK/whisper.tar.gz" -C "$src" --strip-components=1 &&
+    cmake -S "$src" -B "$build" -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DGGML_NATIVE=OFF \
+      -DGGML_METAL=ON -DGGML_METAL_EMBED_LIBRARY=ON -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0 \
+      -DWHISPER_BUILD_TESTS=OFF -DWHISPER_BUILD_EXAMPLES=ON >/dev/null &&
+    cmake --build "$build" --config Release --target whisper-cli -j "$(sysctl -n hw.ncpu)" >/dev/null &&
+    cp "$build/bin/whisper-cli" "$STAGE/Contents/MacOS/whisper-cli" &&
+    cp "$src/LICENSE" "$STAGE/Contents/Resources/whisper.cpp-LICENSE"
+}
+if command -v cmake >/dev/null 2>&1; then
+  echo "Building whisper-cli $WHISPER_TAG (voice input)..."
+  if ! build_whisper; then
+    rm -f "$STAGE/Contents/MacOS/whisper-cli" "$STAGE/Contents/Resources/whisper.cpp-LICENSE"
+    echo "warning: could not build whisper-cli; voice input will need whisper-cpp installed (brew install whisper-cpp)." >&2
+    if [ -n "${CI:-}" ]; then exit 1; fi
+  fi
+else
+  echo "warning: cmake not found, so whisper-cli is not bundled; voice input will need whisper-cpp installed (brew install whisper-cpp)." >&2
+  if [ -n "${CI:-}" ]; then exit 1; fi
+fi
+
 # Seal Info.plist and resources; the linker-only signature alone breaks Gatekeeper.
 xattr -cr "$STAGE"
 IDENTITY="${CODESIGN_IDENTITY:--}"
 if [ "$IDENTITY" = "-" ]; then
+  if [ -f "$STAGE/Contents/MacOS/whisper-cli" ]; then
+    codesign --force --sign - "$STAGE/Contents/MacOS/whisper-cli"
+  fi
   codesign --force --deep --sign - "$STAGE"
 else
+  if [ -f "$STAGE/Contents/MacOS/whisper-cli" ]; then
+    codesign --force --options runtime --timestamp --sign "$IDENTITY" "$STAGE/Contents/MacOS/whisper-cli"
+  fi
   codesign --force --deep --options runtime --timestamp --entitlements "$WORK/entitlements.plist" --sign "$IDENTITY" "$STAGE"
 fi
 codesign --verify --deep --strict "$STAGE"

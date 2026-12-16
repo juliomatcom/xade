@@ -266,7 +266,7 @@
       },
       "voice": {
         "title": "Voice Input",
-        "desc": "Dictate prompts by voice. 100% local: speech is transcribed on your device with whisper.cpp, audio never leaves it. Works from the desktop composer and from your phone over Remote."
+        "desc": "Dictate on the desktop or from your phone. 100% local: audio never leaves your computer, with no API keys or fees, works offline, and phone dictation stays on your local network."
       }
     },
     "accountSafety": {
@@ -1611,7 +1611,7 @@
     "attach_failed": "Could not attach {{name}}: {{error}}",
     "attach_too_big": "{{name}} is over {{mb}} MB",
     "voice_dictate": "Dictate",
-    "voice_stop": "Stop and transcribe",
+    "voice_stop": "Done — transcribe",
     "voice_discard": "Discard recording",
     "voice_cancel": "Cancel transcription",
     "voice_retry": "Transcribe the last recording again",

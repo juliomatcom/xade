@@ -1,16 +1,29 @@
 # Voice input
 
-Voice input dictates a prompt into the composer. Recording, transcription and storage all happen on your computer, using your own `whisper-cli` (whisper.cpp). The text is appended to the composer and is never sent on its own. Audio never leaves the device.
+Voice input dictates a prompt into the composer. Recording, transcription and storage all happen on your computer, using whisper.cpp's `whisper-cli`. The text is appended to the composer and is never sent on its own. Audio never leaves the device.
+
+## Why local voice?
+
+- **Private**: speech is transcribed on your computer by whisper.cpp, and audio never leaves the machine.
+- **No API keys or fees**: there is no subscription and no per-minute charge.
+- **Works offline** once the speech model is downloaded.
+- **Phone dictation stays local**: Remote Relay dictation goes over your local network only, and the transcript returns to the phone only.
+- **You choose the model**: use a preset or any ggml file on disk.
 
 ## Set up
 
-Click the mic with nothing installed, or open **Status › Voice (whisper-cli) › Setup…**. The **Voice input** dialog looks for `whisper-cli` (or `whisper-cpp`) in PATH, `~/.local/bin`, `/opt/homebrew/bin`, `/usr/local/bin`, and at `voice.cli_path`.
+The **Voice input** dialog looks for `whisper-cli`, the speech engine, in this order:
 
-- **macOS**: `brew install whisper-cpp`.
-- **Linux**: install whisper.cpp with your package manager (on Arch, from the AUR), or build it from source so `whisper-cli` is on PATH.
-- **Windows**: download a release from github.com/ggml-org/whisper.cpp, unzip it, and set `voice.cli_path` in `settings.json` to the path of `whisper-cli.exe`.
+1. `voice.cli_path`, when it names a file.
+2. `whisper-cli` next to Xade's own program (the copy the macOS app bundle ships).
+3. Xade's own install, in `voice/runtime/` under Xade's data folder.
+4. `whisper-cli` or `whisper-cpp` on PATH, plus `~/.local/bin`, `/opt/homebrew/bin` and `/usr/local/bin`.
 
-Click **Recheck** after installing.
+- **macOS**: the engine is bundled inside the app. Nothing to install.
+- **Linux and Windows**: click **Install speech engine** in the dialog. Xade downloads a pinned whisper.cpp release (b5907), checks its SHA-256 and stores it in `voice/runtime/`. You can also install whisper.cpp yourself (on Linux, with your package manager or from the AUR on Arch; on Windows, unzip a release and set `voice.cli_path` to `whisper-cli.exe`).
+- **Models**: choosing a model when no engine is installed installs the engine first.
+
+Click **Recheck** after installing by hand.
 
 ## Models
 
@@ -26,14 +39,15 @@ The dialog offers three multilingual ggml models. A model downloads only when yo
 
 ## Record
 
-- Click the mic, speak, and click **Stop**. Or press Cmd+Shift+M (Ctrl+Shift+M off macOS), the `toggle_voice` shortcut.
+- Click the mic and speak. Click **✓** (Done — transcribe) to transcribe, or **×** (Esc) to discard. Or press Cmd+Shift+M (Ctrl+Shift+M off macOS), the `toggle_voice` shortcut.
 - Recording stops by itself after 5 minutes.
 - Only one recording runs at a time across all windows.
 
 | State | Composer shows |
 |---|---|
 | Empty, idle composer | Mic (hidden while a turn runs) |
-| Recording | Red dot, timer, live waveform, **×** (discard, Esc), **Stop** |
+| Opening | "Opening microphone…" |
+| Recording | Red dot, timer, live waveform, **×** (discard, Esc), **✓** (Done — transcribe) |
 | Transcribing | "Transcribing locally…", **×** (cancel, Esc) |
 | Failed | **Retry** |
 
