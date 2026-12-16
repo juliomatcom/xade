@@ -248,10 +248,7 @@ mod tests {
 
     #[test]
     fn other_platforms_are_unsupported() {
-        for (os, arch) in [
-            ("windows", "aarch64"),
-            ("freebsd", "x86_64"),
-        ] {
+        for (os, arch) in [("windows", "aarch64"), ("freebsd", "x86_64")] {
             assert!(matches!(
                 llama_asset_for(os, arch, false),
                 Err(LocalError::UnsupportedPlatform(_))
