@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.37.2
+
+- **Dictate while the model works**: the microphone stays in the chat box during a turn, in a session and in a team, so a follow-up can be spoken and then queued or steered. It used to give way to a Send button that was disabled anyway.
+- **Nothing left running after quit**: Xade now ends every process still under it as the last step of quitting, including the ones a CLI started itself. On macOS an orphan was adopted by the system, which then reported Xade as running in the background.
+
 ## 0.37.1
 
 - **Window splits**: splitting a tab right or down (from the tab menu or by dragging to a window edge) now always tiles into the split layout even after windows were moved or resized by hand.
