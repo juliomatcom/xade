@@ -15,9 +15,6 @@ use crate::ui::icons;
 /// Side of the GitHub mark at the right edge.
 const GITHUB_SIZE: f32 = 18.0;
 
-/// Width of the button that opens the Git window.
-const GIT_BTN: f32 = 22.0;
-
 /// Width reserved for the FPS text, wide enough for "~999+ fps" in any font.
 const FPS_SLOT_WIDTH: f32 = 64.0;
 
@@ -199,10 +196,15 @@ pub fn show(app: &App, ui: &mut egui::Ui) -> Click {
 
 /// The icon before the git section that opens the Git window.
 fn git_window_button(ui: &mut egui::Ui, tip: &str) -> bool {
-    let button = egui::Button::new(RichText::new(icons::GIT_BRANCH).color(theme::text_muted()))
-        .frame(false)
-        .min_size(egui::vec2(GIT_BTN, ui.spacing().interact_size.y));
-    let resp = ui.add(button);
+    let resp = ui.add(
+        egui::Label::new(
+            RichText::new(icons::GIT_BRANCH)
+                .small()
+                .color(theme::text_muted()),
+        )
+        .selectable(false)
+        .sense(egui::Sense::click()),
+    );
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tip));
     resp.on_hover_cursor(egui::CursorIcon::PointingHand)
         .on_hover_text(tip)
