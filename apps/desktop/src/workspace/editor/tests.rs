@@ -62,7 +62,7 @@ fn frames(vm: &mut EditorVm, n: usize) {
             ..Default::default()
         };
         ctx.run_ui(input, |ui| {
-            show(ui, vm, &mut cache, false, false, MARKED);
+            show(ui, vm, &mut cache, MARKED);
         })
         .drop_without_applying_deltas();
     }
@@ -90,7 +90,7 @@ fn drawn_text(vm: &mut EditorVm, width: f32, options: TextOptions) -> (f32, usiz
             ..Default::default()
         };
         ctx.run_ui(input, |ui| {
-            show(ui, vm, &mut cache, false, false, options);
+            show(ui, vm, &mut cache, options);
             found = ui.ctx().graphics(|g| {
                 let mut found = (0.0_f32, 0);
                 for c in g
@@ -99,7 +99,9 @@ fn drawn_text(vm: &mut EditorVm, width: f32, options: TextOptions) -> (f32, usiz
                     .flat_map(|l| l.all_entries())
                 {
                     if let egui::Shape::Text(t) = &c.shape {
-                        found.0 = found.0.max(t.pos.x + t.galley.size().x);
+                        // A right-aligned label (the header badge) anchors at its right end.
+                        let drawn = t.galley.rect.translate(t.pos.to_vec2());
+                        found.0 = found.0.max(drawn.right());
                         found.1 = found.1.max(t.galley.rows.len());
                     }
                 }
@@ -159,7 +161,7 @@ fn wrapped_line_numbers_sit_on_the_first_row_of_their_line() {
             ..Default::default()
         };
         ctx.run_ui(input, |ui| {
-            show(ui, vm, &mut cache, false, false, options);
+            show(ui, vm, &mut cache, options);
         })
         .drop_without_applying_deltas();
         let text = Arc::clone(vm.text_galley.galley.as_ref().unwrap());
@@ -271,7 +273,7 @@ fn text_and_gutter_galleys_reuse_across_frames_and_update_on_edit() {
     let mut cache = CommonMarkCache::default();
     let mut frame = |vm: &mut EditorVm| {
         ctx.run_ui(egui::RawInput::default(), |ui| {
-            show(ui, vm, &mut cache, false, false, TextOptions::default());
+            show(ui, vm, &mut cache, TextOptions::default());
         })
         .drop_without_applying_deltas();
     };
@@ -325,7 +327,7 @@ fn kept_galleys_are_laid_out_again_when_the_font_atlas_is_rebuilt() {
                 // The windows drawn after the menu already have the new style.
                 ui.set_style(ui.ctx().global_style());
             }
-            show(ui, vm, &mut cache, false, false, TextOptions::default());
+            show(ui, vm, &mut cache, TextOptions::default());
         })
         .drop_without_applying_deltas();
         (
@@ -354,7 +356,7 @@ fn a_view_switch_waits_until_its_overlay_is_on_screen() {
     let mut cache = CommonMarkCache::default();
     let mut frame = |vm: &mut EditorVm| {
         let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
-            show(ui, vm, &mut cache, false, false, TextOptions::default());
+            show(ui, vm, &mut cache, TextOptions::default());
         });
         out.textures_delta.clear();
         out.shapes.iter().any(
@@ -382,7 +384,7 @@ fn a_large_file_is_highlighted_off_thread_once_per_theme() {
     let mut frame = |vm: &mut EditorVm| {
         let mut job = None;
         ctx.run_ui(egui::RawInput::default(), |ui| {
-            job = show(ui, vm, &mut cache, false, false, TextOptions::default()).highlight;
+            job = show(ui, vm, &mut cache, TextOptions::default()).highlight;
         })
         .drop_without_applying_deltas();
         job
@@ -424,7 +426,7 @@ fn typing_in_a_large_file_stays_interactive_and_updates_incrementally() {
             ..Default::default()
         },
         |ui| {
-            initial_job = show(ui, vm, &mut cache, false, true, TextOptions::default()).highlight;
+            initial_job = show(ui, vm, &mut cache, TextOptions::default()).highlight;
         },
     )
     .drop_without_applying_deltas();
@@ -437,7 +439,7 @@ fn typing_in_a_large_file_stays_interactive_and_updates_incrementally() {
             ..Default::default()
         },
         |ui| {
-            let out = show(ui, vm, &mut cache, false, true, TextOptions::default());
+            let out = show(ui, vm, &mut cache, TextOptions::default());
             assert!(out.highlight.is_none());
         },
     )
@@ -459,7 +461,7 @@ fn typing_in_a_large_file_stays_interactive_and_updates_incrementally() {
             modifiers: egui::Modifiers::NONE,
         });
         ctx.run_ui(input, |ui| {
-            let out = show(ui, vm, &mut cache, false, true, TextOptions::default());
+            let out = show(ui, vm, &mut cache, TextOptions::default());
             assert!(out.highlight.is_none());
         })
         .drop_without_applying_deltas();
@@ -473,7 +475,7 @@ fn typing_in_a_large_file_stays_interactive_and_updates_incrementally() {
         };
         input.events.push(egui::Event::Text(ch.into()));
         let out = ctx.run_ui(input, |ui| {
-            let res = show(ui, vm, &mut cache, false, true, TextOptions::default());
+            let res = show(ui, vm, &mut cache, TextOptions::default());
             assert!(
                 res.highlight.is_none(),
                 "ordinary typing should converge inline without a background job"
@@ -500,7 +502,7 @@ fn typing_in_a_large_file_stays_interactive_and_updates_incrementally() {
         };
         input.events.push(egui::Event::Text(ch.into()));
         let out = ctx.run_ui(input, |ui| {
-            let res = show(ui, vm, &mut cache, false, true, TextOptions::default());
+            let res = show(ui, vm, &mut cache, TextOptions::default());
             if res.highlight.is_some() {
                 cont = res.highlight;
             }
@@ -524,7 +526,7 @@ fn typing_in_a_large_file_stays_interactive_and_updates_incrementally() {
                 ..Default::default()
             },
             |ui| {
-                let res = show(ui, vm, &mut cache, false, true, TextOptions::default());
+                let res = show(ui, vm, &mut cache, TextOptions::default());
                 assert!(res.highlight.is_none());
             },
         )
@@ -560,7 +562,7 @@ fn bench_editor_typing_large_markdown() {
             ..Default::default()
         },
         |ui| {
-            initial_job = show(ui, vm, &mut cache, false, true, TextOptions::default()).highlight;
+            initial_job = show(ui, vm, &mut cache, TextOptions::default()).highlight;
         },
     )
     .drop_without_applying_deltas();
@@ -575,7 +577,7 @@ fn bench_editor_typing_large_markdown() {
         };
         let t = Instant::now();
         ctx.run_ui(input, |ui| {
-            show(ui, vm, &mut cache, false, true, TextOptions::default());
+            show(ui, vm, &mut cache, TextOptions::default());
         })
         .drop_without_applying_deltas();
         t.elapsed()
@@ -642,7 +644,7 @@ fn bench_editor_500_line_json_whitespace() {
     let vm = ed.map.get_mut(&id).unwrap();
     let mut cache = CommonMarkCache::default();
     crate::bench::frames("editor 500-line json", egui::vec2(900.0, 900.0), |ui| {
-        show(ui, vm, &mut cache, false, false, MARKED);
+        show(ui, vm, &mut cache, MARKED);
     });
 }
 
@@ -666,7 +668,7 @@ fn bench_markdown_preview_500_lines() {
     let mut cache = crate::chat::rich::markdown::new_cache();
     let size = egui::vec2(900.0, 900.0);
     crate::bench::frames("markdown preview ~500 lines", size, |ui| {
-        show(ui, vm, &mut cache, false, false, TextOptions::default());
+        show(ui, vm, &mut cache, TextOptions::default());
     });
 }
 
@@ -688,8 +690,6 @@ fn renders_a_2000_line_file_headless() {
         let vm = ed.map.get_mut(&id).unwrap();
         vm.preview = preview;
         frames(vm, 3);
-        vm.collapsed = true;
-        frames(vm, 2);
     }
     let id = ed.create(None, String::new());
     let vm = ed.map.get_mut(&id).unwrap();
@@ -903,7 +903,7 @@ fn after_tab(options: TextOptions, modifiers: egui::Modifiers) -> (String, bool)
         };
         let mut job = None;
         ctx.run_ui(input, |ui| {
-            job = show(ui, vm, &mut cache, false, true, options).highlight;
+            job = show(ui, vm, &mut cache, options).highlight;
         })
         .drop_without_applying_deltas();
         if let Some(job) = job {
@@ -998,7 +998,7 @@ fn a_cut_from_the_menu_is_undone_with_ctrl_z() {
         };
         let mut job = None;
         ctx.run_ui(input, |ui| {
-            job = show(ui, vm, &mut cache, false, true, TextOptions::default()).highlight;
+            job = show(ui, vm, &mut cache, TextOptions::default()).highlight;
         })
         .drop_without_applying_deltas();
         if let Some(job) = job {
@@ -1064,7 +1064,7 @@ fn right_click_paste_inserts_text_and_ctrl_z_undoes_it() {
         };
         let mut job = None;
         ctx.run_ui(input, |ui| {
-            job = show(ui, vm, &mut cache, false, true, TextOptions::default()).highlight;
+            job = show(ui, vm, &mut cache, TextOptions::default()).highlight;
         })
         .drop_without_applying_deltas();
         if let Some(job) = job {
@@ -1127,7 +1127,7 @@ fn row_y_of(
             ..Default::default()
         };
         let mut out = ctx.run_ui(input, |ui| {
-            show(ui, vm, &mut cache, false, false, options);
+            show(ui, vm, &mut cache, options);
             found = ui.ctx().graphics(|g| {
                 let mut found = None;
                 for c in g
@@ -1314,7 +1314,7 @@ fn current_line_bands(
             ..Default::default()
         };
         let out = ctx.run_ui(input, |ui| {
-            show(ui, vm, &mut cache, false, false, options);
+            show(ui, vm, &mut cache, options);
         });
         bands = out
             .shapes
@@ -1405,7 +1405,7 @@ fn link_under_right_click(text: &str, marker: &str, nth_char: usize) -> Option<S
             ..Default::default()
         };
         let out = ctx.run_ui(input, |ui| {
-            show(ui, vm, &mut cache, false, false, MARKED);
+            show(ui, vm, &mut cache, MARKED);
             if spot.is_none() {
                 spot = ui.ctx().graphics(|g| {
                     g.get(ui.layer_id())?.all_entries().find_map(|c| {

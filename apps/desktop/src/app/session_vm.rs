@@ -45,11 +45,6 @@ pub struct SessionVm {
     /// the next message its prompt cache.
     pub sent_model: String,
     pub sent_effort: xade_core::Effort,
-    pub collapsed: bool,
-    /// Last rect of the expanded window.
-    pub window_rect: Option<egui::Rect>,
-    /// One-frame layout override (tiling, collapse, expand).
-    pub apply_rect: Option<egui::Rect>,
     /// Whether another process shares or has changed this live session's transcript.
     pub sync: running::SessionSync,
     /// `@` file autocomplete of the composer.

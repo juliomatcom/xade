@@ -5,7 +5,7 @@ use egui_kittest::kittest::{NodeT, Queryable};
 
 use xade::icons;
 
-use crate::support::Xade;
+use crate::support::{in_content, Xade};
 
 /// Open a workspace, type a prompt, send it with the shortcut: the message shows in the chat and
 /// the (mocked) model's reply streams back below it.
@@ -20,7 +20,7 @@ fn a_prompt_is_sent_and_the_reply_comes_back() {
             .is_some()
     });
     assert!(
-        x.ui.query_by_label("hello there").is_some(),
+        !in_content(&x.ui, "hello there").is_empty(),
         "the prompt is in the chat"
     );
 }
@@ -251,7 +251,7 @@ fn copy_takes_the_code_selected_in_an_unfocused_chat() {
     });
     x.ui.get_by_label_contains("workspace  (").click();
     x.wait_for("the file's row", |ui| ui.query_by_label("a.txt").is_some());
-    x.ui.get_by_label("a.txt").click();
+    x.open_in_new_window("a.txt");
     // The message box, the code block and the file.
     x.wait_for("the file window", |ui| {
         ui.query_all_by_role(egui::accesskit::Role::MultilineTextInput)
@@ -289,7 +289,7 @@ fn copy_takes_the_selection_made_in_an_unfocused_chat() {
     x.wait_for("the model's reply", |ui| ui.query_by_label(reply).is_some());
     x.ui.get_by_label_contains("workspace  (").click();
     x.wait_for("the file's row", |ui| ui.query_by_label("a.txt").is_some());
-    x.ui.get_by_label("a.txt").click();
+    x.open_in_new_window("a.txt");
     x.wait_for("the file window", |ui| {
         ui.query_all_by_role(egui::accesskit::Role::MultilineTextInput)
             .count()
@@ -320,7 +320,7 @@ fn text_is_quoted_into_its_chat_while_a_file_has_focus() {
     x.wait_for("the model's reply", |ui| ui.query_by_label(reply).is_some());
     x.ui.get_by_label_contains("workspace  (").click();
     x.wait_for("the file's row", |ui| ui.query_by_label("a.txt").is_some());
-    x.ui.get_by_label("a.txt").click();
+    x.open_in_new_window("a.txt");
     x.wait_for("the file window", |ui| {
         ui.query_all_by_role(egui::accesskit::Role::MultilineTextInput)
             .count()
@@ -350,19 +350,14 @@ fn reply_with(x: &mut Xade, prompt: &str, shows: &str) {
     x.write(prompt);
     x.press(Modifiers::COMMAND, Key::Enter);
     // The prompt and its echo both show it.
-    x.wait_for("the model's reply", |ui| {
-        ui.query_all_by_label(shows).count() == 2
-    });
+    x.wait_for("the model's reply", |ui| in_content(ui, shows).len() == 2);
     x.settle();
 }
 
 /// Where the reply (the lower of the two) shows `label`.
 #[allow(clippy::expect_used)]
 fn reply_rect(x: &Xade, label: &str) -> egui::Rect {
-    x.ui.query_all_by_label(label)
-        .last()
-        .expect("the reply")
-        .rect()
+    in_content(&x.ui, label).last().expect("the reply").rect()
 }
 
 /// Right-clicking any part of a link, with nothing selected, offers to open its address.

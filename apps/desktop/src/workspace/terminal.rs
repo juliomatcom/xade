@@ -13,8 +13,6 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::Duration;
 
-use egui::Rect;
-
 use self::pty::{Pty, Replies};
 use crate::workspace::find::find_chars;
 
@@ -143,12 +141,14 @@ pub struct TerminalVm {
     was_focused: bool,
     /// Where the scroll bar's thumb is held, from its top, while it is dragged.
     grab: Option<f32>,
-    pub collapsed: bool,
-    pub window_rect: Option<Rect>,
-    pub apply_rect: Option<Rect>,
 }
 
 impl TerminalVm {
+    /// The window is not on screen: it keeps no focus for when it comes back.
+    pub fn hidden(&mut self) {
+        self.was_focused = false;
+    }
+
     pub fn new(shell: Option<&Path>, cwd: PathBuf) -> TerminalVm {
         let folder = cwd
             .file_name()
@@ -169,9 +169,6 @@ impl TerminalVm {
             wheel: 0.0,
             was_focused: false,
             grab: None,
-            collapsed: false,
-            window_rect: None,
-            apply_rect: None,
         }
     }
 

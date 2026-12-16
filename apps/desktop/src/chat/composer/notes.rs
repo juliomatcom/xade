@@ -180,7 +180,6 @@ mod tests {
             cmd_tx: &tx,
             providers: &[],
             fork_targets: &[],
-            maximized: None,
             send_mode: crate::settings::config::SendMode::Queue,
             send_on_enter: false,
             break_all: true,

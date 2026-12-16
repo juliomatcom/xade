@@ -11,6 +11,7 @@ mod frame;
 mod git;
 mod msg;
 mod providers;
+mod restore;
 mod rewind;
 mod session_vm;
 mod sessions;
@@ -77,6 +78,7 @@ use crate::windows::{home, status_bar};
 use crate::workspace::diff::model::{is_code_change, DiffData};
 use crate::workspace::editor::{self, CloseChoice, EditorId, Editors, SaveOutcome};
 use crate::workspace::file_tree::{self, FileTree, Listing, TreeAction};
+use crate::workspace::layout::{PaneId, SplitDir, WorkspaceLayout};
 use crate::workspace::terminal::{pty, TerminalId, TerminalVm, Terminals};
 use crate::workspace::{Tiling, WindowKind};
 use crate::{logging, workspace};
@@ -142,10 +144,16 @@ pub struct App {
     pub sessions: HashMap<SessionId, SessionVm>,
     pub multi_sessions: HashMap<MultiSessionId, MultiSessionVm>,
     pub multi_create: Option<MultiCreateState>,
-    pub open_windows: Vec<WindowKind>,
+    /// The open windows: tabbed panes placed by a split tree, with focus and maximize.
+    pub layout: WorkspaceLayout,
     /// Where the open windows are saved; `None` for a launch with a path, which leaves the plain window's list alone.
     windows_file: Option<PathBuf>,
-    windows_saved: Vec<crate::windows::saved::Saved>,
+    windows_saved: crate::windows::saved::SavedLayout,
+    /// Where saved panes go while their windows are still opening.
+    restore_plan: Option<restore::RestorePlan>,
+    /// An "open in new window" waiting for its window: the next one opens in a pane of its own
+    /// (split toward the direction, or the default one) instead of as a tab.
+    pub pending_new_window: Option<(Option<SplitDir>, Instant)>,
     /// Restored windows still opening; one that fails is dropped quietly instead of reported.
     restoring: HashSet<Saved>,
     /// The windows file whose restore waits for a provider still running its preflight.
@@ -162,7 +170,6 @@ pub struct App {
     deferred_new_session: Option<WorkspaceId>,
     /// True once the initial `UiMsg::LastProvider` lookup has finished.
     last_provider_loaded: bool,
-    pub focused: Option<WindowKind>,
     pub editors: Editors,
     pub terminals: Terminals,
     pub tree: FileTree,
@@ -194,10 +201,10 @@ pub struct App {
     pub writer: WriterHandle,
     pub reader: StoreReader,
     pub tiling: Tiling,
-    /// The session window filling the central area; the others are collapsed.
-    pub maximized: Option<WindowKind>,
-    /// Window to bring to the front on the next frame.
-    pub raise: Option<WindowKind>,
+    /// Pane to bring to the front on the next frame.
+    pub raise: Option<PaneId>,
+    /// The tab being dragged between windows.
+    pub tab_drag: Option<crate::workspace::tab_drag::TabDrag>,
     pub config: Config,
     /// Live-reload watcher of `settings.json`; absent in headless tests.
     config_watch: Option<config::Watch>,
@@ -260,6 +267,8 @@ pub struct App {
     pub pending_file: Option<crate::app::dialogs::file_action::PendingFile>,
     /// Awaiting confirmation to quit while sessions are mid-turn.
     pub pending_quit: bool,
+    /// Tabs awaiting confirmation before closing because at least one session is mid-turn.
+    pub pending_close_tabs: Option<Vec<WindowKind>>,
     /// Set once quitting started.
     quit: Option<Quit>,
     /// A theme change waiting for the loading overlay to be on screen.
@@ -386,9 +395,12 @@ impl App {
             sessions: HashMap::new(),
             multi_sessions: HashMap::new(),
             multi_create: None,
-            open_windows: Vec::new(),
+            layout: WorkspaceLayout::default(),
             windows_file: None,
-            windows_saved: Vec::new(),
+            windows_saved: Default::default(),
+            restore_plan: None,
+            pending_new_window: None,
+            tab_drag: None,
             restoring: HashSet::new(),
             deferred_restore: None,
             deferred_restore_has_saved: false,
@@ -396,7 +408,6 @@ impl App {
             started_at: Instant::now(),
             deferred_new_session: None,
             last_provider_loaded: false,
-            focused: None,
             editors: Editors::default(),
             terminals: Terminals::default(),
             tree: FileTree::default(),
@@ -418,7 +429,6 @@ impl App {
             writer,
             reader,
             tiling: Tiling::default(),
-            maximized: None,
             raise: None,
             // Holds the family `theme::apply` installed; `apply_config` rebuilds for another.
             config: Config::default(),
@@ -461,6 +471,7 @@ impl App {
             last_chat: None,
             cut: None,
             pending_quit: false,
+            pending_close_tabs: None,
             quit: None,
             pending_theme: None,
             cjk_font: None,
@@ -544,9 +555,12 @@ impl App {
             sessions: HashMap::new(),
             multi_sessions: HashMap::new(),
             multi_create: None,
-            open_windows: Vec::new(),
+            layout: WorkspaceLayout::default(),
             windows_file: None,
-            windows_saved: Vec::new(),
+            windows_saved: Default::default(),
+            restore_plan: None,
+            pending_new_window: None,
+            tab_drag: None,
             restoring: HashSet::new(),
             deferred_restore: None,
             deferred_restore_has_saved: false,
@@ -554,7 +568,6 @@ impl App {
             started_at: Instant::now(),
             deferred_new_session: None,
             last_provider_loaded: true,
-            focused: None,
             editors: Editors::default(),
             terminals: Terminals::default(),
             tree: FileTree::default(),
@@ -576,7 +589,6 @@ impl App {
             writer,
             reader,
             tiling: Tiling::default(),
-            maximized: None,
             raise: None,
             config: Config::default(),
             config_watch: None,
@@ -620,6 +632,7 @@ impl App {
             last_chat: None,
             cut: None,
             pending_quit: false,
+            pending_close_tabs: None,
             quit: None,
             pending_theme: None,
             cjk_font: None,

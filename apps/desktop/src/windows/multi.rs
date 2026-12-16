@@ -85,9 +85,6 @@ pub struct MultiSessionVm {
     pub rich_blocks: RichBlocksCache,
     pub scroll_to_end: bool,
     pub focus_input: bool,
-    pub collapsed: bool,
-    pub window_rect: Option<egui::Rect>,
-    pub apply_rect: Option<egui::Rect>,
     /// The Team feed, rebuilt only when a message arrives.
     pub feed: FeedCache,
     /// Heights of the Team feed's rows, so only those on screen are drawn.
@@ -99,7 +96,6 @@ impl MultiSessionVm {
     pub fn begin_naming_team(&mut self) {
         if self.saved_team.is_none() && self.naming_team.is_none() {
             self.naming_team = Some(self.multi.title.clone());
-            self.collapsed = false;
             self.focus_team_name = true;
         }
     }
@@ -133,9 +129,6 @@ impl MultiSessionVm {
             rich_blocks: RichBlocksCache::default(),
             scroll_to_end: false,
             focus_input: false,
-            collapsed: false,
-            window_rect: None,
-            apply_rect: None,
             feed: FeedCache::default(),
             row_heights: Default::default(),
         }
@@ -173,7 +166,6 @@ pub fn show(
     members: &mut HashMap<SessionId, SessionVm>,
     md_cache: &mut CommonMarkCache,
     env: &Env,
-    maximized: bool,
 ) -> ViewOut {
     let mut out = ViewOut::default();
     let any_busy = vm.member_ids.iter().any(|id| {
@@ -185,10 +177,7 @@ pub fn show(
         })
     });
     let agg_status = vm.aggregate_status(members);
-    header(ui, vm, members, env, &agg_status, maximized, &mut out);
-    if vm.collapsed {
-        return out;
-    }
+    header(ui, vm, members, env, &agg_status, &mut out);
 
     tab_bar(ui, vm, members);
     if vm.broadcasts_paused {

@@ -29,10 +29,10 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
     // Open files that match the query are listed under the sessions.
     let needle = st.query.trim().to_lowercase();
     let mut files: Vec<(EditorId, String)> = app
-        .open_windows
-        .iter()
+        .layout
+        .all_kinds()
         .filter_map(|k| match k {
-            WindowKind::Editor(id) => app.editors.map.get(id).map(|vm| (*id, vm.title())),
+            WindowKind::Editor(id) => app.editors.map.get(&id).map(|vm| (id, vm.title())),
             WindowKind::Session(_)
             | WindowKind::MultiSession(_)
             | WindowKind::Terminal(_)
@@ -168,10 +168,10 @@ fn row(app: &App, ui: &mut egui::Ui, card: &SessionCard, selected: bool) -> egui
                 }
                 let is_open = match card.target {
                     xade_store::CardTarget::Session(id) => {
-                        app.open_windows.contains(&WindowKind::Session(id))
+                        app.layout.contains_kind(WindowKind::Session(id))
                     }
                     xade_store::CardTarget::Multi(id) => {
-                        app.open_windows.contains(&WindowKind::MultiSession(id))
+                        app.layout.contains_kind(WindowKind::MultiSession(id))
                     }
                 };
                 if is_open {
@@ -261,7 +261,7 @@ mod tests {
             cards[0].session_id().unwrap(),
             cards[1].session_id().unwrap(),
         );
-        app.open_windows.push(WindowKind::Session(first));
+        app.layout.add_tab(WindowKind::Session(first));
         app.picker = Some(PickerState {
             results: cards,
             ..PickerState::default()
@@ -292,7 +292,7 @@ mod tests {
         // Enter opens the selection and closes the picker.
         frame(&mut app, vec![key(Key::Enter)]);
         assert!(app.picker.is_none());
-        assert_eq!(app.focused, Some(WindowKind::Session(second)));
+        assert_eq!(app.focused(), Some(WindowKind::Session(second)));
         // Esc closes without opening.
         app.picker = Some(PickerState::default());
         frame(&mut app, vec![]);

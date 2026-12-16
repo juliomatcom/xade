@@ -104,6 +104,7 @@ pub fn grid(app: &mut App, ui: &mut egui::Ui) {
     let area = ui.available_rect_before_wrap();
     let mut open: Option<SessionCard> = None;
     let mut delete: Option<SessionCard> = None;
+    let mut open_window: Option<SessionCard> = None;
     if app.home.cards.is_empty() {
         let msg = if !app.home.search.trim().is_empty() {
             t.home_empty_search
@@ -120,6 +121,7 @@ pub fn grid(app: &mut App, ui: &mut egui::Ui) {
         let mut excerpt = None;
         match card_ui(app, ui, card, rect, &mut excerpt) {
             Some(CardClick::Open) => open = Some(card.clone()),
+            Some(CardClick::OpenInWindow) => open_window = Some(card.clone()),
             Some(CardClick::Delete) => delete = Some(card.clone()),
             None => {}
         }
@@ -130,7 +132,17 @@ pub fn grid(app: &mut App, ui: &mut egui::Ui) {
     if let Some(card) = delete {
         app.request_delete(&card);
     }
+    if let Some(card) = open_window {
+        app.request_new_window(None);
+        app.request_open(&card, false);
+        // Nothing is waiting on a confirmation: the window was shown (or could not be) now.
+        if app.pending_open.is_none() {
+            app.pending_new_window = None;
+        }
+    }
     if let Some(card) = open {
+        // A request of an earlier "open in new window" is not for this open.
+        app.pending_new_window = None;
         // Cmd+click keeps Home and just adds the window.
         if ui.input(|i| i.modifiers.command) {
             app.request_open(&card, true);
@@ -171,6 +183,8 @@ pub(super) fn clipped_text(
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum CardClick {
     Open,
+    /// Open in a window of its own instead of as a tab.
+    OpenInWindow,
     Delete,
 }
 
@@ -247,7 +261,18 @@ pub(super) fn card_ui(
         egui::StrokeKind::Inside,
     );
     let inner = rect.shrink(CARD_PAD);
-    let open = || resp.clicked().then_some(CardClick::Open);
+    let mut menu_click = None;
+    resp.context_menu(|ui| {
+        if ui.button(t.open_here).clicked() {
+            menu_click = Some(CardClick::Open);
+            ui.close();
+        }
+        if ui.button(t.open_in_new_window).clicked() {
+            menu_click = Some(CardClick::OpenInWindow);
+            ui.close();
+        }
+    });
+    let open = || menu_click.or(resp.clicked().then_some(CardClick::Open));
     if inner.width() <= 0.0 || inner.height() <= 0.0 {
         return open();
     }

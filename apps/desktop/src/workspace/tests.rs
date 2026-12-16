@@ -3,6 +3,7 @@
 use super::*;
 use crate::app::{DiffState, PendingPermission, SessionVm};
 use crate::workspace::diff::model::DiffData;
+use crate::workspace::layout::{LayoutNode, SplitDir};
 use egui_commonmark::CommonMarkCache;
 use std::path::Path;
 use time::OffsetDateTime;
@@ -116,9 +117,6 @@ fn vm() -> SessionVm {
         turn_files: Default::default(),
         sent_model: String::new(),
         sent_effort: xade_core::Effort::Default,
-        collapsed: false,
-        window_rect: None,
-        apply_rect: None,
         sync: Default::default(),
         mention: Default::default(),
         attach_note: None,
@@ -151,85 +149,6 @@ fn frame(ctx: &egui::Context, run: impl FnMut(&egui::Context)) {
 }
 
 #[test]
-fn maximized_window_fills_the_area_below_collapsed_headers() {
-    let area = Rect::from_min_size(egui::pos2(10.0, 20.0), egui::vec2(900.0, 600.0));
-    let l = layout(area, 3, Some(1));
-    assert!(l[0].1 && !l[1].1 && l[2].1);
-    assert_eq!(l[1].0.right_bottom(), area.right_bottom());
-    assert_eq!(l[1].0.left(), area.left());
-    assert!(l[1].0.top() >= l[0].0.bottom());
-    assert_eq!(layout(area, 1, Some(0)), vec![(area, false)]);
-    assert!(layout(area, 2, None).iter().all(|(_, c)| !c));
-}
-
-/// `(columns, rows)` of a tiling: tiles on the first row, distinct row tops.
-fn shape(tiles: &[Rect]) -> (usize, usize) {
-    let cols = tiles.iter().filter(|r| r.top() == tiles[0].top()).count();
-    let mut tops: Vec<i32> = tiles.iter().map(|r| r.top().round() as i32).collect();
-    tops.dedup();
-    (cols, tops.len())
-}
-
-#[test]
-fn grid_shapes_fill_a_roomy_area() {
-    let area = Rect::from_min_size(egui::pos2(10.0, 20.0), egui::vec2(2000.0, 1200.0));
-    let want = [
-        (1, (1, 1)),
-        (2, (2, 1)),
-        (3, (3, 1)),
-        (4, (2, 2)),
-        (5, (3, 2)),
-        (6, (3, 2)),
-        (7, (3, 3)),
-        (9, (3, 3)),
-        (10, (4, 3)),
-        (17, (5, 4)),
-    ];
-    for (n, cols_rows) in want {
-        let tiles = tile_rects(area, n);
-        assert_eq!(shape(&tiles), cols_rows, "n={n}");
-        assert!(tiles.iter().all(|r| area.expand(0.01).contains_rect(*r)));
-        // Every row spans the area; nothing overlaps.
-        for (i, a) in tiles.iter().enumerate() {
-            for b in &tiles[i + 1..] {
-                let o = a.intersect(*b);
-                assert!(o.width() < 0.5 || o.height() < 0.5, "n={n}: {a:?} {b:?}");
-            }
-        }
-    }
-    let five = tile_rects(area, 5);
-    assert!((five[2].right() - area.right()).abs() < 0.01);
-    assert!((five[4].right() - area.right()).abs() < 0.01);
-    assert!((five[4].bottom() - area.bottom()).abs() < 0.01);
-}
-
-#[test]
-fn narrow_areas_drop_columns_and_tiny_ones_overlap_rows() {
-    let min = |r: &Rect| r.width() >= MIN_TILE[0] - 0.5 && r.height() >= MIN_TILE[1] - 0.5;
-    // Room for two 380 px columns only: 3 windows become 2x2 slots, none under the minimum.
-    let area = Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(800.0, 800.0));
-    let tiles = tile_rects(area, 3);
-    assert_eq!(shape(&tiles), (2, 2));
-    assert!(tiles.iter().all(min));
-    // Short and wide: 4 windows prefer one row over four squashed ones.
-    let wide = Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(1700.0, 500.0));
-    let tiles = tile_rects(wide, 4);
-    assert_eq!(shape(&tiles), (4, 1));
-    assert!(tiles.iter().all(min));
-    // One column, not enough height: minimum size kept, rows overlap evenly inside the area.
-    let tiny = Rect::from_min_size(egui::pos2(5.0, 5.0), egui::vec2(400.0, 700.0));
-    let tiles = tile_rects(tiny, 4);
-    assert!(tiles.iter().all(min));
-    assert!(tiles.iter().all(|r| tiny.expand(0.01).contains_rect(*r)));
-    assert_eq!(tiles[0].top(), tiny.top());
-    assert!((tiles[3].bottom() - tiny.bottom()).abs() < 0.01);
-    assert!(tiles[1].top() > tiles[0].top());
-    // Narrower than a tile: it takes the whole width.
-    let thin = Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(300.0, 900.0));
-    assert_eq!(tile_rects(thin, 1)[0], thin);
-}
-
-#[test]
 fn tiled_windows_land_on_their_tiles_and_stay_there() {
     let ctx = egui::Context::default();
     crate::settings::theme::apply(&ctx);
@@ -239,7 +158,6 @@ fn tiled_windows_land_on_their_tiles_and_stay_there() {
         cmd_tx: &tx,
         providers: &[],
         fork_targets: &[],
-        maximized: None,
         send_mode: SendMode::Queue,
         send_on_enter: false,
         break_all: true,
@@ -249,14 +167,32 @@ fn tiled_windows_land_on_their_tiles_and_stay_there() {
     };
     let mut cache = CommonMarkCache::default();
     let area = Rect::from_min_size(egui::pos2(20.0, 50.0), egui::vec2(1200.0, 700.0));
-    let tiles = tile_rects(area, 3);
+    let tree = LayoutNode::from_rects(&[
+        (
+            PaneId(0),
+            Rect::from_min_size(area.min, egui::vec2(600.0, 700.0)),
+        ),
+        (
+            PaneId(1),
+            Rect::from_min_size(area.min + egui::vec2(606.0, 0.0), egui::vec2(594.0, 340.0)),
+        ),
+        (
+            PaneId(2),
+            Rect::from_min_size(
+                area.min + egui::vec2(606.0, 360.0),
+                egui::vec2(594.0, 340.0),
+            ),
+        ),
+    ])
+    .expect("three panes");
+    let tiles: Vec<Rect> = tree.rects(area, GAP).into_iter().map(|(_, r)| r).collect();
     let mut vms: Vec<SessionVm> = (0..3).map(|_| vm()).collect();
     for f in 0..6 {
         frame(&ctx, |ctx| {
             for (i, vm) in vms.iter_mut().enumerate() {
                 let applying = (f == 0).then_some(tiles[i]);
                 let win = window(
-                    win_id(WindowKind::Session(vm.session.id)),
+                    pane_win_id(PaneId(i as u64)),
                     theme::bg_window(),
                     false,
                     false,
@@ -281,7 +217,7 @@ fn tiled_windows_land_on_their_tiles_and_stay_there() {
 }
 
 #[test]
-fn session_view_renders_banner_modal_and_collapsed_header() {
+fn session_view_renders_banner_modal_and_a_collapsed_window() {
     let ctx = egui::Context::default();
     crate::settings::theme::apply(&ctx);
     let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
@@ -290,7 +226,6 @@ fn session_view_renders_banner_modal_and_collapsed_header() {
         cmd_tx: &tx,
         providers: &[],
         fork_targets: &[],
-        maximized: None,
         send_mode: SendMode::Queue,
         send_on_enter: false,
         break_all: true,
@@ -302,72 +237,419 @@ fn session_view_renders_banner_modal_and_collapsed_header() {
     let mut v = vm();
     let area = Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(800.0, 700.0));
     for f in 0..4 {
-        v.collapsed = f == 3;
+        // The last frame is a collapsed pane: its window shows no content.
+        let collapsed = f == 3;
         frame(&ctx, |ctx| {
             let win = window(
-                win_id(WindowKind::Session(v.session.id)),
+                pane_win_id(PaneId(0)),
                 theme::bg_window(),
-                v.collapsed,
+                collapsed,
                 false,
                 area,
                 None,
                 area.min,
             );
             win.show(ctx, |ui| {
-                session::show(ui, &mut v, &mut cache, &env);
+                if !collapsed {
+                    session::show(ui, &mut v, &mut cache, &env);
+                }
             });
             let _ = diff_modal_for(ctx, v.session.id, &mut v, &env);
         });
     }
 }
 
+/// Runs `n` frames of the workspace over a `screen`-sized area.
+fn run_workspace(ctx: &egui::Context, app: &mut App, screen: Rect, n: usize) {
+    for _ in 0..n {
+        let input = egui::RawInput {
+            screen_rect: Some(screen),
+            ..Default::default()
+        };
+        ctx.run_ui(input, |ui| show(app, ui))
+            .drop_without_applying_deltas();
+    }
+}
+
+fn test_app(rt: &tokio::runtime::Runtime, ctx: &egui::Context) -> (App, PathBuf) {
+    let dir = std::env::temp_dir().join(format!("xade-ws-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let app = App::for_test(ctx, rt.handle().clone(), &dir.join("workspace.db"));
+    (app, dir)
+}
+
 #[test]
-fn sessions_and_editors_share_the_grid_in_open_order() {
+fn windows_open_in_their_own_panes_and_tabs_share_one() {
     let rt = tokio::runtime::Builder::new_current_thread()
         .build()
         .unwrap();
-    let dir = std::env::temp_dir().join(format!("xade-ws-{}", uuid::Uuid::new_v4()));
-    std::fs::create_dir_all(&dir).unwrap();
     let ctx = egui::Context::default();
     crate::settings::theme::apply(&ctx);
-    let mut app = App::for_test(&ctx, rt.handle().clone(), &dir.join("workspace.db"));
+    let (mut app, dir) = test_app(&rt, &ctx);
     let (s1, s2) = (vm(), vm());
     let (id1, id2) = (s1.session.id, s2.session.id);
     app.sessions.insert(id1, s1);
     app.sessions.insert(id2, s2);
     let e = app.editors.create(None, "# hi\n".into());
     app.focus(WindowKind::Session(id1));
+    app.request_new_window(None);
     app.focus(WindowKind::Editor(e));
+    app.request_new_window(None);
     app.focus(WindowKind::Session(id2));
     let order = [
         WindowKind::Session(id1),
         WindowKind::Editor(e),
         WindowKind::Session(id2),
     ];
-    assert_eq!(app.open_windows, order);
+    assert_eq!(app.layout.all_kinds().collect::<Vec<_>>(), order);
+    assert_eq!(
+        app.layout.panes.len(),
+        3,
+        "an open in new window splits the focused pane"
+    );
+    assert_eq!(app.focused(), Some(WindowKind::Session(id2)));
     let screen = Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1400.0, 900.0));
-    for _ in 0..6 {
-        let input = egui::RawInput {
-            screen_rect: Some(screen),
-            ..Default::default()
-        };
-        ctx.run_ui(input, |ui| show(&mut app, ui))
-            .drop_without_applying_deltas();
+    run_workspace(&ctx, &mut app, screen, 6);
+    let rects: Vec<Rect> = app
+        .layout
+        .panes
+        .iter()
+        .map(|p| p.window_rect.expect("drawn"))
+        .collect();
+    let tree = app.layout.tree.as_ref().unwrap();
+    for (id, tile) in tree.rects(screen, GAP) {
+        let pane = app.layout.panes.iter().position(|p| p.id == id).unwrap();
+        assert!(
+            !differs(rects[pane], tile),
+            "{id:?}: {:?} vs {tile:?}",
+            rects[pane]
+        );
     }
-    let tiles = tile_rects(screen, 3);
-    let rects = [
-        app.sessions[&id1].window_rect,
-        app.editors.map[&e].window_rect,
-        app.sessions[&id2].window_rect,
-    ];
-    for (i, r) in rects.iter().enumerate() {
-        let r = r.expect("drawn");
-        assert!(!differs(r, tiles[i]), "window {i}: {r:?} vs {:?}", tiles[i]);
-    }
-    // Closing the editor re-tiles the sessions into two tiles.
+    // Closing the editor re-tiles the other two.
     app.request_close_editor(e);
-    assert_eq!(app.open_windows.len(), 2);
+    assert_eq!(app.layout.panes.len(), 2);
     assert!(app.tiling.auto);
+    // Dragging a tab onto another pane makes them tabs of one pane that fills the area.
+    let (from, to) = (app.layout.panes[0].id, app.layout.panes[1].id);
+    let kind = app.layout.panes[0].tabs[0];
+    assert!(app.layout.move_tab_to_pane(from, kind, to, None));
+    app.tiling.retile();
+    run_workspace(&ctx, &mut app, screen, 6);
+    assert_eq!(app.layout.panes.len(), 1);
+    let r = app.layout.panes[0].window_rect.expect("drawn");
+    assert!(!differs(r, screen), "one pane fills the area: {r:?}");
+
+    // A new window splits the focused pane: two panes side by side, ids in tree order.
+    let e2 = app.editors.create(None, "x".into());
+    let side = app
+        .layout
+        .open_in_new_window(WindowKind::Editor(e2), Some(SplitDir::Right));
+    app.tiling.retile();
+    run_workspace(&ctx, &mut app, screen, 6);
+    assert_eq!(app.layout.panes.len(), 2);
+    let left = app.layout.panes[0].window_rect.expect("left drawn");
+    let right = app
+        .layout
+        .pane(side)
+        .and_then(|p| p.window_rect)
+        .expect("right drawn");
+    assert!(left.right() <= right.left() && (left.width() - right.width()).abs() < 8.0);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Runs one workspace frame with `events`.
+fn workspace_frame(ctx: &egui::Context, app: &mut App, screen: Rect, events: Vec<egui::Event>) {
+    let input = egui::RawInput {
+        screen_rect: Some(screen),
+        events,
+        ..Default::default()
+    };
+    ctx.run_ui(input, |ui| show(app, ui))
+        .drop_without_applying_deltas();
+}
+
+fn click_events(pos: egui::Pos2, button: egui::PointerButton) -> [Vec<egui::Event>; 3] {
+    let btn = |pressed| egui::Event::PointerButton {
+        pos,
+        button,
+        pressed,
+        modifiers: egui::Modifiers::NONE,
+    };
+    [
+        vec![egui::Event::PointerMoved(pos)],
+        vec![btn(true)],
+        vec![btn(false)],
+    ]
+}
+
+/// Two editors side by side, drawn until they settle.
+fn two_panes(
+    rt: &tokio::runtime::Runtime,
+    ctx: &egui::Context,
+    screen: Rect,
+) -> (App, PathBuf, [PaneId; 2]) {
+    let (mut app, dir) = test_app(rt, ctx);
+    let (e1, e2) = (
+        app.editors.create(None, "one".into()),
+        app.editors.create(None, "two".into()),
+    );
+    let p1 = app.layout.open_in_new_window(WindowKind::Editor(e1), None);
+    let p2 = app
+        .layout
+        .open_in_new_window(WindowKind::Editor(e2), Some(SplitDir::Right));
+    app.tiling.retile();
+    run_workspace(ctx, &mut app, screen, 6);
+    (app, dir, [p1, p2])
+}
+
+/// Presses at `from`, moves to `to` in steps, and releases there unless `release` is false.
+fn drag_pointer(
+    ctx: &egui::Context,
+    app: &mut App,
+    screen: Rect,
+    from: egui::Pos2,
+    to: egui::Pos2,
+    release: bool,
+) {
+    let [hover, press, _] = click_events(from, egui::PointerButton::Primary);
+    workspace_frame(ctx, app, screen, hover);
+    workspace_frame(ctx, app, screen, press);
+    for step in 1..=12 {
+        let at = from + (to - from) * (step as f32 / 12.0);
+        workspace_frame(ctx, app, screen, vec![egui::Event::PointerMoved(at)]);
+    }
+    if release {
+        workspace_frame(
+            ctx,
+            app,
+            screen,
+            vec![egui::Event::PointerButton {
+                pos: to,
+                button: egui::PointerButton::Primary,
+                pressed: false,
+                modifiers: egui::Modifiers::NONE,
+            }],
+        );
+        run_workspace(ctx, app, screen, 4);
+    }
+}
+
+#[test]
+fn dragging_a_tab_moves_it_between_panes_and_splits_its_own() {
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .unwrap();
+    let ctx = egui::Context::default();
+    crate::settings::theme::apply(&ctx);
+    let screen = Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1400.0, 900.0));
+    let (mut app, dir, [p1, p2]) = two_panes(&rt, &ctx, screen);
+    let e1 = app.layout.pane(p1).unwrap().tabs[0];
+    let e3 = WindowKind::Editor(app.editors.create(None, "three".into()));
+    app.layout.focus_pane(p1);
+    app.layout.add_tab(e3);
+    app.tiling.retile();
+    run_workspace(&ctx, &mut app, screen, 6);
+    let rect = |app: &App, id| app.layout.pane(id).unwrap().window_rect.unwrap();
+    let first_tab = rect(&app, p1).left_top() + egui::vec2(24.0, TAB_BAR_HEIGHT / 2.0);
+
+    // Esc during the drag lets the tab go where it was.
+    let target = rect(&app, p2).center();
+    drag_pointer(&ctx, &mut app, screen, first_tab, target, false);
+    assert!(app.tab_drag.is_some(), "the drag started");
+    workspace_frame(
+        &ctx,
+        &mut app,
+        screen,
+        vec![egui::Event::Key {
+            key: egui::Key::Escape,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        }],
+    );
+    assert!(app.tab_drag.is_none());
+    let to = rect(&app, p2).center();
+    workspace_frame(
+        &ctx,
+        &mut app,
+        screen,
+        vec![egui::Event::PointerButton {
+            pos: to,
+            button: egui::PointerButton::Primary,
+            pressed: false,
+            modifiers: egui::Modifiers::NONE,
+        }],
+    );
+    assert_eq!(
+        app.layout.pane_of(e1),
+        Some(p1),
+        "a cancelled drag moves nothing"
+    );
+
+    // Onto the middle of the other pane: it joins that pane's tabs.
+    let first_tab = rect(&app, p1).left_top() + egui::vec2(24.0, TAB_BAR_HEIGHT / 2.0);
+    let target = rect(&app, p2).center();
+    drag_pointer(&ctx, &mut app, screen, first_tab, target, true);
+    assert_eq!(app.layout.pane_of(e1), Some(p2));
+    assert_eq!(app.layout.focused_kind(), Some(e1));
+    assert!(app.tab_drag.is_none());
+    assert_eq!(app.layout.pane(p1).unwrap().tabs, vec![e3]);
+
+    // Onto the right edge of its own pane, which now has two tabs: a window of its own.
+    let e2 = app.layout.pane(p2).unwrap().tabs[0];
+    let first_tab = rect(&app, p2).left_top() + egui::vec2(24.0, TAB_BAR_HEIGHT / 2.0);
+    let edge = egui::pos2(rect(&app, p2).right() - 10.0, rect(&app, p2).center().y);
+    drag_pointer(&ctx, &mut app, screen, first_tab, edge, true);
+    assert_eq!(app.layout.panes.len(), 3);
+    assert_ne!(app.layout.pane_of(e2), Some(p2));
+    assert_eq!(app.layout.pane_of(e1), Some(p2));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn dragging_a_splitter_resizes_the_panes_and_keeps_tiling_on() {
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .unwrap();
+    let ctx = egui::Context::default();
+    crate::settings::theme::apply(&ctx);
+    let screen = Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1400.0, 900.0));
+    let (mut app, dir, [p1, p2]) = two_panes(&rt, &ctx, screen);
+    let width = |app: &App, id| app.layout.pane(id).unwrap().window_rect.unwrap().width();
+    let (before_left, before_right) = (width(&app, p1), width(&app, p2));
+    let handle = app.layout.tree.as_ref().unwrap().splitters(screen, GAP)[0].clone();
+    let start = handle.rect.center();
+    let [hover, press, _] = click_events(start, egui::PointerButton::Primary);
+    workspace_frame(&ctx, &mut app, screen, hover);
+    workspace_frame(&ctx, &mut app, screen, press);
+    for step in 1..=10 {
+        let to = start + egui::vec2(15.0 * step as f32, 0.0);
+        workspace_frame(&ctx, &mut app, screen, vec![egui::Event::PointerMoved(to)]);
+    }
+    workspace_frame(
+        &ctx,
+        &mut app,
+        screen,
+        vec![egui::Event::PointerButton {
+            pos: start + egui::vec2(150.0, 0.0),
+            button: egui::PointerButton::Primary,
+            pressed: false,
+            modifiers: egui::Modifiers::NONE,
+        }],
+    );
+    run_workspace(&ctx, &mut app, screen, 4);
+    assert!(app.tiling.auto, "a splitter drag is not a manual move");
+    let (left, right) = (width(&app, p1), width(&app, p2));
+    assert!(
+        (left - (before_left + 150.0)).abs() < 6.0,
+        "{before_left} -> {left}"
+    );
+    assert!(
+        (right - (before_right - 150.0)).abs() < 6.0,
+        "{before_right} -> {right}"
+    );
+    // Double click resets to half and half.
+    let [hover, press, up] = click_events(
+        handle.rect.center() + egui::vec2(150.0, 0.0),
+        egui::PointerButton::Primary,
+    );
+    workspace_frame(&ctx, &mut app, screen, hover);
+    for _ in 0..2 {
+        workspace_frame(&ctx, &mut app, screen, press.clone());
+        workspace_frame(&ctx, &mut app, screen, up.clone());
+    }
+    run_workspace(&ctx, &mut app, screen, 4);
+    assert!((width(&app, p1) - before_left).abs() < 6.0);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn tile_keeps_where_moved_panes_sit() {
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .unwrap();
+    let ctx = egui::Context::default();
+    crate::settings::theme::apply(&ctx);
+    let screen = Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1400.0, 900.0));
+    let (mut app, dir, [p1, p2]) = two_panes(&rt, &ctx, screen);
+    assert_eq!(app.layout.tree.as_ref().unwrap().pane_ids(), vec![p1, p2]);
+    // The user dragged them to opposite sides.
+    app.tiling.auto = false;
+    let place = |app: &mut App, id, x: f32| {
+        let pane = app.layout.pane_mut(id).unwrap();
+        pane.window_rect = Some(Rect::from_min_size(
+            egui::pos2(x, 100.0),
+            egui::vec2(500.0, 600.0),
+        ));
+    };
+    place(&mut app, p1, 800.0);
+    place(&mut app, p2, 50.0);
+    app.retile();
+    assert!(app.tiling.auto);
+    assert_eq!(app.layout.tree.as_ref().unwrap().pane_ids(), vec![p2, p1]);
+    run_workspace(&ctx, &mut app, screen, 6);
+    let left = app.layout.pane(p2).unwrap().window_rect.unwrap();
+    let right = app.layout.pane(p1).unwrap().window_rect.unwrap();
+    assert!(left.right() <= right.left(), "{left:?} {right:?}");
+    // With tiling on, Tile just lays the same tree out again.
+    let tree = app.layout.tree.clone();
+    app.retile();
+    assert_eq!(app.layout.tree, tree);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_tab_click_activates_it_and_its_close_button_closes_only_that_tab() {
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .unwrap();
+    let ctx = egui::Context::default();
+    crate::settings::theme::apply(&ctx);
+    let screen = Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1400.0, 900.0));
+    let (mut app, dir) = test_app(&rt, &ctx);
+    let ids: Vec<EditorId> = (0..3)
+        .map(|i| app.editors.create(None, format!("file {i}")))
+        .collect();
+    for id in &ids {
+        app.layout.add_tab(WindowKind::Editor(*id));
+    }
+    let pane = app.layout.panes[0].id;
+    run_workspace(&ctx, &mut app, screen, 6);
+    let zones = |ctx: &egui::Context| -> Vec<Rect> {
+        ctx.data(|d| d.get_temp(pane_win_id(pane).with("tab_zones")))
+            .unwrap_or_default()
+    };
+    // Zones: the controls first, then each tab (and the close button of the active one).
+    let tabs = |ctx: &egui::Context| -> Vec<Rect> {
+        zones(ctx)
+            .into_iter()
+            .skip(1)
+            .filter(|r| r.height() >= tab_bar::TAB_BAR_HEIGHT - 0.5 && r.width() > 40.0)
+            .collect()
+    };
+    assert_eq!(tabs(&ctx).len(), 3);
+    assert_eq!(app.layout.panes[0].active, 2);
+    let first = tabs(&ctx)[0];
+    for events in click_events(first.center(), egui::PointerButton::Primary) {
+        workspace_frame(&ctx, &mut app, screen, events);
+    }
+    run_workspace(&ctx, &mut app, screen, 2);
+    assert_eq!(app.layout.panes[0].active, 0, "clicking a tab activates it");
+    assert_eq!(app.focused(), Some(WindowKind::Editor(ids[0])));
+    // The active tab's close button closes that tab; the other two stay.
+    let close = zones(&ctx)
+        .into_iter()
+        .find(|r| r.width() < 20.0)
+        .expect("the active tab shows a close button");
+    for events in click_events(close.center(), egui::PointerButton::Primary) {
+        workspace_frame(&ctx, &mut app, screen, events);
+    }
+    run_workspace(&ctx, &mut app, screen, 2);
+    assert_eq!(
+        app.layout.all_kinds().collect::<Vec<_>>(),
+        vec![WindowKind::Editor(ids[1]), WindowKind::Editor(ids[2])]
+    );
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -412,13 +694,11 @@ fn header_badges_share_one_muted_color_and_sit_right_of_the_title() {
     let probe = |origin: xade_core::SessionOrigin, focused: bool, label: &str| {
         let mut v = vm();
         v.session.origin = origin;
-        v.collapsed = true;
         let env = Env {
             presnap: None,
             cmd_tx: &tx,
             providers: &[],
             fork_targets: &[],
-            maximized: None,
             send_mode: SendMode::Queue,
             send_on_enter: false,
             break_all: true,
@@ -484,13 +764,11 @@ fn rename_run(
     let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
     let mut v = vm();
     v.session.origin = origin;
-    v.collapsed = true;
     let env = Env {
         presnap: None,
         cmd_tx: &tx,
         providers: &[],
         fork_targets: &[],
-        maximized: None,
         send_mode: SendMode::Queue,
         send_on_enter: false,
         break_all: true,
@@ -673,7 +951,7 @@ fn editor_header_right_click_opens_menu_and_reveals_in_sidebar() {
         let mut view_out = None;
         let out = ctx.run_ui(input, |ui| {
             let options = crate::workspace::editor::TextOptions::default();
-            let o = crate::workspace::editor::show(ui, &mut vm, &mut md, false, true, options);
+            let o = crate::workspace::editor::show(ui, &mut vm, &mut md, options);
             view_out = Some(o.view);
         });
         let mut texts = Vec::new();
@@ -731,7 +1009,7 @@ fn windows_drag_only_by_left_dragging_the_top_bar() {
     crate::settings::theme::apply(&ctx);
     let mut app = App::for_test(&ctx, rt.handle().clone(), &dir.join("workspace.db"));
     let eid = app.editors.create(None, String::new());
-    app.open_windows.push(WindowKind::Editor(eid));
+    app.layout.add_tab(WindowKind::Editor(eid));
     let screen = Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1000.0, 700.0));
     // Shrink the window so it has room to move inside `screen`.
     let frame = |app: &mut App, events: Vec<egui::Event>| {
@@ -749,10 +1027,10 @@ fn windows_drag_only_by_left_dragging_the_top_bar() {
     // Give the window a smaller rect with space around it on all sides.
     let initial = Rect::from_min_size(egui::pos2(200.0, 200.0), egui::vec2(400.0, 260.0));
     app.tiling.auto = false;
-    app.editors.map.get_mut(&eid).unwrap().apply_rect = Some(initial);
+    app.layout.panes[0].apply_rect = Some(initial);
     frame(&mut app, vec![]);
     frame(&mut app, vec![]);
-    let before = app.editors.map[&eid].window_rect.unwrap();
+    let before = app.layout.panes[0].window_rect.unwrap();
 
     let drag =
         |app: &mut App, start: egui::Pos2, delta: egui::Vec2, button: egui::PointerButton| {
@@ -782,17 +1060,18 @@ fn windows_drag_only_by_left_dragging_the_top_bar() {
         egui::vec2(120.0, 120.0),
         egui::PointerButton::Primary,
     );
-    assert_eq!(app.editors.map[&eid].window_rect.unwrap().min, before.min);
+    assert_eq!(app.layout.panes[0].window_rect.unwrap().min, before.min);
 
     // 2. Right-dragging the top bar must not move the window.
-    let bar = egui::pos2(before.min.x + 120.0, before.min.y + 14.0);
+    // Empty bar space, right of the tab and its + button, left of the window controls.
+    let bar = egui::pos2(before.min.x + 260.0, before.min.y + 14.0);
     drag(
         &mut app,
         bar,
         egui::vec2(120.0, 120.0),
         egui::PointerButton::Secondary,
     );
-    assert_eq!(app.editors.map[&eid].window_rect.unwrap().min, before.min);
+    assert_eq!(app.layout.panes[0].window_rect.unwrap().min, before.min);
 
     // 3. Left-dragging the top bar travels the full delta across 50 small steps (down & up).
     drag(
@@ -801,21 +1080,21 @@ fn windows_drag_only_by_left_dragging_the_top_bar() {
         egui::vec2(100.0, 150.0),
         egui::PointerButton::Primary,
     );
-    let down = app.editors.map[&eid].window_rect.unwrap();
+    let down = app.layout.panes[0].window_rect.unwrap();
     assert!(
         (down.min.x - (before.min.x + 100.0)).abs() <= 4.0
             && (down.min.y - (before.min.y + 150.0)).abs() <= 4.0,
         "header drag down should travel full delta: before={before:?} down={down:?}"
     );
 
-    let bar_down = egui::pos2(down.min.x + 120.0, down.min.y + 14.0);
+    let bar_down = egui::pos2(down.min.x + 260.0, down.min.y + 14.0);
     drag(
         &mut app,
         bar_down,
         egui::vec2(-60.0, -150.0),
         egui::PointerButton::Primary,
     );
-    let up = app.editors.map[&eid].window_rect.unwrap();
+    let up = app.layout.panes[0].window_rect.unwrap();
     assert!(
         (up.min.x - (down.min.x - 60.0)).abs() <= 4.0
             && (up.min.y - (down.min.y - 150.0)).abs() <= 4.0,
@@ -830,7 +1109,7 @@ fn windows_drag_only_by_left_dragging_the_top_bar() {
         egui::vec2(-80.0, 0.0),
         egui::PointerButton::Primary,
     );
-    let widened = app.editors.map[&eid].window_rect.unwrap();
+    let widened = app.layout.panes[0].window_rect.unwrap();
     assert!(
         (widened.width() - (up.width() + 80.0)).abs() <= 4.0,
         "left-edge resize should widen by ~80: up={up:?} widened={widened:?}"
@@ -843,7 +1122,7 @@ fn windows_drag_only_by_left_dragging_the_top_bar() {
         egui::vec2(0.0, -60.0),
         egui::PointerButton::Primary,
     );
-    let taller = app.editors.map[&eid].window_rect.unwrap();
+    let taller = app.layout.panes[0].window_rect.unwrap();
     assert!(
         (taller.height() - (widened.height() + 60.0)).abs() <= 4.0,
         "top-edge resize should heighten by ~60: widened={widened:?} taller={taller:?}"

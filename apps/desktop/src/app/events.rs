@@ -6,7 +6,7 @@ impl App {
     /// Whether `action` would do something now; the menu greys out the ones that would not.
     pub fn action_enabled(&self, action: Action) -> bool {
         let in_workspace = self.view == View::Workspace;
-        let focused = self.focused.filter(|k| self.window_exists(*k));
+        let focused = self.focused().filter(|k| self.window_exists(*k));
         match action {
             Action::NewSession | Action::NewMultiSession => {
                 self.home.scope.is_some() && self.new_provider().is_some()
@@ -24,11 +24,13 @@ impl App {
             Action::Find | Action::CloseWindow | Action::Maximize => {
                 in_workspace && focused.is_some()
             }
-            Action::NextWindow | Action::PrevWindow => {
-                focused.is_some() && self.open_windows.len() > 1
-            }
-            Action::Retile => in_workspace && !self.open_windows.is_empty(),
-            Action::ToggleView => in_workspace || !self.open_windows.is_empty(),
+            Action::NextWindow | Action::PrevWindow => self
+                .layout
+                .focused_pane
+                .and_then(|id| self.layout.pane(id))
+                .is_some_and(|p| p.tabs.len() > 1),
+            Action::Retile => in_workspace && !self.layout.is_empty(),
+            Action::ToggleView => in_workspace || !self.layout.is_empty(),
             Action::Stop => {
                 let streaming = |vm: &SessionVm| vm.status == SessionStatus::Streaming;
                 match (self.focused_session(), self.focused_multi_session()) {
@@ -62,7 +64,7 @@ impl App {
     /// Runs one shortcut. Actions that need a focused session do nothing without one.
     pub fn run_action(&mut self, action: Action) {
         let focused = self.focused_session();
-        let focused_editor = match self.focused {
+        let focused_editor = match self.focused() {
             Some(WindowKind::Editor(id)) if self.editors.map.contains_key(&id) => Some(id),
             _ => None,
         };
@@ -102,7 +104,7 @@ impl App {
                 self.view = View::Home;
                 self.home.focus_search = true;
             }
-            Action::Find => match (&mut self.find, self.focused) {
+            Action::Find => match (&mut self.find, self.layout.focused_kind()) {
                 (_, None) => self.warn(crate::i18n::t().app.warn_focus_window),
                 (Some(f), _) => f.refocus(),
                 (None, _) => self.find = Some(crate::workspace::find::FindState::new()),
@@ -135,61 +137,48 @@ impl App {
                 }
             }
             Action::CloseWindow => {
-                if let (true, Some(id)) = (in_workspace, focused) {
-                    self.close_session(id);
-                } else if let (true, Some(mid)) = (in_workspace, self.focused_multi_session()) {
-                    self.close_multi_session(mid);
-                } else if let (true, Some(id)) = (in_workspace, focused_editor) {
-                    self.request_close_editor(id);
-                } else if in_workspace && self.focused == Some(WindowKind::Guide) {
-                    self.close_guide();
-                } else if in_workspace && self.focused == Some(WindowKind::Database) {
-                    self.close_database();
-                } else if let (true, Some(WindowKind::Terminal(id))) = (in_workspace, self.focused)
-                {
-                    self.close_terminal(id);
+                if let (true, Some(kind)) = (in_workspace, self.focused()) {
+                    if self.window_exists(kind) {
+                        self.close_tabs(vec![kind]);
+                    }
                 }
             }
             Action::FocusWindow(n) => {
+                // The n-th tab of the focused pane.
                 let kind = self
-                    .open_windows
-                    .get(usize::from(n).saturating_sub(1))
-                    .copied();
+                    .layout
+                    .focused_pane
+                    .and_then(|id| self.layout.pane(id))
+                    .and_then(|p| p.tabs.get(usize::from(n).saturating_sub(1)).copied());
                 if let Some(kind) = kind.filter(|k| self.window_exists(*k)) {
                     self.focus(kind);
                 }
             }
             Action::NextWindow | Action::PrevWindow => {
-                let n = self.open_windows.len();
-                let at = self
-                    .focused
-                    .and_then(|f| self.open_windows.iter().position(|id| *id == f));
-                if let (true, Some(at)) = (n > 1, at) {
-                    let next = if action == Action::NextWindow {
-                        (at + 1) % n
-                    } else {
-                        (at + n - 1) % n
-                    };
-                    self.focus(self.open_windows[next]);
+                let delta = if action == Action::NextWindow { 1 } else { -1 };
+                let kind = self.layout.focused_pane.and_then(|id| {
+                    let many = self.layout.pane(id).is_some_and(|p| p.tabs.len() > 1);
+                    many.then(|| self.layout.cycle_tab(id, delta)).flatten()
+                });
+                if let Some(kind) = kind {
+                    self.focus(kind);
                 }
             }
             Action::Maximize => {
-                if let (true, Some(kind)) = (
-                    in_workspace,
-                    self.focused.filter(|k| self.window_exists(*k)),
-                ) {
-                    self.maximized = (self.maximized != Some(kind)).then_some(kind);
+                if let (true, Some(id)) = (in_workspace, self.layout.focused_pane) {
+                    self.layout.maximized_pane =
+                        (self.layout.maximized_pane != Some(id)).then_some(id);
                     self.tiling.retile();
-                    self.raise = Some(kind);
+                    self.raise = Some(id);
                 }
             }
             Action::ToggleSidebar => self.sidebar_visible = !self.sidebar_visible,
-            Action::Retile => self.tiling.retile(),
+            Action::Retile => self.retile(),
             Action::ToggleView => {
                 if in_workspace {
                     self.view = View::Home;
                     self.refresh_cards();
-                } else if !self.open_windows.is_empty() {
+                } else if !self.layout.is_empty() {
                     self.view = View::Workspace;
                 }
             }
@@ -222,7 +211,7 @@ impl App {
         let now = Instant::now();
         self.chord.expire(now);
         let terminal_focused = matches!(
-            self.focused,
+            self.focused(),
             Some(WindowKind::Terminal(id))
                 if ctx.memory(|m| m.has_focus(crate::workspace::terminal::view::body_id(id)))
         );
@@ -462,7 +451,7 @@ impl App {
                     }
                     // An unattended scheduled run closing has no window to drop.
                     if !self.sessions.contains_key(&id)
-                        && !self.open_windows.contains(&WindowKind::Session(id))
+                        && !self.layout.contains_kind(WindowKind::Session(id))
                     {
                         return;
                     }
@@ -869,7 +858,7 @@ impl App {
                     reviewable: diff.is_some(),
                 });
                 let is_active_tab = vm.session.multi_session_id.is_none_or(|mid| {
-                    self.focused == Some(WindowKind::MultiSession(mid))
+                    self.layout.focused_kind() == Some(WindowKind::MultiSession(mid))
                         && self
                             .multi_sessions
                             .get(&mid)

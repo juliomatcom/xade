@@ -92,7 +92,7 @@ fn the_tree_menu_renames_a_file_and_asks_before_deleting() {
     x.wait_for("the file's row", |ui| {
         ui.query_by_label("old.txt").is_some()
     });
-    x.ui.get_by_label("old.txt").click();
+    x.open_in_new_window("old.txt");
     x.wait_for("the file window", |ui| {
         ui.query_all_by_role(egui::accesskit::Role::MultilineTextInput)
             .count()
@@ -159,13 +159,14 @@ fn the_tree_menu_creates_a_file_and_a_folder() {
     x.settle();
     x.type_text("made.txt");
     x.press(Modifiers::NONE, Key::Enter);
+    // The new file is a tab of the session's window: its text is all that shows.
     x.wait_for("the new file's row and window", |ui| {
         ui.query_by_role_and_label(egui::accesskit::Role::TreeItem, "made.txt")
             .is_some()
             && ui
                 .query_all_by_role(egui::accesskit::Role::MultilineTextInput)
                 .count()
-                == 2
+                == 1
     });
     assert_eq!(x.read_file("made.txt").as_deref(), Some(""));
 
@@ -201,7 +202,7 @@ fn right_click_in_a_file_offers_copy_find_and_quote() {
     x.wait_for("the file rows", |ui| {
         ui.query_by_label("note.txt").is_some() && ui.query_by_label("doc.md").is_some()
     });
-    x.ui.get_by_label("note.txt").click();
+    x.open_in_new_window("note.txt");
     x.wait_for("the file window", |ui| {
         ui.query_all_by_role(egui::accesskit::Role::MultilineTextInput)
             .count()

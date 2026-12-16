@@ -182,9 +182,9 @@ fn a_missing_engine_opens_the_setup_instead_of_recording() {
 fn the_shortcut_starts_in_the_focused_session_and_stops_a_recording() {
     let rt = tokio::runtime::Runtime::new().unwrap();
     let (mut app, owner, ctx) = voice_app(&rt, FakeSource::speech(), FakeTranscriber::echo());
-    app.focused = None;
+    app.layout.focused_pane = None;
     assert!(!app.voice_toggle_enabled(), "no session is focused");
-    app.focused = Some(owner);
+    app.layout.add_tab(owner);
     assert!(app.voice_toggle_enabled());
     app.toggle_voice();
     run_until(&mut app, &ctx, |a| {

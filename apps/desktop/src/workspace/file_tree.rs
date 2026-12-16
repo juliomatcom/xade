@@ -61,6 +61,8 @@ enum Node {
 pub enum TreeAction {
     Toggle(PathBuf),
     Open(PathBuf),
+    /// Open the file in a window of its own instead of as a tab.
+    OpenInNewWindow(PathBuf),
     /// Mention this entry in the current session's message box.
     Attach(PathBuf),
     /// Show this folder in the system file manager.
@@ -626,6 +628,16 @@ fn row(
         .on_hover_text(&e.name);
     let mut action = None;
     resp.context_menu(|ui| {
+        if !e.kind.is_dir() {
+            if ui
+                .button(crate::i18n::t().windows.open_in_new_window)
+                .clicked()
+            {
+                action = Some(TreeAction::OpenInNewWindow(e.path.clone()));
+                ui.close();
+            }
+            ui.separator();
+        }
         if ui.button(t.tree_attach).clicked() {
             action = Some(TreeAction::Attach(e.path.clone()));
             ui.close();

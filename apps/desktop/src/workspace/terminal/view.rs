@@ -79,34 +79,12 @@ impl Metrics {
     }
 }
 
-pub fn show(
-    ui: &mut egui::Ui,
-    id: TerminalId,
-    vm: &mut TerminalVm,
-    maximized: bool,
-    focused: bool,
-) -> ViewOut {
-    let t = &crate::i18n::t().workspace;
-    let mut out = ViewOut::default();
+pub fn show(ui: &mut egui::Ui, id: TerminalId, vm: &mut TerminalVm, focused: bool) -> ViewOut {
+    let out = ViewOut::default();
     let title = icons::with(icons::TERMINAL, &vm.title);
-    header::header(
-        ui,
-        header::HeaderState {
-            maximized,
-            collapsed: vm.collapsed,
-            focused,
-        },
-        t.term_close,
-        &mut out,
-        &|_| {},
-        |ui| {
-            ui.add(egui::Label::new(egui::RichText::new(title).strong()).truncate());
-        },
-    );
-    if vm.collapsed {
-        vm.was_focused = false;
-        return out;
-    }
+    header::header(ui, &|_| {}, |ui| {
+        ui.add(egui::Label::new(egui::RichText::new(title).strong()).truncate());
+    });
     let (area, _) = ui.allocate_exact_size(ui.available_size(), Sense::hover());
     let body = body_id(id);
     let resp = ui.interact(area, body, Sense::click_and_drag());

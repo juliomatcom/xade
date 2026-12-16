@@ -223,7 +223,7 @@ impl App {
     pub fn review_target(&self) -> Option<SessionId> {
         let open = |k: &WindowKind| match k {
             WindowKind::Session(id) => {
-                self.open_windows.contains(k)
+                self.layout.contains_kind(*k)
                     && self
                         .sessions
                         .get(id)
@@ -231,7 +231,7 @@ impl App {
             }
             _ => false,
         };
-        self.focused
+        self.focused()
             .filter(open)
             .or(self.last_chat.filter(open))
             .and_then(WindowKind::session)
@@ -249,8 +249,7 @@ impl App {
     /// Git Changes list, which shows every uncommitted change, the review covers all of them.
     pub fn open_review_for(&mut self, session_id: SessionId, provider: ProviderId) {
         let kind = WindowKind::Session(session_id);
-        self.focused = Some(kind);
-        self.raise = Some(kind);
+        self.activate(kind);
         self.view = crate::app::View::Workspace;
         self.open_review_modal(session_id, provider);
         if let Some(m) = self.review_modal.as_mut() {

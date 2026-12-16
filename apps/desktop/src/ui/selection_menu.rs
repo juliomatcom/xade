@@ -10,7 +10,7 @@ use egui::{Event, Id, Key, LayerId, OutputCommand, PointerButton, Pos2, Rect};
 use crate::app::{App, View};
 use crate::settings::keymap::Action;
 use crate::ui::icons;
-use crate::workspace::{win_id, WindowKind};
+use crate::workspace::{pane_win_id, WindowKind};
 
 /// Where chat transcripts were drawn in the last frame.
 const CHATS: &str = "xade_chat_areas";
@@ -488,26 +488,18 @@ fn search_url(text: &str) -> String {
 /// bar, or a floating modal).
 fn window_at(app: &App, ctx: &egui::Context, pos: Pos2) -> Option<WindowKind> {
     let layer = ctx.layer_id_at(pos)?;
-    app.open_windows.iter().copied().find(|&kind| {
-        let collapsed = match kind {
-            WindowKind::Session(id) => app.sessions.get(&id).is_none_or(|vm| vm.collapsed),
-            WindowKind::MultiSession(id) => {
-                app.multi_sessions.get(&id).is_none_or(|vm| vm.collapsed)
-            }
-            WindowKind::Editor(id) => app.editors.map.get(&id).is_none_or(|vm| vm.collapsed),
-            WindowKind::Terminal(id) => app.terminals.get(id).is_none_or(|vm| vm.collapsed),
-            WindowKind::Guide => app.guide.as_ref().is_none_or(|vm| vm.collapsed),
-            WindowKind::Database => app.database.as_ref().is_none_or(|vm| vm.collapsed),
-        };
-        !collapsed && layer.id == win_id(kind)
-    })
+    app.layout
+        .panes
+        .iter()
+        .find(|p| !p.collapsed && layer.id == pane_win_id(p.id))
+        .and_then(|p| p.active_tab())
 }
 
 /// The chat Quote writes into: the one the text is in, else the focused one, the one focused
 /// last, or the newest open one.
 fn quote_target(app: &App, from: Option<WindowKind>) -> Option<WindowKind> {
     let chat = |kind: &WindowKind| {
-        app.open_windows.contains(kind)
+        app.layout.contains_kind(*kind)
             && match kind {
                 WindowKind::Session(id) => app.sessions.contains_key(id),
                 WindowKind::MultiSession(id) => app.multi_sessions.contains_key(id),
@@ -515,9 +507,16 @@ fn quote_target(app: &App, from: Option<WindowKind>) -> Option<WindowKind> {
             }
     };
     from.filter(chat)
-        .or_else(|| app.focused.filter(chat))
+        .or_else(|| app.focused().filter(chat))
         .or_else(|| app.last_chat.filter(chat))
-        .or_else(|| app.open_windows.iter().rev().copied().find(chat))
+        .or_else(|| {
+            app.layout
+                .all_kinds()
+                .collect::<Vec<_>>()
+                .into_iter()
+                .rev()
+                .find(chat)
+        })
 }
 
 /// Windows Find selected text can search.
@@ -687,14 +686,12 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
             match kind {
                 WindowKind::Session(id) => {
                     if let Some(vm) = app.sessions.get_mut(&id) {
-                        vm.collapsed = false;
                         append_quote(&mut vm.input, &text);
                         vm.focus_input = true;
                     }
                 }
                 WindowKind::MultiSession(id) => {
                     if let Some(vm) = app.multi_sessions.get_mut(&id) {
-                        vm.collapsed = false;
                         append_quote(&mut vm.input, &text);
                         vm.focus_input = true;
                     }
@@ -872,7 +869,7 @@ mod tests {
         app.focus(WindowKind::Editor(other));
 
         find_selected(&mut app, WindowKind::Editor(id), "bar");
-        assert_eq!(app.focused, Some(WindowKind::Editor(id)));
+        assert_eq!(app.focused(), Some(WindowKind::Editor(id)));
         assert_eq!(app.find.as_ref().map(|f| f.query.as_str()), Some("bar"));
 
         // With the bar already open, the query is replaced.

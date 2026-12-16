@@ -253,7 +253,7 @@ pub(super) fn focused_file(app: &App) -> Option<PathBuf> {
     if app.view != View::Workspace {
         return None;
     }
-    let WindowKind::Editor(id) = app.focused? else {
+    let WindowKind::Editor(id) = app.focused()? else {
         return None;
     };
     let path = app.editors.map.get(&id)?.path.as_deref()?;
@@ -324,6 +324,16 @@ pub(super) fn app_menu(app: &mut App, ui: &mut egui::Ui) {
         }
         ui.menu_button(icons::with(icons::NEW_SESSION, w.menu_sessions), |ui| {
             action_item(app, ui, w.menu_new_session, Action::NewSession);
+            if ui
+                .add_enabled(
+                    app.action_enabled(Action::NewSession),
+                    egui::Button::new(w.menu_new_session_window),
+                )
+                .clicked()
+            {
+                app.request_new_window(None);
+                app.run_action(Action::NewSession);
+            }
             action_item(app, ui, w.menu_new_multi_session, Action::NewMultiSession);
             action_item(app, ui, w.menu_new_terminal, Action::NewTerminal);
             action_item(app, ui, w.menu_open_session, Action::OpenPicker);

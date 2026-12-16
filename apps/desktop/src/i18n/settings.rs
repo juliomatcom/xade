@@ -43,9 +43,9 @@ pub struct Strings {
     pub keymap_toggle_auto: &'static str,
     /// Shortcut description: Dictate (voice input, focused session).
     pub keymap_toggle_voice: &'static str,
-    /// Shortcut description: Next window.
+    /// Shortcut description: Next tab of the focused window.
     pub keymap_next_window: &'static str,
-    /// Shortcut description: Previous window.
+    /// Shortcut description: Previous tab of the focused window.
     pub keymap_prev_window: &'static str,
     /// Shortcut description: Maximize / restore the focused window.
     pub keymap_maximize: &'static str,
@@ -63,7 +63,7 @@ pub struct Strings {
     pub keymap_open_settings: &'static str,
     /// Shortcut description: Close a modal.
     pub keymap_close_modal: &'static str,
-    /// Shortcut description: Focus window 1-9.
+    /// Shortcut description: Show tab 1-9 of the focused window.
     pub keymap_focus_window: &'static str,
     /// Shortcut group: sessions.
     pub keymap_group_sessions: &'static str,
@@ -194,14 +194,14 @@ pub const EN: Strings = Strings {
     keymap_quick_open: "Open file by name or path",
     keymap_reveal_in_sidebar: "Reveal file in sidebar",
     keymap_collapse_tree: "Collapse file tree",
-    keymap_close_window: "Close the focused window",
+    keymap_close_window: "Close the focused tab (and its window with the last one)",
     keymap_send: "Send prompt",
     keymap_send_other: "Send the other way while running (queue / steer)",
     keymap_stop: "Stop the current turn",
     keymap_toggle_auto: "Toggle Auto mode (focused session)",
     keymap_toggle_voice: "Dictate: start or stop voice input (focused session)",
-    keymap_next_window: "Next window",
-    keymap_prev_window: "Previous window",
+    keymap_next_window: "Next tab of the focused window",
+    keymap_prev_window: "Previous tab of the focused window",
     keymap_maximize: "Maximize / restore the focused window",
     keymap_retile: "Re-tile windows",
     keymap_toggle_sidebar: "Toggle the sidebar",
@@ -210,7 +210,7 @@ pub const EN: Strings = Strings {
     keymap_shortcuts: "Keyboard shortcuts",
     keymap_open_settings: "Open settings (settings.json)",
     keymap_close_modal: "Close a modal",
-    keymap_focus_window: "Focus window 1-9",
+    keymap_focus_window: "Show tab 1-9 of the focused window",
     keymap_group_sessions: "Sessions",
     keymap_group_files: "Files",
     keymap_group_chat: "Chat",

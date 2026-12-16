@@ -35,7 +35,12 @@ impl App {
 
     /// Reads again every `REFRESH` while the window is open and showing.
     pub(super) fn poll_database(&mut self, ctx: &egui::Context) {
-        let Some(vm) = self.database.as_ref().filter(|vm| !vm.collapsed) else {
+        let shown = self.layout.pane_of(WindowKind::Database).is_some_and(|id| {
+            self.layout
+                .pane(id)
+                .is_some_and(|p| !p.collapsed && p.active_tab() == Some(WindowKind::Database))
+        });
+        let Some(vm) = self.database.as_ref().filter(|_| shown) else {
             return;
         };
         if vm.in_flight {

@@ -904,14 +904,14 @@ fn a_scheduled_run_starts_without_a_window_until_the_user_opens_it() {
     let mut session = crate::chat::composer::test_support::vm(String::new()).session;
     session.schedule_status = Some(xade_core::ScheduleStatus::Running);
     let id = session.id;
-    let windows = app.open_windows.clone();
+    let windows: Vec<WindowKind> = app.layout.all_kinds().collect();
 
     app.on_app_event(AppEvent {
         session_id: Some(id),
         kind: AppEventKind::SessionCreated(session.clone()),
     });
     assert!(!app.sessions.contains_key(&id));
-    assert_eq!(app.open_windows, windows);
+    assert_eq!(app.layout.all_kinds().collect::<Vec<_>>(), windows);
 
     // The run's own events, and its closing, find no window and change nothing.
     for status in [SessionStatus::Streaming, SessionStatus::Closed] {
@@ -921,7 +921,7 @@ fn a_scheduled_run_starts_without_a_window_until_the_user_opens_it() {
         });
     }
     assert!(!app.sessions.contains_key(&id));
-    assert_eq!(app.open_windows, windows);
+    assert_eq!(app.layout.all_kinds().collect::<Vec<_>>(), windows);
 
     // The manager answers an Open of a run still going with its history.
     app.on_app_event(AppEvent {
@@ -932,7 +932,7 @@ fn a_scheduled_run_starts_without_a_window_until_the_user_opens_it() {
         },
     });
     assert!(app.sessions.contains_key(&id));
-    assert!(app.open_windows.contains(&WindowKind::Session(id)));
+    assert!(app.layout.contains_kind(WindowKind::Session(id)));
 
     app.on_app_event(AppEvent {
         session_id: None,

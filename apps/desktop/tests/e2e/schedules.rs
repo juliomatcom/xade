@@ -159,7 +159,7 @@ fn a_task_run_by_hand_ends_on_a_home_card_that_opens_as_a_chat() {
     });
     x.wait_for("the chat box", |ui| {
         ui.query_all_by_role(egui::accesskit::Role::MultilineTextInput)
-            .nth(1)
+            .next()
             .is_some()
     });
     x.write_where("Say hello.", "thanks");

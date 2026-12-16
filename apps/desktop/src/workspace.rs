@@ -6,7 +6,10 @@ pub mod file_ops;
 pub mod file_tree;
 pub mod find;
 pub mod git;
+pub mod layout;
 pub mod scope;
+pub mod tab_bar;
+pub mod tab_drag;
 pub mod terminal;
 
 use std::collections::HashMap;
@@ -15,7 +18,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use egui::{Id, Order, Rect};
+use egui::{Id, Order, Rect, Sense};
 use tokio::sync::mpsc::UnboundedSender;
 use xade_core::{AgentProvider, MultiSessionId, ProviderId, SessionId};
 use xade_runtime::ManagerCmd;
@@ -31,6 +34,8 @@ use crate::windows::multi::{self, MultiSessionVm};
 use crate::windows::session;
 use crate::workspace::diff::modal::{self, ModalAction};
 use crate::workspace::editor::{EditorId, EditorVm};
+use crate::workspace::layout::PaneId;
+use crate::workspace::tab_bar::{TabIcon, TabInfo, TAB_BAR_HEIGHT};
 use crate::workspace::terminal::{TerminalId, TerminalVm};
 
 #[cfg(test)]
@@ -44,8 +49,8 @@ use window::*;
 const GAP: f32 = 6.0;
 const DEFAULT_SIZE: [f32; 2] = [520.0, 640.0];
 const CASCADE: f32 = 28.0;
-/// Smallest tile `tile_rects` makes while the area allows it.
-const MIN_TILE: [f32; 2] = [380.0, 300.0];
+/// Thickness of a splitter's hit area, centered on the gap between two panes.
+const SPLITTER_HIT: f32 = 12.0;
 /// How far a window may drift from its tile before auto-tiling turns off.
 const MOVE_TOLERANCE: f32 = 3.0;
 /// How long after the sidebar stops moving before windows re-tile.
@@ -79,8 +84,9 @@ impl WindowKind {
     }
 }
 
-pub fn win_id(kind: WindowKind) -> Id {
-    Id::unique(kind)
+/// The `egui::Window` of a pane.
+pub fn pane_win_id(id: PaneId) -> Id {
+    Id::unique(("pane", id))
 }
 
 /// A window's state while it is taken out of `App` for drawing.
@@ -96,59 +102,12 @@ enum Taken {
     Database(Box<DatabaseVm>),
 }
 
-type Geom<'a> = (&'a mut bool, &'a mut Option<Rect>, &'a mut Option<Rect>);
-
-impl Taken {
-    /// `(collapsed, window_rect, apply_rect)` of any window kind.
-    fn geom(&mut self) -> Geom<'_> {
-        match self {
-            Taken::Session(vm) => (&mut vm.collapsed, &mut vm.window_rect, &mut vm.apply_rect),
-            Taken::Multi { vm, .. } => (&mut vm.collapsed, &mut vm.window_rect, &mut vm.apply_rect),
-            Taken::Editor(vm) => (&mut vm.collapsed, &mut vm.window_rect, &mut vm.apply_rect),
-            Taken::Terminal(_, vm) => (&mut vm.collapsed, &mut vm.window_rect, &mut vm.apply_rect),
-            Taken::Guide(vm) => (&mut vm.collapsed, &mut vm.window_rect, &mut vm.apply_rect),
-            Taken::Database(vm) => (&mut vm.collapsed, &mut vm.window_rect, &mut vm.apply_rect),
-        }
-    }
-}
-
-pub(crate) fn geom_of(app: &mut App, kind: WindowKind) -> Option<Geom<'_>> {
-    match kind {
-        WindowKind::Session(id) => app
-            .sessions
-            .get_mut(&id)
-            .map(|vm| (&mut vm.collapsed, &mut vm.window_rect, &mut vm.apply_rect)),
-        WindowKind::MultiSession(id) => app
-            .multi_sessions
-            .get_mut(&id)
-            .map(|vm| (&mut vm.collapsed, &mut vm.window_rect, &mut vm.apply_rect)),
-        WindowKind::Editor(id) => app
-            .editors
-            .map
-            .get_mut(&id)
-            .map(|vm| (&mut vm.collapsed, &mut vm.window_rect, &mut vm.apply_rect)),
-        WindowKind::Terminal(id) => app
-            .terminals
-            .get_mut(id)
-            .map(|vm| (&mut vm.collapsed, &mut vm.window_rect, &mut vm.apply_rect)),
-        WindowKind::Guide => app
-            .guide
-            .as_mut()
-            .map(|vm| (&mut vm.collapsed, &mut vm.window_rect, &mut vm.apply_rect)),
-        WindowKind::Database => app
-            .database
-            .as_mut()
-            .map(|vm| (&mut vm.collapsed, &mut vm.window_rect, &mut vm.apply_rect)),
-    }
-}
-
 /// What session views need from `App` while their `SessionVm` is borrowed out of it.
 pub struct Env<'a> {
     pub cmd_tx: &'a UnboundedSender<ManagerCmd>,
     pub providers: &'a [Arc<dyn AgentProvider>],
     /// Providers a session can be forked to: every available one.
     pub fork_targets: &'a [ProviderId],
-    pub maximized: Option<SessionId>,
     pub send_mode: SendMode,
     /// When true, plain Enter sends the prompt and Shift+Enter inserts a newline.
     pub send_on_enter: bool,
@@ -164,28 +123,198 @@ pub struct Env<'a> {
     pub presnap: Option<&'a crate::app::PreSnap>,
 }
 
+/// Builds the `Env` of a window from `App`'s fields, so the borrow stays on those fields and
+/// leaves the others (`md_cache`, the layout) free.
+macro_rules! env {
+    ($app:expr, $fork_targets:expr, $ide:expr, $focused:expr, $presnap:expr) => {
+        Env {
+            cmd_tx: &$app.cmd_tx,
+            providers: &$app.providers,
+            fork_targets: $fork_targets,
+            send_mode: $app.config.send_while_running,
+            send_on_enter: $app.config.send_on_enter,
+            break_all: $app.config.input_break_all,
+            ide_context: $ide,
+            focused: $focused,
+            media: &$app.media,
+            presnap: Some($presnap),
+        }
+    };
+}
+
+/// What each tab of a pane shows, read before the active window's state is taken out of `App`.
+fn tab_infos(app: &App, tabs: &[WindowKind]) -> Vec<TabInfo> {
+    let tw = &crate::i18n::t().windows;
+    let tt = &crate::i18n::t().workspace;
+    tabs.iter()
+        .map(|&kind| {
+            let (title, icon, close_tip) = match kind {
+                WindowKind::Session(id) => match app.sessions.get(&id) {
+                    Some(vm) => (
+                        if vm.session.title.is_empty() {
+                            tw.session_untitled.to_string()
+                        } else {
+                            vm.session.title.clone()
+                        },
+                        TabIcon::Session {
+                            status: vm.status.clone(),
+                            provider: Some(vm.session.provider_id),
+                        },
+                        tw.session_close,
+                    ),
+                    None => (
+                        tw.session_untitled.to_string(),
+                        TabIcon::Guide,
+                        tw.session_close,
+                    ),
+                },
+                WindowKind::MultiSession(id) => match app.multi_sessions.get(&id) {
+                    Some(vm) => (
+                        if vm.multi.title.is_empty() {
+                            tw.home_new_multi_session.to_string()
+                        } else {
+                            vm.multi.title.clone()
+                        },
+                        TabIcon::Multi {
+                            status: vm.aggregate_status(&app.sessions),
+                        },
+                        tw.multi_close,
+                    ),
+                    None => (
+                        tw.home_new_multi_session.to_string(),
+                        TabIcon::Guide,
+                        tw.multi_close,
+                    ),
+                },
+                WindowKind::Editor(id) => match app.editors.map.get(&id) {
+                    Some(vm) => (
+                        vm.title(),
+                        TabIcon::Editor { dirty: vm.dirty },
+                        tt.editor_close_file,
+                    ),
+                    None => (
+                        String::new(),
+                        TabIcon::Editor { dirty: false },
+                        tt.editor_close_file,
+                    ),
+                },
+                WindowKind::Terminal(id) => (
+                    app.terminals
+                        .get(id)
+                        .map(|vm| vm.title.clone())
+                        .unwrap_or_default(),
+                    TabIcon::Terminal,
+                    tt.term_close,
+                ),
+                WindowKind::Guide => (tw.guide_title.to_string(), TabIcon::Guide, tw.guide_close),
+                WindowKind::Database => (tw.db_title.to_string(), TabIcon::Database, tw.db_close),
+            };
+            TabInfo {
+                kind,
+                title,
+                icon,
+                close_tip,
+            }
+        })
+        .collect()
+}
+
+/// Draws and drags the splitters between tiled panes; returns whether a ratio changed. Only
+/// while tiling is automatic and no pane is maximized.
+fn splitters(app: &mut App, ctx: &egui::Context, area: Rect) -> bool {
+    if !app.tiling.auto || app.layout.maximized_pane.is_some() {
+        return false;
+    }
+    let Some(tree) = app.layout.tree.as_ref() else {
+        return false;
+    };
+    let handles = tree.splitters(area, GAP);
+    let mut changed = false;
+    for h in handles {
+        let horizontal = h.axis == layout::SplitAxis::Horizontal;
+        // Wider than the gap, so it is easy to grab and wins over the windows' resize edges.
+        let grow = ((SPLITTER_HIT - GAP) / 2.0).max(0.0);
+        let hit = if horizontal {
+            h.rect.expand2(egui::vec2(grow, 0.0))
+        } else {
+            h.rect.expand2(egui::vec2(0.0, grow))
+        };
+        let id = Id::unique(("splitter", h.path.clone()));
+        let resp = egui::Area::new(id)
+            .order(Order::Middle)
+            .fixed_pos(hit.min)
+            .interactable(true)
+            .show(ctx, |ui| {
+                let (_, resp) = ui.allocate_exact_size(hit.size(), Sense::click_and_drag());
+                if resp.hovered() || resp.dragged() {
+                    ui.painter()
+                        .rect_filled(h.rect, 0.0, theme::accent().gamma_multiply(0.6));
+                }
+                resp
+            })
+            .inner;
+        let icon = if horizontal {
+            egui::CursorIcon::ResizeHorizontal
+        } else {
+            egui::CursorIcon::ResizeVertical
+        };
+        let resp = resp.on_hover_cursor(icon);
+        let ratio = if resp.double_clicked() {
+            Some(0.5)
+        } else if resp.dragged() {
+            ctx.pointer_interact_pos().map(|p| {
+                let (pos, min, len) = if horizontal {
+                    (p.x, h.parent_rect.min.x, h.parent_rect.width())
+                } else {
+                    (p.y, h.parent_rect.min.y, h.parent_rect.height())
+                };
+                (pos - min - GAP / 2.0) / (len - GAP).max(1.0)
+            })
+        } else {
+            None
+        };
+        if let Some(r) = ratio {
+            changed |= app.layout.set_split_ratio(&h.path, r);
+        }
+        // Above the windows' resize edges from the next frame on.
+        ctx.move_to_top(egui::LayerId::new(Order::Middle, id));
+    }
+    changed
+}
+
 pub fn show(app: &mut App, ui: &mut egui::Ui) {
     let ctx = ui.ctx().clone();
     let area = ui.available_rect_before_wrap();
-    let kinds: Vec<WindowKind> = app
-        .open_windows
+    // A pane shows its active tab; a tab whose window is gone is not drawn.
+    let pane_ids: Vec<PaneId> = app
+        .layout
+        .panes
         .iter()
-        .copied()
-        .filter(|k| app.window_exists(*k))
+        .filter(|p| p.active_tab().is_some_and(|k| app.window_exists(k)))
+        .map(|p| p.id)
         .collect();
-    if kinds.is_empty() {
+    if pane_ids.is_empty() {
         ui.label(
             egui::RichText::new(crate::i18n::t().workspace.workspace_opening_session)
                 .color(theme::text_muted()),
         );
         return;
     }
-    let tiles = layout(
-        area,
-        kinds.len(),
-        app.maximized
-            .and_then(|m| kinds.iter().position(|k| *k == m)),
-    );
+    if splitters(app, &ctx, area) {
+        app.save_windows();
+    }
+    let tiles: HashMap<PaneId, (Rect, bool)> = app
+        .layout
+        .tree
+        .as_ref()
+        .map(|t| {
+            t.layout_with_maximize(area, GAP, TAB_BAR_HEIGHT, app.layout.maximized_pane)
+                .into_iter()
+                .map(|(id, rect, collapsed)| (id, (rect, collapsed)))
+                .collect()
+        })
+        .unwrap_or_default();
+    let tile_rect = |id: PaneId| tiles.get(&id).map_or(area, |t| t.0);
     let sidebar_retile = app.tiling.poll_sidebar(area.left(), Instant::now());
     if let SidebarRetile::Waiting(wait) = sidebar_retile {
         ctx.request_repaint_after(wait);
@@ -199,23 +328,48 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         differs(app.tiling.area, area)
     };
     let retile = app.tiling.auto
-        && (app.tiling.ids != kinds || area_changed || app.tiling.area.is_negative());
+        && (app.tiling.pane_ids != pane_ids
+            || app.tiling.maximized != app.layout.maximized_pane
+            || app.tiling.tree_rev != app.layout.tree_rev
+            || area_changed
+            || app.tiling.area.is_negative());
     if retile {
-        app.tiling.ids = kinds.clone();
+        app.tiling.pane_ids = pane_ids.clone();
+        app.tiling.maximized = app.layout.maximized_pane;
+        app.tiling.tree_rev = app.layout.tree_rev;
         app.tiling.area = area;
         app.tiling.sidebar_moved_at = None;
-        for (kind, (rect, collapsed)) in kinds.iter().zip(&tiles) {
-            if let Some((c, _, apply)) = geom_of(app, *kind) {
-                *apply = Some(*rect);
-                *c = *collapsed;
+        for pane in &mut app.layout.panes {
+            if let Some((rect, collapsed)) = tiles.get(&pane.id) {
+                pane.apply_rect = Some(*rect);
+                pane.collapsed = *collapsed;
             }
         }
     }
 
-    if let Some(WindowKind::Session(_) | WindowKind::MultiSession(_)) = app.focused {
-        app.last_chat = app.focused;
+    // A shell that is not on screen has no focus to keep.
+    let hidden: Vec<TerminalId> = app
+        .layout
+        .panes
+        .iter()
+        .flat_map(|p| {
+            p.tabs.iter().enumerate().filter_map(move |(i, k)| match k {
+                WindowKind::Terminal(id) if p.collapsed || i != p.active => Some(*id),
+                _ => None,
+            })
+        })
+        .collect();
+    for id in hidden {
+        if let Some(vm) = app.terminals.get_mut(id) {
+            vm.hidden();
+        }
     }
-    if let Some(WindowKind::Editor(id)) = app.focused {
+
+    let focused_kind = app.focused();
+    if let Some(WindowKind::Session(_) | WindowKind::MultiSession(_)) = focused_kind {
+        app.last_chat = focused_kind;
+    }
+    if let Some(WindowKind::Editor(id)) = focused_kind {
         app.editors.last_focused = Some(id);
     }
     let ide_context = app.editors.ide_context();
@@ -237,6 +391,11 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     let mut reveals = Vec::new();
     let mut explorers = Vec::new();
     let mut toggle_max = None;
+    let mut activations = Vec::new();
+    let mut new_session = None;
+    let mut geoms = Vec::new();
+    let mut new_drag = None;
+    let mut moves = Vec::new();
     let mut user_moved = false;
     let mut pressed = None;
     let mut prev_min = area.min;
@@ -269,6 +428,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         Some(_) => guide::rows(app),
         None => Vec::new(),
     };
+    let can_new_session = app.home.scope.is_some() && app.new_provider().is_some();
     let mut guide_action = None;
     let writer_alive = app.writer.is_alive();
     let mut refresh_database = false;
@@ -276,66 +436,79 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     let mut edit_team = None;
     let mut promote_multi = None;
     let mut review = None;
-    for (i, kind) in kinds.iter().enumerate() {
-        let taken = match *kind {
-            WindowKind::Session(id) => app
-                .sessions
-                .remove(&id)
-                .map(|vm| Taken::Session(Box::new(vm))),
-            WindowKind::MultiSession(id) => app.multi_sessions.remove(&id).map(|vm| {
-                let mut members = HashMap::with_capacity(vm.member_ids.len());
-                for &sid in &vm.member_ids {
-                    if let Some(m) = app.sessions.remove(&sid) {
-                        members.insert(sid, m);
-                    }
-                }
-                Taken::Multi {
-                    vm: Box::new(vm),
-                    members,
-                }
-            }),
-            WindowKind::Editor(id) => app
-                .editors
-                .map
-                .remove(&id)
-                .map(|vm| Taken::Editor(Box::new(vm))),
-            WindowKind::Terminal(id) => app
-                .terminals
-                .remove(id)
-                .map(|vm| Taken::Terminal(id, Box::new(vm))),
-            WindowKind::Guide => app.guide.take().map(Taken::Guide),
-            WindowKind::Database => app.database.take().map(|vm| Taken::Database(Box::new(vm))),
-        };
-        let Some(mut taken) = taken else {
+    for (i, pane_id) in pane_ids.iter().enumerate() {
+        let pane_id = *pane_id;
+        let Some(pane) = app.layout.pane_mut(pane_id) else {
             continue;
         };
+        let applying = pane.apply_rect.take();
+        let Some(kind) = pane.active_tab() else {
+            continue;
+        };
+        let (tabs, active_idx, collapsed, mut window_rect) = (
+            pane.tabs.clone(),
+            pane.active,
+            pane.collapsed,
+            pane.window_rect,
+        );
+        let tab_infos = tab_infos(app, &tabs);
+        let taken = if collapsed {
+            None
+        } else {
+            match kind {
+                WindowKind::Session(id) => app
+                    .sessions
+                    .remove(&id)
+                    .map(|vm| Taken::Session(Box::new(vm))),
+                WindowKind::MultiSession(id) => app.multi_sessions.remove(&id).map(|vm| {
+                    let mut members = HashMap::with_capacity(vm.member_ids.len());
+                    for &sid in &vm.member_ids {
+                        if let Some(m) = app.sessions.remove(&sid) {
+                            members.insert(sid, m);
+                        }
+                    }
+                    Taken::Multi {
+                        vm: Box::new(vm),
+                        members,
+                    }
+                }),
+                WindowKind::Editor(id) => app
+                    .editors
+                    .map
+                    .remove(&id)
+                    .map(|vm| Taken::Editor(Box::new(vm))),
+                WindowKind::Terminal(id) => app
+                    .terminals
+                    .remove(id)
+                    .map(|vm| Taken::Terminal(id, Box::new(vm))),
+                WindowKind::Guide => app.guide.take().map(Taken::Guide),
+                WindowKind::Database => app.database.take().map(|vm| Taken::Database(Box::new(vm))),
+            }
+        };
+        let mut taken = taken;
         let text_options = editor::TextOptions {
             show_whitespace: app.config.show_whitespace,
             word_wrap: app.config.word_wrap,
             insert_spaces: app.config.insert_spaces,
             tab_size: app.config.tab_size,
         };
-        let focused = app.focused == Some(*kind);
-        let env = Env {
-            cmd_tx: &app.cmd_tx,
-            providers: &app.providers,
-            fork_targets: &fork_targets,
-            maximized: app.maximized.and_then(WindowKind::session),
-            send_mode: app.config.send_while_running,
-            send_on_enter: app.config.send_on_enter,
-            break_all: app.config.input_break_all,
-            ide_context: ide_context.as_deref(),
+        let focused = app.layout.focused_pane == Some(pane_id);
+        let env = env!(
+            app,
+            &fork_targets,
+            ide_context.as_deref(),
             focused,
-            media: &app.media,
-            presnap: Some(&presnap),
-        };
-        let is_maximized = app.maximized == Some(*kind);
-        let collapsed = *taken.geom().0;
-        let wid = win_id(*kind);
-        let known_rect = ctx.memory(|m| m.area_rect(wid)).or(*taken.geom().1);
+            &presnap
+        );
+        let is_maximized = app.layout.maximized_pane == Some(pane_id);
+        let wid = pane_win_id(pane_id);
+        let known_rect = ctx.memory(|m| m.area_rect(wid)).or(window_rect);
         // Decide movability at press (or hover) and latch it until release so moving or resizing
         // the window away from `press_origin` never cancels an in-flight drag.
         let latch_id = wid.with("drag_allowed");
+        let zones: Vec<Rect> = ctx
+            .data(|d| d.get_temp(wid.with("tab_zones")))
+            .unwrap_or_default();
         let movable = if non_primary_down {
             false
         } else if primary_down && !primary_pressed {
@@ -349,12 +522,11 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                 hover_pos,
                 press_origin,
                 primary_down,
-                non_primary_down,
+                &zones,
             );
             ctx.data_mut(|d| d.insert_temp(latch_id, allowed));
             allowed
         };
-        let applying = taken.geom().2.take();
         let default_pos = if i > 0 {
             prev_min + egui::vec2(CASCADE, CASCADE)
         } else {
@@ -367,43 +539,51 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             | WindowKind::Database => theme::bg_window(),
             WindowKind::Editor(_) | WindowKind::Terminal(_) => theme::bg_file(),
         };
-        let win = window(
-            win_id(*kind),
-            fill,
+        let win = window(wid, fill, collapsed, movable, area, applying, default_pos);
+        let bar_state = tab_bar::TabBarState {
+            tabs: &tab_infos,
+            active: active_idx,
+            pane_id,
+            focused,
             collapsed,
-            movable,
-            area,
-            applying,
-            default_pos,
-        );
+            maximized: is_maximized,
+            can_new_session,
+            fill,
+        };
         let mut out = session::ViewOut::default();
+        let mut bar_out = tab_bar::TabBarOut::default();
         let shown = catch_unwind(AssertUnwindSafe(|| {
-            win.show(&ctx, |ui| match &mut taken {
-                Taken::Session(vm) => out = session::show(ui, vm, &mut app.md_cache, &env),
-                Taken::Multi { vm, members } => {
-                    out = multi::show(ui, vm, members, &mut app.md_cache, &env, is_maximized);
-                }
-                Taken::Editor(vm) => {
-                    let o = editor::show(
-                        ui,
-                        vm,
-                        &mut app.md_cache,
-                        is_maximized,
-                        focused,
-                        text_options,
-                    );
-                    out = o.view;
-                    errors.extend(o.error);
-                    highlights.extend(o.highlight);
-                }
-                Taken::Terminal(id, vm) => {
-                    out = terminal::view::show(ui, *id, vm, is_maximized, focused);
-                }
-                Taken::Guide(vm) => {
-                    out = guide::show(ui, vm, &guide_rows, is_maximized, focused);
-                }
-                Taken::Database(vm) => {
-                    out = database::show(ui, vm, writer_alive, is_maximized, focused);
+            win.show(&ctx, |ui| {
+                bar_out = egui::Panel::top(wid.with("tabs"))
+                    .exact_size(TAB_BAR_HEIGHT)
+                    .resizable(false)
+                    .show_separator_line(false)
+                    .frame(egui::Frame::NONE)
+                    .show(ui, |ui| tab_bar::show(ui, &bar_state))
+                    .inner;
+                match &mut taken {
+                    None => {}
+                    Some(Taken::Session(vm)) => {
+                        out = session::show(ui, vm, &mut app.md_cache, &env);
+                    }
+                    Some(Taken::Multi { vm, members }) => {
+                        out = multi::show(ui, vm, members, &mut app.md_cache, &env);
+                    }
+                    Some(Taken::Editor(vm)) => {
+                        let o = editor::show(ui, vm, &mut app.md_cache, text_options);
+                        out = o.view;
+                        errors.extend(o.error);
+                        highlights.extend(o.highlight);
+                    }
+                    Some(Taken::Terminal(id, vm)) => {
+                        out = terminal::view::show(ui, *id, vm, focused);
+                    }
+                    Some(Taken::Guide(vm)) => {
+                        out = guide::show(ui, vm, &guide_rows);
+                    }
+                    Some(Taken::Database(vm)) => {
+                        out = database::show(ui, vm, writer_alive);
+                    }
                 }
             })
         }));
@@ -412,86 +592,129 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             Err(payload) => {
                 // The window's state was taken out of `app`; put it back before the frame guard
                 // reports the panic, or the session would vanish from the UI.
-                match (taken, *kind) {
-                    (Taken::Session(vm), WindowKind::Session(id)) => {
+                match (taken, kind) {
+                    (Some(Taken::Session(vm)), WindowKind::Session(id)) => {
                         app.sessions.insert(id, *vm);
                     }
-                    (Taken::Multi { vm, members }, WindowKind::MultiSession(id)) => {
+                    (Some(Taken::Multi { vm, members }), WindowKind::MultiSession(id)) => {
                         app.sessions.extend(members);
                         app.multi_sessions.insert(id, *vm);
                     }
-                    (Taken::Editor(vm), WindowKind::Editor(id)) => {
+                    (Some(Taken::Editor(vm)), WindowKind::Editor(id)) => {
                         app.editors.map.insert(id, *vm);
                     }
-                    (Taken::Terminal(id, vm), _) => app.terminals.put(id, *vm),
-                    (Taken::Guide(vm), WindowKind::Guide) => app.guide = Some(vm),
-                    (Taken::Database(vm), WindowKind::Database) => app.database = Some(*vm),
+                    (Some(Taken::Terminal(id, vm)), _) => app.terminals.put(id, *vm),
+                    (Some(Taken::Guide(vm)), WindowKind::Guide) => app.guide = Some(vm),
+                    (Some(Taken::Database(vm)), WindowKind::Database) => {
+                        app.database = Some(*vm);
+                    }
                     _ => {}
                 }
                 resume_unwind(payload)
             }
         };
+        ctx.data_mut(|d| d.insert_temp(wid.with("tab_zones"), bar_out.zones.clone()));
         let mut collapsed = collapsed;
-        let mut window_rect = *taken.geom().1;
         if let Some(resp) = &resp {
             let rect = resp.response.rect;
             prev_min = rect.min;
             if applying.is_none() && !collapsed {
                 window_rect = Some(rect);
-                if app.tiling.auto && !retile && !sidebar_waiting && differs(rect, tiles[i].0) {
+                if app.tiling.auto
+                    && !retile
+                    && !sidebar_waiting
+                    && differs(rect, tile_rect(pane_id))
+                {
                     user_moved = true;
                 }
             }
             if press_layer == Some(resp.response.layer_id) {
-                pressed = Some(*kind);
+                pressed = Some(pane_id);
             }
+            geoms.push(tab_drag::PaneGeom {
+                id: pane_id,
+                rect,
+                bar: bar_out.bar.unwrap_or_else(|| {
+                    Rect::from_min_size(rect.min, egui::vec2(rect.width(), TAB_BAR_HEIGHT))
+                }),
+                collapsed,
+                tab_rects: bar_out.tab_rects.clone(),
+                tabs: tabs.len(),
+            });
         }
         let mut apply_rect = None;
-        if out.maximize {
-            toggle_max = Some(*kind);
-        } else if out.collapse && app.maximized.is_some_and(|m| m != *kind) {
+        if bar_out.maximize {
+            toggle_max = Some(pane_id);
+        } else if bar_out.collapse && app.layout.maximized_pane.is_some_and(|m| m != pane_id) {
             // Expanding a minimized window while another is maximized hands the maximize over.
-            toggle_max = Some(*kind);
-        } else if out.collapse {
-            let rect = window_rect.unwrap_or(tiles[i].0);
+            toggle_max = Some(pane_id);
+        } else if bar_out.collapse {
+            let rect = window_rect.unwrap_or(tile_rect(pane_id));
             apply_rect = Some(if collapsed {
                 rect
             } else {
-                Rect::from_min_size(rect.min, egui::vec2(rect.width(), session::HEADER_HEIGHT))
+                Rect::from_min_size(rect.min, egui::vec2(rect.width(), TAB_BAR_HEIGHT))
             });
             collapsed = !collapsed;
         }
-        if out.close {
-            closes.push(*kind);
+        if let Some(idx) = bar_out.activate {
+            activations.push((pane_id, idx));
         }
-        if let (true, WindowKind::Session(id)) = (out.reload, *kind) {
+        if let Some(k) = bar_out.close_tab {
+            closes.push(k);
+        }
+        if bar_out.close_window {
+            closes.extend(tabs.iter().copied());
+        }
+        if let Some(keep) = bar_out.close_others {
+            closes.extend(tabs.iter().copied().filter(|k| *k != keep));
+        }
+        if let Some((k, dir)) = bar_out.move_tab {
+            moves.push((pane_id, k, dir));
+        }
+        if let Some(k) = bar_out.drag_start {
+            let title = tab_infos
+                .iter()
+                .find(|t| t.kind == k)
+                .map(|t| t.title.clone())
+                .unwrap_or_default();
+            new_drag = Some(tab_drag::TabDrag {
+                from: pane_id,
+                kind: k,
+                title,
+            });
+        }
+        if bar_out.new_session {
+            new_session = Some(pane_id);
+        }
+        if let (true, WindowKind::Session(id)) = (out.reload, kind) {
             reloads.push(id);
         }
-        if let (Some(to), WindowKind::Session(id)) = (out.fork, *kind) {
+        if let (Some(to), WindowKind::Session(id)) = (out.fork, kind) {
             forks.push((id, to));
         }
-        if let (true, WindowKind::Session(id)) = (out.promote_multi, *kind) {
+        if let (true, WindowKind::Session(id)) = (out.promote_multi, kind) {
             promote_multi = Some(id);
         }
-        if let (Some(by), WindowKind::Session(id)) = (out.review, *kind) {
+        if let (Some(by), WindowKind::Session(id)) = (out.review, kind) {
             review = Some((id, by));
         }
-        if let (Some(title), WindowKind::Session(id)) = (out.rename.as_deref(), *kind) {
+        if let (Some(title), WindowKind::Session(id)) = (out.rename.as_deref(), kind) {
             renames.push((id, title.to_string()));
         }
-        if let (Some(title), WindowKind::MultiSession(id)) = (out.rename.take(), *kind) {
+        if let (Some(title), WindowKind::MultiSession(id)) = (out.rename.take(), kind) {
             multi_renames.push((id, title));
         }
         if out.attach && matches!(kind, WindowKind::Session(_) | WindowKind::MultiSession(_)) {
-            attaches.push(*kind);
+            attaches.push(kind);
         }
         if let Some(img) = out.pasted_image.take() {
             if matches!(kind, WindowKind::Session(_) | WindowKind::MultiSession(_)) {
-                images.push((*kind, img));
+                images.push((kind, img));
             }
         }
         if out.index_files && matches!(kind, WindowKind::Session(_) | WindowKind::MultiSession(_)) {
-            indexes.push(*kind);
+            indexes.push(kind);
         }
         chat_links.extend(out.open_file.take());
         reveals.extend(out.reveal_in_sidebar.take());
@@ -500,76 +723,61 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         refresh_database |= out.refresh_database;
         export_backup |= out.export_backup;
         edit_team = edit_team.or(out.edit_team);
-        {
-            let (c, w, a) = taken.geom();
-            *c = collapsed;
-            *w = window_rect;
+        if let Some(pane) = app.layout.pane_mut(pane_id) {
+            pane.collapsed = collapsed;
+            pane.window_rect = window_rect;
             if apply_rect.is_some() {
-                *a = apply_rect;
+                pane.apply_rect = apply_rect;
             }
         }
         match taken {
-            Taken::Session(vm) => {
-                if let WindowKind::Session(id) = *kind {
+            None => {}
+            Some(Taken::Session(vm)) => {
+                if let WindowKind::Session(id) = kind {
                     app.sessions.insert(id, *vm);
                     if let Some(vm) = app.sessions.get_mut(&id) {
-                        let env = Env {
-                            cmd_tx: &app.cmd_tx,
-                            providers: &app.providers,
-                            fork_targets: &fork_targets,
-                            maximized: app.maximized.and_then(WindowKind::session),
-                            send_mode: app.config.send_while_running,
-                            send_on_enter: app.config.send_on_enter,
-                            break_all: app.config.input_break_all,
-                            ide_context: ide_context.as_deref(),
+                        let env = env!(
+                            app,
+                            &fork_targets,
+                            ide_context.as_deref(),
                             focused,
-                            media: &app.media,
-                            presnap: Some(&presnap),
-                        };
+                            &presnap
+                        );
                         opens.extend(diff_modal_for(&ctx, id, vm, &env));
                     }
                 }
             }
-            Taken::Multi { vm, members } => {
-                if let WindowKind::MultiSession(id) = *kind {
+            Some(Taken::Multi { vm, members }) => {
+                if let WindowKind::MultiSession(id) = kind {
                     let ordered_ids = vm.member_ids.clone();
-                    let show_diff = !vm.collapsed;
                     app.sessions.extend(members);
                     app.multi_sessions.insert(id, *vm);
-                    if show_diff {
-                        // Draw at most one diff modal per frame in deterministic roster order.
-                        for sid in ordered_ids {
-                            if app.sessions.get(&sid).is_some_and(|m| m.diff.is_some()) {
-                                if let Some(m) = app.sessions.get_mut(&sid) {
-                                    let env = Env {
-                                        cmd_tx: &app.cmd_tx,
-                                        providers: &app.providers,
-                                        fork_targets: &fork_targets,
-                                        maximized: app.maximized.and_then(WindowKind::session),
-                                        send_mode: app.config.send_while_running,
-                                        send_on_enter: app.config.send_on_enter,
-                                        break_all: app.config.input_break_all,
-                                        ide_context: ide_context.as_deref(),
-                                        focused,
-                                        media: &app.media,
-                                        presnap: Some(&presnap),
-                                    };
-                                    opens.extend(diff_modal_for(&ctx, sid, m, &env));
-                                }
-                                break;
+                    // Draw at most one diff modal per frame in deterministic roster order.
+                    for sid in ordered_ids {
+                        if app.sessions.get(&sid).is_some_and(|m| m.diff.is_some()) {
+                            if let Some(m) = app.sessions.get_mut(&sid) {
+                                let env = env!(
+                                    app,
+                                    &fork_targets,
+                                    ide_context.as_deref(),
+                                    focused,
+                                    &presnap
+                                );
+                                opens.extend(diff_modal_for(&ctx, sid, m, &env));
                             }
+                            break;
                         }
                     }
                 }
             }
-            Taken::Editor(vm) => {
-                if let WindowKind::Editor(id) = *kind {
+            Some(Taken::Editor(vm)) => {
+                if let WindowKind::Editor(id) = kind {
                     app.editors.map.insert(id, *vm);
                 }
             }
-            Taken::Terminal(id, vm) => app.terminals.put(id, *vm),
-            Taken::Guide(vm) => app.guide = Some(vm),
-            Taken::Database(vm) => app.database = Some(*vm),
+            Some(Taken::Terminal(id, vm)) => app.terminals.put(id, *vm),
+            Some(Taken::Guide(vm)) => app.guide = Some(vm),
+            Some(Taken::Database(vm)) => app.database = Some(*vm),
         }
     }
     for job in highlights {
@@ -582,38 +790,47 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         ));
     }
 
-    if let Some(kind) = toggle_max {
-        app.maximized = if app.maximized == Some(kind) {
+    for (pane_id, idx) in activations {
+        if let Some(kind) = app.layout.focus_tab_index(pane_id, idx) {
+            app.request_composer_focus(kind);
+        }
+    }
+    if let Some(id) = toggle_max {
+        app.layout.maximized_pane = if app.layout.maximized_pane == Some(id) {
             None
         } else {
-            Some(kind)
+            Some(id)
         };
         app.tiling.retile();
-        app.raise = Some(kind);
+        app.raise = Some(id);
     }
     if user_moved && toggle_max.is_none() {
         app.tiling.auto = false;
     }
-    if let Some(kind) = pressed {
-        let changed = app.focused != Some(kind);
-        app.focused = Some(kind);
+    if let Some(id) = pressed {
+        let changed = app.layout.focused_pane != Some(id);
+        app.layout.focus_pane(id);
         if changed {
-            app.request_composer_focus(kind);
+            if let Some(kind) = app.layout.pane(id).and_then(|p| p.active_tab()) {
+                app.request_composer_focus(kind);
+            }
             ctx.request_repaint();
         }
     }
-    if let Some(kind) = app.raise.take() {
-        ctx.move_to_top(egui::LayerId::new(Order::Middle, win_id(kind)));
+    if let Some(id) = app.raise.take() {
+        ctx.move_to_top(egui::LayerId::new(Order::Middle, pane_win_id(id)));
     }
-    for kind in closes {
-        match kind {
-            WindowKind::Session(id) => app.close_session(id),
-            WindowKind::MultiSession(id) => app.close_multi_session(id),
-            WindowKind::Editor(id) => app.request_close_editor(id),
-            WindowKind::Terminal(id) => app.close_terminal(id),
-            WindowKind::Guide => app.close_guide(),
-            WindowKind::Database => app.close_database(),
-        }
+    app.close_tabs(closes);
+    for (pane, kind, dir) in moves {
+        app.move_tab_to_window(pane, kind, dir);
+    }
+    if new_drag.is_some() {
+        app.tab_drag = new_drag;
+    }
+    tab_drag::drive(app, &ctx, geoms);
+    if let Some(pane) = new_session {
+        app.layout.focus_pane(pane);
+        app.run_action(crate::settings::keymap::Action::NewSession);
     }
     if let Some(team) = edit_team {
         app.open_teams(Some(team), Tab::Members);

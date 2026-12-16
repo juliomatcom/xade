@@ -1,7 +1,7 @@
 //! The "Get started" window, opened at startup when no agent CLI is usable and from the menu: how
 //! to install and sign in to each one, then the way to a first session.
 
-use egui::{Align, Layout, Margin, Rect, RichText};
+use egui::{Align, Layout, Margin, RichText};
 use xade_core::{ProviderError, ProviderId};
 
 use crate::app::App;
@@ -18,11 +18,7 @@ const STEP_WIDTH: f32 = 64.0;
 
 /// The window's geometry; what it shows is read from the preflights every frame.
 #[derive(Default)]
-pub struct GuideVm {
-    pub collapsed: bool,
-    pub window_rect: Option<Rect>,
-    pub apply_rect: Option<Rect>,
-}
+pub struct GuideVm {}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GuideAction {
@@ -133,32 +129,12 @@ pub fn rows(app: &App) -> Vec<Row> {
         .collect()
 }
 
-pub fn show(
-    ui: &mut egui::Ui,
-    vm: &GuideVm,
-    rows: &[Row],
-    maximized: bool,
-    focused: bool,
-) -> ViewOut {
+pub fn show(ui: &mut egui::Ui, _vm: &GuideVm, rows: &[Row]) -> ViewOut {
     let t = &crate::i18n::t().windows;
     let mut out = ViewOut::default();
-    header::header(
-        ui,
-        header::HeaderState {
-            maximized,
-            collapsed: vm.collapsed,
-            focused,
-        },
-        t.guide_close,
-        &mut out,
-        &|ui| controls::header_badge(ui, t.guide_badge),
-        |ui| {
-            ui.add(egui::Label::new(RichText::new(t.guide_title).strong()).truncate());
-        },
-    );
-    if vm.collapsed {
-        return out;
-    }
+    header::header(ui, &|ui| controls::header_badge(ui, t.guide_badge), |ui| {
+        ui.add(egui::Label::new(RichText::new(t.guide_title).strong()).truncate());
+    });
     egui::ScrollArea::vertical()
         .auto_shrink([false, false])
         .show(ui, |ui| {
@@ -335,7 +311,7 @@ mod tests {
         let ctx = egui::Context::default();
         crate::settings::theme::apply(&ctx);
         let input = || egui::RawInput {
-            screen_rect: Some(Rect::from_min_size(
+            screen_rect: Some(egui::Rect::from_min_size(
                 egui::Pos2::ZERO,
                 egui::vec2(1000.0, 900.0),
             )),
@@ -343,7 +319,7 @@ mod tests {
         };
         let vm = GuideVm::default();
         let draw = |ui: &mut egui::Ui| {
-            show(ui, &vm, rows, false, true);
+            show(ui, &vm, rows);
         };
         ctx.run_ui(input(), draw).textures_delta.clear();
         let mut out = ctx.run_ui(input(), draw);

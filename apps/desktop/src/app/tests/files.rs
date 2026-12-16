@@ -351,8 +351,7 @@ fn reveal_file_expands_ancestors_shows_sidebar_and_collapse_clears() {
     let eid = app
         .editors
         .create(Some(deep_file.clone()), "fn main() {}".into());
-    app.open_windows.push(WindowKind::Editor(eid));
-    app.focused = Some(WindowKind::Editor(eid));
+    app.layout.add_tab(WindowKind::Editor(eid));
     app.view = View::Workspace;
     app.sidebar_visible = false;
 

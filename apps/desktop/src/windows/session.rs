@@ -20,10 +20,6 @@ pub const HEADER_HEIGHT: f32 = 36.0;
 
 #[derive(Default)]
 pub struct ViewOut {
-    pub close: bool,
-    pub collapse: bool,
-    /// Toggles maximize for this window.
-    pub maximize: bool,
     /// Close the session and reopen it with what other processes wrote.
     pub reload: bool,
     /// A file path clicked in the transcript, to open in Xade Code's editor.
@@ -65,9 +61,6 @@ pub fn show(
     let mut out = ViewOut::default();
     sync_reviewers(vm, env);
     header(ui, vm, env, &mut out);
-    if vm.collapsed {
-        return out;
-    }
     out.reload = fork_strips(ui, vm);
     egui::Panel::bottom("composer")
         .resizable(false)
@@ -129,7 +122,6 @@ fn header(ui: &mut egui::Ui, vm: &mut SessionVm, env: &Env, out: &mut ViewOut) {
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default();
-    let maximized = env.maximized == Some(vm.session.id);
     let origin = vm.session.origin;
     let badge = |ui: &mut egui::Ui| controls::header_badge(ui, home::origin_label(origin));
     let fork = std::cell::Cell::new(None);
@@ -143,13 +135,6 @@ fn header(ui: &mut egui::Ui, vm: &mut SessionVm, env: &Env, out: &mut ViewOut) {
     let review_why = review_blocker(vm, env.fork_targets);
     header::header_with_menu(
         ui,
-        header::HeaderState {
-            maximized,
-            collapsed: vm.collapsed,
-            focused: env.focused,
-        },
-        t.session_close,
-        out,
         &badge,
         |ui| {
             // Actions sit at the right edge (visual order: review, fork); added first so

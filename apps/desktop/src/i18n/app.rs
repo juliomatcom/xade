@@ -44,6 +44,14 @@ pub struct Strings {
     pub quit_title: &'static str,
     /// Button confirming the quit.
     pub quit_button: &'static str,
+    /// Title of the close-busy-session confirm dialog.
+    pub close_busy_title: &'static str,
+    /// Close dialog body when a single session is still running.
+    pub close_busy_one: &'static str,
+    /// Close dialog body when several sessions are still running.
+    pub close_busy_many: fn(usize) -> String,
+    /// Button confirming closing a running session.
+    pub close_busy_button: &'static str,
     /// Title shown for an untitled multi-session in the delete dialog.
     pub delete_untitled_multi: &'static str,
     /// Title shown for an untitled session in the delete dialog.
@@ -392,6 +400,10 @@ pub const EN: Strings = Strings {
     quit_many_running: |n| format!("{n} sessions are still running. Quitting stops them and cuts their current turns short."),
     quit_title: "Quit Xade Code?",
     quit_button: "Quit",
+    close_busy_title: "Close running session?",
+    close_busy_one: "1 session is still running. Closing it stops its current turn.",
+    close_busy_many: |n| format!("{n} sessions are still running. Closing them stops their current turns."),
+    close_busy_button: "Close",
     delete_untitled_multi: "New Multi-Session",
     delete_untitled_session: "New session",
     delete_history_claude: "Claude Code transcript",

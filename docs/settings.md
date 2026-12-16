@@ -85,7 +85,7 @@ While Computer Use is on, `Ctrl+Alt+Shift+K` (`⌃⌥⇧K` on macOS) works from 
 | `new_terminal` | `cmd+shift+t` | New terminal |
 | `open_picker` | `cmd+shift+p` | Open session picker |
 | `search_sessions` | `cmd+shift+f` | Fuzzy search sessions |
-| `close_window` | `cmd+w` | Close the focused window |
+| `close_window` | `cmd+w` | Close the focused tab (its window closes with the last one) |
 
 **Files**
 
@@ -113,12 +113,12 @@ While Computer Use is on, `Ctrl+Alt+Shift+K` (`⌃⌥⇧K` on macOS) works from 
 
 | Key | Default | Action |
 |---|---|---|
-| `next_window` | `ctrl+tab` | Next window |
-| `prev_window` | `ctrl+shift+tab` | Previous window |
+| `next_window` | `ctrl+tab` | Next tab of the focused window |
+| `prev_window` | `ctrl+shift+tab` | Previous tab of the focused window |
 | `maximize` | `cmd+k cmd+m` | Maximize / restore the focused window |
-| `retile` | `cmd+r` | Re-tile windows (the top bar's Tile button) |
+| `retile` | `cmd+r` | Re-tile windows where they sit (the top bar's Tile button) |
 | `toggle_sidebar` | `cmd+b` | Toggle the sidebar (also the arrow at its top) |
-| `focus_window_1` … `focus_window_9` | `cmd+1` … `cmd+9` | Focus window 1-9 |
+| `focus_window_1` … `focus_window_9` | `cmd+1` … `cmd+9` | Show tab 1-9 of the focused window |
 
 **General**
 

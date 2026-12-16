@@ -257,6 +257,8 @@ pub fn confirm_modal(app: &mut App, ctx: &egui::Context) {
         }
     } else if cancel || resp.should_close() {
         app.pending_open = None;
+        // An "open in new window" waiting on this confirmation goes with it.
+        app.pending_new_window = None;
     }
 }
 
@@ -404,6 +406,7 @@ mod tests {
             location: "terminal".into(),
             background: false,
         });
+        app.request_new_window(None);
         let frame = |app: &mut App, events: Vec<egui::Event>| {
             let input = egui::RawInput {
                 screen_rect: Some(egui::Rect::from_min_size(
@@ -449,6 +452,10 @@ mod tests {
         };
         frame(&mut app, vec![esc]);
         assert!(app.pending_open.is_none());
+        assert!(
+            app.pending_new_window.is_none(),
+            "a cancelled confirmation takes its new-window request with it"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

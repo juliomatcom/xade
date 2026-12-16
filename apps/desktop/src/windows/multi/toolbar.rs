@@ -88,7 +88,6 @@ pub(super) fn header(
     members: &HashMap<SessionId, SessionVm>,
     env: &Env,
     agg_status: &SessionStatus,
-    maximized: bool,
     out: &mut ViewOut,
 ) {
     let tw = &crate::i18n::t().windows;
@@ -106,39 +105,28 @@ pub(super) fn header(
     let badge = |ui: &mut egui::Ui| controls::header_badge(ui, tw.top_multi);
     let mut renamed = None;
     let mut edit_team = None;
-    header::header(
-        ui,
-        header::HeaderState {
-            maximized,
-            collapsed: vm.collapsed,
-            focused: env.focused,
-        },
-        tw.multi_close,
-        out,
-        &badge,
-        |ui| {
-            session::status_dot(ui, agg_status);
-            if !cwd.is_empty() {
-                ui.label(RichText::new(cwd).small().color(theme::text_muted()))
-                    .on_hover_text(vm.cwd.display().to_string());
+    header::header(ui, &badge, |ui| {
+        session::status_dot(ui, agg_status);
+        if !cwd.is_empty() {
+            ui.label(RichText::new(cwd).small().color(theme::text_muted()))
+                .on_hover_text(vm.cwd.display().to_string());
+        }
+        for pid in &cli_providers {
+            if let Some(tex) = conversation::cli_symbol(ui.ctx(), *pid) {
+                ui.add(
+                    egui::Image::new(&tex)
+                        .tint(conversation::symbol_tint(*pid))
+                        .fit_to_exact_size(egui::vec2(14.0, 14.0)),
+                );
             }
-            for pid in &cli_providers {
-                if let Some(tex) = conversation::cli_symbol(ui.ctx(), *pid) {
-                    ui.add(
-                        egui::Image::new(&tex)
-                            .tint(conversation::symbol_tint(*pid))
-                            .fit_to_exact_size(egui::vec2(14.0, 14.0)),
-                    );
-                }
-            }
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                edit_team = team_controls(ui, vm, members, env);
-                ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                    renamed = multi_title_label(ui, vm, &title);
-                });
+        }
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            edit_team = team_controls(ui, vm, members, env);
+            ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                renamed = multi_title_label(ui, vm, &title);
             });
-        },
-    );
+        });
+    });
     out.rename = renamed;
     out.edit_team = edit_team;
 }

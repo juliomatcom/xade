@@ -2,6 +2,9 @@
 
 use super::*;
 
+/// How long an "open in new window" waits for its window before the next one is a plain tab.
+const NEW_WINDOW_LIFE: Duration = Duration::from_secs(15);
+
 impl App {
     pub fn add_directory(&self) {
         let (writer, reader, bridge, gen_counter) = (
@@ -105,81 +108,290 @@ impl App {
         }
     }
 
-    pub(super) fn add_window(&mut self, kind: WindowKind) {
-        if !self.open_windows.contains(&kind) {
-            // The guide has done its job once a chat opens.
-            let chat = matches!(kind, WindowKind::Session(_) | WindowKind::MultiSession(_));
-            if chat && self.guide.take().is_some() {
-                self.open_windows.retain(|k| *k != WindowKind::Guide);
-                if self.focused == Some(WindowKind::Guide) {
-                    self.focused = Some(kind);
+    /// The window shown in the focused pane.
+    pub fn focused(&self) -> Option<WindowKind> {
+        self.layout.focused_kind()
+    }
+
+    /// The saved form of a window, if it can be reopened (shells, the guide, the database view
+    /// and unsaved files cannot).
+    fn saved_of(&self, kind: WindowKind) -> Option<Saved> {
+        match kind {
+            WindowKind::Session(id) => Some(Saved::Session(id)),
+            WindowKind::MultiSession(id) => Some(Saved::MultiSession(id)),
+            WindowKind::Editor(id) => self.editors.map.get(&id)?.path.clone().map(Saved::File),
+            WindowKind::Terminal(_) | WindowKind::Guide | WindowKind::Database => None,
+        }
+    }
+
+    /// Adds a window: into its saved pane while restoring, in a pane of its own when an "open in
+    /// new window" asked for it, else as a tab of the focused pane. Returns true when a restore
+    /// plan placed it.
+    pub(crate) fn add_window(&mut self, kind: WindowKind) -> bool {
+        if self.layout.contains_kind(kind) {
+            // Already open: "open in new window" moves it out of a shared pane.
+            if let Some(dir) = self.take_new_window() {
+                let panes = self.layout.panes.len();
+                self.layout.open_in_new_window(kind, dir);
+                self.retile_if_needed(panes);
+                self.save_windows();
+            }
+            return false;
+        }
+        // The guide has done its job once a chat opens.
+        let chat = matches!(kind, WindowKind::Session(_) | WindowKind::MultiSession(_));
+        if chat && self.guide.take().is_some() {
+            self.layout.remove_kind(WindowKind::Guide);
+        }
+        let panes = self.layout.panes.len();
+        let saved = self.saved_of(kind);
+        let planned = match (self.restore_plan.as_mut(), saved) {
+            (Some(plan), Some(saved)) => plan.place(&mut self.layout, kind, &saved),
+            _ => false,
+        };
+        if !planned {
+            match self.take_new_window() {
+                Some(dir) => {
+                    self.layout.open_in_new_window(kind, dir);
+                }
+                None => {
+                    self.layout.add_tab(kind);
                 }
             }
-            self.open_windows.push(kind);
-            self.maximized = None;
+        }
+        if self.restore_plan.as_ref().is_some_and(|p| p.is_done()) {
+            self.restore_plan = None;
+        }
+        self.retile_if_needed(panes);
+        self.save_windows();
+        planned
+    }
+
+    /// Tiles after a window opened: always for a new pane or while tiling is on. A tab added
+    /// to a pane of free-floating windows leaves them where they are.
+    fn retile_if_needed(&mut self, panes_before: usize) {
+        if self.tiling.auto || self.layout.panes.len() != panes_before {
             self.tiling.retile();
+        }
+    }
+
+    /// The direction of a waiting "open in new window", used up here.
+    fn take_new_window(&mut self) -> Option<Option<SplitDir>> {
+        self.pending_new_window
+            .take()
+            .filter(|(_, at)| at.elapsed() < NEW_WINDOW_LIFE)
+            .map(|(dir, _)| dir)
+    }
+
+    /// Makes the next window that opens a pane of its own, split toward `dir` (or the default
+    /// direction), instead of a tab of the focused pane.
+    pub fn request_new_window(&mut self, dir: Option<SplitDir>) {
+        self.pending_new_window = Some((dir, Instant::now()));
+    }
+
+    /// True when `kind` is a session or multi-session with a turn streaming or awaiting approval.
+    pub(crate) fn is_kind_busy(&self, kind: WindowKind) -> bool {
+        let busy = |vm: &SessionVm| {
+            matches!(
+                vm.status,
+                SessionStatus::Streaming | SessionStatus::NeedsApproval
+            )
+        };
+        match kind {
+            WindowKind::Session(id) => self.sessions.get(&id).is_some_and(busy),
+            WindowKind::MultiSession(id) => self
+                .sessions
+                .values()
+                .any(|vm| vm.session.multi_session_id == Some(id) && busy(vm)),
+            _ => false,
+        }
+    }
+
+    /// Closes the tabs `kinds`. If any is a running session, asks for confirmation first;
+    /// otherwise closes clean tabs at once and prompts for the first dirty editor.
+    pub(crate) fn close_tabs(&mut self, kinds: Vec<WindowKind>) {
+        if kinds.iter().any(|&k| self.is_kind_busy(k)) {
+            self.pending_close_tabs = Some(kinds);
+            return;
+        }
+        self.close_tabs_forced(kinds);
+    }
+
+    /// Confirms a pending busy-session close.
+    pub fn confirm_close_tabs(&mut self) {
+        if let Some(kinds) = self.pending_close_tabs.take() {
+            self.close_tabs_forced(kinds);
+        }
+    }
+
+    /// Closes `kinds` without re-checking for busy sessions; dirty editors still prompt.
+    fn close_tabs_forced(&mut self, kinds: Vec<WindowKind>) {
+        let mut first_dirty = None;
+        for kind in kinds {
+            match kind {
+                WindowKind::Editor(id) if self.editors.map.get(&id).is_some_and(|vm| vm.dirty) => {
+                    first_dirty.get_or_insert(id);
+                }
+                WindowKind::Session(id) => self.close_session(id),
+                WindowKind::MultiSession(id) => self.close_multi_session(id),
+                WindowKind::Editor(id) => self.request_close_editor(id),
+                WindowKind::Terminal(id) => self.close_terminal(id),
+                WindowKind::Guide => self.close_guide(),
+                WindowKind::Database => self.close_database(),
+            }
+        }
+        if let Some(id) = first_dirty {
+            self.focus(WindowKind::Editor(id));
+            self.request_close_editor(id);
+        }
+    }
+
+    /// Moves a tab of `pane` into a window of its own, split toward `dir` (default: the side the
+    /// pane's shape suggests).
+    pub(crate) fn move_tab_to_window(
+        &mut self,
+        pane: PaneId,
+        kind: WindowKind,
+        dir: Option<SplitDir>,
+    ) {
+        let dir = dir.unwrap_or_else(|| self.layout.default_dir(pane));
+        if self
+            .layout
+            .move_tab_to_new_window(pane, kind, dir)
+            .is_some()
+        {
+            self.activate(kind);
+            self.request_composer_focus(kind);
+            // A new pane of free-floating windows stays free; tiling on lays it out by itself
+            // (the tree changed).
             self.save_windows();
         }
     }
 
-    /// Reopens the windows saved by the last plain launch (tiled, in order) and keeps saving.
-    /// With no working provider nothing reopens and nothing is saved, so the list survives;
-    /// with `restore_windows` off nothing reopens and the saved list is emptied on the next change.
+    /// Closes every tab of `pane`.
+    pub fn close_pane(&mut self, pane: PaneId) {
+        let tabs = self.layout.pane(pane).map(|p| p.tabs.clone());
+        self.close_tabs(tabs.unwrap_or_default());
+    }
+
+    /// Reopens the windows saved by the last plain launch (same panes, tabs and splits) and
+    /// keeps saving. With no working provider nothing reopens and nothing is saved, so the list
+    /// survives; with `restore_windows` off nothing reopens and the saved list is emptied on the
+    /// next change.
     pub(super) fn restore_windows(&mut self, file: PathBuf) {
         if !self.any_available() {
             // A provider still checking may make it possible once it reports.
             if !self.home.pending.is_empty() {
-                self.deferred_restore_has_saved =
-                    self.config.restore_windows && !crate::windows::saved::load(&file).is_empty();
+                self.deferred_restore_has_saved = self.config.restore_windows
+                    && !crate::windows::saved::load_layout(&file).panes.is_empty();
                 self.deferred_restore = Some(file);
             }
             return;
         }
         self.deferred_restore_has_saved = false;
-        let saved = crate::windows::saved::load(&file);
+        let saved = crate::windows::saved::load_layout(&file);
         self.windows_file = Some(file);
-        let reopen = self.config.restore_windows;
-        for w in saved.iter().filter(|_| reopen) {
-            self.restoring.insert(w.clone());
-            match w {
-                Saved::Session(id) => self.open_session(*id),
-                Saved::MultiSession(id) => self.open_multi_session(*id),
-                Saved::File(path) => self.open_path(path.clone()),
+        if self.config.restore_windows && !saved.panes.is_empty() {
+            self.restore_plan = Some(restore::RestorePlan::new(&saved));
+            for w in saved.panes.iter().flat_map(|p| p.tabs.iter()) {
+                self.restoring.insert(w.clone());
+                match w {
+                    Saved::Session(id) => self.open_session(*id),
+                    Saved::MultiSession(id) => self.open_multi_session(*id),
+                    Saved::File(path) => self.open_path(path.clone()),
+                }
             }
         }
         self.windows_saved = saved;
     }
 
+    /// Once nothing is left to reopen, the plan has nothing more to place.
+    pub(super) fn finish_restore(&mut self) {
+        if self.restoring.is_empty() {
+            self.restore_plan = None;
+        }
+    }
+
+    /// The layout as saved: panes of windows that can be reopened, with their splits.
+    fn saved_layout(&self) -> crate::windows::saved::SavedLayout {
+        use crate::windows::saved::{SavedLayout, SavedPane};
+        if !self.config.restore_windows {
+            return SavedLayout::default();
+        }
+        let mut index = std::collections::HashMap::new();
+        let mut panes = Vec::new();
+        for (i, pane) in self.layout.panes.iter().enumerate() {
+            index.insert(pane.id, i);
+            let mut tabs = Vec::new();
+            let mut active = 0;
+            for (t, kind) in pane.tabs.iter().enumerate() {
+                if t == pane.active {
+                    // The active tab's place among the saved ones (the next one if it is not saved).
+                    active = tabs.len();
+                }
+                if let Some(saved) = self.saved_of(*kind) {
+                    tabs.push(saved);
+                }
+            }
+            panes.push(SavedPane { tabs, active });
+        }
+        let tree = self
+            .layout
+            .tree
+            .as_ref()
+            .and_then(|t| restore::to_saved_tree(t, &index));
+        SavedLayout { panes, tree }.normalized()
+    }
+
     /// Writes the open windows when they changed (unsaved new files are not kept).
-    pub(super) fn save_windows(&mut self) {
+    pub(crate) fn save_windows(&mut self) {
         let Some(file) = self.windows_file.clone() else {
             return;
         };
-        let now: Vec<Saved> = self
-            .open_windows
-            .iter()
-            .filter(|_| self.config.restore_windows)
-            .filter_map(|k| match k {
-                WindowKind::Session(id) => Some(Saved::Session(*id)),
-                WindowKind::MultiSession(id) => Some(Saved::MultiSession(*id)),
-                WindowKind::Editor(id) => self.editors.map.get(id)?.path.clone().map(Saved::File),
-                // A shell cannot be brought back.
-                WindowKind::Terminal(_) | WindowKind::Guide | WindowKind::Database => None,
-            })
-            .collect();
+        let now = self.saved_layout();
         if now == self.windows_saved {
             return;
         }
         self.windows_saved = now.clone();
-        crate::windows::saved::save_later(&self.rt, file, now);
+        crate::windows::saved::save_layout_later(&self.rt, file, now);
     }
 
+    /// The Tile button and shortcut: lays the panes out again. Windows moved by hand give the
+    /// layout their positions first, so tiling keeps where they are.
+    pub fn retile(&mut self) {
+        if !self.tiling.auto {
+            self.layout.rebuild_tree_from_rects();
+        }
+        self.tiling.retile();
+        self.save_windows();
+    }
+
+    /// Shows `kind`: opens it if needed, makes its tab active and its pane focused, and brings
+    /// it into view when another pane is maximized.
     pub fn focus(&mut self, kind: WindowKind) {
-        self.add_window(kind);
-        self.focused = Some(kind);
-        self.raise = Some(kind);
+        let planned = self.add_window(kind);
+        if !planned {
+            self.activate(kind);
+        }
         self.view = View::Workspace;
         self.request_composer_focus(kind);
+    }
+
+    /// Activates the tab of an open window; a maximized other pane hands over to its pane, and
+    /// a collapsed pane opens.
+    pub(crate) fn activate(&mut self, kind: WindowKind) {
+        let Some(id) = self.layout.pane_of(kind) else {
+            return;
+        };
+        self.layout.add_tab(kind);
+        if self.layout.maximized_pane.is_some_and(|m| m != id) {
+            self.layout.maximized_pane = Some(id);
+            self.tiling.retile();
+        }
+        if let Some(pane) = self.layout.pane_mut(id) {
+            pane.collapsed = false;
+        }
+        self.raise = Some(id);
     }
 
     pub(crate) fn request_composer_focus(&mut self, kind: WindowKind) {
@@ -204,14 +416,14 @@ impl App {
 
     /// The focused window when it is a live session.
     pub(crate) fn focused_session(&self) -> Option<SessionId> {
-        self.focused
+        self.focused()
             .and_then(WindowKind::session)
             .filter(|id| self.sessions.contains_key(id))
     }
 
     /// The focused window when it is an open multi-session.
     pub(crate) fn focused_multi_session(&self) -> Option<MultiSessionId> {
-        match self.focused {
+        match self.focused() {
             Some(WindowKind::MultiSession(id)) if self.multi_sessions.contains_key(&id) => Some(id),
             _ => None,
         }
@@ -262,15 +474,9 @@ impl App {
         if let Some(f) = &mut self.find {
             f.invalidate();
         }
-        self.open_windows.retain(|k| *k != kind);
-        if self.maximized == Some(kind) {
-            self.maximized = None;
-        }
+        self.layout.remove_kind(kind);
         self.tiling.retile();
-        if self.focused == Some(kind) {
-            self.focused = self.open_windows.last().copied();
-        }
-        if self.open_windows.is_empty() {
+        if self.layout.is_empty() {
             self.view = View::Home;
         }
         self.save_windows();
@@ -279,7 +485,7 @@ impl App {
     /// The directory the status bar describes.
     pub fn active_dir(&self) -> Option<PathBuf> {
         if self.view == View::Workspace {
-            match self.focused {
+            match self.focused() {
                 Some(WindowKind::Session(id)) => {
                     if let Some(vm) = self.sessions.get(&id) {
                         return Some(vm.cwd.clone());

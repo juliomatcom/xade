@@ -184,6 +184,8 @@ fn a_phone_pairs_lists_sessions_and_drives_them() {
                 if message.role == RemoteRole::Assistant && message.text == "Echo: from phone")
         })
     });
+    // The Multi-Session opened as a tab after the session: show the session's tab again.
+    x.press(Modifiers::CTRL, Key::Tab);
     x.wait_for("the reply on the desktop", |ui| {
         ui.query_by_label("Echo: from phone").is_some()
     });

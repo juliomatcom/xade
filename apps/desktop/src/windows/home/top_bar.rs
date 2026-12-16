@@ -57,7 +57,7 @@ pub(super) fn view_toggle(app: &mut App, ui: &mut egui::Ui, area: egui::Rect) {
             if to_home {
                 app.view = View::Home;
                 app.refresh_cards();
-            } else if to_ws && !app.open_windows.is_empty() {
+            } else if to_ws && !app.layout.is_empty() {
                 app.view = View::Workspace;
             }
             // Lit while a phone is being paired or connected.
@@ -142,7 +142,7 @@ pub fn top_bar(app: &mut App, ui: &mut egui::Ui) {
                 {
                     app.keymaps_open = true;
                 }
-                let can_tile = app.view == View::Workspace && !app.open_windows.is_empty();
+                let can_tile = app.view == View::Workspace && !app.layout.is_empty();
                 if ui
                     .add_enabled(
                         can_tile,
@@ -151,7 +151,7 @@ pub fn top_bar(app: &mut App, ui: &mut egui::Ui) {
                     .on_hover_text((t.top_tile_tip)(&keymap::shortcut_text(Action::Retile)))
                     .clicked()
                 {
-                    app.tiling.retile();
+                    app.retile();
                 }
                 let buttons = ui.min_rect().width();
                 ui.data_mut(|d| d.insert_temp(egui::Id::unique("top_bar_buttons_width"), buttons));

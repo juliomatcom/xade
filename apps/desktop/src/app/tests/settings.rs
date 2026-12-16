@@ -16,12 +16,12 @@ fn settings_open_in_the_editor_and_saving_triggers_reload() {
     app.open_settings();
     pump(&mut app);
     let id = app.editors.find_path(&file).expect("editor opened");
-    assert_eq!(app.focused, Some(WindowKind::Editor(id)));
+    assert_eq!(app.focused(), Some(WindowKind::Editor(id)));
     app.view = View::Home;
     app.open_settings();
     assert_eq!(app.editors.map.len(), 1);
     assert!(app.view == View::Workspace);
-    assert_eq!(app.focused, Some(WindowKind::Editor(id)));
+    assert_eq!(app.focused(), Some(WindowKind::Editor(id)));
     // The editor saves with `write_atomic`; the poll sees the new mtime and reloads.
     std::thread::sleep(Duration::from_millis(20));
     editor::write_atomic(&file, "{\"font_size\": 20}\n").unwrap();

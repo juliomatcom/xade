@@ -10,6 +10,26 @@ pub struct Strings {
     pub win_restore: &'static str,
     /// Window header: maximize a window.
     pub win_maximize: &'static str,
+    /// Tab bar: close every tab of a window.
+    pub win_close: &'static str,
+    /// Tab menu: move the tab into a window of its own.
+    pub tab_move_new_window: &'static str,
+    /// Tab menu: move the tab into a new window to the right.
+    pub tab_split_right: &'static str,
+    /// Tab menu: move the tab into a new window below.
+    pub tab_split_down: &'static str,
+    /// Tab menu: close this tab.
+    pub tab_close: &'static str,
+    /// Tab menu: close every other tab of the window.
+    pub tab_close_others: &'static str,
+    /// Dragging a tab away from every window: it becomes a window of its own.
+    pub tab_drop_new_window: &'static str,
+    /// Context menu: open a session or file as a tab.
+    pub open_here: &'static str,
+    /// Context menu: open a session or file in a window of its own.
+    pub open_in_new_window: &'static str,
+    /// App menu: start a session in a window of its own.
+    pub menu_new_session_window: &'static str,
     /// Name used for a provider that is not installed.
     pub session_agent_fallback: &'static str,
     /// Header title of a session with no title yet.
@@ -716,6 +736,16 @@ pub const EN: Strings = Strings {
     win_collapse: "Collapse",
     win_restore: "Restore",
     win_maximize: "Maximize",
+    win_close: "Close window",
+    tab_move_new_window: "Move to new window",
+    tab_split_right: "Split right",
+    tab_split_down: "Split down",
+    tab_close: "Close tab",
+    tab_close_others: "Close other tabs",
+    tab_drop_new_window: "New window",
+    open_here: "Open",
+    open_in_new_window: "Open in new window",
+    menu_new_session_window: "New session in new window",
     session_agent_fallback: "agent",
     session_untitled: "New session",
     session_close: "Close session",

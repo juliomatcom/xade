@@ -65,12 +65,10 @@ pub fn show(
     ui: &mut egui::Ui,
     vm: &mut EditorVm,
     md_cache: &mut CommonMarkCache,
-    maximized: bool,
-    focused: bool,
     options: TextOptions,
 ) -> EditorOut {
-    let area = ui.max_rect();
-    let out = content(ui, vm, md_cache, maximized, focused, options);
+    let area = ui.available_rect_before_wrap();
+    let out = content(ui, vm, md_cache, options);
     switch_view(ui, vm, area);
     out
 }
@@ -100,8 +98,6 @@ pub(super) fn content(
     ui: &mut egui::Ui,
     vm: &mut EditorVm,
     md_cache: &mut CommonMarkCache,
-    maximized: bool,
-    focused: bool,
     options: TextOptions,
 ) -> EditorOut {
     let t = &crate::i18n::t().workspace;
@@ -127,13 +123,6 @@ pub(super) fn content(
     let mut reveal_in_explorer = None;
     header::header_with_menu(
         ui,
-        header::HeaderState {
-            maximized,
-            collapsed: vm.collapsed,
-            focused,
-        },
-        t.editor_close_file,
-        &mut out.view,
         &controls::file_badge,
         |ui| {
             ui.add(egui::Label::new(RichText::new(label).strong()).truncate())
@@ -181,9 +170,6 @@ pub(super) fn content(
     );
     out.view.reveal_in_sidebar = reveal_in_sidebar;
     out.view.reveal_in_explorer = reveal_in_explorer;
-    if vm.collapsed {
-        return out;
-    }
     egui::CentralPanel::default()
         .frame(egui::Frame::NONE.inner_margin(egui::Margin::same(6)))
         .show(ui, |ui| {

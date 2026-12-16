@@ -287,7 +287,6 @@ fn team_and_solo(cam: &mut Camera, out: &Path) {
         cam.run_until_ui("the multi-session window", |c| {
             c.ui.query_by_label("Team").is_some()
         });
-        cam.ui.state_mut().open_windows.reverse();
         cam.run(4);
     });
     cam.run(6);

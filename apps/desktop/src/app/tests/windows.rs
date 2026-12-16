@@ -1,4 +1,23 @@
 use super::*;
+use crate::windows::saved::{SavedLayout, SavedPane, SavedTree};
+use crate::workspace::layout::{LayoutNode, SplitAxis};
+
+/// Writes `tabs` as the only pane of a saved layout.
+fn save_one_pane(file: &Path, tabs: &[Saved]) {
+    let pane = SavedPane {
+        tabs: tabs.to_vec(),
+        active: tabs.len().saturating_sub(1),
+    };
+    let layout = SavedLayout {
+        panes: vec![pane],
+        tree: Some(SavedTree::Leaf(0)),
+    };
+    crate::windows::saved::save_layout(file, &layout).unwrap();
+}
+
+fn open_kinds(app: &App) -> Vec<WindowKind> {
+    app.layout.all_kinds().collect()
+}
 
 #[test]
 fn chord_and_plain_shortcuts_drive_the_app() {
@@ -54,22 +73,44 @@ fn open_windows_are_saved_and_restored_in_order() {
     app.windows_file = Some(file.clone());
     let (a, b) = (SessionId::new(), SessionId::new());
     app.add_window(WindowKind::Session(a));
+    app.request_new_window(None);
     app.add_window(WindowKind::Session(b));
     app.drop_window(WindowKind::Session(a));
+    app.request_new_window(None);
     app.add_window(WindowKind::Session(a));
-    let want = vec![Saved::Session(b), Saved::Session(a)];
+    let pane = |id| SavedPane {
+        tabs: vec![Saved::Session(id)],
+        active: 0,
+    };
+    let want = SavedLayout {
+        panes: vec![pane(b), pane(a)],
+        tree: Some(SavedTree::Split {
+            axis: SplitAxis::Horizontal,
+            ratio: 0.5,
+            first: Box::new(SavedTree::Leaf(0)),
+            second: Box::new(SavedTree::Leaf(1)),
+        }),
+    };
     // The write runs on the blocking pool.
     let deadline = Instant::now() + Duration::from_secs(5);
-    while crate::windows::saved::load(&file) != want && Instant::now() < deadline {
+    while crate::windows::saved::load_layout(&file) != want && Instant::now() < deadline {
         std::thread::sleep(Duration::from_millis(10));
     }
-    assert_eq!(crate::windows::saved::load(&file), want);
+    assert_eq!(crate::windows::saved::load_layout(&file), want);
     let mut again = App::for_test(&ctx, rt.handle().clone(), &dir.join("workspace2.db"));
     again.restore_windows(file);
     assert_eq!(
-        again.open_windows,
+        open_kinds(&again),
         vec![WindowKind::Session(b), WindowKind::Session(a)]
     );
+    assert_eq!(again.layout.panes.len(), 2);
+    assert!(matches!(
+        again.layout.tree,
+        Some(LayoutNode::Split {
+            axis: SplitAxis::Horizontal,
+            ..
+        })
+    ));
     assert!(again.view == View::Workspace);
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -83,17 +124,17 @@ fn restore_windows_off_reopens_nothing_and_clears_the_list() {
     std::fs::create_dir_all(&dir).unwrap();
     let ctx = egui::Context::default();
     let file = crate::windows::saved::path(&dir.join("settings.json"));
-    crate::windows::saved::save(&file, &[Saved::Session(SessionId::new())]).unwrap();
+    save_one_pane(&file, &[Saved::Session(SessionId::new())]);
     let mut app = App::for_test(&ctx, rt.handle().clone(), &dir.join("workspace.db"));
     app.config.restore_windows = false;
     app.restore_windows(file.clone());
-    assert!(app.open_windows.is_empty() && app.restoring.is_empty());
+    assert!(app.layout.is_empty() && app.restoring.is_empty());
     app.add_window(WindowKind::Session(SessionId::new()));
     let deadline = Instant::now() + Duration::from_secs(5);
-    while !crate::windows::saved::load(&file).is_empty() && Instant::now() < deadline {
+    while !crate::windows::saved::load_layout(&file).panes.is_empty() && Instant::now() < deadline {
         std::thread::sleep(Duration::from_millis(10));
     }
-    assert!(crate::windows::saved::load(&file).is_empty());
+    assert!(crate::windows::saved::load_layout(&file).panes.is_empty());
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -108,7 +149,7 @@ fn a_window_that_fails_to_reopen_is_skipped_quietly() {
     let file = crate::windows::saved::path(&dir.join("settings.json"));
     let (gone, good) = (SessionId::new(), SessionId::new());
     let (missing, present) = (dir.join("missing.rs"), dir.join("present.rs"));
-    crate::windows::saved::save(
+    save_one_pane(
         &file,
         &[
             Saved::Session(gone),
@@ -116,8 +157,7 @@ fn a_window_that_fails_to_reopen_is_skipped_quietly() {
             Saved::Session(good),
             Saved::File(present.clone()),
         ],
-    )
-    .unwrap();
+    );
     let mut app = App::for_test(&ctx, rt.handle().clone(), &dir.join("workspace.db"));
     app.restore_windows(file);
     let event = |id, kind| {
@@ -141,7 +181,7 @@ fn a_window_that_fails_to_reopen_is_skipped_quietly() {
     assert!(app.errors.current().is_none());
     let editor = app.editors.find_path(&present).expect("editor opened");
     assert_eq!(
-        app.open_windows,
+        open_kinds(&app),
         vec![WindowKind::Session(good), WindowKind::Editor(editor)]
     );
     // An error for a session that was not being restored is reported as usual.
@@ -151,7 +191,7 @@ fn a_window_that_fails_to_reopen_is_skipped_quietly() {
 }
 
 #[test]
-fn opening_or_closing_a_window_retiles_and_clears_maximize() {
+fn a_new_tab_keeps_the_maximize_and_a_new_window_clears_it() {
     let rt = tokio::runtime::Builder::new_current_thread()
         .build()
         .unwrap();
@@ -165,18 +205,33 @@ fn opening_or_closing_a_window_retiles_and_clears_maximize() {
         WindowKind::Session(SessionId::new()),
     );
     app.add_window(a);
-    app.maximized = Some(a);
+    app.layout.maximized_pane = app.layout.pane_of(a);
+    assert!(app.layout.maximized_pane.is_some());
     app.tiling.auto = false;
     app.add_window(b);
-    assert!(app.maximized.is_none() && app.tiling.auto);
-    app.tiling.auto = false;
+    assert_eq!(
+        app.layout.pane_of(b),
+        app.layout.pane_of(a),
+        "a tab of the focused pane"
+    );
+    assert_eq!(
+        app.layout.maximized_pane,
+        app.layout.pane_of(a),
+        "a tab added to the maximized pane keeps it maximized"
+    );
+    assert!(
+        !app.tiling.auto,
+        "a tab in an existing pane leaves free-floating windows alone"
+    );
     app.add_window(b);
     assert!(!app.tiling.auto, "an already open window changes nothing");
+    app.request_new_window(None);
     app.add_window(c);
-    assert!(app.tiling.auto);
+    assert!(app.layout.maximized_pane.is_none() && app.tiling.auto);
+    assert_eq!(app.layout.panes.len(), 2);
     app.tiling.auto = false;
     app.drop_window(b);
-    assert!(app.tiling.auto && app.open_windows == vec![a, c]);
+    assert!(app.tiling.auto && open_kinds(&app) == vec![a, c]);
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -295,7 +350,7 @@ fn a_file_gets_its_window_before_it_is_read_and_cannot_be_saved_until_then() {
     app.open_path(path.clone());
     let id = app.editors.find_path(&path).expect("a window at once");
     assert!(app.editors.map[&id].loading);
-    assert_eq!(app.focused, Some(WindowKind::Editor(id)));
+    assert_eq!(app.focused(), Some(WindowKind::Editor(id)));
     // Saving now would write the empty window over the file.
     app.save_editor(id, false, false);
     assert!(!app.editors.map[&id].busy);
@@ -309,7 +364,7 @@ fn a_file_gets_its_window_before_it_is_read_and_cannot_be_saved_until_then() {
     let id = app.editors.find_path(&path).unwrap();
     app.request_close_editor(id);
     pump(&mut app);
-    assert!(app.editors.map.is_empty() && app.open_windows.is_empty());
+    assert!(app.editors.map.is_empty() && app.layout.is_empty());
     let _ = std::fs::remove_dir_all(dir);
 }
 
@@ -327,7 +382,7 @@ fn dirty_close_asks_and_each_choice_acts() {
     // Clean: closes at once.
     let id = make(&mut app, false);
     app.request_close_editor(id);
-    assert!(app.editors.map.is_empty() && app.open_windows.is_empty());
+    assert!(app.editors.map.is_empty() && app.layout.is_empty());
     // Dirty: asks; Cancel keeps it.
     let id = make(&mut app, true);
     app.request_close_editor(id);
@@ -343,8 +398,172 @@ fn dirty_close_asks_and_each_choice_acts() {
     app.request_close_editor(id);
     app.resolve_close(id, CloseChoice::Save);
     pump(&mut app);
-    assert!(app.editors.map.is_empty() && app.open_windows.is_empty());
+    assert!(app.editors.map.is_empty() && app.layout.is_empty());
     assert_eq!(std::fs::read_to_string(&path).unwrap(), "x");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn an_open_in_new_window_is_used_once_and_moves_an_open_tab_out_of_a_shared_pane() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let (mut app, dir) = test_app(&rt);
+    let (a, b, c, d) = (
+        WindowKind::Session(SessionId::new()),
+        WindowKind::Session(SessionId::new()),
+        WindowKind::Session(SessionId::new()),
+        WindowKind::Session(SessionId::new()),
+    );
+    app.add_window(a);
+    app.add_window(b);
+    assert_eq!(app.layout.panes.len(), 1, "a plain open is a tab");
+    app.request_new_window(None);
+    app.add_window(c);
+    assert_eq!(app.layout.panes.len(), 2);
+    app.add_window(d);
+    assert_eq!(app.layout.panes.len(), 2, "the request is used up");
+    assert_eq!(app.layout.pane_of(d), app.layout.pane_of(c));
+    // An open tab asked for in a new window leaves the pane it shares.
+    let shared = app.layout.pane_of(a).unwrap();
+    app.request_new_window(Some(crate::workspace::layout::SplitDir::Down));
+    app.focus(a);
+    assert_eq!(app.layout.panes.len(), 3);
+    assert_ne!(app.layout.pane_of(a), Some(shared));
+    assert_eq!(app.layout.pane_of(b), Some(shared));
+    assert!(app.pending_new_window.is_none());
+    // A request that nothing used does not outlive its time.
+    app.pending_new_window = Some((None, Instant::now() - Duration::from_secs(60)));
+    let e = WindowKind::Session(SessionId::new());
+    app.add_window(e);
+    assert_eq!(app.layout.panes.len(), 3);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn closing_a_pane_closes_its_clean_tabs_and_asks_for_the_first_dirty_editor_only() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let (mut app, dir) = test_app(&rt);
+    let make = |app: &mut App, name: &str, dirty: bool| {
+        let id = app.editors.create(Some(dir.join(name)), "x".into());
+        app.editors.map.get_mut(&id).unwrap().dirty = dirty;
+        app.focus(WindowKind::Editor(id));
+        id
+    };
+    let (d1, clean, d2) = (
+        make(&mut app, "a.md", true),
+        make(&mut app, "b.md", false),
+        make(&mut app, "c.md", true),
+    );
+    let pane = app.layout.pane_of(WindowKind::Editor(d1)).unwrap();
+    assert_eq!(app.layout.panes.len(), 1, "the tabs share a pane");
+    app.close_pane(pane);
+    // The clean tab went; both dirty editors stay, and only the first asks.
+    assert!(!app.editors.map.contains_key(&clean));
+    assert!(app.editors.map.contains_key(&d1) && app.editors.map.contains_key(&d2));
+    assert_eq!(app.editors.pending_close, Some(d1));
+    assert_eq!(app.focused(), Some(WindowKind::Editor(d1)));
+    assert_eq!(app.layout.pane(pane).unwrap().tabs.len(), 2);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn dropping_a_tab_reorders_moves_splits_and_detaches() {
+    use crate::workspace::layout::SplitDir;
+    use crate::workspace::tab_drag::{drop_tab, DropTarget, TabDrag};
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let (mut app, dir) = test_app(&rt);
+    let kinds: Vec<WindowKind> = (0..4)
+        .map(|_| WindowKind::Session(SessionId::new()))
+        .collect();
+    for k in &kinds {
+        app.add_window(*k);
+    }
+    let pane = app.layout.pane_of(kinds[0]).unwrap();
+    let tabs = |app: &App, p| app.layout.pane(p).unwrap().tabs.clone();
+    assert_eq!(tabs(&app, pane), kinds);
+    let drag = |from, kind| TabDrag {
+        from,
+        kind,
+        title: String::new(),
+    };
+    let at = egui::pos2(100.0, 100.0);
+    // First tab to the gap after the third lands between the third and the fourth.
+    drop_tab(
+        &mut app,
+        &drag(pane, kinds[0]),
+        DropTarget::TabBar { pane, insert_at: 3 },
+        at,
+    );
+    assert_eq!(tabs(&app, pane), [kinds[1], kinds[2], kinds[0], kinds[3]]);
+    assert_eq!(app.focused(), Some(kinds[0]));
+    // Last tab to the front.
+    drop_tab(
+        &mut app,
+        &drag(pane, kinds[3]),
+        DropTarget::TabBar { pane, insert_at: 0 },
+        at,
+    );
+    assert_eq!(tabs(&app, pane), [kinds[3], kinds[1], kinds[2], kinds[0]]);
+    // Onto an edge of its own pane: a window of its own.
+    drop_tab(
+        &mut app,
+        &drag(pane, kinds[3]),
+        DropTarget::Split {
+            pane,
+            dir: SplitDir::Right,
+        },
+        at,
+    );
+    let second = app.layout.pane_of(kinds[3]).unwrap();
+    assert_ne!(second, pane);
+    assert_eq!(tabs(&app, pane), [kinds[1], kinds[2], kinds[0]]);
+    // Into the other pane's tabs; the emptied source pane closes.
+    drop_tab(
+        &mut app,
+        &drag(second, kinds[3]),
+        DropTarget::PaneCenter { pane },
+        at,
+    );
+    assert_eq!(app.layout.panes.len(), 1);
+    assert_eq!(tabs(&app, pane), [kinds[1], kinds[2], kinds[0], kinds[3]]);
+    // Out of every pane: a window of its own, split toward the drop side.
+    drop_tab(
+        &mut app,
+        &drag(pane, kinds[1]),
+        DropTarget::Detach {
+            dir: SplitDir::Down,
+        },
+        at,
+    );
+    assert_eq!(app.layout.panes.len(), 2);
+    assert_ne!(app.layout.pane_of(kinds[1]), Some(pane));
+    // A lone tab has nothing to detach from.
+    let lone = app.layout.pane_of(kinds[1]).unwrap();
+    drop_tab(
+        &mut app,
+        &drag(lone, kinds[1]),
+        DropTarget::Detach {
+            dir: SplitDir::Right,
+        },
+        at,
+    );
+    assert_eq!(app.layout.panes.len(), 2);
+    // Free of the tiling, the detached window lands where it was dropped.
+    app.tiling.auto = false;
+    drop_tab(
+        &mut app,
+        &drag(pane, kinds[0]),
+        DropTarget::Detach {
+            dir: SplitDir::Right,
+        },
+        egui::pos2(300.0, 200.0),
+    );
+    let free = app.layout.pane_of(kinds[0]).unwrap();
+    let rect = app.layout.pane(free).unwrap().apply_rect.expect("placed");
+    assert_eq!(rect.min, egui::pos2(300.0, 200.0));
+    assert!(
+        !app.tiling.auto,
+        "a detach does not turn tiling back on and snap the windows"
+    );
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -427,7 +646,7 @@ fn startup_loading_hides_home_until_saved_restore_resolves() {
     // With a saved session, startup_loading stays true until preflight finishes.
     let file = dir.join("windows.json");
     let saved_id = SessionId::new();
-    crate::windows::saved::save(&file, &[Saved::Session(saved_id)]).unwrap();
+    save_one_pane(&file, &[Saved::Session(saved_id)]);
     app.restore_windows(file.clone());
     assert!(app.startup_loading());
 
@@ -441,7 +660,7 @@ fn startup_loading_hides_home_until_saved_restore_resolves() {
     fail(&mut app2, claude, ProviderError::NotInstalled);
     app2.home.pending.insert(agy);
     let file2 = dir2.join("windows.json");
-    crate::windows::saved::save(&file2, &[Saved::Session(saved_id)]).unwrap();
+    save_one_pane(&file2, &[Saved::Session(saved_id)]);
     app2.restore_windows(file2);
     assert!(app2.startup_loading());
     app2.on_msg(UiMsg::Preflight(agy, Err(ProviderError::NotInstalled)));
@@ -572,13 +791,208 @@ fn promoting_a_single_session_opens_the_multi_window_and_closes_the_single_windo
             team_messages: vec![tm],
         },
     });
-    assert_eq!(app.open_windows, vec![WindowKind::MultiSession(mid)]);
-    assert_eq!(app.focused, Some(WindowKind::MultiSession(mid)));
+    assert_eq!(open_kinds(&app), vec![WindowKind::MultiSession(mid)]);
+    assert_eq!(app.focused(), Some(WindowKind::MultiSession(mid)));
     assert!(app.view == View::Workspace);
     assert!(!app.sessions.contains_key(&src_id));
     assert!(matches!(
         cmds.try_recv(),
         Ok(ManagerCmd::Close { session_id }) if session_id == src_id
     ));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Two tabs in a pane on the left, two panes stacked on the right.
+fn three_pane_layout(ids: [SessionId; 4]) -> SavedLayout {
+    let one = |id| vec![Saved::Session(id)];
+    SavedLayout {
+        panes: vec![
+            SavedPane {
+                tabs: vec![Saved::Session(ids[0]), Saved::Session(ids[1])],
+                active: 0,
+            },
+            SavedPane {
+                tabs: one(ids[2]),
+                active: 0,
+            },
+            SavedPane {
+                tabs: one(ids[3]),
+                active: 0,
+            },
+        ],
+        tree: Some(SavedTree::Split {
+            axis: SplitAxis::Horizontal,
+            ratio: 0.3,
+            first: Box::new(SavedTree::Leaf(0)),
+            second: Box::new(SavedTree::Split {
+                axis: SplitAxis::Vertical,
+                ratio: 0.6,
+                first: Box::new(SavedTree::Leaf(1)),
+                second: Box::new(SavedTree::Leaf(2)),
+            }),
+        }),
+    }
+}
+
+#[test]
+fn restored_windows_arriving_out_of_order_keep_their_panes_tabs_and_splits() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let (mut app, dir) = test_app(&rt);
+    let ids = [
+        SessionId::new(),
+        SessionId::new(),
+        SessionId::new(),
+        SessionId::new(),
+    ];
+    app.restore_plan = Some(crate::app::restore::RestorePlan::new(&three_pane_layout(
+        ids,
+    )));
+    for i in [3, 1, 2, 0] {
+        app.add_window(WindowKind::Session(ids[i]));
+    }
+    assert!(
+        app.restore_plan.is_none(),
+        "dropped once everything arrived"
+    );
+    assert_eq!(app.layout.panes.len(), 3);
+    let pane_of = |i: usize| app.layout.pane_of(WindowKind::Session(ids[i])).unwrap();
+    // Tabs keep their saved order and the saved active tab, whichever came first.
+    let left = app.layout.pane(pane_of(0)).unwrap();
+    assert_eq!(
+        left.tabs,
+        vec![WindowKind::Session(ids[0]), WindowKind::Session(ids[1])]
+    );
+    assert_eq!(left.active_tab(), Some(WindowKind::Session(ids[0])));
+    assert_eq!(pane_of(0), pane_of(1));
+    // The split tree is the saved one over the live panes.
+    let want = LayoutNode::Split {
+        axis: SplitAxis::Horizontal,
+        ratio: 0.3,
+        first: Box::new(LayoutNode::Leaf(pane_of(0))),
+        second: Box::new(LayoutNode::Split {
+            axis: SplitAxis::Vertical,
+            ratio: 0.6,
+            first: Box::new(LayoutNode::Leaf(pane_of(2))),
+            second: Box::new(LayoutNode::Leaf(pane_of(3))),
+        }),
+    };
+    assert_eq!(app.layout.tree, Some(want));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_restored_window_that_never_opens_leaves_the_rest_in_place() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let (mut app, dir) = test_app(&rt);
+    let ids = [
+        SessionId::new(),
+        SessionId::new(),
+        SessionId::new(),
+        SessionId::new(),
+    ];
+    app.restore_plan = Some(crate::app::restore::RestorePlan::new(&three_pane_layout(
+        ids,
+    )));
+    // The window of ids[2] (a whole pane) fails to open.
+    for i in [0, 3, 1] {
+        app.add_window(WindowKind::Session(ids[i]));
+    }
+    assert!(app.restore_plan.is_some(), "still waiting for ids[2]");
+    app.finish_restore();
+    assert!(app.restore_plan.is_none(), "nothing is restoring any more");
+    assert_eq!(app.layout.panes.len(), 2);
+    let left = app.layout.pane_of(WindowKind::Session(ids[0])).unwrap();
+    let right = app.layout.pane_of(WindowKind::Session(ids[3])).unwrap();
+    // The sibling of the missing pane takes its place; the left keeps its ratio.
+    let want = LayoutNode::Split {
+        axis: SplitAxis::Horizontal,
+        ratio: 0.3,
+        first: Box::new(LayoutNode::Leaf(left)),
+        second: Box::new(LayoutNode::Leaf(right)),
+    };
+    assert_eq!(app.layout.tree, Some(want));
+    // A window opened by hand after the restore is a tab of the focused pane again.
+    let extra = WindowKind::Session(SessionId::new());
+    app.add_window(extra);
+    assert_eq!(app.layout.pane_of(extra), app.layout.focused_pane);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn the_tab_shortcuts_switch_and_close_only_in_the_focused_pane() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let (mut app, dir) = test_app(&rt);
+    let kinds: Vec<WindowKind> = (0..3)
+        .map(|_| {
+            let session = new_session_row();
+            let id = session.id;
+            app.insert_vm(session, Vec::new());
+            WindowKind::Session(id)
+        })
+        .collect();
+    // Each opened in its own pane; put them together as tabs.
+    let home = app.layout.pane_of(kinds[0]).unwrap();
+    for k in &kinds[1..] {
+        let from = app.layout.pane_of(*k).unwrap();
+        assert!(app.layout.move_tab_to_pane(from, *k, home, None));
+    }
+    assert_eq!(app.layout.panes.len(), 1);
+    app.view = View::Workspace;
+    let other = app.layout.open_in_new_window(WindowKind::Guide, None);
+    app.layout.focus_pane(app.layout.pane_of(kinds[0]).unwrap());
+    // Cmd+1..3 pick tabs of this pane; Cmd+9 beyond the tabs does nothing.
+    app.run_action(Action::FocusWindow(2));
+    assert_eq!(app.focused(), Some(kinds[1]));
+    app.run_action(Action::FocusWindow(9));
+    assert_eq!(app.focused(), Some(kinds[1]));
+    // Ctrl+Tab and Ctrl+Shift+Tab cycle, wrapping, without leaving the pane.
+    assert!(app.action_enabled(Action::NextWindow));
+    app.run_action(Action::NextWindow);
+    assert_eq!(app.focused(), Some(kinds[2]));
+    app.run_action(Action::NextWindow);
+    assert_eq!(app.focused(), Some(kinds[0]));
+    app.run_action(Action::PrevWindow);
+    assert_eq!(app.focused(), Some(kinds[2]));
+    // A pane with one tab has nothing to cycle.
+    app.layout.focus_pane(other);
+    assert!(!app.action_enabled(Action::NextWindow));
+    // Cmd+W closes the active tab only; the pane stays while it has tabs.
+    app.layout.focus_pane(app.layout.pane_of(kinds[0]).unwrap());
+    app.run_action(Action::CloseWindow);
+    assert!(!app.layout.contains_kind(kinds[2]));
+    assert_eq!(app.layout.pane_of(kinds[0]), app.layout.pane_of(kinds[1]));
+    assert!(app.layout.contains_kind(kinds[0]) && app.layout.contains_kind(kinds[1]));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn closing_a_running_session_prompts_before_closing() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let (mut app, dir) = test_app(&rt);
+    let idle = new_session_row();
+    let idle_id = idle.id;
+    app.insert_vm(idle, Vec::new());
+    let busy = new_session_row();
+    let busy_id = busy.id;
+    app.insert_vm(busy, Vec::new());
+    app.sessions.get_mut(&busy_id).unwrap().status = SessionStatus::Streaming;
+
+    // Closing an idle session closes immediately without prompting.
+    app.close_tabs(vec![WindowKind::Session(idle_id)]);
+    assert!(app.pending_close_tabs.is_none());
+    assert!(!app.sessions.contains_key(&idle_id));
+
+    // Closing a streaming session defers to confirmation.
+    app.close_tabs(vec![WindowKind::Session(busy_id)]);
+    assert_eq!(
+        app.pending_close_tabs,
+        Some(vec![WindowKind::Session(busy_id)])
+    );
+    assert!(app.sessions.contains_key(&busy_id));
+
+    // Confirming closes it.
+    app.confirm_close_tabs();
+    assert!(app.pending_close_tabs.is_none());
+    assert!(!app.sessions.contains_key(&busy_id));
     let _ = std::fs::remove_dir_all(&dir);
 }

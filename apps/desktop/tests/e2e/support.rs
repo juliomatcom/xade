@@ -302,6 +302,27 @@ impl Xade {
         self.settle();
     }
 
+    /// Opens a file of the tree in a window of its own, beside the focused one, from its menu.
+    pub fn open_in_new_window(&mut self, file: &str) {
+        let row = self
+            .ui
+            .get_by_role_and_label(egui::accesskit::Role::TreeItem, file);
+        let at = row.rect().center();
+        self.right_click(at);
+        self.ui
+            .get_by_label(xade::i18n::EN.windows.open_in_new_window)
+            .click();
+        self.settle();
+    }
+
+    pub fn click_at(&mut self, at: Pos2) {
+        self.ui.event(Event::PointerMoved(at));
+        self.ui.step();
+        self.button(at, PointerButton::Primary, true);
+        self.button(at, PointerButton::Primary, false);
+        self.settle();
+    }
+
     pub fn right_click(&mut self, at: Pos2) {
         self.ui.event(Event::PointerMoved(at));
         self.ui.step();
@@ -490,6 +511,17 @@ impl Drop for Xade {
 }
 
 /// A table whose cells are long sentences, as a model writes them.
+/// Nodes labeled `label`, leaving out window tabs: a tab carries its window's title, which
+/// is often the very text a test looks for in the chat.
+pub fn in_content<'a>(
+    ui: &'a Harness<'static, App>,
+    label: &'a str,
+) -> Vec<egui_kittest::Node<'a>> {
+    ui.query_all_by_label(label)
+        .filter(|n| n.accesskit_node().role() != egui::accesskit::Role::Tab)
+        .collect()
+}
+
 pub fn wide_table() -> String {
     let cell = "a sentence that is long enough to need several lines in a narrow window ";
     format!(

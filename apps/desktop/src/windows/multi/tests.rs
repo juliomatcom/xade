@@ -40,7 +40,6 @@ fn painted_with(
         cmd_tx: &tx,
         providers: &[],
         fork_targets: &[],
-        maximized: None,
         send_mode: SendMode::Queue,
         send_on_enter: false,
         break_all: true,
@@ -86,12 +85,12 @@ fn painted_with(
     };
     for _ in 0..2 {
         ctx.run_ui(input(), |ui| {
-            show(ui, &mut vm, &mut members, &mut cache, &env, false);
+            show(ui, &mut vm, &mut members, &mut cache, &env);
         })
         .drop_without_applying_deltas();
     }
     let mut out = ctx.run_ui(input(), |ui| {
-        show(ui, &mut vm, &mut members, &mut cache, &env, false);
+        show(ui, &mut vm, &mut members, &mut cache, &env);
     });
     out.textures_delta.clear();
     fn walk(s: &egui::Shape, t: &mut Vec<(String, egui::Rect)>) {
@@ -144,7 +143,6 @@ fn team_feed_autoscrolls_after_send_for_all_and_individual_targets() {
         cmd_tx: &tx,
         providers: &[],
         fork_targets: &[],
-        maximized: None,
         send_mode: SendMode::Queue,
         send_on_enter: true,
         break_all: true,
@@ -217,7 +215,7 @@ fn team_feed_autoscrolls_after_send_for_all_and_individual_targets() {
             ..Default::default()
         };
         let out = ctx.run_ui(input, |ui| {
-            show(ui, vm, members, &mut cache, &env, false);
+            show(ui, vm, members, &mut cache, &env);
         });
         let found = out.shapes.iter().find_map(|c| find(&c.shape, needle));
         out.drop_without_applying_deltas();
@@ -406,7 +404,6 @@ fn bench_team_feed_3_members_150_messages() {
         cmd_tx: &tx,
         providers: &[],
         fork_targets: &[],
-        maximized: None,
         send_mode: SendMode::Queue,
         send_on_enter: false,
         break_all: true,
@@ -475,7 +472,7 @@ fn bench_team_feed_3_members_150_messages() {
     let mut vm = MultiSessionVm::new(multi, "/tmp".into(), ids, team);
     let mut cache = CommonMarkCache::default();
     crate::bench::frames("team feed 3x150", egui::vec2(700.0, 900.0), |ui| {
-        show(ui, &mut vm, &mut members, &mut cache, &env, false);
+        show(ui, &mut vm, &mut members, &mut cache, &env);
     });
 }
 

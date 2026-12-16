@@ -52,9 +52,6 @@ enum Tab {
 /// The window's geometry and the last statistics read.
 #[derive(Default)]
 pub struct DatabaseVm {
-    pub collapsed: bool,
-    pub window_rect: Option<Rect>,
-    pub apply_rect: Option<Rect>,
     /// Id of the latest read asked for; an answer to an older one is dropped.
     pub gen: u64,
     pub in_flight: bool,
@@ -64,39 +61,18 @@ pub struct DatabaseVm {
     tab: Tab,
 }
 
-pub fn show(
-    ui: &mut egui::Ui,
-    vm: &mut DatabaseVm,
-    writer_alive: bool,
-    maximized: bool,
-    focused: bool,
-) -> ViewOut {
+pub fn show(ui: &mut egui::Ui, vm: &mut DatabaseVm, writer_alive: bool) -> ViewOut {
     let t = &crate::i18n::t().windows;
     let mut out = ViewOut::default();
     let path = vm.stats.as_ref().map(|s| s.path.display().to_string());
-    header::header(
-        ui,
-        header::HeaderState {
-            maximized,
-            collapsed: vm.collapsed,
-            focused,
-        },
-        t.db_close,
-        &mut out,
-        &|ui| controls::header_badge(ui, t.db_badge),
-        |ui| {
-            ui.add(egui::Label::new(RichText::new(t.db_title).strong()).truncate());
-            if let Some(path) = &path {
-                ui.add(
-                    egui::Label::new(RichText::new(path).small().color(theme::text_muted()))
-                        .truncate(),
-                );
-            }
-        },
-    );
-    if vm.collapsed {
-        return out;
-    }
+    header::header(ui, &|ui| controls::header_badge(ui, t.db_badge), |ui| {
+        ui.add(egui::Label::new(RichText::new(t.db_title).strong()).truncate());
+        if let Some(path) = &path {
+            ui.add(
+                egui::Label::new(RichText::new(path).small().color(theme::text_muted())).truncate(),
+            );
+        }
+    });
     egui::Frame::new()
         .fill(theme::bg_raised())
         .stroke(Stroke::new(1.0, theme::border()))

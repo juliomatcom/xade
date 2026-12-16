@@ -78,6 +78,8 @@ fn memory_is_saved_undone_proposed_and_typed() {
     x.press(Modifiers::COMMAND, Key::A);
     x.type_text("- lint: run nothing");
     x.press(Modifiers::COMMAND, Key::S);
+    // The cards are in the chat, in the other tab of the window.
+    x.press(Modifiers::CTRL, Key::Tab);
     x.wait_for("the proposal to return", |ui| {
         ui.query_by_label("Replaces: run nothing").is_some()
     });
@@ -94,6 +96,6 @@ fn memory_is_saved_undone_proposed_and_typed() {
 
 /// The text box that holds the memory file.
 fn editor_text<'a>(ui: &'a Harness<'static, App>) -> Option<Node<'a>> {
-    ui.get_all_by_role(egui::accesskit::Role::MultilineTextInput)
+    ui.query_all_by_role(egui::accesskit::Role::MultilineTextInput)
         .find(|n| n.value().is_some_and(|v| v.contains("- lint")))
 }

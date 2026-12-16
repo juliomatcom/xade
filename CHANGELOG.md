@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.37.0
+
+- **Tabbed windows**: each window has a tab bar. New sessions, multi-sessions, files and terminals open as tabs of the focused window, **+** adds a session, and a window closes with its last tab. A tab's right-click menu moves it to a window of its own, splits it right or down, or closes it and the others.
+- **Drag tabs**: drag a tab to reorder it, onto another window's tabs or middle to join it, onto an edge of a window to split it, or away from every window to give it a window of its own. Esc cancels.
+- **Open in new window**: a session card and a file in the sidebar offer it in their right-click menu, and the Sessions menu has **New session in new window**.
+- **Resizable tiles**: drag the gap between two tiles to change their split, and double-click it to reset. Maximize and Tile keep working, and Tile now keeps the arrangement you made by hand.
+- **Layout restore**: your windows reopen in the same tabs and splits. Opening a tab in a maximized window keeps it maximized.
+- **Shortcuts**: Cmd/Ctrl+W closes the active tab, Cmd/Ctrl+1…9 and Ctrl+Tab switch tabs of the focused window.
+
 ## 0.36.1
 
 - **Automatic `whisper-cli` setup**: the engine is bundled in the macOS app, installs with one click from the Voice dialog on Linux and Windows, and a model download installs it first when none is present.

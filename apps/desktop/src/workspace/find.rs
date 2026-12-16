@@ -501,11 +501,11 @@ fn team_matches(
 /// Follows the focused window, recomputes the matches when the query, the window or its content
 /// changed, and publishes them for the window to draw. Runs before the windows draw.
 pub fn update(app: &mut App, ctx: &egui::Context) {
+    let target = app.layout.focused_kind();
     let Some(f) = app.find.as_mut() else {
         ctx.data_mut(|d| d.remove::<FindMark>(mark_id()));
         return;
     };
-    let target = app.focused;
     let memory = app.config.shared_memory;
     let tab = match target {
         Some(WindowKind::MultiSession(id)) => app.multi_sessions.get(&id).map(|m| m.active_tab),
@@ -616,9 +616,10 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
         return;
     }
     let anchor = app
-        .focused
-        .and_then(|k| crate::workspace::geom_of(app, k))
-        .and_then(|g| *g.1)
+        .layout
+        .focused_pane
+        .and_then(|id| app.layout.pane(id))
+        .and_then(|p| p.window_rect)
         .map(|r| r.right_top() + egui::vec2(-12.0, 42.0));
     let Some(f) = app.find.as_mut() else { return };
     let mut close = false;

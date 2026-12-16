@@ -191,6 +191,14 @@ impl App {
         self.open_path_at(path, None);
     }
 
+    /// Opens a file in a window of its own, split from the focused one, instead of as a tab.
+    pub fn open_path_in_new_window(&mut self, path: PathBuf) {
+        self.request_new_window(None);
+        self.open_path(path);
+        // The window was shown (or the file is open) by now; nothing is left waiting.
+        self.pending_new_window = None;
+    }
+
     /// Like `open_path`, then scrolls the text to the 1-based `line` once it is on screen: now
     /// for a window already open, after the read for one still loading.
     pub fn open_path_at(&mut self, path: PathBuf, line: Option<usize>) {
@@ -340,6 +348,7 @@ impl App {
         match action {
             TreeAction::Toggle(path) => self.toggle_dir(&path),
             TreeAction::Open(path) => self.open_path(path),
+            TreeAction::OpenInNewWindow(path) => self.open_path_in_new_window(path),
             TreeAction::Attach(path) => self.attach_to_chat(path),
             TreeAction::Reveal(dir) => logging::open_dir(&dir),
             TreeAction::GitChanges(dir) => self.open_git_changes_in(dir),
@@ -373,32 +382,26 @@ impl App {
     fn attach_to_chat(&mut self, path: PathBuf) {
         let chat = |k: &WindowKind| {
             matches!(k, WindowKind::Session(_) | WindowKind::MultiSession(_))
-                && self.open_windows.contains(k)
+                && self.layout.contains_kind(*k)
         };
         let target = self
-            .focused
+            .focused()
             .filter(chat)
             .or(self.last_chat.filter(chat))
-            .or_else(|| self.open_windows.iter().rev().copied().find(chat));
+            .or_else(|| {
+                self.layout
+                    .all_kinds()
+                    .collect::<Vec<_>>()
+                    .into_iter()
+                    .rev()
+                    .find(chat)
+            });
         let Some(target) = target else {
             self.warn(crate::i18n::t().workspace.file_no_session);
             return;
         };
+        // Focusing opens a collapsed pane, so the mention is seen.
         self.focus(target);
-        // The mention has to be seen.
-        match target {
-            WindowKind::Session(id) => {
-                if let Some(vm) = self.sessions.get_mut(&id) {
-                    vm.collapsed = false;
-                }
-            }
-            WindowKind::MultiSession(id) => {
-                if let Some(vm) = self.multi_sessions.get_mut(&id) {
-                    vm.collapsed = false;
-                }
-            }
-            _ => {}
-        }
         self.bridge.send(UiMsg::Attached {
             target,
             paths: vec![path],

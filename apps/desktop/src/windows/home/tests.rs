@@ -644,7 +644,7 @@ fn trash_sits_bottom_right_only_on_xade_cards_and_does_not_open_the_session() {
         xade.session_id()
             .map(crate::app::dialogs::delete::PendingDeleteTarget::Session)
     );
-    assert!(app.open_windows.is_empty() && cmds.try_recv().is_err());
+    assert!(app.layout.is_empty() && cmds.try_recv().is_err());
     // A click elsewhere on the card still opens it.
     let (click, _) = click_card(&app, &ctx, &xade, Some(card_rect.center()));
     assert_eq!(click, Some(CardClick::Open));
@@ -953,7 +953,8 @@ fn only_the_focused_file_is_marked_in_the_sidebar() {
     app.view = View::Workspace;
     assert_eq!(focused_file(&app), Some(a));
     // A focused chat window selects no file, however many are open.
-    app.focused = Some(WindowKind::Session(xade_core::SessionId::new()));
+    app.layout
+        .add_tab(WindowKind::Session(xade_core::SessionId::new()));
     assert_eq!(focused_file(&app), None);
     let _ = std::fs::remove_dir_all(&dir);
 }

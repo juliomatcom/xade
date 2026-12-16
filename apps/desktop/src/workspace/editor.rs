@@ -145,9 +145,6 @@ pub struct EditorVm {
     pub disk_mtime: Option<SystemTime>,
     /// The file changed on disk while this editor had unsaved edits.
     pub disk_changed: bool,
-    pub collapsed: bool,
-    pub window_rect: Option<egui::Rect>,
-    pub apply_rect: Option<egui::Rect>,
     /// 1-based inclusive lines of the last non-empty selection; kept while focus is elsewhere.
     pub selection: Option<(usize, usize)>,
     /// Present when this window displays an image rather than text.
@@ -543,9 +540,6 @@ impl Editors {
                 pending_line: None,
                 disk_mtime,
                 disk_changed: false,
-                collapsed: false,
-                window_rect: None,
-                apply_rect: None,
                 selection: None,
                 image: None,
                 gutter: Gutter::default(),
@@ -578,9 +572,6 @@ impl Editors {
                 pending_line: None,
                 disk_mtime,
                 disk_changed: false,
-                collapsed: false,
-                window_rect: None,
-                apply_rect: None,
                 selection: None,
                 image: Some(ImageState::new(pixels)),
                 gutter: Gutter::default(),

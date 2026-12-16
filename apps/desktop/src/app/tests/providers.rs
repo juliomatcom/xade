@@ -186,7 +186,7 @@ fn opening_is_blocked_only_for_the_provider_that_is_unavailable() {
     assert!(
         matches!(cmds.try_recv(), Ok(ManagerCmd::Open { session_id }) if session_id == claude_id)
     );
-    assert!(app.open_windows.contains(&WindowKind::Session(claude_id)));
+    assert!(app.layout.contains_kind(WindowKind::Session(claude_id)));
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -377,11 +377,14 @@ fn the_guide_opens_once_when_no_provider_passes_and_goes_when_a_chat_opens() {
     app.offer_guide();
     assert!(app.guide.is_none(), "waits for every check");
     app.on_msg(UiMsg::Preflight(agy, missing()));
-    assert_eq!(app.open_windows, vec![WindowKind::Guide]);
+    assert_eq!(
+        app.layout.all_kinds().collect::<Vec<_>>(),
+        vec![WindowKind::Guide]
+    );
     assert!(app.view == View::Workspace);
 
     app.close_guide();
-    assert!(app.view == View::Home && app.open_windows.is_empty());
+    assert!(app.view == View::Home && app.layout.is_empty());
     app.recheck_providers();
     assert_eq!(app.home.pending.len(), 2, "both show as checking");
     app.on_msg(UiMsg::Preflight(claude, missing()));
@@ -392,7 +395,10 @@ fn the_guide_opens_once_when_no_provider_passes_and_goes_when_a_chat_opens() {
     let id = SessionId::new();
     app.focus(WindowKind::Session(id));
     assert!(app.guide.is_none());
-    assert_eq!(app.open_windows, vec![WindowKind::Session(id)]);
+    assert_eq!(
+        app.layout.all_kinds().collect::<Vec<_>>(),
+        vec![WindowKind::Session(id)]
+    );
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -408,7 +414,10 @@ fn the_guide_opens_after_the_first_import_when_no_session_exists() {
     assert!(import_done_reports_no_sessions(&mut app));
     assert!(app.guide.is_none(), "the count alone opens nothing");
     app.on_msg(UiMsg::NoSessions);
-    assert_eq!(app.open_windows, vec![WindowKind::Guide]);
+    assert_eq!(
+        app.layout.all_kinds().collect::<Vec<_>>(),
+        vec![WindowKind::Guide]
+    );
     // Once per run: a later import does not look again.
     app.close_guide();
     assert!(!import_done_reports_no_sessions(&mut app));

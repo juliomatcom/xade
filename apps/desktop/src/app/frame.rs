@@ -108,6 +108,7 @@ impl App {
             self.start_saving_team(multi_id);
         }
         self.guard_close(ctx);
+        crate::workspace::tab_drag::cancel_on_escape(self, ctx);
         self.handle_shortcuts(ctx);
         self.handle_drops(ctx);
         self.reload_config(ctx);
@@ -115,6 +116,7 @@ impl App {
         self.poll_running();
         self.poll_provider_quota();
         self.poll_database(ctx);
+        self.finish_restore();
         self.refresh_tree();
         self.run_due_import();
         ctx.request_repaint_after(running::POLL);
@@ -158,24 +160,17 @@ impl App {
             // Build z-ordered rects across all open Session and MultiSession windows so a drop over
             // a MultiSession is never hijacked by a focused standalone session.
             let rects: Vec<(WindowKind, egui::Rect)> = self
-                .open_windows
+                .layout
+                .panes
                 .iter()
                 .rev()
-                .filter_map(|&k| match k {
-                    WindowKind::Session(id) => Some((k, self.sessions.get(&id)?.window_rect?)),
-                    WindowKind::MultiSession(mid) => {
-                        Some((k, self.multi_sessions.get(&mid)?.window_rect?))
-                    }
-                    WindowKind::Editor(_)
-                    | WindowKind::Terminal(_)
-                    | WindowKind::Guide
-                    | WindowKind::Database => None,
-                })
+                .filter(|p| !p.collapsed)
+                .filter_map(|p| Some((p.active_tab()?, p.window_rect?)))
+                .filter(|(k, _)| matches!(k, WindowKind::Session(_) | WindowKind::MultiSession(_)))
                 .collect();
             let chat_windows: Vec<WindowKind> = self
-                .open_windows
-                .iter()
-                .copied()
+                .layout
+                .all_kinds()
                 .filter(|k| matches!(k, WindowKind::Session(_) | WindowKind::MultiSession(_)))
                 .collect();
             let only = (chat_windows.len() == 1).then(|| chat_windows[0]);
@@ -281,6 +276,7 @@ impl App {
         crate::agents::computer::stop_strip(self, &ctx);
         backup_modal::show(self, &ctx);
         quit::show(self, &ctx);
+        quit::show_close_busy(self, &ctx);
         crate::ui::selection_menu::show(self, &ctx);
         about::show(self, &ctx);
         crate::app::dialogs::update::show(self, &ctx);

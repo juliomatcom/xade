@@ -15,15 +15,12 @@ pub(super) fn window_movable(
     hover_pos: Option<egui::Pos2>,
     press_origin: Option<egui::Pos2>,
     primary_down: bool,
-    non_primary_down: bool,
+    controls: &[Rect],
 ) -> bool {
-    if non_primary_down {
-        return false;
-    }
     let Some(rect) = win_rect else {
         return false;
     };
-    let header_bottom = (rect.min.y + session::HEADER_HEIGHT + 2.0).min(rect.max.y);
+    let header_bottom = (rect.min.y + TAB_BAR_HEIGHT + 2.0).min(rect.max.y);
     let header = Rect::from_min_max(rect.min, egui::pos2(rect.max.x, header_bottom));
     let on_resize_edge = |p: egui::Pos2| {
         if collapsed {
@@ -35,7 +32,9 @@ pub(super) fn window_movable(
             .expand2(egui::vec2(corner_grab, side_grab));
         left.contains(p) || top.contains(p)
     };
-    let allowed = |p: egui::Pos2| header.contains(p) || on_resize_edge(p);
+    let allowed = |p: egui::Pos2| {
+        (header.contains(p) && !controls.iter().any(|z| z.contains(p))) || on_resize_edge(p)
+    };
     if primary_down {
         press_origin.is_some_and(allowed)
     } else {
