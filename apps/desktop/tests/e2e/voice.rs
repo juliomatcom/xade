@@ -117,6 +117,43 @@ fn a_dictation_lands_in_the_chat_box_and_is_sent_only_when_asked() {
     });
 }
 
+/// A turn under way does not take the microphone away: dictation only writes in the box, and the
+/// message it leaves there is sent like a typed one, queued or steered behind the running turn.
+#[test]
+fn the_microphone_stays_while_the_model_is_working() {
+    let w = words();
+    let (fakes, _) = fakes(FakeTranscriber::new(Ok("also update the readme".into())));
+    let mut x = Xade::start_with_voice(SIZE, fakes);
+
+    x.write(crate::fake_provider::HOLD_PROMPT);
+    x.send(Modifiers::COMMAND, Key::Enter);
+    x.wait_for("the turn to be under way", |ui| {
+        ui.query_by_label(xade::i18n::EN.chat.composer_stop)
+            .is_some()
+    });
+    assert!(
+        has(&x, w.mic_tip),
+        "the microphone is still there while the model works"
+    );
+
+    click(&mut x, w.mic_tip);
+    x.wait_for("the recording row", |ui| {
+        ui.query_by_label(w.stop_tip).is_some()
+    });
+    click(&mut x, w.stop_tip);
+    x.wait_for("the transcribed text", |ui| {
+        ui.query_by_label(xade::i18n::EN.chat.composer_send)
+            .is_some()
+    });
+    x.ui.run_ok();
+    assert_eq!(x.draft(), "also update the readme");
+    assert_eq!(
+        x.prompts().len(),
+        1,
+        "the dictation waits in the box like typed text"
+    );
+}
+
 /// × and Esc both throw the recording away: the chat box stays empty and the microphone returns.
 #[test]
 fn discarding_a_recording_with_the_button_or_escape_sends_and_adds_nothing() {

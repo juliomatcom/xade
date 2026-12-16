@@ -237,8 +237,9 @@ pub(super) fn unified_composer(
                     }
                 }
                 // An input with no message body yet (empty, or only a `#handle:` target prefix)
-                // offers the microphone where Send would be.
-                if voice.installed && !any_busy && !has_body {
+                // offers the microphone where Send would be, busy members included: dictation
+                // only writes in the box, and Send is disabled without a body.
+                if voice.installed && !has_body {
                     if composer::voice::mic_button(ui, !voice.blocked && !attaching).clicked() {
                         composer::voice::request(ui.ctx(), composer::voice::Request::Start(owner));
                     }

@@ -220,8 +220,11 @@ pub fn show(ui: &mut egui::Ui, vm: &mut SessionVm, env: &Env) -> ComposerOut {
                     }
                 }
                 let can_send = (idle || running) && !vm.input.trim().is_empty() && !attaching;
-                // An empty, idle input offers the microphone where Send would be.
-                let mic = voice.installed && idle && !running && vm.input.trim().is_empty();
+                // An empty input offers the microphone where Send would be: dictation only
+                // writes in the box, so it belongs wherever typing does, a turn under way
+                // included — there Send would be disabled anyway and the next message queues
+                // or steers.
+                let mic = voice.installed && vm.input.trim().is_empty();
                 if mic {
                     if voice::mic_button(ui, !voice.blocked && !attaching).clicked() {
                         voice::request(ui.ctx(), voice::Request::Start(owner));

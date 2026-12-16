@@ -365,7 +365,7 @@ fn glyph_button(
     resp
 }
 
-/// The button an empty, idle composer shows in Send's place.
+/// The button an empty composer shows in Send's place.
 pub fn mic_button(ui: &mut egui::Ui, enabled: bool) -> egui::Response {
     let name = crate::i18n::t().voice.mic_tip;
     glyph_button(
