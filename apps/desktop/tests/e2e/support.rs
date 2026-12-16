@@ -45,6 +45,9 @@ pub struct Xade {
     rt: tokio::runtime::Runtime,
 }
 
+/// Sets up the workspace folder before the app launches (see `Xade::start_prepared`).
+type Prepare<'a> = Box<dyn FnOnce(&Path) + 'a>;
+
 /// Builds the Local provider over Xade Code's data folder.
 type LocalBuilder = Box<dyn FnOnce(&Path) -> Arc<xade_local::LocalProvider>>;
 
@@ -138,7 +141,41 @@ impl Xade {
         }
     }
 
+    /// Like `start`, after `prepare` has been given the workspace folder (its parent holds the
+    /// data folder and is free for things outside the workspace) and before the app launches,
+    /// so whatever it sets up, such as git repositories, is there for the app's own startup work.
+    pub fn start_prepared(
+        files: &[(&str, &str)],
+        size: impl Into<Vec2>,
+        prepare: impl FnOnce(&Path),
+    ) -> Self {
+        Self::build_prepared(
+            Some(Box::new(prepare)),
+            files,
+            size,
+            &[],
+            None,
+            None,
+            None,
+            None,
+        )
+    }
+
     fn build(
+        files: &[(&str, &str)],
+        size: impl Into<Vec2>,
+        history: &[(&str, &[(Role, &str)])],
+        local: Option<LocalBuilder>,
+        settings: Option<&str>,
+        computer: Option<xade_computer::ComputerController>,
+        voice: Option<xade::voice::VoiceFakes>,
+    ) -> Self {
+        Self::build_prepared(None, files, size, history, local, settings, computer, voice)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn build_prepared(
+        prepare: Option<Prepare<'_>>,
         files: &[(&str, &str)],
         size: impl Into<Vec2>,
         history: &[(&str, &[(Role, &str)])],
@@ -161,6 +198,9 @@ impl Xade {
                 std::fs::create_dir_all(parent).unwrap();
             }
             std::fs::write(p, text).unwrap();
+        }
+        if let Some(prepare) = prepare {
+            prepare(&workspace);
         }
         let mut provider = FakeProvider::new(&workspace, history);
         provider.computer_use = computer.is_some();

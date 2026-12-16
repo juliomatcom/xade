@@ -37,7 +37,8 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
             | WindowKind::MultiSession(_)
             | WindowKind::Terminal(_)
             | WindowKind::Guide
-            | WindowKind::Database => None,
+            | WindowKind::Database
+            | WindowKind::Git => None,
         })
         .filter(|(_, name)| name.to_lowercase().contains(&needle))
         .collect();

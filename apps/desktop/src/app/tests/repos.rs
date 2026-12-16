@@ -226,6 +226,8 @@ fn dirty(files: &[&Path]) -> GitState {
         modified: files.len() as u32,
         untracked: 0,
         changed: files.iter().map(|p| p.to_path_buf()).collect(),
+        files: Vec::new(),
+        files_truncated: false,
     }
 }
 
@@ -465,5 +467,161 @@ fn real_git_nested_repo_and_submodule_are_found_and_report_their_own_changes() {
         .block_on(crate::workspace::git::changes::list(&sup))
         .unwrap();
     assert!(sup_list.files.iter().any(|f| f.rel == "s.txt"));
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// A workspace folder holding a plain folder, a repo with a dirty file and, inside it, a nested
+/// repo; real git. `None` when git is missing.
+fn real_workspace(dir: &Path) -> Option<(PathBuf, PathBuf, PathBuf)> {
+    let git = |cwd: &Path, args: &[&str]| {
+        std::process::Command::new("git")
+            .arg("-C")
+            .arg(cwd)
+            .env("GIT_CONFIG_GLOBAL", "/dev/null")
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .args(["-c", "user.name=t", "-c", "user.email=t@t"])
+            .args(args)
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status()
+            .map(|s| s.success())
+            .unwrap_or(false)
+    };
+    let root = dir.join("scan-ws");
+    let (one, two) = (root.join("one"), root.join("one/vendor/two"));
+    std::fs::create_dir_all(&two).ok()?;
+    if !git(&one, &["init", "-q", "-b", "main"]) {
+        return None;
+    }
+    git(&two, &["init", "-q", "-b", "main"]);
+    std::fs::write(one.join("a.txt"), "a\n").ok()?;
+    git(&one, &["add", "a.txt"]);
+    git(&one, &["commit", "-qm", "a"]);
+    std::fs::write(one.join("a.txt"), "changed\n").ok()?;
+    std::fs::write(two.join("new.txt"), "n\n").ok()?;
+    Some((root, one, two))
+}
+
+#[test]
+fn a_scan_lists_the_repos_then_loads_their_statuses_one_by_one_and_colours_the_tree() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let (mut app, dir) = test_app(&rt);
+    let Some((root, one, two)) = real_workspace(&dir) else {
+        return;
+    };
+    let id = WorkspaceId::new();
+    app.home.workspaces.push(xade_core::Workspace {
+        id,
+        root_path: root.clone(),
+        display_name: "scan-ws".into(),
+        last_opened_at: OffsetDateTime::now_utc(),
+        is_open: true,
+    });
+    app.start_git_scan(id);
+    assert!(app.git_scans[&id].scanning && app.git_scans[&id].discovery.is_none());
+    pump_until(&mut app, "the scan ends", |a| !a.git_scans[&id].scanning);
+    let found = app.git_scans[&id].discovery.as_ref().unwrap();
+    let paths: Vec<_> = found.repos.iter().map(|r| r.path.clone()).collect();
+    assert_eq!(paths, [one.clone(), two.clone()]);
+    assert_eq!(found.containing_repo, None);
+    // Both statuses are in, and the tree colours the dirty files and the folders to them.
+    for repo in [&one, &two] {
+        assert!(
+            matches!(app.git.get(repo), Some(GitState::Repo { .. })),
+            "{repo:?}"
+        );
+    }
+    let GitState::Repo { files, .. } = &app.git[&two] else {
+        panic!()
+    };
+    assert_eq!(files, &[(PathBuf::from("new.txt"), '?')]);
+    app.rebuild_git_changed();
+    let set = &app.git_changed[&root];
+    assert!(set.contains(&one.join("a.txt")) && set.contains(&two.join("new.txt")));
+    assert!(set.contains(&one) && set.contains(&one.join("vendor")));
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn an_older_scan_is_dropped_and_a_repo_found_by_a_file_joins_the_list() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let (mut app, dir) = test_app(&rt);
+    let (id, root) = workspace(&mut app, &dir);
+    app.start_git_scan(id);
+    let stale = app.git_scans[&id].gen;
+    app.start_git_scan(id);
+    assert!(app.git_scans[&id].gen > stale);
+    app.on_git_discovery(id, stale, Default::default());
+    assert!(
+        app.git_scans[&id].discovery.is_none(),
+        "an older walk is ignored"
+    );
+    app.on_git_scan_done(id, stale);
+    assert!(app.git_scans[&id].scanning, "and so is its end");
+    pump_until(&mut app, "the scan ends", |a| !a.git_scans[&id].scanning);
+    let before = app.git_scans[&id].discovery.as_ref().unwrap().repos.len();
+    assert_eq!(before, 2, "the two fake repos of the fixture");
+
+    // A repo that appears later is added when a file in it is used, without a new walk.
+    let fresh = root.join("plain/fresh");
+    std::fs::create_dir_all(fresh.join(".git")).unwrap();
+    app.resolve_repo(fresh.join("src"), None, None);
+    pump_until(&mut app, "the repo joins", |a| {
+        a.git_scans[&id]
+            .discovery
+            .as_ref()
+            .is_some_and(|d| d.repos.iter().any(|r| r.path == fresh))
+    });
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn the_selected_workspace_is_scanned_once_the_app_has_settled_and_not_before() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let (mut app, dir) = test_app(&rt);
+    let (id, _) = workspace(&mut app, &dir);
+    let ctx = egui::Context::default();
+    app.poll_git_window(&ctx);
+    assert!(app.git_scans.is_empty(), "too early after launch");
+    app.started_at = Instant::now() - Duration::from_secs(5);
+    app.poll_git_window(&ctx);
+    assert!(app.git_scans.contains_key(&id));
+    // Another workspace is not scanned until asked for.
+    let other = WorkspaceId::new();
+    app.home.workspaces.push(xade_core::Workspace {
+        id: other,
+        root_path: dir.join("other"),
+        display_name: "other".into(),
+        last_opened_at: OffsetDateTime::now_utc(),
+        is_open: true,
+    });
+    app.poll_git_window(&ctx);
+    assert!(!app.git_scans.contains_key(&other));
+    app.run_git_action(crate::windows::git::GitAction::Scan(other));
+    assert!(app.git_scans.contains_key(&other));
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn the_git_window_opens_once_closes_and_a_file_click_preselects_it_in_the_dialog() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let (mut app, dir) = test_app(&rt);
+    app.open_git_window();
+    app.open_git_window();
+    assert!(app.git_window.is_some());
+    assert_eq!(app.focused(), Some(WindowKind::Git));
+    assert!(app.window_exists(WindowKind::Git));
+    app.close_git_window();
+    assert!(app.git_window.is_none() && app.layout.is_empty());
+
+    app.run_git_action(crate::windows::git::GitAction::OpenFile(
+        dir.clone(),
+        "src/a.rs".into(),
+    ));
+    let modal = app.git_modal.as_ref().unwrap();
+    assert_eq!(modal.dir, dir);
+    assert_eq!(modal.selected.as_deref(), Some("src/a.rs"));
+    app.run_git_action(crate::windows::git::GitAction::OpenRepo(dir.clone()));
+    assert_eq!(app.git_modal.as_ref().unwrap().selected, None);
     let _ = std::fs::remove_dir_all(dir);
 }

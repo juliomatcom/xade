@@ -536,7 +536,7 @@ pub fn update(app: &mut App, ctx: &egui::Context) {
         Some(WindowKind::Terminal(id)) => {
             app.terminals.get(id).map_or(0, |vm| vm.shared.revision())
         }
-        Some(WindowKind::Guide | WindowKind::Database) | None => 0,
+        Some(WindowKind::Guide | WindowKind::Database | WindowKind::Git) | None => 0,
     };
     let key: MatchKey = (f.query.clone(), target, tab, revision);
     // The query, the window or its tab changed, not only the content.
@@ -581,7 +581,7 @@ pub fn update(app: &mut App, ctx: &egui::Context) {
             Some(WindowKind::Terminal(id)) => {
                 app.terminals.get(id).map(|vm| vm.find_rows(&f.query))
             }
-            Some(WindowKind::Guide | WindowKind::Database) | None => None,
+            Some(WindowKind::Guide | WindowKind::Database | WindowKind::Git) | None => None,
         };
         f.matches = Arc::new(found.unwrap_or_default());
         if moved {

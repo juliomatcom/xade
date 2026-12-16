@@ -10,9 +10,13 @@ use crate::app::dialogs::update::UpdatePhase;
 use crate::app::App;
 use crate::settings::{keymap, theme, update};
 use crate::ui::controls;
+use crate::ui::icons;
 
 /// Side of the GitHub mark at the right edge.
 const GITHUB_SIZE: f32 = 18.0;
+
+/// Width of the button that opens the Git window.
+const GIT_BTN: f32 = 22.0;
 
 /// Width reserved for the FPS text, wide enough for "~999+ fps" in any font.
 const FPS_SLOT_WIDTH: f32 = 64.0;
@@ -133,6 +137,8 @@ pub enum Click {
     None,
     Status,
     Git,
+    /// The icon that opens the Git window.
+    GitWindow,
     Support,
     Update,
 }
@@ -151,7 +157,7 @@ pub fn show(app: &App, ui: &mut egui::Ui) -> Click {
             ui.horizontal(|ui| {
                 clicked = left(app, ui);
                 let left_end = ui.min_rect().right();
-                let mut right_start = area.right() - GITHUB_SIZE - 8.0;
+                let mut right_start = area.right() - GITHUB_SIZE - 8.0 - GIT_BTN - 8.0;
                 if app.config.show_fps {
                     right_start -= FPS_SLOT_WIDTH + 8.0;
                 }
@@ -185,10 +191,25 @@ pub fn show(app: &App, ui: &mut egui::Ui) -> Click {
                             },
                         );
                     }
+                    if git_window_button(ui, t.bar_git_window_tip) {
+                        clicked = Click::GitWindow;
+                    }
                 });
             });
         });
     clicked
+}
+
+/// The icon left of the frame rate that opens the Git window.
+fn git_window_button(ui: &mut egui::Ui, tip: &str) -> bool {
+    let button = egui::Button::new(RichText::new(icons::FORK).color(theme::text_muted()))
+        .frame(false)
+        .min_size(egui::vec2(GIT_BTN, ui.spacing().interact_size.y));
+    let resp = ui.add(button);
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tip));
+    resp.on_hover_cursor(egui::CursorIcon::PointingHand)
+        .on_hover_text(tip)
+        .clicked()
 }
 
 /// GitHub's mark, opening the Support Xade Code modal.
@@ -815,5 +836,16 @@ mod tests {
             (badge.center().x - w / 2.0).abs() < 40.0,
             "badge should sit near the center: {badge:?}"
         );
+        // The Git window button sits at the right, between the badge and the GitHub mark and
+        // clear of the frame rate, and inside the window.
+        let (_, git) = texts
+            .iter()
+            .find(|(t, _)| t == icons::FORK)
+            .expect("git window button drawn");
+        assert!(badge.max.x <= git.min.x, "{badge:?} overlaps {git:?}");
+        assert!(git.max.x <= w - GITHUB_SIZE - 12.0, "{git:?}");
+        if let Some((_, fps)) = texts.iter().find(|(t, _)| t.ends_with("fps")) {
+            assert!(git.max.x <= fps.min.x + 0.5, "{git:?} overlaps {fps:?}");
+        }
     }
 }

@@ -134,6 +134,48 @@ pub struct Strings {
     pub bar_git_clean: &'static str,
     /// Tooltip of the git section.
     pub bar_review_changes: &'static str,
+    /// Top-left menu item that opens the Git window.
+    pub menu_git: &'static str,
+    /// Tooltip of the status bar button that opens the Git window.
+    pub bar_git_window_tip: &'static str,
+    /// Close tooltip of the Git window.
+    pub gw_close: &'static str,
+    /// Header badge of the Git window.
+    pub gw_badge: &'static str,
+    /// Header title of the Git window.
+    pub gw_title: &'static str,
+    /// Header summary: repositories, those with changes, and changed files.
+    pub gw_summary: fn(usize, usize, usize) -> String,
+    /// Shown while the Git window looks for repositories.
+    pub gw_scanning: &'static str,
+    /// Shown when the scan hit its limit.
+    pub gw_partial: &'static str,
+    /// Tooltip of the partial-scan note.
+    pub gw_partial_tip: &'static str,
+    /// Refresh button of the Git window.
+    pub gw_refresh: &'static str,
+    /// No repository found in the scanned workspace.
+    pub gw_empty: &'static str,
+    /// Hint on a workspace that has not been scanned.
+    pub gw_not_scanned: &'static str,
+    /// A repository whose status has not arrived yet.
+    pub gw_loading: &'static str,
+    /// A repository without changes.
+    pub gw_clean: &'static str,
+    /// Badge of a repository inside another.
+    pub gw_kind_nested: &'static str,
+    /// Badge of a submodule.
+    pub gw_kind_submodule: &'static str,
+    /// Badge of a linked worktree.
+    pub gw_kind_worktree: &'static str,
+    /// Badge of a repository reached through a symlink.
+    pub gw_kind_symlink: &'static str,
+    /// Badge of the repository around a workspace that is no repository itself.
+    pub gw_kind_containing: &'static str,
+    /// Note on a symlink that leaves the workspace.
+    pub gw_external_link: &'static str,
+    /// Note after a truncated list of changed files.
+    pub gw_more_files: &'static str,
     /// Close tooltip of the Get started window.
     pub guide_close: &'static str,
     /// Header badge of the Get started window.
@@ -798,6 +840,27 @@ pub const EN: Strings = Strings {
     bar_git_untracked: "untracked",
     bar_git_clean: "clean",
     bar_review_changes: "Review local changes",
+    menu_git: "Git",
+    bar_git_window_tip: "Git repositories",
+    gw_close: "Close Git window",
+    gw_badge: "Git",
+    gw_title: "Git repositories",
+    gw_summary: |repos, dirty, changes| format!("{repos} repos · {dirty} with changes · {changes} changes"),
+    gw_scanning: "Scanning…",
+    gw_partial: "Partial scan",
+    gw_partial_tip: "The scan reached its limit, so some repositories may be missing.",
+    gw_refresh: "Refresh",
+    gw_empty: "No git repositories found",
+    gw_not_scanned: "Click to scan",
+    gw_loading: "reading status…",
+    gw_clean: "clean",
+    gw_kind_nested: "nested",
+    gw_kind_submodule: "submodule",
+    gw_kind_worktree: "worktree",
+    gw_kind_symlink: "symlink",
+    gw_kind_containing: "parent repo",
+    gw_external_link: "outside workspace — not scanned",
+    gw_more_files: "more changes: open the repository to see them",
     guide_close: "Close guide",
     guide_badge: "Guide",
     guide_title: "Get started",

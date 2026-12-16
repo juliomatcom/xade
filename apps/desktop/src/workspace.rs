@@ -29,6 +29,7 @@ use crate::chat::media::MediaCache;
 use crate::settings::config::SendMode;
 use crate::settings::theme;
 use crate::windows::database::{self, DatabaseVm};
+use crate::windows::git::{self as git_window, GitWindowVm};
 use crate::windows::guide::{self, GuideVm};
 use crate::windows::multi::{self, MultiSessionVm};
 use crate::windows::session;
@@ -69,6 +70,8 @@ pub enum WindowKind {
     Guide,
     /// Live statistics and schema of the SQLite database.
     Database,
+    /// The git repositories of the workspaces and what changed in them.
+    Git,
 }
 
 impl WindowKind {
@@ -79,7 +82,8 @@ impl WindowKind {
             | WindowKind::Editor(_)
             | WindowKind::Terminal(_)
             | WindowKind::Guide
-            | WindowKind::Database => None,
+            | WindowKind::Database
+            | WindowKind::Git => None,
         }
     }
 }
@@ -100,6 +104,7 @@ enum Taken {
     Terminal(TerminalId, Box<TerminalVm>),
     Guide(GuideVm),
     Database(Box<DatabaseVm>),
+    Git(Box<GitWindowVm>),
 }
 
 /// What session views need from `App` while their `SessionVm` is borrowed out of it.
@@ -208,6 +213,7 @@ fn tab_infos(app: &App, tabs: &[WindowKind]) -> Vec<TabInfo> {
                 ),
                 WindowKind::Guide => (tw.guide_title.to_string(), TabIcon::Guide, tw.guide_close),
                 WindowKind::Database => (tw.db_title.to_string(), TabIcon::Database, tw.db_close),
+                WindowKind::Git => (tw.gw_title.to_string(), TabIcon::Git, tw.gw_close),
             };
             TabInfo {
                 kind,
@@ -432,6 +438,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     let mut guide_action = None;
     let writer_alive = app.writer.is_alive();
     let mut refresh_database = false;
+    let mut git_action = None;
     let mut export_backup = false;
     let mut edit_team = None;
     let mut promote_multi = None;
@@ -483,6 +490,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                     .map(|vm| Taken::Terminal(id, Box::new(vm))),
                 WindowKind::Guide => app.guide.take().map(Taken::Guide),
                 WindowKind::Database => app.database.take().map(|vm| Taken::Database(Box::new(vm))),
+                WindowKind::Git => app.git_window.take().map(|vm| Taken::Git(Box::new(vm))),
             }
         };
         let mut taken = taken;
@@ -536,7 +544,8 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             WindowKind::Session(_)
             | WindowKind::MultiSession(_)
             | WindowKind::Guide
-            | WindowKind::Database => theme::bg_window(),
+            | WindowKind::Database
+            | WindowKind::Git => theme::bg_window(),
             WindowKind::Editor(_) | WindowKind::Terminal(_) => theme::bg_file(),
         };
         let win = window(wid, fill, collapsed, movable, area, applying, default_pos);
@@ -584,6 +593,15 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                     Some(Taken::Database(vm)) => {
                         out = database::show(ui, vm, writer_alive);
                     }
+                    Some(Taken::Git(vm)) => {
+                        let view = git_window::GitView {
+                            workspaces: &app.home.workspaces,
+                            scope: app.home.scope,
+                            scans: &app.git_scans,
+                            git: &app.git,
+                        };
+                        out = git_window::show(ui, vm, &view);
+                    }
                 }
             })
         }));
@@ -608,6 +626,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                     (Some(Taken::Database(vm)), WindowKind::Database) => {
                         app.database = Some(*vm);
                     }
+                    (Some(Taken::Git(vm)), WindowKind::Git) => app.git_window = Some(*vm),
                     _ => {}
                 }
                 resume_unwind(payload)
@@ -721,6 +740,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         explorers.extend(out.reveal_in_explorer.take());
         guide_action = guide_action.or(out.guide);
         refresh_database |= out.refresh_database;
+        git_action = git_action.or(out.git.take());
         export_backup |= out.export_backup;
         edit_team = edit_team.or(out.edit_team);
         if let Some(pane) = app.layout.pane_mut(pane_id) {
@@ -778,6 +798,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             Some(Taken::Terminal(id, vm)) => app.terminals.put(id, *vm),
             Some(Taken::Guide(vm)) => app.guide = Some(vm),
             Some(Taken::Database(vm)) => app.database = Some(*vm),
+            Some(Taken::Git(vm)) => app.git_window = Some(*vm),
         }
     }
     for job in highlights {
@@ -840,6 +861,9 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     }
     if refresh_database {
         app.refresh_database();
+    }
+    if let Some(action) = git_action {
+        app.run_git_action(action);
     }
     if export_backup {
         app.export_backup();

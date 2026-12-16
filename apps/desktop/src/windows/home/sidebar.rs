@@ -535,6 +535,10 @@ pub(super) fn app_menu(app: &mut App, ui: &mut egui::Ui) {
             app.open_database();
             ui.close();
         }
+        if ui.button(icons::with(icons::FORK, w.menu_git)).clicked() {
+            app.open_git_window();
+            ui.close();
+        }
         if ui
             .button(icons::with(icons::GUIDE, w.menu_setup_guide))
             .clicked()

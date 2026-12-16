@@ -50,6 +50,8 @@ pub struct ViewOut {
     pub refresh_database: bool,
     /// The Database window's Export backup button.
     pub export_backup: bool,
+    /// A click in the Git window.
+    pub git: Option<crate::windows::git::GitAction>,
 }
 
 pub fn show(

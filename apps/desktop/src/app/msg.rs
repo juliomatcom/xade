@@ -112,7 +112,20 @@ pub enum UiMsg {
         dir: PathBuf,
         workspace_id: Option<WorkspaceId>,
         repo: Option<PathBuf>,
+        /// What `repo`'s `.git` says it is.
+        kind: Option<crate::workspace::git::discover::RepoKind>,
         session: Option<SessionId>,
+    },
+    /// A workspace's walk for repos ended; their statuses follow as `Git` events.
+    GitDiscovery {
+        workspace_id: WorkspaceId,
+        gen: u64,
+        discovery: crate::workspace::git::discover::Discovery,
+    },
+    /// The statuses of a workspace's repos are all in.
+    GitScanDone {
+        workspace_id: WorkspaceId,
+        gen: u64,
     },
     /// Whether the `.git` of a repo whose status failed is still there.
     RepoCheckGone {

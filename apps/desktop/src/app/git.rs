@@ -1,7 +1,27 @@
 //! Git status and the git changes dialog.
 
 use super::*;
-use xade_runtime::git::find_repo_root;
+use crate::windows::git::GitWindowVm;
+use crate::workspace::git::discover::{self, Discovery, RepoInfo, RepoKind};
+use xade_runtime::git::{find_repo_root, toplevel};
+
+/// How often an open Git window reads the status of the repos it lists again.
+const GIT_WINDOW_POLL: Duration = Duration::from_secs(10);
+/// The pause between two statuses of a scan, so it never competes with the app's own work.
+const SCAN_YIELD: Duration = Duration::from_millis(15);
+/// A scan starts this long after launch, once the first screens have settled.
+const SCAN_DELAY: Duration = Duration::from_secs(2);
+
+/// What a workspace's repo scan found, and whether its statuses are still loading.
+#[derive(Default)]
+pub struct GitScan {
+    /// The latest scan asked for; answers of an older one are dropped.
+    pub gen: u64,
+    /// `None` until the walk finished.
+    pub discovery: Option<Discovery>,
+    /// The walk or the statuses are still running.
+    pub scanning: bool,
+}
 
 /// Where the repo around a folder stands.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -24,6 +44,37 @@ fn rebase_changed(changed: &HashSet<PathBuf>, real: &Path, shown: &Path) -> Hash
         .collect()
 }
 
+/// `git_status` of `dir`, with the changed paths drawn the way the workspace spells them.
+async fn status_rebased(dir: &Path) -> GitState {
+    let mut state = git_status(dir).await;
+    if let GitState::Repo { changed, .. } = &mut state {
+        let d = dir.to_path_buf();
+        let real = tokio::task::spawn_blocking(move || std::fs::canonicalize(d)).await;
+        if let Ok(Ok(real)) = real {
+            if real != dir && !changed.is_empty() {
+                *changed = rebase_changed(changed, &real, dir);
+            }
+        }
+    }
+    state
+}
+
+fn git_event(dir: PathBuf, state: GitState) -> UiMsg {
+    UiMsg::App(Box::new(AppEvent {
+        session_id: None,
+        kind: AppEventKind::Git { dir, state },
+    }))
+}
+
+/// Statuses of `dirs`, strictly one after the other with a pause between them.
+async fn send_statuses(bridge: &Bridge, dirs: Vec<PathBuf>) {
+    for dir in dirs {
+        let state = status_rebased(&dir).await;
+        bridge.send(git_event(dir, state));
+        tokio::time::sleep(SCAN_YIELD).await;
+    }
+}
+
 impl App {
     /// At most one run per directory; a request during a run triggers one more afterwards.
     pub(super) fn refresh_git(&mut self, dir: PathBuf) {
@@ -33,21 +84,198 @@ impl App {
         }
         let bridge = self.bridge.clone();
         self.rt.spawn(async move {
-            let mut state = git_status(&dir).await;
-            if let GitState::Repo { changed, .. } = &mut state {
-                let d = dir.clone();
-                let real = tokio::task::spawn_blocking(move || std::fs::canonicalize(d)).await;
-                if let Ok(Ok(real)) = real {
-                    if real != dir && !changed.is_empty() {
-                        *changed = rebase_changed(changed, &real, &dir);
+            let state = status_rebased(&dir).await;
+            bridge.send(git_event(dir, state));
+        });
+    }
+
+    // ----- the Git window: repos found in a workspace and their statuses -----
+
+    pub fn open_git_window(&mut self) {
+        self.git_window.get_or_insert_with(GitWindowVm::default);
+        self.focus(WindowKind::Git);
+    }
+
+    /// What a click in the Git window asked for.
+    pub fn run_git_action(&mut self, action: crate::windows::git::GitAction) {
+        use crate::windows::git::GitAction;
+        match action {
+            GitAction::Refresh => {
+                let ids: Vec<WorkspaceId> = self.git_scans.keys().copied().collect();
+                for id in ids {
+                    self.start_git_scan(id);
+                }
+                if let Some(id) = self
+                    .home
+                    .scope
+                    .filter(|id| !self.git_scans.contains_key(id))
+                {
+                    self.start_git_scan(id);
+                }
+            }
+            GitAction::Scan(id) => self.start_git_scan(id),
+            GitAction::OpenRepo(dir) => self.open_git_changes_in(dir),
+            GitAction::OpenFile(dir, rel) => self.open_git_changes_in_file(dir, rel),
+        }
+    }
+
+    pub fn close_git_window(&mut self) {
+        self.git_window = None;
+        self.drop_window(WindowKind::Git);
+    }
+
+    /// Walks the workspace for repos, then loads their statuses one after the other; the tree
+    /// of repos reaches the window as soon as the walk ends. A scan under way is dropped.
+    pub fn start_git_scan(&mut self, id: WorkspaceId) {
+        let Some(root) = self
+            .home
+            .workspaces
+            .iter()
+            .find(|w| w.id == id)
+            .map(|w| w.root_path.clone())
+        else {
+            return;
+        };
+        self.git_scan_gen += 1;
+        let gen = self.git_scan_gen;
+        let scan = self.git_scans.entry(id).or_default();
+        scan.gen = gen;
+        scan.scanning = true;
+        let bridge = self.bridge.clone();
+        self.rt.spawn(async move {
+            let walk_root = root.clone();
+            let mut found =
+                tokio::task::spawn_blocking(move || discover::discover_repos(&walk_root))
+                    .await
+                    .unwrap_or_default();
+            let mut dirs: Vec<PathBuf> = found.repos.iter().map(|r| r.path.clone()).collect();
+            if !dirs.contains(&root) {
+                // A workspace inside a bigger repo is that repo's folder.
+                let r = root.clone();
+                let real = tokio::task::spawn_blocking(move || std::fs::canonicalize(r).ok())
+                    .await
+                    .ok()
+                    .flatten();
+                if let (Some(top), Some(real)) = (toplevel(&root).await, real) {
+                    if real != top && real.starts_with(&top) {
+                        found.containing_repo = Some(top);
+                        dirs.insert(0, root.clone());
                     }
                 }
             }
-            bridge.send(UiMsg::App(Box::new(AppEvent {
-                session_id: None,
-                kind: AppEventKind::Git { dir, state },
-            })));
+            bridge.send(UiMsg::GitDiscovery {
+                workspace_id: id,
+                gen,
+                discovery: found,
+            });
+            send_statuses(&bridge, dirs).await;
+            bridge.send(UiMsg::GitScanDone {
+                workspace_id: id,
+                gen,
+            });
         });
+    }
+
+    /// Loads the statuses of the repos a finished scan lists, again, in the background.
+    fn poll_git_scan_statuses(&mut self, id: WorkspaceId) {
+        let Some(root) = self
+            .home
+            .workspaces
+            .iter()
+            .find(|w| w.id == id)
+            .map(|w| w.root_path.clone())
+        else {
+            return;
+        };
+        let Some(scan) = self.git_scans.get_mut(&id) else {
+            return;
+        };
+        let Some(found) = scan.discovery.as_ref().filter(|_| !scan.scanning) else {
+            return;
+        };
+        let mut dirs: Vec<PathBuf> = found.repos.iter().map(|r| r.path.clone()).collect();
+        if found.containing_repo.is_some() {
+            dirs.insert(0, root);
+        }
+        scan.scanning = true;
+        let (gen, bridge) = (scan.gen, self.bridge.clone());
+        self.rt.spawn(async move {
+            send_statuses(&bridge, dirs).await;
+            bridge.send(UiMsg::GitScanDone {
+                workspace_id: id,
+                gen,
+            });
+        });
+    }
+
+    /// Scans the selected workspace once the app has settled, and keeps an open Git window's
+    /// statuses fresh.
+    pub(super) fn poll_git_window(&mut self, ctx: &egui::Context) {
+        if self.started_at.elapsed() >= SCAN_DELAY && !self.startup_loading() {
+            if let Some(id) = self.home.scope {
+                if !self.git_scans.contains_key(&id) {
+                    self.start_git_scan(id);
+                }
+            }
+        }
+        let shown = self.layout.pane_of(WindowKind::Git).is_some_and(|id| {
+            self.layout
+                .pane(id)
+                .is_some_and(|p| !p.collapsed && p.active_tab() == Some(WindowKind::Git))
+        });
+        let Some(vm) = self.git_window.as_mut().filter(|_| shown) else {
+            return;
+        };
+        let left = GIT_WINDOW_POLL.saturating_sub(vm.last_poll.elapsed());
+        if !left.is_zero() {
+            ctx.request_repaint_after(left);
+            return;
+        }
+        vm.last_poll = Instant::now();
+        let ids: Vec<WorkspaceId> = self.git_scans.keys().copied().collect();
+        for id in ids {
+            self.poll_git_scan_statuses(id);
+        }
+    }
+
+    pub(super) fn on_git_discovery(&mut self, id: WorkspaceId, gen: u64, found: Discovery) {
+        if let Some(scan) = self.git_scans.get_mut(&id).filter(|s| s.gen == gen) {
+            scan.discovery = Some(found);
+        }
+    }
+
+    pub(super) fn on_git_scan_done(&mut self, id: WorkspaceId, gen: u64) {
+        if let Some(scan) = self.git_scans.get_mut(&id).filter(|s| s.gen == gen) {
+            scan.scanning = false;
+        }
+    }
+
+    /// A repo the walk has not listed (found by a file in use) joins its workspace's tree.
+    fn add_discovered(&mut self, id: WorkspaceId, repo: &Path, kind: Option<RepoKind>) {
+        let Some(found) = self
+            .git_scans
+            .get_mut(&id)
+            .and_then(|s| s.discovery.as_mut())
+        else {
+            return;
+        };
+        if found.repos.iter().any(|r| r.path == repo) {
+            return;
+        }
+        found.repos.push(RepoInfo {
+            path: repo.to_path_buf(),
+            kind: kind.unwrap_or(RepoKind::Nested),
+            is_symlink: false,
+        });
+        found.repos.sort_by(|a, b| a.path.cmp(&b.path));
+    }
+
+    /// Opens the git changes of `dir` with `rel` (relative to the repo root) selected.
+    pub fn open_git_changes_in_file(&mut self, dir: PathBuf, rel: String) {
+        let mut modal = crate::workspace::git::modal::GitModal::new(dir);
+        modal.selected = Some(rel);
+        self.git_modal = Some(modal);
+        self.refresh_git_changes();
     }
 
     /// The open (or selected) workspace around `dir`; the deepest when they nest. Nothing is
@@ -105,10 +333,12 @@ impl App {
                 _ => path,
             };
             let repo = find_repo_root(&dir, &root);
+            let kind = repo.as_ref().and_then(|r| discover::classify(r, &root));
             bridge.send(UiMsg::RepoResolved {
                 dir,
                 workspace_id: Some(id),
                 repo,
+                kind,
                 session,
             });
         });
@@ -121,6 +351,7 @@ impl App {
         dir: PathBuf,
         workspace_id: Option<WorkspaceId>,
         repo: Option<PathBuf>,
+        kind: Option<RepoKind>,
         session: Option<SessionId>,
     ) {
         let entry = RepoEntry::Resolved(repo.clone());
@@ -130,6 +361,7 @@ impl App {
                 .insert(r.clone(), RepoEntry::Resolved(Some(r.clone())));
             if let Some(id) = workspace_id {
                 self.workspace_repo.insert(id, r.clone());
+                self.add_discovered(id, r, kind);
             }
         }
         // A loose file outside any repo leaves the session where it was.

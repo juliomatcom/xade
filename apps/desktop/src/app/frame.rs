@@ -116,6 +116,7 @@ impl App {
         self.poll_running();
         self.poll_provider_quota();
         self.poll_database(ctx);
+        self.poll_git_window(ctx);
         self.finish_restore();
         self.refresh_tree();
         self.run_due_import();
@@ -254,6 +255,7 @@ impl App {
             status_bar::Click::None => {}
             status_bar::Click::Status => self.status_open = true,
             status_bar::Click::Git => self.open_git_changes(),
+            status_bar::Click::GitWindow => self.open_git_window(),
             status_bar::Click::Support => self.support_open = true,
             status_bar::Click::Update => self.open_update_modal(),
         }

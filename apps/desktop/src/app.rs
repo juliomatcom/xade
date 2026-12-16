@@ -83,9 +83,11 @@ use crate::workspace::terminal::{pty, TerminalId, TerminalVm, Terminals};
 use crate::workspace::{Tiling, WindowKind};
 use crate::{logging, workspace};
 
+use crate::windows::git::GitWindowVm;
 pub use files::{CutFile, FileChange};
 #[cfg(test)]
 use frame::drop_target;
+pub use git::GitScan;
 use git::RepoEntry;
 pub use msg::{Bridge, UiMsg};
 pub use rewind::{finish_turn, send_after_snapshot, PendingRewind, PreSnap, RewindState};
@@ -199,6 +201,11 @@ pub struct App {
     workspace_repo: HashMap<WorkspaceId, PathBuf>,
     /// Changed paths of every cached repo in or under a workspace root, for the tree.
     pub git_changed: HashMap<PathBuf, HashSet<PathBuf>>,
+    /// The Git window, while it is open.
+    pub git_window: Option<GitWindowVm>,
+    /// What the repo scan of each workspace found.
+    pub git_scans: HashMap<WorkspaceId, GitScan>,
+    git_scan_gen: u64,
     /// Errors waiting for the modal; see `report`.
     pub errors: ErrorQueue,
     /// A non-fatal notice for the status bar, with when it appeared.
@@ -433,6 +440,9 @@ impl App {
             repo_cache: HashMap::new(),
             workspace_repo: HashMap::new(),
             git_changed: HashMap::new(),
+            git_window: None,
+            git_scans: HashMap::new(),
+            git_scan_gen: 0,
             errors: ErrorQueue::default(),
             warning: None,
             log_dir: Some(log_dir),
@@ -596,6 +606,9 @@ impl App {
             repo_cache: HashMap::new(),
             workspace_repo: HashMap::new(),
             git_changed: HashMap::new(),
+            git_window: None,
+            git_scans: HashMap::new(),
+            git_scan_gen: 0,
             errors: ErrorQueue::default(),
             warning: None,
             log_dir: None,
@@ -1054,8 +1067,15 @@ impl App {
                 dir,
                 workspace_id,
                 repo,
+                kind,
                 session,
-            } => self.on_repo_resolved(dir, workspace_id, repo, session),
+            } => self.on_repo_resolved(dir, workspace_id, repo, kind, session),
+            UiMsg::GitDiscovery {
+                workspace_id,
+                gen,
+                discovery,
+            } => self.on_git_discovery(workspace_id, gen, discovery),
+            UiMsg::GitScanDone { workspace_id, gen } => self.on_git_scan_done(workspace_id, gen),
             UiMsg::RepoCheckGone { dir, exists } => self.on_repo_check(&dir, exists),
             UiMsg::GitChanges {
                 generation,

@@ -105,6 +105,7 @@ impl App {
             WindowKind::Terminal(id) => self.terminals.contains(id),
             WindowKind::Guide => self.guide.is_some(),
             WindowKind::Database => self.database.is_some(),
+            WindowKind::Git => self.git_window.is_some(),
         }
     }
 
@@ -120,7 +121,10 @@ impl App {
             WindowKind::Session(id) => Some(Saved::Session(id)),
             WindowKind::MultiSession(id) => Some(Saved::MultiSession(id)),
             WindowKind::Editor(id) => self.editors.map.get(&id)?.path.clone().map(Saved::File),
-            WindowKind::Terminal(_) | WindowKind::Guide | WindowKind::Database => None,
+            WindowKind::Terminal(_)
+            | WindowKind::Guide
+            | WindowKind::Database
+            | WindowKind::Git => None,
         }
     }
 
@@ -238,6 +242,7 @@ impl App {
                 WindowKind::Terminal(id) => self.close_terminal(id),
                 WindowKind::Guide => self.close_guide(),
                 WindowKind::Database => self.close_database(),
+                WindowKind::Git => self.close_git_window(),
             }
         }
         if let Some(id) = first_dirty {
@@ -520,7 +525,7 @@ impl App {
                         return Some(vm.cwd.clone());
                     }
                 }
-                Some(WindowKind::Guide | WindowKind::Database) | None => {}
+                Some(WindowKind::Guide | WindowKind::Database | WindowKind::Git) | None => {}
             }
         }
         let ws = &self.home.workspaces;

@@ -24,6 +24,12 @@ pub enum GitState {
         /// Files with changes (untracked included) and their parent folders, as absolute
         /// paths once `git_status` has rebased them onto the repo root.
         changed: HashSet<PathBuf>,
+        /// The changed files (no folders) with their dominant status letter (`M` modified, `A`
+        /// added, `D` deleted, `R` renamed or copied, `?` untracked, `U` conflicted), paths
+        /// relative to the repo root and in git's order; at most `MAX_FILES`.
+        files: Vec<(PathBuf, char)>,
+        /// More files changed than `files` holds.
+        files_truncated: bool,
     },
     NotARepo,
     GitMissing,
@@ -337,12 +343,36 @@ fn mark_changed(set: &mut HashSet<PathBuf>, rel: &str) {
     }
 }
 
+/// How many changed files `GitState::Repo::files` keeps.
+pub const MAX_FILES: usize = 500;
+
+/// The status letter of a `1` or `2` line's `XY` pair: what the working tree did, except that a
+/// file added to the index stays `A` and a rename or copy stays `R`.
+fn status_letter(x: char, y: char) -> char {
+    match (x, y) {
+        ('A', _) => 'A',
+        ('R' | 'C', _) => 'R',
+        (_, '.') => letter(x),
+        _ => letter(y),
+    }
+}
+
+fn letter(c: char) -> char {
+    match c {
+        'A' | 'D' | 'R' => c,
+        'C' => 'R',
+        _ => 'M',
+    }
+}
+
 pub fn parse_porcelain_v2(out: &str) -> GitState {
     let mut oid = None;
     let mut head = None;
     let (mut has_upstream, mut ahead, mut behind) = (false, 0, 0);
     let (mut staged, mut modified, mut untracked) = (0, 0, 0);
     let mut changed = HashSet::new();
+    let mut files = Vec::new();
+    let mut files_truncated = false;
     for line in out.lines() {
         if let Some(h) = line.strip_prefix("# branch.oid ") {
             oid = Some(h.to_string());
@@ -354,17 +384,30 @@ pub fn parse_porcelain_v2(out: &str) -> GitState {
             let mut it = ab.split_whitespace();
             ahead = count(it.next(), '+');
             behind = count(it.next(), '-');
-        } else if line.starts_with("1 ") || line.starts_with("2 ") {
+        }
+        let mut file_letter = None;
+        if line.starts_with("1 ") || line.starts_with("2 ") {
             let mut xy = line[2..].chars();
-            staged += u32::from(xy.next().is_some_and(|c| c != '.'));
-            modified += u32::from(xy.next().is_some_and(|c| c != '.'));
+            let (x, y) = (xy.next().unwrap_or('.'), xy.next().unwrap_or('.'));
+            staged += u32::from(x != '.');
+            modified += u32::from(y != '.');
+            file_letter = Some(status_letter(x, y));
         } else if line.starts_with("u ") {
             modified += 1;
+            file_letter = Some('U');
         } else if line.starts_with("? ") {
             untracked += 1;
+            file_letter = Some('?');
         }
         if let Some(path) = entry_path(line).or_else(|| line.strip_prefix("? ")) {
             mark_changed(&mut changed, path);
+            if let Some(l) = file_letter {
+                if files.len() < MAX_FILES {
+                    files.push((PathBuf::from(path.trim_end_matches('/')), l));
+                } else {
+                    files_truncated = true;
+                }
+            }
         }
     }
     let detached = head.as_deref() == Some("(detached)");
@@ -380,6 +423,8 @@ pub fn parse_porcelain_v2(out: &str) -> GitState {
         modified,
         untracked,
         changed,
+        files,
+        files_truncated,
     }
 }
 
@@ -412,6 +457,95 @@ mod tests {
             modified: counts.1,
             untracked: counts.2,
             changed: HashSet::new(),
+            files: Vec::new(),
+            files_truncated: false,
+        }
+    }
+
+    /// `parse_porcelain_v2` without the file list, which has tests of its own.
+    fn parsed(out: &str) -> GitState {
+        let mut state = parse_porcelain_v2(out);
+        if let GitState::Repo {
+            files,
+            files_truncated,
+            ..
+        } = &mut state
+        {
+            files.clear();
+            *files_truncated = false;
+        }
+        state
+    }
+
+    fn files_of(out: &str) -> (Vec<(String, char)>, bool) {
+        match parse_porcelain_v2(out) {
+            GitState::Repo {
+                files,
+                files_truncated,
+                ..
+            } => (
+                files
+                    .into_iter()
+                    .map(|(p, c)| (p.to_string_lossy().into_owned(), c))
+                    .collect(),
+                files_truncated,
+            ),
+            other => panic!("{other:?}"),
+        }
+    }
+
+    #[test]
+    fn files_carry_their_status_letter_and_leave_folders_out() {
+        let out = format!(
+            "{OID}# branch.head main\n\
+             1 .M N... 100644 100644 100644 aaa bbb src/mod.rs\n\
+             1 M. N... 100644 100644 100644 aaa bbb src/staged.rs\n\
+             1 A. N... 000000 100644 100644 000 bbb src/new.rs\n\
+             1 AM N... 000000 100644 100644 000 bbb src/new_edited.rs\n\
+             1 .D N... 100644 100644 000000 aaa bbb gone.rs\n\
+             1 D. N... 100644 000000 000000 aaa 000 gone_staged.rs\n\
+             1 .T N... 100644 100644 120000 aaa bbb typed.rs\n\
+             2 R. N... 100644 100644 100644 aaa bbb R100 moved.rs\torig.rs\n\
+             2 C. N... 100644 100644 100644 aaa bbb C100 copy.rs\torig.rs\n\
+             u UU N... 100644 100644 100644 100644 aaa bbb ccc clash.rs\n\
+             ? notes/todo.md\n\
+             ? nested_repo/\n"
+        );
+        let (files, truncated) = files_of(&out);
+        assert!(!truncated);
+        let want = [
+            ("src/mod.rs", 'M'),
+            ("src/staged.rs", 'M'),
+            ("src/new.rs", 'A'),
+            ("src/new_edited.rs", 'A'),
+            ("gone.rs", 'D'),
+            ("gone_staged.rs", 'D'),
+            ("typed.rs", 'M'),
+            ("moved.rs", 'R'),
+            ("copy.rs", 'R'),
+            ("clash.rs", 'U'),
+            ("notes/todo.md", '?'),
+            ("nested_repo", '?'),
+        ]
+        .map(|(p, c)| (p.to_string(), c));
+        assert_eq!(files, want);
+    }
+
+    #[test]
+    fn the_file_list_is_capped_and_says_so() {
+        let mut out = format!("{OID}# branch.head main\n");
+        for i in 0..MAX_FILES + 3 {
+            out.push_str(&format!("? f{i}.txt\n"));
+        }
+        let (files, truncated) = files_of(&out);
+        assert_eq!(files.len(), MAX_FILES);
+        assert!(truncated);
+        match parse_porcelain_v2(&out) {
+            // The counts and the folder marks still cover every file.
+            GitState::Repo {
+                untracked, changed, ..
+            } => assert!(untracked as usize == MAX_FILES + 3 && changed.len() == MAX_FILES + 3),
+            other => panic!("{other:?}"),
         }
     }
 
@@ -427,7 +561,7 @@ mod tests {
         let out =
             format!("{OID}# branch.head main\n# branch.upstream origin/main\n# branch.ab +0 -0\n");
         assert_eq!(
-            parse_porcelain_v2(&out),
+            parsed(&out),
             repo(Some("main"), None, true, (0, 0), (0, 0, 0))
         );
     }
@@ -444,7 +578,7 @@ mod tests {
              ? new.txt\n? other.txt\n! ignored.log\n"
         );
         assert_eq!(
-            parse_porcelain_v2(&out),
+            parsed(&out),
             with_changed(
                 repo(Some("main"), None, false, (0, 0), (3, 3, 2)),
                 &[
@@ -464,7 +598,7 @@ mod tests {
     fn nested_paths_mark_their_parent_folders() {
         let out = format!("{OID}# branch.head main\n1 .M N... 100644 100644 100644 a b src/ui/a b.rs\n? docs/x.md\n");
         assert_eq!(
-            parse_porcelain_v2(&out),
+            parsed(&out),
             with_changed(
                 repo(Some("main"), None, false, (0, 0), (0, 1, 1)),
                 &["src", "src/ui", "src/ui/a b.rs", "docs", "docs/x.md"]
@@ -476,7 +610,7 @@ mod tests {
     fn detached_head() {
         let out = format!("{OID}# branch.head (detached)\n");
         assert_eq!(
-            parse_porcelain_v2(&out),
+            parsed(&out),
             repo(None, Some("0123456"), false, (0, 0), (0, 0, 0))
         );
     }
@@ -485,7 +619,7 @@ mod tests {
     fn no_upstream() {
         let out = format!("{OID}# branch.head feature\n? a\n");
         assert_eq!(
-            parse_porcelain_v2(&out),
+            parsed(&out),
             with_changed(
                 repo(Some("feature"), None, false, (0, 0), (0, 0, 1)),
                 &["a"]
@@ -498,7 +632,7 @@ mod tests {
         let out =
             format!("{OID}# branch.head dev\n# branch.upstream origin/dev\n# branch.ab +3 -12\n");
         assert_eq!(
-            parse_porcelain_v2(&out),
+            parsed(&out),
             repo(Some("dev"), None, true, (3, 12), (0, 0, 0))
         );
     }
@@ -507,7 +641,7 @@ mod tests {
     fn initial_commit() {
         let out = "# branch.oid (initial)\n# branch.head main\n";
         assert_eq!(
-            parse_porcelain_v2(out),
+            parsed(out),
             repo(Some("main"), None, false, (0, 0), (0, 0, 0))
         );
     }
