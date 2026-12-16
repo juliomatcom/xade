@@ -31,6 +31,7 @@ pub(crate) fn vm(input: String) -> SessionVm {
             schedule_status: None,
         },
         cwd: "/tmp".into(),
+        active_repo: None,
         status: SessionStatus::Idle,
         queued: Default::default(),
         messages: Vec::new(),

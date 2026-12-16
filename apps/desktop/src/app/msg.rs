@@ -106,6 +106,19 @@ pub enum UiMsg {
         /// The tree as the turn ended: where the next turn starts.
         next_base: Option<crate::chat::turn_files::Snapshot>,
     },
+    /// The repo around `dir`, if any, found off the UI thread. `workspace_id` is the workspace
+    /// the folder is in; `session` follows the repo when an agent's edit started the lookup.
+    RepoResolved {
+        dir: PathBuf,
+        workspace_id: Option<WorkspaceId>,
+        repo: Option<PathBuf>,
+        session: Option<SessionId>,
+    },
+    /// Whether the `.git` of a repo whose status failed is still there.
+    RepoCheckGone {
+        dir: PathBuf,
+        exists: bool,
+    },
     /// The git modal's changed files for `dir`.
     GitChanges {
         generation: u64,

@@ -150,6 +150,8 @@ pub struct Strings {
     pub tree_rename: &'static str,
     /// Opens the git changes of a folder.
     pub tree_git_changes: &'static str,
+    /// Opens a terminal in a folder.
+    pub tree_open_terminal: &'static str,
     /// Note of a listing cut short (entries left out).
     pub tree_more: fn(usize) -> String,
     /// Shown while the session of a window opens.
@@ -261,6 +263,7 @@ pub const EN: Strings = Strings {
     tree_paste: "Paste",
     tree_rename: "Rename",
     tree_git_changes: "Git changes",
+    tree_open_terminal: "Open in terminal",
     tree_more: |n| format!("\u{2026} {n} more"),
     term_title: "Terminal",
     term_close: "Close terminal",

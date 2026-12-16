@@ -6,6 +6,7 @@ use super::*;
 
 mod files;
 mod providers;
+mod repos;
 mod sessions;
 mod settings;
 mod voice;

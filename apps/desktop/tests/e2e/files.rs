@@ -104,7 +104,8 @@ fn the_tree_menu_renames_a_file_and_asks_before_deleting() {
         x.ui.get_by_role_and_label(egui::accesskit::Role::TreeItem, "old.txt");
     let at = row.rect().center();
     x.right_click(at);
-    x.ui.get_by_label(t.tree_attach).click();
+    x.ui.get_by_label(&icons::with(icons::ATTACH, t.tree_attach))
+        .click();
     x.wait_for("the mention", |ui| {
         ui.query_all_by_role(egui::accesskit::Role::MultilineTextInput)
             .any(|n| {
@@ -118,7 +119,8 @@ fn the_tree_menu_renames_a_file_and_asks_before_deleting() {
         x.ui.get_by_role_and_label(egui::accesskit::Role::TreeItem, "old.txt");
     let at = row.rect().center();
     x.right_click(at);
-    x.ui.get_by_label(t.tree_rename).click();
+    x.ui.get_by_label(&icons::with(icons::RENAME, t.tree_rename))
+        .click();
     x.settle();
     x.press(Modifiers::COMMAND, Key::A);
     x.type_text("new.txt");
@@ -135,7 +137,8 @@ fn the_tree_menu_renames_a_file_and_asks_before_deleting() {
         x.ui.get_by_role_and_label(egui::accesskit::Role::TreeItem, "new.txt");
     let at = row.rect().center();
     x.right_click(at);
-    x.ui.get_by_label(t.tree_delete).click();
+    x.ui.get_by_label(&icons::with(icons::TRASH, t.tree_delete))
+        .click();
     x.settle();
     x.ui.get_by_label(xade::i18n::EN.app.dialog_cancel).click();
     x.settle();
@@ -155,7 +158,8 @@ fn the_tree_menu_creates_a_file_and_a_folder() {
     });
     let at = x.ui.get_by_label("old.txt").rect().center();
     x.right_click(at);
-    x.ui.get_by_label(t.tree_new_file).click();
+    x.ui.get_by_label(&icons::with(icons::NEW_FILE, t.tree_new_file))
+        .click();
     x.settle();
     x.type_text("made.txt");
     x.press(Modifiers::NONE, Key::Enter);
@@ -172,7 +176,8 @@ fn the_tree_menu_creates_a_file_and_a_folder() {
 
     let at = x.ui.get_by_label_contains("workspace  (").rect().center();
     x.right_click(at);
-    x.ui.get_by_label(t.tree_new_folder).click();
+    x.ui.get_by_label(&icons::with(icons::ADD_DIR, t.tree_new_folder))
+        .click();
     x.settle();
     x.type_text("made-dir");
     x.press(Modifiers::NONE, Key::Enter);

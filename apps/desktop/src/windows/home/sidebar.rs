@@ -74,9 +74,11 @@ pub fn sidebar(app: &mut App, ui: &mut egui::Ui) {
                                     let can_start = app.new_provider().is_some();
                                     let new = ui.add_enabled(
                                         can_start,
-                                        egui::Button::new(t.top_new_session).shortcut_text(
-                                            keymap::shortcut_text(Action::NewSession),
-                                        ),
+                                        egui::Button::new(icons::with(
+                                            icons::NEW_SESSION,
+                                            t.top_new_session,
+                                        ))
+                                        .shortcut_text(keymap::shortcut_text(Action::NewSession)),
                                     );
                                     if new.clicked() {
                                         new_session = Some(*id);
@@ -84,28 +86,62 @@ pub fn sidebar(app: &mut App, ui: &mut egui::Ui) {
                                     }
                                     ui.separator();
                                     let tree = &crate::i18n::t().workspace;
-                                    if ui.button(tree.tree_new_file).clicked() {
+                                    if ui
+                                        .button(icons::with(icons::NEW_FILE, tree.tree_new_file))
+                                        .clicked()
+                                    {
                                         actions.push(TreeAction::NewFile(root.clone()));
                                         ui.close();
                                     }
-                                    if ui.button(tree.tree_new_folder).clicked() {
+                                    if ui
+                                        .button(icons::with(icons::ADD_DIR, tree.tree_new_folder))
+                                        .clicked()
+                                    {
                                         actions.push(TreeAction::NewFolder(root.clone()));
                                         ui.close();
                                     }
-                                    if ui.button(tree.tree_paste).clicked() {
+                                    if ui
+                                        .button(icons::with(icons::PASTE, tree.tree_paste))
+                                        .clicked()
+                                    {
                                         actions.push(TreeAction::Paste(root.clone()));
                                         ui.close();
                                     }
                                     ui.separator();
-                                    if ui.button(t.sidebar_view_in_explorer).clicked() {
+                                    if ui
+                                        .button(icons::with(
+                                            icons::FOLDER_OPEN,
+                                            t.sidebar_view_in_explorer,
+                                        ))
+                                        .clicked()
+                                    {
                                         actions.push(TreeAction::Reveal(root.clone()));
                                         ui.close();
                                     }
-                                    if ui.button(t.sidebar_git_changes).clicked() {
+                                    if ui
+                                        .button(icons::with(
+                                            icons::DIFF_REVIEW,
+                                            t.sidebar_git_changes,
+                                        ))
+                                        .clicked()
+                                    {
                                         actions.push(TreeAction::GitChanges(root.clone()));
                                         ui.close();
                                     }
-                                    if ui.button(t.sidebar_memory).clicked() {
+                                    if ui
+                                        .button(icons::with(
+                                            icons::TERMINAL,
+                                            tree.tree_open_terminal,
+                                        ))
+                                        .clicked()
+                                    {
+                                        actions.push(TreeAction::OpenTerminal(root.clone()));
+                                        ui.close();
+                                    }
+                                    if ui
+                                        .button(icons::with(icons::MEMORY, t.sidebar_memory))
+                                        .clicked()
+                                    {
                                         let place = crate::agents::memory::Place {
                                             workspace_id: *id,
                                             cwd: root.clone(),
@@ -115,15 +151,18 @@ pub fn sidebar(app: &mut App, ui: &mut egui::Ui) {
                                         ui.close();
                                     }
                                     ui.separator();
-                                    if ui.button(t.sidebar_close_workspace).clicked() {
+                                    if ui
+                                        .button(icons::with(
+                                            icons::CLOSE,
+                                            t.sidebar_close_workspace,
+                                        ))
+                                        .clicked()
+                                    {
                                         close = Some(*id);
                                         ui.close();
                                     }
                                 });
-                                let changed = match app.git.get(root) {
-                                    Some(GitState::Repo { changed, .. }) => Some(changed),
-                                    _ => None,
-                                };
+                                let changed = app.git_changed.get(root);
                                 scrolled |= file_tree::show(
                                     ui,
                                     &app.tree,

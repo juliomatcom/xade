@@ -362,7 +362,12 @@ impl App {
                 }
             }
             (_, AppEventKind::Git { dir, state }) => {
+                let not_a_repo = state == GitState::NotARepo;
                 self.git.insert(dir.clone(), state);
+                self.rebuild_git_changed();
+                if not_a_repo {
+                    self.check_repo_gone(&dir);
+                }
                 self.git_inflight.remove(&dir);
                 if self.git_stale.remove(&dir) {
                     self.refresh_git(dir);
@@ -735,6 +740,9 @@ impl App {
             return;
         };
         let dir = vm.cwd.clone();
+        let active_repo = vm.active_repo.clone();
+        let workspace_id = vm.session.workspace_id;
+        let mut touched = None;
         let mut refresh_git = false;
         let mut refresh_cards = false;
         let provider = vm.session.provider_id;
@@ -798,6 +806,9 @@ impl App {
                 is_error,
                 structured_json,
             } => {
+                if !is_error {
+                    touched = vm.touched_path(&tool_use_id);
+                }
                 let mut m = super::session_vm::new_message_at(
                     vm,
                     Role::ToolResult,
@@ -898,8 +909,22 @@ impl App {
                 multi.feed.invalidate();
             }
         }
+        if let Some(path) = touched {
+            // The path may be in a nested repo or submodule: look it up, never above `dir`.
+            self.resolve_touched(path, (workspace_id, dir.clone()), id);
+        }
         if refresh_git {
-            self.refresh_git(dir);
+            // The repo the session works in, and the folder it started in while that is a repo.
+            let cwd_is_repo = matches!(self.git.get(&dir), Some(GitState::Repo { .. }));
+            match active_repo {
+                Some(repo) if repo != dir => {
+                    self.refresh_git(repo);
+                    if cwd_is_repo {
+                        self.refresh_git(dir);
+                    }
+                }
+                _ => self.refresh_git(dir),
+            }
         }
         if refresh_cards {
             self.refresh_cards();

@@ -12,7 +12,6 @@ use xade_core::{
     MemoryScope, ProviderError, ProviderId, QuotaGroup, QuotaKind, QuotaWindow, SessionOrigin,
     SessionStatus, Workspace, WorkspaceId,
 };
-use xade_runtime::git::GitState;
 use xade_store::SessionCard;
 
 use crate::agents::running;

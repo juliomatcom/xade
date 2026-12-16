@@ -121,6 +121,41 @@ pub fn show(
     action
 }
 
+/// Height of the horizontal scrollbar under the rows.
+const H_BAR: f32 = 12.0;
+/// The thumb never gets narrower than this.
+const MIN_THUMB: f32 = 24.0;
+/// Room after the longest line, so its last glyph is not flush with the edge.
+const END_PAD: f32 = 16.0;
+
+/// Where the code of the diff for `path` is scrolled sideways (both columns together).
+fn h_scroll_id(path: &std::path::Path) -> egui::Id {
+    egui::Id::unique(("diff_hscroll", path))
+}
+
+/// Width, in monospace characters, of the longest line of the diff (a tab counts as four).
+fn longest_line(data: &DiffData) -> usize {
+    let width = |c: &Option<Cell>| {
+        c.as_ref().map_or(0, |c| {
+            c.text
+                .chars()
+                .map(|ch| if ch == '\t' { 4 } else { 1 })
+                .sum::<usize>()
+        })
+    };
+    data.rows
+        .iter()
+        .filter_map(|r| match r {
+            Row::Pair(l, r) => Some(width(l).max(width(r))),
+            Row::Sep(_) => None,
+        })
+        .max()
+        .unwrap_or(0)
+}
+
+/// The two columns side by side. The line numbers stay put while the code of both columns
+/// scrolls sideways together (wheel, swipe or the bar under the rows) when a line is wider than
+/// its column.
 pub fn body(ui: &mut egui::Ui, data: &DiffData) {
     let row_h = ui.text_style_height(&TextStyle::Monospace) + 4.0;
     let code_theme = CodeTheme::from_style(ui.style());
@@ -130,7 +165,38 @@ pub fn body(ui: &mut egui::Ui, data: &DiffData) {
         .extension()
         .or_else(|| data.path.file_name())
         .map_or_else(String::new, |s| s.to_string_lossy().into_owned());
-    let area_h = ui.available_height();
+
+    let id = h_scroll_id(&data.path);
+    let font = TextStyle::Monospace.resolve(ui.style());
+    let char_w = ui.fonts_mut(|f| f.glyph_width(&font, 'M'));
+    let longest_id = egui::Id::unique(("diff_longest", &data.path, data.rows.len()));
+    let longest =
+        ui.data_mut(|d| *d.get_temp_mut_or_insert_with(longest_id, || longest_line(data)));
+    let code_w = longest as f32 * char_w + END_PAD;
+    // What the rows will have, less the vertical bar they may get.
+    let full_w = ui.available_width();
+    let half_est = (full_w - ui.spacing().scroll.allocated_width() - 8.0) / 2.0;
+    let view_w = (half_est - GUTTER).max(1.0);
+    let max_scroll = (code_w - view_w).max(0.0);
+    let bar_h = if max_scroll > 0.0 { H_BAR } else { 0.0 };
+    let area_h = (ui.available_height() - bar_h).max(row_h);
+    let mut h_scroll: f32 = ui.data(|d| d.get_temp(id)).unwrap_or(0.0);
+
+    // A sideways wheel or swipe over the rows moves the code (egui leaves x to us: the rows'
+    // scroll area only takes y).
+    let body_rect = egui::Rect::from_min_size(
+        ui.available_rect_before_wrap().min,
+        egui::vec2(full_w, area_h),
+    );
+    if max_scroll > 0.0 && ui.rect_contains_pointer(body_rect) {
+        let dx = ui.input(|i| i.smooth_scroll_delta.x);
+        if dx != 0.0 {
+            h_scroll -= dx;
+            ui.ctx().request_repaint();
+        }
+    }
+    h_scroll = h_scroll.clamp(0.0, max_scroll);
+
     // `show_rows` sizes its viewport with this spacing, and the rows are drawn without any.
     ui.spacing_mut().item_spacing.y = 0.0;
     egui::ScrollArea::vertical()
@@ -159,12 +225,65 @@ pub fn body(ui: &mut egui::Ui, data: &DiffData) {
                             egui::pos2(rect.min.x + half + 8.0, rect.min.y),
                             egui::vec2(half, row_h),
                         );
-                        paint_cell(ui, left, l.as_ref(), &token, &code_theme);
-                        paint_cell(ui, right, r.as_ref(), &token, &code_theme);
+                        paint_cell(ui, left, l.as_ref(), &token, &code_theme, h_scroll);
+                        paint_cell(ui, right, r.as_ref(), &token, &code_theme, h_scroll);
                     }
                 }
             }
         });
+
+    if max_scroll > 0.0 {
+        let (track, _) = ui.allocate_exact_size(egui::vec2(full_w, H_BAR), egui::Sense::hover());
+        h_scroll = h_scroll_bar(ui, id, track, h_scroll, max_scroll, view_w / code_w);
+    }
+    ui.data_mut(|d| d.insert_temp(id, h_scroll));
+}
+
+/// The horizontal bar: a square track with a thumb to drag, and a click on the track puts the
+/// thumb under the pointer. Returns the new offset.
+fn h_scroll_bar(
+    ui: &mut egui::Ui,
+    id: egui::Id,
+    track: egui::Rect,
+    mut offset: f32,
+    max_scroll: f32,
+    visible: f32,
+) -> f32 {
+    let resp = ui.interact(track, id.with("bar"), egui::Sense::click_and_drag());
+    let thumb_w = (track.width() * visible).clamp(MIN_THUMB.min(track.width()), track.width());
+    let travel = (track.width() - thumb_w).max(1.0);
+    if let Some(pos) = resp.interact_pointer_pos() {
+        let thumb_left = track.left() + offset / max_scroll * travel;
+        let on_thumb = pos.x >= thumb_left && pos.x <= thumb_left + thumb_w;
+        if resp.dragged() && on_thumb {
+            offset += resp.drag_delta().x * max_scroll / travel;
+        } else if resp.is_pointer_button_down_on() && !on_thumb {
+            offset = (pos.x - track.left() - thumb_w / 2.0) / travel * max_scroll;
+        }
+        offset = offset.clamp(0.0, max_scroll);
+    }
+    let thumb_left = track.left() + offset / max_scroll * travel;
+    let thumb = egui::Rect::from_min_size(
+        egui::pos2(thumb_left, track.top()),
+        egui::vec2(thumb_w, track.height()),
+    );
+    let active = resp.hovered() || resp.dragged();
+    let zero = egui::CornerRadius::ZERO;
+    let painter = ui.painter();
+    painter.rect_filled(track, zero, theme::bg_sidebar());
+    painter.rect_stroke(
+        track,
+        zero,
+        egui::Stroke::new(1.0, theme::border()),
+        egui::StrokeKind::Inside,
+    );
+    let color = if active {
+        theme::text()
+    } else {
+        theme::text_muted()
+    };
+    painter.rect_filled(thumb.shrink2(egui::vec2(0.0, 2.0)), zero, color);
+    offset
 }
 
 fn paint_cell(
@@ -173,6 +292,7 @@ fn paint_cell(
     cell: Option<&Cell>,
     language: &str,
     code_theme: &CodeTheme,
+    h_scroll: f32,
 ) {
     let Some(cell) = cell else {
         ui.painter().rect_filled(rect, 0.0, theme::bg_app());
@@ -186,6 +306,7 @@ fn paint_cell(
     let painter = ui.painter_at(rect);
     painter.rect_filled(rect, 0.0, bg);
     let font = TextStyle::Monospace.resolve(ui.style());
+    // The numbers stay where they are; only the code beside them moves.
     painter.text(
         egui::pos2(rect.left() + GUTTER - 6.0, rect.center().y),
         egui::Align2::RIGHT_CENTER,
@@ -213,11 +334,13 @@ fn paint_cell(
         job = apply_highlights(job, &cell.highlights, emphasis, theme::text_muted());
     }
     let galley = ui.fonts_mut(|f| f.layout_job(job));
+    let code_rect =
+        egui::Rect::from_min_max(egui::pos2(rect.left() + GUTTER, rect.top()), rect.max);
     let pos = egui::pos2(
-        rect.left() + GUTTER,
+        code_rect.left() - h_scroll,
         rect.center().y - galley.size().y / 2.0,
     );
-    painter.galley(pos, galley, theme::text());
+    ui.painter_at(code_rect).galley(pos, galley, theme::text());
 }
 
 /// Syntax colors are picked for a neutral background: on a red or green diff row a red or green
@@ -423,5 +546,173 @@ mod tests {
         bom_job.append("\u{FEFF}foo\u{00A0}", 0.0, TextFormat::default());
         let bom_out = apply_highlights(bom_job, &[0..3, 6..8], bg, ws);
         assert_eq!(bom_out.text, "[BOM]foo\u{237D}");
+    }
+
+    /// One frame of `body` in a 1000 px wide panel; the painted texts with their clip rects.
+    fn frame(
+        ctx: &egui::Context,
+        data: &DiffData,
+        events: Vec<egui::Event>,
+    ) -> Vec<(String, egui::Rect, egui::Rect)> {
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(1000.0, 400.0),
+            )),
+            events,
+            ..Default::default()
+        };
+        let out = ctx.run_ui(input, |ui| {
+            egui::CentralPanel::default().show(ui, |ui| body(ui, data));
+        });
+        fn walk(s: &egui::Shape, clip: egui::Rect, v: &mut Vec<(String, egui::Rect, egui::Rect)>) {
+            match s {
+                egui::Shape::Text(t) => v.push((
+                    t.galley.text().to_string(),
+                    t.galley.rect.translate(t.pos.to_vec2()),
+                    clip,
+                )),
+                egui::Shape::Vec(l) => l.iter().for_each(|s| walk(s, clip, v)),
+                _ => {}
+            }
+        }
+        let mut texts = Vec::new();
+        out.shapes
+            .iter()
+            .for_each(|c| walk(&c.shape, c.clip_rect, &mut texts));
+        out.drop_without_applying_deltas();
+        texts
+    }
+
+    #[test]
+    fn a_long_line_scrolls_sideways_while_the_line_numbers_stay_put() {
+        let ctx = egui::Context::default();
+        crate::settings::theme::apply(&ctx);
+        let long = format!("START_TOKEN{}END_TOKEN", "x".repeat(200));
+        let data = DiffData::from_texts(
+            std::path::Path::new("/w/long.txt"),
+            "short\n",
+            &format!("{long}\n"),
+        );
+        let id = h_scroll_id(&data.path);
+        let scroll = |ctx: &egui::Context| ctx.data(|d| d.get_temp::<f32>(id)).unwrap_or(0.0);
+        let find = |texts: &[(String, egui::Rect, egui::Rect)], what: &str| {
+            texts
+                .iter()
+                .find(|(t, _, _)| t.contains(what))
+                .map(|(_, r, c)| (*r, *c))
+        };
+        frame(&ctx, &data, vec![]);
+        let texts = frame(&ctx, &data, vec![]);
+        assert_eq!(scroll(&ctx), 0.0);
+        let (line, clip) = find(&texts, "START_TOKEN").expect("the long line is drawn");
+        assert!(
+            line.right() > clip.right() + 100.0,
+            "the end of the line is cut off: {line:?} in {clip:?}"
+        );
+        let number = |texts: &[(String, egui::Rect, egui::Rect)]| {
+            texts
+                .iter()
+                .filter(|(t, _, _)| t == "1")
+                .map(|(_, r, _)| r.left())
+                .collect::<Vec<_>>()
+        };
+        let numbers = number(&texts);
+        assert_eq!(numbers.len(), 2, "one per column: {texts:?}");
+
+        // A sideways swipe over the rows moves the code, not the numbers.
+        let swipe = |dx: f32| {
+            vec![
+                egui::Event::PointerMoved(egui::pos2(300.0, 100.0)),
+                egui::Event::MouseWheel {
+                    unit: egui::MouseWheelUnit::Point,
+                    source: egui::MouseWheelSource::Wheel,
+                    delta: egui::vec2(dx, 0.0),
+                    phase: egui::TouchPhase::Move,
+                    modifiers: egui::Modifiers::NONE,
+                },
+            ]
+        };
+        frame(&ctx, &data, swipe(-2000.0));
+        let mut texts = Vec::new();
+        for _ in 0..30 {
+            texts = frame(&ctx, &data, vec![]);
+        }
+        assert!(scroll(&ctx) > 0.0, "the offset moved");
+        let (line, clip) = find(&texts, "START_TOKEN").expect("still drawn");
+        assert!(
+            line.right() <= clip.right() + 0.5,
+            "END_TOKEN is in view at the end of the scroll: {line:?} in {clip:?}"
+        );
+        assert!(
+            line.left() < clip.left(),
+            "the start scrolled out on the left"
+        );
+        assert_eq!(number(&texts), numbers, "line numbers stay in the gutter");
+        // Never past the end: a second swipe leaves it where it is.
+        let end = scroll(&ctx);
+        frame(&ctx, &data, swipe(-2000.0));
+        frame(&ctx, &data, vec![]);
+        assert_eq!(scroll(&ctx), end);
+
+        // And back with a swipe the other way, all the way to the start.
+        frame(&ctx, &data, swipe(4000.0));
+        for _ in 0..30 {
+            frame(&ctx, &data, vec![]);
+        }
+        assert_eq!(scroll(&ctx), 0.0);
+    }
+
+    #[test]
+    fn dragging_the_bar_scrolls_and_a_short_diff_has_none() {
+        let ctx = egui::Context::default();
+        crate::settings::theme::apply(&ctx);
+        let long = format!("START_TOKEN{}END_TOKEN", "x".repeat(200));
+        let data = DiffData::from_texts(
+            std::path::Path::new("/w/bar.txt"),
+            "short\n",
+            &format!("{long}\n"),
+        );
+        let id = h_scroll_id(&data.path);
+        let scroll = |ctx: &egui::Context| ctx.data(|d| d.get_temp::<f32>(id)).unwrap_or(0.0);
+        frame(&ctx, &data, vec![]);
+        frame(&ctx, &data, vec![]);
+        // The bar sits at the bottom of the panel (screen 400 px high, 8 px margin, 12 px bar).
+        let y = 400.0 - 8.0 - H_BAR / 2.0;
+        let press = |pos, pressed| egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        // Clicking the far end of the track puts the thumb there.
+        let end = egui::pos2(985.0, y);
+        frame(&ctx, &data, vec![egui::Event::PointerMoved(end)]);
+        frame(&ctx, &data, vec![press(end, true)]);
+        frame(&ctx, &data, vec![press(end, false)]);
+        let at_end = scroll(&ctx);
+        assert!(at_end > 0.0, "a click on the track scrolls: {at_end}");
+
+        // Dragging the thumb back moves the offset down again.
+        let thumb = egui::pos2(980.0, y);
+        frame(&ctx, &data, vec![egui::Event::PointerMoved(thumb)]);
+        frame(&ctx, &data, vec![press(thumb, true)]);
+        let to = egui::pos2(500.0, y);
+        frame(&ctx, &data, vec![egui::Event::PointerMoved(to)]);
+        frame(&ctx, &data, vec![egui::Event::PointerMoved(to)]);
+        frame(&ctx, &data, vec![press(to, false)]);
+        assert!(
+            scroll(&ctx) < at_end,
+            "dragging the thumb left scrolls back"
+        );
+
+        // Short lines need no bar and no offset.
+        let short = DiffData::from_texts(std::path::Path::new("/w/s.txt"), "a\n", "b\n");
+        frame(&ctx, &short, vec![]);
+        frame(&ctx, &short, vec![]);
+        assert_eq!(
+            ctx.data(|d| d.get_temp::<f32>(h_scroll_id(&short.path))),
+            Some(0.0)
+        );
     }
 }

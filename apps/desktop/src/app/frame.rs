@@ -130,13 +130,34 @@ impl App {
                 ctx.request_repaint_after(wait);
             }
         }
-        if let Some(d) = self.active_dir() {
+        if let Some((raw, ws)) = self.raw_active_dir() {
             let focused = ctx.input(|i| i.focused);
-            let changed = self.git_dir.as_ref() != Some(&d);
-            if changed || (focused && self.git_checked.elapsed() >= GIT_REFRESH) {
-                self.git_dir = Some(d.clone());
-                self.git_checked = Instant::now();
-                self.refresh_git(d);
+            let due = focused && self.git_checked.elapsed() >= GIT_REFRESH;
+            // A folder in a workspace has its repo looked up once, and again as time passes (a
+            // `git init` in it). Until then git is not asked about it.
+            let pending = matches!(self.repo_cache.get(&raw), Some(RepoEntry::Pending));
+            if ws.is_some() && !pending && (!self.repo_cache.contains_key(&raw) || due) {
+                self.resolve_repo(raw, ws, None);
+            }
+            if let Some(d) = self.settled_active_dir() {
+                let changed = self.git_dir.as_ref() != Some(&d);
+                if changed || due {
+                    self.git_dir = Some(d.clone());
+                    self.git_checked = Instant::now();
+                    if due {
+                        // The repos the workspaces last worked in stay fresh in the tree.
+                        let others: Vec<PathBuf> = self
+                            .workspace_repo
+                            .values()
+                            .filter(|r| **r != d)
+                            .cloned()
+                            .collect();
+                        for r in others {
+                            self.refresh_git(r);
+                        }
+                    }
+                    self.refresh_git(d);
+                }
             }
             ctx.request_repaint_after(GIT_REFRESH);
         }

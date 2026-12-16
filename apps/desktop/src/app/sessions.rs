@@ -509,6 +509,7 @@ impl App {
         };
         SessionVm {
             cwd,
+            active_repo: None,
             session,
             status,
             queued: Default::default(),

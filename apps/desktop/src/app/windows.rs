@@ -431,10 +431,14 @@ impl App {
         }
     }
 
-    /// Opens a terminal window in `target_dir`; its shell starts off the UI thread.
+    /// Opens a terminal window in `target_dir`.
     pub fn open_terminal(&mut self) {
+        self.open_terminal_in(self.target_dir());
+    }
+
+    /// Opens a terminal window in `cwd`; its shell starts off the UI thread.
+    pub fn open_terminal_in(&mut self, cwd: PathBuf) {
         let shell = self.config.terminal_shell.clone();
-        let cwd = self.target_dir();
         let vm = TerminalVm::new(shell.as_deref(), cwd.clone());
         let shared = vm.shared.clone();
         let id = self.terminals.insert(vm);
@@ -484,18 +488,25 @@ impl App {
         self.save_windows();
     }
 
-    /// The directory the status bar describes.
-    pub fn active_dir(&self) -> Option<PathBuf> {
+    /// The folder the focused window works in, before any repo lookup, with the workspace it
+    /// is in. A session that edited in a nested repo reports that repo.
+    pub(super) fn raw_active_dir(&self) -> Option<(PathBuf, Option<(WorkspaceId, PathBuf)>)> {
+        let dir = self.raw_context_dir()?;
+        let ws = self.workspace_of(&dir);
+        Some((dir, ws))
+    }
+
+    fn raw_context_dir(&self) -> Option<PathBuf> {
         if self.view == View::Workspace {
             match self.focused() {
                 Some(WindowKind::Session(id)) => {
                     if let Some(vm) = self.sessions.get(&id) {
-                        return Some(vm.cwd.clone());
+                        return Some(vm.active_repo.clone().unwrap_or_else(|| vm.cwd.clone()));
                     }
                 }
                 Some(WindowKind::MultiSession(id)) => {
                     if let Some(vm) = self.multi_sessions.get(&id) {
-                        return Some(vm.cwd.clone());
+                        return Some(vm.active_repo.clone().unwrap_or_else(|| vm.cwd.clone()));
                     }
                 }
                 Some(WindowKind::Editor(id)) => {
@@ -518,6 +529,36 @@ impl App {
             None => ws.iter().find(|w| w.is_open),
         }
         .map(|w| w.root_path.clone())
+    }
+
+    /// The directory the status bar describes: the repo around the focused window's folder
+    /// once it is known (a nested repo or submodule beats the folders above it), else the
+    /// folder itself. Reads only what lookups already cached.
+    pub fn active_dir(&self) -> Option<PathBuf> {
+        let (raw, ws) = self.raw_active_dir()?;
+        match self.repo_cache.get(&raw) {
+            Some(RepoEntry::Resolved(Some(repo))) => Some(repo.clone()),
+            Some(RepoEntry::Resolved(None)) => {
+                // A workspace that is no repo itself shows the repo it last worked in.
+                let remembered = ws
+                    .filter(|(_, root)| *root == raw)
+                    .and_then(|(id, _)| self.workspace_repo.get(&id))
+                    .filter(|_| !matches!(self.git.get(&raw), Some(GitState::Repo { .. })));
+                Some(remembered.cloned().unwrap_or(raw))
+            }
+            Some(RepoEntry::Pending) | None => Some(raw),
+        }
+    }
+
+    /// `active_dir`, unless the lookup for it is still out: git is not asked about a folder
+    /// whose repo is unknown.
+    pub(super) fn settled_active_dir(&self) -> Option<PathBuf> {
+        let (raw, ws) = self.raw_active_dir()?;
+        match self.repo_cache.get(&raw) {
+            Some(RepoEntry::Pending) => None,
+            None if ws.is_some() => None,
+            _ => self.active_dir(),
+        }
     }
 
     pub fn workspace_name(&self, id: WorkspaceId) -> String {

@@ -315,7 +315,10 @@ impl Xade {
         let at = row.rect().center();
         self.right_click(at);
         self.ui
-            .get_by_label(xade::i18n::EN.windows.open_in_new_window)
+            .get_by_label(&xade::icons::with(
+                xade::icons::EXTERNAL_LINK,
+                xade::i18n::EN.windows.open_in_new_window,
+            ))
             .click();
         self.settle();
     }

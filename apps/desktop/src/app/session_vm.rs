@@ -6,6 +6,9 @@ use super::*;
 pub struct SessionVm {
     pub session: Session,
     pub cwd: PathBuf,
+    /// The nested repo or submodule the agent last edited a file in; the status bar and git
+    /// changes follow it.
+    pub active_repo: Option<PathBuf>,
     pub status: SessionStatus,
     /// Messages held while a turn runs; the oldest goes out when the session turns idle.
     pub queued: std::collections::VecDeque<String>,
@@ -97,7 +100,28 @@ pub struct PendingPermission {
 }
 
 impl SessionVm {
-    /// Opens the diff modal for a tool call, from its stored result when it has finished.
+    /// The path the tool call `tool_use_id` named (a file, or a folder for a search), when it
+    /// lies inside the session's folder.
+    pub fn touched_path(&self, tool_use_id: &str) -> Option<PathBuf> {
+        let call =
+            self.messages.iter().rev().find(|m| {
+                m.role == Role::ToolCall && m.tool_use_id.as_deref() == Some(tool_use_id)
+            })?;
+        let input: serde_json::Value =
+            serde_json::from_str(call.tool_payload_json.as_deref()?).ok()?;
+        let named = ["file_path", "path", "Path", "notebook_path", "target_file"]
+            .into_iter()
+            .find_map(|k| input.get(k)?.as_str())?;
+        let named = Path::new(named);
+        let abs = if named.is_absolute() {
+            named.to_path_buf()
+        } else {
+            self.cwd.join(named)
+        };
+        let abs = crate::workspace::file_tree::normalize_lexical(&abs);
+        abs.starts_with(&self.cwd).then_some(abs)
+    }
+
     pub fn open_diff(&mut self, tool_use_id: &str) {
         self.diff = self.diff_of(tool_use_id).map(|data| DiffState {
             tool_use_id: tool_use_id.to_string(),

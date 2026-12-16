@@ -306,15 +306,33 @@ fn tab_ui(
     );
     out.zones.push(close);
     let r = ui.interact(close, base.with(("close", tab.kind)), Sense::click());
-    if r.hovered() {
-        ui.painter().rect_filled(close, 0.0, theme::bg_hover());
-    }
-    let glyph_color = if r.hovered() {
-        theme::text()
+    let bg = theme::diff_del_bg();
+    let fg = theme::danger();
+    let radius = egui::CornerRadius::same(theme::BUTTON_RADIUS);
+    let down = r.is_pointer_button_down_on();
+    let fill = if down {
+        bg.blend(fg.gamma_multiply(0.35))
     } else {
-        theme::text_muted()
+        bg
     };
-    controls::paint_centered_glyph(ui, close, icons::CLOSE, 10.0, glyph_color);
+    let painter = ui.painter();
+    painter.rect_filled(close, radius, fill);
+    let outline = if r.has_focus() {
+        Some(theme::accent())
+    } else if r.hovered() || down {
+        Some(fg)
+    } else {
+        None
+    };
+    if let Some(color) = outline {
+        painter.rect_stroke(
+            close,
+            radius,
+            egui::Stroke::new(1.0, color),
+            egui::StrokeKind::Inside,
+        );
+    }
+    controls::paint_centered_glyph(ui, close, icons::CLOSE, 10.0, fg);
     r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tab.close_tip));
     if r.on_hover_text(tab.close_tip).clicked() {
         out.close_tab = Some(tab.kind);

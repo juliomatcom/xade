@@ -352,6 +352,7 @@ impl App {
             TreeAction::Attach(path) => self.attach_to_chat(path),
             TreeAction::Reveal(dir) => logging::open_dir(&dir),
             TreeAction::GitChanges(dir) => self.open_git_changes_in(dir),
+            TreeAction::OpenTerminal(dir) => self.open_terminal_in(dir),
             TreeAction::NewFile(dir) => self.ask_name(Naming::NewFile(dir), String::new()),
             TreeAction::NewFolder(dir) => self.ask_name(Naming::NewFolder(dir), String::new()),
             TreeAction::Cut(path) => self.cut_file(path),
@@ -864,6 +865,20 @@ impl App {
                     self.close_editor(id);
                 }
                 self.refresh_memory(&path);
+                // A save may be the first change in a nested repo, or a new repo's first file.
+                if let Some(dir) = path.parent().map(Path::to_path_buf) {
+                    match self.repo_cache.get(&dir) {
+                        Some(RepoEntry::Resolved(Some(repo))) => self.refresh_git(repo.clone()),
+                        // No repo of its own (or not looked up yet): the status bar's folder,
+                        // which may be a parent repo around the workspace.
+                        _ => {
+                            if let Some(active) = self.settled_active_dir() {
+                                self.refresh_git(active);
+                            }
+                        }
+                    }
+                    self.resolve_repo(dir, None, None);
+                }
             }
             SaveOutcome::Cancelled => {}
             SaveOutcome::Failed(e) => {

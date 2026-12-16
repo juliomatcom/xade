@@ -167,8 +167,8 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                 egui::Layout::top_down(Align::Min),
                 |ui| {
                     ui.set_min_size(egui::vec2(TREE_WIDTH, height));
-                    ui.set_max_width(TREE_WIDTH);
-                    tree(ui, modal, &mut action);
+                    ui.set_max_size(egui::vec2(TREE_WIDTH, height));
+                    tree(ui, modal, height, &mut action);
                 },
             );
             ui.separator();
@@ -287,7 +287,7 @@ fn display_label(file: &ChangedFile) -> String {
     }
 }
 
-fn tree(ui: &mut egui::Ui, modal: &GitModal, action: &mut Action) {
+fn tree(ui: &mut egui::Ui, modal: &GitModal, height: f32, action: &mut Action) {
     let t = &crate::i18n::t().workspace;
     let (files, uncommitted_tree, uncommitted_count, committed_tree, committed_count) =
         match &modal.state {
@@ -342,6 +342,7 @@ fn tree(ui: &mut egui::Ui, modal: &GitModal, action: &mut Action) {
     }
     egui::ScrollArea::vertical()
         .id_salt("git_modal_tree")
+        .max_height(height)
         .auto_shrink([false, false])
         .show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
@@ -734,6 +735,108 @@ mod tests {
             }],
         );
         assert!(app.git_modal.is_none());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn many_changed_files_scroll_inside_the_modal_instead_of_overflowing_it() {
+        let rt = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(1)
+            .enable_all()
+            .build()
+            .unwrap();
+        let dir = std::env::temp_dir().join(format!("xade-gitmodal-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let ctx = egui::Context::default();
+        crate::settings::theme::apply(&ctx);
+        let mut app = App::for_test(&ctx, rt.handle().clone(), &dir.join("workspace.db"));
+        let mut modal = GitModal::new(dir.clone());
+        let files: Vec<_> = (0..50)
+            .map(|i| file(&format!("f{i:02}.rs"), Status::Modified))
+            .collect();
+        modal.apply_changes(Ok(Changes {
+            top: dir.clone(),
+            prefix: String::new(),
+            base: "HEAD".into(),
+            base_label: None,
+            files,
+        }));
+        // A long diff beside the list must not stretch the modal either.
+        let old: String = (0..400).map(|i| format!("line {i}\n")).collect();
+        let new: String = (0..400).map(|i| format!("LINE {i}\n")).collect();
+        modal.selected = Some("f00.rs".into());
+        modal.diff = Some((
+            "f00.rs".into(),
+            Ok(DiffData::from_texts(&dir.join("f00.rs"), &old, &new)),
+        ));
+        app.git_modal = Some(modal);
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280.0, 800.0));
+        let frame = |app: &mut App, scroll: f32| {
+            let input = egui::RawInput {
+                screen_rect: Some(screen),
+                events: vec![
+                    egui::Event::PointerMoved(egui::pos2(200.0, 400.0)),
+                    egui::Event::MouseWheel {
+                        unit: egui::MouseWheelUnit::Point,
+                        source: egui::MouseWheelSource::Wheel,
+                        delta: egui::vec2(0.0, -scroll),
+                        phase: egui::TouchPhase::Move,
+                        modifiers: egui::Modifiers::NONE,
+                    },
+                ],
+                ..Default::default()
+            };
+            let out = ctx.run_pass(input, |ctx| show(app, ctx));
+            fn walk(s: &egui::Shape, v: &mut Vec<(String, egui::Rect)>) {
+                match s {
+                    egui::Shape::Text(t) => v.push((
+                        t.galley.text().to_string(),
+                        t.galley.rect.translate(t.pos.to_vec2()),
+                    )),
+                    egui::Shape::Vec(l) => l.iter().for_each(|s| walk(s, v)),
+                    _ => {}
+                }
+            }
+            let mut texts = Vec::new();
+            out.shapes.iter().for_each(|c| walk(&c.shape, &mut texts));
+            out.drop_without_applying_deltas();
+            texts
+        };
+        frame(&mut app, 0.0);
+        let texts = frame(&mut app, 0.0);
+        // The list's own rows: the diff's header on the right names the file too.
+        let list_right = screen.width() * 0.1 + TREE_WIDTH + 40.0;
+        let row = |texts: &[(String, egui::Rect)], name: &str| {
+            texts
+                .iter()
+                .find(|(t, r)| t.ends_with(name) && !t.contains('/') && r.right() < list_right)
+                .map(|(_, r)| *r)
+        };
+        let first = row(&texts, "f00.rs").expect("the first file is drawn");
+        // The modal is 80% of the window and centred: nothing may reach past its bottom edge.
+        let bottom = screen.center().y + screen.height() * 0.4;
+        assert!(
+            texts.iter().all(|(_, r)| r.bottom() <= bottom + 1.0),
+            "text past the modal's bottom edge ({bottom}): {:?}",
+            texts
+                .iter()
+                .map(|(t, r)| (t, r.bottom()))
+                .collect::<Vec<_>>()
+        );
+        assert!(
+            row(&texts, "f49.rs").is_none(),
+            "the last file waits below the fold"
+        );
+        // Scrolling the list brings it up and moves the first one out.
+        for _ in 0..40 {
+            frame(&mut app, 400.0);
+        }
+        let texts = frame(&mut app, 0.0);
+        assert!(row(&texts, "f49.rs").is_some(), "scrolled to the end");
+        assert!(
+            row(&texts, "f00.rs").is_none_or(|r| r.top() < first.top()),
+            "the first file scrolled away"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

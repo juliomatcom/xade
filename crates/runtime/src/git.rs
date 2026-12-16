@@ -95,6 +95,24 @@ pub async fn toplevel(dir: &Path) -> Option<PathBuf> {
     (out.status.success() && !line.is_empty()).then(|| PathBuf::from(line))
 }
 
+/// The innermost repository around `dir`: the nearest ancestor holding `.git` (a folder, or a
+/// file for a submodule or worktree), so a nested repo beats the folder around it. Never looks
+/// above `stop_at` (a workspace folder), and touches no disk when `dir` is not under it.
+pub fn find_repo_root(dir: &Path, stop_at: &Path) -> Option<PathBuf> {
+    if !dir.starts_with(stop_at) {
+        return None;
+    }
+    for ancestor in dir.ancestors() {
+        if ancestor.join(".git").exists() {
+            return Some(ancestor.to_path_buf());
+        }
+        if ancestor == stop_at {
+            break;
+        }
+    }
+    None
+}
+
 /// Why the working-tree diff could not be produced.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum DiffError {
@@ -693,5 +711,67 @@ mod tests {
             git_working_tree_diff(dir.path(), 1000).await,
             Err(DiffError::NotARepo)
         );
+    }
+
+    #[test]
+    fn a_repo_is_found_from_a_deep_subfolder() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let root = dir.path();
+        std::fs::create_dir_all(root.join(".git")).expect("git dir");
+        let deep = root.join("a/b/c");
+        std::fs::create_dir_all(&deep).expect("deep");
+        assert_eq!(find_repo_root(&deep, root), Some(root.to_path_buf()));
+        // A folder that does not exist yet still resolves through its parents.
+        assert_eq!(
+            find_repo_root(&deep.join("new/er"), root),
+            Some(root.to_path_buf())
+        );
+    }
+
+    #[test]
+    fn nested_repos_under_a_plain_folder_win_over_it() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let root = dir.path();
+        let one = root.join("one");
+        let two = root.join("group/two");
+        for r in [&one, &two] {
+            std::fs::create_dir_all(r.join(".git")).expect("git dir");
+            std::fs::create_dir_all(r.join("src")).expect("src");
+        }
+        std::fs::create_dir_all(root.join("loose")).expect("loose");
+        assert_eq!(find_repo_root(&one.join("src"), root), Some(one.clone()));
+        assert_eq!(find_repo_root(&two.join("src"), root), Some(two.clone()));
+        assert_eq!(find_repo_root(&root.join("loose"), root), None);
+        assert_eq!(find_repo_root(root, root), None);
+    }
+
+    #[test]
+    fn a_submodule_wins_over_its_superproject() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let root = dir.path();
+        std::fs::create_dir_all(root.join(".git")).expect("git dir");
+        let sub = root.join("libs/sub");
+        std::fs::create_dir_all(sub.join("src")).expect("sub");
+        // A submodule's `.git` is a file pointing into the superproject.
+        std::fs::write(sub.join(".git"), "gitdir: ../../.git/modules/sub\n").expect("file");
+        assert_eq!(find_repo_root(&sub.join("src"), root), Some(sub));
+        assert_eq!(
+            find_repo_root(&root.join("libs"), root),
+            Some(root.to_path_buf())
+        );
+    }
+
+    #[test]
+    fn nothing_outside_the_stop_folder_is_looked_at() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let outer = dir.path();
+        std::fs::create_dir_all(outer.join(".git")).expect("git dir");
+        let ws = outer.join("ws");
+        std::fs::create_dir_all(&ws).expect("ws");
+        // The repo is above the workspace: the walk stops at the workspace.
+        assert_eq!(find_repo_root(&ws, &ws), None);
+        // A path outside the stop folder is refused without a lookup.
+        assert_eq!(find_repo_root(outer, &ws), None);
+        assert_eq!(find_repo_root(Path::new("/no/such/place"), &ws), None);
     }
 }

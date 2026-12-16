@@ -56,6 +56,7 @@ fn vm() -> SessionVm {
     SessionVm {
         session,
         cwd: "/tmp/nope".into(),
+        active_repo: None,
         status: SessionStatus::NeedsApproval,
         queued: Default::default(),
         messages: vec![

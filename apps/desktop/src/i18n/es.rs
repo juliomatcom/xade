@@ -978,6 +978,7 @@ pub const ES: Strings = Strings {
         path_copy_relative: "Copiar ruta relativa",
         path_view_in_explorer: "Ver en el explorador",
         tree_git_changes: "Cambios de git",
+        tree_open_terminal: "Abrir en terminal",
         tree_more: |n| format!("\u{2026} {n} más"),
         term_title: "Terminal",
         term_close: "Cerrar terminal",

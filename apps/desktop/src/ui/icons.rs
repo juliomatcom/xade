@@ -63,6 +63,12 @@ pub const STAR: &str = "\u{10E46A}"; // star
 pub const COMPUTER: &str = "\u{10E1DC}"; // cursor
 pub const SCHEDULE: &str = "\u{10E19A}"; // clock
 pub const MIC: &str = "\u{10E326}"; // microphone
+pub const ATTACH: &str = "\u{10E39A}"; // paperclip
+pub const NEW_FILE: &str = "\u{10E236}"; // file-plus
+pub const CUT: &str = "\u{10EAE0}"; // scissors
+pub const PASTE: &str = "\u{10E196}"; // clipboard
+pub const RENAME: &str = "\u{10E3B4}"; // pencil-simple
+pub const LINK: &str = "\u{10E2E2}"; // link
 
 /// `"{icon} {label}"`.
 pub fn with(icon: &str, label: &str) -> String {
@@ -132,6 +138,12 @@ mod tests {
             COMPUTER,
             SCHEDULE,
             MIC,
+            ATTACH,
+            NEW_FILE,
+            CUT,
+            PASTE,
+            RENAME,
+            LINK,
         ];
         // Every font the app can set, including the one it falls back to when a family fails.
         for family in [None, Some(config::BUNDLED_FONT), Some("No Such Family")] {

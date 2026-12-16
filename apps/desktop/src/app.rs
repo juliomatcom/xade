@@ -86,6 +86,7 @@ use crate::{logging, workspace};
 pub use files::{CutFile, FileChange};
 #[cfg(test)]
 use frame::drop_target;
+use git::RepoEntry;
 pub use msg::{Bridge, UiMsg};
 pub use rewind::{finish_turn, send_after_snapshot, PendingRewind, PreSnap, RewindState};
 pub(crate) use session_vm::new_message;
@@ -191,6 +192,13 @@ pub struct App {
     pub cmd_tx: UnboundedSender<ManagerCmd>,
     pub rt: Handle,
     pub git: HashMap<PathBuf, GitState>,
+    /// The repo around a folder inside a workspace (a nested repo or submodule wins over the
+    /// folders above it), by the folder asked about.
+    repo_cache: HashMap<PathBuf, RepoEntry>,
+    /// The repo a workspace last worked in, shown when the workspace itself is no repo.
+    workspace_repo: HashMap<WorkspaceId, PathBuf>,
+    /// Changed paths of every cached repo in or under a workspace root, for the tree.
+    pub git_changed: HashMap<PathBuf, HashSet<PathBuf>>,
     /// Errors waiting for the modal; see `report`.
     pub errors: ErrorQueue,
     /// A non-fatal notice for the status bar, with when it appeared.
@@ -422,6 +430,9 @@ impl App {
             cmd_tx,
             rt,
             git: HashMap::new(),
+            repo_cache: HashMap::new(),
+            workspace_repo: HashMap::new(),
+            git_changed: HashMap::new(),
             errors: ErrorQueue::default(),
             warning: None,
             log_dir: Some(log_dir),
@@ -582,6 +593,9 @@ impl App {
             cmd_tx: tokio::sync::mpsc::unbounded_channel().0,
             rt,
             git: HashMap::new(),
+            repo_cache: HashMap::new(),
+            workspace_repo: HashMap::new(),
+            git_changed: HashMap::new(),
             errors: ErrorQueue::default(),
             warning: None,
             log_dir: None,
@@ -1036,6 +1050,13 @@ impl App {
             UiMsg::DirListed { path, result } => self.tree.loaded(&path, result),
             UiMsg::UpdateChecked(status) => self.update_status = Some(status),
             UiMsg::AppUpdateDone(result) => self.on_app_update_done(result),
+            UiMsg::RepoResolved {
+                dir,
+                workspace_id,
+                repo,
+                session,
+            } => self.on_repo_resolved(dir, workspace_id, repo, session),
+            UiMsg::RepoCheckGone { dir, exists } => self.on_repo_check(&dir, exists),
             UiMsg::GitChanges {
                 generation,
                 dir,
@@ -1082,6 +1103,7 @@ impl App {
                     }
                 }
                 self.home.workspaces = ws;
+                self.rebuild_git_changed();
                 if auto_selected {
                     self.refresh_cards();
                 }
@@ -1091,6 +1113,7 @@ impl App {
                 if generation >= self.applied_workspaces_gen {
                     self.applied_workspaces_gen = generation;
                     self.home.workspaces = ws;
+                    self.rebuild_git_changed();
                 }
                 self.home.scope = Some(id);
                 self.home.page = 0;

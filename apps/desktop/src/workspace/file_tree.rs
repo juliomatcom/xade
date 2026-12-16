@@ -69,6 +69,8 @@ pub enum TreeAction {
     Reveal(PathBuf),
     /// Review the uncommitted changes at or below this folder.
     GitChanges(PathBuf),
+    /// Open a terminal window in this folder.
+    OpenTerminal(PathBuf),
     /// Ask for the name of a new file in this folder.
     NewFile(PathBuf),
     /// Ask for the name of a new folder in this folder.
@@ -630,7 +632,10 @@ fn row(
     resp.context_menu(|ui| {
         if !e.kind.is_dir() {
             if ui
-                .button(crate::i18n::t().windows.open_in_new_window)
+                .button(icons::with(
+                    icons::EXTERNAL_LINK,
+                    crate::i18n::t().windows.open_in_new_window,
+                ))
                 .clicked()
             {
                 action = Some(TreeAction::OpenInNewWindow(e.path.clone()));
@@ -638,57 +643,93 @@ fn row(
             }
             ui.separator();
         }
-        if ui.button(t.tree_attach).clicked() {
+        if ui
+            .button(icons::with(icons::ATTACH, t.tree_attach))
+            .clicked()
+        {
             action = Some(TreeAction::Attach(e.path.clone()));
             ui.close();
         }
         ui.separator();
-        if ui.button(t.path_view_in_explorer).clicked() {
+        if ui
+            .button(icons::with(icons::FOLDER_OPEN, t.path_view_in_explorer))
+            .clicked()
+        {
             action = Some(reveal_action(e));
             ui.close();
         }
-        if e.kind == Kind::Dir && ui.button(t.tree_git_changes).clicked() {
+        if e.kind == Kind::Dir
+            && ui
+                .button(icons::with(icons::DIFF_REVIEW, t.tree_git_changes))
+                .clicked()
+        {
             action = Some(TreeAction::GitChanges(e.path.clone()));
             ui.close();
         }
+        if e.kind == Kind::Dir
+            && ui
+                .button(icons::with(icons::TERMINAL, t.tree_open_terminal))
+                .clicked()
+        {
+            action = Some(TreeAction::OpenTerminal(e.path.clone()));
+            ui.close();
+        }
         ui.separator();
-        if ui.button(t.tree_new_file).clicked() {
+        if ui
+            .button(icons::with(icons::NEW_FILE, t.tree_new_file))
+            .clicked()
+        {
             action = Some(TreeAction::NewFile(target_dir(e)));
             ui.close();
         }
-        if ui.button(t.tree_new_folder).clicked() {
+        if ui
+            .button(icons::with(icons::ADD_DIR, t.tree_new_folder))
+            .clicked()
+        {
             action = Some(TreeAction::NewFolder(target_dir(e)));
             ui.close();
         }
         ui.separator();
-        if ui.button(t.tree_cut).clicked() {
+        if ui.button(icons::with(icons::CUT, t.tree_cut)).clicked() {
             action = Some(TreeAction::Cut(e.path.clone()));
             ui.close();
         }
-        if ui.button(t.tree_copy).clicked() {
+        if ui.button(icons::with(icons::COPY, t.tree_copy)).clicked() {
             action = Some(TreeAction::Copy(e.path.clone()));
             ui.close();
         }
-        if ui.button(t.tree_paste).clicked() {
+        if ui.button(icons::with(icons::PASTE, t.tree_paste)).clicked() {
             action = Some(TreeAction::Paste(target_dir(e)));
             ui.close();
         }
         ui.separator();
         let (relative, full) = path_texts(root, &e.path);
-        if ui.button(t.path_copy_relative).clicked() {
+        if ui
+            .button(icons::with(icons::LINK, t.path_copy_relative))
+            .clicked()
+        {
             ui.ctx().copy_text(relative);
             ui.close();
         }
-        if ui.button(t.path_copy_full).clicked() {
+        if ui
+            .button(icons::with(icons::LINK, t.path_copy_full))
+            .clicked()
+        {
             ui.ctx().copy_text(full);
             ui.close();
         }
         ui.separator();
-        if ui.button(t.tree_rename).clicked() {
+        if ui
+            .button(icons::with(icons::RENAME, t.tree_rename))
+            .clicked()
+        {
             action = Some(TreeAction::Rename(e.path.clone()));
             ui.close();
         }
-        if ui.button(t.tree_delete).clicked() {
+        if ui
+            .button(icons::with(icons::TRASH, t.tree_delete))
+            .clicked()
+        {
             action = Some(TreeAction::Delete(e.path.clone()));
             ui.close();
         }

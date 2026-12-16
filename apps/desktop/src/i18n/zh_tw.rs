@@ -942,6 +942,7 @@ pub const ZH_TW: Strings = Strings {
         path_copy_relative: "複製相對路徑",
         path_view_in_explorer: "在檔案管理員中檢視",
         tree_git_changes: "Git 變更",
+        tree_open_terminal: "在終端機中開啟",
         tree_more: |n| format!("… 另有 {n} 個"),
         term_title: "終端機",
         term_close: "關閉終端機",

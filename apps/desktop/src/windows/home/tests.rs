@@ -1140,11 +1140,13 @@ fn a_workspace_menu_starts_with_new_session_and_it_starts_one_there() {
             .unwrap_or_else(|| panic!("{needle} missing in {menu:?}"))
             .1
     };
-    let new = y("New Session");
-    assert!(new.min.y < y("View in explorer").min.y);
-    assert!(new.min.y < y("Git changes").min.y);
-    assert!(new.min.y < y("Memory").min.y);
-    assert!(new.min.y < y("Close workspace").min.y);
+    let item = |icon, label: &str| y(&icons::with(icon, label));
+    let new = item(icons::NEW_SESSION, "New Session");
+    assert!(new.min.y < item(icons::FOLDER_OPEN, "View in explorer").min.y);
+    assert!(new.min.y < item(icons::DIFF_REVIEW, "Git changes").min.y);
+    assert!(new.min.y < item(icons::TERMINAL, "Open in terminal").min.y);
+    assert!(new.min.y < item(icons::MEMORY, "Memory").min.y);
+    assert!(new.min.y < item(icons::CLOSE, "Close workspace").min.y);
 
     // Picking it selects that workspace, even when another one was selected.
     app.home.scope = Some(other);

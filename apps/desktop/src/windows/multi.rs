@@ -60,6 +60,8 @@ pub enum MultiTab {
 pub struct MultiSessionVm {
     pub multi: MultiSession,
     pub cwd: PathBuf,
+    /// The nested repo a member last edited a file in; the status bar follows it.
+    pub active_repo: Option<PathBuf>,
     /// Ordered team member session ids (each member's `SessionVm` lives in `App.sessions`).
     pub member_ids: Vec<SessionId>,
     pub team_messages: Vec<TeamMessage>,
@@ -109,6 +111,7 @@ impl MultiSessionVm {
         Self {
             multi,
             cwd,
+            active_repo: None,
             member_ids,
             team_messages,
             active_tab: MultiTab::Team,

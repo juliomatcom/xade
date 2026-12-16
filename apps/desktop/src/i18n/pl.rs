@@ -984,6 +984,7 @@ pub const PL: Strings = Strings {
         path_copy_relative: "Kopiuj ścieżkę względną",
         path_view_in_explorer: "Pokaż w eksploratorze",
         tree_git_changes: "Zmiany w git",
+        tree_open_terminal: "Otwórz w terminalu",
         tree_more: |n| format!("\u{2026} jeszcze {n}"),
         term_title: "Terminal",
         term_close: "Zamknij terminal",
