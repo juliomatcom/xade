@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.41.1
+## 0.41.2
 
 - **Blast Radius**: review code changes at a glance through an interactive 2D impact schematic showing modified symbols (with signature and deletion risk badges), direct references, and covering tests alongside a live diff inspector.
   - **Quick modal**: click the Blast Radius icon right before **Review** on any turn's changes card, session header, or Git changes dialog to inspect impact immediately, jump to any line in the editor, or send a targeted follow-up into your chat box (`Ask in chat`).
