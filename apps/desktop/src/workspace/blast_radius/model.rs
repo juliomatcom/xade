@@ -103,6 +103,8 @@ pub struct SymbolNode {
     pub end_line: usize,
     pub added: usize,
     pub removed: usize,
+    /// A test file or test function, whether modified or a reference.
+    pub is_test: bool,
     /// Set on `Reference` and `Test` nodes: the best of their edges.
     pub confidence: Option<RefConfidence>,
     /// One trimmed line of the call site, on `Reference` and `Test` nodes.
@@ -118,6 +120,14 @@ pub struct BlastEdge {
     pub confidence: RefConfidence,
     pub call_line: Option<usize>,
     pub call_snippet: Option<String>,
+}
+
+/// Local and remote branch names, plus the repo's default base and current branch.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct BranchList {
+    pub branches: Vec<String>,
+    pub default_base: Option<String>,
+    pub current: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

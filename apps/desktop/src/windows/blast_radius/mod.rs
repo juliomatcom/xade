@@ -51,7 +51,9 @@ pub enum Selection {
 pub enum BlastAction {
     /// Run this analysis: call `start`, then `finish` with its result.
     Analyze(CompareSpec),
-    RefreshBranches,
+    RefreshBranches {
+        fetch: bool,
+    },
     OpenEditor {
         path: PathBuf,
         line: usize,
@@ -614,7 +616,7 @@ fn control_strip(
                     state.mode = mode;
                     state.cancel_ai();
                     if mode == SourceMode::Refs && state.branches.is_empty() {
-                        action = Some(BlastAction::RefreshBranches);
+                        action = Some(BlastAction::RefreshBranches { fetch: false });
                     }
                 }
             }
@@ -640,7 +642,7 @@ fn control_strip(
                         .on_hover_text(t.blast_refresh_branches)
                         .clicked()
                     {
-                        action = Some(BlastAction::RefreshBranches);
+                        action = Some(BlastAction::RefreshBranches { fetch: true });
                     }
                 }
                 SourceMode::GitHubPr => {

@@ -179,7 +179,7 @@ pub enum UiMsg {
     /// The branches the Git tab's source picker offers.
     BlastBranches {
         gen: u64,
-        branches: Vec<String>,
+        branches: crate::workspace::blast_radius::BranchList,
     },
     /// The files the quick-open listed, one list per root.
     PickerFiles {

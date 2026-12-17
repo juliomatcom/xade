@@ -7,7 +7,7 @@ use tokio::task::JoinHandle;
 use super::*;
 use crate::windows::blast_radius::{self, BlastAction, BlastRadiusState, ShowOpts, SourceMode};
 use crate::workspace::blast_radius::ai;
-use crate::workspace::blast_radius::{CompareSpec, TurnFileInput};
+use crate::workspace::blast_radius::{BranchList, CompareSpec, TurnFileInput};
 use crate::workspace::diff::modal as diff_modal;
 
 /// Where an analysis result goes.
@@ -192,7 +192,7 @@ impl App {
     }
 
     /// Lists the branches of `dir` for the Git tab's source picker.
-    pub fn refresh_blast_branches(&mut self, dir: PathBuf) {
+    pub fn refresh_blast_branches(&mut self, dir: PathBuf, fetch: bool) {
         self.blast.branch_gen = self.blast.branch_gen.wrapping_add(1);
         let gen = self.blast.branch_gen;
         if let Some(old) = self.blast.branches.take() {
@@ -200,7 +200,7 @@ impl App {
         }
         let bridge = self.bridge.clone();
         self.blast.branches = Some(self.rt.spawn(async move {
-            let branches = crate::workspace::blast_radius::list_branches(&dir)
+            let branches = crate::workspace::blast_radius::list_branches(&dir, fetch)
                 .await
                 .unwrap_or_default();
             bridge.send(UiMsg::BlastBranches { gen, branches });
@@ -344,12 +344,27 @@ impl App {
         state.finish_ai(gen, graph_fp, parsed);
     }
 
-    pub(super) fn on_blast_branches(&mut self, gen: u64, branches: Vec<String>) {
+    pub(super) fn on_blast_branches(&mut self, gen: u64, branches: BranchList) {
         if gen != self.blast.branch_gen {
             return;
         }
         if let Some(w) = self.blast_window.as_mut() {
+            let BranchList {
+                branches,
+                default_base,
+                current,
+            } = branches;
             w.blast.branches = branches;
+            if w.blast.base_ref.is_empty() {
+                if let Some(base) = default_base {
+                    w.blast.base_ref = base;
+                }
+            }
+            if w.blast.head_ref.is_empty() {
+                if let Some(head) = current {
+                    w.blast.head_ref = head;
+                }
+            }
         }
     }
 
@@ -384,7 +399,7 @@ impl App {
                 }
             }
             // The quick modal has no source picker.
-            BlastAction::RefreshBranches => {}
+            BlastAction::RefreshBranches { .. } => {}
             BlastAction::PickAi(provider) => self.open_blast_ai_modal(BlastTarget::Modal, provider),
             BlastAction::OpenEditor { path, line } => {
                 self.close_blast_modal();
@@ -413,7 +428,9 @@ impl App {
             BlastAction::Analyze(spec) => {
                 self.start_blast(BlastTarget::Window, repo, spec);
             }
-            BlastAction::RefreshBranches => self.refresh_blast_branches(repo),
+            BlastAction::RefreshBranches { fetch } => {
+                self.refresh_blast_branches(repo, fetch);
+            }
             BlastAction::PickAi(provider) => {
                 self.open_blast_ai_modal(BlastTarget::Window, provider)
             }

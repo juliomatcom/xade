@@ -27,6 +27,7 @@ fn node(
         end_line: end,
         added: churn,
         removed: 0,
+        is_test: role == NodeRole::Test,
         confidence: (role != NodeRole::Modified).then_some(RefConfidence::Qualified),
         snippet: (role != NodeRole::Modified).then(|| format!("{symbol}(1)")),
     }

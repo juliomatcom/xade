@@ -73,9 +73,48 @@ pub async fn analyze(cwd: &Path, spec: CompareSpec) -> Result<BlastGraph, BlastE
     Ok(build_graph(&repo, source).await)
 }
 
-/// Local and remote branch names, sorted.
-pub async fn list_branches(cwd: &Path) -> Result<Vec<String>, BlastError> {
+/// A git command that never asks for a password or an ssh passphrase.
+fn git_noninteractive(dir: &Path, args: &[&str]) -> Command {
+    let mut all = vec!["-c", "credential.interactive=never"];
+    all.extend_from_slice(args);
+    let mut cmd = git_cmd(dir, &all);
+    cmd.env("GIT_TERMINAL_PROMPT", "0")
+        .env("GIT_SSH_COMMAND", "ssh -o BatchMode=yes");
+    cmd
+}
+
+/// Runs a git command whose failure is not fatal (a fetch may fail offline), logging it.
+async fn ignore_git_failure(top: &Path, args: &[&str]) {
+    let cmd = git_noninteractive(top, args);
+    match run(cmd, FETCH_TIMEOUT, BlastError::GitMissing).await {
+        Ok(out) if !out.status.success() => {
+            tracing::debug!(error = %fail(&out), "blast radius git call failed");
+        }
+        Err(e) => tracing::debug!(error = %e, "blast radius git call failed"),
+        Ok(_) => {}
+    }
+}
+
+/// Local and remote branch names, sorted, with the default base and current branch when known.
+pub async fn list_branches(cwd: &Path, fetch: bool) -> Result<BranchList, BlastError> {
     let repo = open_repo(cwd).await?;
+    if fetch {
+        ignore_git_failure(&repo.top, &["fetch", "--prune", "--no-tags"]).await;
+        if git_line(
+            &repo.top,
+            &[
+                "symbolic-ref",
+                "--quiet",
+                "--short",
+                "refs/remotes/origin/HEAD",
+            ],
+        )
+        .await
+        .is_none()
+        {
+            ignore_git_failure(&repo.top, &["remote", "set-head", "origin", "--auto"]).await;
+        }
+    }
     let (refs, remotes) = tokio::join!(
         git_output(
             &repo.top,
@@ -108,7 +147,48 @@ pub async fn list_branches(cwd: &Path) -> Result<Vec<String>, BlastError> {
         .filter(|l| !l.is_empty() && !l.ends_with("/HEAD") && !remotes.contains(*l))
         .map(str::to_string)
         .collect();
-    Ok(names.into_iter().collect())
+    let default_base = match git_line(
+        &repo.top,
+        &[
+            "symbolic-ref",
+            "--quiet",
+            "--short",
+            "refs/remotes/origin/HEAD",
+        ],
+    )
+    .await
+    {
+        Some(r) if names.contains(&r) => Some(r),
+        _ => {
+            let mut found = None;
+            for remote in &remotes {
+                let path = format!("refs/remotes/{remote}/HEAD");
+                if let Some(r) =
+                    git_line(&repo.top, &["symbolic-ref", "--quiet", "--short", &path]).await
+                {
+                    if names.contains(&r) {
+                        found = Some(r);
+                        break;
+                    }
+                }
+            }
+            found.or_else(|| {
+                ["origin/main", "main", "origin/master", "master"]
+                    .iter()
+                    .find(|b| names.contains(**b))
+                    .map(|b| (*b).to_string())
+            })
+        }
+    };
+    let current = match git_line(&repo.top, &["symbolic-ref", "--quiet", "--short", "HEAD"]).await {
+        Some(b) if names.contains(&b) => Some(b),
+        _ => None,
+    };
+    Ok(BranchList {
+        branches: names.into_iter().collect(),
+        default_base,
+        current,
+    })
 }
 
 // ---- Process plumbing ---------------------------------------------------------------------------
@@ -214,6 +294,8 @@ struct Source {
     new_side: Side,
     /// The commit that deleted symbols are searched in.
     base: Option<String>,
+    /// True when the files are one turn's edits, not a git diff.
+    is_turn: bool,
 }
 
 fn is_noise_name(path: &str) -> bool {
@@ -347,7 +429,12 @@ async fn name_status(repo: &Repo, revs: &[&str]) -> Result<Vec<ChangedFile>, Bla
     let mut args = vec!["diff", "--name-status", "-z", "-M"];
     args.extend_from_slice(revs);
     args.extend(["--", repo.pathspec()]);
-    let out = git_output(&repo.top, &args).await?;
+    let out = run(
+        git_cmd(&repo.top, &args),
+        SLOW_TIMEOUT,
+        BlastError::GitMissing,
+    )
+    .await?;
     if !out.status.success() {
         return Err(fail(&out));
     }
@@ -399,6 +486,7 @@ async fn working_tree_source(repo: &Repo) -> Result<Source, BlastError> {
         noise: noise + extra,
         new_side: Side::Worktree,
         base: (!unborn).then(|| base.to_string()),
+        is_turn: false,
     })
 }
 
@@ -409,8 +497,20 @@ async fn commits_source(
     head: &str,
     label: String,
 ) -> Result<Source, BlastError> {
-    let merge_base = git_line(&repo.top, &["merge-base", base, head])
-        .await
+    let out = run(
+        git_cmd(&repo.top, &["merge-base", base, head]),
+        SLOW_TIMEOUT,
+        BlastError::GitMissing,
+    )
+    .await?;
+    if !out.status.success() {
+        return Err(fail(&out));
+    }
+    let merge_base = String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .map(str::trim)
+        .find(|l| !l.is_empty())
+        .map(str::to_string)
         .ok_or_else(|| BlastError::Failed(crate::i18n::t().workspace.git_base_failed.into()))?;
     let changed = name_status(repo, &[&merge_base, head]).await?;
     let (files, noise) = load_files(repo, changed, &merge_base, NewText::Rev(head)).await;
@@ -420,12 +520,68 @@ async fn commits_source(
         noise,
         new_side: Side::Rev(head.to_string()),
         base: Some(merge_base),
+        is_turn: false,
     })
+}
+
+/// Fetches `r` from its remote when it names one or is missing locally, so `qa` and
+/// `origin/qa` both work against a remote the user has not fetched yet.
+async fn resolve_ref(repo: &Repo, r: &str) -> String {
+    let known: BTreeSet<String> = git_output(&repo.top, &["remote"])
+        .await
+        .ok()
+        .filter(|o| o.status.success())
+        .map(|o| {
+            String::from_utf8_lossy(&o.stdout)
+                .lines()
+                .map(|l| l.trim().to_string())
+                .filter(|l| !l.is_empty())
+                .collect()
+        })
+        .unwrap_or_default();
+    if let Some((remote, branch)) = r.split_once('/') {
+        if known.contains(remote) {
+            let spec = format!("+refs/heads/{branch}:refs/remotes/{remote}/{branch}");
+            ignore_git_failure(
+                &repo.top,
+                &["fetch", "--no-tags", "--no-write-fetch-head", remote, &spec],
+            )
+            .await;
+            return r.to_string();
+        }
+    }
+    if !has_commit(repo, r).await && known.contains("origin") {
+        let spec = format!("+refs/heads/{r}:refs/remotes/origin/{r}");
+        ignore_git_failure(
+            &repo.top,
+            &[
+                "fetch",
+                "--no-tags",
+                "--no-write-fetch-head",
+                "origin",
+                &spec,
+            ],
+        )
+        .await;
+        let remote_ref = format!("origin/{r}");
+        if has_commit(repo, &remote_ref).await {
+            return remote_ref;
+        }
+    }
+    r.to_string()
 }
 
 async fn refs_source(repo: &Repo, base: &str, head: &str) -> Result<Source, BlastError> {
     let (base, head) = (safe_arg(base)?, safe_arg(head)?);
-    commits_source(repo, base, head, format!("{base}..{head}")).await
+    let base_resolved = resolve_ref(repo, base).await;
+    let head_resolved = resolve_ref(repo, head).await;
+    commits_source(
+        repo,
+        &base_resolved,
+        &head_resolved,
+        format!("{base}..{head}"),
+    )
+    .await
 }
 
 async fn turn_source(repo: &Repo, inputs: Vec<TurnFileInput>) -> Source {
@@ -455,6 +611,7 @@ async fn turn_source(repo: &Repo, inputs: Vec<TurnFileInput>) -> Source {
         noise,
         new_side: Side::Worktree,
         base,
+        is_turn: true,
     }
 }
 
@@ -462,6 +619,8 @@ async fn turn_source(repo: &Repo, inputs: Vec<TurnFileInput>) -> Source {
 
 #[derive(Deserialize)]
 struct PrView {
+    #[serde(rename = "baseRefName", default)]
+    base_ref_name: String,
     #[serde(rename = "baseRefOid")]
     base_ref_oid: String,
     #[serde(rename = "headRefOid")]
@@ -533,20 +692,10 @@ async fn ensure_commit(repo: &Repo, remote: &str, what: &str, sha: &str) -> Resu
     if has_commit(repo, sha).await {
         return Ok(());
     }
-    let mut cmd = git_cmd(
+    let cmd = git_noninteractive(
         &repo.top,
-        &[
-            "-c",
-            "credential.interactive=never",
-            "fetch",
-            "--no-tags",
-            "--no-write-fetch-head",
-            remote,
-            what,
-        ],
+        &["fetch", "--no-tags", "--no-write-fetch-head", remote, what],
     );
-    cmd.env("GIT_TERMINAL_PROMPT", "0")
-        .env("GIT_SSH_COMMAND", "ssh -o BatchMode=yes");
     let out = run(cmd, FETCH_TIMEOUT, BlastError::GitMissing).await?;
     if !out.status.success() {
         return Err(fail(&out));
@@ -559,6 +708,17 @@ async fn ensure_commit(repo: &Repo, remote: &str, what: &str, sha: &str) -> Resu
     }
 }
 
+/// Fetches the PR's base commit, falling back to its base branch name when the commit id is gone.
+async fn ensure_base(repo: &Repo, remote: &str, pr: &PrView) -> Result<(), BlastError> {
+    match ensure_commit(repo, remote, &pr.base_ref_oid, &pr.base_ref_oid).await {
+        Ok(()) => Ok(()),
+        Err(_) if !pr.base_ref_name.is_empty() => {
+            ensure_commit(repo, remote, &pr.base_ref_name, &pr.base_ref_oid).await
+        }
+        Err(e) => Err(e),
+    }
+}
+
 async fn pr_source(repo: &Repo, pr_ref: &str) -> Result<Source, BlastError> {
     let pr_ref = safe_arg(pr_ref)?;
     let mut cmd = Command::new("gh");
@@ -567,7 +727,7 @@ async fn pr_source(repo: &Repo, pr_ref: &str) -> Result<Source, BlastError> {
         "view",
         pr_ref,
         "--json",
-        "baseRefOid,headRefOid,headRepository,headRepositoryOwner,number,title,url",
+        "baseRefName,baseRefOid,headRefOid,headRepository,headRepositoryOwner,number,title,url",
     ])
     .current_dir(&repo.top)
     .env("GH_PROMPT_DISABLED", "1")
@@ -614,19 +774,13 @@ async fn pr_source(repo: &Repo, pr_ref: &str) -> Result<Source, BlastError> {
     match (head_remote, base_remote) {
         (Some(head), base) => {
             ensure_commit(repo, head, &pr.head_ref_oid, &pr.head_ref_oid).await?;
-            ensure_commit(
-                repo,
-                base.unwrap_or(head),
-                &pr.base_ref_oid,
-                &pr.base_ref_oid,
-            )
-            .await?;
+            ensure_base(repo, base.unwrap_or(head), &pr).await?;
         }
         // A fork (or a deleted one) is no remote here: the base repo still serves the PR's head.
         (None, Some(base)) => {
             let pull = format!("pull/{number}/head");
             ensure_commit(repo, base, &pull, &pr.head_ref_oid).await?;
-            ensure_commit(repo, base, &pr.base_ref_oid, &pr.base_ref_oid).await?;
+            ensure_base(repo, base, &pr).await?;
         }
         (None, None) => return Err(BlastError::PrNotLocal),
     }
@@ -677,6 +831,7 @@ struct Target {
     start: usize,
     end: usize,
     deleted: bool,
+    added: bool,
     /// A changed signature or a deletion: its references are kept before the others'.
     risky: bool,
 }
@@ -688,6 +843,7 @@ async fn build_graph(repo: &Repo, src: Source) -> BlastGraph {
         noise,
         new_side,
         base,
+        is_turn,
     } = src;
     let top = repo.top.clone();
     let (analyzed, extra_noise) =
@@ -713,13 +869,14 @@ async fn build_graph(repo: &Repo, src: Source) -> BlastGraph {
             if cs.is_test {
                 test_modified.insert(id.clone());
             }
-            if !cs.file_level {
+            if !cs.file_level && !cs.is_test {
                 targets.push(Target {
                     id: id.clone(),
                     name: cs.symbol.name.clone(),
                     start: cs.symbol.start,
                     end: cs.symbol.end,
                     deleted: cs.change == ChangeKind::Deleted,
+                    added: cs.change == ChangeKind::Added,
                     risky: matches!(cs.change, ChangeKind::Signature | ChangeKind::Deleted),
                 });
             }
@@ -732,6 +889,7 @@ async fn build_graph(repo: &Repo, src: Source) -> BlastGraph {
                     end_line: cs.symbol.end,
                     added: cs.added,
                     removed: cs.removed,
+                    is_test: cs.is_test,
                     confidence: None,
                     snippet: None,
                 },
@@ -744,12 +902,15 @@ async fn build_graph(repo: &Repo, src: Source) -> BlastGraph {
     }
     let searchable = searchable_targets(targets, &nodes);
     let (ref_nodes, edges) = if repo.git && !searchable.is_empty() {
+        let changed_paths: BTreeSet<&str> = file_diffs.keys().map(String::as_str).collect();
         find_references(
             repo,
             &new_side,
             base.as_deref(),
             &searchable,
             &changed_texts,
+            &changed_paths,
+            is_turn,
         )
         .await
     } else {
@@ -923,6 +1084,8 @@ async fn find_references(
     base: Option<&str>,
     targets: &[Target],
     changed_texts: &BTreeMap<String, String>,
+    changed_paths: &BTreeSet<&str>,
+    is_turn: bool,
 ) -> (BTreeMap<NodeId, SymbolNode>, Vec<BlastEdge>) {
     let names: Vec<String> = targets
         .iter()
@@ -949,7 +1112,14 @@ async fn find_references(
         }
     });
     let file_syms = symbols_around(repo, new_side, &hits, changed_texts).await;
-    link(targets, &hits, &base_hits, &file_syms)
+    link(
+        targets,
+        &hits,
+        &base_hits,
+        &file_syms,
+        changed_paths,
+        is_turn,
+    )
 }
 
 /// The symbols of every file a reference was found in (the changed ones from memory, a few others
@@ -1092,6 +1262,8 @@ fn link(
     hits: &[Hit],
     base_hits: &[Hit],
     file_syms: &BTreeMap<String, Vec<Symbol>>,
+    changed_paths: &BTreeSet<&str>,
+    is_turn: bool,
 ) -> (BTreeMap<NodeId, SymbolNode>, Vec<BlastEdge>) {
     let names: BTreeSet<&str> = targets.iter().map(|t| t.name.as_str()).collect();
     let mut by_name: BTreeMap<&str, Vec<&Target>> = BTreeMap::new();
@@ -1185,6 +1357,10 @@ fn link(
             }
         }
         for t in by_name.get(o.name).into_iter().flatten() {
+            // A symbol added by this diff cannot be called by a file the diff did not touch.
+            if t.added && !is_turn && !changed_paths.contains(o.path) {
+                continue;
+            }
             let own = !t.deleted && t.id.path == o.path && (t.start..=t.end).contains(&o.line);
             let unseen = t.deleted && !used_before.contains(&(o.name, o.path));
             if own || unseen || t.id == from {
@@ -1253,6 +1429,7 @@ fn link(
             end_line: spans.get(&e.from).copied().unwrap_or(e.from.start_line),
             added: 0,
             removed: 0,
+            is_test: role == NodeRole::Test,
             confidence: None,
             snippet: None,
         });
@@ -1491,8 +1668,10 @@ mod tests {
         .unwrap();
         assert_eq!(g.source_label, "main..feature");
         assert_helper_graph(&g);
-        let branches = list_branches(d).await.unwrap();
-        assert_eq!(branches, ["feature", "main"]);
+        let branches = list_branches(d, false).await.unwrap();
+        assert_eq!(branches.branches, ["feature", "main"]);
+        assert_eq!(branches.default_base.as_deref(), Some("main"));
+        assert_eq!(branches.current.as_deref(), Some("main"));
         let bad = analyze(
             d,
             CompareSpec::Refs {
@@ -1635,6 +1814,7 @@ mod tests {
             start,
             end,
             deleted,
+            added: false,
             risky: deleted,
         }
     }
@@ -1677,7 +1857,14 @@ mod tests {
             hit("f.rs", 8, "    let s = \"compute\";"),
             hit("g.rs", 9, "use crate::lib::compute;"),
         ];
-        let (nodes, edges) = link(&targets, &hits, &[], &BTreeMap::new());
+        let (nodes, edges) = link(
+            &targets,
+            &hits,
+            &[],
+            &BTreeMap::new(),
+            &BTreeSet::new(),
+            false,
+        );
         let got: Vec<(&str, RefConfidence)> = edges
             .iter()
             .map(|e| (e.from.path.as_str(), e.confidence))
@@ -1728,7 +1915,7 @@ mod tests {
             ),
             ("tests/t.rs".to_string(), vec![mk("checks", 3, 8, false)]),
         ]);
-        let (nodes, edges) = link(&targets, &hits, &[], &syms);
+        let (nodes, edges) = link(&targets, &hits, &[], &syms, &BTreeSet::new(), false);
         assert_eq!(edges.len(), 3);
         let roles: Vec<(&str, NodeRole, usize)> = nodes
             .values()
@@ -1754,7 +1941,14 @@ mod tests {
         let hits: Vec<Hit> = (0..80)
             .map(|i| hit(&format!("f{i:03}.rs"), 1, "compute(1)"))
             .collect();
-        let (nodes, edges) = link(&targets, &hits, &[], &BTreeMap::new());
+        let (nodes, edges) = link(
+            &targets,
+            &hits,
+            &[],
+            &BTreeMap::new(),
+            &BTreeSet::new(),
+            false,
+        );
         assert_eq!((edges.len(), nodes.len()), (50, 50));
     }
 
@@ -1772,7 +1966,14 @@ mod tests {
                 ]
             })
             .collect();
-        let (_, edges) = link(&[quiet, risky], &hits, &[], &BTreeMap::new());
+        let (_, edges) = link(
+            &[quiet, risky],
+            &hits,
+            &[],
+            &BTreeMap::new(),
+            &BTreeSet::new(),
+            false,
+        );
         let to = |p: &str| edges.iter().filter(|e| e.to.path == p).count();
         assert_eq!(edges.len(), MAX_REFS_TOTAL);
         assert_eq!((to("z.rs"), to("a.rs")), (50, MAX_REFS_TOTAL - 50));
@@ -1814,7 +2015,14 @@ mod tests {
         let targets = [target("lib.rs", "gone", 1, 3, true)];
         let now = [hit("a.rs", 4, "gone()"), hit("new.rs", 1, "gone()")];
         let before = [hit("a.rs", 4, "gone()")];
-        let (_, edges) = link(&targets, &now, &before, &BTreeMap::new());
+        let (_, edges) = link(
+            &targets,
+            &now,
+            &before,
+            &BTreeMap::new(),
+            &BTreeSet::new(),
+            false,
+        );
         assert_eq!(edges.len(), 1);
         assert_eq!(edges[0].from.path, "a.rs");
     }
@@ -1862,6 +2070,161 @@ mod tests {
             (pr.number, pr.head_repository.unwrap().name),
             (7, "widgets".into())
         );
+    }
+
+    #[tokio::test]
+    async fn a_modified_test_helper_does_not_match_production_names() {
+        let tmp = tempfile::tempdir().unwrap();
+        let d = tmp.path();
+        git(d, &["init", "-q"]);
+        write(
+            d,
+            "src/inbox.ts",
+            "export function loadInbox() {\n  return 1;\n}\n",
+        );
+        write(
+            d,
+            "src/InboxPage.test.tsx",
+            "import { loadInbox } from \"./inbox\";\n\nfunction render() {\n  loadInbox();\n}\n",
+        );
+        write(
+            d,
+            "src/queue.ts",
+            "export function drain(queue: Queue) {\n  queue.flush();\n}\n",
+        );
+        git(d, &["add", "."]);
+        git(d, &["commit", "-qm", "init"]);
+        write(
+            d,
+            "src/inbox.ts",
+            "export function loadInbox() {\n  return 2;\n}\n",
+        );
+        write(
+            d,
+            "src/InboxPage.test.tsx",
+            "import { loadInbox } from \"./inbox\";\n\nfunction flush() {\n  return 0;\n}\n\nfunction render() {\n  loadInbox();\n}\n",
+        );
+        let g = analyze(d, CompareSpec::WorkingTree).await.unwrap();
+        let helper = g
+            .nodes
+            .values()
+            .find(|n| n.role == NodeRole::Modified && n.id.symbol == "flush")
+            .unwrap();
+        assert!(helper.is_test);
+        // No search runs for a test-file symbol: `queue.flush()` in an untouched file is no ref.
+        assert!(g
+            .edges
+            .iter()
+            .all(|e| !(e.from.path == "src/queue.ts" && e.to.symbol == "flush")));
+        assert!(g
+            .edges
+            .iter()
+            .all(|e| e.to.path != "src/InboxPage.test.tsx"));
+        // The test still references the changed production symbol.
+        assert!(g.edges.iter().any(|e| {
+            e.from.path == "src/InboxPage.test.tsx"
+                && e.to.path == "src/inbox.ts"
+                && e.to.symbol == "loadInbox"
+        }));
+    }
+
+    #[tokio::test]
+    async fn an_added_symbol_ignores_untouched_files_but_matches_changed_ones() {
+        let tmp = tempfile::tempdir().unwrap();
+        let d = tmp.path();
+        git(d, &["init", "-q"]);
+        write(d, "src/lib.rs", "pub fn existing() {}\n");
+        write(
+            d,
+            "src/other.rs",
+            "pub fn legacy() {\n    fresh_handler();\n}\n",
+        );
+        write(d, "src/app.rs", "pub fn run() {}\n");
+        git(d, &["add", "."]);
+        git(d, &["commit", "-qm", "init"]);
+        write(
+            d,
+            "src/lib.rs",
+            "pub fn existing() {}\n\npub fn fresh_handler() {}\n",
+        );
+        write(d, "src/app.rs", "pub fn run() {\n    fresh_handler();\n}\n");
+        let g = analyze(d, CompareSpec::WorkingTree).await.unwrap();
+        assert!(g
+            .edges
+            .iter()
+            .any(|e| e.from.path == "src/app.rs" && e.to.symbol == "fresh_handler"));
+        assert!(g
+            .edges
+            .iter()
+            .all(|e| !(e.from.path == "src/other.rs" && e.to.symbol == "fresh_handler")));
+    }
+
+    #[tokio::test]
+    async fn detects_the_default_branch_and_fetches_remote_refs() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        let remote = root.join("remote.git");
+        std::fs::create_dir_all(&remote).unwrap();
+        git(&remote, &["init", "--bare", "-q"]);
+        let remote_str = remote.to_str().unwrap();
+        let work = root.join("work");
+        std::fs::create_dir_all(&work).unwrap();
+        git(&work, &["init", "-q"]);
+        write(&work, "src/lib.rs", "pub fn base() {}\n");
+        git(&work, &["add", "."]);
+        git(&work, &["commit", "-qm", "base"]);
+        git(&work, &["remote", "add", "origin", remote_str]);
+        git(&work, &["push", "-q", "-u", "origin", "main"]);
+        git(&work, &["checkout", "-qb", "qa"]);
+        write(&work, "src/lib.rs", "pub fn base() { 1; }\n");
+        git(&work, &["commit", "-qam", "qa change"]);
+        git(&work, &["push", "-q", "-u", "origin", "qa"]);
+        git(&remote, &["symbolic-ref", "HEAD", "refs/heads/qa"]);
+        let list = list_branches(&work, true).await.unwrap();
+        assert_eq!(list.default_base.as_deref(), Some("origin/qa"));
+        assert_eq!(list.current.as_deref(), Some("qa"));
+        assert!(list.branches.contains(&"qa".to_string()));
+        assert!(list.branches.contains(&"origin/qa".to_string()));
+        let cached = list_branches(&work, false).await.unwrap();
+        assert_eq!(cached.default_base.as_deref(), Some("origin/qa"));
+
+        // A client without a local `qa` fetches it from the bare remote.
+        git(root, &["clone", "-q", remote_str, "client"]);
+        let client = root.join("client");
+        git(&client, &["checkout", "-qb", "main", "origin/main"]);
+        git(&client, &["branch", "-D", "qa"]);
+        git(&client, &["update-ref", "-d", "refs/remotes/origin/qa"]);
+        let g = analyze(
+            &client,
+            CompareSpec::Refs {
+                base: "main".into(),
+                head: "qa".into(),
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(g.source_label, "main..qa");
+        assert!(g.nodes.values().any(|n| n.id.symbol == "base"));
+
+        // An updated remote branch is fetched again when named with its remote.
+        write(
+            &work,
+            "src/lib.rs",
+            "pub fn base() { 1; }\n\npub fn second() {}\n",
+        );
+        git(&work, &["commit", "-qam", "qa update"]);
+        git(&work, &["push", "-q", "origin", "qa"]);
+        let g = analyze(
+            &client,
+            CompareSpec::Refs {
+                base: "main".into(),
+                head: "origin/qa".into(),
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(g.source_label, "main..origin/qa");
+        assert!(g.nodes.values().any(|n| n.id.symbol == "second"));
     }
 
     #[tokio::test]

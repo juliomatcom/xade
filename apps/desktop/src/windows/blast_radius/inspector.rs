@@ -149,7 +149,7 @@ pub(super) fn show(
                     &mut mark_click,
                 );
             }
-            _ => select = summary(ui, &graph),
+            _ => select = summary(ui, &graph, state.filter.hide_tests),
         },
     );
     // The scroll to a marked line happens once.
@@ -242,7 +242,7 @@ fn footer_actions(
 }
 
 /// The changed files, each a way into its first symbol.
-fn summary(ui: &mut egui::Ui, graph: &BlastGraph) -> Option<NodeId> {
+fn summary(ui: &mut egui::Ui, graph: &BlastGraph, hide_tests: bool) -> Option<NodeId> {
     let t = &i18n::t().windows;
     ui.label(RichText::new(t.blast_insp_files).strong());
     ui.label(
@@ -255,7 +255,7 @@ fn summary(ui: &mut egui::Ui, graph: &BlastGraph) -> Option<NodeId> {
     for n in graph
         .nodes
         .values()
-        .filter(|n| n.role == NodeRole::Modified)
+        .filter(|n| n.role == NodeRole::Modified && (!hide_tests || !n.is_test))
     {
         let e = files.entry(n.id.path.as_str()).or_insert((0, 0, 0, &n.id));
         e.0 += 1;

@@ -7,7 +7,6 @@ use std::collections::{BTreeMap, BTreeSet};
 use egui::{pos2, vec2, Pos2, Rect, Vec2};
 
 use super::model::*;
-use super::symbols::is_test_path;
 
 pub const PLATE_W: f32 = 240.0;
 /// A changed symbol.
@@ -194,7 +193,7 @@ fn visible_nodes(graph: &BlastGraph, filter: &FilterState) -> BTreeSet<NodeId> {
             modified()
                 .filter(|n| {
                     n.change != Some(ChangeKind::Deleted)
-                        && !is_test_path(&n.id.path)
+                        && !n.is_test
                         && !incoming
                             .get(&n.id)
                             .into_iter()
@@ -236,7 +235,12 @@ fn visible_nodes(graph: &BlastGraph, filter: &FilterState) -> BTreeSet<NodeId> {
         keep.retain(|id| hits.contains(id));
     }
     if filter.hide_tests {
-        keep.retain(|id| role(id) != Some(NodeRole::Test));
+        keep.retain(|id| {
+            !graph
+                .nodes
+                .get(id)
+                .is_some_and(|n| n.role == NodeRole::Test || n.is_test)
+        });
     }
     if filter.hide_noise {
         keep.retain(|id| !filter.noise.contains(id));
@@ -1154,6 +1158,7 @@ mod tests {
             end_line: line + 5,
             added: 2,
             removed: 1,
+            is_test: role == NodeRole::Test,
             confidence: None,
             snippet: (role != NodeRole::Modified).then(|| format!("{symbol}()")),
         }
@@ -1772,6 +1777,36 @@ mod tests {
             ..FilterState::default()
         };
         assert_eq!(filtered(&g, combined), ["h", "user"]);
+    }
+
+    #[test]
+    fn hide_tests_hides_modified_test_file_nodes_too() {
+        let m = NodeRole::Modified;
+        let prod = node("a.rs", "f", 1, m, Some(ChangeKind::Body));
+        let mut test_file = node("a.test.tsx", "flush", 1, m, Some(ChangeKind::Added));
+        test_file.is_test = true;
+        let caller = node("r.rs", "caller", 1, NodeRole::Reference, None);
+        let test_node = node("t.rs", "test_f", 1, NodeRole::Test, None);
+        let edges = vec![
+            edge(&caller, &prod, RefConfidence::NameOnly, 2),
+            edge(&test_node, &prod, RefConfidence::Qualified, 2),
+        ];
+        let g = graph(vec![prod, test_file, caller, test_node], edges, false);
+        let l = compute_layout(
+            &g,
+            &FilterState {
+                hide_tests: true,
+                ..FilterState::default()
+            },
+        );
+        assert_eq!(
+            symbols(&l),
+            BTreeSet::from(["caller".to_string(), "f".to_string()])
+        );
+        assert!(l.nodes.iter().all(|n| !matches!(
+            &n.kind,
+            LayoutNodeKind::Symbol(s) if s.is_test
+        )));
     }
 
     #[test]
