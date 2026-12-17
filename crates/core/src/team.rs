@@ -13,6 +13,9 @@ pub struct SavedTeamMember {
     pub model_id: String,
     #[serde(default)]
     pub effort: Effort,
+    /// The handle the user chose (`sanitize_handle` cleans it); blank keeps the generated one.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub name: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -96,6 +99,7 @@ mod tests {
                     provider_id: ProviderId::OpenCode,
                     model_id: (*m).into(),
                     effort: Effort::XHigh,
+                    name: String::new(),
                 })
                 .collect(),
         }

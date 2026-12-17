@@ -259,6 +259,7 @@ impl Rig {
                 model_id: (*m).into(),
                 effort: Effort::Default,
                 auto_mode: true,
+                name: String::new(),
             })
             .collect();
         self.h

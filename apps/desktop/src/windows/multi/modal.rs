@@ -5,8 +5,8 @@ use std::path::PathBuf;
 
 use egui::{Align, Layout, RichText};
 use xade_core::{
-    assign_handles, Effort, MultiMemberSpec, ProviderId, SavedTeam, SavedTeamMember, SessionId,
-    TeamId, WorkspaceId,
+    assign_named_handles, Effort, MultiMemberSpec, ProviderId, SavedTeam, SavedTeamMember,
+    SessionId, TeamId, WorkspaceId,
 };
 use xade_runtime::ManagerCmd;
 
@@ -58,6 +58,7 @@ impl MultiCreateState {
                 provider_id: r.provider_id,
                 model_id: r.model_id.clone(),
                 effort: r.effort,
+                name: r.name.clone(),
             })
             .collect()
     }
@@ -66,7 +67,10 @@ impl MultiCreateState {
     pub(crate) fn edits(&self, team: &SavedTeam) -> bool {
         team.members.len() != self.rows.len()
             || team.members.iter().zip(&self.rows).any(|(m, r)| {
-                m.provider_id != r.provider_id || m.model_id != r.model_id || m.effort != r.effort
+                m.provider_id != r.provider_id
+                    || m.model_id != r.model_id
+                    || m.effort != r.effort
+                    || m.name != r.name
             })
     }
 }
@@ -110,6 +114,7 @@ impl MultiCreateState {
             model_id: vm.session.model_id.clone(),
             effort: vm.session.effort,
             auto_mode: vm.session.auto_mode,
+            name: String::new(),
         };
         let second_provider = providers
             .iter()
@@ -144,6 +149,32 @@ pub(crate) fn default_spec(app: &App, provider_id: ProviderId) -> MultiMemberSpe
         model_id,
         effort: Effort::Default,
         auto_mode: true,
+        name: String::new(),
+    }
+}
+
+/// The member's handle, editable: blank keeps the `generated` one, shown as the hint.
+pub(crate) fn handle_field(ui: &mut egui::Ui, name: &mut String, generated: &str) {
+    let field = ui
+        .add(
+            egui::TextEdit::singleline(name)
+                .hint_text(generated)
+                .text_color(theme::accent())
+                .char_limit(24)
+                .desired_width(COL_HANDLE - 12.0),
+        )
+        .on_hover_text(crate::i18n::t().windows.mm_handle_tip);
+    // Only handle characters stay (a space becomes `-`, an invisible character is refused), and
+    // leaving the field shows the handle the text makes (`Ada Lovelace` is `Ada-Lovelace`).
+    if field.changed() {
+        *name = name
+            .chars()
+            .map(|c| if c.is_whitespace() { '-' } else { c })
+            .filter(|&c| xade_core::is_handle_char(c))
+            .collect();
+    }
+    if field.lost_focus() {
+        *name = xade_core::sanitize_handle(name).unwrap_or_default();
     }
 }
 
@@ -441,8 +472,12 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
     if st.team.is_some_and(|id| app.saved_team(id).is_none()) {
         st.team = None;
     }
-    let model_ids: Vec<&str> = st.rows.iter().map(|r| r.model_id.as_str()).collect();
-    let handles = assign_handles(&model_ids);
+    let named: Vec<(&str, &str)> = st
+        .rows
+        .iter()
+        .map(|r| (r.model_id.as_str(), r.name.as_str()))
+        .collect();
+    let handles = assign_named_handles(&named);
     // A team can name a provider that is not usable here; its picker must show to replace it.
     let show_provider =
         providers.len() > 1 || st.rows.iter().any(|r| !providers.contains(&r.provider_id));

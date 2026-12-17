@@ -13,6 +13,7 @@ fn team(name: &str) -> SavedTeam {
             provider_id: ProviderId::Claude,
             model_id: "m".into(),
             effort: Effort::Default,
+            name: String::new(),
         }],
     }
 }

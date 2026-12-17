@@ -36,6 +36,7 @@ fn saved_team(data: &Path) -> SavedTeam {
         provider_id,
         model_id: model.into(),
         effort: Effort::High,
+        name: String::new(),
     };
     let team = SavedTeam {
         id: TeamId::new(),

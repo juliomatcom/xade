@@ -13,8 +13,8 @@ Select a workspace in the sidebar, then click the team button (two people) in th
 To keep a team for next time, save it; see [Saved Teams](teams.md).
 
 - Each row is one member: provider, model, thinking level and Auto. Members can mix providers, use only one, or repeat a model.
-- Each member gets a handle from its model name and a number, such as `#opus-1`, `#sonnet-1` or `#opus-2`.
-- The members and their models are fixed once the team starts. Thinking level and Auto can still be changed.
+- Each member gets a handle from its model name and a number, such as `#opus-1`, `#sonnet-1` or `#opus-2`. To pick your own, name the member in a saved team (see [Saved Teams](teams.md#handles)).
+- The members, their models and their handles are fixed once the team starts. Thinking level and Auto can still be changed.
 - The title is optional; without one, your first message names the team.
 - **Auto starts on for every member.** Turn it off in the dialog to approve tool calls and review code changes before they are applied.
 

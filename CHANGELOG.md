@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.42.0
+
+- **Rename team members**: in the **Teams** dialog, each member's handle is now an editable field on the **Members** tab. Type a name such as `ada` and address that member as `#ada: …` or in `<broadcast to="#ada">`; leave it blank to keep the generated handle. The name is saved with the team and used whenever it starts.
+
 ## 0.41.2
 
 - **Blast Radius**: review code changes at a glance through an interactive 2D impact schematic showing modified symbols (with signature and deletion risk badges), direct references, and covering tests alongside a live diff inspector.

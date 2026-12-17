@@ -21,13 +21,22 @@ pub fn live_roster(
     member_ids: &[SessionId],
     members: &HashMap<SessionId, SessionVm>,
 ) -> Vec<SavedTeamMember> {
-    member_ids
-        .iter()
-        .filter_map(|id| members.get(id))
-        .map(|vm| SavedTeamMember {
+    let vms: Vec<&SessionVm> = member_ids.iter().filter_map(|id| members.get(id)).collect();
+    let models: Vec<&str> = vms.iter().map(|vm| vm.session.model_id.as_str()).collect();
+    let generated = xade_core::assign_handles(&models);
+    vms.iter()
+        .zip(generated)
+        .map(|(vm, auto)| SavedTeamMember {
             provider_id: vm.session.provider_id,
             model_id: vm.session.model_id.clone(),
             effort: vm.session.effort,
+            // Only a handle the user chose is kept; a generated one follows the roster.
+            name: vm
+                .session
+                .agent_handle
+                .clone()
+                .filter(|h| *h != auto)
+                .unwrap_or_default(),
         })
         .collect()
 }
@@ -42,14 +51,23 @@ pub fn team_specs(team: &SavedTeam) -> Vec<MultiMemberSpec> {
             model_id: m.model_id.clone(),
             effort: m.effort,
             auto_mode: true,
+            name: m.name.clone(),
         })
         .collect()
 }
 
+/// The handles a roster gets, chosen names first.
+pub fn member_handles(members: &[SavedTeamMember]) -> Vec<String> {
+    let named: Vec<(&str, &str)> = members
+        .iter()
+        .map(|m| (m.model_id.as_str(), m.name.as_str()))
+        .collect();
+    xade_core::assign_named_handles(&named)
+}
+
 /// `#opus-1 · #neon-1`: the handles a roster gets.
 pub fn handle_list(members: &[SavedTeamMember]) -> String {
-    let models: Vec<&str> = members.iter().map(|m| m.model_id.as_str()).collect();
-    let handles = xade_core::assign_handles(&models);
+    let handles = member_handles(members);
     let tagged: Vec<String> = handles.iter().map(|h| format!("#{h}")).collect();
     tagged.join(" \u{b7} ")
 }
@@ -191,9 +209,12 @@ mod tests {
             provider_id: ProviderId::Claude,
             model_id: model.into(),
             effort: Effort::Default,
+            name: String::new(),
         };
-        let roster = [member("claude-opus-4-6"), member("claude-opus-4-6")];
+        let mut roster = [member("claude-opus-4-6"), member("claude-opus-4-6")];
         assert_eq!(handle_list(&roster), "#opus-1 \u{b7} #opus-2");
+        roster[0].name = "Ada".into();
+        assert_eq!(handle_list(&roster), "#Ada \u{b7} #opus-1");
     }
 
     #[test]

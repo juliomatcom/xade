@@ -609,6 +609,7 @@ pub struct Strings {
     pub mm_members: &'static str,
     /// Column header: handle.
     pub mm_col_handle: &'static str,
+    pub mm_handle_tip: &'static str,
     /// Column header: provider.
     pub mm_col_provider: &'static str,
     /// Column header: model.
@@ -1251,6 +1252,7 @@ pub const EN: Strings = Strings {
     mm_title_hint: "Optional (derived from first message if empty)",
     mm_members: "Team members",
     mm_col_handle: "Handle",
+    mm_handle_tip: "Rename this member: its handle, for #handle: messages and broadcasts. Blank keeps the generated one.",
     mm_col_provider: "Provider",
     mm_col_model: "Model",
     mm_col_thinking: "Thinking",

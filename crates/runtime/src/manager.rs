@@ -13,11 +13,11 @@ use tokio::time::timeout;
 use uuid::Uuid;
 use xade_core::computer::{is_computer_tool, stored_input, stored_output};
 use xade_core::{
-    assign_handles, extract_broadcasts, panic_message, parse_memory_slash_cmd, parse_user_target,
-    resolve_targets, AgentProvider, ComputerMcpSpec, Delivery, Effort, ImportedSession,
-    MemorySlashCmd, Message, MultiMemberSpec, MultiSession, MultiSessionId, ProviderId, Role,
-    SavedTeam, Session, SessionId, SessionOrigin, SessionStatus, SpawnConfig, TeamId, TeamMessage,
-    TeamMessageKind, UsageTotals, WorkspaceId,
+    assign_named_handles, extract_broadcasts, panic_message, parse_memory_slash_cmd,
+    parse_user_target, resolve_targets, AgentProvider, ComputerMcpSpec, Delivery, Effort,
+    ImportedSession, MemorySlashCmd, Message, MultiMemberSpec, MultiSession, MultiSessionId,
+    ProviderId, Role, SavedTeam, Session, SessionId, SessionOrigin, SessionStatus, SpawnConfig,
+    TeamId, TeamMessage, TeamMessageKind, UsageTotals, WorkspaceId,
 };
 use xade_store::{throwaway, StoreReader, WriteOp, WriterHandle};
 
@@ -1792,8 +1792,11 @@ impl SessionManager {
             updated_at: now,
             team_id: saved_team.as_ref().map(|t| t.id),
         };
-        let model_ids: Vec<&str> = resolved.iter().map(|(s, _)| s.model_id.as_str()).collect();
-        let handles = assign_handles(&model_ids);
+        let named: Vec<(&str, &str)> = resolved
+            .iter()
+            .map(|(s, _)| (s.model_id.as_str(), s.name.as_str()))
+            .collect();
+        let handles = assign_named_handles(&named);
         let roster: Vec<(String, ProviderId, String)> = handles
             .iter()
             .zip(resolved.iter())
@@ -2005,8 +2008,11 @@ impl SessionManager {
             updated_at: multi_created_at,
             team_id: saved_team.as_ref().map(|t| t.id),
         };
-        let model_ids: Vec<&str> = resolved.iter().map(|(s, _)| s.model_id.as_str()).collect();
-        let handles = assign_handles(&model_ids);
+        let named: Vec<(&str, &str)> = resolved
+            .iter()
+            .map(|(s, _)| (s.model_id.as_str(), s.name.as_str()))
+            .collect();
+        let handles = assign_named_handles(&named);
         let roster: Vec<(String, ProviderId, String)> = handles
             .iter()
             .zip(resolved.iter())

@@ -284,8 +284,7 @@ pub(super) fn members(
             .iter()
             .any(|m| !providers.contains(&m.provider_id));
     let columns = Columns::new(show_provider, MODEL_WIDTH);
-    let models: Vec<&str> = form.members.iter().map(|m| m.model_id.as_str()).collect();
-    let handles = assign_handles(&models);
+    let handles = crate::agents::teams::member_handles(&form.members);
     let can_remove = form.members.len() > 1;
     let mut remove = None;
     egui::ScrollArea::vertical()
@@ -298,10 +297,7 @@ pub(super) fn members(
                 ui.horizontal(|ui| {
                     modal::cell(ui, modal::COL_HANDLE, |ui| {
                         let handle = handles.get(i).map_or("agent", String::as_str);
-                        let handle = RichText::new(format!("#{handle}"))
-                            .strong()
-                            .color(theme::accent());
-                        ui.add(egui::Label::new(handle).truncate());
+                        modal::handle_field(ui, &mut member.name, handle);
                     });
                     let fields = MemberFields {
                         provider_id: &mut member.provider_id,
@@ -341,6 +337,7 @@ pub(super) fn members(
                     provider_id: provider,
                     model_id: modal::default_spec(app, provider).model_id,
                     effort: Effort::Default,
+                    name: String::new(),
                 });
             }
         }

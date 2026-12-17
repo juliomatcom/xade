@@ -12,7 +12,9 @@ use std::path::{Path, PathBuf};
 use xade_core::team::{
     team_dir_name, team_id_suffix, team_memory_filename, team_memory_suffix, TEAM_MEMORY_PREFIX,
 };
-use xade_core::{validate_team, SavedTeam, SavedTeamMember, TeamId, TeamValidationError};
+use xade_core::{
+    sanitize_handle, validate_team, SavedTeam, SavedTeamMember, TeamId, TeamValidationError,
+};
 
 use crate::fsutil;
 
@@ -164,6 +166,10 @@ impl TeamStore {
     pub fn save(&self, team: &SavedTeam) -> Result<SavedTeam, TeamStoreError> {
         let mut team = team.clone();
         team.name = team.name.trim().to_string();
+        // A member's name is stored as the handle it makes; nothing usable leaves it blank.
+        for member in &mut team.members {
+            member.name = sanitize_handle(&member.name).unwrap_or_default();
+        }
         validate_team(&team)?;
         let _lock = self.lock()?;
         let folder = match find_team(&self.teams_dir, team.id) {
@@ -337,6 +343,7 @@ mod tests {
                 provider_id: ProviderId::Claude,
                 model_id: "opus".into(),
                 effort: Effort::High,
+                name: String::new(),
             }],
         }
     }
@@ -390,6 +397,26 @@ mod tests {
         std::fs::write(folder.join(ROSTER_FILE), "{").unwrap();
         assert_eq!(store.list().unwrap(), [second]);
         assert_eq!(store.get(first.id).unwrap(), None);
+    }
+
+    #[test]
+    fn member_names_are_saved_as_the_handles_they_make() {
+        let root = tempfile::tempdir().unwrap();
+        let store = TeamStore::new(root.path());
+        let mut t = team("Crew");
+        let member = |name: &str| SavedTeamMember {
+            name: name.into(),
+            ..t.members[0].clone()
+        };
+        t.members = vec![
+            member(" Ada Lovelace "),
+            member("\u{200b}\u{3164} \u{a0}"),
+            member(""),
+        ];
+        let saved = store.save(&t).unwrap();
+        let names: Vec<&str> = saved.members.iter().map(|m| m.name.as_str()).collect();
+        assert_eq!(names, ["Ada-Lovelace", "", ""]);
+        assert_eq!(store.get(t.id).unwrap(), Some(saved));
     }
 
     #[test]

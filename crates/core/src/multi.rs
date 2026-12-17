@@ -29,6 +29,9 @@ pub struct MultiMemberSpec {
     pub model_id: String,
     pub effort: Effort,
     pub auto_mode: bool,
+    /// The handle the user chose; blank keeps the generated one (`assign_named_handles`).
+    #[serde(default)]
+    pub name: String,
 }
 
 /// Compact member descriptor shown on Home cards and headers.
@@ -113,18 +116,81 @@ pub fn short_model_slug(model_id: &str) -> String {
     meaningful[start..].join("-")
 }
 
+/// Longest handle a user may choose.
+const MAX_HANDLE_LEN: usize = 24;
+
+/// Hangul fillers: letters to Unicode, blank on screen, so they never make a name.
+const BLANK_LETTERS: [char; 4] = ['\u{115F}', '\u{1160}', '\u{3164}', '\u{FFA0}'];
+
+/// Whether `c` may be part of a handle: a visible letter or digit of any script, `-` or `_`.
+pub fn is_handle_char(c: char) -> bool {
+    (c.is_alphanumeric() && !BLANK_LETTERS.contains(&c)) || c == '_' || c == '-'
+}
+
+/// A user's chosen name as a handle: letters (any script), digits, `-` and `_` only (so `#name:` and
+/// `<broadcast to="#name">` parse), whitespace as `-`, at most `MAX_HANDLE_LEN` characters.
+/// `None` when nothing usable is left.
+pub fn sanitize_handle(raw: &str) -> Option<String> {
+    let mapped: String = raw
+        .trim()
+        .trim_start_matches('#')
+        .chars()
+        .filter_map(|c| match c {
+            c if c.is_whitespace() => Some('-'),
+            c if is_handle_char(c) => Some(c),
+            _ => None,
+        })
+        .collect();
+    let collapsed = collapse_dashes(&mapped);
+    let trimmed = collapsed.trim_matches('-');
+    let cut: String = trimmed.chars().take(MAX_HANDLE_LEN).collect();
+    let cut = cut.trim_end_matches('-');
+    (!cut.is_empty()).then(|| cut.to_string())
+}
+
+/// Assigns unique handles in roster order: a member's own name (`sanitize_handle`) when it has
+/// one, else `<slug>-<n>` from its model. Names are taken first, so a generated handle never
+/// takes a chosen one; a repeated name (compared ignoring case) gets `-2`, `-3`, ...
+pub fn assign_named_handles<M: AsRef<str>, N: AsRef<str>>(members: &[(M, N)]) -> Vec<String> {
+    let mut taken: Vec<String> = Vec::new();
+    let mut handles: Vec<Option<String>> = members
+        .iter()
+        .map(|(_, name)| {
+            let base = sanitize_handle(name.as_ref())?;
+            let mut handle = base.clone();
+            let mut n = 1;
+            while taken.iter().any(|t| t.eq_ignore_ascii_case(&handle)) {
+                n += 1;
+                handle = format!("{base}-{n}");
+            }
+            taken.push(handle.clone());
+            Some(handle)
+        })
+        .collect();
+    let mut counts: HashMap<String, usize> = HashMap::new();
+    for ((model, _), slot) in members.iter().zip(handles.iter_mut()) {
+        if slot.is_some() {
+            continue;
+        }
+        let slug = short_model_slug(model.as_ref());
+        let n = counts.entry(slug.clone()).or_insert(0);
+        let handle = loop {
+            *n += 1;
+            let candidate = format!("{slug}-{n}");
+            if !taken.iter().any(|t| t.eq_ignore_ascii_case(&candidate)) {
+                break candidate;
+            }
+        };
+        taken.push(handle.clone());
+        *slot = Some(handle);
+    }
+    handles.into_iter().flatten().collect()
+}
+
 /// Assigns deterministic, unique handles `<slug>-<n>` (1-based per slug) in roster order.
 pub fn assign_handles<S: AsRef<str>>(model_ids: &[S]) -> Vec<String> {
-    let mut counts: HashMap<String, usize> = HashMap::new();
-    model_ids
-        .iter()
-        .map(|m| {
-            let slug = short_model_slug(m.as_ref());
-            let n = counts.entry(slug.clone()).or_insert(0);
-            *n += 1;
-            format!("{slug}-{n}")
-        })
-        .collect()
+    let members: Vec<(&str, &str)> = model_ids.iter().map(|m| (m.as_ref(), "")).collect();
+    assign_named_handles(&members)
 }
 
 fn is_version_token(tok: &str) -> bool {
@@ -452,6 +518,43 @@ mod tests {
         );
         assert_eq!(short_model_slug("us.anthropic.claude-sonnet-4-6"), "sonnet");
         assert_eq!(short_model_slug(""), "agent");
+    }
+
+    #[test]
+    fn chosen_names_are_cleaned_and_unique() {
+        assert_eq!(
+            sanitize_handle(" #Ada Lovelace! "),
+            Some("Ada-Lovelace".into())
+        );
+        assert_eq!(sanitize_handle("a:b"), Some("ab".into()));
+        assert_eq!(sanitize_handle("José"), Some("José".into()));
+        assert_eq!(sanitize_handle("  # "), None);
+        // Nothing visible, nothing taken: space, no-break space, zero-width and blank letters.
+        for blank in [
+            "",
+            " \t",
+            "\u{a0}",
+            "\u{200b}\u{200d}\u{feff}",
+            "\u{3164}\u{115f}",
+            "\u{2800}",
+        ] {
+            assert_eq!(sanitize_handle(blank), None, "{blank:?}");
+        }
+        assert_eq!(sanitize_handle("\u{200b}Ada\u{3164}"), Some("Ada".into()));
+        assert_eq!(sanitize_handle(&"x".repeat(40)).map(|h| h.len()), Some(24));
+        let named = assign_named_handles(&[
+            ("claude-opus-4-7", "opus-1"),
+            ("claude-opus-4-7", ""),
+            ("claude-sonnet-4-6", "Ada"),
+            ("claude-sonnet-4-6", "ada"),
+            ("claude-sonnet-4-6", ""),
+        ]);
+        assert_eq!(named, ["opus-1", "opus-2", "Ada", "ada-2", "sonnet-1"]);
+        let plain = assign_named_handles(&[("claude-opus-4-7", ""), ("claude-opus-4-7", "")]);
+        assert_eq!(
+            plain,
+            assign_handles(&["claude-opus-4-7", "claude-opus-4-7"])
+        );
     }
 
     #[test]

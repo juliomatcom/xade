@@ -217,7 +217,65 @@ fn spec(provider_id: ProviderId, model_id: &str) -> MultiMemberSpec {
         model_id: model_id.into(),
         effort: Effort::Default,
         auto_mode: true,
+        name: String::new(),
     }
+}
+
+#[tokio::test]
+async fn a_named_member_is_addressed_by_its_name() {
+    let dir = tempfile::tempdir().unwrap();
+    let claude = SharedProvider::new(ProviderId::Claude);
+    claude
+        .inner
+        .set_replies("claude-opus-4-6", vec!["Hello from Ada."]);
+    let mut h = common::start_with(dir.path(), vec![Arc::new(claude.clone())]).await;
+    let mut ada = spec(ProviderId::Claude, "claude-opus-4-6");
+    ada.name = "Ada".into();
+    h.tx.send(ManagerCmd::CreateMulti {
+        workspace_id: h.workspace_id,
+        cwd: h.cwd.clone(),
+        title: String::new(),
+        members: vec![ada, spec(ProviderId::Claude, "claude-opus-4-6")],
+        team_id: None,
+    })
+    .unwrap();
+    let evs = h
+        .until(5, |e| matches!(e.kind, AppEventKind::MultiCreated { .. }))
+        .await;
+    let (multi_id, handles) = evs
+        .iter()
+        .find_map(|e| match &e.kind {
+            AppEventKind::MultiCreated { multi, members } => Some((
+                multi.id,
+                members
+                    .iter()
+                    .map(|m| m.agent_handle.clone().unwrap())
+                    .collect::<Vec<_>>(),
+            )),
+            _ => None,
+        })
+        .unwrap();
+    assert_eq!(handles, ["Ada", "opus-1"]);
+
+    h.tx.send(ManagerCmd::SendMulti {
+        multi_id,
+        text: "#ada: say hi".into(),
+        steer: false,
+        context: None,
+    })
+    .unwrap();
+    h.until(5, |e| {
+        matches!(
+            e.kind,
+            AppEventKind::Provider(ProviderEvent::TurnComplete { .. }, _)
+        )
+    })
+    .await;
+    assert_eq!(
+        claude.inner.spawns.lock().unwrap().len(),
+        1,
+        "only Ada woke"
+    );
 }
 
 #[tokio::test]

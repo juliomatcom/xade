@@ -1737,6 +1737,7 @@ mod tests {
             provider_id: ProviderId::Claude,
             model_id: model.into(),
             effort: xade_core::Effort::High,
+            name: String::new(),
         };
         let team = xade_core::SavedTeam {
             id: TeamId::new(),

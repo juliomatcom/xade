@@ -19,6 +19,7 @@ fn roster(name: &str) -> SavedTeam {
                 provider_id: ProviderId::Claude,
                 model_id: m.into(),
                 effort: Effort::Default,
+                name: String::new(),
             })
             .to_vec(),
     }
@@ -258,6 +259,7 @@ async fn rename_keeps_instructions_path_and_unknown_team_id_falls_back_to_epheme
             provider_id: ProviderId::Claude,
             model_id: "a".into(),
             effort: Effort::Default,
+            name: String::new(),
         }],
     };
     store.save(&team).unwrap();

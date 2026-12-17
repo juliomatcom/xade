@@ -465,6 +465,7 @@ impl App {
                         provider_id: p,
                         model_id: modal::default_spec(self, p).model_id,
                         effort: Effort::Default,
+                        name: String::new(),
                     })
                     .to_vec();
                 modal.selected = None;

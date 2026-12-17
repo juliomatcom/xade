@@ -84,14 +84,11 @@ impl Launch {
                 .teams
                 .iter()
                 .filter(|t| !t.members.is_empty())
-                .map(|t| {
-                    let models: Vec<&str> = t.members.iter().map(|m| m.model_id.as_str()).collect();
-                    RemoteTeam {
-                        id: t.id.0.to_string(),
-                        name: t.name.clone(),
-                        handles: xade_core::assign_handles(&models),
-                        providers: t.members.iter().map(|m| m.provider_id).collect(),
-                    }
+                .map(|t| RemoteTeam {
+                    id: t.id.0.to_string(),
+                    name: t.name.clone(),
+                    handles: crate::agents::teams::member_handles(&t.members),
+                    providers: t.members.iter().map(|m| m.provider_id).collect(),
                 })
                 .collect(),
         }
