@@ -363,3 +363,16 @@ fn a_users_binding_on_the_keys_of_a_default_unbinds_that_default() {
         with(json!({"new_multi_session": "cmd+shift+m", "toggle_voice": "cmd+shift+m"})).is_err()
     );
 }
+
+#[test]
+fn export_spells_every_binding_so_that_it_parses_back_to_the_same_keymap() {
+    let km = Keymap::default();
+    let exported = km.export();
+    assert_eq!(exported.len(), default_shortcuts().len());
+    let map: serde_json::Map<String, serde_json::Value> = exported
+        .iter()
+        .map(|(k, v)| (k.clone(), serde_json::Value::from(v.as_str())))
+        .collect();
+    assert_eq!(Keymap::parse(&map).unwrap(), km);
+    assert_eq!(exported["new_session"], "cmd+t");
+}

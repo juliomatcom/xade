@@ -205,6 +205,218 @@ pub(super) fn json_object<'a>(entries: impl IntoIterator<Item = (&'a str, String
     format!("{{\n{}\n}}", lines.join(",\n"))
 }
 
+/// A managed key's value as `settings.json` holds it: a plain JSON value, or a block whose keys
+/// keep the order given.
+pub(crate) enum Managed {
+    Value(Value),
+    Block(Vec<(String, Value)>),
+}
+
+/// `size` as JSON without the digits an `f32` widened to `f64` would add (14.3, not
+/// 14.300000190734863).
+fn f32_value(size: f32) -> Value {
+    format!("{size}")
+        .parse::<f64>()
+        .ok()
+        .and_then(serde_json::Number::from_f64)
+        .map_or(Value::Null, Value::Number)
+}
+
+/// Every key the Settings window manages, in the order of `defaults_json` (plus the two keys that
+/// file leaves out), as `cfg` says it.
+pub(crate) fn managed(cfg: &Config) -> Vec<(&'static str, Managed)> {
+    let text = |s: &str| Value::from(s);
+    let optional = |s: Option<&str>| s.map_or(Value::Null, Value::from);
+    let block = |entries: Vec<(&str, Value)>| {
+        Managed::Block(
+            entries
+                .into_iter()
+                .map(|(k, v)| (k.to_string(), v))
+                .collect(),
+        )
+    };
+    let prompt = |p: &Path| Value::from(p.to_string_lossy().into_owned());
+    let colors = |palette: &Palette| {
+        Managed::Block(
+            palette
+                .entries()
+                .into_iter()
+                .map(|(k, hex)| (k.to_string(), Value::from(hex)))
+                .collect(),
+        )
+    };
+    let shortcuts = cfg
+        .shortcuts
+        .export()
+        .into_iter()
+        .map(|(k, v)| (k, Value::from(v)))
+        .collect();
+    vec![
+        (
+            "font_family",
+            Managed::Value(optional(cfg.font_family.as_deref())),
+        ),
+        (
+            "code_font_family",
+            Managed::Value(text(&cfg.code_font_family)),
+        ),
+        ("font_size", Managed::Value(f32_value(cfg.font_size))),
+        (
+            "show_whitespace",
+            Managed::Value(cfg.show_whitespace.into()),
+        ),
+        ("word_wrap", Managed::Value(cfg.word_wrap.into())),
+        ("show_fps", Managed::Value(cfg.show_fps.into())),
+        (
+            "restore_windows",
+            Managed::Value(cfg.restore_windows.into()),
+        ),
+        (
+            "terminal_shell",
+            Managed::Value(cfg.terminal_shell.as_deref().map_or(Value::Null, prompt)),
+        ),
+        ("shared_memory", Managed::Value(cfg.shared_memory.into())),
+        (
+            "input_break_all",
+            Managed::Value(cfg.input_break_all.into()),
+        ),
+        ("send_on_enter", Managed::Value(cfg.send_on_enter.into())),
+        (
+            "send_while_running",
+            Managed::Value(text(match cfg.send_while_running {
+                SendMode::Queue => "queue",
+                SendMode::Steer => "steer",
+            })),
+        ),
+        (
+            "max_broadcast_hops",
+            Managed::Value(cfg.max_broadcast_hops.into()),
+        ),
+        (
+            "rich_output_prompt",
+            Managed::Value(
+                cfg.rich_output_prompt
+                    .as_deref()
+                    .map_or(Value::Null, prompt),
+            ),
+        ),
+        (
+            "fork_handoff_prompt",
+            Managed::Value(prompt(&cfg.fork_handoff_prompt)),
+        ),
+        (
+            "fork_resume_prompt",
+            Managed::Value(prompt(&cfg.fork_resume_prompt)),
+        ),
+        (
+            "diff_review_prompt",
+            Managed::Value(prompt(&cfg.diff_review_prompt)),
+        ),
+        ("language", Managed::Value(text(language_key(cfg.language)))),
+        ("theme_mode", Managed::Value(text(cfg.theme_mode.key()))),
+        (
+            "editor",
+            block(vec![
+                ("insert_spaces", cfg.insert_spaces.into()),
+                ("tab_size", cfg.tab_size.into()),
+            ]),
+        ),
+        (
+            "remote",
+            block(vec![
+                ("udp_port", cfg.remote_udp_port.into()),
+                ("port_mapping", cfg.remote_port_mapping.into()),
+                (
+                    "worker_url",
+                    text(cfg.remote_worker_url.as_deref().unwrap_or("")),
+                ),
+            ]),
+        ),
+        (
+            "voice",
+            block(vec![
+                ("cli_path", optional(cfg.voice_cli_path.as_deref())),
+                ("model", text(&cfg.voice_model)),
+                ("language", text(&cfg.voice_language)),
+            ]),
+        ),
+        (
+            "local_ai",
+            block(vec![(
+                "disabled_tools",
+                Value::from(cfg.local_ai_disabled_tools.clone()),
+            )]),
+        ),
+        ("shortcuts", Managed::Block(shortcuts)),
+        (Mode::Dark.block(), colors(&cfg.theme)),
+        (Mode::Light.block(), colors(&cfg.theme_light)),
+    ]
+}
+
+/// `cfg` as the JSON object `Config::parse` reads back to the same settings.
+pub fn config_json(cfg: &Config) -> serde_json::Map<String, Value> {
+    managed(cfg)
+        .into_iter()
+        .map(|(key, value)| {
+            let value = match value {
+                Managed::Value(v) => v,
+                Managed::Block(entries) => Value::Object(entries.into_iter().collect()),
+            };
+            (key.to_string(), value)
+        })
+        .collect()
+}
+
+/// Writes `cfg` to the settings file, keeping the keys it does not manage and the order and
+/// layout of the rest. A file that does not exist yet is created. Blocking.
+pub fn save_config(path: &Path, cfg: &Config) -> Result<(), String> {
+    if !path.exists() {
+        let text = with_config("{}", cfg)?;
+        return std::fs::write(path, text + "\n")
+            .map_err(|e| format!("could not write settings ({e})"));
+    }
+    // The write replaces the file, so a symlinked settings.json is followed first.
+    let path = std::fs::canonicalize(path).map_err(|e| format!("cannot read settings ({e})"))?;
+    let text = std::fs::read_to_string(&path).map_err(|e| format!("cannot read settings ({e})"))?;
+    let next = with_config(&text, cfg)?;
+    crate::workspace::editor::write_atomic(&path, &next)
+        .map_err(|e| format!("could not write settings ({e})"))
+}
+
+/// `text`, a settings file, with every managed key set to `cfg`'s value where it is (or added
+/// first); keys it does not manage stay, also inside the blocks. A file that is not a JSON object
+/// is an error, never overwritten.
+pub(super) fn with_config(text: &str, cfg: &Config) -> Result<String, String> {
+    let parse = |text: &str| {
+        serde_json::from_str::<serde_json::Map<String, Value>>(text)
+            .map_err(|e| format!("settings.json is invalid ({e})"))
+    };
+    let mut object = parse(text)?;
+    let mut out = text.to_string();
+    // Back to front: a key the file lacks is added first, so they end up in order.
+    for (key, value) in managed(cfg).into_iter().rev() {
+        let raw = match value {
+            Managed::Value(v) => v.to_string(),
+            Managed::Block(mut entries) => {
+                // The shortcuts block holds only actions: an unknown name there is an error.
+                if key != "shortcuts" {
+                    if let Some(Value::Object(old)) = object.get(key) {
+                        for (k, v) in old {
+                            if !entries.iter().any(|(e, _)| e == k) {
+                                entries.push((k.clone(), v.clone()));
+                            }
+                        }
+                    }
+                }
+                json_object(entries.iter().map(|(k, v)| (k.as_str(), v.to_string())))
+            }
+        };
+        out = with_raw_key(&out, &object, key, &raw)?;
+        object = parse(&out)?;
+    }
+    Ok(out)
+}
+
 /// Replaces `path` with the defaults, keeping the old file as `<name>.bak`. The live reload
 /// applies them.
 pub fn restore_defaults(path: &Path) -> Result<(), String> {

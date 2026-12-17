@@ -139,7 +139,7 @@ fn restore_windows_off_reopens_nothing_and_clears_the_list() {
 }
 
 #[test]
-fn a_window_that_fails_to_reopen_is_skipped_quietly() {
+fn a_window_that_fails_to_reopen_is_skipped_and_reported() {
     let rt = tokio::runtime::Builder::new_current_thread()
         .build()
         .unwrap();
@@ -177,8 +177,15 @@ fn a_window_that_fails_to_reopen_is_skipped_quietly() {
             editor::FileContent::Text("fn main() {}".into()).into(),
         )),
     });
-    // Only the failed ones went, with no error shown; the rest kept their place.
+    // Only the failed ones went, each reported; the rest kept their place.
+    let title = crate::i18n::EN.app.err_restore_window;
+    for _ in 0..2 {
+        let (report, _) = app.errors.current().expect("a failed window is reported");
+        assert_eq!(report.title, title);
+        app.errors.dismiss();
+    }
     assert!(app.errors.current().is_none());
+    assert!(app.restore_plan.is_none(), "nothing is left to wait for");
     let editor = app.editors.find_path(&present).expect("editor opened");
     assert_eq!(
         open_kinds(&app),
@@ -1017,4 +1024,308 @@ fn usage_is_read_only_while_its_window_is_open() {
     app.on_usage(gen, Ok(xade_store::UsageReport::default()));
     assert!(app.usage.is_none() && app.layout.is_empty());
     let _ = std::fs::remove_dir_all(dir);
+}
+
+/// Waits for the layout written off the UI thread to satisfy `done`.
+fn wait_for_layout(file: &Path, done: impl Fn(&SavedLayout) -> bool) -> SavedLayout {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        let layout = crate::windows::saved::load_layout(file);
+        if done(&layout) || Instant::now() > deadline {
+            return layout;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+#[test]
+fn terminals_database_usage_and_git_windows_are_saved_and_come_back_in_their_panes() {
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .unwrap();
+    let dir = std::env::temp_dir().join(format!("xade-app-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let ctx = egui::Context::default();
+    let file = crate::windows::saved::path(&dir.join("settings.json"));
+    let mut app = App::for_test(&ctx, rt.handle().clone(), &dir.join("workspace.db"));
+    app.windows_file = Some(file.clone());
+    // Two shells in one folder, then the database, each other view in a pane of its own.
+    for _ in 0..2 {
+        let id = app.terminals.insert(TerminalVm::new(None, dir.clone()));
+        app.add_window(WindowKind::Terminal(id));
+    }
+    app.database.get_or_insert_with(DatabaseVm::default);
+    app.add_window(WindowKind::Database);
+    app.request_new_window(None);
+    app.usage.get_or_insert_with(UsageVm::default);
+    app.add_window(WindowKind::Usage);
+    app.request_new_window(None);
+    app.git_window.get_or_insert_with(GitWindowVm::default);
+    app.add_window(WindowKind::Git);
+    let saved = wait_for_layout(&file, |l| l.panes.len() == 3);
+    let tabs: Vec<Vec<Saved>> = saved.panes.iter().map(|p| p.tabs.clone()).collect();
+    assert_eq!(
+        tabs,
+        vec![
+            vec![
+                Saved::Terminal(dir.clone()),
+                Saved::Terminal(dir.clone()),
+                Saved::Database
+            ],
+            vec![Saved::Usage],
+            vec![Saved::Git],
+        ]
+    );
+    app.terminals.close_all();
+
+    let mut again = App::for_test(&ctx, rt.handle().clone(), &dir.join("workspace2.db"));
+    again.restore_windows(file);
+    let kinds = open_kinds(&again);
+    assert_eq!(again.layout.panes.len(), 3);
+    assert!(matches!(kinds[0], WindowKind::Terminal(_)));
+    assert!(matches!(kinds[1], WindowKind::Terminal(_)));
+    assert_ne!(kinds[0], kinds[1], "two shells, not one");
+    assert_eq!(
+        kinds[2..],
+        [WindowKind::Database, WindowKind::Usage, WindowKind::Git]
+    );
+    assert_eq!(
+        again.layout.panes[0].active, 2,
+        "the database tab was active"
+    );
+    assert!(again.restore_plan.is_none(), "nothing is left to wait for");
+    again.terminals.close_all();
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_second_shell_in_the_same_folder_keeps_its_active_tab() {
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .unwrap();
+    let dir = std::env::temp_dir().join(format!("xade-app-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let ctx = egui::Context::default();
+    let file = crate::windows::saved::path(&dir.join("settings.json"));
+    let layout = SavedLayout {
+        panes: vec![SavedPane {
+            tabs: vec![
+                Saved::Terminal(dir.clone()),
+                Saved::Terminal(dir.clone()),
+                Saved::Git,
+            ],
+            active: 1,
+        }],
+        tree: Some(SavedTree::Leaf(0)),
+    };
+    crate::windows::saved::save_layout(&file, &layout).unwrap();
+    let mut app = App::for_test(&ctx, rt.handle().clone(), &dir.join("workspace.db"));
+    app.restore_windows(file);
+    assert_eq!(app.layout.panes.len(), 1);
+    let pane = &app.layout.panes[0];
+    assert_eq!(pane.tabs.len(), 3);
+    assert_eq!(pane.active, 1);
+    assert!(matches!(pane.tabs[1], WindowKind::Terminal(_)));
+    app.terminals.close_all();
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_shell_whose_folder_is_gone_is_skipped_and_restore_off_skips_every_view() {
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .unwrap();
+    let dir = std::env::temp_dir().join(format!("xade-app-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let ctx = egui::Context::default();
+    let file = crate::windows::saved::path(&dir.join("settings.json"));
+    save_one_pane(
+        &file,
+        &[Saved::Terminal(dir.join("gone")), Saved::Usage, Saved::Git],
+    );
+    let mut app = App::for_test(&ctx, rt.handle().clone(), &dir.join("workspace.db"));
+    app.restore_windows(file.clone());
+    assert_eq!(open_kinds(&app), vec![WindowKind::Usage, WindowKind::Git]);
+    assert!(app.restore_plan.is_none());
+
+    // Its own file: the first app still writes `file` in the background.
+    let other = dir.join("other");
+    std::fs::create_dir_all(&other).unwrap();
+    let file = crate::windows::saved::path(&other.join("settings.json"));
+    save_one_pane(
+        &file,
+        &[
+            Saved::Terminal(dir.clone()),
+            Saved::Database,
+            Saved::Usage,
+            Saved::Git,
+        ],
+    );
+    let mut off = App::for_test(&ctx, rt.handle().clone(), &dir.join("workspace2.db"));
+    off.config.restore_windows = false;
+    off.restore_windows(file);
+    assert!(off.layout.is_empty());
+    assert!(off.database.is_none() && off.usage.is_none() && off.git_window.is_none());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_saved_shell_whose_folder_is_gone_is_skipped_reported_and_dropped_from_the_list() {
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .unwrap();
+    let dir = std::env::temp_dir().join(format!("xade-app-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let ctx = egui::Context::default();
+    let file = crate::windows::saved::path(&dir.join("settings.json"));
+    let gone = dir.join("gone");
+    let layout = SavedLayout {
+        panes: vec![SavedPane {
+            tabs: vec![Saved::Git, Saved::Terminal(gone.clone()), Saved::Usage],
+            active: 1,
+        }],
+        tree: Some(SavedTree::Leaf(0)),
+    };
+    crate::windows::saved::save_layout(&file, &layout).unwrap();
+    let mut app = App::for_test(&ctx, rt.handle().clone(), &dir.join("workspace.db"));
+    app.restore_windows(file.clone());
+    assert_eq!(open_kinds(&app), vec![WindowKind::Git, WindowKind::Usage]);
+    let (report, _) = app.errors.current().expect("reported");
+    assert_eq!(report.title, crate::i18n::EN.app.err_restore_window);
+    assert!(report.message.contains("gone"), "{}", report.message);
+    // The tab that was active is gone: the next one is.
+    let pane = &app.layout.panes[0];
+    assert_eq!(pane.tabs[pane.active], WindowKind::Usage);
+    // The list on disk loses the shell.
+    let saved = wait_for_layout(&file, |l| l.panes[0].tabs.len() == 2);
+    assert_eq!(saved.panes[0].tabs, vec![Saved::Git, Saved::Usage]);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_restored_shell_that_fails_to_start_is_closed_and_reported_but_a_new_one_keeps_its_banner() {
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .unwrap();
+    let dir = std::env::temp_dir().join(format!("xade-app-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let ctx = egui::Context::default();
+    let file = crate::windows::saved::path(&dir.join("settings.json"));
+    save_one_pane(&file, &[Saved::Git, Saved::Terminal(dir.clone())]);
+    let mut app = App::for_test(&ctx, rt.handle().clone(), &dir.join("workspace.db"));
+    app.restore_windows(file);
+    let id = *app
+        .restoring_terminals
+        .iter()
+        .next()
+        .expect("a shell is starting");
+    assert!(open_kinds(&app).contains(&WindowKind::Terminal(id)));
+    app.on_msg(UiMsg::TerminalReady {
+        id,
+        result: Err("no such shell".into()),
+    });
+    assert_eq!(open_kinds(&app), vec![WindowKind::Git]);
+    assert!(app.restoring_terminals.is_empty() && app.terminals.get(id).is_none());
+    let (report, _) = app.errors.current().expect("reported");
+    assert_eq!(report.title, crate::i18n::EN.app.err_restore_window);
+    assert!(
+        report.message.contains("no such shell"),
+        "{}",
+        report.message
+    );
+    app.errors.dismiss();
+    // A shell the person opened keeps its window, which shows what went wrong.
+    let own = app.terminals.insert(TerminalVm::new(None, dir.clone()));
+    app.add_window(WindowKind::Terminal(own));
+    app.on_msg(UiMsg::TerminalReady {
+        id: own,
+        result: Err("no such shell".into()),
+    });
+    assert!(open_kinds(&app).contains(&WindowKind::Terminal(own)));
+    assert!(app.errors.current().is_none());
+    app.terminals.close_all();
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_restored_file_that_fails_to_open_is_closed_reported_and_ends_the_restore() {
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .unwrap();
+    let dir = std::env::temp_dir().join(format!("xade-app-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let ctx = egui::Context::default();
+    let file = crate::windows::saved::path(&dir.join("settings.json"));
+    let missing = dir.join("missing.rs");
+    save_one_pane(&file, &[Saved::File(missing.clone()), Saved::Git]);
+    let mut app = App::for_test(&ctx, rt.handle().clone(), &dir.join("workspace.db"));
+    app.restore_windows(file);
+    assert!(!app.restoring.is_empty(), "the file is still being read");
+    app.on_msg(UiMsg::FileOpened {
+        path: missing.clone(),
+        content: Err("No such file".into()),
+    });
+    assert!(app.editors.find_path(&missing).is_none());
+    assert_eq!(open_kinds(&app), vec![WindowKind::Git]);
+    assert!(app.restore_plan.is_none() && app.restoring.is_empty());
+    let (report, _) = app.errors.current().expect("reported");
+    assert_eq!(report.title, crate::i18n::EN.app.err_restore_window);
+    assert!(report.message.contains("missing.rs"), "{}", report.message);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_window_listed_twice_in_the_saved_file_opens_once_and_the_restore_finishes() {
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .unwrap();
+    let dir = std::env::temp_dir().join(format!("xade-app-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let ctx = egui::Context::default();
+    let file = crate::windows::saved::path(&dir.join("settings.json"));
+    std::fs::write(
+        &file,
+        "v2\npane 0\ndatabase\npane 0\ndatabase\nusage\ntree H 0.500 (L 0) (L 1)\n",
+    )
+    .unwrap();
+    let mut app = App::for_test(&ctx, rt.handle().clone(), &dir.join("workspace.db"));
+    app.restore_windows(file);
+    assert_eq!(
+        open_kinds(&app),
+        vec![WindowKind::Database, WindowKind::Usage]
+    );
+    assert!(app.restore_plan.is_none(), "nothing is left to wait for");
+    assert!(app.errors.current().is_none());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn turning_restore_windows_off_or_on_in_settings_rewrites_the_list_at_once() {
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .unwrap();
+    let dir = std::env::temp_dir().join(format!("xade-app-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let ctx = egui::Context::default();
+    let file = crate::windows::saved::path(&dir.join("settings.json"));
+    let mut app = App::for_test(&ctx, rt.handle().clone(), &dir.join("workspace.db"));
+    app.windows_file = Some(file.clone());
+    app.git_window.get_or_insert_with(GitWindowVm::default);
+    app.add_window(WindowKind::Git);
+    wait_for_layout(&file, |l| l.panes.len() == 1);
+    let off = Config {
+        restore_windows: false,
+        ..app.config.clone()
+    };
+    app.change_config(off);
+    let cleared = wait_for_layout(&file, |l| l.panes.is_empty());
+    assert!(cleared.panes.is_empty());
+    let on = Config {
+        restore_windows: true,
+        ..app.config.clone()
+    };
+    app.change_config(on);
+    let back = wait_for_layout(&file, |l| l.panes.len() == 1);
+    assert_eq!(back.panes[0].tabs, vec![Saved::Git]);
+    let _ = std::fs::remove_dir_all(&dir);
 }

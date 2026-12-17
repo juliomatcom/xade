@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.40.0
+
+- **Settings window**: clicking **Settings** in the menu, the top-bar gear icon, or pressing `Cmd/Ctrl+,` now opens a searchable Settings modal covering all preferences across ten categories (General, Appearance, Colors, Chat & Agents, Editor, Prompts, Voice, Local AI, Remote Relay, and Shortcuts), with plain-language explanations for every option, per-setting reset buttons, **Save** / **Cancel**, **Restore defaults**, and direct access to **Open `settings.json`**.
+- **Remember all open windows**: when **Restore windows** is enabled (on by default), Xade now remembers and reopens terminals, Git, Usage, and Database windows alongside sessions, multi-sessions, and files, preserving their panes and tabs. Any window or terminal that can no longer be reopened is closed cleanly with a clear notification.
+- **Voice models table**: the speech-to-text model list in Voice setup and Settings now lays out models, descriptions, sizes, and actions in aligned columns.
+
 ## 0.39.0
 
 - **Usage window**: a new **Usage** menu item opens your history over 7, 30 or 90 days or a year, for all providers or one. **Overview** shows cost, tokens, cache reads, prompts and active days; **Cost**, **Providers**, **Workspaces** and **Activity** go into detail. Everything is counted on your computer, from sessions created in Xade Code.

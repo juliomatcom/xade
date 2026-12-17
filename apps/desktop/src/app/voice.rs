@@ -298,6 +298,12 @@ impl App {
     /// Opens the Voice input dialog and looks at the engine and the default microphone again.
     pub(crate) fn open_voice_setup(&mut self) {
         self.voice.setup_open = true;
+        self.prepare_voice_ui();
+    }
+
+    /// Looks at the engine and the default microphone again, as a Voice setup on screen needs
+    /// (the dialog, or the Voice category of the Settings window).
+    pub(crate) fn prepare_voice_ui(&mut self) {
         self.check_voice_engine();
         if !self.voice.fake {
             let bridge = self.bridge.clone();
@@ -355,6 +361,15 @@ impl App {
         }
     }
 
+    /// Whether a Voice setup is on screen: the dialog, or the Settings window on its Voice part.
+    fn voice_ui_open(&self) -> bool {
+        self.voice.setup_open
+            || self
+                .settings_modal
+                .as_ref()
+                .is_some_and(|s| s.voice_prepared())
+    }
+
     /// Ends the test and lets the microphone go.
     pub(crate) fn stop_mic_test(&mut self) {
         self.voice.test_gen += 1;
@@ -367,7 +382,7 @@ impl App {
 
     /// Reads what the testing microphone reports; a test ends with its dialog.
     fn follow_mic_test(&mut self, ctx: &egui::Context) {
-        if self.voice.test.running && !self.voice.setup_open {
+        if self.voice.test.running && !self.voice_ui_open() {
             self.stop_mic_test();
         }
         let Some(source) = self.voice.test_source.as_ref() else {

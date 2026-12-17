@@ -13,12 +13,12 @@ fn settings_open_in_the_editor_and_saving_triggers_reload() {
     let file = config::path(&dir);
     config::load(&file);
     app.config_watch = Some(config::Watch::new(file.clone()));
-    app.open_settings();
+    app.open_settings_json();
     pump(&mut app);
     let id = app.editors.find_path(&file).expect("editor opened");
     assert_eq!(app.focused(), Some(WindowKind::Editor(id)));
     app.view = View::Home;
-    app.open_settings();
+    app.open_settings_json();
     assert_eq!(app.editors.map.len(), 1);
     assert!(app.view == View::Workspace);
     assert_eq!(app.focused(), Some(WindowKind::Editor(id)));
@@ -360,4 +360,260 @@ fn warnings_expire_and_repeats_are_not_stacked() {
     app.update(&egui::Context::default());
     assert!(app.warning.is_none());
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// One frame of the Settings window, with `events` as the input.
+fn settings_frame(app: &mut App, ctx: &egui::Context, events: Vec<egui::Event>) {
+    let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280.0, 800.0));
+    let input = egui::RawInput {
+        screen_rect: Some(screen),
+        events,
+        ..Default::default()
+    };
+    ctx.run_pass(input, |ctx| settings_modal::show(app, ctx))
+        .drop_without_applying_deltas();
+}
+
+fn escape() -> egui::Event {
+    egui::Event::Key {
+        key: egui::Key::Escape,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: egui::Modifiers::NONE,
+    }
+}
+
+/// An app whose settings file is `<dir>/settings.json`, and the window context.
+fn settings_app(rt: &tokio::runtime::Runtime) -> (App, egui::Context, std::path::PathBuf) {
+    let (mut app, dir) = test_app(rt);
+    let file = config::path(&dir);
+    config::load(&file);
+    app.config_watch = Some(config::Watch::new(file.clone()));
+    let ctx = egui::Context::default();
+    crate::settings::theme::apply(&ctx);
+    (app, ctx, file)
+}
+
+#[test]
+fn settings_opens_the_window_and_the_json_editor_stays_a_separate_entry() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let (mut app, _ctx, file) = settings_app(&rt);
+    app.open_settings();
+    assert!(app.settings_modal.is_some());
+    assert!(app.editors.find_path(&file).is_none());
+    // Opening again keeps what was typed.
+    app.settings_modal
+        .as_mut()
+        .unwrap()
+        .draft_mut()
+        .cfg
+        .show_fps = true;
+    app.open_settings();
+    assert!(app.settings_modal.as_ref().unwrap().draft().cfg.show_fps);
+    app.open_settings_json();
+    assert!(app.editors.find_path(&file).is_some());
+}
+
+#[test]
+fn cancel_and_escape_discard_the_edits() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let (mut app, ctx, file) = settings_app(&rt);
+    let before = std::fs::read_to_string(&file).unwrap();
+    app.open_settings();
+    app.settings_modal
+        .as_mut()
+        .unwrap()
+        .draft_mut()
+        .cfg
+        .word_wrap = false;
+    settings_frame(&mut app, &ctx, vec![]);
+    settings_frame(&mut app, &ctx, vec![]);
+    assert!(app.settings_modal.is_some());
+    settings_frame(&mut app, &ctx, vec![escape()]);
+    assert!(app.settings_modal.is_none());
+    assert!(app.config.word_wrap);
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), before);
+    // Esc first clears a search, and a second closes.
+    app.open_settings();
+    app.settings_modal.as_mut().unwrap().set_search("tab");
+    settings_frame(&mut app, &ctx, vec![]);
+    settings_frame(&mut app, &ctx, vec![escape()]);
+    assert!(app.settings_modal.is_some());
+    settings_frame(&mut app, &ctx, vec![escape()]);
+    assert!(app.settings_modal.is_none());
+}
+
+#[test]
+fn save_validates_applies_and_writes_the_file() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let (mut app, ctx, file) = settings_app(&rt);
+    std::fs::write(&file, "{\"my_own_key\": 1}\n").unwrap();
+    app.open_settings();
+    {
+        let draft = app.settings_modal.as_mut().unwrap().draft_mut();
+        draft.cfg.word_wrap = false;
+        *draft.text_mut("editor.tab_size") = "4".into();
+        *draft.text_mut("theme.accent") = "#112233".into();
+        *draft.text_mut("shortcuts.new_session") = "cmd+alt+n".into();
+    }
+    app.settings_modal.as_mut().unwrap().request_save();
+    settings_frame(&mut app, &ctx, vec![]);
+    assert!(
+        app.settings_modal.is_none(),
+        "a valid draft saves and closes"
+    );
+    assert!(!app.config.word_wrap);
+    assert_eq!(app.config.tab_size, 4);
+    assert_eq!(
+        app.config.theme.accent,
+        egui::Color32::from_rgb(0x11, 0x22, 0x33)
+    );
+    // The write runs off the UI thread.
+    let mut saved = None;
+    for _ in 0..100 {
+        let (cfg, _) = config::load(&file);
+        if !cfg.word_wrap {
+            saved = Some(cfg);
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert_eq!(saved.as_ref(), Some(&app.config));
+    assert!(std::fs::read_to_string(&file)
+        .unwrap()
+        .contains("my_own_key"));
+}
+
+#[test]
+fn invalid_values_block_save_and_show_inline_errors() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let (mut app, ctx, file) = settings_app(&rt);
+    let before = std::fs::read_to_string(&file).unwrap();
+    app.open_settings();
+    {
+        let draft = app.settings_modal.as_mut().unwrap().draft_mut();
+        *draft.text_mut("max_broadcast_hops") = "0".into();
+        *draft.text_mut("theme.bg_app") = "nope".into();
+        *draft.text_mut("shortcuts.new_session") = "cmd+bogus".into();
+        *draft.text_mut("remote.worker_url") = "ftp://x".into();
+    }
+    app.settings_modal.as_mut().unwrap().request_save();
+    settings_frame(&mut app, &ctx, vec![]);
+    let modal = app.settings_modal.as_ref().expect("still open");
+    let draft = modal.draft();
+    for id in [
+        "max_broadcast_hops",
+        "theme.bg_app",
+        "shortcuts.new_session",
+        "remote.worker_url",
+    ] {
+        assert!(draft.error(id).is_some(), "{id} has an error");
+    }
+    assert!(!draft.is_valid());
+    assert_eq!(app.config.max_broadcast_hops, 20);
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), before);
+    // Fixing them lifts the block.
+    {
+        let draft = app.settings_modal.as_mut().unwrap().draft_mut();
+        *draft.text_mut("max_broadcast_hops") = "5".into();
+        *draft.text_mut("theme.bg_app") = "#000000".into();
+        *draft.text_mut("shortcuts.new_session") = "cmd+t".into();
+        *draft.text_mut("remote.worker_url") = String::new();
+    }
+    settings_frame(&mut app, &ctx, vec![]);
+    assert!(app.settings_modal.as_ref().unwrap().draft().is_valid());
+}
+
+#[test]
+fn two_shortcuts_on_the_same_keys_clash() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let (mut app, ctx, _file) = settings_app(&rt);
+    app.open_settings();
+    {
+        let draft = app.settings_modal.as_mut().unwrap().draft_mut();
+        *draft.text_mut("shortcuts.new_file") = "cmd+shift+n".into();
+        *draft.text_mut("shortcuts.new_session") = "cmd+shift+n".into();
+    }
+    settings_frame(&mut app, &ctx, vec![]);
+    let draft = app.settings_modal.as_ref().unwrap().draft();
+    assert!(!draft.is_valid());
+    assert!(draft.clash().is_some_and(|c| c.contains("clash")));
+}
+
+#[test]
+fn every_category_and_a_search_draw_without_panicking() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let (mut app, ctx, _file) = settings_app(&rt);
+    app.open_settings();
+    for tab in settings_modal::Tab::ALL {
+        app.settings_modal.as_mut().unwrap().set_tab(tab);
+        settings_frame(&mut app, &ctx, vec![]);
+        settings_frame(&mut app, &ctx, vec![]);
+    }
+    for query in ["tab", "accent", "cmd+", "zzzz-no-match", "  FONT "] {
+        app.settings_modal.as_mut().unwrap().set_search(query);
+        settings_frame(&mut app, &ctx, vec![]);
+    }
+    assert!(app.settings_modal.is_some());
+}
+
+#[test]
+fn the_voice_category_looks_at_the_setup_and_lets_the_microphone_go_when_left() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let (mut app, ctx, _file) = settings_app(&rt);
+    app.open_settings();
+    app.settings_modal
+        .as_mut()
+        .unwrap()
+        .set_tab(settings_modal::Tab::Voice);
+    settings_frame(&mut app, &ctx, vec![]);
+    assert!(app.settings_modal.as_ref().unwrap().voice_prepared());
+    // A running test is not ended by the dialog being closed: the setup is on screen here.
+    app.voice.test.running = true;
+    settings_frame(&mut app, &ctx, vec![]);
+    assert!(app.voice.test.running);
+    // Leaving the category lets the microphone go.
+    app.settings_modal
+        .as_mut()
+        .unwrap()
+        .set_tab(settings_modal::Tab::General);
+    settings_frame(&mut app, &ctx, vec![]);
+    assert!(!app.settings_modal.as_ref().unwrap().voice_prepared());
+    assert!(!app.voice.test.running);
+    // So does closing the window on it.
+    app.settings_modal
+        .as_mut()
+        .unwrap()
+        .set_tab(settings_modal::Tab::Voice);
+    settings_frame(&mut app, &ctx, vec![]);
+    app.voice.test.running = true;
+    settings_frame(&mut app, &ctx, vec![escape()]);
+    assert!(app.settings_modal.is_none());
+    assert!(!app.voice.test.running);
+}
+
+#[test]
+fn a_voice_model_and_language_picked_in_the_setup_survive_saving_the_window() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let (mut app, ctx, _file) = settings_app(&rt);
+    app.open_settings();
+    app.settings_modal
+        .as_mut()
+        .unwrap()
+        .set_tab(settings_modal::Tab::Voice);
+    settings_frame(&mut app, &ctx, vec![]);
+    let model = crate::voice::models::PRESETS.last().unwrap().id.to_string();
+    assert_ne!(model, app.config.voice_model);
+    app.set_voice_model(model.clone());
+    app.set_voice_language("pt".into());
+    settings_frame(&mut app, &ctx, vec![]);
+    let draft = app.settings_modal.as_ref().unwrap().draft();
+    assert_eq!(draft.text("voice.model"), model);
+    assert_eq!(draft.text("voice.language"), "pt");
+    app.settings_modal.as_mut().unwrap().request_save();
+    settings_frame(&mut app, &ctx, vec![]);
+    assert!(app.settings_modal.is_none());
+    assert_eq!(app.config.voice_model, model);
+    assert_eq!(app.config.voice_language, "pt");
 }

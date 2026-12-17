@@ -904,3 +904,130 @@ fn voice_keys_are_saved_into_the_voice_block() {
     assert_eq!(c.voice_language, "pl");
     assert_eq!(c.font_size, 15.0);
 }
+
+/// A config with every managed field away from its default.
+fn changed_config() -> Config {
+    let mut shortcuts = serde_json::Map::new();
+    shortcuts.insert("new_session".into(), Value::from("cmd+alt+n"));
+    let mut theme = Palette::default();
+    theme.set_color("accent", egui::Color32::from_rgb(1, 2, 3));
+    let mut light = Palette::preset(Mode::Light);
+    light.set_color(
+        "bg_app",
+        egui::Color32::from_rgba_unmultiplied(9, 8, 7, 100),
+    );
+    Config {
+        font_family: Some("Menlo".into()),
+        code_font_family: "Courier".into(),
+        font_size: 14.3,
+        send_while_running: SendMode::Steer,
+        send_on_enter: false,
+        show_fps: true,
+        show_whitespace: false,
+        word_wrap: false,
+        insert_spaces: false,
+        tab_size: 4,
+        input_break_all: false,
+        restore_windows: false,
+        terminal_shell: Some(PathBuf::from("/bin/zsh")),
+        shared_memory: false,
+        local_ai_disabled_tools: vec!["web".into(), "skill*".into()],
+        fork_handoff_prompt: PathBuf::from("a.md"),
+        fork_resume_prompt: PathBuf::from("/abs/b.md"),
+        diff_review_prompt: PathBuf::from("c.md"),
+        rich_output_prompt: None,
+        max_broadcast_hops: 7,
+        remote_udp_port: 47832,
+        remote_port_mapping: false,
+        remote_worker_url: None,
+        voice_cli_path: Some("/usr/bin/whisper-cli".into()),
+        voice_model: "base".into(),
+        voice_language: "es".into(),
+        shortcuts: Arc::new(Keymap::parse(&shortcuts).unwrap()),
+        language: Some(Locale::Pl),
+        theme_mode: Mode::Light,
+        theme,
+        theme_light: light,
+    }
+}
+
+#[test]
+fn saving_a_config_reads_back_the_same_for_every_field() {
+    let cfg = changed_config();
+    for base in ["{}", &file::defaults_json()] {
+        let text = file::with_config(base, &cfg).unwrap();
+        assert_eq!(Config::parse(&text).unwrap(), cfg);
+    }
+    let text = file::with_config("{}", &Config::default()).unwrap();
+    assert_eq!(Config::parse(&text).unwrap(), Config::default());
+    assert!(text.contains("\"font_size\": 13.5"));
+    // The widened f32 digits never reach the file.
+    assert!(file::with_config("{}", &cfg)
+        .unwrap()
+        .contains("\"font_size\": 14.3,"));
+}
+
+#[test]
+fn saving_a_config_keeps_unknown_keys_and_the_files_order() {
+    let existing = r##"{
+  "zzz": {"keep": [1, 2]},
+  "word_wrap": true,
+  "font_size": 20,
+  "remote": {"udp_port": 5000, "future": "x"},
+  "theme": {"bg_app": "#000000", "extra": "y"}
+}"##;
+    let cfg = Config {
+        word_wrap: false,
+        ..Config::default()
+    };
+    let text = file::with_config(existing, &cfg).unwrap();
+    let value: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(value["zzz"]["keep"], serde_json::json!([1, 2]));
+    assert_eq!(value["remote"]["future"], "x");
+    assert_eq!(value["theme"]["extra"], "y");
+    assert_eq!(value["word_wrap"], false);
+    assert_eq!(value["font_size"], 13.5);
+    assert_eq!(value["remote"]["udp_port"], 0);
+    assert_eq!(value["theme"]["bg_app"], "#0f1216");
+    assert!(text.find("\"zzz\"").unwrap() < text.find("\"word_wrap\"").unwrap());
+    assert!(text.find("\"word_wrap\"").unwrap() < text.find("\"font_size\"").unwrap());
+    assert_eq!(Config::parse(&text).unwrap(), cfg);
+}
+
+#[test]
+fn saving_a_config_never_overwrites_a_file_that_is_not_an_object() {
+    assert!(file::with_config("not json", &Config::default()).is_err());
+    assert!(file::with_config("[1]", &Config::default()).is_err());
+}
+
+#[test]
+fn save_config_writes_the_file_and_creates_a_missing_one() {
+    let dir = std::env::temp_dir().join(format!("xade-save-config-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("settings.json");
+    let cfg = changed_config();
+    save_config(&path, &cfg).unwrap();
+    assert_eq!(load(&path), (cfg.clone(), None));
+    let again = Config {
+        show_fps: false,
+        ..cfg
+    };
+    save_config(&path, &again).unwrap();
+    assert_eq!(load(&path), (again, None));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn palette_helpers_name_every_color() {
+    let mut p = Palette::default();
+    assert_eq!(
+        p.entries().len(),
+        Palette::default_entries(Mode::Dark).len()
+    );
+    assert_eq!(p.entries(), Palette::default_entries(Mode::Dark));
+    let c = egui::Color32::from_rgb(10, 20, 30);
+    assert!(p.set_color("border", c));
+    assert_eq!(p.color("border"), Some(c));
+    assert!(!p.set_color("nope", c));
+    assert_eq!(p.color("nope"), None);
+}

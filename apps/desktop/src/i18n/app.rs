@@ -275,6 +275,8 @@ pub struct Strings {
     pub err_list_files: &'static str,
     /// Title: a file could not be opened.
     pub err_open_file: &'static str,
+    /// Error title: a window saved at the last exit could not be reopened (the reason follows).
+    pub err_restore_window: &'static str,
     /// Title: a file could not be saved.
     pub err_save_file: &'static str,
     /// Warning: a pasted image could not be saved.
@@ -522,6 +524,7 @@ pub const EN: Strings = Strings {
     err_open_browser: "Could not open it in the browser",
     err_list_files: "Could not list files",
     err_open_file: "Could not open the file",
+    err_restore_window: "Could not reopen window",
     err_save_file: "Could not save the file",
     err_save_image: |e| format!("Could not save the image: {e}"),
     err_saving_disabled: "Saving is disabled",

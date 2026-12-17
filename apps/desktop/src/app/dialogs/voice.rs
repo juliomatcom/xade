@@ -17,7 +17,7 @@ const MB: u64 = 1024 * 1024;
 
 /// The languages the picker offers by code, each in its own name; any other ISO code works from
 /// `settings.json`.
-const LANGUAGES: [(&str, &str); 14] = [
+pub(crate) const LANGUAGES: [(&str, &str); 14] = [
     ("en", "English"),
     ("es", "Español"),
     ("pl", "Polski"),
@@ -77,7 +77,6 @@ struct Actions {
     pick_file: bool,
     language: Option<String>,
     toggle_test: bool,
-    close: bool,
 }
 
 /// Draws the dialog while `app.voice.setup_open`.
@@ -86,40 +85,53 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
         return;
     }
     let v = &crate::i18n::t().voice;
-    let mut act = Actions::default();
+    let mut close = false;
     let resp = crate::ui::modal(ctx, egui::Id::unique("voice_setup")).show(ctx, |ui| {
         ui.set_min_width(420.0);
-        ui.set_max_width(560.0);
-        act.close = crate::ui::modal_header(
+        ui.set_max_width(620.0);
+        close = crate::ui::modal_header(
             ui,
             theme::title(icons::with(icons::MIC, v.setup_title), 20.0),
         );
         ui.add_space(4.0);
-        ui.label(RichText::new(v.local_note).color(theme::text_muted()));
-
-        ui.add_space(12.0);
-        ui.strong(v.engine_title);
-        engine_section(app, ui, &mut act);
-
-        ui.add_space(12.0);
-        ui.strong(v.models_title);
-        models_section(app, ui, &mut act);
-
-        ui.add_space(12.0);
-        ui.strong(v.language_title);
-        language_section(app, ui, &mut act);
-
-        ui.add_space(12.0);
-        ui.strong(v.mic_title);
-        microphone_section(app, ui, &mut act);
-
+        body(app, ui);
         ui.add_space(12.0);
         ui.horizontal(|ui| {
             if ui.add(controls::primary_button(v.done)).clicked() {
-                act.close = true;
+                close = true;
             }
         });
     });
+    if close || resp.should_close() {
+        app.voice.setup_open = false;
+        // The test ends with the dialog, and the microphone is let go at once.
+        app.stop_mic_test();
+    }
+}
+
+/// The setup itself, as the dialog and the Settings window both show it: the engine, the model,
+/// the language and the microphone test. What its buttons ask for is done at once.
+pub fn body(app: &mut App, ui: &mut egui::Ui) {
+    let v = &crate::i18n::t().voice;
+    let mut act = Actions::default();
+    ui.label(RichText::new(v.local_note).color(theme::text_muted()));
+
+    ui.add_space(12.0);
+    ui.strong(v.engine_title);
+    engine_section(app, ui, &mut act);
+
+    ui.add_space(12.0);
+    ui.strong(v.models_title);
+    models_section(app, ui, &mut act);
+
+    ui.add_space(12.0);
+    ui.strong(v.language_title);
+    language_section(app, ui, &mut act);
+
+    ui.add_space(12.0);
+    ui.strong(v.mic_title);
+    microphone_section(app, ui, &mut act);
+
     if act.recheck {
         app.check_voice_engine();
     }
@@ -147,11 +159,6 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
         } else {
             app.start_mic_test();
         }
-    }
-    if act.close || resp.should_close() {
-        app.voice.setup_open = false;
-        // The test ends with the dialog, and the microphone is let go at once.
-        app.stop_mic_test();
     }
 }
 
@@ -234,52 +241,66 @@ fn models_section(app: &App, ui: &mut egui::Ui, act: &mut Actions) {
     let engine = app.voice.engine.as_ref();
     let chosen = app.config.voice_model.as_str();
     let downloading = app.voice.download.as_ref();
-    for preset in &models::PRESETS {
-        let ready = engine.is_some_and(|e| e.downloaded.contains(&preset.id));
-        let active = downloading.filter(|d| d.preset == preset.id);
-        ui.horizontal(|ui| {
-            let label = format!("{}  ·  {}", preset.label, hint(preset));
-            if ready {
-                // A downloaded model is picked by its name.
-                if ui.selectable_label(chosen == preset.id, label).clicked() {
-                    act.use_model = Some(preset.id);
+    egui::Grid::new("voice_models_grid")
+        .num_columns(4)
+        .spacing([14.0, 6.0])
+        .show(ui, |ui| {
+            for preset in &models::PRESETS {
+                let ready = engine.is_some_and(|e| e.downloaded.contains(&preset.id));
+                let active = downloading.filter(|d| d.preset == preset.id);
+                // A downloaded model is picked by its name; the others are indented as far as
+                // a button's text, so the names share one left edge.
+                if ready {
+                    if ui
+                        .selectable_label(chosen == preset.id, preset.label)
+                        .clicked()
+                    {
+                        act.use_model = Some(preset.id);
+                    }
+                } else {
+                    ui.horizontal(|ui| {
+                        ui.add_space(ui.spacing().button_padding.x);
+                        ui.label(preset.label);
+                    });
                 }
-                controls::badge(ui, v.model_ready, theme::ok());
-            } else {
-                ui.label(label);
-            }
-            ui.label(
-                RichText::new((v.model_size)(preset.size_bytes / MB)).color(theme::text_muted()),
-            );
-            if ready {
-                return;
-            }
-            if let Some(d) = active {
-                if ui.button(v.cancel_download).clicked() {
-                    act.cancel_download = true;
+                ui.label(RichText::new(hint(preset)).color(theme::text_muted()));
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.label(
+                        RichText::new((v.model_size)(preset.size_bytes / MB))
+                            .color(theme::text_muted()),
+                    );
+                });
+                if ready {
+                    controls::badge(ui, v.model_ready, theme::ok());
+                } else if let Some(d) = active {
+                    ui.horizontal(|ui| {
+                        if ui.button(v.cancel_download).clicked() {
+                            act.cancel_download = true;
+                        }
+                        ui.label(RichText::new((v.downloading)(d.done / MB, d.total / MB)).small());
+                    });
+                } else if ui
+                    .add_enabled(downloading.is_none(), egui::Button::new(v.download))
+                    .clicked()
+                {
+                    act.download = Some(preset);
                 }
-                ui.label(RichText::new((v.downloading)(d.done / MB, d.total / MB)).small());
-            } else if ui
-                .add_enabled(downloading.is_none(), egui::Button::new(v.download))
-                .clicked()
-            {
-                act.download = Some(preset);
+                ui.end_row();
             }
         });
-        if let Some(d) = active {
-            let fraction = if d.total == 0 {
-                0.0
-            } else {
-                d.done as f32 / d.total as f32
-            };
-            ui.add(
-                egui::ProgressBar::new(fraction.clamp(0.0, 1.0))
-                    .desired_height(8.0)
-                    .corner_radius(egui::CornerRadius::ZERO)
-                    .animate(false)
-                    .fill(theme::accent()),
-            );
-        }
+    if let Some(d) = downloading.filter(|d| models::preset(d.preset).is_some()) {
+        let fraction = if d.total == 0 {
+            0.0
+        } else {
+            d.done as f32 / d.total as f32
+        };
+        ui.add(
+            egui::ProgressBar::new(fraction.clamp(0.0, 1.0))
+                .desired_height(8.0)
+                .corner_radius(egui::CornerRadius::ZERO)
+                .animate(false)
+                .fill(theme::accent()),
+        );
     }
     if let Some(error) = &app.voice.download_error {
         ui.colored_label(theme::danger(), (v.download_failed)(error));

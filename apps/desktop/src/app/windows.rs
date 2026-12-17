@@ -115,18 +115,20 @@ impl App {
         self.layout.focused_kind()
     }
 
-    /// The saved form of a window, if it can be reopened (shells, the guide, the database and
-    /// usage views and unsaved files cannot).
+    /// The saved form of a window, if it can be reopened (the guide and unsaved files cannot).
     fn saved_of(&self, kind: WindowKind) -> Option<Saved> {
         match kind {
             WindowKind::Session(id) => Some(Saved::Session(id)),
             WindowKind::MultiSession(id) => Some(Saved::MultiSession(id)),
             WindowKind::Editor(id) => self.editors.map.get(&id)?.path.clone().map(Saved::File),
-            WindowKind::Terminal(_)
-            | WindowKind::Guide
-            | WindowKind::Database
-            | WindowKind::Usage
-            | WindowKind::Git => None,
+            WindowKind::Terminal(id) => self
+                .terminals
+                .get(id)
+                .map(|vm| Saved::Terminal(vm.cwd.clone())),
+            WindowKind::Database => Some(Saved::Database),
+            WindowKind::Usage => Some(Saved::Usage),
+            WindowKind::Git => Some(Saved::Git),
+            WindowKind::Guide => None,
         }
     }
 
@@ -299,20 +301,65 @@ impl App {
             return;
         }
         self.deferred_restore_has_saved = false;
-        let saved = crate::windows::saved::load_layout(&file);
+        let loaded = crate::windows::saved::load_layout(&file);
+        let mut saved = loaded.clone();
+        let mut pruned = false;
+        if self.config.restore_windows {
+            // A shell whose folder is gone is left out, reported, and dropped from the list.
+            let mut gone = Vec::new();
+            for pane in &mut saved.panes {
+                pane.retain(|w| match w {
+                    Saved::Terminal(dir) if !dir.is_dir() => {
+                        gone.push(dir.clone());
+                        false
+                    }
+                    _ => true,
+                });
+            }
+            for dir in &gone {
+                tracing::warn!(path = %dir.display(), "skipping restored terminal whose folder does not exist");
+                self.report(ErrorReport::new(
+                    crate::i18n::t().app.err_restore_window,
+                    format!("{}: folder does not exist", dir.display()),
+                ));
+            }
+            pruned = !gone.is_empty();
+            saved = saved.normalized();
+        }
         self.windows_file = Some(file);
         if self.config.restore_windows && !saved.panes.is_empty() {
             self.restore_plan = Some(restore::RestorePlan::new(&saved));
             for w in saved.panes.iter().flat_map(|p| p.tabs.iter()) {
-                self.restoring.insert(w.clone());
+                // These open at once, so the plan alone waits for them.
                 match w {
-                    Saved::Session(id) => self.open_session(*id),
-                    Saved::MultiSession(id) => self.open_multi_session(*id),
-                    Saved::File(path) => self.open_path(path.clone()),
+                    Saved::Terminal(cwd) => {
+                        let id = self.open_terminal_in(cwd.clone());
+                        self.restoring_terminals.insert(id);
+                    }
+                    Saved::Database => self.open_database(),
+                    Saved::Usage => self.open_usage(),
+                    Saved::Git => self.open_git_window(),
+                    Saved::Session(id) => {
+                        self.restoring.insert(w.clone());
+                        self.open_session(*id);
+                    }
+                    Saved::MultiSession(id) => {
+                        self.restoring.insert(w.clone());
+                        self.open_multi_session(*id);
+                    }
+                    Saved::File(path) => {
+                        self.restoring.insert(w.clone());
+                        self.open_path(path.clone());
+                    }
                 }
             }
+            self.finish_restore();
         }
-        self.windows_saved = saved;
+        // What was on disk, so the next change writes the list without what was left out.
+        self.windows_saved = loaded;
+        if pruned && saved.panes.is_empty() {
+            self.save_windows();
+        }
     }
 
     /// Once nothing is left to reopen, the plan has nothing more to place.
@@ -445,7 +492,7 @@ impl App {
     }
 
     /// Opens a terminal window in `cwd`; its shell starts off the UI thread.
-    pub fn open_terminal_in(&mut self, cwd: PathBuf) {
+    pub fn open_terminal_in(&mut self, cwd: PathBuf) -> TerminalId {
         let shell = self.config.terminal_shell.clone();
         let vm = TerminalVm::new(shell.as_deref(), cwd.clone());
         let shared = vm.shared.clone();
@@ -456,6 +503,7 @@ impl App {
             let result = pty::spawn(shell.as_deref(), &cwd, shared, bridge.ctx.clone());
             bridge.send(UiMsg::TerminalReady { id, result });
         });
+        id
     }
 
     /// Closes a terminal window, ending its shell.

@@ -179,6 +179,23 @@ fn parse_stroke(text: &str) -> Result<Stroke, String> {
     Ok(Stroke { mods, key })
 }
 
+/// One stroke as `settings.json` spells it: "cmd+shift+t".
+fn stroke_text(s: &Stroke) -> String {
+    let m = s.mods;
+    let mut out = String::new();
+    for (on, name) in [
+        (m.command || m.mac_cmd, "cmd+"),
+        (m.ctrl, "ctrl+"),
+        (m.alt, "alt+"),
+        (m.shift, "shift+"),
+    ] {
+        if on {
+            out.push_str(name);
+        }
+    }
+    out + &s.key.name().to_ascii_lowercase()
+}
+
 /// "cmd+t", or two space-separated strokes for a chord ("cmd+k cmd+m").
 fn parse_keys(text: &str) -> Result<Vec<Stroke>, String> {
     let keys = text
@@ -277,6 +294,18 @@ impl Keymap {
             !dropped[index - 1]
         });
         Ok(Keymap { bindings })
+    }
+
+    /// Every configurable binding as the `shortcuts` block holds it: action name -> keys text
+    /// ("cmd+shift+t", "cmd+k cmd+m"). A default another binding took the keys of is absent.
+    pub fn export(&self) -> std::collections::BTreeMap<String, String> {
+        self.bindings
+            .iter()
+            .filter_map(|b| {
+                let keys: Vec<String> = b.keys.iter().map(stroke_text).collect();
+                Some((b.name?.to_string(), keys.join(" ")))
+            })
+            .collect()
     }
 
     pub fn bindings(&self) -> &[Binding] {

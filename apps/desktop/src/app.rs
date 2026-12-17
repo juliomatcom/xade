@@ -66,6 +66,7 @@ use crate::settings::backup_modal;
 use crate::settings::config::{self, Config};
 use crate::settings::keymap::{self, Action, Chord};
 use crate::settings::keymaps_modal;
+use crate::settings::settings_modal;
 use crate::settings::theme;
 use crate::ui::file_picker::{self, FilePicker};
 use crate::ui::loading;
@@ -161,6 +162,9 @@ pub struct App {
     pub pending_new_window: Option<(Option<SplitDir>, Instant)>,
     /// Restored windows still opening; one that fails is dropped quietly instead of reported.
     restoring: HashSet<Saved>,
+    /// Terminals reopened from the saved windows whose shell has not reported yet: one that
+    /// fails to start is closed and reported instead of kept with a banner.
+    restoring_terminals: HashSet<TerminalId>,
     /// The windows file whose restore waits for a provider still running its preflight.
     deferred_restore: Option<PathBuf>,
     /// True when `deferred_restore` has at least one saved window to reopen (cached once so
@@ -231,6 +235,8 @@ pub struct App {
     pub fps: crate::windows::status_bar::FpsMeter,
     pub sidebar_visible: bool,
     pub keymaps_open: bool,
+    /// The Settings window, while it is open.
+    pub settings_modal: Option<settings_modal::State>,
     pub about_open: bool,
     /// The Update dialog and how far the update has got.
     pub update_modal: crate::app::dialogs::update::UpdateModal,
@@ -421,6 +427,7 @@ impl App {
             pending_new_window: None,
             tab_drag: None,
             restoring: HashSet::new(),
+            restoring_terminals: HashSet::new(),
             deferred_restore: None,
             deferred_restore_has_saved: false,
             opening_initial_workspace: false,
@@ -463,6 +470,7 @@ impl App {
             fps: crate::windows::status_bar::FpsMeter::new(),
             sidebar_visible: true,
             keymaps_open: false,
+            settings_modal: None,
             about_open: false,
             update_modal: Default::default(),
             support_open: false,
@@ -588,6 +596,7 @@ impl App {
             pending_new_window: None,
             tab_drag: None,
             restoring: HashSet::new(),
+            restoring_terminals: HashSet::new(),
             deferred_restore: None,
             deferred_restore_has_saved: false,
             opening_initial_workspace: false,
@@ -629,6 +638,7 @@ impl App {
             fps: crate::windows::status_bar::FpsMeter::new(),
             sidebar_visible: true,
             keymaps_open: false,
+            settings_modal: None,
             about_open: false,
             update_modal: Default::default(),
             support_open: false,
@@ -821,7 +831,12 @@ impl App {
         }
         let voice_changed = (&next.voice_cli_path, &next.voice_model)
             != (&self.config.voice_cli_path, &self.config.voice_model);
+        let restore_changed = next.restore_windows != self.config.restore_windows;
         self.config = next;
+        if restore_changed {
+            // The list on disk follows: emptied when off, written from the open windows when on.
+            self.save_windows();
+        }
         if voice_changed {
             self.check_voice_engine();
         }
@@ -1248,10 +1263,25 @@ impl App {
             UiMsg::BackupValidated(result) => self.on_backup_validated(result),
             UiMsg::BackupImported(result) => self.on_backup_imported(result),
             UiMsg::TerminalReady { id, result } => {
-                if let Err(e) = &result {
-                    tracing::warn!(error = %e, "terminal shell did not start");
+                let was_restoring = self.restoring_terminals.remove(&id);
+                match (&result, was_restoring) {
+                    (Err(e), true) => {
+                        // A saved shell that cannot start has nothing to show: close it.
+                        if let Some(cwd) = self.terminals.get(id).map(|vm| vm.cwd.clone()) {
+                            tracing::warn!(error = %e, "skipping restored terminal that failed to start");
+                            self.close_terminal(id);
+                            self.report(ErrorReport::new(
+                                crate::i18n::t().app.err_restore_window,
+                                format!("{}: {e}", cwd.display()),
+                            ));
+                        }
+                    }
+                    (Err(e), false) => {
+                        tracing::warn!(error = %e, "terminal shell did not start");
+                        self.terminals.attach(id, result);
+                    }
+                    (Ok(_), _) => self.terminals.attach(id, result),
                 }
-                self.terminals.attach(id, result);
             }
             UiMsg::ShutdownDone => {
                 if let Some(quit) = &mut self.quit {

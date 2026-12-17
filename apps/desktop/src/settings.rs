@@ -5,6 +5,7 @@ pub mod backup_modal;
 pub mod config;
 pub mod keymap;
 pub mod keymaps_modal;
+pub mod settings_modal;
 pub mod theme;
 pub mod update;
 pub mod upgrade;

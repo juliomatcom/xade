@@ -397,7 +397,7 @@ pub const ZH_TW: Strings = Strings {
         keymap_find: "在目前聚焦的視窗中搜尋",
         keymap_toggle_view: "首頁／工作區",
         keymap_shortcuts: "鍵盤快捷鍵",
-        keymap_open_settings: "開啟設定（settings.json）",
+        keymap_open_settings: "開啟設定",
         keymap_close_modal: "關閉對話框",
         keymap_focus_window: "聚焦視窗 1-9",
         keymap_group_sessions: "工作階段",

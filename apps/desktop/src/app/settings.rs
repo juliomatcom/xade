@@ -361,8 +361,56 @@ impl App {
         self.config_watch.as_ref().map(|w| w.path().to_path_buf())
     }
 
-    /// Opens `settings.json` in Xade Code's own editor, focusing the window when it is already open.
+    /// The settings in effect, including a theme change still being shown.
+    pub(crate) fn latest_config(&self) -> &Config {
+        self.pending_theme
+            .as_ref()
+            .map_or(&self.config, |p| &p.config)
+    }
+
+    /// Opens the Settings window on the settings in effect; one already open keeps its edits.
     pub fn open_settings(&mut self) {
+        if self.settings_modal.is_some() {
+            return;
+        }
+        let latest = self
+            .pending_theme
+            .as_ref()
+            .map_or(&self.config, |p| &p.config);
+        self.settings_modal = Some(settings_modal::State::from_config(latest));
+    }
+
+    /// Applies the config the Settings window saved and writes it to `settings.json` off the UI
+    /// thread; the file watcher then finds nothing new to apply.
+    pub fn save_settings(&mut self, next: Config) {
+        self.change_config(next.clone());
+        self.load_preamble(false);
+        self.send_max_broadcast_hops();
+        let Some(path) = self.settings_path() else {
+            return;
+        };
+        let bridge = self.bridge.clone();
+        self.rt.spawn_blocking(move || {
+            if let Err(e) = config::save_config(&path, &next) {
+                bridge.send(UiMsg::Warn((crate::i18n::t().settings.sm_save_failed)(&e)));
+            }
+        });
+    }
+
+    /// Opens a prompt file as the Settings window shows it (relative to the data folder unless
+    /// absolute) in Xade's editor.
+    pub fn open_prompt_file(&mut self, typed: &str) {
+        let Some(dir) = self
+            .settings_path()
+            .and_then(|p| p.parent().map(Path::to_path_buf))
+        else {
+            return;
+        };
+        self.open_path(settings_modal::prompt_path(&dir, typed));
+    }
+
+    /// Opens `settings.json` in Xade Code's own editor, focusing the window when it is already open.
+    pub fn open_settings_json(&mut self) {
         if let Some(path) = self.config_watch.as_ref().map(|w| w.path().to_path_buf()) {
             self.open_path(path);
         }

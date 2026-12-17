@@ -1,6 +1,6 @@
 # Settings
 
-Xade Code reads `settings.json` from its data folder (`<data dir>/xade/`, or `XADE_DATA_DIR`). Open it with Cmd+, (Ctrl+, off macOS) or the gear at the top right; changes apply live. A key you leave out keeps its default, an unknown key is ignored, and a bad value shows a warning in the status bar and keeps every default. Right-click the gear to restore the defaults (the old file is kept as `settings.json.bak`).
+Xade Code reads `settings.json` from its data folder (`<data dir>/xade/`, or `XADE_DATA_DIR`). Cmd+, (Ctrl+, off macOS) or the gear at the top right opens the Settings window: every setting with its default and an explanation, a search across all of them, colors and shortcuts included; **Save** applies and writes your changes, **Cancel** discards them, and **Open settings.json** opens the file itself. Edits to the file apply live. A key you leave out keeps its default, an unknown key is ignored, and a bad value shows a warning in the status bar and keeps every default. Right-click the gear to restore the defaults (the old file is kept as `settings.json.bak`).
 
 ## General keys
 
@@ -12,7 +12,7 @@ Xade Code reads `settings.json` from its data folder (`<data dir>/xade/`, or `XA
 | `show_whitespace` | `true` | Mark every space (dot) and tab (dash) in file windows. Colored by `theme.whitespace`. |
 | `word_wrap` | `true` | Wrap long lines in file windows at word boundaries; `false` scrolls them sideways. |
 | `show_fps` | `false` | Show the frame rate at the right of the status bar. |
-| `restore_windows` | `true` | Reopen the session and file windows left open when Xade Code starts without a path. |
+| `restore_windows` | `true` | Reopen the windows left open (sessions, multi-sessions, files, terminals, Git, Usage and Database) when Xade Code starts without a path, in the same panes and splits. A terminal reopens as a new shell in its folder, skipped if the folder is gone. |
 | `terminal_shell` | `null` | The shell of [terminal windows](terminal.md): a program name or path (`~/` works). `null` is your `$SHELL` on macOS and Linux, and PowerShell or `cmd` on Windows. Applies to terminals opened afterwards. |
 | `shared_memory` | `true` | Shared memory: the memory note and reply tags, and `/remember` and `/forget`. `false` turns them off; the files stay on disk. |
 | `input_break_all` | `true` | The session text box breaks long words anywhere (like CSS `word-break: break-all`), saving space; `false` wraps only at word boundaries. |
@@ -127,7 +127,7 @@ While Computer Use is on, `Ctrl+Alt+Shift+K` (`⌃⌥⇧K` on macOS) works from 
 | `find` | `cmd+f` | Find in the focused window |
 | `toggle_view` | `cmd+shift+h` | Home / Workspace |
 | `shortcuts` | `cmd+k cmd+s` | Keyboard shortcuts |
-| `open_settings` | `cmd+comma` | Open settings (settings.json) |
+| `open_settings` | `cmd+comma` | Open settings |
 
 ## Theme
 

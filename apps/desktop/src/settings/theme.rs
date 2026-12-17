@@ -14,7 +14,7 @@ use serde_json::{Map, Value};
 use crate::settings::config;
 
 /// Hex of `c` as written in settings.json: `#rrggbb`, or `#rrggbbaa` when not opaque.
-fn to_hex(c: Color32) -> String {
+pub(crate) fn to_hex(c: Color32) -> String {
     // `Color32` stores premultiplied alpha; settings.json holds the straight color.
     let [r, g, b, a] = c.to_srgba_unmultiplied();
     if a == 255 {
@@ -25,7 +25,7 @@ fn to_hex(c: Color32) -> String {
 }
 
 /// `#rrggbb` or `#rrggbbaa` (the `#` is optional, any case).
-fn parse_hex(text: &str) -> Option<Color32> {
+pub(crate) fn parse_hex(text: &str) -> Option<Color32> {
     let digits = text.trim().trim_start_matches('#');
     if !matches!(digits.len(), 6 | 8) || !digits.is_ascii() {
         return None;
@@ -128,6 +128,28 @@ macro_rules! palette {
             pub fn default_entries(mode: Mode) -> Vec<(&'static str, String)> {
                 let defaults = Palette::preset(mode);
                 vec![$((stringify!($name), to_hex(defaults.$name)),)*]
+            }
+
+            /// Every color as hex, keyed as in settings.json and in the order declared.
+            pub fn entries(&self) -> Vec<(&'static str, String)> {
+                vec![$((stringify!($name), to_hex(self.$name)),)*]
+            }
+
+            /// The color named `key` (a settings.json key), if there is one.
+            pub fn color(&self, key: &str) -> Option<Color32> {
+                match key {
+                    $(stringify!($name) => Some(self.$name),)*
+                    _ => None,
+                }
+            }
+
+            /// Sets the color named `key`; false when no color has that name.
+            pub fn set_color(&mut self, key: &str, color: Color32) -> bool {
+                match key {
+                    $(stringify!($name) => self.$name = color,)*
+                    _ => return false,
+                }
+                true
             }
 
             /// `mode`'s block of settings.json: colors missing from `map` keep the preset's;

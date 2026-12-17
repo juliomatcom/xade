@@ -99,6 +99,18 @@ fn default_command() -> CommandBuilder {
     }
 }
 
+/// The program `shell` (`terminal_shell`, or `None` for the system's) starts, as a path or the
+/// name the shell is looked up by: what the Settings window shows as the shell in use.
+pub fn resolved_shell(shell: Option<&Path>) -> String {
+    let cmd = command(shell);
+    match cmd.get_argv().first() {
+        Some(program) => PathBuf::from(program),
+        None => PathBuf::from(cmd.get_shell()),
+    }
+    .to_string_lossy()
+    .into_owned()
+}
+
 /// The name of the shell `cmd` starts, for the window title.
 fn shell_name(cmd: &CommandBuilder) -> String {
     let program = match cmd.get_argv().first() {

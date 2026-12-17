@@ -354,3 +354,66 @@ fn an_app_bundle_is_told_apart_from_a_terminal_run() {
     )));
     assert!(!inside_app_bundle(Path::new("xade")));
 }
+
+/// The model table in one frame: where each preset's name starts, and the rows' cells.
+fn painted_models(app: &mut App) -> Vec<(String, egui::Pos2)> {
+    let ctx = egui::Context::default();
+    crate::settings::theme::apply(&ctx);
+    let input = egui::RawInput {
+        screen_rect: Some(egui::Rect::from_min_size(
+            egui::Pos2::ZERO,
+            egui::vec2(1280.0, 800.0),
+        )),
+        ..Default::default()
+    };
+    let mut out = Vec::new();
+    for _ in 0..2 {
+        out.clear();
+        let mut full = ctx.run_pass(input.clone(), |ctx| {
+            egui::Area::new(egui::Id::unique("voice_body"))
+                .show(ctx, |ui| crate::app::dialogs::voice::body(app, ui));
+        });
+        full.textures_delta.clear();
+        fn walk(shape: &egui::epaint::Shape, out: &mut Vec<(String, egui::Pos2)>) {
+            match shape {
+                egui::epaint::Shape::Text(t) => out.push((t.galley.job.text.clone(), t.pos)),
+                egui::epaint::Shape::Vec(v) => v.iter().for_each(|s| walk(s, out)),
+                _ => {}
+            }
+        }
+        full.shapes.iter().for_each(|c| walk(&c.shape, &mut out));
+    }
+    out
+}
+
+#[test]
+fn the_model_names_share_a_left_edge_whether_downloaded_or_not() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let (mut app, _dir) = test_app(&rt);
+    let presets = &crate::voice::models::PRESETS;
+    app.voice.engine = Some(crate::app::voice::EngineStatus {
+        downloaded: vec![presets[0].id],
+        ..Default::default()
+    });
+    let texts = painted_models(&mut app);
+    let x_of = |label: &str| {
+        texts
+            .iter()
+            .find(|(t, _)| t == label)
+            .unwrap_or_else(|| panic!("{label:?} is painted"))
+            .1
+    };
+    let first = x_of(presets[0].label);
+    for p in &presets[1..] {
+        assert!(
+            (x_of(p.label).x - first.x).abs() < 0.5,
+            "{} at {} vs {}",
+            p.label,
+            x_of(p.label).x,
+            first.x
+        );
+    }
+    // The rows stack, one under another.
+    let ys: Vec<f32> = presets.iter().map(|p| x_of(p.label).y).collect();
+    assert!(ys.windows(2).all(|w| w[0] < w[1]), "{ys:?}");
+}

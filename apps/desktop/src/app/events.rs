@@ -217,7 +217,14 @@ impl App {
         );
         let actions = ctx.input_mut(|i| keymap::poll(i, &mut self.chord, now, terminal_focused));
         for action in actions {
-            if self.schedules_modal.is_some() {
+            if self.settings_modal.is_some() {
+                // The Settings window is on top: the shortcut saves it, and the rest wait.
+                if action == Action::Save {
+                    if let Some(modal) = self.settings_modal.as_mut() {
+                        modal.request_save();
+                    }
+                }
+            } else if self.schedules_modal.is_some() {
                 // The dialog is on top: the shortcut saves there, and the rest wait.
                 if action == Action::Save {
                     self.save_in_schedules_modal();
@@ -239,6 +246,7 @@ impl App {
         if typed_help
             && self.teams_modal.is_none()
             && self.schedules_modal.is_none()
+            && self.settings_modal.is_none()
             && !ctx.egui_wants_keyboard_input()
         {
             self.keymaps_open = true;
@@ -374,8 +382,13 @@ impl App {
                 }
             }
             (Some(id), AppEventKind::Error(msg)) if self.restoring.remove(&Saved::Session(id)) => {
-                tracing::warn!(error = %msg, "skipping a window that did not reopen");
+                tracing::warn!(error = %msg, "skipping restored session that could not be opened");
                 self.drop_session(id);
+                self.finish_restore();
+                self.report(ErrorReport::new(
+                    crate::i18n::t().app.err_restore_window,
+                    msg,
+                ));
             }
             (_, AppEventKind::Error(msg)) => {
                 if let Some(modal) = self.teams_modal.as_mut() {
@@ -601,12 +614,16 @@ impl App {
             (_, AppEventKind::MultiOpenFailed { multi_id, message }) => {
                 let was_restoring = self.restoring.remove(&Saved::MultiSession(multi_id));
                 self.drop_multi_session(multi_id);
-                if !was_restoring {
-                    self.report(ErrorReport::new(
-                        crate::i18n::t().app.err_open_multi,
-                        message,
-                    ));
+                if was_restoring {
+                    tracing::warn!(error = %message, "skipping restored multi-session that could not be opened");
+                    self.finish_restore();
                 }
+                let title = if was_restoring {
+                    crate::i18n::t().app.err_restore_window
+                } else {
+                    crate::i18n::t().app.err_open_multi
+                };
+                self.report(ErrorReport::new(title, message));
             }
             (_, AppEventKind::MultiTeamMessage { multi_id, message }) => {
                 if let Some(mvm) = self.multi_sessions.get_mut(&multi_id) {

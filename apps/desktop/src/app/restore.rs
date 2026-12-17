@@ -4,7 +4,7 @@
 //! sends each to the pane it was saved in, keeps the saved tab order and active tab, and keeps
 //! the tree true to the saved splits for the panes that exist so far.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 
 use crate::windows::saved::{Saved, SavedLayout, SavedTree};
 use crate::workspace::layout::{LayoutNode, PaneId, SplitAxis, WorkspaceLayout};
@@ -14,30 +14,27 @@ pub struct RestorePlan {
     tree: Option<SavedTree>,
     /// The live pane of each saved pane, once its first window has arrived.
     slots: Vec<Option<PaneId>>,
-    /// Each saved pane's active tab.
-    active: Vec<Option<Saved>>,
-    /// Windows still to arrive: the saved pane and the position in it.
-    waiting: HashMap<Saved, (usize, usize)>,
+    /// Each saved pane's active tab, by position (two tabs can be the same window kind).
+    active: Vec<usize>,
+    /// Windows still to arrive: the saved pane and the position in it, first to come first (a
+    /// shell saved twice in one folder waits twice).
+    waiting: HashMap<Saved, VecDeque<(usize, usize)>>,
     /// Where each placed window sat in its saved pane.
     placed: HashMap<WindowKind, usize>,
 }
 
 impl RestorePlan {
     pub fn new(saved: &SavedLayout) -> Self {
-        let mut waiting = HashMap::new();
+        let mut waiting: HashMap<Saved, VecDeque<(usize, usize)>> = HashMap::new();
         for (slot, pane) in saved.panes.iter().enumerate() {
             for (i, tab) in pane.tabs.iter().enumerate() {
-                waiting.insert(tab.clone(), (slot, i));
+                waiting.entry(tab.clone()).or_default().push_back((slot, i));
             }
         }
         RestorePlan {
             tree: saved.tree.clone(),
             slots: vec![None; saved.panes.len()],
-            active: saved
-                .panes
-                .iter()
-                .map(|p| p.tabs.get(p.active).cloned())
-                .collect(),
+            active: saved.panes.iter().map(|p| p.active).collect(),
             waiting,
             placed: HashMap::new(),
         }
@@ -50,10 +47,16 @@ impl RestorePlan {
 
     /// Places `kind` (saved as `saved`) into its saved pane; false when the plan does not know it.
     pub fn place(&mut self, layout: &mut WorkspaceLayout, kind: WindowKind, saved: &Saved) -> bool {
-        let Some((slot, idx)) = self.waiting.remove(saved) else {
+        let Some(queue) = self.waiting.get_mut(saved) else {
             return false;
         };
-        let activate = self.active[slot].as_ref() == Some(saved);
+        let Some((slot, idx)) = queue.pop_front() else {
+            return false;
+        };
+        if queue.is_empty() {
+            self.waiting.remove(saved);
+        }
+        let activate = self.active[slot] == idx;
         let live = self.slots[slot].filter(|id| layout.pane(*id).is_some());
         match live {
             Some(pane) => {

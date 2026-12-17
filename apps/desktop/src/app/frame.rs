@@ -313,6 +313,7 @@ impl App {
         crate::agents::schedules::modal::show(self, &ctx);
         crate::workspace::git::modal::show(self, &ctx);
         crate::app::dialogs::help::show(self, &ctx);
+        settings_modal::show(self, &ctx);
         crate::workspace::find::show(self, &ctx);
         self.editor_modal(&ctx);
         if self.keymaps_open && keymaps_modal::show(&ctx, self.config.send_on_enter) {

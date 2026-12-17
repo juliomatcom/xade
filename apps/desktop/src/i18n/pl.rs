@@ -423,7 +423,7 @@ pub const PL: Strings = Strings {
         keymap_find: "Szukaj w aktywnym oknie",
         keymap_toggle_view: "Ekran główny / Obszar roboczy",
         keymap_shortcuts: "Skróty klawiszowe",
-        keymap_open_settings: "Otwórz ustawienia (settings.json)",
+        keymap_open_settings: "Otwórz ustawienia",
         keymap_close_modal: "Zamknij okno dialogowe",
         keymap_focus_window: "Aktywuj okno 1–9",
         keymap_group_sessions: "Sesje",

@@ -2,7 +2,8 @@
 //! them in the same panes, tab order and splits.
 //!
 //! Format `v2`: the header, then per pane `pane <active>` followed by its windows (`session
-//! <uuid>`, `multi <uuid>` or `file <path>`, one per line), then
+//! <uuid>`, `multi <uuid>`, `file <path>`, `terminal <folder>`, or `database`, `usage`, `git`,
+//! one per line), then
 //! `tree H 0.500 (L 0) (V 0.700 (L 1) (L 2))` (`L n` is pane `n`, `H` left | right, `V` top /
 //! bottom, the number is the first child's share). A file without the header is the old flat
 //! list of windows, read as one pane.
@@ -19,6 +20,11 @@ pub enum Saved {
     Session(SessionId),
     MultiSession(MultiSessionId),
     File(PathBuf),
+    /// A shell, reopened in its folder.
+    Terminal(PathBuf),
+    Database,
+    Usage,
+    Git,
 }
 
 /// Where the list lives, next to the settings file.
@@ -26,25 +32,37 @@ pub fn path(settings: &Path) -> PathBuf {
     settings.with_file_name("windows.txt")
 }
 
-/// One `session`/`multi`/`file` line.
+/// One window's line.
 fn parse_tab(line: &str) -> Option<Saved> {
+    match line.trim_end() {
+        "database" => return Some(Saved::Database),
+        "usage" => return Some(Saved::Usage),
+        "git" => return Some(Saved::Git),
+        _ => {}
+    }
     match line.split_once(' ')? {
         ("session", id) => Some(Saved::Session(SessionId(id.parse().ok()?))),
         ("multi", id) => Some(Saved::MultiSession(MultiSessionId(id.parse().ok()?))),
         ("file", p) => Some(Saved::File(PathBuf::from(p))),
+        ("terminal", p) => Some(Saved::Terminal(PathBuf::from(p))),
         _ => None,
     }
 }
 
 /// The line for a window; a path with a line break cannot be stored on one line.
 fn tab_line(w: &Saved) -> Option<String> {
+    let path_line = |kind: &str, p: &Path| {
+        let p = p.to_string_lossy();
+        (!p.contains('\n')).then(|| format!("{kind} {p}\n"))
+    };
     match w {
         Saved::Session(id) => Some(format!("session {}\n", id.0)),
         Saved::MultiSession(id) => Some(format!("multi {}\n", id.0)),
-        Saved::File(p) => {
-            let p = p.to_string_lossy();
-            (!p.contains('\n')).then(|| format!("file {p}\n"))
-        }
+        Saved::File(p) => path_line("file", p),
+        Saved::Terminal(p) => path_line("terminal", p),
+        Saved::Database => Some("database\n".into()),
+        Saved::Usage => Some("usage\n".into()),
+        Saved::Git => Some("git\n".into()),
     }
 }
 
@@ -71,6 +89,22 @@ pub enum SavedTree {
 pub struct SavedLayout {
     pub panes: Vec<SavedPane>,
     pub tree: Option<SavedTree>,
+}
+
+impl SavedPane {
+    /// Keeps the tabs `keep` says yes to, in order; `active` follows to the same tab, or to the
+    /// next one kept when its own went.
+    pub fn retain(&mut self, mut keep: impl FnMut(&Saved) -> bool) {
+        let flags: Vec<bool> = self.tabs.iter().map(&mut keep).collect();
+        let kept = flags.iter().filter(|k| **k).count();
+        let before = flags[..self.active.min(flags.len())]
+            .iter()
+            .filter(|k| **k)
+            .count();
+        let mut flags = flags.into_iter();
+        self.tabs.retain(|_| flags.next().unwrap_or(true));
+        self.active = before.min(kept.saturating_sub(1));
+    }
 }
 
 impl SavedTree {
@@ -194,7 +228,12 @@ impl SavedTree {
 impl SavedLayout {
     /// Drops empty panes, clamps `active`, and replaces a tree that does not hold every pane
     /// exactly once with a left-to-right chain.
-    pub fn normalized(self) -> SavedLayout {
+    pub fn normalized(mut self) -> SavedLayout {
+        // A window that can only be open once is kept where it first appears; shells may repeat.
+        let mut seen = std::collections::HashSet::new();
+        for pane in &mut self.panes {
+            pane.retain(|w| matches!(w, Saved::Terminal(_)) || seen.insert(w.clone()));
+        }
         let count = self.panes.len();
         let tree = self.tree.filter(|t| {
             let mut leaves = Vec::new();
@@ -257,13 +296,7 @@ fn layout_text(layout: &SavedLayout) -> String {
     // afterwards keeps `active` and the tree consistent with what is on disk.
     let mut written = layout.clone();
     for pane in &mut written.panes {
-        let kept = pane.tabs.iter().filter(|w| tab_line(w).is_some()).count();
-        let before_active = pane.tabs[..pane.active.min(pane.tabs.len())]
-            .iter()
-            .filter(|w| tab_line(w).is_some())
-            .count();
-        pane.tabs.retain(|w| tab_line(w).is_some());
-        pane.active = before_active.min(kept.saturating_sub(1));
+        pane.retain(|w| tab_line(w).is_some());
     }
     let layout = written.normalized();
     let mut text = String::from("v2\n");
@@ -376,6 +409,76 @@ mod tests {
         };
         save_layout(&file, &single).unwrap();
         assert_eq!(load_layout(&file), single);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn terminals_database_usage_and_git_round_trip_even_twice_in_one_folder() {
+        let (file, dir) = temp_file();
+        let layout = SavedLayout {
+            panes: vec![
+                pane(
+                    vec![
+                        Saved::Terminal(PathBuf::from("/tmp/a b")),
+                        Saved::Terminal(PathBuf::from("/tmp/a b")),
+                        uid_session(),
+                    ],
+                    1,
+                ),
+                pane(vec![Saved::Database, Saved::Usage, Saved::Git], 2),
+            ],
+            tree: Some(node(
+                SplitAxis::Vertical,
+                0.4,
+                SavedTree::Leaf(0),
+                SavedTree::Leaf(1),
+            )),
+        };
+        save_layout(&file, &layout).unwrap();
+        let text = std::fs::read_to_string(&file).unwrap();
+        assert!(
+            text.contains("terminal /tmp/a b\nterminal /tmp/a b\n"),
+            "{text}"
+        );
+        assert!(text.contains("database\nusage\ngit\n"), "{text}");
+        assert_eq!(load_layout(&file), layout);
+        // A folder with a line break is left out, like a file.
+        let broken = SavedLayout {
+            panes: vec![pane(
+                vec![Saved::Terminal(PathBuf::from("/a\nb")), Saved::Git],
+                0,
+            )],
+            tree: Some(SavedTree::Leaf(0)),
+        };
+        save_layout(&file, &broken).unwrap();
+        assert_eq!(load_layout(&file).panes[0].tabs, vec![Saved::Git]);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_window_that_can_open_once_is_kept_where_it_first_appears() {
+        let (file, dir) = temp_file();
+        let s = uid_session();
+        let shell = Saved::Terminal(PathBuf::from("/tmp"));
+        let layout = SavedLayout {
+            panes: vec![
+                pane(vec![Saved::Database, shell.clone(), s.clone()], 2),
+                pane(vec![Saved::Database, s.clone(), shell.clone()], 1),
+                pane(vec![Saved::Git, Saved::Git], 1),
+            ],
+            tree: None,
+        };
+        std::fs::write(&file, layout_text(&layout)).unwrap();
+        let loaded = load_layout(&file);
+        assert_eq!(loaded.panes.len(), 3);
+        assert_eq!(
+            loaded.panes[0].tabs,
+            vec![Saved::Database, shell.clone(), s]
+        );
+        assert_eq!(loaded.panes[0].active, 2);
+        assert_eq!(loaded.panes[1].tabs, vec![shell]);
+        assert_eq!(loaded.panes[1].active, 0);
+        assert_eq!(loaded.panes[2].tabs, vec![Saved::Git]);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

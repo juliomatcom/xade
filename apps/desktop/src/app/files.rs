@@ -352,7 +352,9 @@ impl App {
             TreeAction::Attach(path) => self.attach_to_chat(path),
             TreeAction::Reveal(dir) => logging::open_dir(&dir),
             TreeAction::GitChanges(dir) => self.open_git_changes_in(dir),
-            TreeAction::OpenTerminal(dir) => self.open_terminal_in(dir),
+            TreeAction::OpenTerminal(dir) => {
+                self.open_terminal_in(dir);
+            }
             TreeAction::NewFile(dir) => self.ask_name(Naming::NewFile(dir), String::new()),
             TreeAction::NewFolder(dir) => self.ask_name(Naming::NewFolder(dir), String::new()),
             TreeAction::Cut(path) => self.cut_file(path),
@@ -746,6 +748,7 @@ impl App {
         content: Result<Box<editor::Loaded>, String>,
     ) {
         let restoring = self.restoring.remove(&Saved::File(path.clone()));
+        self.finish_restore();
         // A window closed while its file was read waits for nothing.
         let Some(id) = self.editors.find_loading(&path) else {
             return;
@@ -759,7 +762,11 @@ impl App {
             Err(e) => {
                 self.close_editor(id);
                 if restoring {
-                    tracing::warn!(error = %e, "skipping a window that did not reopen");
+                    tracing::warn!(path = %path.display(), error = %e, "skipping restored file that could not be opened");
+                    self.report(ErrorReport::new(
+                        crate::i18n::t().app.err_restore_window,
+                        format!("{}: {e}", path.display()),
+                    ));
                 } else {
                     self.report(ErrorReport::new(crate::i18n::t().app.err_open_file, e));
                 }

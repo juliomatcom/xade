@@ -414,7 +414,7 @@ pub const ES: Strings = Strings {
         keymap_find: "Buscar en la ventana enfocada",
         keymap_toggle_view: "Inicio / Espacio de trabajo",
         keymap_shortcuts: "Atajos de teclado",
-        keymap_open_settings: "Abrir ajustes (settings.json)",
+        keymap_open_settings: "Abrir ajustes",
         keymap_close_modal: "Cerrar un diálogo",
         keymap_focus_window: "Enfocar ventana 1-9",
         keymap_group_sessions: "Sesiones",
