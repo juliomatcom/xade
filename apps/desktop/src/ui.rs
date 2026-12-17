@@ -8,6 +8,7 @@ pub mod image_placeholder;
 pub mod loading;
 pub mod scroll_list;
 pub mod scroll_nav;
+pub mod search_select;
 pub mod selection_menu;
 pub mod text_drag;
 pub mod working;

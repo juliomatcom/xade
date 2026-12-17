@@ -239,6 +239,117 @@ pub fn body(ui: &mut egui::Ui, data: &DiffData) {
     ui.data_mut(|d| d.insert_temp(id, h_scroll));
 }
 
+/// One line of a unified diff: a section label or a cell.
+enum Unified<'a> {
+    Sep(&'a str),
+    Code(&'a Cell),
+}
+
+/// The rows as one column, a `-` line then a `+` line where a pair differs.
+fn unified_lines(data: &DiffData) -> Vec<Unified<'_>> {
+    let mut out = Vec::with_capacity(data.rows.len());
+    for row in &data.rows {
+        match row {
+            Row::Sep(label) => out.push(Unified::Sep(label)),
+            Row::Pair(Some(l), Some(r)) if l.kind == Kind::Same && r.kind == Kind::Same => {
+                out.push(Unified::Code(r));
+            }
+            Row::Pair(l, r) => {
+                if let Some(l) = l.as_ref().filter(|l| l.kind != Kind::Same || r.is_none()) {
+                    out.push(Unified::Code(l));
+                }
+                if let Some(r) = r {
+                    out.push(Unified::Code(r));
+                }
+            }
+        }
+    }
+    out
+}
+
+/// The diff as a single column on the terminal background: line numbers, a `-` / `+` / space
+/// sign and syntax-highlighted code, scrolling both ways. For narrow spaces such as an inspector.
+/// The row of line `mark` is highlighted, and `scroll` brings it into view.
+pub fn unified_body_marked(ui: &mut egui::Ui, data: &DiffData, mark: Option<usize>, scroll: bool) {
+    let row_h = ui.text_style_height(&TextStyle::Monospace) + 4.0;
+    let code_theme = CodeTheme::from_style(ui.style());
+    let token = data
+        .path
+        .extension()
+        .or_else(|| data.path.file_name())
+        .map_or_else(String::new, |s| s.to_string_lossy().into_owned());
+    let font = TextStyle::Monospace.resolve(ui.style());
+    let char_w = ui.fonts_mut(|f| f.glyph_width(&font, 'M'));
+    let lines = unified_lines(data);
+    let longest = lines
+        .iter()
+        .map(|l| match l {
+            Unified::Code(c) => c
+                .text
+                .chars()
+                .map(|ch| if ch == '\t' { 4 } else { 1 })
+                .sum::<usize>(),
+            Unified::Sep(_) => 0,
+        })
+        .max()
+        .unwrap_or(0);
+    let width = (GUTTER + longest as f32 * char_w + END_PAD).max(ui.available_width());
+    ui.painter()
+        .rect_filled(ui.available_rect_before_wrap(), 0.0, theme::bg_terminal());
+    ui.spacing_mut().item_spacing.y = 0.0;
+    // The marked row: the new side of the line when the diff has one, else its old side.
+    let marked = mark.and_then(|n| {
+        let of = |kinds: &[Kind]| {
+            lines.iter().position(
+                |l| matches!(l, Unified::Code(c) if c.line_no == n && kinds.contains(&c.kind)),
+            )
+        };
+        of(&[Kind::Add, Kind::Same]).or_else(|| of(&[Kind::Del]))
+    });
+    let mut area = egui::ScrollArea::both()
+        .id_salt(("unified_rows", &data.path))
+        .auto_shrink([false, false]);
+    if let (true, Some(i)) = (scroll, marked) {
+        area = area.vertical_scroll_offset((i as f32 - 2.0).max(0.0) * row_h);
+    }
+    area.show_rows(ui, row_h, lines.len(), |ui, range| {
+        let first = range.start;
+        for (offset, line) in lines[range].iter().enumerate() {
+            let (rect, _) = ui.allocate_exact_size(egui::vec2(width, row_h), egui::Sense::hover());
+            if marked == Some(first + offset) {
+                ui.painter()
+                    .rect_filled(rect, 0.0, theme::bg_row_selected());
+            }
+            match line {
+                Unified::Sep(label) => {
+                    ui.painter().text(
+                        rect.left_center(),
+                        egui::Align2::LEFT_CENTER,
+                        label,
+                        TextStyle::Small.resolve(ui.style()),
+                        theme::text_muted(),
+                    );
+                }
+                Unified::Code(cell) => {
+                    paint_cell(ui, rect, Some(cell), &token, &code_theme, 0.0);
+                    let (sign, color) = match cell.kind {
+                        Kind::Add => ("+", theme::ok()),
+                        Kind::Del => ("-", theme::danger()),
+                        Kind::Same => (" ", theme::text_muted()),
+                    };
+                    ui.painter().text(
+                        egui::pos2(rect.left() + 6.0, rect.center().y),
+                        egui::Align2::LEFT_CENTER,
+                        sign,
+                        font.clone(),
+                        color,
+                    );
+                }
+            }
+        }
+    });
+}
+
 /// The horizontal bar: a square track with a thumb to drag, and a click on the track puts the
 /// thumb under the pointer. Returns the new offset.
 fn h_scroll_bar(

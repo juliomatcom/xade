@@ -142,6 +142,8 @@ enum Action {
     OpenInXade(PathBuf),
     /// Review the uncommitted changes of this session with this provider.
     Review(SessionId, ProviderId),
+    /// Show the blast radius of the repo's changes.
+    Blast,
 }
 
 /// Draws the modal while `app.git_modal` is set.
@@ -190,6 +192,11 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                 }
             }
         }
+        Action::Blast => {
+            if let Some(dir) = app.git_modal.as_ref().map(|m| m.dir.clone()) {
+                app.open_blast_for_repo(dir);
+            }
+        }
         Action::Review(session, by) => {
             app.git_modal = None;
             app.open_review_for(session, by);
@@ -236,6 +243,10 @@ fn header(ui: &mut egui::Ui, modal: &GitModal, review: Option<&ReviewTarget>, ac
                 if let Some(by) = crate::windows::session::review_menu_button(ui, providers) {
                     *action = Action::Review(*session, by);
                 }
+            }
+            // Right-to-left: drawn after Review, it sits just before it.
+            if crate::windows::blast_radius::open_button(ui, true) {
+                *action = Action::Blast;
             }
         });
     });

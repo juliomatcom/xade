@@ -59,16 +59,25 @@ fn button<'a>(
     ui.query_by_role_and_label(Role::Button, label)
 }
 
+/// Opens the Git window from the menu.
+fn open_git_window(x: &mut Xade) {
+    let w = &xade::i18n::EN.windows;
+    x.ui.get_by_label(xade::icons::MENU).click();
+    x.settle();
+    x.ui.get_by_label(&xade::icons::with(xade::icons::GIT_BRANCH, w.menu_git))
+        .click();
+    x.settle();
+}
+
 /// With no click anywhere, the selected workspace is searched for repositories once the app has
-/// started; the status bar's Git button opens a window listing them (the nested one under its
+/// started; the menu's Git entry opens a window listing them (the nested one under its
 /// parent) and a note for the symlink that leaves the workspace, which is not followed. A click
 /// on a repository opens its changes, and on a changed file opens them with that file selected.
 #[test]
 fn the_git_window_lists_the_repos_found_at_start_and_opens_their_changes() {
     let mut x = Xade::start_prepared(&[("readme.txt", "hi")], [1280.0, 800.0], seed);
     let w = &xade::i18n::EN.windows;
-    x.ui.get_by_role_and_label(Role::Button, w.bar_git_window_tip)
-        .click();
+    open_git_window(&mut x);
     x.wait_up_to(Duration::from_secs(30), "the repos found at start", |ui| {
         button(ui, "proj").is_some() && button(ui, "vendor/inner").is_some()
     });
@@ -130,14 +139,12 @@ fn an_unselected_workspace_is_scanned_when_it_is_clicked() {
             is_open: true,
         }))
         .unwrap();
-    let w = &xade::i18n::EN.windows;
     // The write is queued behind the writer thread, so read again until it shows.
     x.wait_for("the second workspace", |ui| {
         ui.state().refresh_workspaces();
         ui.state().home.workspaces.len() == 2
     });
-    x.ui.get_by_role_and_label(Role::Button, w.bar_git_window_tip)
-        .click();
+    open_git_window(&mut x);
     x.wait_up_to(
         Duration::from_secs(30),
         "the selected workspace's repos",

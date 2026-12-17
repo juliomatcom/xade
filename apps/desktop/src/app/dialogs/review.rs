@@ -295,7 +295,12 @@ impl App {
     }
 
     /// Remembers the choice and writes the file off the UI thread.
-    fn remember_review_choice(&mut self, provider: ProviderId, model_id: String, effort: Effort) {
+    pub(crate) fn remember_review_choice(
+        &mut self,
+        provider: ProviderId,
+        model_id: String,
+        effort: Effort,
+    ) {
         self.review_prefs.insert(provider, (model_id, effort));
         let (path, prefs) = (self.review_prefs_path.clone(), self.review_prefs.clone());
         self.rt.spawn_blocking(move || {
@@ -304,6 +309,79 @@ impl App {
             }
         });
     }
+}
+
+/// The model and effort pickers side by side, each taking half the dialog's content width. Shared
+/// by every dialog that asks which model a read-only run uses; changing the model resets an
+/// effort it does not offer.
+pub fn pickers(
+    ui: &mut egui::Ui,
+    models: &[ModelOption],
+    fallback: &[Effort],
+    model_id: &mut String,
+    effort: &mut Effort,
+) {
+    let t = &crate::i18n::t().app;
+    let ct = &crate::i18n::t().chat;
+    let efforts = effort_choices(models, model_id, fallback);
+    let show_effort = efforts.iter().any(|e| *e != Effort::Default);
+    let effort_width = 130.0;
+    let model_width = if show_effort {
+        MIN_WIDTH - effort_width - ui.spacing().item_spacing.x
+    } else {
+        MIN_WIDTH
+    };
+    ui.horizontal_top(|ui| {
+        if !models.is_empty() {
+            ui.vertical(|ui| {
+                ui.label(RichText::new(t.review_modal_model).color(theme::text_muted()));
+                let options: Vec<crate::ui::search_select::SearchOption<'_>> = models
+                    .iter()
+                    .map(|m| crate::ui::search_select::SearchOption {
+                        id: &m.id,
+                        label: &m.label,
+                        tooltip: None,
+                    })
+                    .collect();
+                let changed = crate::ui::search_select::SearchSelect {
+                    id: ui.make_persistent_id("review_model"),
+                    placeholder: "",
+                    search_hint: ct.model_search_hint,
+                    empty_text: ct.model_search_empty,
+                    hover_text: None,
+                    width: model_width,
+                    max_width: None,
+                    popup_width: model_width.max(320.0),
+                    allow_custom: false,
+                    monospace: false,
+                    icon: None,
+                }
+                .show_options(ui, &options, model_id, |_| false);
+                if changed && !effort_choices(models, model_id, fallback).contains(effort) {
+                    *effort = Effort::Default;
+                }
+            });
+        }
+        let efforts = effort_choices(models, model_id, fallback);
+        if efforts.iter().any(|e| *e != Effort::Default) {
+            ui.vertical(|ui| {
+                ui.label(RichText::new(t.review_modal_effort).color(theme::text_muted()));
+                egui::ComboBox::from_id_salt("review_effort")
+                    .selected_text(effort_label(*effort))
+                    .width(effort_width)
+                    .show_ui(ui, |ui| {
+                        for e in &efforts {
+                            if ui
+                                .selectable_label(*effort == *e, effort_label(*e))
+                                .clicked()
+                            {
+                                *effort = *e;
+                            }
+                        }
+                    });
+            });
+        }
+    });
 }
 
 /// Draws the dialog when open. Start review sends the review and saves the choice; Cancel, Esc
@@ -329,10 +407,6 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
         return;
     };
     let session_id = modal.session_id;
-    let selected = models
-        .iter()
-        .find(|m| m.id == modal.model_id)
-        .map_or_else(|| modal.model_id.clone(), |m| m.label.clone());
     let fallback = p.effort_levels();
     let (mut start, mut cancel) = (false, false);
     let resp = crate::ui::modal(ctx, egui::Id::unique("review_diff_modal")).show(ctx, |ui| {
@@ -357,52 +431,13 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
         };
         ui.label(RichText::new(line).color(theme::text_muted()));
         ui.add_space(10.0);
-        // Model and effort side by side, each taking half the dialog's content width.
-        let combo_width = (MIN_WIDTH - ui.spacing().item_spacing.x) / 2.0;
-        ui.horizontal_top(|ui| {
-            if !models.is_empty() {
-                ui.vertical(|ui| {
-                    ui.label(RichText::new(t.review_modal_model).color(theme::text_muted()));
-                    egui::ComboBox::from_id_salt("review_model")
-                        .selected_text(selected)
-                        .width(combo_width)
-                        .show_ui(ui, |ui| {
-                            for m in &models {
-                                let picked = ui
-                                    .selectable_label(modal.model_id == m.id, &m.label)
-                                    .clicked();
-                                if picked && modal.model_id != m.id {
-                                    modal.model_id = m.id.clone();
-                                    if !effort_choices(&models, &m.id, &fallback)
-                                        .contains(&modal.effort)
-                                    {
-                                        modal.effort = Effort::Default;
-                                    }
-                                }
-                            }
-                        });
-                });
-            }
-            let efforts = effort_choices(&models, &modal.model_id, &fallback);
-            if efforts.iter().any(|e| *e != Effort::Default) {
-                ui.vertical(|ui| {
-                    ui.label(RichText::new(t.review_modal_effort).color(theme::text_muted()));
-                    egui::ComboBox::from_id_salt("review_effort")
-                        .selected_text(effort_label(modal.effort))
-                        .width(combo_width)
-                        .show_ui(ui, |ui| {
-                            for e in &efforts {
-                                if ui
-                                    .selectable_label(modal.effort == *e, effort_label(*e))
-                                    .clicked()
-                                {
-                                    modal.effort = *e;
-                                }
-                            }
-                        });
-                });
-            }
-        });
+        pickers(
+            ui,
+            &models,
+            &fallback,
+            &mut modal.model_id,
+            &mut modal.effort,
+        );
         if modal.session_files > 0 {
             ui.add_space(10.0);
             let line = if modal.whole_tree {

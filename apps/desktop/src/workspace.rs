@@ -1,5 +1,6 @@
 //! Workspace view: one `egui::Window` per open session or editor, auto-tiled into a grid.
 
+pub mod blast_radius;
 pub mod diff;
 pub mod editor;
 pub mod file_ops;
@@ -28,6 +29,7 @@ use crate::app::{App, SessionVm};
 use crate::chat::media::MediaCache;
 use crate::settings::config::SendMode;
 use crate::settings::theme;
+use crate::windows::blast_radius_window::{self as blast_radius_window, BlastWindowVm};
 use crate::windows::database::{self, DatabaseVm};
 use crate::windows::git::{self as git_window, GitWindowVm};
 use crate::windows::guide::{self, GuideVm};
@@ -75,6 +77,8 @@ pub enum WindowKind {
     Usage,
     /// The git repositories of the workspaces and what changed in them.
     Git,
+    /// The impact schematic of a repo's changes.
+    BlastRadius,
 }
 
 impl WindowKind {
@@ -87,7 +91,8 @@ impl WindowKind {
             | WindowKind::Guide
             | WindowKind::Database
             | WindowKind::Usage
-            | WindowKind::Git => None,
+            | WindowKind::Git
+            | WindowKind::BlastRadius => None,
         }
     }
 }
@@ -110,6 +115,7 @@ enum Taken {
     Database(Box<DatabaseVm>),
     Usage(Box<UsageVm>),
     Git(Box<GitWindowVm>),
+    Blast(Box<BlastWindowVm>),
 }
 
 /// What session views need from `App` while their `SessionVm` is borrowed out of it.
@@ -223,6 +229,11 @@ fn tab_infos(app: &App, tabs: &[WindowKind]) -> Vec<TabInfo> {
                     (tu.title.to_string(), TabIcon::Usage, tu.close)
                 }
                 WindowKind::Git => (tw.gw_title.to_string(), TabIcon::Git, tw.gw_close),
+                WindowKind::BlastRadius => (
+                    tw.blast_tab_radius.to_string(),
+                    TabIcon::BlastRadius,
+                    tw.bw_close,
+                ),
             };
             TabInfo {
                 kind,
@@ -452,6 +463,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     let mut edit_team = None;
     let mut promote_multi = None;
     let mut review = None;
+    let mut blast = None;
     for (i, pane_id) in pane_ids.iter().enumerate() {
         let pane_id = *pane_id;
         let Some(pane) = app.layout.pane_mut(pane_id) else {
@@ -501,6 +513,9 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                 WindowKind::Database => app.database.take().map(|vm| Taken::Database(Box::new(vm))),
                 WindowKind::Usage => app.usage.take().map(|vm| Taken::Usage(Box::new(vm))),
                 WindowKind::Git => app.git_window.take().map(|vm| Taken::Git(Box::new(vm))),
+                WindowKind::BlastRadius => {
+                    app.blast_window.take().map(|vm| Taken::Blast(Box::new(vm)))
+                }
             }
         };
         let mut taken = taken;
@@ -511,6 +526,11 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             tab_size: app.config.tab_size,
         };
         let focused = app.layout.focused_pane == Some(pane_id);
+        let (git_chat_label, git_ai) = if kind == WindowKind::BlastRadius {
+            (app.blast_chat_label(), app.review_targets())
+        } else {
+            (None, Vec::new())
+        };
         let env = env!(
             app,
             &fork_targets,
@@ -556,7 +576,8 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             | WindowKind::Guide
             | WindowKind::Database
             | WindowKind::Usage
-            | WindowKind::Git => theme::bg_window(),
+            | WindowKind::Git
+            | WindowKind::BlastRadius => theme::bg_window(),
             WindowKind::Editor(_) | WindowKind::Terminal(_) => theme::bg_file(),
         };
         let win = window(wid, fill, collapsed, movable, area, applying, default_pos);
@@ -614,6 +635,17 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                         };
                         out = git_window::show(ui, vm, &view);
                     }
+                    Some(Taken::Blast(vm)) => {
+                        let view = blast_radius_window::BlastView {
+                            chat_target_label: git_chat_label.clone(),
+                            ai_providers: git_ai.clone(),
+                            workspaces: &app.home.workspaces,
+                            scope: app.home.scope,
+                            scans: &app.git_scans,
+                            git: &app.git,
+                        };
+                        out = blast_radius_window::show(ui, vm, &view);
+                    }
                 }
             })
         }));
@@ -640,6 +672,9 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                     }
                     (Some(Taken::Usage(vm)), WindowKind::Usage) => app.usage = Some(*vm),
                     (Some(Taken::Git(vm)), WindowKind::Git) => app.git_window = Some(*vm),
+                    (Some(Taken::Blast(vm)), WindowKind::BlastRadius) => {
+                        app.blast_window = Some(*vm);
+                    }
                     _ => {}
                 }
                 resume_unwind(payload)
@@ -731,6 +766,17 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         if let (Some(by), WindowKind::Session(id)) = (out.review, kind) {
             review = Some((id, by));
         }
+        if let Some((member_sid, turn)) = out.blast.take() {
+            match kind {
+                WindowKind::Session(id) => blast = Some((id, turn)),
+                WindowKind::MultiSession(_) => {
+                    if let Some(sid) = member_sid {
+                        blast = Some((sid, turn));
+                    }
+                }
+                _ => {}
+            }
+        }
         if let (Some(title), WindowKind::Session(id)) = (out.rename.as_deref(), kind) {
             renames.push((id, title.to_string()));
         }
@@ -813,6 +859,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             Some(Taken::Database(vm)) => app.database = Some(*vm),
             Some(Taken::Usage(vm)) => app.usage = Some(*vm),
             Some(Taken::Git(vm)) => app.git_window = Some(*vm),
+            Some(Taken::Blast(vm)) => app.blast_window = Some(*vm),
         }
     }
     for job in highlights {
@@ -908,6 +955,9 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     }
     if let Some(id) = promote_multi {
         app.open_promote_multi(id);
+    }
+    if let Some((id, turn)) = blast {
+        app.open_blast_for_session(id, turn);
     }
     if let Some((id, by)) = review {
         app.open_review_modal(id, by);

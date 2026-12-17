@@ -65,48 +65,57 @@ pub(super) fn controls(ui: &mut egui::Ui, vm: &mut SessionVm, env: &Env) -> bool
             )
             .on_hover_text(provider.map_or(t.composer_agent, |p| p.display_name()));
         }
-        let current = models
+        let options: Vec<crate::ui::search_select::SearchOption<'_>> = models
             .iter()
-            .find(|m| m.id == vm.session.model_id)
-            .map_or(vm.session.model_id.clone(), |m| m.label.clone());
-        egui::ComboBox::from_id_salt(("model", id))
-            .selected_text(current)
-            .width(110.0)
-            .show_ui(ui, |ui| {
-                for m in &models {
-                    let mut resp = ui.selectable_label(vm.session.model_id == m.id, &m.label);
-                    if let Some(tip) = model_tooltip(m) {
-                        resp = resp.on_hover_text(tip);
-                    }
-                    let picked = resp.clicked();
-                    if picked && vm.session.model_id != m.id {
-                        vm.session.model_id = m.id.clone();
-                        let _ = env.cmd_tx.send(ManagerCmd::SetModel {
-                            session_id: id,
-                            model_id: m.id.clone(),
-                        });
-                        let supported = effort_choices(&models, &m.id, &fallback);
-                        let effort = reconcile_effort(vm.session.effort, &supported);
-                        if effort != vm.session.effort {
-                            vm.session.effort = effort;
-                            let _ = env.cmd_tx.send(ManagerCmd::SetEffort {
-                                session_id: id,
-                                effort,
-                            });
-                        }
-                    }
+            .map(|m| crate::ui::search_select::SearchOption {
+                id: &m.id,
+                label: &m.label,
+                tooltip: model_tooltip(m),
+            })
+            .collect();
+        let mut chosen = vm.session.model_id.clone();
+        let changed = crate::ui::search_select::SearchSelect {
+            id: ui.make_persistent_id(("model", id)),
+            placeholder: "",
+            search_hint: t.model_search_hint,
+            empty_text: t.model_search_empty,
+            hover_text: None,
+            width: 110.0,
+            max_width: Some(180.0),
+            popup_width: 340.0,
+            allow_custom: false,
+            monospace: false,
+            icon: None,
+        }
+        .show_options(ui, &options, &mut chosen, |ui| {
+            if vm.session.provider_id == ProviderId::Local {
+                ui.separator();
+                if ui
+                    .selectable_label(false, t.composer_manage_local)
+                    .clicked()
+                {
+                    crate::agents::local_models::request_open(ui.ctx());
+                    return true;
                 }
-                if vm.session.provider_id == ProviderId::Local {
-                    ui.separator();
-                    if ui
-                        .selectable_label(false, t.composer_manage_local)
-                        .clicked()
-                    {
-                        crate::agents::local_models::request_open(ui.ctx());
-                        ui.close();
-                    }
-                }
+            }
+            false
+        });
+        if changed && vm.session.model_id != chosen {
+            vm.session.model_id = chosen.clone();
+            let _ = env.cmd_tx.send(ManagerCmd::SetModel {
+                session_id: id,
+                model_id: chosen.clone(),
             });
+            let supported = effort_choices(&models, &chosen, &fallback);
+            let effort = reconcile_effort(vm.session.effort, &supported);
+            if effort != vm.session.effort {
+                vm.session.effort = effort;
+                let _ = env.cmd_tx.send(ManagerCmd::SetEffort {
+                    session_id: id,
+                    effort,
+                });
+            }
+        }
         egui::ComboBox::from_id_salt(("effort", id))
             .selected_text(effort_label(vm.session.effort))
             .width(80.0)

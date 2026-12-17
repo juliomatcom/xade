@@ -10,7 +10,6 @@ use crate::app::dialogs::update::UpdatePhase;
 use crate::app::App;
 use crate::settings::{keymap, theme, update};
 use crate::ui::controls;
-use crate::ui::icons;
 
 /// Side of the GitHub mark at the right edge.
 const GITHUB_SIZE: f32 = 18.0;
@@ -134,8 +133,6 @@ pub enum Click {
     None,
     Status,
     Git,
-    /// The icon that opens the Git window.
-    GitWindow,
     Support,
     Update,
 }
@@ -192,23 +189,6 @@ pub fn show(app: &App, ui: &mut egui::Ui) -> Click {
             });
         });
     clicked
-}
-
-/// The icon and label before the git section that opens the Git window.
-fn git_window_button(ui: &mut egui::Ui, label: &str, tip: &str) -> bool {
-    let resp = ui.add(
-        egui::Label::new(
-            RichText::new(icons::with(icons::GIT_BRANCH, label))
-                .small()
-                .color(theme::text_muted()),
-        )
-        .selectable(false)
-        .sense(egui::Sense::click()),
-    );
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tip));
-    resp.on_hover_cursor(egui::CursorIcon::PointingHand)
-        .on_hover_text(tip)
-        .clicked()
 }
 
 /// GitHub's mark, opening the Support Xade Code modal.
@@ -331,10 +311,6 @@ fn left(app: &App, ui: &mut egui::Ui) -> Click {
         ui.label(muted(warning.to_string()));
     }
     let Some(dir) = app.active_dir() else {
-        // Reachable with or without a directory.
-        if git_window_button(ui, t.bar_git_repos, t.bar_git_window_tip) {
-            clicked = Click::GitWindow;
-        }
         ui.label(muted(t.bar_no_directory.into()));
         return clicked;
     };
@@ -343,9 +319,6 @@ fn left(app: &App, ui: &mut egui::Ui) -> Click {
         |n| n.to_string_lossy().into_owned(),
     );
     ui.label(muted(name));
-    if git_window_button(ui, t.bar_git_repos, t.bar_git_window_tip) {
-        clicked = Click::GitWindow;
-    }
     match app.git.get(&dir) {
         None => {}
         Some(GitState::NotARepo) => {
@@ -784,15 +757,8 @@ mod tests {
             );
         }
         let at = |what: &dyn Fn(&str) -> bool| rects.iter().position(|(t, _)| what(t)).unwrap();
-        let (name, glyph, git) = (
-            at(&|t| t == long),
-            at(&|t| t.starts_with(icons::GIT_BRANCH)),
-            at(&|t| t.starts_with("git: ")),
-        );
-        assert!(
-            name < glyph && glyph < git,
-            "the button sits before the git section"
-        );
+        let (name, git) = (at(&|t| t == long), at(&|t| t.starts_with("git: ")));
+        assert!(name < git, "the provider leads the git section");
         let last = rects.last().unwrap();
         assert!(last.1.max.x <= w, "{last:?}");
         assert!(provider.1.min.x < 40.0, "{provider:?}");
@@ -852,12 +818,6 @@ mod tests {
             (badge.center().x - w / 2.0).abs() < 40.0,
             "badge should sit near the center: {badge:?}"
         );
-        // The Git window button leads the git section on the left, clear of the badge.
-        let (_, git) = texts
-            .iter()
-            .find(|(t, _)| t.starts_with(icons::GIT_BRANCH))
-            .expect("git window button drawn");
-        assert!(git.max.x <= badge.min.x, "{git:?} overlaps {badge:?}");
         if let Some((_, fps)) = texts.iter().find(|(t, _)| t.ends_with("fps")) {
             assert!(badge.max.x <= fps.min.x + 0.5, "{badge:?} overlaps {fps:?}");
         }

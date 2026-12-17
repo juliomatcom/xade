@@ -8,6 +8,7 @@
 //! and a new one is proven by breaking the feature and watching it fail.
 
 mod backup;
+mod blast_radius;
 mod chat;
 mod computer_use;
 mod fake_provider;

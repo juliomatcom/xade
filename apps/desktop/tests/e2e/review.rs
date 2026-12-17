@@ -55,7 +55,7 @@ fn a_review_lands_in_the_chat_and_reaches_the_sessions_model_with_the_next_messa
         ui.query_by_label(title.as_str()).is_some()
     });
     assert!(
-        x.ui.query_by_label("Fake model").is_some(),
+        x.ui.query_all_by_label("Fake model").next().is_some(),
         "the default model"
     );
     assert!(
@@ -174,7 +174,7 @@ fn a_review_lands_in_the_chat_and_reaches_the_sessions_model_with_the_next_messa
     x.ui.get_by_label("Review with Fake").click();
     x.settle();
     assert!(x.ui.query_by_label(title.as_str()).is_some());
-    assert!(x.ui.query_by_label("Fake model").is_some());
+    assert!(x.ui.query_all_by_label("Fake model").next().is_some());
     x.press(Modifiers::NONE, Key::Escape);
     x.settle();
     assert!(

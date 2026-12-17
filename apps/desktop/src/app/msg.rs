@@ -153,6 +153,34 @@ pub enum UiMsg {
         rel: String,
         result: Result<DiffData, String>,
     },
+    /// The result of a Blast Radius analysis (with precomputed layout and fingerprint); `gen` is
+    /// the generation of the host's `start`.
+    BlastRadiusResult {
+        target: BlastTarget,
+        gen: u64,
+        result: Result<
+            (
+                crate::workspace::blast_radius::BlastGraph,
+                crate::workspace::blast_radius::layout::SchematicLayout,
+                crate::workspace::blast_radius::layout::FilterState,
+                u64,
+            ),
+            crate::workspace::blast_radius::BlastError,
+        >,
+    },
+    /// The answer of an AI review of a Blast Radius graph: dropped unless `gen` and the graph it
+    /// was asked about (`graph_fp`) are still current.
+    BlastAiResult {
+        target: BlastTarget,
+        gen: u64,
+        graph_fp: u64,
+        result: Result<xade_runtime::ExtractOutput, String>,
+    },
+    /// The branches the Git tab's source picker offers.
+    BlastBranches {
+        gen: u64,
+        branches: Vec<String>,
+    },
     /// The files the quick-open listed, one list per root.
     PickerFiles {
         roots: Vec<PathBuf>,

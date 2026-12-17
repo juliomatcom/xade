@@ -27,7 +27,7 @@ pub(crate) type Throwaways = Arc<Mutex<HashSet<String>>>;
 /// What a throwaway turn gave: the assistant's text and what the turn spent (all zero when the
 /// provider reports no usage).
 #[derive(Debug, Clone)]
-pub(crate) struct ExtractOutput {
+pub struct ExtractOutput {
     pub text: String,
     pub usage: UsageTotals,
 }

@@ -1,0 +1,116 @@
+//! The dialog that asks which model and thinking effort a Blast Radius AI review runs on. It
+//! shares its pickers and its `review_prefs.json` choice with the diff review dialog.
+
+use egui::RichText;
+use xade_core::{Effort, ProviderId};
+
+use crate::app::blast::BlastTarget;
+use crate::app::dialogs::review::{initial_choice, pickers};
+use crate::app::App;
+use crate::chat::conversation;
+use crate::settings::theme;
+
+/// The open dialog: an AI review of what `target` shows by `provider`, with the choice so far.
+pub struct BlastAiModal {
+    pub target: BlastTarget,
+    pub provider: ProviderId,
+    pub model_id: String,
+    pub effort: Effort,
+}
+
+impl App {
+    /// Opens the dialog for an AI review by `provider`, on the choice saved for reviews.
+    pub fn open_blast_ai_modal(&mut self, target: BlastTarget, provider: ProviderId) {
+        let Some(p) = self.provider(provider) else {
+            return;
+        };
+        let (model_id, effort) = initial_choice(
+            &p.models(),
+            &p.effort_levels(),
+            p.default_model(),
+            self.review_prefs.get(&provider),
+        );
+        self.blast_ai_modal = Some(BlastAiModal {
+            target,
+            provider,
+            model_id,
+            effort,
+        });
+    }
+}
+
+/// Draws the dialog when open. Run starts the review and saves the choice; Cancel, Esc or a click
+/// outside drops it. It also goes when the host closed, has nothing to review or already waits
+/// for an answer.
+pub fn show(app: &mut App, ctx: &egui::Context) {
+    let Some(modal) = app.blast_ai_modal.as_ref() else {
+        return;
+    };
+    let (target, provider) = (modal.target, modal.provider);
+    let t = &crate::i18n::t().windows;
+    let line = app
+        .blast_state_ref(target)
+        .filter(|s| !s.ai.running)
+        .and_then(|s| s.graph.as_ref())
+        .map(|g| {
+            let v = &g.verdict;
+            (t.blast_ai_dialog_context)(
+                &g.source_label,
+                v.modified_count,
+                v.reference_count,
+                v.signature_breaks,
+            )
+        });
+    let (Some(line), Some(p)) = (line, app.provider(provider).cloned()) else {
+        app.blast_ai_modal = None;
+        return;
+    };
+    let (models, fallback, name) = (p.models(), p.effort_levels(), p.display_name());
+    let Some(modal) = app.blast_ai_modal.as_mut() else {
+        return;
+    };
+    let (mut run, mut cancel) = (false, false);
+    let resp = crate::ui::modal(ctx, egui::Id::unique("blast_ai_modal")).show(ctx, |ui| {
+        ui.set_min_width(520.0);
+        ui.horizontal(|ui| {
+            if let Some(tex) = conversation::cli_symbol(ui.ctx(), provider) {
+                ui.add(
+                    egui::Image::new(&tex)
+                        .tint(conversation::symbol_tint(provider))
+                        .fit_to_exact_size(egui::vec2(18.0, 18.0)),
+                );
+            }
+            ui.label(theme::title((t.blast_ai_dialog_title)(name), 18.0));
+        });
+        ui.add_space(6.0);
+        ui.label(RichText::new(line).color(theme::text_muted()));
+        ui.add_space(10.0);
+        pickers(
+            ui,
+            &models,
+            &fallback,
+            &mut modal.model_id,
+            &mut modal.effort,
+        );
+        ui.add_space(12.0);
+        crate::ui::modal_actions(ui, |ui| {
+            run = ui
+                .add(
+                    egui::Button::new(RichText::new(t.blast_ai_dialog_run).color(theme::bg_app()))
+                        .fill(theme::accent()),
+                )
+                .clicked();
+            cancel = ui.button(crate::i18n::t().app.dialog_cancel).clicked();
+        });
+    });
+    // Enter runs, unless a picker is open.
+    let enter = ctx.input(|i| i.key_pressed(egui::Key::Enter)) && !egui::Popup::is_any_open(ctx);
+    if run || enter {
+        let (model_id, effort) = (modal.model_id.clone(), modal.effort);
+        app.blast_ai_modal = None;
+        app.start_blast_ai(target, provider, model_id.clone(), effort);
+        app.remember_review_choice(provider, model_id, effort);
+    } else if cancel || resp.should_close() {
+        app.blast_ai_modal = None;
+    }
+}

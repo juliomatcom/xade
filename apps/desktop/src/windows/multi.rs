@@ -223,6 +223,9 @@ pub fn show(
                 if let Some(member) = members.get_mut(&sid) {
                     member_subbar(ui, member, env);
                     out.open_file = conversation::show(ui, member, md_cache, env.media, &handles);
+                    if let Some(turn) = member.blast_request.take() {
+                        out.blast = Some((Some(sid), turn));
+                    }
                 }
             }
         });

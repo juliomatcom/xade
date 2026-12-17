@@ -536,7 +536,13 @@ pub fn update(app: &mut App, ctx: &egui::Context) {
         Some(WindowKind::Terminal(id)) => {
             app.terminals.get(id).map_or(0, |vm| vm.shared.revision())
         }
-        Some(WindowKind::Guide | WindowKind::Database | WindowKind::Usage | WindowKind::Git)
+        Some(
+            WindowKind::Guide
+            | WindowKind::Database
+            | WindowKind::Usage
+            | WindowKind::Git
+            | WindowKind::BlastRadius,
+        )
         | None => 0,
     };
     let key: MatchKey = (f.query.clone(), target, tab, revision);
@@ -583,7 +589,11 @@ pub fn update(app: &mut App, ctx: &egui::Context) {
                 app.terminals.get(id).map(|vm| vm.find_rows(&f.query))
             }
             Some(
-                WindowKind::Guide | WindowKind::Database | WindowKind::Usage | WindowKind::Git,
+                WindowKind::Guide
+                | WindowKind::Database
+                | WindowKind::Usage
+                | WindowKind::Git
+                | WindowKind::BlastRadius,
             )
             | None => None,
         };

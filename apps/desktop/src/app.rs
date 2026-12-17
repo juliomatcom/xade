@@ -4,6 +4,7 @@ pub mod dialogs;
 pub mod errors;
 pub mod voice;
 
+mod blast;
 mod database;
 mod events;
 mod files;
@@ -86,7 +87,9 @@ use crate::workspace::terminal::{pty, TerminalId, TerminalVm, Terminals};
 use crate::workspace::{Tiling, WindowKind};
 use crate::{logging, workspace};
 
+use crate::windows::blast_radius_window::BlastWindowVm;
 use crate::windows::git::GitWindowVm;
+use blast::BlastTarget;
 pub use files::{CutFile, FileChange};
 #[cfg(test)]
 use frame::drop_target;
@@ -211,6 +214,8 @@ pub struct App {
     pub git_changed: HashMap<PathBuf, HashSet<PathBuf>>,
     /// The Git window, while it is open.
     pub git_window: Option<GitWindowVm>,
+    /// The Blast Radius window, when open.
+    pub blast_window: Option<BlastWindowVm>,
     /// What the repo scan of each workspace found.
     pub git_scans: HashMap<WorkspaceId, GitScan>,
     git_scan_gen: u64,
@@ -255,6 +260,10 @@ pub struct App {
     pub git_modal: Option<crate::workspace::git::modal::GitModal>,
     git_list_gen: u64,
     git_diff_gen: u64,
+    /// The Blast Radius quick modal, when open.
+    pub blast_modal: Option<blast::BlastRadiusModal>,
+    /// The running Blast Radius analyses.
+    blast: blast::BlastTasks,
     /// Monotonic counter for workspace-list reads so a stale read cannot overwrite a newer one.
     workspaces_gen: Arc<std::sync::atomic::AtomicU64>,
     applied_workspaces_gen: u64,
@@ -280,6 +289,8 @@ pub struct App {
     pub(crate) rewinding: HashSet<SessionId>,
     /// The dialog asking which model and effort a diff review runs on, when open.
     pub review_modal: Option<crate::app::dialogs::review::ReviewModal>,
+    /// The dialog asking which model and effort a Blast Radius AI review runs on, when open.
+    pub blast_ai_modal: Option<crate::app::dialogs::blast_ai::BlastAiModal>,
     /// The model and effort last used for a review, by reviewing provider.
     pub review_prefs: crate::app::dialogs::review::ReviewPrefs,
     /// Where `review_prefs` is kept, beside `settings.json`.
@@ -453,6 +464,7 @@ impl App {
             workspace_repo: HashMap::new(),
             git_changed: HashMap::new(),
             git_window: None,
+            blast_window: None,
             git_scans: HashMap::new(),
             git_scan_gen: 0,
             errors: ErrorQueue::default(),
@@ -483,6 +495,8 @@ impl App {
             git_modal: None,
             git_list_gen: 0,
             git_diff_gen: 0,
+            blast_modal: None,
+            blast: blast::BlastTasks::default(),
             workspaces_gen: Arc::new(std::sync::atomic::AtomicU64::new(0)),
             applied_workspaces_gen: 0,
             help_open: false,
@@ -497,6 +511,7 @@ impl App {
             pending_rewind: None,
             rewinding: HashSet::new(),
             review_modal: None,
+            blast_ai_modal: None,
             review_prefs: crate::app::dialogs::review::load_prefs(
                 &config_path.with_file_name("review_prefs.json"),
             ),
@@ -622,6 +637,7 @@ impl App {
             workspace_repo: HashMap::new(),
             git_changed: HashMap::new(),
             git_window: None,
+            blast_window: None,
             git_scans: HashMap::new(),
             git_scan_gen: 0,
             errors: ErrorQueue::default(),
@@ -651,6 +667,8 @@ impl App {
             git_modal: None,
             git_list_gen: 0,
             git_diff_gen: 0,
+            blast_modal: None,
+            blast: blast::BlastTasks::default(),
             workspaces_gen: Arc::new(std::sync::atomic::AtomicU64::new(0)),
             applied_workspaces_gen: 0,
             help_open: false,
@@ -669,6 +687,7 @@ impl App {
             pending_rewind: None,
             rewinding: HashSet::new(),
             review_modal: None,
+            blast_ai_modal: None,
             review_prefs: Default::default(),
             review_prefs_path: db.with_file_name("review_prefs.json"),
             pending_file: None,
@@ -1117,6 +1136,18 @@ impl App {
                     }
                 }
             }
+            UiMsg::BlastRadiusResult {
+                target,
+                gen,
+                result,
+            } => self.on_blast_result(target, gen, result),
+            UiMsg::BlastAiResult {
+                target,
+                gen,
+                graph_fp,
+                result,
+            } => self.on_blast_ai_result(target, gen, graph_fp, result),
+            UiMsg::BlastBranches { gen, branches } => self.on_blast_branches(gen, branches),
             UiMsg::Saved {
                 id,
                 revision,

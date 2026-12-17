@@ -49,6 +49,7 @@ pub const EXIT: &str = CLOSE;
 pub const FORK: &str = "\u{10E27E}"; // git-fork
 pub const GIT_BRANCH: &str = "\u{10E278}"; // git-branch
 pub const DIFF_REVIEW: &str = "\u{10E27C}"; // git-diff
+pub const BLAST_RADIUS: &str = "\u{10E0F2}"; // broadcast
 pub const MULTI: &str = "\u{10E4D6}"; // users
 pub const WHATS_NEW: &str = "\u{10E6A2}"; // sparkle
 pub const FOLDER: &str = "\u{10E24A}"; // folder
@@ -125,6 +126,7 @@ mod tests {
             FORK,
             GIT_BRANCH,
             DIFF_REVIEW,
+            BLAST_RADIUS,
             MULTI,
             EXIT,
             WHATS_NEW,

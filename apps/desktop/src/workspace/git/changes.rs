@@ -22,7 +22,7 @@ const AV_EXTS: [&str; 12] = [
 
 /// Media never diffs as text, so it is refused by name: `git show` is never spawned and
 /// megabytes are never read only to hit the NUL-byte check in [`decode_text`].
-fn is_media(path: &Path) -> bool {
+pub(crate) fn is_media(path: &Path) -> bool {
     crate::workspace::editor::is_image_path(path)
         || path.extension().is_some_and(|e| {
             AV_EXTS
@@ -101,7 +101,7 @@ pub enum ListError {
     Failed(String),
 }
 
-fn git_cmd(dir: &Path, args: &[&str]) -> Command {
+pub(crate) fn git_cmd(dir: &Path, args: &[&str]) -> Command {
     let mut cmd = Command::new("git");
     cmd.arg("-C")
         .arg(dir)
@@ -115,7 +115,7 @@ fn git_cmd(dir: &Path, args: &[&str]) -> Command {
     cmd
 }
 
-async fn git_output(dir: &Path, args: &[&str]) -> Result<Output, ListError> {
+pub(crate) async fn git_output(dir: &Path, args: &[&str]) -> Result<Output, ListError> {
     let mut cmd = git_cmd(dir, args);
     match timeout(GIT_TIMEOUT, cmd.output()).await {
         Ok(Ok(out)) => Ok(out),
@@ -128,7 +128,7 @@ async fn git_output(dir: &Path, args: &[&str]) -> Result<Output, ListError> {
 }
 
 /// Returns the first non-empty trimmed line of a successful git command, or `None`.
-async fn git_line(dir: &Path, args: &[&str]) -> Option<String> {
+pub(crate) async fn git_line(dir: &Path, args: &[&str]) -> Option<String> {
     let out = git_output(dir, args).await.ok()?;
     if !out.status.success() {
         return None;
@@ -247,7 +247,7 @@ pub async fn list(dir: &Path) -> Result<Changes, ListError> {
 
 /// Parses `git diff --name-status -z -M`: `<status>\0<path>\0`, or `R<score>\0<old>\0<new>\0`
 /// (and `C<score>\0<old>\0<new>\0`) for renames/copies.
-fn parse_diff_name_status(out: &str) -> Vec<ChangedFile> {
+pub(crate) fn parse_diff_name_status(out: &str) -> Vec<ChangedFile> {
     let mut files = Vec::new();
     let mut parts = out.split('\0');
     while let Some(code) = parts.next() {
@@ -411,7 +411,7 @@ fn decode_text(bytes: Vec<u8>) -> Result<String, String> {
 
 /// Reads `<rev>:<rel>` capped at `MAX_BYTES` so large or binary blobs are never buffered or
 /// silently treated as empty.
-async fn read_rev(top: &Path, rev: &str, rel: &str) -> Result<String, String> {
+pub(crate) async fn read_rev(top: &Path, rev: &str, rel: &str) -> Result<String, String> {
     let spec = format!("{rev}:{rel}");
     let mut cmd = git_cmd(top, &["show", &spec]);
     let mut child = cmd
@@ -463,7 +463,7 @@ async fn read_rev(top: &Path, rev: &str, rel: &str) -> Result<String, String> {
         .map_err(|_| crate::i18n::t().workspace.git_base_timed_out.to_string())?
 }
 
-fn read_worktree(path: &Path, status: Status) -> Result<String, String> {
+pub(crate) fn read_worktree(path: &Path, status: Status) -> Result<String, String> {
     if status == Status::Deleted {
         return Ok(String::new());
     }

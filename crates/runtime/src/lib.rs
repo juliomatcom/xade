@@ -38,6 +38,7 @@ pub use review::{
 };
 pub use schedule::{next_after, within_grace, ScheduleStore, ScheduleStoreError, GRACE_WINDOW};
 pub use team::{TeamStore, TeamStoreError};
+pub use throwaway::ExtractOutput;
 pub use transcript::transcript;
 
 /// Which uncommitted changes a diff review looks at.
@@ -152,6 +153,19 @@ pub enum ManagerCmd {
         /// What the reviewer is told to do; `None` is `BUNDLED_DIFF_REVIEW_PROMPT`.
         instructions: Option<String>,
         scope: ReviewScope,
+    },
+    /// One read-only throwaway turn: `provider` answers `prompt` with read-only access to `cwd`
+    /// and nothing is stored (the answer only goes to `reply`, exactly once). `None` model and
+    /// effort fall back to the provider's last choice, then its default. The turn stops when
+    /// `cancel` turns true, when the receiver of `reply` is dropped, or when the app shuts down.
+    AskReadOnly {
+        provider: ProviderId,
+        model_id: Option<String>,
+        effort: Option<Effort>,
+        cwd: PathBuf,
+        prompt: String,
+        cancel: tokio::sync::watch::Receiver<bool>,
+        reply: tokio::sync::oneshot::Sender<Result<ExtractOutput, String>>,
     },
     /// Stops the session's running review; it ends with `DiffReviewFailed`.
     CancelReviewDiff {

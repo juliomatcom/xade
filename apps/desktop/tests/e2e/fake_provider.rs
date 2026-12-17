@@ -28,6 +28,16 @@ pub const SUGGEST_PROMPT: &str = "SUGGEST_LINT";
 pub const REVIEW_PROMPT: &str = "You are reviewing uncommitted code changes";
 pub const REVIEW_REPLY: &str =
     "Found a bug in the greeting.\n\n<suggested_prompt>Fix the greeting.</suggested_prompt>";
+/// The prompt of a Blast Radius AI review (its instructions) is answered with `BLAST_AI_REPLY`.
+pub const BLAST_AI_PROMPT: &str = "what a code change means for the rest of the codebase";
+pub const BLAST_AI_REPLY: &str = r#"Here is my read.
+```json
+{"summary":{"what":"compute now needs a second argument.","check":["S1: every caller passes b"]},
+ "symbols":[{"id":"S1","risk":"high","intent":"Adds the parameter b to compute.",
+   "feedback":[{"kind":"risk","text":"run() still passes one argument."}]}],
+ "refs":[{"id":"R1","status":"affected","how":"run() must pass b now."}]}
+```"#;
+
 /// A prompt that carries the review given to the session's own model is answered with this.
 pub const REVIEW_SEEN: &str = "Saw the review.";
 
@@ -239,6 +249,8 @@ impl AgentProvider for FakeProvider {
                                 gate.notified().await;
                             }
                             RICH_CHUNKS.concat()
+                        } else if text.contains(BLAST_AI_PROMPT) {
+                            BLAST_AI_REPLY.to_string()
                         } else if text.contains(REVIEW_PROMPT) {
                             REVIEW_REPLY.to_string()
                         } else if text.contains("<guest_diff_review") {

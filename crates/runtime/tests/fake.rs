@@ -2831,3 +2831,106 @@ async fn a_rewind_refuses_unknown_non_user_and_busy_targets() {
     let (_, still) = h.reader.load_session(id).await.unwrap();
     assert_eq!(still.len(), stored.len());
 }
+
+/// Sends `AskReadOnly` to `provider` over `cwd`; the answer and the way to cancel come back.
+fn ask(
+    h: &Harness,
+    provider: ProviderId,
+    cwd: PathBuf,
+) -> (
+    oneshot::Receiver<Result<xade_runtime::ExtractOutput, String>>,
+    tokio::sync::watch::Sender<bool>,
+) {
+    let (reply, rx) = oneshot::channel();
+    let (cancel_tx, cancel) = tokio::sync::watch::channel(false);
+    h.tx.send(ManagerCmd::AskReadOnly {
+        provider,
+        model_id: None,
+        effort: None,
+        cwd,
+        prompt: "what changed?".into(),
+        cancel,
+        reply,
+    })
+    .unwrap();
+    (rx, cancel_tx)
+}
+
+#[tokio::test]
+async fn a_read_only_question_is_answered_once_and_stores_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let (h, _claude, agy) = both(dir.path()).await;
+    let (rx, _cancel) = ask(&h, ProviderId::Antigravity, h.cwd.clone());
+    let answer = tokio::time::timeout(std::time::Duration::from_secs(10), rx)
+        .await
+        .expect("an answer in time")
+        .expect("one reply");
+    assert!(answer.is_ok(), "{answer:?}");
+    assert_eq!(agy.prompts(), ["what changed?"]);
+    assert_eq!(*agy.deleted.lock().unwrap(), ["fake-session"]);
+    assert_eq!(markers_left(&h), 0);
+}
+
+#[tokio::test]
+async fn an_unknown_provider_gets_one_error_reply() {
+    let dir = tempfile::tempdir().unwrap();
+    let (h, _claude, agy) = both(dir.path()).await;
+    let (rx, _cancel) = ask(&h, ProviderId::Grok, h.cwd.clone());
+    let answer = tokio::time::timeout(std::time::Duration::from_secs(10), rx)
+        .await
+        .expect("an answer in time")
+        .expect("one reply");
+    assert!(answer.unwrap_err().contains("not available"));
+    assert!(agy.prompts().is_empty());
+}
+
+#[tokio::test]
+async fn a_folder_that_is_not_there_gets_one_error_reply_and_starts_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let (h, _claude, agy) = both(dir.path()).await;
+    let missing = h.cwd.join("no-such-folder");
+    let (rx, _cancel) = ask(&h, ProviderId::Antigravity, missing);
+    let answer = tokio::time::timeout(std::time::Duration::from_secs(10), rx)
+        .await
+        .expect("an answer in time")
+        .expect("one reply");
+    assert!(answer.unwrap_err().contains("folder"));
+    assert!(agy.prompts().is_empty());
+    assert_eq!(agy.spawns.lock().unwrap().len(), 0);
+}
+
+#[tokio::test]
+async fn dropping_the_reply_receiver_stops_the_turn_and_cleans_up() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut h, _claude, agy) = both(dir.path()).await;
+    *agy.next_turn.lock().unwrap() = Some(Turn::StartedThenHold);
+    let (rx, _cancel) = ask(&h, ProviderId::Antigravity, h.cwd.clone());
+    h.until(10, |e| {
+        matches!(&e.kind, AppEventKind::Throwaway { active: true, .. })
+    })
+    .await;
+    assert_eq!(markers_left(&h), 1);
+    drop(rx);
+    eventually(|| *agy.deleted.lock().unwrap() == ["fake-session"]).await;
+    assert_eq!(markers_left(&h), 0);
+}
+
+#[tokio::test]
+async fn the_cancel_channel_stops_the_turn_with_a_cancelled_reply() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut h, _claude, agy) = both(dir.path()).await;
+    *agy.next_turn.lock().unwrap() = Some(Turn::StartedThenHold);
+    let (rx, cancel) = ask(&h, ProviderId::Antigravity, h.cwd.clone());
+    h.until(10, |e| {
+        matches!(&e.kind, AppEventKind::Throwaway { active: true, .. })
+    })
+    .await;
+    cancel.send(true).unwrap();
+    let answer = tokio::time::timeout(std::time::Duration::from_secs(10), rx)
+        .await
+        .expect("an answer in time")
+        .expect("one reply");
+    assert!(answer.unwrap_err().contains("cancelled"));
+    assert_eq!(*agy.deleted.lock().unwrap(), ["fake-session"]);
+    assert_eq!(markers_left(&h), 0);
+}

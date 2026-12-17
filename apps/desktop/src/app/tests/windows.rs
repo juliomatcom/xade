@@ -1062,7 +1062,9 @@ fn terminals_database_usage_and_git_windows_are_saved_and_come_back_in_their_pan
     app.request_new_window(None);
     app.git_window.get_or_insert_with(GitWindowVm::default);
     app.add_window(WindowKind::Git);
-    let saved = wait_for_layout(&file, |l| l.panes.len() == 3);
+    app.request_new_window(None);
+    app.open_blast_window();
+    let saved = wait_for_layout(&file, |l| l.panes.len() == 4);
     let tabs: Vec<Vec<Saved>> = saved.panes.iter().map(|p| p.tabs.clone()).collect();
     assert_eq!(
         tabs,
@@ -1074,6 +1076,7 @@ fn terminals_database_usage_and_git_windows_are_saved_and_come_back_in_their_pan
             ],
             vec![Saved::Usage],
             vec![Saved::Git],
+            vec![Saved::BlastRadius],
         ]
     );
     app.terminals.close_all();
@@ -1081,18 +1084,27 @@ fn terminals_database_usage_and_git_windows_are_saved_and_come_back_in_their_pan
     let mut again = App::for_test(&ctx, rt.handle().clone(), &dir.join("workspace2.db"));
     again.restore_windows(file);
     let kinds = open_kinds(&again);
-    assert_eq!(again.layout.panes.len(), 3);
+    assert_eq!(again.layout.panes.len(), 4);
     assert!(matches!(kinds[0], WindowKind::Terminal(_)));
     assert!(matches!(kinds[1], WindowKind::Terminal(_)));
     assert_ne!(kinds[0], kinds[1], "two shells, not one");
     assert_eq!(
         kinds[2..],
-        [WindowKind::Database, WindowKind::Usage, WindowKind::Git]
+        [
+            WindowKind::Database,
+            WindowKind::Usage,
+            WindowKind::Git,
+            WindowKind::BlastRadius
+        ]
     );
     assert_eq!(
         again.layout.panes[0].active, 2,
         "the database tab was active"
     );
+    // Restoring starts no analysis: the Blast window is blank, with nothing running.
+    let blast = again.blast_window.as_ref().unwrap();
+    assert!(!blast.blast.loading && blast.blast.graph.is_none() && blast.started);
+    assert!(again.blast_modal.is_none());
     assert!(again.restore_plan.is_none(), "nothing is left to wait for");
     again.terminals.close_all();
     let _ = std::fs::remove_dir_all(&dir);

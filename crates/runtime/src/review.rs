@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use time::OffsetDateTime;
 use tokio::sync::mpsc::UnboundedSender;
-use tokio::sync::watch;
+use tokio::sync::{oneshot, watch};
 use uuid::Uuid;
 use xade_core::{
     AgentProvider, Effort, Message, ProviderId, Role, SessionId, SpawnConfig, UsageTotals,
@@ -248,23 +248,14 @@ impl ReviewJob {
             session_id: Some(session_id),
             kind: AppEventKind::DiffReviewStarted { reviewer },
         });
-        let (model_id, effort) = match self.model_id.clone() {
-            Some(model) => (model, self.effort.unwrap_or(Effort::Default)),
-            None => match self.reader.last_model_choice(reviewer).await {
-                Ok(Some((model, effort, _))) => (model, self.effort.unwrap_or(effort)),
-                Ok(None) => (
-                    provider.default_model(),
-                    self.effort.unwrap_or(Effort::Default),
-                ),
-                Err(e) => {
-                    tracing::warn!(error = %e, "diff review: could not read the model choice");
-                    (
-                        provider.default_model(),
-                        self.effort.unwrap_or(Effort::Default),
-                    )
-                }
-            },
-        };
+        let (model_id, effort) = resolve_model(
+            &self.reader,
+            provider.as_ref(),
+            reviewer,
+            self.model_id.clone(),
+            self.effort,
+        )
+        .await;
         let cfg = SpawnConfig {
             cwd: self.cwd.clone(),
             effort: supported_effort(provider.as_ref(), &model_id, effort),
@@ -299,6 +290,135 @@ impl ReviewJob {
             ExtractError::Cancelled => ReviewError::error("The review was cancelled."),
             e => ReviewError::error(format!("Could not review the changes: {e}.")),
         })
+    }
+}
+
+/// The model and effort a throwaway turn of `provider` runs with: what the user picked, else the
+/// provider's last choice, else its default model.
+pub(crate) async fn resolve_model(
+    reader: &StoreReader,
+    provider: &dyn AgentProvider,
+    id: ProviderId,
+    model_id: Option<String>,
+    effort: Option<Effort>,
+) -> (String, Effort) {
+    if let Some(model) = model_id {
+        return (model, effort.unwrap_or(Effort::Default));
+    }
+    match reader.last_model_choice(id).await {
+        Ok(Some((model, last, _))) => (model, effort.unwrap_or(last)),
+        Ok(None) => (provider.default_model(), effort.unwrap_or(Effort::Default)),
+        Err(e) => {
+            tracing::warn!(error = %e, "throwaway turn: could not read the model choice");
+            (provider.default_model(), effort.unwrap_or(Effort::Default))
+        }
+    }
+}
+
+/// `ManagerCmd::AskReadOnly`: one read-only turn whose answer only goes to `reply`.
+pub(crate) struct AskJob {
+    pub provider: Arc<dyn AgentProvider>,
+    pub reader: StoreReader,
+    pub dir: Option<PathBuf>,
+    pub events: UnboundedSender<AppEvent>,
+    pub throwaways: Throwaways,
+    pub model_id: Option<String>,
+    pub effort: Option<Effort>,
+    pub cwd: PathBuf,
+    pub prompt: String,
+    pub cancel: watch::Receiver<bool>,
+    /// Turns true when the app shuts down.
+    pub shutdown: watch::Receiver<bool>,
+    pub reply: oneshot::Sender<Result<ExtractOutput, String>>,
+}
+
+impl AskJob {
+    /// Runs the turn and answers through `reply` exactly once. A dropped receiver, `cancel` and
+    /// shutdown all stop the turn the same way: through `extract`'s own cancel, so its throwaway
+    /// conversation is deleted.
+    pub(crate) async fn run(self) {
+        let Self {
+            provider,
+            reader,
+            dir,
+            events,
+            throwaways,
+            model_id,
+            effort,
+            cwd,
+            prompt,
+            mut cancel,
+            mut shutdown,
+            mut reply,
+        } = self;
+        let id = provider.id();
+        let checked = tokio::task::spawn_blocking(move || {
+            std::fs::canonicalize(&cwd).ok().filter(|c| c.is_dir())
+        })
+        .await;
+        let cwd = match checked {
+            Ok(Some(c)) => c,
+            _ => {
+                let _ = reply.send(Err("The folder is not available.".into()));
+                return;
+            }
+        };
+        let (model_id, effort) =
+            resolve_model(&reader, provider.as_ref(), id, model_id, effort).await;
+        let cfg = SpawnConfig {
+            cwd: cwd.clone(),
+            effort: supported_effort(provider.as_ref(), &model_id, effort),
+            model_id,
+            auto_mode: false,
+            resume: None,
+            computer_use: None,
+        };
+        let throwaway = Throwaway {
+            provider: id,
+            owner: SessionId::new(),
+            dir,
+            throwaways,
+            events,
+        };
+        let (stop, stopped) = watch::channel(*cancel.borrow() || *shutdown.borrow());
+        let work = extract(
+            provider,
+            cfg,
+            prompt,
+            PermissionPolicy::ReadOnlyIn(cwd),
+            stopped,
+            throwaway,
+        );
+        tokio::pin!(work);
+        let (mut watching_cancel, mut watching_shutdown) = (true, true);
+        let result = loop {
+            tokio::select! {
+                r = &mut work => break r,
+                () = reply.closed() => {
+                    let _ = stop.send(true);
+                    // The receiver is gone; only the turn's cleanup is left to wait for.
+                    break work.await;
+                }
+                changed = cancel.changed(), if watching_cancel => {
+                    if changed.is_err() {
+                        watching_cancel = false;
+                    } else if *cancel.borrow() {
+                        let _ = stop.send(true);
+                    }
+                }
+                changed = shutdown.changed(), if watching_shutdown => {
+                    if changed.is_err() {
+                        watching_shutdown = false;
+                    } else if *shutdown.borrow() {
+                        let _ = stop.send(true);
+                    }
+                }
+            }
+        };
+        let _ = reply.send(result.map_err(|e| match e {
+            ExtractError::Cancelled => "It was cancelled.".to_string(),
+            e => e.to_string(),
+        }));
     }
 }
 

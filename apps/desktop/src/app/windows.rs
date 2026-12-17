@@ -107,6 +107,7 @@ impl App {
             WindowKind::Database => self.database.is_some(),
             WindowKind::Usage => self.usage.is_some(),
             WindowKind::Git => self.git_window.is_some(),
+            WindowKind::BlastRadius => self.blast_window.is_some(),
         }
     }
 
@@ -128,6 +129,7 @@ impl App {
             WindowKind::Database => Some(Saved::Database),
             WindowKind::Usage => Some(Saved::Usage),
             WindowKind::Git => Some(Saved::Git),
+            WindowKind::BlastRadius => Some(Saved::BlastRadius),
             WindowKind::Guide => None,
         }
     }
@@ -248,6 +250,7 @@ impl App {
                 WindowKind::Database => self.close_database(),
                 WindowKind::Usage => self.close_usage(),
                 WindowKind::Git => self.close_git_window(),
+                WindowKind::BlastRadius => self.close_blast_window(),
             }
         }
         if let Some(id) = first_dirty {
@@ -339,6 +342,7 @@ impl App {
                     Saved::Database => self.open_database(),
                     Saved::Usage => self.open_usage(),
                     Saved::Git => self.open_git_window(),
+                    Saved::BlastRadius => self.open_blast_window_restored(),
                     Saved::Session(id) => {
                         self.restoring.insert(w.clone());
                         self.open_session(*id);
@@ -577,7 +581,11 @@ impl App {
                     }
                 }
                 Some(
-                    WindowKind::Guide | WindowKind::Database | WindowKind::Usage | WindowKind::Git,
+                    WindowKind::Guide
+                    | WindowKind::Database
+                    | WindowKind::Usage
+                    | WindowKind::Git
+                    | WindowKind::BlastRadius,
                 )
                 | None => {}
             }

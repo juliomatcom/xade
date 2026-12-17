@@ -30,7 +30,9 @@ use crate::multi::{
     team_preamble, MemberSignal, PendingBroadcast, PendingUserMsg, TeamMember, TeamState,
     MAX_BROADCAST_HOPS,
 };
-use crate::review::{guest_message, split_suggested_prompt, GuestReview, ReviewDone, ReviewJob};
+use crate::review::{
+    guest_message, split_suggested_prompt, AskJob, GuestReview, ReviewDone, ReviewJob,
+};
 use crate::session_actor::{Actor, ActorCmd, ScheduledSignal};
 use crate::team::{TeamStore, TeamStoreError};
 use crate::throwaway::Throwaways;
@@ -459,6 +461,15 @@ impl SessionManager {
                     instructions,
                     scope,
                 } => self.review_diff(session_id, provider, model_id, effort, instructions, scope),
+                ManagerCmd::AskReadOnly {
+                    provider,
+                    model_id,
+                    effort,
+                    cwd,
+                    prompt,
+                    cancel,
+                    reply,
+                } => self.ask_read_only(provider, model_id, effort, cwd, prompt, cancel, reply),
                 ManagerCmd::CancelReviewDiff { session_id } => self.cancel_review(session_id),
                 ManagerCmd::Import => self.start_import(None),
                 ManagerCmd::ImportProvider(id) => self.start_import(Some(id)),
@@ -1330,6 +1341,47 @@ impl SessionManager {
         self.tasks.push(tokio::spawn(supervise(
             task,
             "A review",
+            None,
+            self.events.clone(),
+            None,
+        )));
+    }
+
+    /// Runs one read-only throwaway turn from a task of its own and answers through `reply`.
+    #[allow(clippy::too_many_arguments)]
+    fn ask_read_only(
+        &mut self,
+        provider: ProviderId,
+        model_id: Option<String>,
+        effort: Option<Effort>,
+        cwd: PathBuf,
+        prompt: String,
+        cancel: watch::Receiver<bool>,
+        reply: tokio::sync::oneshot::Sender<Result<crate::ExtractOutput, String>>,
+    ) {
+        let Some(found) = self.provider(provider) else {
+            let _ = reply.send(Err("That provider is not available.".into()));
+            return;
+        };
+        let job = AskJob {
+            provider: found,
+            reader: self.reader.clone(),
+            dir: self.forks_dir.clone(),
+            events: self.events.clone(),
+            throwaways: self.throwaways.clone(),
+            model_id,
+            effort,
+            cwd,
+            prompt,
+            cancel,
+            shutdown: self.fork_cancel.subscribe(),
+            reply,
+        };
+        let task = tokio::spawn(job.run());
+        self.tasks.retain(|t| !t.is_finished());
+        self.tasks.push(tokio::spawn(supervise(
+            task,
+            "A read-only question",
             None,
             self.events.clone(),
             None,

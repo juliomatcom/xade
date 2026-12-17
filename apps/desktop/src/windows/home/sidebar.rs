@@ -424,6 +424,13 @@ pub(super) fn app_menu(app: &mut App, ui: &mut egui::Ui) {
             app.open_git_window();
             ui.close();
         }
+        if ui
+            .button(icons::with(icons::BLAST_RADIUS, w.menu_blast_radius))
+            .clicked()
+        {
+            app.open_blast_window();
+            ui.close();
+        }
         ui.menu_button(icons::with(icons::WORKSPACE, w.menu_view), |ui| {
             action_item(app, ui, w.menu_home_workspace, Action::ToggleView);
             action_item(app, ui, w.menu_toggle_sidebar, Action::ToggleSidebar);

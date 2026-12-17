@@ -70,6 +70,9 @@ pub struct SessionVm {
     pub review_cancelling: bool,
     /// A review button in the transcript was used; the window sends it.
     pub review_pick: Option<ProviderId>,
+    /// A blast radius button in the transcript was used: the files of that turn (none: the
+    /// working tree); the window opens the modal.
+    pub blast_request: Option<Vec<crate::workspace::blast_radius::TurnFileInput>>,
     /// Providers that can review this session, with their names; kept up to date by its window.
     pub reviewers: Vec<(ProviderId, &'static str)>,
     /// The names of every provider, available or not, for the author of a stored review.

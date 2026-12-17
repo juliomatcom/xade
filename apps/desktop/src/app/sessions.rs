@@ -544,6 +544,7 @@ impl App {
             review_running: None,
             review_cancelling: false,
             review_pick: None,
+            blast_request: None,
             reviewers: Vec::new(),
             provider_names: Vec::new(),
             renaming: None,

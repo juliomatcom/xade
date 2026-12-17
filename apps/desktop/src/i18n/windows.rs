@@ -136,9 +136,6 @@ pub struct Strings {
     pub bar_review_changes: &'static str,
     /// Top-left menu item that opens the Git window.
     pub menu_git: &'static str,
-    /// Tooltip of the status bar button that opens the Git window.
-    pub bar_git_repos: &'static str,
-    pub bar_git_window_tip: &'static str,
     /// Close tooltip of the Git window.
     pub gw_close: &'static str,
     /// Header badge of the Git window.
@@ -772,6 +769,159 @@ pub struct Strings {
     pub db_sub_pages: fn(&str, &str) -> String,
     /// Objects card sublabel: table and trigger counts.
     pub db_sub_objects: fn(usize, usize) -> String,
+    /// Blast Radius source picker: compare the working tree with HEAD.
+    pub blast_source_tree: &'static str,
+    /// Blast Radius source picker: compare two branches or refs.
+    pub blast_source_refs: &'static str,
+    /// Blast Radius source picker: compare a GitHub pull request.
+    pub blast_source_pr: &'static str,
+    /// Blast Radius: run the analysis.
+    pub blast_analyze: &'static str,
+    /// Blast Radius: the branch the change is compared against.
+    pub blast_base: &'static str,
+    /// Blast Radius: the branch holding the change.
+    pub blast_head: &'static str,
+    /// Blast Radius: branch picker with nothing chosen.
+    pub blast_pick_ref: &'static str,
+    /// Blast Radius: filter hint inside the branch search popup.
+    pub blast_search_ref: &'static str,
+    /// Blast Radius: empty state when no branch matches the filter.
+    pub blast_no_ref_match: &'static str,
+    /// Blast Radius: reload the branch list.
+    pub blast_refresh_branches: &'static str,
+    /// Blast Radius: hint of the pull request field.
+    pub blast_pr_hint: &'static str,
+    /// Blast Radius: tooltip of the pull request field.
+    pub blast_pr_note: &'static str,
+    /// Blast Radius: hide the Tests column.
+    pub blast_hide_tests: &'static str,
+    /// Blast Radius: hint of the search field.
+    pub blast_search_hint: &'static str,
+    /// Blast Radius: fit the schematic to the view.
+    pub blast_fit: &'static str,
+    /// Blast Radius: tooltip of Fit.
+    pub blast_fit_tip: &'static str,
+    /// Blast Radius: tooltip of the zoom-in button.
+    pub blast_zoom_in: &'static str,
+    /// Blast Radius: tooltip of the zoom-out button.
+    pub blast_zoom_out: &'static str,
+    /// Blast Radius: tooltip of the zoom percentage button.
+    pub blast_zoom_reset: &'static str,
+    /// Verdict strip: count of changed symbols.
+    pub blast_v_modified: fn(usize) -> String,
+    /// Verdict strip: count of changed signatures.
+    pub blast_v_signature: fn(usize) -> String,
+    /// Verdict strip: deleted symbols and the references still using them.
+    pub blast_v_deleted: fn(usize, usize) -> String,
+    /// Verdict strip: referencing symbols and their files.
+    pub blast_v_refs: fn(usize, usize) -> String,
+    /// Verdict strip: changed symbols no test reaches.
+    pub blast_v_untested: fn(usize) -> String,
+    /// Verdict strip: lock, binary and generated files left out.
+    pub blast_v_noise: fn(usize) -> String,
+    /// Verdict strip: tooltip of a count.
+    pub blast_v_filter_tip: &'static str,
+    /// Plate tag: the signature changed.
+    pub blast_tag_sig: &'static str,
+    /// Plate tag: the symbol was deleted.
+    pub blast_tag_del: &'static str,
+    /// Plate tag: the symbol is new.
+    pub blast_tag_add: &'static str,
+    /// Reference tag: matched through an import, a path or a receiver.
+    pub blast_conf_import: &'static str,
+    /// Reference tag: matched by name only.
+    pub blast_conf_name: &'static str,
+    /// Reference tag: a comment or string.
+    pub blast_conf_low: &'static str,
+    /// Folded file plate: how many changed symbols it holds.
+    pub blast_group_symbols: fn(usize) -> String,
+    /// Inspector tag of a changed signature.
+    pub blast_kind_signature: &'static str,
+    /// Inspector tag of a deleted symbol.
+    pub blast_kind_deleted: &'static str,
+    /// Inspector tag of a new symbol.
+    pub blast_kind_added: &'static str,
+    /// Inspector tag of a symbol whose body changed.
+    pub blast_kind_modified: &'static str,
+    /// Inspector tag of code that uses a changed symbol.
+    pub blast_kind_reference: &'static str,
+    /// Inspector tag of a test that uses a changed symbol.
+    pub blast_kind_test: &'static str,
+    /// Inspector title with nothing selected.
+    pub blast_insp_files: &'static str,
+    /// Inspector hint with nothing selected.
+    pub blast_insp_hint: &'static str,
+    /// Inspector: where a reference uses the changed symbol.
+    pub blast_insp_call_site: &'static str,
+    /// Inspector: the changed symbols a reference uses.
+    pub blast_insp_targets: &'static str,
+    /// Inspector: the symbol has no diff to show.
+    pub blast_insp_no_diff: &'static str,
+    /// Inspector: open the whole file diff.
+    pub blast_expand_diff: &'static str,
+    /// Inspector: open the file, with no line to go to.
+    pub blast_open: &'static str,
+    /// Inspector: open the file at a line.
+    pub blast_open_line: fn(usize) -> String,
+    /// Inspector: put the symbol in the session's message box.
+    pub blast_ask_chat: &'static str,
+    /// Blast Radius: the analysis is running.
+    pub blast_loading: &'static str,
+    /// Blast Radius: nothing analyzed yet.
+    pub blast_idle: &'static str,
+    /// Blast Radius: no changed code.
+    pub blast_empty: &'static str,
+    /// Blast Radius: the filters hide everything.
+    pub blast_no_match: &'static str,
+    /// Blast Radius error.
+    pub blast_err_git_missing: &'static str,
+    /// Blast Radius error.
+    pub blast_err_not_repo: &'static str,
+    /// Blast Radius error.
+    pub blast_err_gh_missing: &'static str,
+    /// Blast Radius error.
+    pub blast_err_gh_auth: &'static str,
+    /// Blast Radius error.
+    pub blast_err_pr_not_local: &'static str,
+    /// Blast Radius error with git's own reason.
+    pub blast_err_failed: fn(&str) -> String,
+    /// Prompt put in the message box: a changed symbol and its callers.
+    pub blast_prompt: fn(&str, &str, &str) -> String,
+    /// Prompt put in the message box: a changed symbol nothing calls.
+    pub blast_prompt_alone: fn(&str, &str) -> String,
+    pub blast_title: &'static str,
+    pub blast_ai_review: &'static str,
+    pub blast_ai_dialog_title: fn(&str) -> String,
+    pub blast_ai_dialog_context: fn(&str, usize, usize, usize) -> String,
+    pub blast_ai_dialog_run: &'static str,
+    pub blast_ai_cancel: &'static str,
+    pub blast_ai_running: &'static str,
+    pub blast_ai_hide_noise: &'static str,
+    pub blast_ai_tokens: fn(u64) -> String,
+    pub blast_ai_failed: fn(&str) -> String,
+    pub blast_ai_tag_bug: &'static str,
+    pub blast_ai_tag_risk: &'static str,
+    pub blast_ai_tag_check: &'static str,
+    pub blast_ai_rec_approve: &'static str,
+    pub blast_ai_rec_changes: &'static str,
+    pub blast_ai_rec_comment: &'static str,
+    pub blast_ai_sev_critical: &'static str,
+    pub blast_ai_sev_medium: &'static str,
+    pub blast_ai_sev_minor: &'static str,
+    pub blast_ai_copy: &'static str,
+    pub blast_ai_copied: &'static str,
+    pub blast_ai_not_sure: &'static str,
+    pub blast_ai_prompt: fn(&str) -> String,
+    pub blast_ai_at_line: fn(usize) -> String,
+    pub blast_close: &'static str,
+    pub blast_button_tip: &'static str,
+    pub bw_badge: &'static str,
+    pub bw_close: &'static str,
+    pub blast_tab_radius: &'static str,
+    pub blast_repo: &'static str,
+    pub blast_repo_tip: &'static str,
+    pub blast_no_repo: &'static str,
+    pub menu_blast_radius: &'static str,
 }
 
 pub const EN: Strings = Strings {
@@ -842,8 +992,6 @@ pub const EN: Strings = Strings {
     bar_git_clean: "clean",
     bar_review_changes: "Review local changes",
     menu_git: "Git",
-    bar_git_repos: "Repos",
-    bar_git_window_tip: "Git repositories",
     gw_close: "Close Git window",
     gw_badge: "Git",
     gw_title: "Git repositories",
@@ -974,7 +1122,7 @@ pub const EN: Strings = Strings {
     menu_import_backup_tip: "Restore settings and add sessions from a backup file; existing sessions are kept",
     menu_shortcuts: "Shortcuts",
     menu_status: "Status",
-    menu_voice: "Voice\u{2026}",
+    menu_voice: "Voice",
     menu_database: "Database",
     menu_setup_guide: "Setup guide",
     menu_help: "Help",
@@ -1183,4 +1331,115 @@ pub const EN: Strings = Strings {
     db_sub_timeout: |ms| format!("timeout {ms} ms"),
     db_sub_pages: |page, cache| format!("{page}/page \u{b7} {cache} cache"),
     db_sub_objects: |tables, triggers| format!("{tables} tables \u{b7} {triggers} triggers"),
+    blast_source_tree: "Working tree",
+    blast_source_refs: "Branches",
+    blast_source_pr: "GitHub PR",
+    blast_analyze: "Analyze",
+    blast_base: "Base",
+    blast_head: "Head",
+    blast_pick_ref: "Pick a branch",
+    blast_search_ref: "Filter branches or type a ref",
+    blast_no_ref_match: "No matching branches",
+    blast_refresh_branches: "Refresh branches",
+    blast_pr_hint: "PR number, URL or branch",
+    blast_pr_note: "Fetching a pull request writes its commits into .git",
+    blast_hide_tests: "Hide tests",
+    blast_search_hint: "Search symbols",
+    blast_fit: "Fit",
+    blast_fit_tip: "Fit the schematic to the view",
+    blast_zoom_in: "Zoom in",
+    blast_zoom_out: "Zoom out",
+    blast_zoom_reset: "Reset zoom to 100%",
+    blast_v_modified: |n| format!("{n} modified"),
+    blast_v_signature: |n| if n == 1 { "1 signature break".to_string() } else { format!("{n} signature breaks") },
+    blast_v_deleted: |n, refs| format!("{n} deleted ({refs} live refs)"),
+    blast_v_refs: |n, files| format!("{n} references in {files} files"),
+    blast_v_untested: |n| format!("{n} untested"),
+    blast_v_noise: |n| format!("+{n} noise files collapsed"),
+    blast_v_filter_tip: "Click to filter the schematic; click again to clear",
+    blast_tag_sig: "SIG",
+    blast_tag_del: "DEL",
+    blast_tag_add: "ADD",
+    blast_conf_import: "[import]",
+    blast_conf_name: "[name]",
+    blast_conf_low: "[low]",
+    blast_group_symbols: |n| format!("{n} symbols"),
+    blast_kind_signature: "SIGNATURE CHANGED",
+    blast_kind_deleted: "DELETED",
+    blast_kind_added: "ADDED",
+    blast_kind_modified: "MODIFIED",
+    blast_kind_reference: "REFERENCE",
+    blast_kind_test: "TEST",
+    blast_insp_files: "Changed files",
+    blast_insp_hint: "Click a plate to see what changed there",
+    blast_insp_call_site: "Call site",
+    blast_insp_targets: "Uses changed code",
+    blast_insp_no_diff: "No diff to show",
+    blast_expand_diff: "Expand Diff",
+    blast_open: "Open",
+    blast_open_line: |n| format!("Open :{n}"),
+    blast_ask_chat: "Ask in chat",
+    blast_loading: "Analyzing\u{2026}",
+    blast_idle: "Pick what to compare, then press Analyze",
+    blast_empty: "Nothing changed",
+    blast_no_match: "Nothing matches these filters",
+    blast_err_git_missing: "git is not installed",
+    blast_err_not_repo: "This folder is not a git repository",
+    blast_err_gh_missing: "The GitHub CLI (gh) is not installed",
+    blast_err_gh_auth: "Not signed in to GitHub. Run `gh auth login` in a terminal, then try again.",
+    blast_err_pr_not_local: "This pull request's repository is not a remote of this repo",
+    blast_err_failed: |why| format!("Analysis failed: {why}"),
+    blast_prompt: |target, change, callers| format!("Review the impact of this change ({change}): {target}\nAffected callers:\n{callers}"),
+    blast_prompt_alone: |target, change| format!("Review the impact of this change ({change}): {target}\nNo callers were found."),
+    blast_title: "Blast Radius",
+    blast_ai_review: "AI Review",
+    blast_ai_dialog_title: |name| format!("AI Review with {name}"),
+    blast_ai_dialog_context: |source, symbols, refs, breaks| {
+        let sym_word = if symbols == 1 {
+            "modified symbol"
+        } else {
+            "modified symbols"
+        };
+        let ref_word = if refs == 1 { "reference" } else { "references" };
+        let brk_word = if breaks == 1 {
+            "signature break"
+        } else {
+            "signature breaks"
+        };
+        let counts = format!("{symbols} {sym_word} \u{b7} {refs} {ref_word} \u{b7} {breaks} {brk_word}");
+        if source.is_empty() {
+            counts
+        } else {
+            format!("{source} \u{b7} {counts}")
+        }
+    },
+    blast_ai_dialog_run: "Run",
+    blast_ai_cancel: "Cancel",
+    blast_ai_running: "Reviewing\u{2026}",
+    blast_ai_hide_noise: "Hide noise",
+    blast_ai_at_line: |n| format!(" (line {n})"),
+    blast_ai_tokens: |n| format!("{n} tokens"),
+    blast_ai_failed: |why| format!("AI review failed: {why}"),
+    blast_ai_tag_bug: "BUG",
+    blast_ai_tag_risk: "RISK",
+    blast_ai_tag_check: "CHECK",
+    blast_ai_rec_approve: "APPROVE",
+    blast_ai_rec_changes: "REQUEST CHANGES",
+    blast_ai_rec_comment: "NEEDS REVIEW",
+    blast_ai_sev_critical: "CRITICAL",
+    blast_ai_sev_medium: "MEDIUM",
+    blast_ai_sev_minor: "MINOR",
+    blast_ai_copy: "Copy",
+    blast_ai_copied: "Copied",
+    blast_ai_not_sure: "An AI read of this change; it can be wrong.",
+    blast_ai_prompt: |notes| format!("\nNotes from an AI review of the whole change (they may be wrong, verify them):\n{notes}"),
+    blast_close: "Close",
+    blast_button_tip: "Show the blast radius of these changes",
+    bw_badge: "Blast",
+    bw_close: "Close Blast Radius window",
+    blast_tab_radius: "Blast Radius",
+    blast_repo: "Repository",
+    blast_repo_tip: "Show the blast radius of this repository's changes",
+    blast_no_repo: "No repository found in this workspace.",
+    menu_blast_radius: "Blast Radius",
 };

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.41.1
+
+- **Blast Radius**: review code changes at a glance through an interactive 2D impact schematic showing modified symbols (with signature and deletion risk badges), direct references, and covering tests alongside a live diff inspector.
+  - **Quick modal**: click the Blast Radius icon right before **Review** on any turn's changes card, session header, or Git changes dialog to inspect impact immediately, jump to any line in the editor, or send a targeted follow-up into your chat box (`Ask in chat`).
+  - **Dedicated Blast Radius window**: open **Menu → Blast Radius** (or click the Blast Radius icon on any repository in the **Git** window) to inspect your working tree, compare any two branches or refs via searchable branch pickers, switch across recursively discovered repositories, or analyze a GitHub pull request.
+  - **AI Review overlay**: click **AI Review** to pick a provider, model, and effort level and overlay an expandable plain-English summary with recommendation badge (`APPROVE` / `NEEDS REVIEW` / `REQUEST CHANGES`), categorized clickable findings (`CRITICAL` / `MEDIUM` / `MINOR`), per-symbol findings, caller impact notes, and one-click Markdown copy.
+- **Searchable model picker**: model dropdowns in single sessions, multi-session chats, the multi-session dialog, and review dialogs now open a searchable picker so you can filter large provider model lists by typing.
+
 ## 0.40.0
 
 - **Settings window**: clicking **Settings** in the menu, the top-bar gear icon, or pressing `Cmd/Ctrl+,` now opens a searchable Settings modal covering all preferences across ten categories (General, Appearance, Colors, Chat & Agents, Editor, Prompts, Voice, Local AI, Remote Relay, and Shortcuts), with plain-language explanations for every option, per-setting reset buttons, **Save** / **Cancel**, **Restore defaults**, and direct access to **Open `settings.json`**.

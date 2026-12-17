@@ -256,7 +256,6 @@ impl App {
             status_bar::Click::None => {}
             status_bar::Click::Status => self.status_open = true,
             status_bar::Click::Git => self.open_git_changes(),
-            status_bar::Click::GitWindow => self.open_git_window(),
             status_bar::Click::Support => self.support_open = true,
             status_bar::Click::Update => self.open_update_modal(),
         }
@@ -291,6 +290,7 @@ impl App {
         modal::show(self, &ctx);
         multi_modal::show(self, &ctx);
         crate::app::dialogs::review::show(self, &ctx);
+        crate::app::dialogs::blast_ai::show(self, &ctx);
         self.start_clicked_rewinds();
         crate::app::dialogs::rewind::show(self, &ctx);
         // Last, so its question is on top of the dialog that asked it.
@@ -312,6 +312,8 @@ impl App {
         crate::agents::local_models::modal::show(self, &ctx);
         crate::agents::schedules::modal::show(self, &ctx);
         crate::workspace::git::modal::show(self, &ctx);
+        self.reap_blast_ai();
+        super::blast::show(self, &ctx);
         crate::app::dialogs::help::show(self, &ctx);
         settings_modal::show(self, &ctx);
         crate::workspace::find::show(self, &ctx);

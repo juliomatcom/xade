@@ -333,25 +333,40 @@ pub(crate) fn member_fields(
         });
     }
     let models = app.provider_models(*row.provider_id);
-    let model_label = models
-        .iter()
-        .find(|m| m.id == *row.model_id)
-        .map_or_else(|| row.model_id.clone(), |m| m.label.clone());
     cell(ui, columns.model, |ui| {
-        let selected = if columns.provider {
-            egui::IntoAtoms::into_atoms(model_label)
-        } else {
-            with_provider_icon(ui.ctx(), *row.provider_id, model_label)
-        };
-        egui::ComboBox::from_id_salt(("multi_model", i))
-            .selected_text(selected)
-            .width(columns.model)
-            .truncate()
-            .show_ui(ui, |ui| {
-                for m in &models {
-                    ui.selectable_value(row.model_id, m.id.clone(), &m.label);
-                }
-            });
+        let ct = &crate::i18n::t().chat;
+        let icon = (!columns.provider)
+            .then(|| {
+                crate::chat::conversation::cli_symbol(ui.ctx(), *row.provider_id).map(|tex| {
+                    (
+                        tex,
+                        crate::chat::conversation::symbol_tint(*row.provider_id),
+                    )
+                })
+            })
+            .flatten();
+        let options: Vec<crate::ui::search_select::SearchOption<'_>> = models
+            .iter()
+            .map(|m| crate::ui::search_select::SearchOption {
+                id: &m.id,
+                label: &m.label,
+                tooltip: None,
+            })
+            .collect();
+        crate::ui::search_select::SearchSelect {
+            id: ui.make_persistent_id(("multi_model", i)),
+            placeholder: "",
+            search_hint: ct.model_search_hint,
+            empty_text: ct.model_search_empty,
+            hover_text: None,
+            width: columns.model,
+            max_width: None,
+            popup_width: columns.model.max(320.0),
+            allow_custom: false,
+            monospace: false,
+            icon,
+        }
+        .show_options(ui, &options, row.model_id, |_| false);
     });
     let efforts = app.model_effort_levels(*row.provider_id, row.model_id);
     // A member that cannot run here keeps what it says until it is replaced.

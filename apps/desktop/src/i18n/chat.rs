@@ -197,6 +197,10 @@ pub struct Strings {
     pub tool_review: &'static str,
     /// Shows the whole output of a tool call.
     pub tool_show_all: &'static str,
+    /// Search input hint inside the model picker popup.
+    pub model_search_hint: &'static str,
+    /// Shown inside the model picker when no model matches.
+    pub model_search_empty: &'static str,
 }
 
 pub const EN: Strings = Strings {
@@ -318,4 +322,6 @@ pub const EN: Strings = Strings {
     tool_group_failed: |n| format!("{n} failed"),
     tool_review: "Review changes (awaiting approval)",
     tool_show_all: "Show all",
+    model_search_hint: "Search models",
+    model_search_empty: "No matching models",
 };

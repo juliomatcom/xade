@@ -25,6 +25,7 @@ pub enum Saved {
     Database,
     Usage,
     Git,
+    BlastRadius,
 }
 
 /// Where the list lives, next to the settings file.
@@ -38,6 +39,7 @@ fn parse_tab(line: &str) -> Option<Saved> {
         "database" => return Some(Saved::Database),
         "usage" => return Some(Saved::Usage),
         "git" => return Some(Saved::Git),
+        "blast_radius" => return Some(Saved::BlastRadius),
         _ => {}
     }
     match line.split_once(' ')? {
@@ -63,6 +65,7 @@ fn tab_line(w: &Saved) -> Option<String> {
         Saved::Database => Some("database\n".into()),
         Saved::Usage => Some("usage\n".into()),
         Saved::Git => Some("git\n".into()),
+        Saved::BlastRadius => Some("blast_radius\n".into()),
     }
 }
 
