@@ -1363,7 +1363,13 @@ pub const EN: Strings = Strings {
     blast_conf_import: "[import]",
     blast_conf_name: "[name]",
     blast_conf_low: "[low]",
-    blast_group_symbols: |n| format!("{n} symbols"),
+    blast_group_symbols: |n| {
+        if n == 1 {
+            "1 symbol".into()
+        } else {
+            format!("{n} symbols")
+        }
+    },
     blast_kind_signature: "SIGNATURE CHANGED",
     blast_kind_deleted: "DELETED",
     blast_kind_added: "ADDED",

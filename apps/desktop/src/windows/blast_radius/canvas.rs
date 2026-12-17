@@ -871,21 +871,38 @@ fn paint_node(
             removed,
             ..
         } => {
-            painter.with_clip_rect(clip_all).text(
+            let text_clip = Rect::from_min_max(
+                clip_all.min,
+                pos2(
+                    (clip_all.max.x - 6.0 * z).max(clip_all.min.x),
+                    clip_all.max.y,
+                ),
+            );
+            painter.with_clip_rect(text_clip).text(
                 r.min + vec2(pad, 7.0 * z),
                 Align2::LEFT_TOP,
                 path,
                 mono,
                 c(theme::text()),
             );
-            painter.with_clip_rect(clip_all).text(
+            let count = painter.with_clip_rect(text_clip).text(
                 r.min + vec2(pad, 27.0 * z),
                 Align2::LEFT_TOP,
                 (w.blast_group_symbols)(*symbol_count),
                 small.clone(),
                 c(theme::text_muted()),
             );
-            churn(painter, r, 27.0 * z, *added, *removed, small, z, alpha);
+            churn_at(
+                painter,
+                r,
+                count.right() + 8.0 * z,
+                27.0 * z,
+                *added,
+                *removed,
+                small,
+                z,
+                alpha,
+            );
         }
         LayoutNodeKind::Symbol(s) => {
             paint_symbol_rows(painter, r, s, clip_all, mono, small, z, alpha, ai.noise)
@@ -984,23 +1001,35 @@ fn churn(
     z: f32,
     alpha: f32,
 ) {
+    churn_at(
+        painter,
+        r,
+        r.left() + 10.0 * z,
+        dy,
+        added,
+        removed,
+        font,
+        z,
+        alpha,
+    );
+}
+
+/// `+N -M` starting at `x` (clipped before the right-hand bar) and the two-segment churn bar.
+#[allow(clippy::too_many_arguments)]
+fn churn_at(
+    painter: &Painter,
+    r: Rect,
+    x: f32,
+    dy: f32,
+    added: usize,
+    removed: usize,
+    font: FontId,
+    z: f32,
+    alpha: f32,
+) {
     let c = |col: Color32| col.gamma_multiply(alpha);
     let clip = r.shrink(1.0).intersect(painter.clip_rect());
     let p = painter.with_clip_rect(clip);
-    let plus = p.text(
-        pos2(r.left() + 10.0 * z, r.top() + dy),
-        Align2::LEFT_TOP,
-        format!("+{added}"),
-        font.clone(),
-        c(theme::ok()),
-    );
-    p.text(
-        pos2(plus.right() + 6.0 * z, r.top() + dy),
-        Align2::LEFT_TOP,
-        format!("-{removed}"),
-        font,
-        c(theme::danger()),
-    );
     let total = (added + removed).max(1) as f32;
     let bar = Rect::from_min_size(
         pos2(
@@ -1008,6 +1037,25 @@ fn churn(
             r.top() + dy + 4.0 * z,
         ),
         CHURN_BAR * z,
+    );
+    let text_clip = Rect::from_min_max(
+        clip.min,
+        pos2((bar.left() - 6.0 * z).max(clip.min.x), clip.max.y),
+    );
+    let tp = painter.with_clip_rect(text_clip);
+    let plus = tp.text(
+        pos2(x, r.top() + dy),
+        Align2::LEFT_TOP,
+        format!("+{added}"),
+        font.clone(),
+        c(theme::ok()),
+    );
+    tp.text(
+        pos2(plus.right() + 6.0 * z, r.top() + dy),
+        Align2::LEFT_TOP,
+        format!("-{removed}"),
+        font,
+        c(theme::danger()),
     );
     let green = (bar.width() * added as f32 / total).round();
     p.rect_filled(
