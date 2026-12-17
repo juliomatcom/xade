@@ -719,9 +719,40 @@ async fn ensure_base(repo: &Repo, remote: &str, pr: &PrView) -> Result<(), Blast
     }
 }
 
+/// Locates `gh` across `$PATH` and standard installer directories (a bundled desktop app on
+/// macOS/Linux often inherits a minimal `PATH` without Homebrew, `~/.local/bin`, or mise shims).
+fn find_gh() -> PathBuf {
+    let mut dirs: Vec<PathBuf> = std::env::var_os("PATH")
+        .map(|p| std::env::split_paths(&p).collect())
+        .unwrap_or_default();
+    if let Some(home) = xade_core::proc::home_dir() {
+        dirs.push(home.join(".local/bin"));
+        dirs.push(home.join(".local/share/mise/shims"));
+        #[cfg(windows)]
+        dirs.push(home.join("scoop/shims"));
+    }
+    #[cfg(not(windows))]
+    {
+        dirs.push(PathBuf::from("/opt/homebrew/bin"));
+        dirs.push(PathBuf::from("/usr/local/bin"));
+        dirs.push(PathBuf::from("/home/linuxbrew/.linuxbrew/bin"));
+        dirs.push(PathBuf::from("/usr/bin"));
+    }
+    #[cfg(windows)]
+    {
+        if let Some(pf) = std::env::var_os("ProgramFiles") {
+            dirs.push(PathBuf::from(pf).join("GitHub CLI"));
+        }
+        if let Some(local) = std::env::var_os("LOCALAPPDATA") {
+            dirs.push(PathBuf::from(local).join("Programs/GitHub CLI"));
+        }
+    }
+    xade_core::proc::find_program(&dirs, "gh").unwrap_or_else(|| PathBuf::from("gh"))
+}
+
 async fn pr_source(repo: &Repo, pr_ref: &str) -> Result<Source, BlastError> {
     let pr_ref = safe_arg(pr_ref)?;
-    let mut cmd = Command::new("gh");
+    let mut cmd = Command::new(find_gh());
     cmd.args([
         "pr",
         "view",
