@@ -89,6 +89,74 @@ async fn a_saved_teams_first_prompt_leads_with_its_instructions() {
 }
 
 #[tokio::test]
+async fn each_member_gets_the_common_block_and_only_its_own() {
+    let mut rig = rig().await;
+    rig.h.tx.send(ManagerCmd::SetMemoryEnabled(false)).unwrap();
+    let raw = "All: be brief.\n\n[#A-1]\nOnly a.\n\n[#c-1]\nNobody here.";
+    let team = rig.saved("QA", raw).await;
+    let (multi, ids) = rig.team_of(&["a", "b"], Some(team.id)).await;
+    rig.send_team(multi, "#a-1: go");
+    rig.idle(ids[0]).await;
+    rig.send_team(multi, "#b-1: go");
+    rig.idle(ids[1]).await;
+    let first = |m: &str| rig.script.prompts_for(m)[0].clone();
+    assert!(
+        first("a").starts_with(
+            "[Team Instructions]\nAll: be brief.\n\nOnly for you (#a-1):\nOnly a.\n\
+             [End Team Instructions]\n\n"
+        ),
+        "{}",
+        first("a")
+    );
+    // A member without a block of its own gets the common part only.
+    assert!(
+        first("b").starts_with("[Team Instructions]\nAll: be brief.\n[End Team Instructions]\n\n"),
+        "{}",
+        first("b")
+    );
+    assert!(!first("a").contains("Nobody") && !first("b").contains("Only a"));
+}
+
+#[tokio::test]
+async fn a_roster_and_its_instructions_are_saved_all_or_nothing() {
+    let mut rig = rig().await;
+    let team = rig.saved("QA", "[#a-1]\nLead.").await;
+    let (_, hash) = rig.store().read_instructions(team.id).unwrap();
+    let mut renamed = team.clone();
+    renamed.members[0].name = "lead".into();
+    for (expected_hash, saved) in [(Some(hash ^ 1), false), (Some(hash), true)] {
+        rig.h
+            .tx
+            .send(ManagerCmd::SaveTeamWithInstructions {
+                team: renamed.clone(),
+                text: "[#lead]\nLead.".into(),
+                expected_hash,
+            })
+            .unwrap();
+        let ev = rig
+            .event(|k| {
+                matches!(
+                    k,
+                    AppEventKind::TeamInstructionsSaved { .. }
+                        | AppEventKind::TeamInstructionsConflict { .. }
+                )
+            })
+            .await;
+        assert_eq!(
+            matches!(ev.kind, AppEventKind::TeamInstructionsSaved { .. }),
+            saved
+        );
+        let (text, _) = rig.store().read_instructions(team.id).unwrap();
+        let roster = rig.store().get(team.id).unwrap().unwrap();
+        if saved {
+            assert_eq!((text.as_str(), roster), ("[#lead]\nLead.", renamed.clone()));
+        } else {
+            assert_eq!((text.as_str(), roster), ("[#a-1]\nLead.", team.clone()));
+        }
+    }
+}
+
+#[tokio::test]
 async fn instructions_are_sent_with_shared_memory_off() {
     let mut rig = rig().await;
     let team = rig.saved("QA", "be careful").await;

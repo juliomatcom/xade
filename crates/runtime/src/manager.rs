@@ -510,6 +510,14 @@ impl SessionManager {
                 ManagerCmd::LinkMultiTeam { multi_id, team_id } => {
                     self.link_multi_team(multi_id, team_id).await
                 }
+                ManagerCmd::SaveTeamWithInstructions {
+                    team,
+                    text,
+                    expected_hash,
+                } => {
+                    self.save_team_with_instructions(team, text, expected_hash)
+                        .await
+                }
                 ManagerCmd::ReadTeamDetail(id) => self.read_team_detail(id).await,
                 ManagerCmd::WriteTeamInstructions {
                     team_id,
@@ -1642,12 +1650,41 @@ impl SessionManager {
         let Some(saved) = self.team_task("save the team", save).await else {
             return;
         };
+        self.on_team_saved(saved);
+    }
+
+    /// Open members of a saved team follow its new name; the window hears of it.
+    fn on_team_saved(&mut self, saved: SavedTeam) {
         let team = TeamRef {
             id: saved.id,
             name: saved.name.clone(),
         };
         self.set_saved_team(&self.members_of(saved.id), Some(&team));
         self.emit(None, AppEventKind::TeamSaved(saved));
+    }
+
+    async fn save_team_with_instructions(
+        &mut self,
+        team: SavedTeam,
+        text: String,
+        expected: Option<u64>,
+    ) {
+        let team_id = team.id;
+        let save =
+            move |teams: TeamStore| match teams.save_with_instructions(&team, &text, expected) {
+                Ok(done) => Ok(Some(done)),
+                Err(TeamStoreError::Conflict) => Ok(None),
+                Err(e) => Err(e),
+            };
+        let Some(written) = self.team_task("save the team", save).await else {
+            return;
+        };
+        let Some((saved, hash)) = written else {
+            self.emit(None, AppEventKind::TeamInstructionsConflict { team_id });
+            return;
+        };
+        self.on_team_saved(saved);
+        self.emit(None, AppEventKind::TeamInstructionsSaved { team_id, hash });
     }
 
     /// Open multi-sessions of a deleted team carry on as one-offs; stored ids that now name

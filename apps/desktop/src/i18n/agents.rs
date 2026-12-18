@@ -66,6 +66,12 @@ pub struct Strings {
     pub teams_instructions_hint: &'static str,
     /// Accessible name of the team instructions editor.
     pub teams_instructions_field: &'static str,
+    /// The chip of the part of the instructions every member reads.
+    pub teams_instructions_everyone: &'static str,
+    /// Hint of the empty block of one member, with its handle.
+    pub teams_instructions_member_hint: fn(&str) -> String,
+    /// A block whose handle no member has: its chip's tip and its empty editor's hint.
+    pub teams_instructions_orphan: &'static str,
     /// Button that opens the file in the editor.
     pub teams_open_editor: &'static str,
     /// Tooltip of the disabled open button.
@@ -335,6 +341,11 @@ pub const EN: Strings = Strings {
     teams_overwrite_hint: "Replace the file with what is typed here",
     teams_instructions_hint: "Who does what, who leads, how to work together.\nFor example: #opus-1 leads and reviews; #sonnet-1 implements.",
     teams_instructions_field: "Team instructions",
+    teams_instructions_everyone: "Everyone",
+    teams_instructions_member_hint: |handle| {
+        format!("Only #{handle} reads this, after the part for everyone.")
+    },
+    teams_instructions_orphan: "No member has this handle, so nobody reads this part. Name a member after it, or clear it.",
     teams_open_editor: "Open in editor",
     teams_save_first: "Save first",
     teams_instructions_note: "Sent at the top of each member's first prompt: new sessions only.",

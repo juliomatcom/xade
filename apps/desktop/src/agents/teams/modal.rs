@@ -6,7 +6,10 @@ use std::path::PathBuf;
 
 use egui::RichText;
 use xade_core::memory::MAX_SCOPE_BYTES;
-use xade_core::{Effort, MemoryScope, SavedTeam, SavedTeamMember, TeamId, WorkspaceId};
+use xade_core::{
+    join_team_instructions, split_team_instructions, validate_team, Effort, MemoryScope, SavedTeam,
+    SavedTeamMember, TeamId, TeamInstructions, WorkspaceId,
+};
 use xade_runtime::{ManagerCmd, TeamRef};
 
 use crate::agents::memory::Place;

@@ -58,6 +58,117 @@ impl MarkdownDoc {
     }
 }
 
+/// The part of the instructions the Instructions tab edits.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) enum Part {
+    Everyone,
+    /// The block of roster row `n`.
+    Member(usize),
+    /// Orphan block `n`.
+    Orphan(usize),
+}
+
+/// A team's `instructions.md` as edited: the part for everyone, one block per roster row (so a
+/// block follows its member through a rename or a removal), and orphans: blocks whose handle no
+/// member has, kept in the file and sent to nobody.
+pub(super) struct InstructionsDoc {
+    pub(super) common: String,
+    /// In `form.members` order; a missing entry is a blank block.
+    pub(super) blocks: Vec<String>,
+    pub(super) orphans: Vec<(String, String)>,
+    pub(super) part: Part,
+    /// The file as `text` writes it, when last read or written.
+    pub(super) saved: String,
+    pub(super) hash: u64,
+    /// The text of a save the runtime has not answered yet.
+    pub(super) saving: Option<String>,
+    /// The file changed since it was read: the user picks which version stays.
+    pub(super) conflict: bool,
+}
+
+impl InstructionsDoc {
+    /// The file `raw`, its blocks given to the rows with those `handles`.
+    pub(super) fn from_loaded(raw: &str, hash: u64, handles: &[String]) -> Self {
+        let parts = split_team_instructions(raw);
+        let mut blocks = vec![String::new(); handles.len()];
+        let mut orphans = Vec::new();
+        for (handle, block) in parts.members {
+            match handles.iter().position(|h| h.eq_ignore_ascii_case(&handle)) {
+                Some(row) => blocks[row] = block,
+                None => orphans.push((handle, block)),
+            }
+        }
+        let mut doc = Self {
+            common: parts.common,
+            blocks,
+            orphans,
+            part: Part::Everyone,
+            saved: String::new(),
+            hash,
+            saving: None,
+            conflict: false,
+        };
+        doc.saved = doc.text(handles);
+        doc
+    }
+
+    /// The file this makes, each block under its row's handle now.
+    pub(super) fn text(&self, handles: &[String]) -> String {
+        let rows = handles.iter().enumerate().map(|(row, handle)| {
+            let block = self.blocks.get(row).cloned().unwrap_or_default();
+            (handle.clone(), block)
+        });
+        let members = rows.chain(self.orphans.iter().cloned()).collect();
+        join_team_instructions(&TeamInstructions {
+            common: self.common.clone(),
+            members,
+        })
+    }
+
+    pub(super) fn dirty(&self, handles: &[String]) -> bool {
+        self.text(handles) != self.saved
+    }
+
+    /// The text of the part shown.
+    pub(super) fn shown(&mut self) -> &mut String {
+        match self.part {
+            Part::Member(row) => {
+                if self.blocks.len() <= row {
+                    self.blocks.resize(row + 1, String::new());
+                }
+                &mut self.blocks[row]
+            }
+            Part::Orphan(n) if n < self.orphans.len() => &mut self.orphans[n].1,
+            Part::Everyone | Part::Orphan(_) => &mut self.common,
+        }
+    }
+
+    /// Roster row `row` is gone, and its block with it.
+    pub(super) fn remove_row(&mut self, row: usize) {
+        if row < self.blocks.len() {
+            self.blocks.remove(row);
+        }
+        self.part = match self.part {
+            Part::Member(n) if n == row => Part::Everyone,
+            Part::Member(n) if n > row => Part::Member(n - 1),
+            part => part,
+        };
+    }
+
+    pub(super) fn on_saved(&mut self, hash: u64) {
+        if let Some(saved) = self.saving.take() {
+            self.saved = saved;
+            self.hash = hash;
+            self.conflict = false;
+        }
+    }
+
+    pub(super) fn on_conflict(&mut self) {
+        self.saving = None;
+        self.conflict = true;
+    }
+}
+
 /// A team file "Open in editor" opens.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) enum Doc {
@@ -83,9 +194,14 @@ pub(super) enum Action {
     Rename,
     Copy,
     Delete,
-    SaveMembers,
-    SaveInstructions { overwrite: bool },
-    SaveMemory { overwrite: bool },
+    /// Saves the roster and the instructions, whichever changed; their blocks follow the
+    /// handles, so the two are written as one when both did.
+    Save {
+        overwrite: bool,
+    },
+    SaveMemory {
+        overwrite: bool,
+    },
     Reload,
 }
 
@@ -98,7 +214,7 @@ pub struct TeamsModal {
     /// The selected team's name as edited in the list.
     pub(super) name: String,
     pub(super) tab: Option<Tab>,
-    pub(super) instructions: Option<MarkdownDoc>,
+    pub(super) instructions: Option<InstructionsDoc>,
     pub(super) memory: Option<MarkdownDoc>,
     /// Set when `ReadTeamDetail` fails so the tabs show a Retry instead of spinning forever.
     pub(super) detail_error: Option<String>,
@@ -126,10 +242,39 @@ impl TeamsModal {
         }
     }
 
+    /// The handles the roster as edited gives its members.
+    pub(super) fn handles(&self) -> Vec<String> {
+        self.form
+            .as_ref()
+            .map(|f| teams::member_handles(&f.members))
+            .unwrap_or_default()
+    }
+
+    pub(super) fn instructions_dirty(&self) -> bool {
+        let handles = self.handles();
+        self.instructions
+            .as_ref()
+            .is_some_and(|d| d.dirty(&handles))
+    }
+
     pub(super) fn dirty(&self, teams: &[SavedTeam]) -> bool {
-        let instructions = self.instructions.as_ref().is_some_and(MarkdownDoc::dirty);
         let memory = self.memory.as_ref().is_some_and(MarkdownDoc::dirty);
-        instructions || memory || self.members_dirty(teams)
+        self.instructions_dirty() || memory || self.members_dirty(teams)
+    }
+
+    /// Whether Save has something to write now: a valid roster, and instructions that wait for
+    /// no answer or choice.
+    pub(super) fn can_save(&self, teams: &[SavedTeam]) -> bool {
+        let Some(form) = &self.form else {
+            return false;
+        };
+        if xade_core::validate_team(form).is_err() {
+            return false;
+        }
+        match &self.instructions {
+            Some(doc) if self.instructions_dirty() => doc.saving.is_none() && !doc.conflict,
+            _ => self.members_dirty(teams),
+        }
     }
 
     pub(super) fn clear_detail(&mut self) {
@@ -162,8 +307,10 @@ impl TeamsModal {
         }
         self.detail_error = None;
         // Unsaved typing is never replaced.
-        if self.instructions.as_ref().is_none_or(|d| !d.dirty()) {
-            self.instructions = Some(MarkdownDoc::from_loaded(instructions, instructions_hash));
+        if !self.instructions_dirty() {
+            let handles = self.handles();
+            let doc = InstructionsDoc::from_loaded(&instructions, instructions_hash, &handles);
+            self.instructions = Some(doc);
         }
         if self.memory.as_ref().is_none_or(|d| !d.dirty()) {
             self.memory = Some(MarkdownDoc::from_loaded(memory, memory_hash));
@@ -314,20 +461,11 @@ impl App {
         let Some(mut modal) = self.teams_modal.take() else {
             return;
         };
-        match modal.tab() {
-            Tab::Members if modal.members_dirty(&self.saved_teams) => {
-                self.apply_team_action(&mut modal, Action::SaveMembers);
-            }
-            Tab::Instructions => {
-                let save = Action::SaveInstructions { overwrite: false };
-                self.apply_team_action(&mut modal, save);
-            }
-            Tab::Memory => {
-                let save = Action::SaveMemory { overwrite: false };
-                self.apply_team_action(&mut modal, save);
-            }
-            Tab::Members => {}
-        }
+        let save = match modal.tab() {
+            Tab::Members | Tab::Instructions => Action::Save { overwrite: false },
+            Tab::Memory => Action::SaveMemory { overwrite: false },
+        };
+        self.apply_team_action(&mut modal, save);
         self.teams_modal = Some(modal);
     }
 
@@ -382,25 +520,28 @@ impl App {
                     });
                 }
             }
-            Action::SaveMembers => {
-                if let Some(form) = &modal.form {
-                    if xade_core::validate_team(form).is_ok() {
-                        send(ManagerCmd::SaveTeam(form.clone()));
+            Action::Save { overwrite } => {
+                let instructions = modal.instructions_dirty() || overwrite;
+                let roster = modal.members_dirty(&self.saved_teams);
+                let handles = modal.handles();
+                let Some(form) = modal.form.clone().filter(|f| validate_team(f).is_ok()) else {
+                    return true;
+                };
+                match modal.instructions.as_mut() {
+                    Some(doc) if instructions => {
+                        // A conflict waits for the user to choose.
+                        if doc.saving.is_none() && (overwrite || !doc.conflict) {
+                            let text = doc.text(&handles);
+                            doc.saving = Some(text.clone());
+                            send(ManagerCmd::SaveTeamWithInstructions {
+                                team: form,
+                                text,
+                                expected_hash: (!overwrite).then_some(doc.hash),
+                            });
+                        }
                     }
-                }
-            }
-            Action::SaveInstructions { overwrite } => {
-                if let (Some(team_id), Some(doc)) = (modal.selected, modal.instructions.as_mut()) {
-                    let changed = doc.dirty() || overwrite;
-                    // A conflict waits for the user to choose.
-                    if changed && doc.saving.is_none() && (overwrite || !doc.conflict) {
-                        doc.saving = Some(doc.text.clone());
-                        send(ManagerCmd::WriteTeamInstructions {
-                            team_id,
-                            text: doc.text.clone(),
-                            expected_hash: (!overwrite).then_some(doc.hash),
-                        });
-                    }
+                    _ if roster => send(ManagerCmd::SaveTeam(form)),
+                    _ => {}
                 }
             }
             Action::SaveMemory { overwrite } => {

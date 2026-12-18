@@ -249,7 +249,7 @@ pub(super) fn detail(
     ui.separator();
     match modal.tab() {
         Tab::Members => members(app, ui, modal, actions),
-        Tab::Instructions => instructions(ui, modal, actions),
+        Tab::Instructions => instructions(app, ui, modal, actions),
         Tab::Memory => memory(ui, modal, actions),
     }
 }
@@ -261,7 +261,7 @@ pub(super) fn members(
     actions: &mut Vec<Action>,
 ) {
     let t = &crate::i18n::t().agents;
-    let dirty = modal.members_dirty(&app.saved_teams);
+    let can_save = modal.can_save(&app.saved_teams);
     let new = modal.selected.is_none();
     let Some(form) = modal.form.as_mut() else {
         return;
@@ -324,6 +324,10 @@ pub(super) fn members(
         });
     if let Some(i) = remove {
         form.members.remove(i);
+        // Its instructions go with it; the others stay with their members.
+        if let Some(doc) = modal.instructions.as_mut() {
+            doc.remove_row(i);
+        }
     }
     ui.horizontal(|ui| {
         if ui
@@ -344,12 +348,11 @@ pub(super) fn members(
                 });
             }
         }
-        let valid = xade_core::validate_team(form).is_ok();
         if ui
-            .add_enabled(dirty && valid, controls::primary_button(t.teams_save))
+            .add_enabled(can_save, controls::primary_button(t.teams_save))
             .clicked()
         {
-            actions.push(Action::SaveMembers);
+            actions.push(Action::Save { overwrite: false });
         }
     });
     ui.add_space(4.0);
@@ -366,8 +369,21 @@ pub(super) fn show_detail_error(ui: &mut egui::Ui, message: &str, actions: &mut 
     }
 }
 
-pub(super) fn instructions(ui: &mut egui::Ui, modal: &mut TeamsModal, actions: &mut Vec<Action>) {
+/// One chip of the row that picks the part of the instructions shown.
+fn part_chip(ui: &mut egui::Ui, shown: bool, label: RichText) -> egui::Response {
+    ui.add(egui::Button::selectable(shown, label))
+}
+
+pub(super) fn instructions(
+    app: &App,
+    ui: &mut egui::Ui,
+    modal: &mut TeamsModal,
+    actions: &mut Vec<Action>,
+) {
     let t = &crate::i18n::t().agents;
+    let can_save = modal.can_save(&app.saved_teams);
+    let handles = modal.handles();
+    let dirty = modal.instructions_dirty();
     let Some(i) = modal.instructions.as_mut() else {
         if let Some(err) = &modal.detail_error {
             show_detail_error(ui, err, actions);
@@ -376,6 +392,7 @@ pub(super) fn instructions(ui: &mut egui::Ui, modal: &mut TeamsModal, actions: &
         }
         return;
     };
+    let top = ui.cursor().top();
     if i.conflict {
         ui.horizontal(|ui| {
             ui.label(RichText::new(t.teams_instructions_conflict).color(theme::warn()));
@@ -391,34 +408,64 @@ pub(super) fn instructions(ui: &mut egui::Ui, modal: &mut TeamsModal, actions: &
                 .on_hover_text(t.teams_overwrite_hint)
                 .clicked()
             {
-                actions.push(Action::SaveInstructions { overwrite: true });
+                actions.push(Action::Save { overwrite: true });
             }
         });
     }
+    // Everyone's part, then one block per member; a block whose handle no member has is kept but
+    // sent to nobody.
+    ui.horizontal_wrapped(|ui| {
+        let everyone = RichText::new(t.teams_instructions_everyone);
+        if part_chip(ui, i.part == Part::Everyone, everyone).clicked() {
+            i.part = Part::Everyone;
+        }
+        for (row, handle) in handles.iter().enumerate() {
+            let label = RichText::new(format!("#{handle}"));
+            if part_chip(ui, i.part == Part::Member(row), label).clicked() {
+                i.part = Part::Member(row);
+            }
+        }
+        for n in 0..i.orphans.len() {
+            let label = RichText::new(format!("#{}", i.orphans[n].0)).color(theme::warn());
+            let chip = part_chip(ui, i.part == Part::Orphan(n), label)
+                .on_hover_text(t.teams_instructions_orphan);
+            if chip.clicked() {
+                i.part = Part::Orphan(n);
+            }
+        }
+    });
+    ui.add_space(8.0);
+    let hint = match i.part {
+        Part::Member(row) => {
+            (t.teams_instructions_member_hint)(handles.get(row).map_or("", String::as_str))
+        }
+        Part::Orphan(_) => t.teams_instructions_orphan.to_string(),
+        Part::Everyone => t.teams_instructions_hint.to_string(),
+    };
+    // The chips may wrap; their lines come out of the editor's room, not the dialog's.
+    let above = ui.cursor().top() - top;
     egui::ScrollArea::vertical()
         .id_salt("team_instructions")
-        .max_height(BODY_HEIGHT - 150.0)
+        .max_height(BODY_HEIGHT - 150.0 - above)
         .auto_shrink([false, false])
         .show(ui, |ui| {
             named(
                 ui.add(
-                    egui::TextEdit::multiline(&mut i.text)
+                    egui::TextEdit::multiline(i.shown())
                         .font(egui::TextStyle::Monospace)
                         .desired_width(f32::INFINITY)
-                        .desired_rows(18)
-                        .hint_text(t.teams_instructions_hint),
+                        .desired_rows(16)
+                        .hint_text(hint),
                 ),
                 t.teams_instructions_field,
             );
         });
-    let dirty = i.text != i.saved;
     ui.horizontal(|ui| {
-        let can_save = dirty && i.saving.is_none() && !i.conflict;
         if ui
             .add_enabled(can_save, controls::primary_button(t.teams_save))
             .clicked()
         {
-            actions.push(Action::SaveInstructions { overwrite: false });
+            actions.push(Action::Save { overwrite: false });
         }
         let open = egui::Button::new(icons::with(icons::EXTERNAL_LINK, t.teams_open_editor));
         if ui
