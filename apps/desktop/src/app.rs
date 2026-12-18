@@ -152,6 +152,8 @@ pub struct App {
     pub sessions: HashMap<SessionId, SessionVm>,
     pub multi_sessions: HashMap<MultiSessionId, MultiSessionVm>,
     pub multi_create: Option<MultiCreateState>,
+    /// The New Multi-Session draft set aside while an editor opened from the Teams dialog.
+    pub(crate) multi_create_parked: Option<MultiCreateState>,
     /// The open windows: tabbed panes placed by a split tree, with focus and maximize.
     pub layout: WorkspaceLayout,
     /// Where the open windows are saved; `None` for a launch with a path, which leaves the plain window's list alone.
@@ -350,6 +352,8 @@ pub struct App {
     pub(crate) saved_teams: Vec<SavedTeam>,
     /// The Teams dialog, while open.
     pub(crate) teams_modal: Option<TeamsModal>,
+    /// The saved team the Teams dialog last showed; it opens there again.
+    pub(crate) last_team: Option<TeamId>,
     /// Shared memory as the chats show it.
     pub(crate) memory: SharedMemory,
     /// The folder of the memory files, beside `settings.json`.
@@ -429,6 +433,7 @@ impl App {
             sessions: HashMap::new(),
             multi_sessions: HashMap::new(),
             multi_create: None,
+            multi_create_parked: None,
             layout: WorkspaceLayout::default(),
             windows_file: None,
             windows_saved: Default::default(),
@@ -548,6 +553,7 @@ impl App {
             schedules_modal: None,
             saved_teams: Vec::new(),
             teams_modal: None,
+            last_team: None,
             memory,
             memory_dir: config_path.with_file_name("memory"),
             rewind_store: Arc::new(crate::chat::rewind_store::RewindStore::new(
@@ -602,6 +608,7 @@ impl App {
             sessions: HashMap::new(),
             multi_sessions: HashMap::new(),
             multi_create: None,
+            multi_create_parked: None,
             layout: WorkspaceLayout::default(),
             windows_file: None,
             windows_saved: Default::default(),
@@ -725,6 +732,7 @@ impl App {
             schedules_modal: None,
             saved_teams: Vec::new(),
             teams_modal: None,
+            last_team: None,
             memory: SharedMemory::default(),
             memory_dir: db.with_file_name("memory"),
             rewind_store: Arc::new(crate::chat::rewind_store::RewindStore::new(

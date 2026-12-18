@@ -29,6 +29,9 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
     let Some(mut modal) = app.teams_modal.take() else {
         return;
     };
+    if modal.selected.is_some() {
+        app.last_team = modal.selected;
+    }
     let mut actions = Vec::new();
     let t = &crate::i18n::t().agents;
     let response = crate::ui::modal(ctx, egui::Id::unique("teams_modal")).show(ctx, |ui| {
@@ -423,7 +426,7 @@ pub(super) fn instructions(ui: &mut egui::Ui, modal: &mut TeamsModal, actions: &
             .on_disabled_hover_text(t.teams_save_first)
             .clicked()
         {
-            actions.push(Action::OpenInstructions);
+            actions.push(Action::Go(Leave::Editor(Doc::Instructions)));
         }
         ui.label(muted(t.teams_instructions_note));
     });
@@ -502,7 +505,7 @@ pub(super) fn memory(ui: &mut egui::Ui, modal: &mut TeamsModal, actions: &mut Ve
             .on_disabled_hover_text(t.teams_save_first)
             .clicked()
         {
-            actions.push(Action::OpenMemory);
+            actions.push(Action::Go(Leave::Editor(Doc::Memory)));
         }
         ui.label(muted(t.teams_memory_note));
     });

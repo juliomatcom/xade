@@ -58,12 +58,21 @@ impl MarkdownDoc {
     }
 }
 
+/// A team file "Open in editor" opens.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) enum Doc {
+    Instructions,
+    Memory,
+}
+
 /// Where the user wanted to go while something was unsaved.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) enum Leave {
     Close,
     Select(TeamId),
     New,
+    /// The dialogs make way for the editor showing the selected team's file.
+    Editor(Doc),
 }
 
 /// What a click asks for; applied once the dialog has drawn.
@@ -78,8 +87,6 @@ pub(super) enum Action {
     SaveInstructions { overwrite: bool },
     SaveMemory { overwrite: bool },
     Reload,
-    OpenInstructions,
-    OpenMemory,
 }
 
 #[derive(Default)]
@@ -280,7 +287,9 @@ impl App {
             _ => TeamsModal::default(),
         };
         modal.tab = Some(tab);
+        // Else the team last shown, else the first.
         let wanted = team
+            .or(self.last_team)
             .and_then(|id| self.saved_team(id))
             .or_else(|| self.saved_teams.first());
         match wanted {
@@ -415,36 +424,25 @@ impl App {
                     send(ManagerCmd::ReadTeamDetail(id));
                 }
             }
-            Action::OpenInstructions => {
-                if let Some(id) = modal.selected {
-                    self.open_team_instructions(id);
-                    return self.leave_for_editor(modal);
-                }
-            }
-            Action::OpenMemory => {
-                if let Some(team) = team {
-                    self.open_memory(MemoryScope::Team, Some(team_place(team)));
-                    return self.leave_for_editor(modal);
-                }
-            }
         }
         true
-    }
-
-    /// Gets the dialogs out of an editor's way; unsaved typing keeps this one open, asking.
-    /// Returns whether it stays.
-    pub(super) fn leave_for_editor(&mut self, modal: &mut TeamsModal) -> bool {
-        self.multi_create = None;
-        let dirty = modal.dirty(&self.saved_teams);
-        if dirty {
-            modal.leaving = Some(Leave::Close);
-        }
-        dirty
     }
 
     pub(super) fn leave_team(&mut self, modal: &mut TeamsModal, to: Leave) -> bool {
         match to {
             Leave::Close => return false,
+            Leave::Editor(doc) => {
+                let Some(team) = modal.saved(&self.saved_teams) else {
+                    return true;
+                };
+                match doc {
+                    Doc::Instructions => self.open_team_instructions(team.id),
+                    Doc::Memory => self.open_memory(MemoryScope::Team, Some(team_place(team))),
+                }
+                // A New Multi-Session dialog under this one comes back as it was left.
+                self.multi_create_parked = self.multi_create.take();
+                return false;
+            }
             Leave::Select(id) => {
                 if let Some(team) = self.saved_teams.iter().find(|t| t.id == id) {
                     let cmd = |c| {
