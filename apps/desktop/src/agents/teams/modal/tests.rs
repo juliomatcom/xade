@@ -73,3 +73,75 @@ fn an_untouched_roster_follows_a_save_made_elsewhere_and_an_edited_one_stays() {
     modal.on_team_deleted(after.id, &[], &cmd);
     assert!(modal.selected.is_none() && modal.form.is_none());
 }
+
+/// Every text a frame of the dialog paints, with its rect, for a saved team of `members`.
+fn dialog_texts(members: usize, tab: Tab) -> Vec<(String, egui::Rect)> {
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .unwrap();
+    let dir = std::env::temp_dir().join(format!("xade-teams-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let ctx = egui::Context::default();
+    crate::settings::theme::apply(&ctx);
+    let mut app = App::for_test(&ctx, rt.handle().clone(), &dir.join("workspace.db"));
+    let mut saved = team("QA");
+    saved.members = (0..members).map(|_| saved.members[0].clone()).collect();
+    let id = saved.id;
+    app.saved_teams = vec![saved];
+    app.open_teams(Some(id), tab);
+    let mut out = Vec::new();
+    for _ in 0..4 {
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(1400.0, 1000.0),
+            )),
+            ..Default::default()
+        };
+        let mut full = ctx.run_ui(input, |ui| show(&mut app, ui.ctx()));
+        full.textures_delta.clear();
+        out.clear();
+        // What is clipped away (the rows under a list's fold) does not count.
+        fn walk(s: &egui::Shape, clip: egui::Rect, v: &mut Vec<(String, egui::Rect)>) {
+            match s {
+                egui::Shape::Text(t) => {
+                    let rect = t.galley.rect.translate(t.pos.to_vec2()).intersect(clip);
+                    if rect.is_positive() {
+                        v.push((t.galley.text().to_string(), rect));
+                    }
+                }
+                egui::Shape::Vec(l) => l.iter().for_each(|s| walk(s, clip, v)),
+                _ => {}
+            }
+        }
+        full.shapes
+            .iter()
+            .for_each(|c| walk(&c.shape, c.clip_rect, &mut out));
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+    out
+}
+
+/// The text drawn that contains `needle`.
+fn find(texts: &[(String, egui::Rect)], needle: &str) -> egui::Rect {
+    texts
+        .iter()
+        .find(|(t, _)| t.contains(needle))
+        .unwrap_or_else(|| panic!("no {needle:?} in {texts:?}"))
+        .1
+}
+
+#[test]
+fn a_member_row_reads_as_an_input_under_column_titles() {
+    let windows = &crate::i18n::EN.windows;
+    let texts = dialog_texts(2, Tab::Members);
+    let title = find(&texts, windows.mm_col_handle);
+    let pencils: Vec<_> = texts
+        .iter()
+        .filter(|(t, _)| t == crate::ui::icons::RENAME)
+        .collect();
+    // One pencil per blank name, each in a row under the titles.
+    assert_eq!(pencils.len(), 2, "{texts:?}");
+    assert!(pencils.iter().all(|(_, r)| r.top() > title.bottom()));
+    assert!(texts.iter().filter(|(t, _)| t == "#").count() >= 2);
+}

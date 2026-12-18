@@ -287,9 +287,20 @@ pub(super) fn members(
     let handles = crate::agents::teams::member_handles(&form.members);
     let can_remove = form.members.len() > 1;
     let mut remove = None;
+    let titles = modal::roster_header(ui, columns);
+    // The note under the rows may wrap; its lines come out of the rows' room, not the dialog's.
+    let note = egui::WidgetText::from(muted(t.teams_handles_note))
+        .into_galley(
+            ui,
+            Some(egui::TextWrapMode::Wrap),
+            ui.available_width(),
+            egui::TextStyle::Body,
+        )
+        .size()
+        .y;
     egui::ScrollArea::vertical()
         .id_salt("team_members")
-        .max_height(BODY_HEIGHT - 180.0)
+        .max_height(BODY_HEIGHT - 166.0 - titles - note)
         .auto_shrink([false, true])
         .show(ui, |ui| {
             for (i, member) in form.members.iter_mut().enumerate() {

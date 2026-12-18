@@ -153,17 +153,59 @@ pub(crate) fn default_spec(app: &App, provider_id: ProviderId) -> MultiMemberSpe
     }
 }
 
-/// The member's handle, editable: blank keeps the `generated` one, shown as the hint.
+/// The member's handle, editable: a rounded input with a muted `#` and, while blank, a pencil.
+/// Blank keeps the `generated` handle, shown as the hint.
 pub(crate) fn handle_field(ui: &mut egui::Ui, name: &mut String, generated: &str) {
-    let field = ui
+    let (rect, _) = ui.allocate_exact_size(
+        egui::vec2(COL_HANDLE - 4.0, ROW_HEIGHT),
+        egui::Sense::hover(),
+    );
+    ui.painter()
+        .rect_filled(rect, theme::BUTTON_RADIUS, theme::bg_raised());
+    let inner = rect.shrink2(egui::vec2(8.0, 0.0));
+    let mut row = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(inner)
+            .layout(Layout::left_to_right(Align::Center)),
+    );
+    row.spacing_mut().item_spacing.x = 4.0;
+    row.label(RichText::new("#").color(theme::text_muted()));
+    // The pencil's room is kept once the name is typed, so the text does not shift.
+    let font = egui::TextStyle::Body.resolve(ui.style());
+    let pencil = ui
+        .painter()
+        .layout_no_wrap(icons::RENAME.into(), font, theme::text_muted());
+    let room = pencil.size().x + 4.0;
+    let field = row
         .add(
             egui::TextEdit::singleline(name)
+                .frame(egui::Frame::NONE)
                 .hint_text(generated)
                 .text_color(theme::accent())
                 .char_limit(24)
-                .desired_width(COL_HANDLE - 12.0),
+                .desired_width(row.available_width() - room),
         )
         .on_hover_text(crate::i18n::t().windows.mm_handle_tip);
+    if name.is_empty() {
+        let at = egui::pos2(
+            inner.right() - pencil.size().x,
+            rect.center().y - pencil.size().y / 2.0,
+        );
+        ui.painter().galley(at, pencil, theme::text_muted());
+    }
+    let edge = if field.has_focus() {
+        theme::accent()
+    } else if ui.rect_contains_pointer(rect) {
+        theme::border_strong()
+    } else {
+        theme::border()
+    };
+    ui.painter().rect_stroke(
+        rect,
+        theme::BUTTON_RADIUS,
+        egui::Stroke::new(1.0, edge),
+        egui::StrokeKind::Inside,
+    );
     // Only handle characters stay (a space becomes `-`, an invisible character is refused), and
     // leaving the field shows the handle the text makes (`Ada Lovelace` is `Ada-Lovelace`).
     if field.changed() {
@@ -176,6 +218,29 @@ pub(crate) fn handle_field(ui: &mut egui::Ui, name: &mut String, generated: &str
     if field.lost_focus() {
         *name = xade_core::sanitize_handle(name).unwrap_or_default();
     }
+}
+
+/// The column titles above a roster's rows: handle, provider (when shown), model and thinking.
+/// Returns the height they take, for a list below that keeps the total.
+pub(crate) fn roster_header(ui: &mut egui::Ui, columns: Columns) -> f32 {
+    let tw = &crate::i18n::t().windows;
+    ui.horizontal(|ui| {
+        let title = |ui: &mut egui::Ui, width: f32, text: &str| {
+            cell(ui, width, |ui| {
+                ui.label(RichText::new(text).small().color(theme::text_muted()));
+            });
+        };
+        title(ui, COL_HANDLE, tw.mm_col_handle);
+        if columns.provider {
+            title(ui, COL_PROVIDER, tw.mm_col_provider);
+        }
+        title(ui, columns.model, tw.mm_col_model);
+        title(ui, COL_EFFORT, tw.mm_col_thinking);
+    })
+    .response
+    .rect
+    .height()
+        + ui.spacing().item_spacing.y
 }
 
 fn effort_label(e: Effort) -> &'static str {

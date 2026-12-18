@@ -30,7 +30,7 @@ pub const ES: Strings = Strings {
         teams_member_unavailable: "No disponible aquí: se mantiene como estaba guardado hasta reemplazarlo.",
         teams_add_model: "Añadir modelo",
         teams_save: "Guardar",
-        teams_handles_note: "Los alias siguen este orden. El modo Auto se elige en cada sesión y no se guarda.",
+        teams_handles_note: "Escribe un alias para nombrar a un miembro (por ejemplo #leader); si lo dejas vacío, se mantiene el generado. El modo Auto se elige por sesión y no se guarda.",
         teams_retry: "Reintentar",
         teams_loading: "Cargando el equipo",
         teams_instructions_conflict: "instructions.md cambió desde que se abrió aquí.",
