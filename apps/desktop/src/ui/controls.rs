@@ -272,6 +272,13 @@ pub fn paint_button_glyph(ui: &egui::Ui, resp: &egui::Response, glyph: &str) {
     paint_centered_glyph(ui, resp.rect, glyph, size, color);
 }
 
+/// A vertical `⋮` centered on `center`: the glyph of every "more" menu.
+pub fn paint_menu_dots(painter: &egui::Painter, center: egui::Pos2) {
+    for dy in [-4.5, 0.0, 4.5] {
+        painter.circle_filled(center + egui::vec2(0.0, dy), 1.4, theme::text_muted());
+    }
+}
+
 /// A composer's Stop button (`text` includes its glyph).
 pub fn stop_button<'a>(text: impl Into<RichText>) -> egui::Button<'a> {
     egui::Button::new(text.into().color(theme::danger())).with_class(theme::STOP_CLASS)

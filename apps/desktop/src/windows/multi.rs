@@ -182,7 +182,6 @@ pub fn show(
     let agg_status = vm.aggregate_status(members);
     header(ui, vm, members, env, &agg_status, &mut out);
 
-    tab_bar(ui, vm, members);
     if vm.broadcasts_paused {
         paused_banner(ui, vm, env);
     }
@@ -216,16 +215,57 @@ pub fn show(
 
     egui::CentralPanel::default()
         .frame(egui::Frame::NONE)
-        .show(ui, |ui| match vm.active_tab {
-            MultiTab::Team => {
-                approval_jump_strip(ui, vm, members);
-                out.open_file = team_feed(ui, vm, members, md_cache, env.media);
-            }
-            MultiTab::Member(sid) => {
-                if let Some(member) = members.get_mut(&sid) {
-                    member_subbar(ui, member, env);
-                    out.open_file = conversation::show(ui, member, md_cache, env.media, &handles);
+        .show(ui, |ui| {
+            // The tabs float translucent over the chat, which scrolls behind them; the chat is
+            // inset by the bar's height from last frame so its first message starts below it.
+            let bar_id = ui.make_persistent_id(("multi_top_bar", vm.multi.id));
+            let bar_height: f32 = ui.ctx().data(|d| d.get_temp(bar_id)).unwrap_or_default();
+            let area = ui.max_rect();
+            scroll_nav::set_top_inset(ui, bar_height);
+            match vm.active_tab {
+                MultiTab::Team => {
+                    out.open_file = team_feed(ui, vm, members, md_cache, env.media);
                 }
+                MultiTab::Member(sid) => {
+                    if let Some(member) = members.get_mut(&sid) {
+                        out.open_file =
+                            conversation::show(ui, member, md_cache, env.media, &handles);
+                    }
+                }
+            }
+            let mut bar = ui.new_child(
+                egui::UiBuilder::new()
+                    .max_rect(area)
+                    .layout(egui::Layout::top_down(egui::Align::Min)),
+            );
+            // Registered before the bar's own widgets: presses on its gaps neither select nor
+            // click the chat text underneath, while the tabs on top still take theirs.
+            let cover = egui::Rect::from_min_size(area.min, egui::vec2(area.width(), bar_height));
+            bar.interact(cover, bar_id.with("cover"), egui::Sense::click_and_drag());
+            let veil = theme::bg_window().gamma_multiply(0.9);
+            let shown = egui::Frame::new().fill(veil).show(&mut bar, |ui| {
+                ui.set_width(ui.available_width());
+                tab_bar(ui, vm, members, env);
+                if vm.active_tab == MultiTab::Team {
+                    approval_jump_strip(ui, vm, members);
+                }
+            });
+            // The veil fades out below the bar instead of ending on a hard line.
+            let rect = shown.response.rect;
+            let fade =
+                egui::Rect::from_min_size(rect.left_bottom(), egui::vec2(rect.width(), 18.0));
+            let mut mesh = egui::Mesh::default();
+            mesh.colored_vertex(fade.left_top(), veil);
+            mesh.colored_vertex(fade.right_top(), veil);
+            mesh.colored_vertex(fade.right_bottom(), egui::Color32::TRANSPARENT);
+            mesh.colored_vertex(fade.left_bottom(), egui::Color32::TRANSPARENT);
+            mesh.add_triangle(0, 1, 2);
+            mesh.add_triangle(0, 2, 3);
+            bar.painter().add(mesh);
+            let height = rect.height();
+            if height != bar_height {
+                ui.ctx().data_mut(|d| d.insert_temp(bar_id, height));
+                ui.ctx().request_repaint();
             }
         });
     out

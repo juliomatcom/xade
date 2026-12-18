@@ -210,10 +210,7 @@ fn menu_dots_button(ui: &mut egui::Ui, id: Id, tip: &str) -> egui::Response {
                 egui::StrokeKind::Inside,
             );
         }
-        let center = rect.center();
-        for dy in [-4.5, 0.0, 4.5] {
-            painter.circle_filled(center + vec2(0.0, dy), 1.4, theme::text_muted());
-        }
+        crate::ui::controls::paint_menu_dots(painter, rect.center());
     }
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tip));
     resp.on_hover_text(tip)

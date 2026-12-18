@@ -1004,6 +1004,7 @@ pub const ES: Strings = Strings {
         multi_locked: "(bloqueado)",
         multi_thinking_tip: "Razonamiento",
         multi_stop: "Detener",
+        multi_member_menu: "Modelo, razonamiento y modo automático",
         multi_team_ready: "Tu equipo está listo. Envía un prompt a todos, o dirígete a un modelo con #alias: mensaje.",
         welcome_single: |cli| format!("{cli} está listo. ¿Qué construimos?"),
         multi_responding: "respondiendo\u{2026}",

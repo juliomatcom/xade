@@ -36,6 +36,38 @@ pub(super) fn tab_item(
     resp.clicked()
 }
 
+/// Width of the `⋮` that opens a member tab's menu.
+const DOTS_WIDTH: f32 = 16.0;
+
+/// A member tab's `⋮` and the menu it opens.
+fn member_dots(
+    ui: &mut egui::Ui,
+    rect: egui::Rect,
+    sid: SessionId,
+    members: &mut HashMap<SessionId, SessionVm>,
+    env: &Env,
+) {
+    let tip = crate::i18n::t().windows.multi_member_menu;
+    let resp = ui
+        .interact(
+            rect,
+            ui.make_persistent_id(("multi_tab_dots", sid)),
+            egui::Sense::click(),
+        )
+        .on_hover_cursor(egui::CursorIcon::PointingHand)
+        .on_hover_text(tip);
+    if resp.hovered() {
+        ui.painter()
+            .rect_filled(rect, theme::CHIP_RADIUS - 2, theme::bg_hover());
+    }
+    controls::paint_menu_dots(ui.painter(), rect.center());
+    egui::Popup::menu(&resp).show(|ui| {
+        if let Some(member) = members.get_mut(&sid) {
+            member_menu(ui, member, env);
+        }
+    });
+}
+
 /// Width of a tab's label in the body font the tab row draws it with.
 fn tab_label_width(ui: &egui::Ui, text: &str) -> f32 {
     let font = egui::TextStyle::Body.resolve(ui.style());
@@ -48,7 +80,8 @@ fn tab_label_width(ui: &egui::Ui, text: &str) -> f32 {
 pub(super) fn tab_bar(
     ui: &mut egui::Ui,
     vm: &mut MultiSessionVm,
-    members: &HashMap<SessionId, SessionVm>,
+    members: &mut HashMap<SessionId, SessionVm>,
+    env: &Env,
 ) {
     let tw = &crate::i18n::t().windows;
     egui::Frame::new()
@@ -73,6 +106,8 @@ pub(super) fn tab_bar(
                     16.0 + 10.0
                         + 5.0
                         + if has_icon { 12.0 + 5.0 } else { 0.0 }
+                        + 5.0
+                        + DOTS_WIDTH
                         + tab_label_width(ui, &label),
                 );
             }
@@ -93,7 +128,8 @@ pub(super) fn tab_bar(
                 ) {
                     vm.active_tab = MultiTab::Team;
                 }
-                for &sid in &vm.member_ids {
+                let ids = vm.member_ids.clone();
+                for sid in ids {
                     let Some(m) = members.get(&sid) else {
                         continue;
                     };
@@ -109,6 +145,7 @@ pub(super) fn tab_bar(
                     } else {
                         RichText::new(format!("#{handle}"))
                     };
+                    let mut dots = None;
                     if tab_item(ui, ("multi_tab_member", vm.multi.id, sid), selected, |ui| {
                         session::status_dot(ui, &m.shown_status());
                         if let Some(tex) = conversation::cli_symbol(ui.ctx(), m.session.provider_id)
@@ -120,15 +157,22 @@ pub(super) fn tab_bar(
                             );
                         }
                         ui.label(label);
+                        let size = egui::vec2(DOTS_WIDTH, ui.spacing().interact_size.y);
+                        dots = Some(ui.allocate_exact_size(size, egui::Sense::hover()).0);
                     }) {
                         vm.active_tab = MultiTab::Member(sid);
+                    }
+                    // Registered after the tab, so it takes the clicks on its own corner.
+                    if let Some(rect) = dots {
+                        member_dots(ui, rect, sid, members, env);
                     }
                 }
             });
         });
 }
 
-pub(super) fn member_subbar(ui: &mut egui::Ui, member: &mut SessionVm, env: &Env) {
+/// A member tab's `⋮` menu: its model, thinking effort, auto mode and Stop.
+fn member_menu(ui: &mut egui::Ui, member: &mut SessionVm, env: &Env) {
     let tw = &crate::i18n::t().windows;
     let found = env
         .providers
@@ -155,75 +199,58 @@ pub(super) fn member_subbar(ui: &mut egui::Ui, member: &mut SessionVm, env: &Env
             }
         }
     }
-    egui::Frame::new()
-        .fill(theme::bg_app())
-        .inner_margin(egui::Margin::symmetric(10, 4))
-        .show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.horizontal_wrapped(|ui| {
-                ui.label(RichText::new(model_label).small().strong());
-                ui.label(
-                    RichText::new(tw.multi_locked)
-                        .small()
-                        .color(theme::text_muted()),
-                );
-                let mut effort = member.session.effort;
-                egui::ComboBox::from_id_salt(("member_effort", member.session.id))
-                    .selected_text(effort_name(effort))
-                    .width(72.0)
-                    .show_ui(ui, |ui| {
-                        for e in efforts {
-                            ui.selectable_value(&mut effort, e, effort_name(e));
-                        }
-                    })
-                    .response
-                    .on_hover_text(tw.multi_thinking_tip);
-                if effort != member.session.effort {
-                    member.session.effort = effort;
-                    let _ = env.cmd_tx.send(ManagerCmd::SetEffort {
-                        session_id: member.session.id,
-                        effort,
-                    });
-                }
-                let on = member.session.auto_mode;
-                let (auto_text, fill, fg) = if on {
-                    (
-                        icons::with(icons::AUTO, tw.auto_on),
-                        theme::ok_bg(),
-                        theme::ok(),
-                    )
-                } else {
-                    (
-                        icons::with(icons::AUTO, tw.auto_off),
-                        theme::bg_button(),
-                        theme::text_muted(),
-                    )
-                };
-                let pill = egui::Button::new(RichText::new(auto_text).small().color(fg))
-                    .fill(fill)
-                    .stroke(egui::Stroke::NONE);
-                if ui.add(pill).clicked() {
-                    member.session.auto_mode = !on;
-                    let _ = env.cmd_tx.send(ManagerCmd::SetAutoMode {
-                        session_id: member.session.id,
-                        on: member.session.auto_mode,
-                    });
-                }
-                if matches!(
-                    member.status,
-                    SessionStatus::Streaming | SessionStatus::NeedsApproval
-                ) && ui
-                    .add(controls::stop_button(
-                        RichText::new(icons::with(icons::STOP, tw.multi_stop)).small(),
-                    ))
-                    .clicked()
-                {
-                    let _ = env.cmd_tx.send(ManagerCmd::Interrupt {
-                        session_id: member.session.id,
-                    });
-                }
+    ui.horizontal(|ui| {
+        ui.label(RichText::new(model_label).strong());
+        ui.label(
+            RichText::new(tw.multi_locked)
+                .small()
+                .color(theme::text_muted()),
+        );
+    });
+    ui.separator();
+    ui.label(
+        RichText::new(tw.multi_thinking_tip)
+            .small()
+            .color(theme::text_muted()),
+    );
+    for e in efforts {
+        let picked = member.session.effort == e;
+        if ui.selectable_label(picked, effort_name(e)).clicked() && !picked {
+            member.session.effort = e;
+            let _ = env.cmd_tx.send(ManagerCmd::SetEffort {
+                session_id: member.session.id,
+                effort: e,
             });
+        }
+    }
+    ui.separator();
+    let on = member.session.auto_mode;
+    let auto_text = icons::with(icons::AUTO, if on { tw.auto_on } else { tw.auto_off });
+    let fg = if on { theme::ok() } else { theme::text_muted() };
+    if ui
+        .selectable_label(false, RichText::new(auto_text).color(fg))
+        .clicked()
+    {
+        member.session.auto_mode = !on;
+        let _ = env.cmd_tx.send(ManagerCmd::SetAutoMode {
+            session_id: member.session.id,
+            on: member.session.auto_mode,
         });
+    }
+    if matches!(
+        member.status,
+        SessionStatus::Streaming | SessionStatus::NeedsApproval
+    ) && ui
+        .add(controls::stop_button(RichText::new(icons::with(
+            icons::STOP,
+            tw.multi_stop,
+        ))))
+        .clicked()
+    {
+        let _ = env.cmd_tx.send(ManagerCmd::Interrupt {
+            session_id: member.session.id,
+        });
+    }
 }
 
 pub(super) fn effort_name(e: Effort) -> &'static str {

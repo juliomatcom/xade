@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.44.1
+
+- **Multi-session tabs float over the chat**: the Team and member tabs sit on a see-through bar, and the chat scrolls behind it with a soft fade below.
+- **Member settings in the tab**: the row under a member tab is gone. Each member tab has a `⋮` menu with its model, thinking level, auto mode and Stop.
+
 ## 0.44.0
 
 - **A new look**: windows are rounded cards on a darker background, with room between them; the focused window has a thin green ring. The sidebar is a rounded panel, and buttons, chips, tool calls, code blocks and the message box are softer and borderless. Dialogs and menus stay square.

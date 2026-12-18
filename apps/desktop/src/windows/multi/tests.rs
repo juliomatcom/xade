@@ -110,11 +110,13 @@ fn the_team_tab_pills_are_right_aligned_inside_the_pane() {
     let mut member = crate::chat::composer::test_support::vm(String::new());
     member.session.agent_handle = Some("opus-1".into());
     let texts = painted(MultiTab::Team, member);
+    // The topmost: the tabs float over the chat and are painted after it.
     let at = |needle: &str| {
         texts
             .iter()
-            .find(|(t, _)| t == needle)
+            .filter(|(t, _)| t == needle)
             .map(|(_, r)| *r)
+            .min_by(|a, b| a.min.y.total_cmp(&b.min.y))
             .unwrap_or_else(|| panic!("{needle} missing: {texts:?}"))
     };
     let team = at("Team");

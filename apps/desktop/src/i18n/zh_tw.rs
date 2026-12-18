@@ -962,6 +962,7 @@ pub const ZH_TW: Strings = Strings {
         multi_locked: "（已鎖定）",
         multi_thinking_tip: "思考",
         multi_stop: "停止",
+        multi_member_menu: "模型、思考與自動模式",
         multi_team_ready: "團隊已就緒。傳送提示詞給所有人，或以 #代號：訊息 指定單一模型。",
         welcome_single: |cli| format!("{cli} 已就緒。我們要打造什麼？"),
         multi_responding: "回應中…",

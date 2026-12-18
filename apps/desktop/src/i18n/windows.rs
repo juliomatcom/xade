@@ -662,6 +662,8 @@ pub struct Strings {
     pub multi_thinking_tip: &'static str,
     /// Button stopping one member.
     pub multi_stop: &'static str,
+    /// Tip on a member tab's `⋮`.
+    pub multi_member_menu: &'static str,
     /// Greeting under the member row of an empty Team feed.
     pub multi_team_ready: &'static str,
     /// Greeting of an empty single chat (the CLI's name).
@@ -1270,6 +1272,7 @@ pub const EN: Strings = Strings {
     multi_locked: "(locked)",
     multi_thinking_tip: "Thinking",
     multi_stop: "Stop",
+    multi_member_menu: "Model, thinking and auto mode",
     multi_team_ready: "Your team is ready. Send a prompt to everyone, or address one model with #handle: message.",
     welcome_single: |cli| format!("{cli} is ready. What are we building?"),
     multi_responding: "responding\u{2026}",

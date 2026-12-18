@@ -19,6 +19,8 @@ const EDGE: f32 = 2.0;
 pub struct Jump {
     pub top: bool,
     pub bottom: bool,
+    /// The area's content margin when something floats over its top (`set_top_inset`).
+    margin: Option<egui::Margin>,
 }
 
 impl Jump {
@@ -26,20 +28,25 @@ impl Jump {
     /// `scroll_to_cursor` for the bottom) because only an in-area request unsticks
     /// `stick_to_bottom`.
     pub fn area(self, id_salt: impl egui::AsIdSalt) -> egui::ScrollArea {
-        egui::ScrollArea::vertical()
+        let area = egui::ScrollArea::vertical()
             .id_salt(id_salt)
             .stick_to_bottom(true)
             .auto_shrink([false, false])
             // Unanimated: egui's scroll-to animation clears `scroll_stuck_to_end` until the target
             // settles (even with `ScrollAnimation::none()`), so output arriving on the next frame
             // would leave the chat unstuck.
-            .animated(false)
+            .animated(false);
+        match self.margin {
+            Some(margin) => area.content_margin(margin),
+            None => area,
+        }
     }
 
     /// Scrolls to the content's origin (`ui.cursor().min` read before adding any content) if asked.
     pub fn jump_top(self, ui: &mut egui::Ui, content_top: egui::Pos2) {
         if self.top {
-            let rect = Rect::from_min_size(content_top, Vec2::splat(1.0));
+            let inset = self.margin.map_or(0.0, |m| f32::from(m.top));
+            let rect = Rect::from_min_size(content_top - Vec2::new(0.0, inset), Vec2::splat(1.0));
             ui.scroll_to_rect(rect, Some(egui::Align::TOP));
         }
     }
@@ -49,12 +56,38 @@ fn key(scroll_id: Id) -> Id {
     scroll_id.with("scroll_nav")
 }
 
-/// Takes the pending jump; call before building the scroll area. `scroll_id` is any id the
-/// caller keeps per area and also gives to `show`.
-pub fn take(ctx: &egui::Context, scroll_id: Id) -> Jump {
-    ctx.data_mut(|d| d.remove_temp::<(bool, bool)>(key(scroll_id)))
-        .map(|(top, bottom)| Jump { top, bottom })
-        .unwrap_or_default()
+fn inset_key(ui: &egui::Ui) -> Id {
+    ui.scope_id().with("scroll_nav_top_inset")
+}
+
+/// Lets a chat area built directly in `ui` scroll under a bar floating over its top `height`
+/// points: the content starts below the bar and slides behind it. Set it every frame.
+pub fn set_top_inset(ui: &egui::Ui, height: f32) {
+    ui.ctx().data_mut(|d| d.insert_temp(inset_key(ui), height));
+}
+
+/// Takes the pending jump; call before building the scroll area in `ui`. `scroll_id` is any id
+/// the caller keeps per area and also gives to `show`.
+pub fn take(ui: &egui::Ui, scroll_id: Id) -> Jump {
+    let (top, bottom) = ui
+        .ctx()
+        .data_mut(|d| d.remove_temp::<(bool, bool)>(key(scroll_id)))
+        .unwrap_or_default();
+    let inset: f32 = ui
+        .ctx()
+        .data(|d| d.get_temp(inset_key(ui)))
+        .unwrap_or_default();
+    let margin = (inset > 0.0).then(|| {
+        let mut margin = ui.spacing().scroll.content_margin;
+        // The margin is in whole points that fit an i8.
+        margin.top = margin.top.saturating_add(inset.round().min(127.0) as i8);
+        margin
+    });
+    Jump {
+        top,
+        bottom,
+        margin,
+    }
 }
 
 /// Whether there is content above and below the viewport.
@@ -187,7 +220,7 @@ mod tests {
                     .fixed_size([380.0, 280.0])
                     .show(ctx, |ui| {
                         let nav_id = ui.make_persistent_id("chat");
-                        let nav = take(ui.ctx(), nav_id);
+                        let nav = take(ui, nav_id);
                         let out = nav.area("chat").show(ui, |ui| {
                             let top = ui.cursor().min;
                             for _ in 0..100 {

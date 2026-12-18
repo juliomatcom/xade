@@ -135,7 +135,7 @@ pub fn show(
     };
     let scroll_id = ("conversation", session_id);
     let nav_id = ui.make_persistent_id(scroll_id);
-    let nav = scroll_nav::take(ui.ctx(), nav_id);
+    let nav = scroll_nav::take(ui, nav_id);
     // The search's current message is drawn even off screen, so it can be scrolled to.
     let current = find_mark
         .as_ref()
