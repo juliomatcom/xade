@@ -203,6 +203,11 @@ pub(super) enum Action {
         overwrite: bool,
     },
     Reload,
+    /// Shows or hides the "Draft with AI" panel.
+    ToggleDraft,
+    AskDraft,
+    StopDraft,
+    UseDraft,
 }
 
 #[derive(Default)]
@@ -221,6 +226,8 @@ pub struct TeamsModal {
     pub(super) leaving: Option<Leave>,
     /// Copy was clicked: the copy gets selected when it arrives.
     pub(super) awaiting_copy: bool,
+    /// "Draft with AI" in the Instructions tab; dropping it stops a turn in flight.
+    pub(super) draft: Option<DraftState>,
 }
 
 impl TeamsModal {
@@ -281,6 +288,7 @@ impl TeamsModal {
         self.instructions = None;
         self.memory = None;
         self.detail_error = None;
+        self.draft = None;
     }
 
     /// Shows a saved team and asks for its files.
@@ -559,6 +567,17 @@ impl App {
                     }
                 }
             }
+            Action::ToggleDraft => match modal.draft.as_mut() {
+                Some(draft) if draft.open => draft.open = false,
+                _ => self.open_draft(modal),
+            },
+            Action::AskDraft => self.ask_team_draft(modal),
+            Action::StopDraft => {
+                if let Some(draft) = modal.draft.as_mut() {
+                    draft.stop();
+                }
+            }
+            Action::UseDraft => modal.use_draft(),
             Action::Reload => {
                 if let Some(id) = modal.selected {
                     modal.instructions = None;

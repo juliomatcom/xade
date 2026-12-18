@@ -94,6 +94,7 @@ pub enum Setting {
     ForkHandoffPrompt,
     ForkResumePrompt,
     DiffReviewPrompt,
+    TeamInstructionsPrompt,
     VoiceModel,
     VoiceLanguage,
     VoiceCliPath,
@@ -104,7 +105,7 @@ pub enum Setting {
 }
 
 impl Setting {
-    pub const ALL: [Setting; 28] = [
+    pub const ALL: [Setting; 29] = [
         Setting::Language,
         Setting::RestoreWindows,
         Setting::TerminalShell,
@@ -126,6 +127,7 @@ impl Setting {
         Setting::ForkHandoffPrompt,
         Setting::ForkResumePrompt,
         Setting::DiffReviewPrompt,
+        Setting::TeamInstructionsPrompt,
         Setting::VoiceModel,
         Setting::VoiceLanguage,
         Setting::VoiceCliPath,
@@ -160,6 +162,7 @@ impl Setting {
             Setting::ForkHandoffPrompt => "fork_handoff_prompt",
             Setting::ForkResumePrompt => "fork_resume_prompt",
             Setting::DiffReviewPrompt => "diff_review_prompt",
+            Setting::TeamInstructionsPrompt => "team_instructions_prompt",
             Setting::VoiceModel => "voice.model",
             Setting::VoiceLanguage => "voice.language",
             Setting::VoiceCliPath => "voice.cli_path",
@@ -192,7 +195,8 @@ impl Setting {
             Setting::RichOutputPrompt
             | Setting::ForkHandoffPrompt
             | Setting::ForkResumePrompt
-            | Setting::DiffReviewPrompt => Tab::Prompts,
+            | Setting::DiffReviewPrompt
+            | Setting::TeamInstructionsPrompt => Tab::Prompts,
             Setting::VoiceModel | Setting::VoiceLanguage | Setting::VoiceCliPath => Tab::Voice,
             Setting::DisabledTools => Tab::LocalAi,
             Setting::UdpPort | Setting::PortMapping | Setting::WorkerUrl => Tab::Remote,
@@ -239,6 +243,10 @@ impl Setting {
             Setting::DiffReviewPrompt => (
                 |t| t.sm_diff_review_prompt,
                 |t| t.sm_diff_review_prompt_desc,
+            ),
+            Setting::TeamInstructionsPrompt => (
+                |t| t.sm_team_instructions_prompt,
+                |t| t.sm_team_instructions_prompt_desc,
             ),
             Setting::VoiceModel => (|t| t.sm_voice_model, |t| t.sm_voice_model_desc),
             Setting::VoiceLanguage => (|t| t.sm_voice_language, |t| t.sm_voice_language_desc),

@@ -408,29 +408,33 @@ pub(super) fn instructions(
             }
         });
     }
-    // Everyone's part, then one block per member; a block whose handle no member has is kept but
-    // sent to nobody.
-    ui.horizontal_wrapped(|ui| {
-        let everyone = RichText::new(t.teams_instructions_everyone);
-        if part_chip(ui, i.part == Part::Everyone, everyone).clicked() {
-            i.part = Part::Everyone;
-        }
-        for (row, handle) in handles.iter().enumerate() {
-            let label = RichText::new(format!("#{handle}"));
-            if part_chip(ui, i.part == Part::Member(row), label).clicked() {
-                i.part = Part::Member(row);
+    // The chips pick what the editor shows, so they make way for the draft panel.
+    let drafting = modal.draft.as_ref().is_some_and(|d| d.open);
+    if !drafting {
+        // Everyone's part, then one block per member; a block whose handle no member has is kept but
+        // sent to nobody.
+        ui.horizontal_wrapped(|ui| {
+            let everyone = RichText::new(t.teams_instructions_everyone);
+            if part_chip(ui, i.part == Part::Everyone, everyone).clicked() {
+                i.part = Part::Everyone;
             }
-        }
-        for n in 0..i.orphans.len() {
-            let label = RichText::new(format!("#{}", i.orphans[n].0)).color(theme::warn());
-            let chip = part_chip(ui, i.part == Part::Orphan(n), label)
-                .on_hover_text(t.teams_instructions_orphan);
-            if chip.clicked() {
-                i.part = Part::Orphan(n);
+            for (row, handle) in handles.iter().enumerate() {
+                let label = RichText::new(format!("#{handle}"));
+                if part_chip(ui, i.part == Part::Member(row), label).clicked() {
+                    i.part = Part::Member(row);
+                }
             }
-        }
-    });
-    ui.add_space(8.0);
+            for n in 0..i.orphans.len() {
+                let label = RichText::new(format!("#{}", i.orphans[n].0)).color(theme::warn());
+                let chip = part_chip(ui, i.part == Part::Orphan(n), label)
+                    .on_hover_text(t.teams_instructions_orphan);
+                if chip.clicked() {
+                    i.part = Part::Orphan(n);
+                }
+            }
+        });
+        ui.add_space(8.0);
+    }
     let hint = match i.part {
         Part::Member(row) => {
             (t.teams_instructions_member_hint)(handles.get(row).map_or("", String::as_str))
@@ -440,22 +444,23 @@ pub(super) fn instructions(
     };
     // The chips may wrap; their lines come out of the editor's room, not the dialog's.
     let above = ui.cursor().top() - top;
-    egui::ScrollArea::vertical()
-        .id_salt("team_instructions")
-        .max_height(BODY_HEIGHT - 150.0 - above)
-        .auto_shrink([false, false])
-        .show(ui, |ui| {
-            named(
-                ui.add(
-                    egui::TextEdit::multiline(i.shown())
-                        .font(egui::TextStyle::Monospace)
-                        .desired_width(f32::INFINITY)
-                        .desired_rows(16)
-                        .hint_text(hint),
-                ),
-                t.teams_instructions_field,
-            );
-        });
+    // The note under the buttons wraps rather than being cut; its lines come out of the room
+    // above, too.
+    let note = egui::WidgetText::from(muted(t.teams_instructions_note))
+        .into_galley(
+            ui,
+            Some(egui::TextWrapMode::Wrap),
+            ui.available_width(),
+            egui::TextStyle::Body,
+        )
+        .size()
+        .y
+        + ui.spacing().item_spacing.y;
+    let height = BODY_HEIGHT - 150.0 - above - note;
+    match modal.draft.as_mut().filter(|d| d.open) {
+        Some(draft) => draft::panel(app, ui, draft, &handles, height, actions),
+        None => editor(ui, i, height, hint),
+    }
     ui.horizontal(|ui| {
         if ui
             .add_enabled(can_save, controls::primary_button(t.teams_save))
@@ -471,8 +476,33 @@ pub(super) fn instructions(
         {
             actions.push(Action::Go(Leave::Editor(Doc::Instructions)));
         }
-        ui.label(muted(t.teams_instructions_note));
+        let ai = egui::Button::selectable(drafting, t.teams_draft_toggle);
+        if ui.add(ai).on_hover_text(t.teams_draft_toggle_tip).clicked() {
+            actions.push(Action::ToggleDraft);
+        }
     });
+    ui.add(egui::Label::new(muted(t.teams_instructions_note)).wrap());
+}
+
+/// The text of the part the chips picked.
+fn editor(ui: &mut egui::Ui, i: &mut InstructionsDoc, height: f32, hint: String) {
+    let t = &crate::i18n::t().agents;
+    egui::ScrollArea::vertical()
+        .id_salt("team_instructions")
+        .max_height(height)
+        .auto_shrink([false, false])
+        .show(ui, |ui| {
+            named(
+                ui.add(
+                    egui::TextEdit::multiline(i.shown())
+                        .font(egui::TextStyle::Monospace)
+                        .desired_width(f32::INFINITY)
+                        .desired_rows(16)
+                        .hint_text(hint),
+                ),
+                t.teams_instructions_field,
+            );
+        });
 }
 
 pub(super) fn memory(ui: &mut egui::Ui, modal: &mut TeamsModal, actions: &mut Vec<Action>) {

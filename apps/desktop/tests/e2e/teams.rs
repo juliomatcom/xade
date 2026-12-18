@@ -3,9 +3,10 @@
 
 use egui::accesskit::Role;
 use egui::{Key, Modifiers};
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{NodeT, Queryable};
 use xade::icons;
 
+use crate::fake_provider::DRAFT_REPLY;
 use crate::support::Xade;
 
 /// A team made in the Teams dialog, with instructions and a memory, starts from the Multi
@@ -207,6 +208,66 @@ fn editor_text<'a>(
 ) -> Option<egui_kittest::Node<'a>> {
     ui.query_all_by_role(Role::MultilineTextInput)
         .find(|n| n.value().is_some_and(|v| v.contains(text)))
+}
+
+/// "Draft with AI" asks a model for the instructions; its draft goes into the editor with a block
+/// for the member it names, and nothing reaches the file until Save.
+#[test]
+fn instructions_are_drafted_with_ai_and_saved() {
+    let en = &xade::i18n::EN.agents;
+    let mut x = Xade::start(&[("README.md", "hi")], [1280.0, 800.0]);
+    x.ui.get_by_label(icons::MENU).click();
+    x.settle();
+    x.ui.get_by_label(&icons::with(
+        icons::MULTI,
+        xade::i18n::EN.windows.menu_teams,
+    ))
+    .click();
+    x.settle();
+    x.ui.get_by_label(&icons::with(icons::PLUS, en.teams_new))
+        .click();
+    x.settle();
+    x.fill(en.teams_name_field, "Crew");
+    x.ui.get_by_label(en.teams_save).click();
+    x.wait_for("the saved team", |ui| {
+        ui.query_by_label(en.teams_new_unsaved).is_none()
+    });
+    x.ui.get_by_label(en.teams_tab_instructions).click();
+    x.wait_for("the instructions editor", |ui| {
+        ui.query_by_label(en.teams_instructions_field).is_some()
+    });
+
+    x.ui.get_by_label(en.teams_draft_toggle).click();
+    x.settle();
+    x.fill(en.teams_draft_request_field, "One lead, the rest build.");
+    x.ui.get_by_label(en.teams_draft_ask).click();
+    x.wait_for("the draft", |ui| {
+        ui.query_by_label(en.teams_draft_use)
+            .is_some_and(|n| !n.accesskit_node().is_disabled())
+    });
+    x.ui.get_by_label(en.teams_draft_use).click();
+    x.settle();
+    // The part for everyone is in the editor, and the member's block has its chip.
+    assert_eq!(
+        x.ui.get_by_label(en.teams_instructions_field)
+            .value()
+            .as_deref(),
+        Some("All: be brief.")
+    );
+    x.ui.get_by_label("#fake-model-1").click();
+    x.settle();
+    assert_eq!(
+        x.ui.get_by_label(en.teams_instructions_field)
+            .value()
+            .as_deref(),
+        Some("Lead the work.")
+    );
+    assert!(x.team_files("instructions.md").is_empty(), "saved unasked");
+
+    x.ui.get_by_label(en.teams_save).click();
+    x.wait_until("the drafted instructions on disk", |x| {
+        x.team_files("instructions.md") == [DRAFT_REPLY]
+    });
 }
 
 /// A one-off saved from its header takes `/remember -t` at once; deleting the team leaves the

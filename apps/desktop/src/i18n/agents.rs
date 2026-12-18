@@ -70,6 +70,24 @@ pub struct Strings {
     pub teams_instructions_member_hint: fn(&str) -> String,
     /// A block whose handle no member has: its chip's tip and its empty editor's hint.
     pub teams_instructions_orphan: &'static str,
+    /// The Instructions tab's toggle for the AI draft panel, and its tip.
+    pub teams_draft_toggle: &'static str,
+    pub teams_draft_toggle_tip: &'static str,
+    /// The draft request: its accessible name and its hint.
+    pub teams_draft_request_field: &'static str,
+    pub teams_draft_request_hint: fn(&str) -> String,
+    /// The first request's button, then the button of one that changes the draft.
+    pub teams_draft_ask: &'static str,
+    pub teams_draft_refine: &'static str,
+    pub teams_draft_running: &'static str,
+    pub teams_draft_stop: &'static str,
+    /// A turn that ended without an answer.
+    pub teams_draft_stopped: &'static str,
+    /// Puts the draft in the editor, and its tip.
+    pub teams_draft_use: &'static str,
+    pub teams_draft_use_tip: &'static str,
+    /// Above the draft's text.
+    pub teams_draft_preview: &'static str,
     /// Button that opens the file in the editor.
     pub teams_open_editor: &'static str,
     /// Tooltip of the disabled open button.
@@ -343,6 +361,20 @@ pub const EN: Strings = Strings {
         format!("Only #{handle} reads this, after the part for everyone.")
     },
     teams_instructions_orphan: "No member has this handle, so nobody reads this part. Name a member after it, or clear it.",
+    teams_draft_toggle: "Draft with AI",
+    teams_draft_toggle_tip: "A model writes the instructions from what you ask; ask again to change its draft",
+    teams_draft_request_field: "What the instructions should say",
+    teams_draft_request_hint: |handle| {
+        format!("What should this team do, and who does what?\nFor example: #{handle} plans and reviews, the others implement and test.")
+    },
+    teams_draft_ask: "Draft",
+    teams_draft_refine: "Change the draft",
+    teams_draft_running: "Drafting…",
+    teams_draft_stop: "Stop",
+    teams_draft_stopped: "The draft was stopped.",
+    teams_draft_use: "Use draft",
+    teams_draft_use_tip: "Puts the draft in the editor; nothing is saved until you click Save",
+    teams_draft_preview: "The model's draft",
     teams_open_editor: "Open in editor",
     teams_save_first: "Save first",
     teams_instructions_note: "Sent at the top of each member's first prompt: new sessions only.",
