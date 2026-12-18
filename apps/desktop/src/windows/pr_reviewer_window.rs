@@ -1,6 +1,5 @@
-//! The Blast Radius window: the schematic of one repository's changes, with the repository picked
-//! in its header. It holds no analysis of its own: `windows::blast_radius` draws, `app::blast`
-//! runs it.
+//! The PR Reviewer window: one repository's changes, with the repository picked in its header. It
+//! holds no analysis of its own: `windows::pr_reviewer` draws, `app::pr_reviewer` runs it.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -13,17 +12,42 @@ use crate::app::GitScan;
 use crate::settings::theme;
 use crate::ui::controls;
 use crate::ui::search_select::{SearchOption, SearchSelect};
-use crate::windows::blast_radius::{self, BlastAction, BlastRadiusState, ShowOpts, SourceMode};
-use crate::windows::git::GitAction;
 use crate::windows::header;
+use crate::windows::pr_reviewer::{self, AiJob, Opts, PrReviewerState, SourceMode, ViewAction};
 use crate::windows::session::ViewOut;
-use crate::workspace::blast_radius::CompareSpec;
-use crate::workspace::diff::model::DiffData;
+use crate::workspace::pr_reviewer::CompareSpec;
+
+/// What the window asked the app for.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PrAction {
+    /// Walk this workspace for repos.
+    Scan(WorkspaceId),
+    /// Show this repo.
+    UseRepo(PathBuf),
+    /// Review `repo`'s changes.
+    Analyze { repo: PathBuf, spec: CompareSpec },
+    /// List the branches of `repo`, fetching them first when asked.
+    RefreshBranches { repo: PathBuf, fetch: bool },
+    /// Load the diff of this file (repo-relative path) of the review on screen.
+    LoadDiff(String),
+    /// Open this file (repo-relative path) of the review on screen in the editor.
+    OpenEditor { path: String, line: Option<usize> },
+    /// Ask which model `provider` runs `job` on, then run it.
+    PickAi { job: AiJob, provider: ProviderId },
+    /// Run `job` on the model the window used last.
+    RunAi(AiJob),
+    /// Stop every AI call.
+    CancelAi,
+    /// Put this in the message box of the review's chat, without sending it.
+    AskInChat(String),
+    /// Send the user's confirmed approval to the PR at this link.
+    ApprovePr(String),
+}
 
 /// What the window remembers between frames.
 #[derive(Default)]
-pub struct BlastWindowVm {
-    pub blast: BlastRadiusState,
+pub struct PrReviewerWindowVm {
+    pub review: PrReviewerState,
     /// The repo shown; the first one found while `None`.
     pub repo: Option<PathBuf>,
     /// Last sidebar workspace scope seen, so switching workspaces in the sidebar follows cleanly.
@@ -31,16 +55,18 @@ pub struct BlastWindowVm {
     /// The working tree of `repo` was asked for since the repo last changed (or the window came
     /// back from a saved layout, which never analyzes on its own).
     pub started: bool,
-    /// A diff the inspector opened full size over the window.
-    pub expanded: Option<(PathBuf, DiffData)>,
+    /// Restored from a saved layout and nothing asked yet: moving onto another repo (a scan
+    /// settling on one) must not start the working tree either. The first Analyze ends it.
+    idle: bool,
 }
 
-impl BlastWindowVm {
+impl PrReviewerWindowVm {
     /// A window restored from the saved layout: blank until the user analyzes, so starting the
     /// app never runs git over a repository nobody asked about.
     pub fn restored() -> Self {
         Self {
             started: true,
+            idle: true,
             ..Self::default()
         }
     }
@@ -52,26 +78,27 @@ impl BlastWindowVm {
             return false;
         }
         self.repo = Some(repo);
-        self.blast.reset();
-        self.started = false;
-        self.expanded = None;
+        self.review.reset();
+        self.started = self.idle;
         true
     }
 }
 
 /// The app's state the window reads (the window's own state is taken out of `App` meanwhile).
-pub struct BlastView<'a> {
-    /// The session an `Ask in chat` goes to.
-    pub chat_target_label: Option<String>,
-    /// The providers an AI review can be asked of.
-    pub ai_providers: Vec<(ProviderId, &'static str)>,
+pub struct PrReviewerView<'a> {
     pub workspaces: &'a [Workspace],
     pub scope: Option<WorkspaceId>,
     pub scans: &'a HashMap<WorkspaceId, GitScan>,
     pub git: &'a HashMap<PathBuf, GitState>,
+    /// Whether this window has the keyboard.
+    pub focused: bool,
+    /// The providers an AI review can be asked of.
+    pub ai_providers: &'a [(ProviderId, &'static str)],
+    /// The title of the chat an `Ask in chat` goes to.
+    pub chat_target: Option<&'a str>,
 }
 
-pub fn show(ui: &mut egui::Ui, vm: &mut BlastWindowVm, view: &BlastView) -> ViewOut {
+pub fn show(ui: &mut egui::Ui, vm: &mut PrReviewerWindowVm, view: &PrReviewerView) -> ViewOut {
     let t = &crate::i18n::t().windows;
     let mut out = ViewOut::default();
     let mut action = None;
@@ -83,7 +110,7 @@ pub fn show(ui: &mut egui::Ui, vm: &mut BlastWindowVm, view: &BlastView) -> View
         if let Some(target) = scope_repo(view) {
             if had_prev {
                 if vm.repo.as_ref() != Some(&target) {
-                    scope_switch = Some(GitAction::BlastRepo(target));
+                    scope_switch = Some(PrAction::UseRepo(target));
                 }
             } else if vm.repo.is_none() {
                 vm.repo = Some(target);
@@ -96,9 +123,9 @@ pub fn show(ui: &mut egui::Ui, vm: &mut BlastWindowVm, view: &BlastView) -> View
     let mut scanning_scope = false;
     if let Some(scope_id) = view.scope {
         match view.scans.get(&scope_id) {
-            None => scan_action = Some(GitAction::Scan(scope_id)),
+            None => scan_action = Some(PrAction::Scan(scope_id)),
             Some(s) if s.discovery.is_none() && !s.scanning => {
-                scan_action = Some(GitAction::Scan(scope_id));
+                scan_action = Some(PrAction::Scan(scope_id));
             }
             Some(s) if s.discovery.is_none() && s.scanning => scanning_scope = true,
             _ => {}
@@ -111,14 +138,14 @@ pub fn show(ui: &mut egui::Ui, vm: &mut BlastWindowVm, view: &BlastView) -> View
         && !repos.is_empty()
         && vm.repo.as_ref().is_some_and(|cur| !repos.contains(cur))
     {
-        scope_switch = Some(GitAction::BlastRepo(repos[0].clone()));
+        scope_switch = Some(PrAction::UseRepo(repos[0].clone()));
     }
     let scope_root = view
         .scope
         .and_then(|id| view.workspaces.iter().find(|w| w.id == id))
         .map(|w| w.root_path.as_path());
-    header::header(ui, &|ui| controls::header_badge(ui, t.bw_badge), |ui| {
-        ui.add(egui::Label::new(RichText::new(t.blast_tab_radius).strong()).truncate());
+    header::header(ui, &|ui| controls::header_badge(ui, t.pr_badge), |ui| {
+        ui.add(egui::Label::new(RichText::new(t.pr_title).strong()).truncate());
         if scanning_scope {
             crate::ui::spinner(ui, 12.0);
             ui.label(
@@ -138,8 +165,8 @@ pub fn show(ui: &mut egui::Ui, vm: &mut BlastWindowVm, view: &BlastView) -> View
     // One action goes out per frame; the first reading of the working tree waits its turn, or
     // it would be marked started and dropped.
     let busy = scan_action.is_some() || scope_switch.is_some() || action.is_some();
-    let body = body(ui, vm, view, &repos, busy);
-    out.git = scan_action.or(scope_switch).or(action).or(body);
+    let body = body(ui, vm, &repos, busy, view);
+    out.pr_reviewer = scan_action.or(scope_switch).or(action).or(body);
     out
 }
 
@@ -149,7 +176,7 @@ fn repo_picker(
     repos: &[PathBuf],
     current: &Path,
     scope_root: Option<&Path>,
-) -> Option<GitAction> {
+) -> Option<PrAction> {
     let t = &crate::i18n::t().windows;
     if repos.len() < 2 {
         ui.label(
@@ -179,11 +206,11 @@ fn repo_picker(
         .collect();
     let mut chosen = current.to_string_lossy().into_owned();
     let changed = SearchSelect {
-        id: ui.make_persistent_id("blast_repo"),
-        placeholder: t.blast_repo,
-        search_hint: t.blast_repo,
-        empty_text: t.blast_no_repo,
-        hover_text: Some(t.blast_repo),
+        id: ui.make_persistent_id("pr_repo"),
+        placeholder: t.pr_repo,
+        search_hint: t.pr_repo,
+        empty_text: t.pr_no_repo,
+        hover_text: Some(t.pr_repo),
         width: 140.0,
         max_width: Some(260.0),
         popup_width: 340.0,
@@ -198,12 +225,12 @@ fn repo_picker(
     repos
         .iter()
         .find(|r| r.to_string_lossy() == chosen)
-        .map(|r| GitAction::BlastRepo(r.clone()))
+        .map(|r| PrAction::UseRepo(r.clone()))
 }
 
 /// Default repo for the currently selected sidebar workspace (its first discovered repo, else its
 /// folder path).
-fn scope_repo(view: &BlastView) -> Option<PathBuf> {
+fn scope_repo(view: &PrReviewerView) -> Option<PathBuf> {
     let id = view.scope?;
     if let Some(first) = view
         .scans
@@ -222,7 +249,7 @@ fn scope_repo(view: &BlastView) -> Option<PathBuf> {
 /// The repos the window can show: repos inside the currently selected sidebar workspace
 /// (including nested repos and submodules), falling back to all workspaces only when none is
 /// selected.
-fn repo_choices(view: &BlastView) -> Vec<PathBuf> {
+fn repo_choices(view: &PrReviewerView) -> Vec<PathBuf> {
     if let Some(scope_id) = view.scope {
         let mut repos: Vec<PathBuf> = view
             .scans
@@ -285,63 +312,52 @@ fn repo_display(path: &Path, scope_root: Option<&Path>) -> String {
     parts.into_iter().rev().collect::<Vec<_>>().join("/")
 }
 
-/// The schematic for the selected repository.
+/// The review of the selected repository.
 fn body(
     ui: &mut egui::Ui,
-    vm: &mut BlastWindowVm,
-    view: &BlastView,
+    vm: &mut PrReviewerWindowVm,
     repos: &[PathBuf],
     busy: bool,
-) -> Option<GitAction> {
+    view: &PrReviewerView,
+) -> Option<PrAction> {
     let t = &crate::i18n::t().windows;
     let Some(repo) = vm.repo.clone().or_else(|| repos.first().cloned()) else {
         ui.add_space(12.0);
-        ui.label(RichText::new(t.blast_no_repo).color(theme::text_muted()));
+        ui.label(RichText::new(t.pr_no_repo).color(theme::text_muted()));
         return None;
     };
     vm.repo.get_or_insert_with(|| repo.clone());
     let mut action = None;
-    if let Some((path, diff)) = vm.expanded.as_ref() {
-        let rel = path
-            .strip_prefix(&repo)
-            .unwrap_or(path)
-            .display()
-            .to_string();
-        let id = egui::Id::unique("blast_window_diff");
-        match crate::workspace::diff::modal::show(ui.ctx(), id, diff, &rel, false, &[]) {
-            crate::workspace::diff::modal::ModalAction::Close => vm.expanded = None,
-            crate::workspace::diff::modal::ModalAction::OpenInXade => {
-                let path = path.clone();
-                vm.expanded = None;
-                action = Some(GitAction::Blast(
-                    repo.clone(),
-                    BlastAction::OpenEditor { path, line: 1 },
-                ));
-            }
-            _ => {}
-        }
-    }
     // The working tree is read once the window is first shown; refs and PRs wait for Analyze.
     if busy && !vm.started {
         ui.ctx().request_repaint();
-    } else if action.is_none() && !vm.started && vm.blast.mode == SourceMode::WorkingTree {
+    } else if !vm.started && vm.review.mode == SourceMode::WorkingTree {
         vm.started = true;
-        action = Some(GitAction::Blast(
-            repo.clone(),
-            BlastAction::Analyze(CompareSpec::WorkingTree),
-        ));
+        action = Some(PrAction::Analyze {
+            repo: repo.clone(),
+            spec: CompareSpec::WorkingTree,
+        });
     }
-    let opts = ShowOpts {
-        show_source_picker: true,
-        ai_providers: view.ai_providers.clone(),
-        chat_target_label: view.chat_target_label.clone(),
-        esc_closes: false,
+    let opts = Opts {
+        ai_providers: view.ai_providers,
+        chat_target: view.chat_target,
     };
-    // The window sits behind a modal diff: leave the keys to it.
-    let shown = if vm.expanded.is_some() {
-        None
-    } else {
-        blast_radius::show(ui, &mut vm.blast, &opts)
-    };
-    action.or_else(|| shown.map(|a| GitAction::Blast(repo, a)))
+    let shown = pr_reviewer::show(ui, &mut vm.review, view.focused, &opts).map(|a| match a {
+        ViewAction::Analyze(spec) => {
+            vm.idle = false;
+            PrAction::Analyze {
+                repo: repo.clone(),
+                spec,
+            }
+        }
+        ViewAction::RefreshBranches { fetch } => PrAction::RefreshBranches { repo, fetch },
+        ViewAction::LoadDiff(path) => PrAction::LoadDiff(path),
+        ViewAction::OpenEditor { path, line } => PrAction::OpenEditor { path, line },
+        ViewAction::PickAi { job, provider } => PrAction::PickAi { job, provider },
+        ViewAction::RunAi(job) => PrAction::RunAi(job),
+        ViewAction::CancelAi => PrAction::CancelAi,
+        ViewAction::AskInChat(prompt) => PrAction::AskInChat(prompt),
+        ViewAction::ApprovePr(url) => PrAction::ApprovePr(url),
+    });
+    action.or(shown)
 }

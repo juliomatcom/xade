@@ -3,7 +3,7 @@
 //!
 //! Format `v2`: the header, then per pane `pane <active>` followed by its windows (`session
 //! <uuid>`, `multi <uuid>`, `file <path>`, `terminal <folder>`, or `database`, `usage`, `git`,
-//! one per line), then
+//! `pr_reviewer`, one per line), then
 //! `tree H 0.500 (L 0) (V 0.700 (L 1) (L 2))` (`L n` is pane `n`, `H` left | right, `V` top /
 //! bottom, the number is the first child's share). A file without the header is the old flat
 //! list of windows, read as one pane.
@@ -25,7 +25,7 @@ pub enum Saved {
     Database,
     Usage,
     Git,
-    BlastRadius,
+    PrReviewer,
 }
 
 /// Where the list lives, next to the settings file.
@@ -39,7 +39,8 @@ fn parse_tab(line: &str) -> Option<Saved> {
         "database" => return Some(Saved::Database),
         "usage" => return Some(Saved::Usage),
         "git" => return Some(Saved::Git),
-        "blast_radius" => return Some(Saved::BlastRadius),
+        // `blast_radius` is what a layout saved before the PR Reviewer called this window.
+        "pr_reviewer" | "blast_radius" => return Some(Saved::PrReviewer),
         _ => {}
     }
     match line.split_once(' ')? {
@@ -65,7 +66,7 @@ fn tab_line(w: &Saved) -> Option<String> {
         Saved::Database => Some("database\n".into()),
         Saved::Usage => Some("usage\n".into()),
         Saved::Git => Some("git\n".into()),
-        Saved::BlastRadius => Some("blast_radius\n".into()),
+        Saved::PrReviewer => Some("pr_reviewer\n".into()),
     }
 }
 
@@ -412,6 +413,26 @@ mod tests {
         };
         save_layout(&file, &single).unwrap();
         assert_eq!(load_layout(&file), single);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn pr_reviewer_round_trips_and_the_old_blast_radius_token_still_restores_it() {
+        let (file, dir) = temp_file();
+        let layout = SavedLayout {
+            panes: vec![pane(vec![Saved::Git, Saved::PrReviewer], 1)],
+            tree: Some(SavedTree::Leaf(0)),
+        };
+        save_layout(&file, &layout).unwrap();
+        let text = std::fs::read_to_string(&file).unwrap();
+        assert!(text.contains("git\npr_reviewer\n"), "{text}");
+        assert_eq!(load_layout(&file), layout);
+        // A layout saved before the rename names the window `blast_radius`.
+        std::fs::write(&file, "blast_radius\ngit\n").unwrap();
+        assert_eq!(
+            load_layout(&file).panes[0].tabs,
+            vec![Saved::PrReviewer, Saved::Git]
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 

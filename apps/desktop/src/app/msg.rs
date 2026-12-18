@@ -153,33 +153,42 @@ pub enum UiMsg {
         rel: String,
         result: Result<DiffData, String>,
     },
-    /// The result of a Blast Radius analysis (with precomputed layout and fingerprint); `gen` is
-    /// the generation of the host's `start`.
-    BlastRadiusResult {
-        target: BlastTarget,
+    /// The result of a PR Reviewer run; `gen` is the generation of the window's `start`.
+    PrReviewResult {
         gen: u64,
         result: Result<
-            (
-                crate::workspace::blast_radius::BlastGraph,
-                crate::workspace::blast_radius::layout::SchematicLayout,
-                crate::workspace::blast_radius::layout::FilterState,
-                u64,
-            ),
-            crate::workspace::blast_radius::BlastError,
+            crate::workspace::pr_reviewer::Review,
+            crate::workspace::pr_reviewer::ReviewError,
         >,
     },
-    /// The answer of an AI review of a Blast Radius graph: dropped unless `gen` and the graph it
-    /// was asked about (`graph_fp`) are still current.
-    BlastAiResult {
-        target: BlastTarget,
+    /// The diff of one file of the PR Reviewer's review; `gen` is the generation of its run.
+    PrDiffResult {
         gen: u64,
-        graph_fp: u64,
-        result: Result<xade_runtime::ExtractOutput, String>,
+        path: String,
+        result: Result<DiffData, String>,
     },
-    /// The branches the Git tab's source picker offers.
-    BlastBranches {
+    /// One batch of the PR Reviewer's AI triage; dropped unless `epoch` is still the window's.
+    PrAiTriage {
+        epoch: u64,
+        reviewer: (xade_core::ProviderId, String),
+        result: Result<crate::workspace::pr_reviewer::ai::Triage, String>,
+    },
+    /// The AI review of one file of the PR Reviewer; dropped unless `epoch` is still the window's.
+    PrAiFile {
+        epoch: u64,
+        reviewer: (xade_core::ProviderId, String),
+        path: String,
+        result: Result<crate::workspace::pr_reviewer::ai::FileVerdict, String>,
+    },
+    /// How the approval of a PR sent from the PR Reviewer ended.
+    PrApproved {
+        url: String,
+        result: Result<(), crate::workspace::pr_reviewer::ReviewError>,
+    },
+    /// The branches the PR Reviewer's source picker offers.
+    PrReviewBranches {
         gen: u64,
-        branches: crate::workspace::blast_radius::BranchList,
+        branches: crate::workspace::pr_reviewer::BranchList,
     },
     /// The files the quick-open listed, one list per root.
     PickerFiles {

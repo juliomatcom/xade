@@ -1,7 +1,6 @@
 //! Git status and the git changes dialog.
 
 use super::*;
-use crate::windows::blast_radius_window::BlastWindowVm;
 use crate::windows::git::GitWindowVm;
 use crate::workspace::git::discover::{self, Discovery, RepoInfo, RepoKind};
 use xade_runtime::git::{find_repo_root, toplevel};
@@ -97,31 +96,6 @@ impl App {
         self.focus(WindowKind::Git);
     }
 
-    /// Opens (or focuses) the Blast Radius window on its first repo, unless one was chosen.
-    pub fn open_blast_window(&mut self) {
-        self.blast_window.get_or_insert_with(BlastWindowVm::default);
-        self.focus(WindowKind::BlastRadius);
-    }
-
-    /// Restores the Blast Radius window from the saved layout: blank, with no analysis run until
-    /// the user asks, so a restart never costs a scan or a fetch.
-    pub fn open_blast_window_restored(&mut self) {
-        self.blast_window
-            .get_or_insert_with(BlastWindowVm::restored);
-        self.focus(WindowKind::BlastRadius);
-    }
-
-    /// Opens the Blast Radius window at `repo`, or moves the open one onto it. A restored window
-    /// stays blank until the user analyzes.
-    pub fn show_blast_window_for(&mut self, repo: PathBuf) {
-        let vm = self.blast_window.get_or_insert_with(BlastWindowVm::default);
-        // Another repo's analysis must not land on this one; the same repo keeps its own.
-        if vm.show_repo(repo) {
-            self.blast.abort(BlastTarget::Window);
-        }
-        self.focus(WindowKind::BlastRadius);
-    }
-
     /// What a click in the Git window asked for.
     pub fn run_git_action(&mut self, action: crate::windows::git::GitAction) {
         use crate::windows::git::GitAction;
@@ -142,20 +116,12 @@ impl App {
             GitAction::Scan(id) => self.start_git_scan(id),
             GitAction::OpenRepo(dir) => self.open_git_changes_in(dir),
             GitAction::OpenFile(dir, rel) => self.open_git_changes_in_file(dir, rel),
-            GitAction::BlastRepo(repo) => self.show_blast_window_for(repo),
-            GitAction::Blast(repo, action) => self.run_blast_window_action(repo, action),
         }
     }
 
     pub fn close_git_window(&mut self) {
         self.git_window = None;
         self.drop_window(WindowKind::Git);
-    }
-
-    pub fn close_blast_window(&mut self) {
-        self.blast_window = None;
-        self.blast.abort(BlastTarget::Window);
-        self.drop_window(WindowKind::BlastRadius);
     }
 
     /// Walks the workspace for repos, then loads their statuses one after the other; the tree

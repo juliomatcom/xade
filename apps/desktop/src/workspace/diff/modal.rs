@@ -1,5 +1,6 @@
 //! The diff review modal and the VS Code launcher.
 
+use std::collections::HashMap;
 use std::ops::Range;
 use std::process::{Command, Stdio};
 
@@ -267,10 +268,47 @@ fn unified_lines(data: &DiffData) -> Vec<Unified<'_>> {
     out
 }
 
+/// A small numbered marker on the row of a line of the new file, with that row tinted.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LineMark {
+    pub line: usize,
+    pub number: u8,
+    pub color: Color32,
+}
+
+/// The row of line `n`: the new side of the line when the diff has one, else its old side.
+fn row_of(lines: &[Unified<'_>], n: usize) -> Option<usize> {
+    let of = |kinds: &[Kind]| {
+        lines.iter().position(
+            |l| matches!(l, Unified::Code(c) if c.line_no == n && kinds.contains(&c.kind)),
+        )
+    };
+    of(&[Kind::Add, Kind::Same]).or_else(|| of(&[Kind::Del]))
+}
+
+/// The marks of each row they land on, in the order given; a mark on a line the diff does not
+/// show is left out.
+fn marks_by_row(lines: &[Unified<'_>], marks: &[LineMark]) -> HashMap<usize, Vec<LineMark>> {
+    let mut by_row: HashMap<usize, Vec<LineMark>> = HashMap::new();
+    for m in marks {
+        if let Some(row) = row_of(lines, m.line) {
+            by_row.entry(row).or_default().push(*m);
+        }
+    }
+    by_row
+}
+
 /// The diff as a single column on the terminal background: line numbers, a `-` / `+` / space
-/// sign and syntax-highlighted code, scrolling both ways. For narrow spaces such as an inspector.
-/// The row of line `mark` is highlighted, and `scroll` brings it into view.
-pub fn unified_body_marked(ui: &mut egui::Ui, data: &DiffData, mark: Option<usize>, scroll: bool) {
+/// sign and syntax-highlighted code, scrolling both ways. For narrow spaces such as a side panel.
+/// Each of `marks` tints its row and puts its number in a gutter left of the row, reserved only
+/// when there are marks; the row of line `focus` is highlighted, and `scroll` brings it into view.
+pub fn unified_body_with_marks(
+    ui: &mut egui::Ui,
+    data: &DiffData,
+    marks: &[LineMark],
+    focus: Option<usize>,
+    scroll: bool,
+) {
     let row_h = ui.text_style_height(&TextStyle::Monospace) + 4.0;
     let code_theme = CodeTheme::from_style(ui.style());
     let token = data
@@ -293,19 +331,13 @@ pub fn unified_body_marked(ui: &mut egui::Ui, data: &DiffData, mark: Option<usiz
         })
         .max()
         .unwrap_or(0);
-    let width = (GUTTER + longest as f32 * char_w + END_PAD).max(ui.available_width());
+    let by_row = marks_by_row(&lines, marks);
+    let mark_w = mark_gutter(row_h, by_row.values().map(Vec::len).max().unwrap_or(0));
+    let width = (mark_w + GUTTER + longest as f32 * char_w + END_PAD).max(ui.available_width());
     ui.painter()
         .rect_filled(ui.available_rect_before_wrap(), 0.0, theme::bg_terminal());
     ui.spacing_mut().item_spacing.y = 0.0;
-    // The marked row: the new side of the line when the diff has one, else its old side.
-    let marked = mark.and_then(|n| {
-        let of = |kinds: &[Kind]| {
-            lines.iter().position(
-                |l| matches!(l, Unified::Code(c) if c.line_no == n && kinds.contains(&c.kind)),
-            )
-        };
-        of(&[Kind::Add, Kind::Same]).or_else(|| of(&[Kind::Del]))
-    });
+    let marked = focus.and_then(|n| row_of(&lines, n));
     let mut area = egui::ScrollArea::both()
         .id_salt(("unified_rows", &data.path))
         .auto_shrink([false, false]);
@@ -316,14 +348,29 @@ pub fn unified_body_marked(ui: &mut egui::Ui, data: &DiffData, mark: Option<usiz
         let first = range.start;
         for (offset, line) in lines[range].iter().enumerate() {
             let (rect, _) = ui.allocate_exact_size(egui::vec2(width, row_h), egui::Sense::hover());
-            if marked == Some(first + offset) {
+            let row = first + offset;
+            let row_marks = by_row.get(&row);
+            if let Some(first_mark) = row_marks.and_then(|m| m.first()) {
+                ui.painter()
+                    .rect_filled(rect, 0.0, first_mark.color.gamma_multiply(0.14));
+            }
+            if marked == Some(row) {
                 ui.painter()
                     .rect_filled(rect, 0.0, theme::bg_row_selected());
+                ui.painter().rect_stroke(
+                    rect,
+                    0.0,
+                    egui::Stroke::new(1.0, theme::text()),
+                    egui::StrokeKind::Inside,
+                );
             }
+            // The code keeps to the right of the marks' gutter.
+            let code =
+                egui::Rect::from_min_max(egui::pos2(rect.left() + mark_w, rect.top()), rect.max);
             match line {
                 Unified::Sep(label) => {
                     ui.painter().text(
-                        rect.left_center(),
+                        code.left_center(),
                         egui::Align2::LEFT_CENTER,
                         label,
                         TextStyle::Small.resolve(ui.style()),
@@ -331,14 +378,14 @@ pub fn unified_body_marked(ui: &mut egui::Ui, data: &DiffData, mark: Option<usiz
                     );
                 }
                 Unified::Code(cell) => {
-                    paint_cell(ui, rect, Some(cell), &token, &code_theme, 0.0);
+                    paint_cell(ui, code, Some(cell), &token, &code_theme, 0.0);
                     let (sign, color) = match cell.kind {
                         Kind::Add => ("+", theme::ok()),
                         Kind::Del => ("-", theme::danger()),
                         Kind::Same => (" ", theme::text_muted()),
                     };
                     ui.painter().text(
-                        egui::pos2(rect.left() + 6.0, rect.center().y),
+                        egui::pos2(code.left() + 6.0, code.center().y),
                         egui::Align2::LEFT_CENTER,
                         sign,
                         font.clone(),
@@ -346,8 +393,57 @@ pub fn unified_body_marked(ui: &mut egui::Ui, data: &DiffData, mark: Option<usiz
                     );
                 }
             }
+            if let Some(row_marks) = row_marks {
+                paint_marks(ui, rect, row_marks);
+            }
         }
     });
+}
+
+/// The side of a mark's square, and the gap between two.
+fn mark_side(row_h: f32) -> f32 {
+    (row_h - 4.0).max(8.0)
+}
+
+const MARK_GAP: f32 = 2.0;
+
+/// The width of the gutter that holds up to `most` marks on one row; none without marks.
+fn mark_gutter(row_h: f32, most: usize) -> f32 {
+    if most == 0 {
+        return 0.0;
+    }
+    most as f32 * (mark_side(row_h) + MARK_GAP) + 4.0
+}
+
+/// Where the `count` marks of `row` go: squares in a run from the row's left edge.
+fn mark_rects(row: egui::Rect, count: usize) -> Vec<egui::Rect> {
+    let side = mark_side(row.height());
+    (0..count)
+        .map(|i| {
+            egui::Rect::from_min_size(
+                egui::pos2(
+                    row.left() + 2.0 + i as f32 * (side + MARK_GAP),
+                    row.center().y - side / 2.0,
+                ),
+                egui::vec2(side, side),
+            )
+        })
+        .collect()
+}
+
+/// The numbers of a row's marks in small squares in the gutter at its left.
+fn paint_marks(ui: &egui::Ui, row: egui::Rect, marks: &[LineMark]) {
+    let side = mark_side(row.height());
+    for (m, r) in marks.iter().zip(mark_rects(row, marks.len())) {
+        ui.painter().rect_filled(r, 0.0, m.color);
+        ui.painter().text(
+            r.center(),
+            egui::Align2::CENTER_CENTER,
+            m.number.to_string(),
+            egui::FontId::proportional((side - 3.0).max(7.0)),
+            theme::bg_terminal(),
+        );
+    }
 }
 
 /// The horizontal bar: a square track with a thumb to drag, and a click on the track puts the
@@ -617,6 +713,75 @@ fn apply_highlights(
 mod tests {
     use super::*;
     use egui::TextFormat;
+
+    #[test]
+    fn the_marks_gutter_never_meets_the_code() {
+        let row_h = 18.0;
+        assert_eq!(mark_gutter(row_h, 0), 0.0);
+        for most in 1..=4 {
+            let row = egui::Rect::from_min_size(egui::pos2(10.0, 0.0), egui::vec2(400.0, row_h));
+            let code = egui::Rect::from_min_max(
+                egui::pos2(row.left() + mark_gutter(row_h, most), row.top()),
+                row.max,
+            );
+            for count in 1..=most {
+                let rects = mark_rects(row, count);
+                assert_eq!(rects.len(), count);
+                assert!(rects
+                    .iter()
+                    .all(|r| !r.intersects(code) && row.contains_rect(*r)));
+                assert!(rects.windows(2).all(|w| !w[0].intersects(w[1])));
+            }
+        }
+    }
+
+    #[test]
+    fn marks_land_on_the_new_side_row_of_their_line() {
+        let data = DiffData::from_texts(
+            std::path::Path::new("a.rs"),
+            "one\ntwo\nthree\n",
+            "one\nTWO\nthree\nfour\n",
+        );
+        let lines = unified_lines(&data);
+        let c = Color32::RED;
+        let marks = [
+            LineMark {
+                line: 2,
+                number: 1,
+                color: c,
+            },
+            LineMark {
+                line: 2,
+                number: 2,
+                color: c,
+            },
+            LineMark {
+                line: 4,
+                number: 3,
+                color: c,
+            },
+            LineMark {
+                line: 99,
+                number: 4,
+                color: c,
+            },
+        ];
+        let by_row = marks_by_row(&lines, &marks);
+        let row_of_text = |text: &str| {
+            lines.iter().position(
+                |l| matches!(l, Unified::Code(cell) if cell.text == text && cell.kind == Kind::Add),
+            )
+        };
+        let two = row_of_text("TWO").expect("TWO row");
+        assert_eq!(
+            by_row[&two].iter().map(|m| m.number).collect::<Vec<_>>(),
+            [1, 2]
+        );
+        let four = row_of_text("four").expect("four row");
+        assert_eq!(by_row[&four][0].number, 3);
+        assert_eq!(by_row.len(), 2, "a line the diff does not show has no row");
+        assert_eq!(row_of(&lines, 99), None);
+    }
 
     #[test]
     fn red_and_green_tokens_fall_back_on_diff_rows() {

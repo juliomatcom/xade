@@ -40,7 +40,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
             | WindowKind::Database
             | WindowKind::Usage
             | WindowKind::Git
-            | WindowKind::BlastRadius => None,
+            | WindowKind::PrReviewer => None,
         })
         .filter(|(_, name)| name.to_lowercase().contains(&needle))
         .collect();

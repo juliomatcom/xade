@@ -541,7 +541,7 @@ pub fn update(app: &mut App, ctx: &egui::Context) {
             | WindowKind::Database
             | WindowKind::Usage
             | WindowKind::Git
-            | WindowKind::BlastRadius,
+            | WindowKind::PrReviewer,
         )
         | None => 0,
     };
@@ -593,7 +593,7 @@ pub fn update(app: &mut App, ctx: &egui::Context) {
                 | WindowKind::Database
                 | WindowKind::Usage
                 | WindowKind::Git
-                | WindowKind::BlastRadius,
+                | WindowKind::PrReviewer,
             )
             | None => None,
         };

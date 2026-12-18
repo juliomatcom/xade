@@ -36,26 +36,6 @@ pub(crate) use errors::*;
 pub(crate) use symbols::*;
 pub use transcript::*;
 
-/// What a turn changed, as the Blast Radius analysis takes it: paths relative to `cwd`.
-fn turn_inputs(
-    files: &[crate::chat::turn_files::TurnFile],
-    cwd: &std::path::Path,
-) -> Vec<crate::workspace::blast_radius::TurnFileInput> {
-    files
-        .iter()
-        .map(|f| crate::workspace::blast_radius::TurnFileInput {
-            rel_path: f
-                .path
-                .strip_prefix(cwd)
-                .unwrap_or(&f.path)
-                .to_string_lossy()
-                .replace('\\', "/"),
-            old_text: f.old.clone(),
-            new_text: f.new.clone(),
-        })
-        .collect()
-}
-
 /// Draws the transcript; returns a file link the user clicked.
 pub fn show(
     ui: &mut egui::Ui,
@@ -85,7 +65,6 @@ pub fn show(
     let mut changes_review = None;
     let mut turn_review: Option<(uuid::Uuid, usize)> = None;
     let mut review_pick = None;
-    let mut blast_request: Option<Vec<crate::workspace::blast_radius::TurnFileInput>> = None;
     let mut use_prompt: Option<String> = None;
     let rewindable = vm.rewindable();
     let mut rewind_click: Option<uuid::Uuid> = None;
@@ -356,9 +335,6 @@ pub fn show(
                                         review_with,
                                     );
                                     review_pick = review_pick.take().or(card.review);
-                                    if card.blast {
-                                        blast_request = Some(turn_inputs(&c.files, cwd));
-                                    }
                                     if let Some(n) = card.file {
                                         turn_review = Some((m.id, n));
                                     }
@@ -379,11 +355,6 @@ pub fn show(
                                             review_with,
                                         );
                                         review_pick = review_pick.take().or(card.review);
-                                        if card.blast {
-                                            // Only the edit calls are known here, not both
-                                            // versions: analyze the working tree.
-                                            blast_request = Some(Vec::new());
-                                        }
                                         if let Some(n) = card.file {
                                             changes_review = Some(files[n].calls.clone());
                                         }
@@ -470,9 +441,6 @@ pub fn show(
     scroll_nav::show(ui, &out, nav_id);
     if review_pick.is_some() {
         vm.review_pick = review_pick;
-    }
-    if blast_request.is_some() {
-        vm.blast_request = blast_request;
     }
     if let Some(prompt) = use_prompt {
         vm.input = prompt;

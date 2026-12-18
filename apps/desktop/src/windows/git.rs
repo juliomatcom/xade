@@ -16,7 +16,6 @@ use crate::app::GitScan;
 use crate::settings::theme;
 use crate::ui::controls;
 use crate::ui::icons;
-use crate::windows::blast_radius::BlastAction;
 use crate::windows::header;
 use crate::windows::session::ViewOut;
 use crate::workspace::git::discover::{children, Discovery, RepoKind};
@@ -27,8 +26,6 @@ const INDENT: f32 = 18.0;
 const REFRESH_W: f32 = 104.0;
 const BAR_W: f32 = 120.0;
 const BAR_H: f32 = 6.0;
-/// Room at a repo row's end for its Blast Radius button.
-const BLAST_BTN_W: f32 = 30.0;
 
 /// What the window remembers between frames.
 pub struct GitWindowVm {
@@ -84,10 +81,6 @@ pub enum GitAction {
     OpenRepo(PathBuf),
     /// Open the git changes of this repo with this file (relative to it) selected.
     OpenFile(PathBuf, String),
-    /// Show this repo in the Blast Radius window.
-    BlastRepo(PathBuf),
-    /// What the Blast Radius window asked for, for this repo.
-    Blast(PathBuf, BlastAction),
 }
 
 /// The app's state the window reads (the window's own state is taken out of `App` meanwhile).
@@ -694,43 +687,7 @@ fn paint_repo(
     for b in badges {
         cursor = paint_badge(painter, cursor, mid, small, b);
     }
-    // The button sits at the row's end; the status stops short of it.
-    let status_rect = Rect::from_min_max(rect.min, pos2(rect.right() - BLAST_BTN_W, rect.bottom()));
-    paint_git_status(painter, status_rect, cursor, mid, small, r.state);
-    if matches!(r.state, Some(GitState::Repo { .. })) {
-        let slot = Rect::from_min_size(
-            pos2(rect.right() - BLAST_BTN_W + 2.0, rect.top() + 1.0),
-            vec2(BLAST_BTN_W - 4.0, ROW_H - 2.0),
-        );
-        let hit = ui
-            .interact(
-                slot,
-                egui::Id::unique(("git_repo_blast", r.path)),
-                Sense::click(),
-            )
-            .on_hover_cursor(egui::CursorIcon::PointingHand)
-            .on_hover_text(t.blast_repo_tip);
-        hit.widget_info(|| {
-            egui::WidgetInfo::labeled(
-                egui::Role::Button,
-                true,
-                format!("{} {}", t.blast_tab_radius, r.label),
-            )
-        });
-        if hit.hovered() {
-            painter.rect_filled(slot, CornerRadius::ZERO, theme::border());
-        }
-        painter.text(
-            slot.center(),
-            Align2::CENTER_CENTER,
-            icons::BLAST_RADIUS,
-            font.clone(),
-            theme::text_muted(),
-        );
-        if hit.clicked() {
-            return Some(GitAction::BlastRepo(r.path.to_path_buf()));
-        }
-    }
+    paint_git_status(painter, rect, cursor, mid, small, r.state);
     if resp.clicked() && action.is_none() {
         action = Some(GitAction::OpenRepo(r.path.to_path_buf()));
     }

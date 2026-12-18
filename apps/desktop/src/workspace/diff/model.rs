@@ -94,59 +94,6 @@ impl DiffData {
         }
     }
 
-    /// The rows touching the 1-based inclusive line ranges (`old_range` against the left cells,
-    /// `new_range` against the right ones) plus `context` rows around each, a `Row::Sep` marking
-    /// the rows left out between two spans. `added`, `removed` and `first_changed_line` are
-    /// recomputed for what is kept.
-    pub fn slice_lines(
-        &self,
-        old_range: Option<(usize, usize)>,
-        new_range: Option<(usize, usize)>,
-        context: usize,
-    ) -> DiffData {
-        let within = |c: &Option<Cell>, r: Option<(usize, usize)>| matches!((c, r), (Some(c), Some((lo, hi))) if (lo..=hi).contains(&c.line_no));
-        let hit: Vec<usize> = self
-            .rows
-            .iter()
-            .enumerate()
-            .filter(|(_, row)| {
-                matches!(row, Row::Pair(l, r) if within(l, old_range) || within(r, new_range))
-            })
-            .map(|(i, _)| i)
-            .collect();
-        let mut keep = vec![false; self.rows.len()];
-        for i in hit {
-            let from = i.saturating_sub(context);
-            let to = (i + context).min(self.rows.len() - 1);
-            keep[from..=to].fill(true);
-        }
-        let mut rows = Vec::new();
-        let mut hidden = 0;
-        for (row, keep) in self.rows.iter().zip(keep) {
-            if keep {
-                if hidden > 0 && !rows.is_empty() {
-                    rows.push(Row::Sep((crate::i18n::t().workspace.diff_unchanged)(
-                        hidden,
-                    )));
-                }
-                hidden = 0;
-                rows.push(row.clone());
-            } else if matches!(row, Row::Pair(..)) {
-                hidden += 1;
-            }
-        }
-        let (added, removed) = count_changes(&rows);
-        DiffData {
-            path: self.path.clone(),
-            language: self.language,
-            first_changed_line: first_changed(&rows),
-            too_large: self.too_large,
-            rows,
-            added,
-            removed,
-        }
-    }
-
     /// One diff of several edits to the same file, in order, a `Row::Sep` section per part.
     pub fn merge(mut parts: Vec<DiffData>) -> Option<DiffData> {
         if parts.len() < 2 {
@@ -720,56 +667,5 @@ mod tests {
             panic!("expected unpaired added line 2");
         };
         assert_eq!(r2.highlights, vec![3..5]);
-    }
-
-    fn twenty_lines_two_edits() -> DiffData {
-        let old: String = (1..=20).map(|i| format!("l{i}\n")).collect();
-        let new = old.replace("l5\n", "L5\n").replace("l15\n", "L15\n");
-        DiffData::from_texts(Path::new("/w/a.txt"), &old, &new)
-    }
-
-    #[test]
-    fn slice_lines_keeps_the_requested_lines_with_context() {
-        let d = twenty_lines_two_edits();
-        let s = d.slice_lines(None, Some((5, 5)), 1);
-        let lines: Vec<_> = s
-            .rows
-            .iter()
-            .map(|r| pair(r).1.map(|c| (c.0, c.2)))
-            .collect();
-        assert_eq!(
-            lines,
-            vec![
-                Some((4, Kind::Same)),
-                Some((5, Kind::Add)),
-                Some((6, Kind::Same)),
-            ]
-        );
-        assert_eq!((s.added, s.removed, s.first_changed_line), (1, 1, 5));
-        assert_eq!(
-            (s.path.as_path(), s.language),
-            (d.path.as_path(), d.language)
-        );
-    }
-
-    #[test]
-    fn slice_lines_matches_the_old_side_and_marks_the_gap_between_spans() {
-        let d = twenty_lines_two_edits();
-        let s = d.slice_lines(Some((15, 15)), Some((5, 5)), 0);
-        assert_eq!(s.rows.len(), 3);
-        assert!(matches!(s.rows[1], Row::Sep(_)));
-        assert_eq!((s.added, s.removed, s.first_changed_line), (2, 2, 5));
-        let old_only = d.slice_lines(Some((15, 15)), None, 0);
-        assert_eq!(old_only.rows.len(), 1);
-        assert_eq!(old_only.first_changed_line, 15);
-        // Nothing in range: nothing kept, and a diff with no rows does not panic.
-        let none = d.slice_lines(None, Some((100, 120)), 3);
-        assert!(none.rows.is_empty());
-        assert_eq!(
-            (none.added, none.removed, none.first_changed_line),
-            (0, 0, 1)
-        );
-        let empty = DiffData::default().slice_lines(Some((1, 2)), None, 2);
-        assert!(empty.rows.is_empty());
     }
 }

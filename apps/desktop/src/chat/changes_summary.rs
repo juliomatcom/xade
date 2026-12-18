@@ -119,8 +119,6 @@ pub struct CardOut {
     pub file: Option<usize>,
     /// The provider chosen in the review menu.
     pub review: Option<ProviderId>,
-    /// The blast radius button was used.
-    pub blast: bool,
 }
 
 /// Draws the card, collapsed to its summary line until clicked (`id` keeps that per turn), with a
@@ -136,7 +134,6 @@ pub fn show_with_review(
     let t = &crate::i18n::t().chat;
     let mut clicked = None;
     let mut review = None;
-    let mut blast = false;
     egui::Frame::new()
         .fill(theme::bg_raised())
         .stroke(Stroke::new(1.0, theme::border()))
@@ -168,16 +165,9 @@ pub fn show_with_review(
                     .fold((0, 0), |(a, r), f| (a + f.added, r + f.removed));
                 ui.label(RichText::new(format!("+{added}")).color(theme::ok()));
                 ui.label(RichText::new(format!("\u{2212}{removed}")).color(theme::danger()));
-                if !reviewers.is_empty() || !files.is_empty() {
+                if !reviewers.is_empty() {
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        if !reviewers.is_empty() {
-                            review = review_menu(ui, reviewers);
-                        }
-                        // Right-to-left: drawn after the review menu, it sits just before it.
-                        if !files.is_empty() && crate::windows::blast_radius::open_button(ui, true)
-                        {
-                            blast = true;
-                        }
+                        review = review_menu(ui, reviewers);
                     });
                 }
             });
@@ -204,7 +194,6 @@ pub fn show_with_review(
     CardOut {
         file: clicked,
         review,
-        blast,
     }
 }
 

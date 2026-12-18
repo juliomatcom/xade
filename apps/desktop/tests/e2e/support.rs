@@ -158,6 +158,26 @@ impl Xade {
             None,
             None,
             None,
+            false,
+        )
+    }
+
+    /// Like `start_prepared`, drawn by the GPU renderer, so `ui.render()` gives the pixels.
+    pub fn start_prepared_rendered(
+        files: &[(&str, &str)],
+        size: impl Into<Vec2>,
+        prepare: impl FnOnce(&Path),
+    ) -> Self {
+        Self::build_prepared(
+            Some(Box::new(prepare)),
+            files,
+            size,
+            &[],
+            None,
+            None,
+            None,
+            None,
+            true,
         )
     }
 
@@ -170,7 +190,9 @@ impl Xade {
         computer: Option<xade_computer::ComputerController>,
         voice: Option<xade::voice::VoiceFakes>,
     ) -> Self {
-        Self::build_prepared(None, files, size, history, local, settings, computer, voice)
+        Self::build_prepared(
+            None, files, size, history, local, settings, computer, voice, false,
+        )
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -183,6 +205,7 @@ impl Xade {
         settings: Option<&str>,
         computer: Option<xade_computer::ComputerController>,
         voice: Option<xade::voice::VoiceFakes>,
+        render: bool,
     ) -> Self {
         isolate();
         // Under the target dir, not the system temp dir: imports skip temp dirs.
@@ -227,14 +250,15 @@ impl Xade {
         launch.local = local.clone();
         launch.computer = computer;
         launch.voice = voice;
-        let ui = Harness::builder()
+        let builder = Harness::builder()
             .with_size(size)
             // Background tasks (git, tree, running polls) wake the UI via `Bridge::send`, so a
             // transition can take more than kittest's default 4 frames to settle.
             .with_max_steps(16)
             // The top bar's combo box has no accessible name yet; that is not what is tested.
-            .with_accessibility_check(false)
-            .build_eframe(|cc| launch.into_app(cc, Some(workspace)));
+            .with_accessibility_check(false);
+        let builder = if render { builder.wgpu() } else { builder };
+        let ui = builder.build_eframe(|cc| launch.into_app(cc, Some(workspace)));
         let mut xade = Xade {
             ui,
             dir,

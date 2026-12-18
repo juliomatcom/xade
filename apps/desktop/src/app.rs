@@ -4,13 +4,13 @@ pub mod dialogs;
 pub mod errors;
 pub mod voice;
 
-mod blast;
 mod database;
 mod events;
 mod files;
 mod frame;
 mod git;
 mod msg;
+mod pr_reviewer;
 mod providers;
 mod restore;
 mod rewind;
@@ -87,9 +87,8 @@ use crate::workspace::terminal::{pty, TerminalId, TerminalVm, Terminals};
 use crate::workspace::{Tiling, WindowKind};
 use crate::{logging, workspace};
 
-use crate::windows::blast_radius_window::BlastWindowVm;
 use crate::windows::git::GitWindowVm;
-use blast::BlastTarget;
+use crate::windows::pr_reviewer_window::PrReviewerWindowVm;
 pub use files::{CutFile, FileChange};
 #[cfg(test)]
 use frame::drop_target;
@@ -214,8 +213,8 @@ pub struct App {
     pub git_changed: HashMap<PathBuf, HashSet<PathBuf>>,
     /// The Git window, while it is open.
     pub git_window: Option<GitWindowVm>,
-    /// The Blast Radius window, when open.
-    pub blast_window: Option<BlastWindowVm>,
+    /// The PR Reviewer window, when open.
+    pub pr_reviewer_window: Option<PrReviewerWindowVm>,
     /// What the repo scan of each workspace found.
     pub git_scans: HashMap<WorkspaceId, GitScan>,
     git_scan_gen: u64,
@@ -260,10 +259,8 @@ pub struct App {
     pub git_modal: Option<crate::workspace::git::modal::GitModal>,
     git_list_gen: u64,
     git_diff_gen: u64,
-    /// The Blast Radius quick modal, when open.
-    pub blast_modal: Option<blast::BlastRadiusModal>,
-    /// The running Blast Radius analyses.
-    blast: blast::BlastTasks,
+    /// The running PR Reviewer analysis and branch listing.
+    pr_tasks: pr_reviewer::PrTasks,
     /// Monotonic counter for workspace-list reads so a stale read cannot overwrite a newer one.
     workspaces_gen: Arc<std::sync::atomic::AtomicU64>,
     applied_workspaces_gen: u64,
@@ -287,10 +284,10 @@ pub struct App {
     pub pending_rewind: Option<PendingRewind>,
     /// Sessions being rewound: their runtime actor closing is not the session going away.
     pub(crate) rewinding: HashSet<SessionId>,
+    /// The dialog asking which model and effort a PR Reviewer AI review runs on, when open.
+    pub pr_ai_modal: Option<crate::app::dialogs::pr_reviewer_ai::PrAiModal>,
     /// The dialog asking which model and effort a diff review runs on, when open.
     pub review_modal: Option<crate::app::dialogs::review::ReviewModal>,
-    /// The dialog asking which model and effort a Blast Radius AI review runs on, when open.
-    pub blast_ai_modal: Option<crate::app::dialogs::blast_ai::BlastAiModal>,
     /// The model and effort last used for a review, by reviewing provider.
     pub review_prefs: crate::app::dialogs::review::ReviewPrefs,
     /// Where `review_prefs` is kept, beside `settings.json`.
@@ -464,7 +461,7 @@ impl App {
             workspace_repo: HashMap::new(),
             git_changed: HashMap::new(),
             git_window: None,
-            blast_window: None,
+            pr_reviewer_window: None,
             git_scans: HashMap::new(),
             git_scan_gen: 0,
             errors: ErrorQueue::default(),
@@ -495,8 +492,7 @@ impl App {
             git_modal: None,
             git_list_gen: 0,
             git_diff_gen: 0,
-            blast_modal: None,
-            blast: blast::BlastTasks::default(),
+            pr_tasks: pr_reviewer::PrTasks::default(),
             workspaces_gen: Arc::new(std::sync::atomic::AtomicU64::new(0)),
             applied_workspaces_gen: 0,
             help_open: false,
@@ -511,7 +507,7 @@ impl App {
             pending_rewind: None,
             rewinding: HashSet::new(),
             review_modal: None,
-            blast_ai_modal: None,
+            pr_ai_modal: None,
             review_prefs: crate::app::dialogs::review::load_prefs(
                 &config_path.with_file_name("review_prefs.json"),
             ),
@@ -637,7 +633,7 @@ impl App {
             workspace_repo: HashMap::new(),
             git_changed: HashMap::new(),
             git_window: None,
-            blast_window: None,
+            pr_reviewer_window: None,
             git_scans: HashMap::new(),
             git_scan_gen: 0,
             errors: ErrorQueue::default(),
@@ -667,8 +663,7 @@ impl App {
             git_modal: None,
             git_list_gen: 0,
             git_diff_gen: 0,
-            blast_modal: None,
-            blast: blast::BlastTasks::default(),
+            pr_tasks: pr_reviewer::PrTasks::default(),
             workspaces_gen: Arc::new(std::sync::atomic::AtomicU64::new(0)),
             applied_workspaces_gen: 0,
             help_open: false,
@@ -687,7 +682,7 @@ impl App {
             pending_rewind: None,
             rewinding: HashSet::new(),
             review_modal: None,
-            blast_ai_modal: None,
+            pr_ai_modal: None,
             review_prefs: Default::default(),
             review_prefs_path: db.with_file_name("review_prefs.json"),
             pending_file: None,
@@ -1136,18 +1131,21 @@ impl App {
                     }
                 }
             }
-            UiMsg::BlastRadiusResult {
-                target,
-                gen,
+            UiMsg::PrReviewResult { gen, result } => self.on_pr_review_result(gen, result),
+            UiMsg::PrApproved { url, result } => self.on_pr_approved(&url, result),
+            UiMsg::PrDiffResult { gen, path, result } => self.on_pr_diff_result(gen, path, result),
+            UiMsg::PrAiTriage {
+                epoch,
+                reviewer,
                 result,
-            } => self.on_blast_result(target, gen, result),
-            UiMsg::BlastAiResult {
-                target,
-                gen,
-                graph_fp,
+            } => self.on_pr_ai_triage(epoch, reviewer, result),
+            UiMsg::PrAiFile {
+                epoch,
+                reviewer,
+                path,
                 result,
-            } => self.on_blast_ai_result(target, gen, graph_fp, result),
-            UiMsg::BlastBranches { gen, branches } => self.on_blast_branches(gen, branches),
+            } => self.on_pr_ai_file(epoch, reviewer, path, result),
+            UiMsg::PrReviewBranches { gen, branches } => self.on_pr_review_branches(gen, branches),
             UiMsg::Saved {
                 id,
                 revision,

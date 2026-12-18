@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.43.0
+
+- **PR Reviewer** replaces Blast Radius: open **Menu → PR Reviewer** to see what a working tree, two branches or a GitHub pull request changes, as a map of every changed file sized by how much of it changed, with a risk marker on each. Click a file to read its diff beside it, and drag the dividers to give the map, the findings or the diff more room. The Blast Radius buttons on the turn card, the session header and the Git window are gone.
+  - **AI review on demand**: **Review all with AI** sends the whole change to a model in one go and gets back a summary of why the change is made and how it works, a risk rating for every file and what could break; **Review this file** goes deeper on one. Findings point at the exact lines in the diff, and nothing runs until you click. When the review finishes, the map switches to **Risk** if anything was found.
+  - **GitHub pull requests**: paste a link and press Enter to analyze it. The title and a badge (open, draft, merged or closed) are always shown, and the AI also reads the description, comments, reviews, commits and failing checks, and mentions and links the important ones.
+  - **Approve from Xade**: **Approve** asks you to confirm, then approves the pull request through the `gh` CLI. It shows when you already approved, and explains what went wrong if GitHub refuses.
+- **Narrower session search**: the search field in the top bar is a third shorter.
+
 ## 0.42.0
 
 - **Rename team members**: in the **Teams** dialog, each member's handle is now an editable field on the **Members** tab. Type a name such as `ada` and address that member as `#ada: …` or in `<broadcast to="#ada">`; leave it blank to keep the generated handle. The name is saved with the team and used whenever it starts.

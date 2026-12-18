@@ -28,18 +28,87 @@ pub const SUGGEST_PROMPT: &str = "SUGGEST_LINT";
 pub const REVIEW_PROMPT: &str = "You are reviewing uncommitted code changes";
 pub const REVIEW_REPLY: &str =
     "Found a bug in the greeting.\n\n<suggested_prompt>Fix the greeting.</suggested_prompt>";
-/// The prompt of a Blast Radius AI review (its instructions) is answered with `BLAST_AI_REPLY`.
-pub const BLAST_AI_PROMPT: &str = "what a code change means for the rest of the codebase";
-pub const BLAST_AI_REPLY: &str = r#"Here is my read.
-```json
-{"summary":{"what":"compute now needs a second argument.","check":["S1: every caller passes b"]},
- "symbols":[{"id":"S1","risk":"high","intent":"Adds the parameter b to compute.",
-   "feedback":[{"kind":"risk","text":"run() still passes one argument."}]}],
- "refs":[{"id":"R1","status":"affected","how":"run() must pass b now."}]}
-```"#;
-
 /// A prompt that carries the review given to the session's own model is answered with this.
 pub const REVIEW_SEEN: &str = "Saw the review.";
+
+/// The PR Reviewer's triage prompt and its file review prompt (phrases of the task they state)
+/// are answered from what the prompt lists: a triage rates every path it lists and adds the summary, a file review gives two findings on lines of the file's first hunk.
+pub const PR_TRIAGE_PROMPT: &str = "review the whole change. Give each file";
+pub const PR_FILE_PROMPT: &str = "review ONE file of this change in depth";
+pub const PR_SUMMARY: &str = "Grows the auth module and adds its tests.";
+pub const PR_WHY_HIGH: &str = "Sensitive logic changed without tests.";
+pub const PR_FINDING_CRITICAL: &str = "Anyone can reach this.";
+pub const PR_FINDING_MINOR: &str = "The name is misleading.";
+
+/// The risk the fake gives a path: auth is always high, the rest by a hash of the name.
+pub fn pr_risk(path: &str) -> &'static str {
+    let h = path
+        .bytes()
+        .fold(0u32, |a, b| a.wrapping_mul(31).wrapping_add(u32::from(b)));
+    match (path.contains("auth"), h % 7) {
+        (true, _) | (_, 0 | 1) => "high",
+        (_, 2 | 3) => "medium",
+        _ => "low",
+    }
+}
+
+fn pr_triage_reply(prompt: &str) -> String {
+    let paths: Vec<&str> = prompt
+        .split_once("exactly these paths:\n")
+        .and_then(|(_, rest)| rest.split_once("\n\nDiffs (unified"))
+        .map(|(list, _)| list.lines().collect())
+        .unwrap_or_default();
+    let mut out = String::new();
+    for path in &paths {
+        let risk = pr_risk(path);
+        let why = match risk {
+            "high" => PR_WHY_HIGH,
+            "medium" => "Worth a second look.",
+            _ => "Looks routine.",
+        };
+        out.push_str(&format!(
+            "{{\"type\":\"file\",\"path\":\"{path}\",\"risk\":\"{risk}\",\"why\":\"{why}\",\"tests\":\"none\"}}\n"
+        ));
+    }
+    if prompt.contains("exactly one summary") {
+        let order: Vec<String> = paths.iter().take(3).map(|p| format!("\"{p}\"")).collect();
+        out.push_str(&format!(
+            "{{\"type\":\"summary\",\"summary\":\"{PR_SUMMARY}\",\"overall_risk\":\"high\",\"review_order\":[{}]}}\n",
+            order.join(",")
+        ));
+    }
+    out
+}
+
+/// The reply to a PR Reviewer file review: the path is the one the prompt lists under "The file
+/// to review", the lines are in its first hunk (`@@ -a,b +c,d @@`).
+fn pr_file_reply(prompt: &str) -> String {
+    let (_, rest) = prompt
+        .split_once("The file to review:\n")
+        .unwrap_or_default();
+    let path = rest
+        .lines()
+        .next()
+        .and_then(|l| l.split(" | ").next())
+        .unwrap_or_default();
+    let (start, count) = rest
+        .lines()
+        .find(|l| l.starts_with("@@ "))
+        .and_then(|l| l.split(" +").nth(1))
+        .and_then(|r| r.split(' ').next())
+        .map(|r| match r.split_once(',') {
+            Some((a, b)) => (a.parse().unwrap_or(1), b.parse().unwrap_or(1)),
+            None => (r.parse().unwrap_or(1), 1usize),
+        })
+        .unwrap_or((1, 1));
+    let at = |n: usize| start + n.min(count.saturating_sub(1));
+    format!(
+        r#"{{"path":"{path}","risk":"high","why":"The check was dropped.","tests":"none","findings":[{{"line":{},"severity":"critical","text":"{PR_FINDING_CRITICAL}"}},{{"line":{},"severity":"medium","text":"Errors are swallowed here."}},{{"line":{},"severity":"minor","text":"{PR_FINDING_MINOR}"}}]}}"#,
+        at(3),
+        at(5),
+        at(8)
+    )
+}
 
 /// A prompt with `CALC[text]` makes the model write `text` to `calc.txt` and say so.
 pub const CALC_PROMPT: &str = "CALC[";
@@ -249,8 +318,10 @@ impl AgentProvider for FakeProvider {
                                 gate.notified().await;
                             }
                             RICH_CHUNKS.concat()
-                        } else if text.contains(BLAST_AI_PROMPT) {
-                            BLAST_AI_REPLY.to_string()
+                        } else if text.contains(PR_TRIAGE_PROMPT) {
+                            pr_triage_reply(&text)
+                        } else if text.contains(PR_FILE_PROMPT) {
+                            pr_file_reply(&text)
                         } else if text.contains(REVIEW_PROMPT) {
                             REVIEW_REPLY.to_string()
                         } else if text.contains("<guest_diff_review") {

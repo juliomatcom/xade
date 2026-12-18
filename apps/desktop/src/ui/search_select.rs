@@ -456,7 +456,7 @@ mod tests {
     fn filter_ranks_prefix_matches_before_interior_matches() {
         let opts: Vec<String> = [
             "origin/main",
-            "feat/blast-radius",
+            "feat/checkout",
             "main",
             "fix/maintain",
             "release/v1",

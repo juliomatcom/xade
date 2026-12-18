@@ -7,9 +7,10 @@ use super::*;
 const TOP_BAR_RESERVED: f32 = 214.0 + 180.0;
 
 /// The search field shrinks into the space left of the toggle and right-hand buttons, measured
-/// the previous frame so longer translations never push them over it.
+/// the previous frame so longer translations never push them over it. A third narrower than the
+/// room left, so the field stays short and the bar breathes.
 pub(super) fn search_width(available: f32, reserved: Option<f32>) -> f32 {
-    (available - reserved.unwrap_or(TOP_BAR_RESERVED)).clamp(60.0, 320.0)
+    (available - reserved.unwrap_or(TOP_BAR_RESERVED)).clamp(60.0, 320.0) * 2.0 / 3.0
 }
 
 /// The Home / Workspace toggle and Remote Relay, boxed and centered in the top bar so they read as

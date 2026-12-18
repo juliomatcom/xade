@@ -770,159 +770,145 @@ pub struct Strings {
     pub db_sub_pages: fn(&str, &str) -> String,
     /// Objects card sublabel: table and trigger counts.
     pub db_sub_objects: fn(usize, usize) -> String,
-    /// Blast Radius source picker: compare the working tree with HEAD.
-    pub blast_source_tree: &'static str,
-    /// Blast Radius source picker: compare two branches or refs.
-    pub blast_source_refs: &'static str,
-    /// Blast Radius source picker: compare a GitHub pull request.
-    pub blast_source_pr: &'static str,
-    /// Blast Radius: run the analysis.
-    pub blast_analyze: &'static str,
-    /// Blast Radius: the branch the change is compared against.
-    pub blast_base: &'static str,
-    /// Blast Radius: the branch holding the change.
-    pub blast_head: &'static str,
-    /// Blast Radius: branch picker with nothing chosen.
-    pub blast_pick_ref: &'static str,
-    /// Blast Radius: filter hint inside the branch search popup.
-    pub blast_search_ref: &'static str,
-    /// Blast Radius: empty state when no branch matches the filter.
-    pub blast_no_ref_match: &'static str,
-    /// Blast Radius: reload the branch list.
-    pub blast_refresh_branches: &'static str,
-    /// Blast Radius: hint of the pull request field.
-    pub blast_pr_hint: &'static str,
-    /// Blast Radius: tooltip of the pull request field.
-    pub blast_pr_note: &'static str,
-    /// Blast Radius: hide the Tests column.
-    pub blast_hide_tests: &'static str,
-    /// Blast Radius: hint of the search field.
-    pub blast_search_hint: &'static str,
-    /// Blast Radius: fit the schematic to the view.
-    pub blast_fit: &'static str,
-    /// Blast Radius: tooltip of Fit.
-    pub blast_fit_tip: &'static str,
-    /// Blast Radius: tooltip of the zoom-in button.
-    pub blast_zoom_in: &'static str,
-    /// Blast Radius: tooltip of the zoom-out button.
-    pub blast_zoom_out: &'static str,
-    /// Blast Radius: tooltip of the zoom percentage button.
-    pub blast_zoom_reset: &'static str,
-    /// Verdict strip: count of changed symbols.
-    pub blast_v_modified: fn(usize) -> String,
-    /// Verdict strip: count of changed signatures.
-    pub blast_v_signature: fn(usize) -> String,
-    /// Verdict strip: deleted symbols and the references still using them.
-    pub blast_v_deleted: fn(usize, usize) -> String,
-    /// Verdict strip: referencing symbols and their files.
-    pub blast_v_refs: fn(usize, usize) -> String,
-    /// Verdict strip: changed symbols no test reaches.
-    pub blast_v_untested: fn(usize) -> String,
-    /// Verdict strip: lock, binary and generated files left out.
-    pub blast_v_noise: fn(usize) -> String,
-    /// Verdict strip: tooltip of a count.
-    pub blast_v_filter_tip: &'static str,
-    /// Plate tag: the signature changed.
-    pub blast_tag_sig: &'static str,
-    /// Plate tag: the symbol was deleted.
-    pub blast_tag_del: &'static str,
-    /// Plate tag: the symbol is new.
-    pub blast_tag_add: &'static str,
-    /// Reference tag: matched through an import, a path or a receiver.
-    pub blast_conf_import: &'static str,
-    /// Reference tag: matched by name only.
-    pub blast_conf_name: &'static str,
-    /// Reference tag: a comment or string.
-    pub blast_conf_low: &'static str,
-    /// Folded file plate: how many changed symbols it holds.
-    pub blast_group_symbols: fn(usize) -> String,
-    /// Inspector tag of a changed signature.
-    pub blast_kind_signature: &'static str,
-    /// Inspector tag of a deleted symbol.
-    pub blast_kind_deleted: &'static str,
-    /// Inspector tag of a new symbol.
-    pub blast_kind_added: &'static str,
-    /// Inspector tag of a symbol whose body changed.
-    pub blast_kind_modified: &'static str,
-    /// Inspector tag of code that uses a changed symbol.
-    pub blast_kind_reference: &'static str,
-    /// Inspector tag of a test that uses a changed symbol.
-    pub blast_kind_test: &'static str,
-    /// Inspector title with nothing selected.
-    pub blast_insp_files: &'static str,
-    /// Inspector hint with nothing selected.
-    pub blast_insp_hint: &'static str,
-    /// Inspector: where a reference uses the changed symbol.
-    pub blast_insp_call_site: &'static str,
-    /// Inspector: the changed symbols a reference uses.
-    pub blast_insp_targets: &'static str,
-    /// Inspector: the symbol has no diff to show.
-    pub blast_insp_no_diff: &'static str,
-    /// Inspector: open the whole file diff.
-    pub blast_expand_diff: &'static str,
-    /// Inspector: open the file, with no line to go to.
-    pub blast_open: &'static str,
-    /// Inspector: open the file at a line.
-    pub blast_open_line: fn(usize) -> String,
-    /// Inspector: put the symbol in the session's message box.
-    pub blast_ask_chat: &'static str,
-    /// Blast Radius: the analysis is running.
-    pub blast_loading: &'static str,
-    /// Blast Radius: nothing analyzed yet.
-    pub blast_idle: &'static str,
-    /// Blast Radius: no changed code.
-    pub blast_empty: &'static str,
-    /// Blast Radius: the filters hide everything.
-    pub blast_no_match: &'static str,
-    /// Blast Radius error.
-    pub blast_err_git_missing: &'static str,
-    /// Blast Radius error.
-    pub blast_err_not_repo: &'static str,
-    /// Blast Radius error.
-    pub blast_err_gh_missing: &'static str,
-    /// Blast Radius error.
-    pub blast_err_gh_auth: &'static str,
-    /// Blast Radius error.
-    pub blast_err_pr_not_local: &'static str,
-    /// Blast Radius error with git's own reason.
-    pub blast_err_failed: fn(&str) -> String,
-    /// Prompt put in the message box: a changed symbol and its callers.
-    pub blast_prompt: fn(&str, &str, &str) -> String,
-    /// Prompt put in the message box: a changed symbol nothing calls.
-    pub blast_prompt_alone: fn(&str, &str) -> String,
-    pub blast_title: &'static str,
-    pub blast_ai_review: &'static str,
-    pub blast_ai_dialog_title: fn(&str) -> String,
-    pub blast_ai_dialog_context: fn(&str, usize, usize, usize) -> String,
-    pub blast_ai_dialog_run: &'static str,
-    pub blast_ai_cancel: &'static str,
-    pub blast_ai_running: &'static str,
-    pub blast_ai_hide_noise: &'static str,
-    pub blast_ai_tokens: fn(u64) -> String,
-    pub blast_ai_failed: fn(&str) -> String,
-    pub blast_ai_tag_bug: &'static str,
-    pub blast_ai_tag_risk: &'static str,
-    pub blast_ai_tag_check: &'static str,
-    pub blast_ai_rec_approve: &'static str,
-    pub blast_ai_rec_changes: &'static str,
-    pub blast_ai_rec_comment: &'static str,
-    pub blast_ai_sev_critical: &'static str,
-    pub blast_ai_sev_medium: &'static str,
-    pub blast_ai_sev_minor: &'static str,
-    pub blast_ai_copy: &'static str,
-    pub blast_ai_copied: &'static str,
-    pub blast_ai_not_sure: &'static str,
-    pub blast_ai_prompt: fn(&str) -> String,
-    pub blast_ai_at_line: fn(usize) -> String,
-    pub blast_close: &'static str,
-    pub blast_button_tip: &'static str,
-    pub bw_badge: &'static str,
-    pub bw_close: &'static str,
-    pub blast_tab_radius: &'static str,
-    pub blast_repo: &'static str,
-    pub blast_repo_tip: &'static str,
-    pub blast_no_repo: &'static str,
-    pub menu_blast_radius: &'static str,
+    /// PR Reviewer tab and window title.
+    pub pr_title: &'static str,
+    pub pr_close: &'static str,
+    /// The window header's badge.
+    pub pr_badge: &'static str,
+    pub menu_pr_reviewer: &'static str,
+    pub pr_repo: &'static str,
+    pub pr_no_repo: &'static str,
+    /// Source picker: compare the working tree with HEAD.
+    pub pr_source_tree: &'static str,
+    /// Source picker: compare two branches or refs.
+    pub pr_source_refs: &'static str,
+    /// Source picker: a GitHub pull request.
+    pub pr_source_pr: &'static str,
+    pub pr_analyze: &'static str,
+    pub pr_base: &'static str,
+    pub pr_head: &'static str,
+    pub pr_pick_ref: &'static str,
+    pub pr_search_ref: &'static str,
+    pub pr_no_ref_match: &'static str,
+    pub pr_refresh_branches: &'static str,
+    pub pr_input_hint: &'static str,
+    pub pr_input_note: &'static str,
+    pub pr_loading: &'static str,
+    pub pr_idle: &'static str,
+    pub pr_empty: &'static str,
+    /// Totals line of a review: files, lines added, lines removed.
+    pub pr_summary: fn(usize) -> String,
+    /// Count of changed files kept off the map (lockfiles, generated, binary).
+    pub pr_hidden: fn(usize) -> String,
+    pub pr_approve: &'static str,
+    pub pr_approve_confirm: &'static str,
+    pub pr_approve_cancel: &'static str,
+    pub pr_approve_tip: &'static str,
+    pub pr_approving: &'static str,
+    pub pr_approved: &'static str,
+    pub pr_approve_failed: fn(&str) -> String,
+    pub pr_approve_timeout: &'static str,
+    pub pr_state_open: &'static str,
+    pub pr_state_draft: &'static str,
+    pub pr_state_merged: &'static str,
+    pub pr_state_closed: &'static str,
+    pub pr_hidden_show: &'static str,
+    pub pr_hidden_title: &'static str,
+    pub pr_hidden_note: &'static str,
+    /// Stats row: what the tiles are colored by, and its two choices.
+    pub pr_color_by: &'static str,
+    pub pr_color_change: &'static str,
+    pub pr_color_risk: &'static str,
+    /// Progress of the review: files marked reviewed, files.
+    /// Hover text of the stats row.
+    pub pr_keys_tip: &'static str,
+    /// Composition bar: a role's name.
+    pub pr_role_source: &'static str,
+    pub pr_role_tests: &'static str,
+    pub pr_role_config: &'static str,
+    pub pr_role_docs: &'static str,
+    pub pr_status_added: &'static str,
+    pub pr_status_modified: &'static str,
+    pub pr_status_deleted: &'static str,
+    pub pr_status_renamed: &'static str,
+    /// Hover text of a tile: its risk.
+    pub pr_tip_risk: fn(&str) -> String,
+    /// Why the heuristic flagged a file, one sentence per reason.
+    pub pr_reason_sensitive: &'static str,
+    pub pr_reason_manifest: &'static str,
+    pub pr_reason_deleted: &'static str,
+    pub pr_reason_large: &'static str,
+    pub pr_reason_no_tests: &'static str,
+    pub pr_why_flagged: &'static str,
+    pub pr_nothing_unusual: &'static str,
+    pub pr_mark_reviewed: &'static str,
+    pub pr_unmark_reviewed: &'static str,
+    pub pr_open_editor: &'static str,
+    pub pr_close_file: &'static str,
+    /// The label of the frame that holds the files at the top of the repo, beside its folders.
+    pub pr_root_folder: &'static str,
+    pub pr_open_editor_tree_only: &'static str,
+    /// File panel with no file picked.
+    pub pr_pick_file: &'static str,
+    pub pr_diff_loading: &'static str,
+    pub pr_risk_low: &'static str,
+    pub pr_risk_medium: &'static str,
+    pub pr_risk_high: &'static str,
+    pub pr_err_git_missing: &'static str,
+    pub pr_err_not_repo: &'static str,
+    pub pr_err_gh_missing: &'static str,
+    pub pr_err_gh_auth: &'static str,
+    pub pr_err_pr_not_local: &'static str,
+    pub pr_err_failed: fn(&str) -> String,
+    /// AI review: the stats row's menu and its second button (the number is the files it takes).
+    pub pr_ai_review: &'static str,
+    /// The dialog that asks which model reviews: its title (provider), and what the run does.
+    pub pr_ai_dialog_title: fn(&str) -> String,
+    pub pr_ai_dialog_triage: fn(usize, usize) -> String,
+    pub pr_ai_dialog_file: fn(&str) -> String,
+    pub pr_ai_dialog_run: &'static str,
+    pub pr_ai_cancel: &'static str,
+    /// `Reviewing 3 / 10`: calls answered of those asked.
+    pub pr_ai_progress: fn(usize, usize) -> String,
+    pub pr_ai_block: &'static str,
+    pub pr_ai_file: &'static str,
+    pub pr_ai_rerun: &'static str,
+    pub pr_ai_retry: &'static str,
+    pub pr_ai_running: &'static str,
+    pub pr_ai_failed: fn(&str) -> String,
+    /// Some triage calls gave nothing: how many of how many, and why the last one did.
+    pub pr_ai_triage_failed: fn(usize, usize, &str) -> String,
+    pub pr_ai_stopped: &'static str,
+    pub pr_ai_shutdown: &'static str,
+    /// Tooltip of a verdict's reviewer: the provider.
+    pub pr_ai_by: fn(&str) -> String,
+    pub pr_ai_not_sure: &'static str,
+    pub pr_ai_copy_md: &'static str,
+    pub pr_ai_copied: &'static str,
+    pub pr_ai_ask_chat: &'static str,
+    /// Tooltip of `Ask in chat`: the chat it goes to.
+    pub pr_ai_ask_in: fn(&str) -> String,
+    pub pr_tests: fn(&str) -> String,
+    pub pr_tests_covered: &'static str,
+    pub pr_tests_partial: &'static str,
+    pub pr_tests_none: &'static str,
+    pub pr_tests_na: &'static str,
+    pub pr_sev_critical: &'static str,
+    pub pr_sev_medium: &'static str,
+    pub pr_sev_minor: &'static str,
+    pub pr_finding_line: fn(usize) -> String,
+    /// The heading of a list of findings, and the part of it a page shows.
+    pub pr_findings_title: fn(usize) -> String,
+    pub pr_findings_range: fn(usize, usize, usize) -> String,
+    pub pr_page_prev: &'static str,
+    pub pr_page_next: &'static str,
+    /// `Copy as Markdown`: the title, the overall risk, a finding's line, and "no file".
+    pub pr_md_title: &'static str,
+    pub pr_md_overall: fn(&str) -> String,
+    pub pr_at_line: fn(usize) -> String,
+    pub pr_md_none: &'static str,
+    /// What `Ask in chat` writes: the summary (already quoted) and the high-risk files.
+    pub pr_chat_prompt: fn(&str, &str) -> String,
 }
 
 pub const EN: Strings = Strings {
@@ -1333,121 +1319,126 @@ pub const EN: Strings = Strings {
     db_sub_timeout: |ms| format!("timeout {ms} ms"),
     db_sub_pages: |page, cache| format!("{page}/page \u{b7} {cache} cache"),
     db_sub_objects: |tables, triggers| format!("{tables} tables \u{b7} {triggers} triggers"),
-    blast_source_tree: "Working tree",
-    blast_source_refs: "Branches",
-    blast_source_pr: "GitHub PR",
-    blast_analyze: "Analyze",
-    blast_base: "Base",
-    blast_head: "Head",
-    blast_pick_ref: "Pick a branch",
-    blast_search_ref: "Filter branches or type a ref",
-    blast_no_ref_match: "No matching branches",
-    blast_refresh_branches: "Refresh branches",
-    blast_pr_hint: "PR number, URL or branch",
-    blast_pr_note: "Fetching a pull request writes its commits into .git",
-    blast_hide_tests: "Hide tests",
-    blast_search_hint: "Search symbols",
-    blast_fit: "Fit",
-    blast_fit_tip: "Fit the schematic to the view",
-    blast_zoom_in: "Zoom in",
-    blast_zoom_out: "Zoom out",
-    blast_zoom_reset: "Reset zoom to 100%",
-    blast_v_modified: |n| format!("{n} modified"),
-    blast_v_signature: |n| if n == 1 { "1 signature break".to_string() } else { format!("{n} signature breaks") },
-    blast_v_deleted: |n, refs| format!("{n} deleted ({refs} live refs)"),
-    blast_v_refs: |n, files| format!("{n} references in {files} files"),
-    blast_v_untested: |n| format!("{n} untested"),
-    blast_v_noise: |n| format!("+{n} noise files collapsed"),
-    blast_v_filter_tip: "Click to filter the schematic; click again to clear",
-    blast_tag_sig: "SIG",
-    blast_tag_del: "DEL",
-    blast_tag_add: "ADD",
-    blast_conf_import: "[import]",
-    blast_conf_name: "[name]",
-    blast_conf_low: "[low]",
-    blast_group_symbols: |n| {
-        if n == 1 {
-            "1 symbol".into()
-        } else {
-            format!("{n} symbols")
-        }
+    pr_title: "PR Reviewer",
+    pr_close: "Close PR Reviewer window",
+    pr_badge: "PR",
+    menu_pr_reviewer: "PR Reviewer",
+    pr_repo: "Repository",
+    pr_no_repo: "No repository found in this workspace.",
+    pr_source_tree: "Working tree",
+    pr_source_refs: "Branches",
+    pr_source_pr: "GitHub PR",
+    pr_analyze: "Analyze",
+    pr_base: "Base",
+    pr_head: "Head",
+    pr_pick_ref: "Pick a branch",
+    pr_search_ref: "Filter branches or type a ref",
+    pr_no_ref_match: "No matching branches",
+    pr_refresh_branches: "Refresh branches",
+    pr_input_hint: "PR number, URL or branch",
+    pr_input_note: "Fetching a pull request writes its commits into .git",
+    pr_loading: "Analyzing\u{2026}",
+    pr_idle: "Pick what to compare, then press Analyze",
+    pr_empty: "No changes to review",
+    pr_summary: |files| {
+        let word = if files == 1 { "file" } else { "files" };
+        format!("{files} {word}")
     },
-    blast_kind_signature: "SIGNATURE CHANGED",
-    blast_kind_deleted: "DELETED",
-    blast_kind_added: "ADDED",
-    blast_kind_modified: "MODIFIED",
-    blast_kind_reference: "REFERENCE",
-    blast_kind_test: "TEST",
-    blast_insp_files: "Changed files",
-    blast_insp_hint: "Click a plate to see what changed there",
-    blast_insp_call_site: "Call site",
-    blast_insp_targets: "Uses changed code",
-    blast_insp_no_diff: "No diff to show",
-    blast_expand_diff: "Expand Diff",
-    blast_open: "Open",
-    blast_open_line: |n| format!("Open :{n}"),
-    blast_ask_chat: "Ask in chat",
-    blast_loading: "Analyzing\u{2026}",
-    blast_idle: "Pick what to compare, then press Analyze",
-    blast_empty: "Nothing changed",
-    blast_no_match: "Nothing matches these filters",
-    blast_err_git_missing: "git is not installed",
-    blast_err_not_repo: "This folder is not a git repository",
-    blast_err_gh_missing: "The GitHub CLI (gh) is not installed",
-    blast_err_gh_auth: "Not signed in to GitHub. Run `gh auth login` in a terminal, then try again.",
-    blast_err_pr_not_local: "This pull request's repository is not a remote of this repo",
-    blast_err_failed: |why| format!("Analysis failed: {why}"),
-    blast_prompt: |target, change, callers| format!("Review the impact of this change ({change}): {target}\nAffected callers:\n{callers}"),
-    blast_prompt_alone: |target, change| format!("Review the impact of this change ({change}): {target}\nNo callers were found."),
-    blast_title: "Blast Radius",
-    blast_ai_review: "AI Review",
-    blast_ai_dialog_title: |name| format!("AI Review with {name}"),
-    blast_ai_dialog_context: |source, symbols, refs, breaks| {
-        let sym_word = if symbols == 1 {
-            "modified symbol"
-        } else {
-            "modified symbols"
-        };
-        let ref_word = if refs == 1 { "reference" } else { "references" };
-        let brk_word = if breaks == 1 {
-            "signature break"
-        } else {
-            "signature breaks"
-        };
-        let counts = format!("{symbols} {sym_word} \u{b7} {refs} {ref_word} \u{b7} {breaks} {brk_word}");
-        if source.is_empty() {
-            counts
-        } else {
-            format!("{source} \u{b7} {counts}")
-        }
+    pr_hidden: |n| format!("{n} hidden"),
+    pr_approve: "Approve",
+    pr_approve_confirm: "Confirm approval",
+    pr_approve_cancel: "Cancel",
+    pr_approve_tip: "Sends your approval to this pull request on GitHub, with the GitHub CLI, as the account it is signed in with. Asks once more before sending.",
+    pr_approving: "Approving\u{2026}",
+    pr_approved: "Approved",
+    pr_approve_failed: |why| format!("Approval failed: {why}"),
+    pr_approve_timeout: "GitHub did not answer in time, the approval may have gone through. Check the PR before trying again",
+    pr_state_open: "Open",
+    pr_state_draft: "Draft",
+    pr_state_merged: "Merged",
+    pr_state_closed: "Closed",
+    pr_hidden_show: "show",
+    pr_hidden_title: "Hidden files",
+    pr_hidden_note: "Lockfiles, generated, minified, media and binary files are left off the map.",
+    pr_color_by: "Color by",
+    pr_color_change: "Change",
+    pr_color_risk: "Risk",
+    pr_keys_tip: "J / K: next or previous file to review, riskiest first. M: mark the file reviewed.",
+    pr_role_source: "source",
+    pr_role_tests: "tests",
+    pr_role_config: "config",
+    pr_role_docs: "docs",
+    pr_status_added: "added",
+    pr_status_modified: "modified",
+    pr_status_deleted: "deleted",
+    pr_status_renamed: "renamed",
+    pr_tip_risk: |risk| format!("Risk: {risk}"),
+    pr_reason_sensitive: "The path names something sensitive (auth, security, migrations, CI or infrastructure).",
+    pr_reason_manifest: "A dependency manifest changed.",
+    pr_reason_deleted: "Source code was deleted.",
+    pr_reason_large: "A large change.",
+    pr_reason_no_tests: "No related test file changed in this review.",
+    pr_why_flagged: "Why this is flagged",
+    pr_nothing_unusual: "Nothing unusual",
+    pr_mark_reviewed: "Mark reviewed",
+    pr_unmark_reviewed: "Reviewed",
+    pr_open_editor: "Open in editor",
+    pr_close_file: "Close the file",
+    pr_root_folder: "root",
+    pr_open_editor_tree_only: "Only the working tree has files to open; this review reads another revision",
+    pr_pick_file: "Select a file to see its changes",
+    pr_diff_loading: "Loading changes\u{2026}",
+    pr_risk_low: "low",
+    pr_risk_medium: "medium",
+    pr_risk_high: "high",
+    pr_err_git_missing: "git is not installed",
+    pr_err_not_repo: "This folder is not a git repository",
+    pr_err_gh_missing: "The GitHub CLI (gh) is not installed",
+    pr_err_gh_auth: "Not signed in to GitHub. Run `gh auth login` in a terminal, then try again.",
+    pr_err_pr_not_local: "This pull request's repository is not a remote of this repo",
+    pr_err_failed: |why| format!("Analysis failed: {why}"),
+    pr_ai_review: "Review all with AI",
+    pr_ai_dialog_title: |name| format!("Review with {name}"),
+    pr_ai_dialog_triage: |files, _| {
+        format!("Sends the whole change ({files} files) in one read-only call, rates the risk of each file and summarizes it. Nothing is changed.")
     },
-    blast_ai_dialog_run: "Run",
-    blast_ai_cancel: "Cancel",
-    blast_ai_running: "Reviewing\u{2026}",
-    blast_ai_hide_noise: "Hide noise",
-    blast_ai_at_line: |n| format!(" (line {n})"),
-    blast_ai_tokens: |n| format!("{n} tokens"),
-    blast_ai_failed: |why| format!("AI review failed: {why}"),
-    blast_ai_tag_bug: "BUG",
-    blast_ai_tag_risk: "RISK",
-    blast_ai_tag_check: "CHECK",
-    blast_ai_rec_approve: "APPROVE",
-    blast_ai_rec_changes: "REQUEST CHANGES",
-    blast_ai_rec_comment: "NEEDS REVIEW",
-    blast_ai_sev_critical: "CRITICAL",
-    blast_ai_sev_medium: "MEDIUM",
-    blast_ai_sev_minor: "MINOR",
-    blast_ai_copy: "Copy",
-    blast_ai_copied: "Copied",
-    blast_ai_not_sure: "An AI read of this change; it can be wrong.",
-    blast_ai_prompt: |notes| format!("\nNotes from an AI review of the whole change (they may be wrong, verify them):\n{notes}"),
-    blast_close: "Close",
-    blast_button_tip: "Show the blast radius of these changes",
-    bw_badge: "Blast",
-    bw_close: "Close Blast Radius window",
-    blast_tab_radius: "Blast Radius",
-    blast_repo: "Repository",
-    blast_repo_tip: "Show the blast radius of this repository's changes",
-    blast_no_repo: "No repository found in this workspace.",
-    menu_blast_radius: "Blast Radius",
+    pr_ai_dialog_file: |path| format!("Reads the whole diff of {path} and lists findings. Nothing is changed."),
+    pr_ai_dialog_run: "Run",
+    pr_ai_cancel: "Cancel",
+    pr_ai_progress: |done, total| format!("Reviewing {done} / {total}"),
+    pr_ai_block: "AI review",
+    pr_ai_file: "Review this file",
+    pr_ai_rerun: "Re-run",
+    pr_ai_retry: "Retry",
+    pr_ai_running: "Reviewing\u{2026}",
+    pr_ai_failed: |why| format!("AI review failed: {why}"),
+    pr_ai_triage_failed: |_, _, why| format!("The AI review failed: {why}"),
+    pr_ai_stopped: "The review stopped unexpectedly.",
+    pr_ai_shutdown: "The app is shutting down.",
+    pr_ai_by: |name| format!("Reviewed by {name}"),
+    pr_ai_not_sure: "An AI read of this change; it can be wrong.",
+    pr_ai_copy_md: "Copy as Markdown",
+    pr_ai_copied: "Copied",
+    pr_ai_ask_chat: "Ask in chat",
+    pr_ai_ask_in: |chat| format!("Put this in the message box of {chat}"),
+    pr_tests: |status| format!("Tests: {status}"),
+    pr_tests_covered: "covered",
+    pr_tests_partial: "partial",
+    pr_tests_none: "none",
+    pr_tests_na: "not applicable",
+    pr_sev_critical: "critical",
+    pr_sev_medium: "medium",
+    pr_sev_minor: "minor",
+    pr_finding_line: |n| format!("line {n}"),
+    pr_findings_title: |n| format!("Findings \u{b7} {n}"),
+    pr_findings_range: |from, to, total| format!("{from}\u{2013}{to} of {total}"),
+    pr_page_prev: "Previous findings",
+    pr_page_next: "Next findings",
+    pr_md_title: "Review summary",
+    pr_md_overall: |risk| format!("Overall risk: {risk}"),
+    pr_at_line: |n| format!(" (line {n})"),
+    pr_md_none: "none",
+    pr_chat_prompt: |summary, files| {
+        format!("An AI review summarized the change I am looking at (it can be wrong, verify it):\n\n{summary}\n\nFiles it rates high risk:\n{files}\n\nHelp me review these: what should I check first?")
+    },
 };

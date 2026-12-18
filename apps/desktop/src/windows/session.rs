@@ -50,14 +50,10 @@ pub struct ViewOut {
     pub refresh_database: bool,
     /// The Database window's Export backup button.
     pub export_backup: bool,
-    /// Open the Blast Radius modal over this session (or a Multi-Session member `Some(sid)`):
-    /// the files of one turn, or empty for the working tree.
-    pub blast: Option<(
-        Option<xade_core::SessionId>,
-        Vec<crate::workspace::blast_radius::TurnFileInput>,
-    )>,
     /// A click in the Git window.
     pub git: Option<crate::windows::git::GitAction>,
+    /// What the PR Reviewer window asked for.
+    pub pr_reviewer: Option<crate::windows::pr_reviewer_window::PrAction>,
 }
 
 pub fn show(
@@ -104,9 +100,6 @@ pub fn show(
     if let Some(reviewer) = vm.review_pick.take() {
         out.review = Some(reviewer);
     }
-    if let Some(turn) = vm.blast_request.take() {
-        out.blast = Some((None, turn));
-    }
     subagent_window(ui.ctx(), vm, md_cache, env.media);
     out
 }
@@ -138,7 +131,6 @@ fn header(ui: &mut egui::Ui, vm: &mut SessionVm, env: &Env, out: &mut ViewOut) {
     let fork = std::cell::Cell::new(None);
     let promote_multi = std::cell::Cell::new(false);
     let review = std::cell::Cell::new(None);
-    let blast = std::cell::Cell::new(false);
     let mut renamed = None;
     // Computed before the closures: both menus and the buttons read them, and the title takes
     // the session mutably.
@@ -158,11 +150,6 @@ fn header(ui: &mut egui::Ui, vm: &mut SessionVm, env: &Env, out: &mut ViewOut) {
                 review_indicator(ui, vm, env);
                 if let Some(target) = review_button(ui, vm, env) {
                     review.set(Some(target));
-                }
-                // Right-to-left: drawn after Review, it sits just before it.
-                let has_dir = !vm.cwd.as_os_str().is_empty();
-                if crate::windows::blast_radius::open_button(ui, has_dir) {
-                    blast.set(true);
                 }
                 ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
                     status_dot(ui, &vm.status);
@@ -212,9 +199,6 @@ fn header(ui: &mut egui::Ui, vm: &mut SessionVm, env: &Env, out: &mut ViewOut) {
     );
     if let Some(reviewer) = review.get() {
         out.review = Some(reviewer);
-    }
-    if blast.get() {
-        out.blast = Some((None, Vec::new()));
     }
     out.fork = fork.get();
     out.promote_multi = promote_multi.get();

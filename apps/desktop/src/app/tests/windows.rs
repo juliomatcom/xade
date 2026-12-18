@@ -1063,7 +1063,7 @@ fn terminals_database_usage_and_git_windows_are_saved_and_come_back_in_their_pan
     app.git_window.get_or_insert_with(GitWindowVm::default);
     app.add_window(WindowKind::Git);
     app.request_new_window(None);
-    app.open_blast_window();
+    app.open_pr_reviewer();
     let saved = wait_for_layout(&file, |l| l.panes.len() == 4);
     let tabs: Vec<Vec<Saved>> = saved.panes.iter().map(|p| p.tabs.clone()).collect();
     assert_eq!(
@@ -1076,7 +1076,7 @@ fn terminals_database_usage_and_git_windows_are_saved_and_come_back_in_their_pan
             ],
             vec![Saved::Usage],
             vec![Saved::Git],
-            vec![Saved::BlastRadius],
+            vec![Saved::PrReviewer],
         ]
     );
     app.terminals.close_all();
@@ -1094,19 +1094,36 @@ fn terminals_database_usage_and_git_windows_are_saved_and_come_back_in_their_pan
             WindowKind::Database,
             WindowKind::Usage,
             WindowKind::Git,
-            WindowKind::BlastRadius
+            WindowKind::PrReviewer
         ]
     );
     assert_eq!(
         again.layout.panes[0].active, 2,
         "the database tab was active"
     );
-    // Restoring starts no analysis: the Blast window is blank, with nothing running.
-    let blast = again.blast_window.as_ref().unwrap();
-    assert!(!blast.blast.loading && blast.blast.graph.is_none() && blast.started);
-    assert!(again.blast_modal.is_none());
+    // Restoring starts no analysis: the PR Reviewer window is blank, with nothing running.
+    let pr = again.pr_reviewer_window.as_ref().unwrap();
+    assert!(!pr.review.loading && pr.review.review.is_none() && pr.started);
     assert!(again.restore_plan.is_none(), "nothing is left to wait for");
     again.terminals.close_all();
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_layout_saved_as_blast_radius_restores_the_pr_reviewer_without_analyzing() {
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .unwrap();
+    let dir = std::env::temp_dir().join(format!("xade-app-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let ctx = egui::Context::default();
+    let file = crate::windows::saved::path(&dir.join("settings.json"));
+    std::fs::write(&file, "blast_radius\n").unwrap();
+    let mut app = App::for_test(&ctx, rt.handle().clone(), &dir.join("workspace.db"));
+    app.restore_windows(file);
+    assert_eq!(open_kinds(&app), vec![WindowKind::PrReviewer]);
+    let pr = app.pr_reviewer_window.as_ref().unwrap();
+    assert!(!pr.review.loading && pr.review.review.is_none() && pr.started);
     let _ = std::fs::remove_dir_all(&dir);
 }
 
