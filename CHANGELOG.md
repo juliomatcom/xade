@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.43.1
+
+- **Turn changes only list your own edits**: after a turn, the changes card no longer shows files that another session edited in the same folder at the same time. It lists the files this session's edit tools changed, and a review scoped to the session follows the same list. Files changed only through a shell command are not listed.
+
 ## 0.43.0
 
 - **PR Reviewer** replaces Blast Radius: open **Menu → PR Reviewer** to see what a working tree, two branches or a GitHub pull request changes, as a map of every changed file sized by how much of it changed, with a risk marker on each. Click a file to read its diff beside it, and drag the dividers to give the map, the findings or the diff more room. The Blast Radius buttons on the turn card, the session header and the Git window are gone.

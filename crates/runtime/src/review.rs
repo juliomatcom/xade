@@ -555,6 +555,25 @@ fn session_edited_files(messages: &[Message], cwd: &Path) -> Vec<PathBuf> {
     out
 }
 
+/// For each of `paths` (absolute, or relative to `cwd`): whether a successful edit tool call in
+/// `messages` names it. The same reading of tool calls the review's scope uses, so a caller can
+/// keep only what the session itself edited.
+pub fn named_by_edit_calls(messages: &[Message], cwd: &Path, paths: &[PathBuf]) -> Vec<bool> {
+    let canon = |p: &Path| {
+        let abs = if p.is_absolute() {
+            p.to_path_buf()
+        } else {
+            cwd.join(p)
+        };
+        canonicalize_lenient(&abs).unwrap_or(abs)
+    };
+    let edited: HashSet<PathBuf> = session_edited_files(messages, cwd)
+        .iter()
+        .map(|rel| canon(rel))
+        .collect();
+    paths.iter().map(|p| edited.contains(&canon(p))).collect()
+}
+
 fn is_edit_tool(tool: &str) -> bool {
     matches!(
         tool.trim().to_ascii_lowercase().as_str(),
@@ -933,6 +952,42 @@ mod tests {
         assert_eq!(
             session_edited_files(&messages, dir.path()),
             vec![PathBuf::from("README.md"), PathBuf::from("src/new.rs")]
+        );
+    }
+
+    #[test]
+    fn only_paths_named_by_successful_edit_calls_are_kept() {
+        let dir = tempfile::tempdir().unwrap();
+        let call = |id: &str, name: &str, payload: &str| {
+            let mut m = user("");
+            m.role = Role::ToolCall;
+            m.tool_name = Some(name.into());
+            m.tool_use_id = Some(id.into());
+            m.tool_payload_json = Some(payload.into());
+            m
+        };
+        let mut failed = user("");
+        failed.role = Role::ToolResult;
+        failed.tool_use_id = Some("2".into());
+        failed.is_error = true;
+        let messages = vec![
+            call("1", "Edit", r#"{"file_path":"mine.rs"}"#),
+            call("2", "Edit", r#"{"file_path":"failed.rs"}"#),
+            call("3", "Read", r#"{"file_path":"read.rs"}"#),
+            call("4", "Bash", r#"{"command":"echo x > bash.rs"}"#),
+            failed,
+        ];
+        let paths = [
+            dir.path().join("mine.rs"),
+            dir.path().join("failed.rs"),
+            dir.path().join("read.rs"),
+            dir.path().join("bash.rs"),
+            dir.path().join("other_session.rs"),
+            PathBuf::from("mine.rs"),
+        ];
+        assert_eq!(
+            named_by_edit_calls(&messages, dir.path(), &paths),
+            [true, false, false, false, false, true]
         );
     }
 

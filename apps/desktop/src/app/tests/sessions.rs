@@ -566,6 +566,50 @@ fn a_turn_the_ui_did_not_send_blocks_rewinding_what_came_before_only_if_it_chang
 }
 
 #[test]
+fn a_turn_card_lists_only_the_files_this_sessions_edit_calls_name() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let (mut app, dir) = test_app(&rt);
+    let (mut vm, ids) = rewind_vm(&app, 1);
+    let sid = vm.session.id;
+    let cwd = vm.cwd.clone();
+    let mut call = vm.messages[0].clone();
+    call.id = uuid::Uuid::new_v4();
+    call.role = xade_core::Role::ToolCall;
+    call.tool_name = Some("Edit".into());
+    call.tool_use_id = Some("t1".into());
+    call.tool_payload_json =
+        Some(serde_json::json!({ "file_path": cwd.join("mine.rs").to_string_lossy() }).to_string());
+    let anchor = call.id;
+    vm.messages.push(call);
+    app.sessions.insert(sid, vm);
+    let file = |name: &str| crate::chat::turn_files::TurnFile {
+        path: cwd.join(name),
+        added: 1,
+        new: "x\n".into(),
+        ..Default::default()
+    };
+    app.on_msg(crate::app::msg::UiMsg::TurnFiles {
+        session: sid,
+        anchor,
+        changes: crate::chat::turn_files::TurnChanges {
+            prompt_id: Some(ids[0]),
+            // The other file changed under another session in the same folder.
+            files: vec![file("other_session.rs"), file("mine.rs")],
+            ..Default::default()
+        },
+        stored: None,
+        next_base: None,
+    });
+    let kept: Vec<_> = app.sessions[&sid].turn_files[&anchor]
+        .files
+        .iter()
+        .map(|f| f.path.clone())
+        .collect();
+    assert_eq!(kept, vec![cwd.join("mine.rs")]);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
 fn a_reopened_session_gets_its_saved_turns_and_a_deleted_or_orphaned_one_loses_its_folder() {
     let rt = tokio::runtime::Runtime::new().unwrap();
     let (mut app, dir) = test_app(&rt);

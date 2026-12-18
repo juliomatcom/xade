@@ -175,6 +175,28 @@ pub fn finish_turn(vm: &mut SessionVm, rt: &Handle, bridge: &Bridge, store: &Arc
     }
 }
 
+/// Drops from the turn's changes the files the session's own edit tool calls do not name: the
+/// working tree also moves under other sessions in the same folder. The rewind store keeps the
+/// full list; only what is shown, and what a review is scoped to, is narrowed.
+pub fn keep_own_files(vm: &SessionVm, anchor: uuid::Uuid, changes: &mut TurnChanges) {
+    let Some(end) = vm.messages.iter().position(|m| m.id == anchor) else {
+        return;
+    };
+    let start = changes
+        .prompt_id
+        .and_then(|id| vm.messages[..=end].iter().position(|m| m.id == id))
+        .or_else(|| {
+            vm.messages[..=end]
+                .iter()
+                .rposition(|m| m.role == xade_core::Role::User)
+        })
+        .unwrap_or(0);
+    let paths: Vec<std::path::PathBuf> = changes.files.iter().map(|f| f.path.clone()).collect();
+    let mut own =
+        xade_runtime::named_by_edit_calls(&vm.messages[start..=end], &vm.cwd, &paths).into_iter();
+    changes.files.retain(|_| own.next().unwrap_or(false));
+}
+
 /// Sends the oldest queued message as a turn of its own. `base` is the snapshot the previous
 /// turn ended with, if there is one: it is this turn's start too, so nothing is taken twice.
 pub fn send_queued(

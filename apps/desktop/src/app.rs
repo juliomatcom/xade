@@ -1008,6 +1008,8 @@ impl App {
                 if let Some(vm) = self.sessions.get_mut(&session) {
                     vm.rewind.settling = false;
                     vm.rewind.log.extend(stored);
+                    let mut changes = changes;
+                    rewind::keep_own_files(vm, anchor, &mut changes);
                     if !changes.files.is_empty() {
                         vm.turn_files.insert(anchor, changes);
                     }

@@ -33,8 +33,8 @@ pub use memory::{
     MemoryUpdate, Place as MemoryPlace, TeamRef,
 };
 pub use review::{
-    parse_review_suggested_prompt, parse_review_usage, ReviewUsage, BUNDLED_DIFF_REVIEW_PROMPT,
-    DIFF_REVIEW_TOOL,
+    named_by_edit_calls, parse_review_suggested_prompt, parse_review_usage, ReviewUsage,
+    BUNDLED_DIFF_REVIEW_PROMPT, DIFF_REVIEW_TOOL,
 };
 pub use schedule::{next_after, within_grace, ScheduleStore, ScheduleStoreError, GRACE_WINDOW};
 pub use team::{TeamStore, TeamStoreError};
