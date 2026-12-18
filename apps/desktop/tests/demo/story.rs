@@ -22,8 +22,6 @@ use crate::provider::{DemoProvider, Stage, FABLE, FLASH, NEON, OPUS, SONNET};
 use crate::stage::{Camera, FPS, SCALE, SIZE};
 use crate::voice::Mic;
 
-/// Frames a zoom takes, each way.
-const ZOOM: u32 = 27;
 /// Frames OpenCode's test run takes.
 const TESTS: u32 = 120;
 
@@ -339,17 +337,11 @@ fn team_and_solo(cam: &mut Camera, out: &Path) {
     let lead_end = runbook(cam, start);
     let tests_end = wiring(cam, start);
 
-    // All three at work: move in close on their replies and their hopping icons.
+    // All three at work, on the whole window.
     cam.run_until(start + 10);
     cam.beat("All three work at once");
-    let left = cam.ui.get_by_label("Team").rect().left();
-    let stop = cam.ui.get_by_label_contains("Stop all running").rect();
-    let close = cam.close_up(left - 20.0, stop.right() + 24.0, stop.bottom() + 54.0);
-    cam.zoom(close, ZOOM);
     cam.run_until(start + 105);
     cam.still(&out.join("team.png"));
-    cam.run_until(start + 10 + ZOOM + 4 * FPS + FPS / 2);
-    cam.zoom_out(ZOOM);
 
     // Then look over OpenCode's shoulder while its tests run.
     cam.run_until(tests_end - TESTS - 5);

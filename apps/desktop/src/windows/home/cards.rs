@@ -64,7 +64,10 @@ pub fn grid(app: &mut App, ui: &mut egui::Ui) {
     origin_filter(app, ui);
     let pages = app.home.total.div_ceil(u64::from(PAGE_SIZE)).max(1);
     egui::Panel::bottom("pager")
-        .frame(egui::Frame::new())
+        .frame(egui::Frame::new().inner_margin(egui::Margin {
+            top: CARD_GAP as i8,
+            ..Default::default()
+        }))
         .show_separator_line(false)
         .show(ui, |ui| {
             // Centered by the width the row took last frame, since a row cannot be centered blind.

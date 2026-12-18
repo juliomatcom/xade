@@ -19,7 +19,7 @@ pub(crate) fn attach_button(ui: &mut egui::Ui) -> bool {
     // A big "+" in a normal button would stretch the row, so the glyph is painted inside a
     // control-height ghost button.
     let (rect, resp) = ui.allocate_exact_size(
-        egui::vec2(30.0, ui.spacing().interact_size.y),
+        egui::vec2(40.0, ui.spacing().interact_size.y * 4.0 / 3.0),
         egui::Sense::click(),
     );
     if ui.is_rect_visible(rect) {
@@ -48,7 +48,7 @@ pub(crate) fn attach_button(ui: &mut egui::Ui) -> bool {
         } else {
             theme::text_muted()
         };
-        crate::ui::controls::paint_centered_glyph(ui, rect, "+", 20.0, color);
+        crate::ui::controls::paint_centered_glyph(ui, rect, "+", 26.0, color);
     }
     resp.on_hover_text(crate::i18n::t().chat.composer_attach_tip)
         .clicked()

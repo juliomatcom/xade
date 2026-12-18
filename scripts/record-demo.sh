@@ -12,7 +12,7 @@ XADE_DEMO_OUT="$out" XADE_DEMO_FFMPEG="$(command -v ffmpeg)" cargo test -p xade 
 web=site/public
 docs=docs/images
 mkdir -p "$docs"
-# The master is already the video's size; the camera zooms while it records.
+# The master is already the video's size.
 video() { ffmpeg -y -loglevel error -i "$out/master.mp4" -an "$@"; }
 still() { magick "$out/$1.png" -resize "$3" -quality 86 "$2"; }
 

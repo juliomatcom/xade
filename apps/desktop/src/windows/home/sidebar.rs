@@ -13,10 +13,6 @@ pub fn sidebar(app: &mut App, ui: &mut egui::Ui) {
         .resizable(true)
         .show(ui, |ui| {
             ui.with_layout(Layout::bottom_up(Align::Min), |ui| {
-                refresh_button(app, ui);
-                // bottom_up: later items sit higher, so the workspace list below takes all
-                // remaining height.
-                ui.add_space(8.0);
                 ui.with_layout(Layout::top_down(Align::Min), |ui| {
                     // Actions on their own row, the hide arrow at the far end.
                     actions_row(app, ui);
@@ -370,10 +366,8 @@ pub(super) fn refresh_button(app: &mut App, ui: &mut egui::Ui) {
     } else {
         t.sidebar_refresh
     };
-    let btn = egui::Button::new(icons::with(icons::RETRY, label)).truncate();
     let resp = ui
-        .add_enabled_ui(!busy, |ui| ui.add_sized([ui.available_width(), 28.0], btn))
-        .inner
+        .add_enabled(!busy, egui::Button::new(icons::with(icons::RETRY, label)))
         .on_hover_text(t.sidebar_refresh_tip);
     if resp.clicked() {
         app.refresh_sessions();
@@ -708,6 +702,9 @@ pub(super) fn origin_filter(app: &mut App, ui: &mut egui::Ui) {
                 picked = Some(value);
             }
         }
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            refresh_button(app, ui);
+        });
     });
     if let Some(origin) = picked.filter(|o| *o != app.home.origin) {
         app.home.origin = origin;

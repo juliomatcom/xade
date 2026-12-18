@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
 
-use egui::{pos2, vec2, Color32, CornerRadius, Event, Key, Modifiers, Pos2, Rect, RichText, Vec2};
+use egui::{pos2, vec2, Color32, CornerRadius, Event, Key, Modifiers, Pos2, Rect, RichText};
 use egui_kittest::kittest::Queryable;
 use egui_kittest::Harness;
 use image::{imageops, Rgba, RgbaImage};
@@ -19,7 +19,7 @@ use xade_computer::{ComputerController, ControlMode, Driver, Host, Platform, Set
 use xade_core::{AgentProvider, ProviderId, SessionId};
 
 use crate::provider::{DemoProvider, Stage, FABLE};
-use crate::stage::{Camera, FPS, SCALE, VIDEO};
+use crate::stage::{Camera, FPS, SCALE};
 use crate::story::{isolate, shop};
 use crate::voice::Mic;
 
@@ -361,15 +361,6 @@ fn place_strip(cam: &mut Camera, computer: &ComputerController) {
     cam.run(5);
 }
 
-/// A view in the video's shape, tall enough for `top..bottom`, centred on `x`.
-fn framing(x: f32, top: f32, bottom: f32) -> Rect {
-    let height = (bottom - top).min(DESKTOP[1]);
-    let width = height * VIDEO[0] as f32 / VIDEO[1] as f32;
-    let left = (x - width / 2.0).clamp(0.0, DESKTOP[0] - width);
-    let top = top.clamp(0.0, DESKTOP[1] - height);
-    Rect::from_min_size(pos2(left, top), Vec2::new(width, height))
-}
-
 pub fn record(out: &Path) {
     std::fs::create_dir_all(out).unwrap();
     isolate();
@@ -433,15 +424,6 @@ pub fn record(out: &Path) {
             .is_some()
     });
     cam.run(3);
-    let title = cam
-        .ui
-        .get_by_label(&icons::with(icons::COMPUTER, EN.agents.computer_title))
-        .rect();
-    let enable = cam.ui.get_by_label(EN.agents.computer_enable).rect();
-    cam.zoom(
-        framing(XADE[0] / 2.0, title.min.y - 28.0, enable.max.y + 44.0),
-        22,
-    );
     cam.beat("The dialog: security rating, Background mode, screenshots");
     cam.run(40);
     cam.click(EN.agents.computer_enable);
@@ -452,7 +434,6 @@ pub fn record(out: &Path) {
         });
     });
     cam.beat("Enabled: the session's button turns amber");
-    cam.zoom_out(22);
     cam.run(28);
 
     let input = cam

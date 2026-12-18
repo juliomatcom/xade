@@ -1,5 +1,5 @@
 //! The camera: steps the app one video frame at a time, plays the scheduled model events and
-//! pipes each rendered frame, through the zoom lens, to ffmpeg.
+//! pipes each rendered frame, through the lens, to ffmpeg.
 
 use std::collections::BTreeMap;
 use std::io::Write;
@@ -22,7 +22,7 @@ use crate::{cursor, lens};
 
 pub const FPS: u32 = 30;
 /// Logical window size, wide enough for the top bar to show all three quotas. Frames are
-/// rendered at `SCALE` times this, which leaves the lens real pixels to zoom into.
+/// rendered at `SCALE` times this, which the lens downscales to the video's size.
 pub const SIZE: [f32; 2] = [1920.0, 1050.0];
 pub const SCALE: f32 = 3.0;
 /// The video's size in pixels.
@@ -41,14 +41,6 @@ enum Cue {
 
 /// Turns the app's rendered frame into a frame of the whole screen.
 pub type Compose = Box<dyn FnMut(image::RgbaImage) -> image::RgbaImage>;
-
-/// A zoom in progress, from one view of the window to another.
-struct Zoom {
-    from: Rect,
-    to: Rect,
-    start: u32,
-    frames: u32,
-}
 
 /// The pointer on its way to a target.
 struct Glide {
@@ -75,8 +67,6 @@ pub struct Camera {
     frame: u32,
     encoder: Option<Child>,
     tools: u32,
-    view: Rect,
-    zoom: Option<Zoom>,
     /// Video frames played; `frame` counts story frames.
     shot: u32,
     owed: f32,
@@ -106,8 +96,6 @@ impl Camera {
             frame: 0,
             encoder: None,
             tools: 0,
-            view: full_view(),
-            zoom: None,
             shot: 0,
             owed: 0.0,
             pointer: pos2(SIZE[0] * 0.55, SIZE[1] * 0.6),
@@ -126,46 +114,8 @@ impl Camera {
     /// plays the story at `pace` video frames per story frame.
     pub fn desktop(&mut self, size: Vec2, pace: f32, compose: Compose) {
         self.full = Rect::from_min_size(Pos2::ZERO, size);
-        self.view = self.full;
         self.compose = Some(compose);
         self.pace = pace;
-    }
-
-    /// Moves the lens over the next `frames` to `to` (logical points), eased at both ends.
-    pub fn zoom(&mut self, to: Rect, frames: u32) {
-        self.zoom = Some(Zoom {
-            from: self.view,
-            to,
-            start: self.shot,
-            frames,
-        });
-    }
-
-    pub fn zoom_out(&mut self, frames: u32) {
-        self.zoom(self.full, frames);
-    }
-
-    /// The video-shaped view of a window's chat from `left` to `right`, ending just under the
-    /// composer's `bottom`.
-    pub fn close_up(&self, left: f32, right: f32, bottom: f32) -> Rect {
-        let height = (right - left) * VIDEO[1] as f32 / VIDEO[0] as f32;
-        let bottom = bottom.min(SIZE[1]);
-        Rect::from_min_max(pos2(left, bottom - height), pos2(right, bottom))
-    }
-
-    fn aim(&mut self) {
-        let Some(z) = &self.zoom else {
-            return;
-        };
-        let t = ((self.shot - z.start + 1) as f32 / z.frames as f32).min(1.0);
-        let eased = ease(t);
-        self.view = Rect::from_min_max(
-            z.from.min + (z.to.min - z.from.min) * eased,
-            z.from.max + (z.to.max - z.from.max) * eased,
-        );
-        if t >= 1.0 {
-            self.zoom = None;
-        }
     }
 
     /// Starts piping every later frame into a near-lossless master video.
@@ -267,19 +217,18 @@ impl Camera {
         std::thread::sleep(Duration::from_millis(12));
         self.mic.tick(self.shot);
         self.ui.step();
-        self.aim();
         if let Some(child) = &mut self.encoder {
             let mut image = self.ui.render().expect("render a frame");
             if let Some(compose) = &mut self.compose {
                 image = compose(image);
             }
             let window = Rect::from_min_max(
-                (self.view.min.to_vec2() * SCALE).to_pos2(),
-                (self.view.max.to_vec2() * SCALE).to_pos2(),
+                (self.full.min.to_vec2() * SCALE).to_pos2(),
+                (self.full.max.to_vec2() * SCALE).to_pos2(),
             );
             let mut frame = lens::resample(&image, image.width() as usize, window, VIDEO);
-            let zoom = VIDEO[0] as f32 / self.view.width();
-            let project = |p: Pos2| ((p - self.view.min) * zoom).to_pos2();
+            let zoom = VIDEO[0] as f32 / self.full.width();
+            let project = |p: Pos2| ((p - self.full.min) * zoom).to_pos2();
             let scale = 1.3 * zoom.min(2.0);
             if let Some((at, shot)) = self.clicked {
                 let age = (self.shot - shot) as f32 / RING_FRAMES as f32;

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.44.2
+
+- **Refresh moved to the Sessions view**: the Refresh button sits at the end of the session filter row instead of the bottom of the sidebar.
+- **Pager spacing**: the Prev / Next row no longer touches the session cards.
+- **Bigger attach button**: the `+` in the message box is a third larger.
+
 ## 0.44.1
 
 - **Multi-session tabs float over the chat**: the Team and member tabs sit on a see-through bar, and the chat scrolls behind it with a soft fade below.

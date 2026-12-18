@@ -1,5 +1,5 @@
 //! The camera's lens: crops a fractional window out of a rendered frame and resamples it to the
-//! video's size, so a slow zoom moves smoothly and stays sharp.
+//! video's size, so the downscale stays sharp.
 
 use std::thread;
 
