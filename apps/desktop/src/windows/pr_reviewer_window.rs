@@ -15,7 +15,12 @@ use crate::ui::search_select::{SearchOption, SearchSelect};
 use crate::windows::header;
 use crate::windows::pr_reviewer::{self, AiJob, Opts, PrReviewerState, SourceMode, ViewAction};
 use crate::windows::session::ViewOut;
+use crate::workspace::pr_reviewer::source::LineComment;
 use crate::workspace::pr_reviewer::CompareSpec;
+
+/// Which PR Reviewer window: any number can be open, each with its own review.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Debug)]
+pub struct PrReviewerId(pub u64);
 
 /// What the window asked the app for.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -42,16 +47,17 @@ pub enum PrAction {
     AskInChat(String),
     /// Send the user's confirmed approval to the PR at this link.
     ApprovePr(String),
+    /// Post this comment, as written in the popup, on a line of the PR on screen.
+    PostComment(LineComment),
 }
 
 /// What the window remembers between frames.
 #[derive(Default)]
 pub struct PrReviewerWindowVm {
     pub review: PrReviewerState,
-    /// The repo shown; the first one found while `None`.
+    /// The repo shown. `None` only until the window picks its first one (the sidebar workspace's);
+    /// after that only the user changes it, whatever the sidebar does.
     pub repo: Option<PathBuf>,
-    /// Last sidebar workspace scope seen, so switching workspaces in the sidebar follows cleanly.
-    last_scope: Option<WorkspaceId>,
     /// The working tree of `repo` was asked for since the repo last changed (or the window came
     /// back from a saved layout, which never analyzes on its own).
     pub started: bool,
@@ -68,6 +74,21 @@ impl PrReviewerWindowVm {
             started: true,
             idle: true,
             ..Self::default()
+        }
+    }
+
+    /// The tab's title: the window's name, and its repo's folder once it has one, so several
+    /// windows can be told apart.
+    pub fn title(&self) -> String {
+        let name = crate::i18n::t().windows.pr_title;
+        match self
+            .repo
+            .as_ref()
+            .and_then(|r| r.file_name())
+            .map(|n| n.to_string_lossy())
+        {
+            Some(repo) => format!("{name} \u{b7} {repo}"),
+            None => name.to_string(),
         }
     }
 
@@ -98,76 +119,81 @@ pub struct PrReviewerView<'a> {
     pub chat_target: Option<&'a str>,
 }
 
-pub fn show(ui: &mut egui::Ui, vm: &mut PrReviewerWindowVm, view: &PrReviewerView) -> ViewOut {
+pub fn show(
+    ui: &mut egui::Ui,
+    vm: &mut PrReviewerWindowVm,
+    view: &PrReviewerView,
+    md: &mut egui_commonmark::CommonMarkCache,
+) -> ViewOut {
     let t = &crate::i18n::t().windows;
     let mut out = ViewOut::default();
     let mut action = None;
-    // Follow sidebar workspace switches automatically, including the first time the window opens.
-    let mut scope_switch = None;
-    if view.scope != vm.last_scope {
-        let had_prev = vm.last_scope.is_some();
-        vm.last_scope = view.scope;
-        if let Some(target) = scope_repo(view) {
-            if had_prev {
-                if vm.repo.as_ref() != Some(&target) {
-                    scope_switch = Some(PrAction::UseRepo(target));
-                }
-            } else if vm.repo.is_none() {
-                vm.repo = Some(target);
-            }
+    // Every workspace of the sidebar is scanned (one per frame) so the picker lists all their
+    // repos. The window never moves to another repo by itself: the sidebar's workspace only names
+    // the first one.
+    let scan_action = view
+        .workspaces
+        .iter()
+        .filter(|w| listed(view, w))
+        .find(|w| match view.scans.get(&w.id) {
+            None => true,
+            Some(s) => s.discovery.is_none() && !s.scanning,
+        })
+        .map(|w| PrAction::Scan(w.id));
+    let scanning = scan_action.is_some() || view.scans.values().any(|s| s.scanning);
+    let mut repos = repo_choices(view);
+    if vm.repo.is_none() && !scanning {
+        vm.repo = first_repo(view, &repos);
+    }
+    if let Some(cur) = &vm.repo {
+        if !repos.contains(cur) {
+            repos.push(cur.clone());
+            repos.sort();
         }
     }
-    // Ensure the selected workspace has been recursively scanned so nested repos and submodules
-    // populate the Repository selector.
-    let mut scan_action = None;
-    let mut scanning_scope = false;
-    if let Some(scope_id) = view.scope {
-        match view.scans.get(&scope_id) {
-            None => scan_action = Some(PrAction::Scan(scope_id)),
-            Some(s) if s.discovery.is_none() && !s.scanning => {
-                scan_action = Some(PrAction::Scan(scope_id));
-            }
-            Some(s) if s.discovery.is_none() && s.scanning => scanning_scope = true,
-            _ => {}
-        }
-    }
-    let repos = repo_choices(view);
-    // Once a recursive scan finishes for a multi-repo workspace whose root isn't itself a repo,
-    // snap onto the first discovered repo inside it.
-    if scope_switch.is_none()
-        && !repos.is_empty()
-        && vm.repo.as_ref().is_some_and(|cur| !repos.contains(cur))
-    {
-        scope_switch = Some(PrAction::UseRepo(repos[0].clone()));
-    }
-    let scope_root = view
-        .scope
-        .and_then(|id| view.workspaces.iter().find(|w| w.id == id))
-        .map(|w| w.root_path.as_path());
     header::header(ui, &|ui| controls::header_badge(ui, t.pr_badge), |ui| {
         ui.add(egui::Label::new(RichText::new(t.pr_title).strong()).truncate());
-        if scanning_scope {
+        if scanning {
             crate::ui::spinner(ui, 12.0);
             ui.label(
                 RichText::new(t.gw_scanning)
                     .small()
                     .color(theme::text_muted()),
             );
-        } else if let Some(repo) = vm
-            .repo
-            .clone()
-            .filter(|r| repos.contains(r))
-            .or_else(|| repos.first().cloned())
-        {
-            action = repo_picker(ui, &repos, &repo, scope_root);
+        }
+        if let Some(repo) = vm.repo.clone() {
+            action = repo_picker(ui, &repos, &repo, view.workspaces);
         }
     });
     // One action goes out per frame; the first reading of the working tree waits its turn, or
     // it would be marked started and dropped.
-    let busy = scan_action.is_some() || scope_switch.is_some() || action.is_some();
-    let body = body(ui, vm, &repos, busy, view);
-    out.pr_reviewer = scan_action.or(scope_switch).or(action).or(body);
+    let busy = scan_action.is_some() || action.is_some();
+    let body = body(ui, vm, scanning, busy, view, md);
+    out.pr_reviewer = scan_action.or(action).or(body);
     out
+}
+
+/// Whether the window offers the repos of `w`: it is listed in the sidebar, or is the one selected.
+fn listed(view: &PrReviewerView, w: &Workspace) -> bool {
+    w.is_open || view.scope == Some(w.id)
+}
+
+/// Where a window with no repo yet starts: the sidebar workspace's first repo (else its folder),
+/// else the first repo of all.
+fn first_repo(view: &PrReviewerView, repos: &[PathBuf]) -> Option<PathBuf> {
+    let ws = view
+        .scope
+        .and_then(|id| view.workspaces.iter().find(|w| w.id == id));
+    if let Some(ws) = ws {
+        return Some(
+            view.scans
+                .get(&ws.id)
+                .and_then(|s| s.discovery.as_ref())
+                .and_then(|d| d.repos.first())
+                .map_or_else(|| ws.root_path.clone(), |r| r.path.clone()),
+        );
+    }
+    repos.first().cloned()
 }
 
 /// The repository selector, or its name when the workspace holds just one. Returns the pick.
@@ -175,12 +201,12 @@ fn repo_picker(
     ui: &mut egui::Ui,
     repos: &[PathBuf],
     current: &Path,
-    scope_root: Option<&Path>,
+    workspaces: &[Workspace],
 ) -> Option<PrAction> {
     let t = &crate::i18n::t().windows;
     if repos.len() < 2 {
         ui.label(
-            RichText::new(repo_display(current, scope_root))
+            RichText::new(repo_display(current, workspaces))
                 .small()
                 .monospace()
                 .color(theme::text_muted()),
@@ -192,7 +218,7 @@ fn repo_picker(
         .map(|r| {
             (
                 r.to_string_lossy().into_owned(),
-                repo_display(r, scope_root),
+                repo_display(r, workspaces),
             )
         })
         .collect();
@@ -228,44 +254,9 @@ fn repo_picker(
         .map(|r| PrAction::UseRepo(r.clone()))
 }
 
-/// Default repo for the currently selected sidebar workspace (its first discovered repo, else its
-/// folder path).
-fn scope_repo(view: &PrReviewerView) -> Option<PathBuf> {
-    let id = view.scope?;
-    if let Some(first) = view
-        .scans
-        .get(&id)
-        .and_then(|s| s.discovery.as_ref())
-        .and_then(|d| d.repos.first())
-    {
-        return Some(first.path.clone());
-    }
-    view.workspaces
-        .iter()
-        .find(|w| w.id == id)
-        .map(|w| w.root_path.clone())
-}
-
-/// The repos the window can show: repos inside the currently selected sidebar workspace
-/// (including nested repos and submodules), falling back to all workspaces only when none is
-/// selected.
+/// The repos the window can show: every repo the scans found in every workspace (nested repos and
+/// submodules included), and the folder of a workspace nothing was found in.
 fn repo_choices(view: &PrReviewerView) -> Vec<PathBuf> {
-    if let Some(scope_id) = view.scope {
-        let mut repos: Vec<PathBuf> = view
-            .scans
-            .get(&scope_id)
-            .and_then(|s| s.discovery.as_ref())
-            .map(|d| d.repos.iter().map(|r| r.path.clone()).collect())
-            .unwrap_or_default();
-        if repos.is_empty() {
-            if let Some(ws) = view.workspaces.iter().find(|w| w.id == scope_id) {
-                repos.push(ws.root_path.clone());
-            }
-        }
-        repos.sort();
-        repos.dedup();
-        return repos;
-    }
     let mut repos: Vec<PathBuf> = view
         .scans
         .values()
@@ -278,7 +269,7 @@ fn repo_choices(view: &PrReviewerView) -> Vec<PathBuf> {
                 .map(|(path, _)| path.clone()),
         )
         .collect();
-    for ws in view.workspaces {
+    for ws in view.workspaces.iter().filter(|w| listed(view, w)) {
         let has_scanned = view
             .scans
             .get(&ws.id)
@@ -293,15 +284,19 @@ fn repo_choices(view: &PrReviewerView) -> Vec<PathBuf> {
     repos
 }
 
-/// A repo as the selector words it: relative to the workspace root when nested inside it, else
-/// its last two folders.
-fn repo_display(path: &Path, scope_root: Option<&Path>) -> String {
-    if let Some(root) = scope_root {
-        if let Ok(rel) = path.strip_prefix(root) {
-            if !rel.as_os_str().is_empty() {
-                return rel.display().to_string();
-            }
-        }
+/// A repo as the selector words it: its workspace's name and the path inside it, else its last
+/// two folders.
+fn repo_display(path: &Path, workspaces: &[Workspace]) -> String {
+    let inside = workspaces
+        .iter()
+        .filter_map(|w| path.strip_prefix(&w.root_path).ok().map(|rel| (w, rel)))
+        .max_by_key(|(w, _)| w.root_path.components().count());
+    if let Some((w, rel)) = inside {
+        return if rel.as_os_str().is_empty() {
+            w.display_name.clone()
+        } else {
+            format!("{}/{}", w.display_name, rel.display())
+        };
     }
     let parts: Vec<_> = path
         .components()
@@ -316,17 +311,22 @@ fn repo_display(path: &Path, scope_root: Option<&Path>) -> String {
 fn body(
     ui: &mut egui::Ui,
     vm: &mut PrReviewerWindowVm,
-    repos: &[PathBuf],
+    scanning: bool,
     busy: bool,
     view: &PrReviewerView,
+    md: &mut egui_commonmark::CommonMarkCache,
 ) -> Option<PrAction> {
     let t = &crate::i18n::t().windows;
-    let Some(repo) = vm.repo.clone().or_else(|| repos.first().cloned()) else {
+    let Some(repo) = vm.repo.clone() else {
         ui.add_space(12.0);
-        ui.label(RichText::new(t.pr_no_repo).color(theme::text_muted()));
+        let text = if scanning {
+            t.gw_scanning
+        } else {
+            t.pr_no_repo
+        };
+        ui.label(RichText::new(text).color(theme::text_muted()));
         return None;
     };
-    vm.repo.get_or_insert_with(|| repo.clone());
     let mut action = None;
     // The working tree is read once the window is first shown; refs and PRs wait for Analyze.
     if busy && !vm.started {
@@ -342,7 +342,7 @@ fn body(
         ai_providers: view.ai_providers,
         chat_target: view.chat_target,
     };
-    let shown = pr_reviewer::show(ui, &mut vm.review, view.focused, &opts).map(|a| match a {
+    let shown = pr_reviewer::show(ui, &mut vm.review, view.focused, &opts, md).map(|a| match a {
         ViewAction::Analyze(spec) => {
             vm.idle = false;
             PrAction::Analyze {
@@ -358,6 +358,7 @@ fn body(
         ViewAction::CancelAi => PrAction::CancelAi,
         ViewAction::AskInChat(prompt) => PrAction::AskInChat(prompt),
         ViewAction::ApprovePr(url) => PrAction::ApprovePr(url),
+        ViewAction::PostComment(c) => PrAction::PostComment(c),
     });
     action.or(shown)
 }

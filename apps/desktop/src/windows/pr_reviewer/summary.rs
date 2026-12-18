@@ -2,6 +2,7 @@
 //! actions that carry it elsewhere, and a note when part of the triage failed.
 
 use egui::{vec2, Align, Layout, Rect, RichText, Sense, Ui, UiBuilder};
+use egui_commonmark::CommonMarkCache;
 
 use super::state::{Focus, PrReviewerState};
 use super::treemap_view::{risk_color, risk_word};
@@ -21,11 +22,24 @@ const MIN_BELOW: f32 = 160.0;
 /// The banner's inner margin, and its height until its content has been measured.
 const MARGIN: egui::Vec2 = vec2(10.0, 6.0);
 const FIRST_H: f32 = 90.0;
+/// How much of the window the banner takes by itself while it shows a PR description.
+const MAX_BODY_SHARE: f32 = 0.4;
 
-pub fn show(ui: &mut Ui, state: &mut PrReviewerState, opts: &Opts) -> Option<ViewAction> {
+pub fn show(
+    ui: &mut Ui,
+    state: &mut PrReviewerState,
+    opts: &Opts,
+    md: &mut CommonMarkCache,
+) -> Option<ViewAction> {
     let findings = all_findings(state);
     let line_id = ui.make_persistent_id("pr_banner_line");
-    if state.summary.is_none() && state.ai.triage_failed.is_none() && findings.is_empty() {
+    // A PR's description is there from the first reading, before any AI review.
+    let body: &str = state.review.as_ref().map_or("", |r| r.pr_body.as_str());
+    if state.summary.is_none()
+        && state.ai.triage_failed.is_none()
+        && findings.is_empty()
+        && body.is_empty()
+    {
         ui.data_mut(|d| d.insert_temp(line_id, None::<(Rect, f32, f32)>));
         return None;
     }
@@ -36,17 +50,19 @@ pub fn show(ui: &mut Ui, state: &mut PrReviewerState, opts: &Opts) -> Option<Vie
     let failed = state.ai.triage_failed.clone();
     let (mut action, mut copy) = (None, false);
     let mut picked: Option<(String, Option<usize>)> = None;
+    let mut commenting: Option<(String, usize, String)> = None;
     // As tall as its content unless the user dragged its bottom border; it scrolls when shorter.
     let content_id = ui.make_persistent_id("pr_banner_content");
     let content: Option<f32> = ui.data(|d| d.get_temp(content_id));
     let max_h = (ui.available_height() - MIN_BELOW).max(MIN_BANNER);
-    let height = splitter::fit(
-        state.banner_h,
-        content.unwrap_or(FIRST_H),
-        max_h,
-        MIN_BANNER,
-        0.0,
-    );
+    // A long description does not push the map away: it scrolls, or is dragged taller.
+    let natural = content.unwrap_or(FIRST_H);
+    let natural = if body.is_empty() {
+        natural
+    } else {
+        natural.min(ui.available_height() * MAX_BODY_SHARE)
+    };
+    let height = splitter::fit(state.banner_h, natural, max_h, MIN_BANNER, 0.0);
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
     ui.painter().rect_filled(rect, 0.0, theme::bg_window());
     let mut inner = ui.new_child(
@@ -111,11 +127,29 @@ pub fn show(ui: &mut Ui, state: &mut PrReviewerState, opts: &Opts) -> Option<Vie
                     findings.len(),
                     &(t.pr_findings_title)(findings.len()),
                 );
+                let can_comment = state.can_comment();
                 for (path, f) in &findings[page] {
-                    if finding_line(ui, path, f) {
+                    let posted = f.line.is_some_and(|l| state.is_posted(path, l, &f.text));
+                    let (click, comment) = finding_line(ui, path, f, can_comment, posted);
+                    if click {
                         picked = Some((path.clone(), f.line));
                     }
+                    if let (true, Some(line)) = (comment, f.line) {
+                        commenting = Some((path.clone(), line, f.text.clone()));
+                    }
                 }
+            }
+            if !body.is_empty() {
+                if summary.is_some() || failed.is_some() || !findings.is_empty() {
+                    ui.add_space(6.0);
+                }
+                ui.label(
+                    RichText::new(t.pr_description)
+                        .small()
+                        .strong()
+                        .color(theme::text_muted()),
+                );
+                crate::chat::rich::markdown::markdown(ui, md, "pr_body", body);
             }
         });
     let content_h = scrolled.content_size.y + 2.0 * MARGIN.y;
@@ -136,6 +170,9 @@ pub fn show(ui: &mut Ui, state: &mut PrReviewerState, opts: &Opts) -> Option<Vie
             scroll: true,
         });
         state.selected = Some(path);
+    }
+    if let Some((path, line, text)) = commenting {
+        state.open_comment(&path, line, &text);
     }
     if copy {
         ui.ctx().copy_text(markdown(state));
@@ -182,35 +219,61 @@ pub fn all_findings(state: &PrReviewerState) -> Vec<(String, Finding)> {
     out
 }
 
-/// One finding of the banner: severity, where, and what; true when it was clicked.
-fn finding_line(ui: &mut Ui, path: &str, f: &Finding) -> bool {
+/// One finding of the banner: severity, where, and what. Returns whether the row was clicked and
+/// whether its comment icon was; the icon is at the right edge of a finding with a line, on a PR.
+fn finding_line(
+    ui: &mut Ui,
+    path: &str,
+    f: &Finding,
+    can_comment: bool,
+    posted: bool,
+) -> (bool, bool) {
     let color = ai_ui::severity_color(f.severity);
     let at = f.line.map(|l| format!(":{l}")).unwrap_or_default();
-    let row = ui.horizontal(|ui| {
-        let (chip, _) = ui.allocate_exact_size(egui::vec2(10.0, 10.0), egui::Sense::hover());
-        ui.painter().rect_filled(chip, 0.0, color);
-        ui.label(
-            RichText::new(format!("{path}{at}"))
-                .small()
-                .monospace()
-                .color(theme::text_muted()),
+    let commentable = can_comment && f.line.is_some();
+    let full = ui.available_width();
+    // The whole text is shown, wrapped under its place: cut short it can not be understood.
+    let row = ui.horizontal_top(|ui| {
+        if commentable {
+            ui.set_max_width(full - super::comment::ROOM);
+        }
+        let (chip, _) = ui.allocate_exact_size(egui::vec2(10.0, 16.0), egui::Sense::hover());
+        ui.painter().rect_filled(
+            Rect::from_center_size(chip.center(), egui::vec2(10.0, 10.0)),
+            0.0,
+            color,
         );
-        ui.add(egui::Label::new(&f.text).truncate());
+        ui.vertical(|ui| {
+            ui.label(
+                RichText::new(format!("{path}{at}"))
+                    .small()
+                    .monospace()
+                    .color(theme::text_muted()),
+            );
+            ui.add(egui::Label::new(&f.text).wrap());
+        });
     });
-    let resp = ui
-        .interact(
-            row.response.rect,
-            ui.make_persistent_id(("pr_banner_finding", path, &f.text)),
-            egui::Sense::click(),
+    let rect = if commentable {
+        Rect::from_min_size(
+            row.response.rect.min,
+            vec2(full, row.response.rect.height()),
         )
+    } else {
+        row.response.rect
+    };
+    let id = ui.make_persistent_id(("pr_banner_finding", path, &f.text));
+    let resp = ui
+        .interact(rect, id, egui::Sense::click())
         .on_hover_cursor(egui::CursorIcon::PointingHand)
         .on_hover_text(ai_ui::severity_word(f.severity));
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &f.text));
     if resp.hovered() {
         ui.painter()
-            .rect_filled(row.response.rect, 0.0, theme::text().gamma_multiply(0.06));
+            .rect_filled(rect, 0.0, theme::text().gamma_multiply(0.06));
     }
-    resp.clicked()
+    let clicked = resp.clicked();
+    let comment = commentable && super::comment::button(ui, rect, id.with("comment"), posted);
+    (clicked, comment)
 }
 
 /// The reviewed files the model rates at least `min`, riskiest first, with their verdicts.
@@ -348,8 +411,10 @@ mod tests {
             source_label: String::new(),
             pr_state: None,
             pr_url: String::new(),
+            pr_head: String::new(),
             pr_approved: None,
             context: String::new(),
+            pr_body: String::new(),
             files: vec![
                 file("a.rs", 5, Risk::Low),
                 file("b.rs", 50, Risk::Low),
@@ -441,5 +506,107 @@ mod tests {
         let mut none = state();
         none.verdicts.remove("b.rs");
         assert!(chat_prompt(&none).contains(i18n::t().windows.pr_md_none));
+    }
+
+    #[test]
+    fn a_prs_description_is_there_from_the_first_reading_and_is_formatted() {
+        use egui_kittest::kittest::Queryable;
+        use egui_kittest::Harness;
+        struct Window {
+            state: PrReviewerState,
+            md: CommonMarkCache,
+        }
+        let open = |body: &str| {
+            // Before any AI answer: no summary, no findings.
+            let mut state = state();
+            state.summary = None;
+            state.verdicts.clear();
+            if let Some(r) = state.review.as_mut() {
+                r.pr_body = body.into();
+            }
+            let window = Window {
+                state,
+                md: CommonMarkCache::default(),
+            };
+            let mut h = Harness::builder().with_size([700.0, 500.0]).build_ui_state(
+                |ui, w: &mut Window| {
+                    show(ui, &mut w.state, &Opts::default(), &mut w.md);
+                },
+                window,
+            );
+            h.run();
+            h
+        };
+        let h = open("## Why\nIt is **faster**.\n\n- one\n- two");
+        let t = &i18n::t().windows;
+        assert!(h.query_by_label(t.pr_description).is_some());
+        // Rendered, not shown as markdown source.
+        assert!(h.query_by_label_contains("Why").is_some());
+        assert!(h.query_by_label_contains("##").is_none());
+        assert!(h.query_by_label_contains("**").is_none());
+        // No description and no AI answer: no banner at all.
+        let h = open("");
+        assert!(h.query_by_label(t.pr_description).is_none());
+    }
+
+    #[test]
+    fn a_finding_with_a_line_on_a_pr_has_a_comment_button_that_opens_the_popup() {
+        use egui_kittest::kittest::Queryable;
+        use egui_kittest::Harness;
+        struct Window {
+            state: PrReviewerState,
+            md: CommonMarkCache,
+        }
+        let open = |pr: bool| {
+            let mut state = state();
+            state.summary = None;
+            if let Some(r) = state.review.as_mut().filter(|_| pr) {
+                r.pr_url = "https://github.com/o/r/pull/7".into();
+                r.pr_head = "a".repeat(40);
+            }
+            // A second finding with no line to put a comment on.
+            state.verdicts.insert(
+                "c.rs".into(),
+                verdict(
+                    "c.rs",
+                    Risk::Medium,
+                    "New retry loop.",
+                    vec![Finding {
+                        line: None,
+                        severity: Severity::Minor,
+                        text: "Naming.".into(),
+                    }],
+                ),
+            );
+            // The app's theme and fonts, from the first frame: the icon is drawn by its own font.
+            let mut h = Harness::builder()
+                .with_size([700.0, 500.0])
+                .with_context_setup(crate::settings::theme::apply)
+                .build_ui_state(
+                    |ui, w: &mut Window| {
+                        show(ui, &mut w.state, &Opts::default(), &mut w.md);
+                    },
+                    Window {
+                        state,
+                        md: CommonMarkCache::default(),
+                    },
+                );
+            h.run();
+            h
+        };
+        let tip = i18n::t().windows.pr_comment_tip;
+        // Not a PR: no button at all.
+        assert!(open(false).query_by_label(tip).is_none());
+        let mut h = open(true);
+        // One finding has a line (the other has none), so one button.
+        assert_eq!(h.query_all_by_label(tip).count(), 1);
+        assert!(h.state().state.comment.is_none());
+        h.get_by_label(tip).click();
+        h.run();
+        let draft = h.state().state.comment.clone().unwrap();
+        assert_eq!(
+            (draft.path.as_str(), draft.line, draft.text.as_str()),
+            ("b.rs", 42, "Anyone can call this.")
+        );
     }
 }

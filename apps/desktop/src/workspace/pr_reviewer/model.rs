@@ -135,12 +135,18 @@ pub struct Review {
     pub pr_state: Option<PrState>,
     /// The PR's page, what an approval is sent to; empty when the source is not a PR.
     pub pr_url: String,
+    /// The commit at the PR's head, what a comment on a line of its diff is anchored to; empty when
+    /// the source is not a PR.
+    pub pr_head: String,
     /// Whether the account `gh` is signed in with already approves the PR; `None` when `gh` could
     /// not say, or the source is not a PR.
     pub pr_approved: Option<bool>,
     /// What people wrote about the change: a PR's description and latest comments, as plain text
     /// already cut to a size a prompt can carry; empty for any other source.
     pub context: String,
+    /// A PR's description as the author wrote it (markdown), cut to a size the window can show;
+    /// empty for any other source or when `gh` could not say.
+    pub pr_body: String,
     /// Every changed file that is not hidden, sorted by path. At most `MAX_CHANGED`; the rest is in `hidden`.
     pub files: Vec<ReviewFile>,
     pub hidden: Vec<HiddenFile>,

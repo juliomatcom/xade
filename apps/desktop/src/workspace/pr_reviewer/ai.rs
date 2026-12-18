@@ -16,10 +16,11 @@ use super::model::{ChangeStatus, FileRole, Review, ReviewFile, Risk};
 pub const TRIAGE_FILES: usize = 60;
 /// Files a prompt's index lists; a bigger change lists its riskiest ones and counts the rest.
 pub const INDEX_MAX: usize = 300;
-/// Caps of the model's free text, in characters.
-pub const WHY_MAX: usize = 100;
-pub const SUMMARY_MAX: usize = 700;
-pub const FINDING_MAX: usize = 160;
+/// Caps of the model's free text, in characters. Above what the prompts ask for, so that a cut (which
+/// ends in "…" and can leave a sentence unreadable) is only a safety net.
+pub const WHY_MAX: usize = 300;
+pub const SUMMARY_MAX: usize = 1500;
+pub const FINDING_MAX: usize = 600;
 /// Findings kept per file.
 pub const MAX_FINDINGS: usize = 8;
 
@@ -255,12 +256,12 @@ pub fn triage_prompt(review: &Review, batch: &[usize], excerpts: &[(String, Stri
     out.push_str("\n\nAnswer ONLY in JSON Lines: one JSON object per line, no prose, no code fences, no blank lines.\n");
     out.push_str(
         "One line per file of the batch, exactly this shape:\n\
-         {\"type\":\"file\",\"path\":\"src/a.ts\",\"risk\":\"low|medium|high\",\"why\":\"<=100 chars\",\"tests\":\"covered|partial|none|n/a\",\"findings\":[{\"line\":42,\"severity\":\"critical|medium|minor\",\"text\":\"<=160 chars\"}]}\n\
+         {\"type\":\"file\",\"path\":\"src/a.ts\",\"risk\":\"low|medium|high\",\"why\":\"<=200 chars\",\"tests\":\"covered|partial|none|n/a\",\"findings\":[{\"line\":42,\"severity\":\"critical|medium|minor\",\"text\":\"<=400 chars\"}]}\n\
          \"findings\" lists the concrete problems of that file, at most 8, the worst first: bugs, regressions, security, missing handling, missing tests. \"line\" is a line number of the NEW version of the file that is visible in the diff; leave it out when a finding is not about one line. No praise, no style nits. An empty list is fine.\n",
     );
     out.push_str(
         "Then, as the LAST line, exactly one summary of the WHOLE change:\n\
-         {\"type\":\"summary\",\"summary\":\"<=700 chars: a short paragraph on the WHOLE change, why it is made (its purpose, from the change label, what people wrote about it and the code) and how it works (the approach, the main pieces and how they fit together)\",\"overall_risk\":\"low|medium|high\",\"review_order\":[\"path\",\"...\"]}\n\
+         {\"type\":\"summary\",\"summary\":\"<=1000 chars: a short paragraph on the WHOLE change, why it is made (its purpose, from the change label, what people wrote about it and the code) and how it works (the approach, the main pieces and how they fit together)\",\"overall_risk\":\"low|medium|high\",\"review_order\":[\"path\",\"...\"]}\n\
          review_order lists up to 30 paths of the whole change, the ones to review first at the top.\n",
     );
     out.push_str(
@@ -294,7 +295,7 @@ pub fn file_prompt(review: &Review, file: &ReviewFile, unified_diff: &str) -> St
     );
     out.push_str(
         "\nAnswer ONLY with ONE JSON object, no prose, no code fences:\n\
-         {\"path\":\"<the path below>\",\"risk\":\"low|medium|high\",\"why\":\"<=100 chars\",\"tests\":\"covered|partial|none|n/a\",\"findings\":[{\"line\":42,\"severity\":\"critical|medium|minor\",\"text\":\"<=160 chars\"}]}\n\n",
+         {\"path\":\"<the path below>\",\"risk\":\"low|medium|high\",\"why\":\"<=200 chars\",\"tests\":\"covered|partial|none|n/a\",\"findings\":[{\"line\":42,\"severity\":\"critical|medium|minor\",\"text\":\"<=400 chars\"}]}\n\n",
     );
     out.push_str(&file_index(review));
     out.push_str("\nThe file to review:\n");
@@ -813,8 +814,10 @@ mod tests {
             source_label: String::new(),
             pr_state: None,
             pr_url: String::new(),
+            pr_head: String::new(),
             pr_approved: None,
             context: String::new(),
+            pr_body: String::new(),
             files,
             hidden: Vec::new(),
             diffs: DiffSource::default(),

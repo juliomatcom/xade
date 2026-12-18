@@ -1,7 +1,7 @@
 //! What the PR Reviewer view remembers: the run, the picker, the selection, the review progress and
 //! the sizes of its panes. The host drives `start` / `finish` / `finish_diff`; nothing here does I/O.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::sync::Arc;
 
 use egui::{Rect, Vec2};
@@ -9,6 +9,7 @@ use xade_core::{Effort, ProviderId};
 
 use crate::workspace::diff::model::DiffData;
 use crate::workspace::pr_reviewer::ai::{self, FileVerdict, Summary, Triage};
+use crate::workspace::pr_reviewer::source::LineComment;
 use crate::workspace::pr_reviewer::treemap::{self, Layout};
 use crate::workspace::pr_reviewer::{
     BranchList, CompareSpec, PrState, Review, ReviewError, ReviewFile, Risk,
@@ -36,6 +37,25 @@ pub enum Approval {
     Confirm,
     Running,
     Done,
+    Failed(String),
+}
+
+/// A comment the user is writing about one finding, to post on the PR's diff.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CommentDraft {
+    pub path: String,
+    pub line: usize,
+    /// The finding it started from, which tells the finding apart once the comment is posted.
+    pub finding: String,
+    /// What will be posted; the user edits it first.
+    pub text: String,
+    pub phase: CommentPhase,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum CommentPhase {
+    Editing,
+    Sending,
     Failed(String),
 }
 
@@ -155,6 +175,10 @@ pub struct PrReviewerState {
     pub approval: Approval,
     /// Height of the banner under the stats row, when the user dragged its bottom border.
     pub banner_h: Option<f32>,
+    /// The comment being written, while its popup is open.
+    pub comment: Option<CommentDraft>,
+    /// The findings (path, line, text) already posted as comments on this PR.
+    posted: HashSet<(String, usize, String)>,
     /// The last few loaded diffs, oldest first.
     diffs: Vec<(String, DiffEntry)>,
     layout: Option<LayoutCache>,
@@ -202,7 +226,11 @@ impl PrReviewerState {
             // Another source is another PR; analyzing the same one again keeps how its approval
             // stands (one that is sending still lands).
             self.approval = Approval::Idle;
+            self.posted.clear();
         }
+        // A comment being written belongs to the review it came from. One already sent still
+        // lands on GitHub; its answer is dropped here with the rest of the old run.
+        self.comment = None;
         self.diffs.clear();
         self.layout = None;
         self.focus = None;
@@ -342,6 +370,97 @@ impl PrReviewerState {
             Ok(()) => Approval::Done,
             Err(why) => Approval::Failed(why),
         };
+        true
+    }
+
+    /// Whether a comment can be posted on a line of the review on screen: it is a PR, with its
+    /// page and its head commit.
+    pub fn can_comment(&self) -> bool {
+        self.review
+            .as_ref()
+            .is_some_and(|r| !r.pr_url.is_empty() && !r.pr_head.is_empty())
+    }
+
+    /// Whether the finding was already posted as a comment.
+    pub fn is_posted(&self, path: &str, line: usize, finding: &str) -> bool {
+        self.posted
+            .contains(&(path.to_string(), line, finding.to_string()))
+    }
+
+    /// Opens the comment popup on a finding, with the finding's text to start from. One that is
+    /// sending is left alone.
+    pub fn open_comment(&mut self, path: &str, line: usize, finding: &str) {
+        if !self.can_comment()
+            || self
+                .comment
+                .as_ref()
+                .is_some_and(|c| c.phase == CommentPhase::Sending)
+        {
+            return;
+        }
+        self.comment = Some(CommentDraft {
+            path: path.to_string(),
+            line,
+            finding: finding.to_string(),
+            text: finding.to_string(),
+            phase: CommentPhase::Editing,
+        });
+    }
+
+    /// Closes the popup, dropping the text; a comment that is sending cannot be taken back.
+    pub fn close_comment(&mut self) {
+        if self
+            .comment
+            .as_ref()
+            .is_some_and(|c| c.phase != CommentPhase::Sending)
+        {
+            self.comment = None;
+        }
+    }
+
+    /// The Post click: what to send, and the popup moves to `Sending`. Nothing for an empty text,
+    /// or one already sending.
+    pub fn send_comment(&mut self) -> Option<LineComment> {
+        let r = self.review.as_ref()?;
+        let draft = self.comment.as_mut()?;
+        let body = draft.text.trim().to_string();
+        if draft.phase == CommentPhase::Sending || body.is_empty() {
+            return None;
+        }
+        let sent = LineComment {
+            url: r.pr_url.clone(),
+            head: r.pr_head.clone(),
+            path: draft.path.clone(),
+            line: draft.line,
+            body,
+        };
+        draft.phase = CommentPhase::Sending;
+        Some(sent)
+    }
+
+    /// Takes the answer of a comment: posted ends the popup and marks the finding, a failure keeps
+    /// the text for another try. False when it is not the comment being sent any more.
+    pub fn finish_comment(
+        &mut self,
+        url: &str,
+        path: &str,
+        line: usize,
+        result: Result<(), String>,
+    ) -> bool {
+        let same_pr = self.review.as_ref().is_some_and(|r| r.pr_url == url);
+        let Some(draft) = self.comment.as_mut().filter(|c| {
+            same_pr && c.phase == CommentPhase::Sending && c.path == path && c.line == line
+        }) else {
+            return false;
+        };
+        match result {
+            Ok(()) => {
+                self.posted
+                    .insert((draft.path.clone(), draft.line, draft.finding.clone()));
+                self.comment = None;
+            }
+            Err(why) => draft.phase = CommentPhase::Failed(why),
+        }
         true
     }
 
@@ -574,8 +693,10 @@ mod tests {
             source_label: String::new(),
             pr_state: None,
             pr_url: String::new(),
+            pr_head: String::new(),
             pr_approved: None,
             context: String::new(),
+            pr_body: String::new(),
             files,
             hidden: Vec::new(),
             diffs: DiffSource::default(),
@@ -783,6 +904,90 @@ mod tests {
             r.pr_url = "https://github.com/o/r/pull/7".into();
         }
         s
+    }
+
+    fn commentable() -> PrReviewerState {
+        let mut s = pr_ready(PrState::Open);
+        if let Some(r) = s.review.as_mut() {
+            r.pr_head = "a".repeat(40);
+        }
+        s
+    }
+
+    #[test]
+    fn a_comment_is_edited_first_sent_once_and_marks_its_finding() {
+        let url = "https://github.com/o/r/pull/7";
+        let mut s = commentable();
+        s.open_comment("a.rs", 3, "Null check missing.");
+        assert_eq!(s.comment.as_ref().unwrap().text, "Null check missing.");
+        // The user edits the text; what is sent is the edited one, trimmed.
+        s.comment.as_mut().unwrap().text = "  Please add a null check.\n".into();
+        let sent = s.send_comment().unwrap();
+        assert_eq!(
+            sent,
+            LineComment {
+                url: url.into(),
+                head: "a".repeat(40),
+                path: "a.rs".into(),
+                line: 3,
+                body: "Please add a null check.".into(),
+            }
+        );
+        assert_eq!(s.send_comment(), None, "one click sends once");
+        s.close_comment();
+        assert!(
+            s.comment.is_some(),
+            "a comment on its way cannot be dropped"
+        );
+        // An answer for another line or PR is not this one's.
+        assert!(!s.finish_comment(url, "a.rs", 4, Ok(())));
+        assert!(!s.finish_comment("https://github.com/o/r/pull/8", "a.rs", 3, Ok(())));
+        assert!(s.finish_comment(url, "a.rs", 3, Ok(())));
+        assert!(s.comment.is_none());
+        assert!(s.is_posted("a.rs", 3, "Null check missing."));
+        assert!(!s.is_posted("a.rs", 4, "Null check missing."));
+    }
+
+    #[test]
+    fn a_failed_comment_keeps_its_text_for_another_try_and_cancel_drops_it() {
+        let url = "https://github.com/o/r/pull/7";
+        let mut s = commentable();
+        s.open_comment("a.rs", 3, "x");
+        s.comment.as_mut().unwrap().text = "my words".into();
+        s.send_comment().unwrap();
+        assert!(s.finish_comment(url, "a.rs", 3, Err("line must be part of the diff".into())));
+        let c = s.comment.clone().unwrap();
+        assert_eq!(c.text, "my words");
+        assert_eq!(
+            c.phase,
+            CommentPhase::Failed("line must be part of the diff".into())
+        );
+        assert!(!s.is_posted("a.rs", 3, "x"));
+        assert!(s.send_comment().is_some(), "retry");
+        s.finish_comment(url, "a.rs", 3, Err("again".into()));
+        s.close_comment();
+        assert!(s.comment.is_none());
+        // Nothing to send for an empty text.
+        s.open_comment("a.rs", 3, "x");
+        s.comment.as_mut().unwrap().text = " \n".into();
+        assert_eq!(s.send_comment(), None);
+    }
+
+    #[test]
+    fn only_a_pr_with_a_head_can_be_commented_on_and_a_new_run_drops_the_draft() {
+        let mut s = ready(vec![file("a.rs", 5, Risk::Low)]);
+        s.open_comment("a.rs", 3, "x");
+        assert!(s.comment.is_none(), "not a PR");
+        assert!(!pr_ready(PrState::Open).can_comment(), "no head commit");
+        for state in [PrState::Open, PrState::Merged, PrState::Closed] {
+            let mut s = commentable();
+            s.review.as_mut().unwrap().pr_state = Some(state);
+            assert!(s.can_comment(), "{state:?}");
+        }
+        let mut s = commentable();
+        s.open_comment("a.rs", 3, "x");
+        s.start(&CompareSpec::WorkingTree);
+        assert!(s.comment.is_none(), "the draft belonged to the old review");
     }
 
     #[test]
@@ -1140,6 +1345,7 @@ mod tests {
         let git = HashMap::new();
         let ctx = egui::Context::default();
         let mut actions = Vec::new();
+        let mut md = egui_commonmark::CommonMarkCache::default();
         let mut frame = |scans: &HashMap<xade_core::WorkspaceId, GitScan>,
                          vm: &mut PrReviewerWindowVm| {
             let view = PrReviewerView {
@@ -1152,7 +1358,7 @@ mod tests {
                 chat_target: None,
             };
             ctx.run_ui(egui::RawInput::default(), |ui| {
-                let a = show(ui, vm, &view).pr_reviewer;
+                let a = show(ui, vm, &view, &mut md).pr_reviewer;
                 // What the host does with it (`run_pr_reviewer_action`).
                 if let Some(PrAction::UseRepo(r)) = &a {
                     vm.show_repo(r.clone());
@@ -1189,5 +1395,82 @@ mod tests {
                 .any(|a| matches!(a, PrAction::Analyze { .. })),
             "restoring ran an analysis: {actions:?}"
         );
+    }
+
+    // The sidebar's workspace only names where a window starts; after that the user picks the repo.
+    #[test]
+    fn a_window_keeps_its_repo_when_the_sidebar_workspace_changes() {
+        use crate::app::GitScan;
+        use crate::windows::pr_reviewer_window::{
+            show, PrAction, PrReviewerView, PrReviewerWindowVm,
+        };
+        use crate::workspace::git::discover::{Discovery, RepoInfo, RepoKind};
+        use std::collections::HashMap;
+        let workspace = |root: &str| xade_core::Workspace {
+            id: xade_core::WorkspaceId(uuid::Uuid::new_v4()),
+            root_path: root.into(),
+            display_name: root.trim_start_matches('/').into(),
+            last_opened_at: time::OffsetDateTime::now_utc(),
+            is_open: true,
+        };
+        let (one, two) = (workspace("/w1"), workspace("/w2"));
+        let scan = |repo: &str| GitScan {
+            gen: 1,
+            discovery: Some(Discovery {
+                repos: vec![RepoInfo {
+                    path: repo.into(),
+                    kind: RepoKind::Nested,
+                    is_symlink: false,
+                }],
+                ..Discovery::default()
+            }),
+            scanning: false,
+        };
+        let scans: HashMap<_, _> = [(one.id, scan("/w1/a")), (two.id, scan("/w2/b"))].into();
+        let ws = vec![one.clone(), two.clone()];
+        let git = HashMap::new();
+        let ctx = egui::Context::default();
+        let mut md = egui_commonmark::CommonMarkCache::default();
+        let mut run = |vm: &mut PrReviewerWindowVm, scope| {
+            let view = PrReviewerView {
+                workspaces: &ws,
+                scope: Some(scope),
+                scans: &scans,
+                git: &git,
+                focused: true,
+                ai_providers: &[],
+                chat_target: None,
+            };
+            let mut actions = Vec::new();
+            for _ in 0..3 {
+                ctx.run_ui(egui::RawInput::default(), |ui| {
+                    actions.push(show(ui, vm, &view, &mut md).pr_reviewer);
+                })
+                .drop_without_applying_deltas();
+            }
+            actions
+        };
+        // A new window starts on the sidebar workspace's repo...
+        let mut vm = PrReviewerWindowVm::restored();
+        run(&mut vm, one.id);
+        assert_eq!(vm.repo, Some("/w1/a".into()));
+        // ...and stays there when the sidebar moves to another workspace.
+        let actions = run(&mut vm, two.id);
+        assert_eq!(
+            vm.repo,
+            Some("/w1/a".into()),
+            "the window followed the sidebar"
+        );
+        assert!(
+            !actions
+                .iter()
+                .flatten()
+                .any(|a| matches!(a, PrAction::UseRepo(_) | PrAction::Analyze { .. })),
+            "{actions:?}"
+        );
+        // Another window opened now starts on the sidebar's workspace instead.
+        let mut other = PrReviewerWindowVm::restored();
+        run(&mut other, two.id);
+        assert_eq!(other.repo, Some("/w2/b".into()));
     }
 }

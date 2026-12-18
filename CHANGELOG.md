@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.43.2
+
+- **PR Reviewer, several windows**: each **Menu → PR Reviewer** click opens another window, like terminals, so you can keep one review while you look at another. A window stays on the repository you picked, the repository list shows every workspace's repositories, and the sidebar no longer switches it for you.
+- **PR Reviewer, pull request description**: the description is shown, formatted, as soon as the pull request is loaded, before any AI review.
+- **PR Reviewer, boxes stay a sensible size**: with only a few changed files, the map no longer stretches them to fill the window.
+- **PR Reviewer, comment on a finding**: a finding that points at a line has a comment icon at its right edge (in the findings list and in the file panel). It opens a popup with the finding's text to edit, and **Post comment** (or `Cmd/Ctrl+Enter`) posts it as a comment on that line of the pull request, from your GitHub account. A posted finding shows a check, and GitHub's refusal, such as a line outside the diff, is shown in the popup so you can fix it and try again.
+- **PR Reviewer, full findings**: the AI's findings, reasons and summary are no longer cut short with "…"; findings show in full, wrapped, in the list and the panel.
+
 ## 0.43.1
 
 - **Turn changes only list your own edits**: after a turn, the changes card no longer shows files that another session edited in the same folder at the same time. It lists the files this session's edit tools changed, and a review scoped to the session follows the same list. Files changed only through a shell command are not listed.

@@ -1089,20 +1089,16 @@ fn terminals_database_usage_and_git_windows_are_saved_and_come_back_in_their_pan
     assert!(matches!(kinds[1], WindowKind::Terminal(_)));
     assert_ne!(kinds[0], kinds[1], "two shells, not one");
     assert_eq!(
-        kinds[2..],
-        [
-            WindowKind::Database,
-            WindowKind::Usage,
-            WindowKind::Git,
-            WindowKind::PrReviewer
-        ]
+        kinds[2..5],
+        [WindowKind::Database, WindowKind::Usage, WindowKind::Git]
     );
+    assert!(matches!(kinds[5], WindowKind::PrReviewer(_)));
     assert_eq!(
         again.layout.panes[0].active, 2,
         "the database tab was active"
     );
     // Restoring starts no analysis: the PR Reviewer window is blank, with nothing running.
-    let pr = again.pr_reviewer_window.as_ref().unwrap();
+    let pr = again.pr_reviewer_windows.values().next().unwrap();
     assert!(!pr.review.loading && pr.review.review.is_none() && pr.started);
     assert!(again.restore_plan.is_none(), "nothing is left to wait for");
     again.terminals.close_all();
@@ -1121,9 +1117,39 @@ fn a_layout_saved_as_blast_radius_restores_the_pr_reviewer_without_analyzing() {
     std::fs::write(&file, "blast_radius\n").unwrap();
     let mut app = App::for_test(&ctx, rt.handle().clone(), &dir.join("workspace.db"));
     app.restore_windows(file);
-    assert_eq!(open_kinds(&app), vec![WindowKind::PrReviewer]);
-    let pr = app.pr_reviewer_window.as_ref().unwrap();
+    assert!(matches!(
+        open_kinds(&app).as_slice(),
+        [WindowKind::PrReviewer(_)]
+    ));
+    let pr = app.pr_reviewer_windows.values().next().unwrap();
     assert!(!pr.review.loading && pr.review.review.is_none() && pr.started);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn each_pr_reviewer_is_a_window_of_its_own_like_a_shell() {
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .unwrap();
+    let dir = std::env::temp_dir().join(format!("xade-app-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let ctx = egui::Context::default();
+    let mut app = App::for_test(&ctx, rt.handle().clone(), &dir.join("workspace.db"));
+    app.open_pr_reviewer();
+    app.open_pr_reviewer();
+    let kinds = open_kinds(&app);
+    assert_eq!(kinds.len(), 2, "a click opens another one: {kinds:?}");
+    assert_ne!(kinds[0], kinds[1]);
+    assert_eq!(app.pr_reviewer_windows.len(), 2);
+    // Each keeps its own review: closing one leaves the other as it was.
+    let (WindowKind::PrReviewer(first), WindowKind::PrReviewer(second)) = (kinds[0], kinds[1])
+    else {
+        panic!("not PR Reviewer windows: {kinds:?}");
+    };
+    app.pr_reviewer_windows.get_mut(&second).unwrap().repo = Some(dir.clone());
+    app.close_pr_reviewer_window(first);
+    assert!(!app.window_exists(kinds[0]) && app.window_exists(kinds[1]));
+    assert_eq!(app.pr_reviewer_windows[&second].repo, Some(dir.clone()));
     let _ = std::fs::remove_dir_all(&dir);
 }
 

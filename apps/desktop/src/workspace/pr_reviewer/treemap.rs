@@ -82,10 +82,36 @@ pub const MAX_GROWTH: f32 = 4.0;
 /// How many times heavier than its size says a file may be made so its tile holds `MIN_TILE`.
 const MAX_BOOST: f64 = 20.0;
 
+/// The largest a tile is drawn: a review of a few files does not fill the pane with giant boxes.
+/// The canvas shrinks to the top-left of the pane until its largest tile fits, unless that would
+/// leave another tile thinner than `MIN_TILE`.
+pub const MAX_TILE: Vec2 = Vec2::new(240.0, 150.0);
+
+/// `fit_pane`, with its largest tile held to about `MAX_TILE`.
+pub fn layout_fitting(files: &[ReviewFile], area: Rect) -> Layout {
+    let full = fit_pane(files, area);
+    let (w, h) = full.tiles.iter().fold((0.0_f32, 0.0_f32), |(w, h), t| {
+        (w.max(t.rect.width()), h.max(t.rect.height()))
+    });
+    let mut scale = (MAX_TILE.x / w).min(MAX_TILE.y / h);
+    if scale >= 0.98 {
+        return full;
+    }
+    for _ in 0..5 {
+        let shrunk = Rect::from_min_size(area.min, area.size() * scale);
+        let plain = lay(files, &vec![1.0; files.len()], shrunk);
+        if plain.tiles.iter().all(|t| need_of(t.rect) <= 1.02) {
+            return plain;
+        }
+        scale = (scale + 1.0) / 2.0;
+    }
+    full
+}
+
 /// `layout` in `area`, with no tile thinner than `MIN_TILE`: the tiles that would be get more of
 /// the area than their size says, and only when that cannot be enough (hundreds of files) does the
 /// canvas grow, up to `MAX_GROWTH` times `area`, for the caller to scroll.
-pub fn layout_fitting(files: &[ReviewFile], area: Rect) -> Layout {
+fn fit_pane(files: &[ReviewFile], area: Rect) -> Layout {
     let mut boost = vec![1.0_f64; files.len()];
     let mut out = lay(files, &boost, area);
     for _ in 0..12 {
@@ -883,12 +909,46 @@ mod tests {
     }
 
     #[test]
-    fn a_roomy_area_is_kept_as_it_is() {
-        let fs = generated(12, true);
+    fn tiles_under_the_cap_keep_the_whole_pane() {
+        let fs: Vec<ReviewFile> = (0..100).map(|i| file(&format!("f{i}.rs"), 10)).collect();
         let a = area(900.0, 700.0);
         let l = layout_fitting(&fs, a);
         assert_eq!(l.size, a.size());
         assert_eq!(l, layout(&fs, a));
+    }
+
+    #[test]
+    fn a_few_files_do_not_become_giant_tiles() {
+        let a = area(1200.0, 800.0);
+        for n in [1, 2, 3] {
+            let fs: Vec<ReviewFile> = (0..n)
+                .map(|i| file(&format!("f{i}.rs"), 40 + i * 30))
+                .collect();
+            let l = layout_fitting(&fs, a);
+            assert_eq!(l.tiles.len(), n);
+            for t in &l.tiles {
+                assert!(
+                    t.rect.width() <= MAX_TILE.x * 1.1 && t.rect.height() <= MAX_TILE.y * 1.1,
+                    "{n} files: a tile is {:?}",
+                    t.rect.size()
+                );
+            }
+            assert!(l.size.x < a.width() && l.size.y < a.height());
+            assert_invariants(&fs, Rect::from_min_size(a.min, l.size), &l);
+        }
+    }
+
+    #[test]
+    fn the_cap_never_squeezes_a_crowded_review() {
+        // One huge file among small ones: shrinking for it would leave slivers, so it is left alone.
+        let mut specs: Vec<(String, usize)> = vec![("src/huge.rs".into(), 100_000)];
+        specs.extend((0..40).map(|i| (format!("src/small{i}.rs"), 2)));
+        let fs: Vec<ReviewFile> = specs.iter().map(|(p, l)| file(p, *l)).collect();
+        let a = area(900.0, 600.0);
+        let l = layout_fitting(&fs, a);
+        for t in &l.tiles {
+            assert!(need_of(t.rect) <= 1.05, "a sliver of {:?}", t.rect.size());
+        }
     }
 
     #[test]

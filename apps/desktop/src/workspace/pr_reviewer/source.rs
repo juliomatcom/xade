@@ -343,8 +343,10 @@ struct Source {
     label: String,
     /// A PR's description and comments, see `Review::context`.
     context: String,
+    pr_body: String,
     pr_state: Option<PrState>,
     pr_url: String,
+    pr_head: String,
     pr_approved: Option<bool>,
     old_rev: String,
     new_side: NewSide,
@@ -454,8 +456,10 @@ async fn working_tree_source(repo: &Repo) -> Result<Source, ReviewError> {
     Ok(Source {
         label: String::new(),
         context: String::new(),
+        pr_body: String::new(),
         pr_state: None,
         pr_url: String::new(),
+        pr_head: String::new(),
         pr_approved: None,
         old_rev: base.to_string(),
         new_side: NewSide::Worktree,
@@ -504,8 +508,10 @@ async fn commits_source(
     Ok(Source {
         label,
         context: String::new(),
+        pr_body: String::new(),
         pr_state: None,
         pr_url: String::new(),
+        pr_head: String::new(),
         pr_approved: None,
         old_rev: merge_base,
         new_side: NewSide::Rev(head),
@@ -853,6 +859,103 @@ pub async fn approve_pr(dir: &Path, url: &str) -> Result<(), ReviewError> {
     }
 }
 
+/// A comment on one line of a PR's diff, as the user wrote it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LineComment {
+    /// The PR's page.
+    pub url: String,
+    /// The commit at the PR's head, which the line belongs to.
+    pub head: String,
+    /// Repo-relative path, and the line of its new version.
+    pub path: String,
+    pub line: usize,
+    pub body: String,
+}
+
+/// Posts `c` as a review comment on the new side of the PR's diff, from the signed-in `gh`
+/// account. The other call here that writes to GitHub: only the host's confirmed action reaches it.
+pub async fn post_line_comment(dir: &Path, c: &LineComment) -> Result<(), ReviewError> {
+    let url = safe_arg(&c.url)?;
+    let (Some((host, pull)), true) = (
+        pr_endpoint(url),
+        is_sha(&c.head)
+            && c.line > 0
+            && !c.path.is_empty()
+            && !c.path.contains('\0')
+            && !c.body.trim().is_empty(),
+    ) else {
+        return Err(ReviewError::Failed(
+            crate::i18n::t().workspace.git_base_failed.into(),
+        ));
+    };
+    let endpoint = format!("{pull}/comments");
+    // `-f` sends a value as the text it is, whatever it looks like; only `line` is a number.
+    let (body, commit, path, line) = (
+        format!("body={}", c.body),
+        format!("commit_id={}", c.head),
+        format!("path={}", c.path),
+        format!("line={}", c.line),
+    );
+    let cmd = gh_command(
+        dir,
+        &[
+            "api",
+            "--hostname",
+            host,
+            "-X",
+            "POST",
+            &endpoint,
+            "-f",
+            &body,
+            "-f",
+            &commit,
+            "-f",
+            &path,
+            "-F",
+            &line,
+            "-f",
+            "side=RIGHT",
+        ],
+    );
+    // Like an approval: when even a fetch's time is not enough say so, the comment may be there.
+    let out = match run(cmd, FETCH_TIMEOUT, ReviewError::GhMissing).await {
+        Err(ReviewError::Failed(why)) if why == crate::i18n::t().workspace.git_timed_out => {
+            return Err(ReviewError::Failed(
+                crate::i18n::t().windows.pr_comment_timeout.into(),
+            ));
+        }
+        other => other?,
+    };
+    if out.status.success() {
+        return Ok(());
+    }
+    match api_error_text(&String::from_utf8_lossy(&out.stdout)) {
+        Some(why) if !matches!(gh_failure(&out), ReviewError::GhUnauthenticated) => {
+            Err(ReviewError::Failed(why))
+        }
+        _ => Err(gh_failure(&out)),
+    }
+}
+
+/// What GitHub said when it refused a `gh api` call: its `message` and the first of its `errors`
+/// ("Unprocessable Entity: line must be part of the diff"); `None` when the answer is no such JSON.
+fn api_error_text(stdout: &str) -> Option<String> {
+    let v: serde_json::Value = serde_json::from_str(stdout.trim()).ok()?;
+    let message = v.get("message")?.as_str()?.trim();
+    let detail = v.get("errors").and_then(|e| e.as_array()).and_then(|e| {
+        e.iter().find_map(|x| {
+            x.as_str()
+                .or_else(|| x.get("message").and_then(|m| m.as_str()))
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+        })
+    });
+    Some(match detail {
+        Some(d) => format!("{message}: {d}"),
+        None => message.to_string(),
+    })
+}
+
 /// A `gh` call in `dir` that never asks anything, with its output piped.
 fn gh_command(dir: &Path, args: &[&str]) -> Command {
     let mut cmd = Command::new(find_gh());
@@ -923,16 +1026,24 @@ async fn pr_source(repo: &Repo, pr_ref: &str) -> Result<Source, ReviewError> {
     let mut source = commits_source(repo, &pr.base_ref_oid, &pr.head_ref_oid, label).await?;
     source.pr_state = pr_state_of(&pr.state, pr.is_draft);
     source.pr_url = pr.url.clone();
-    let (context, approved) = pr_page_of(repo, &pr).await;
-    source.context = context;
-    source.pr_approved = approved;
+    source.pr_head = pr.head_ref_oid.clone();
+    let page = pr_page_of(repo, &pr).await;
+    source.context = page.context;
+    source.pr_body = page.body;
+    source.pr_approved = page.approved;
     Ok(source)
 }
 
-/// What the PR's page says besides its diff: the text for the model, and whether the signed-in
-/// account already approves the PR. Best effort, empty and unknown when `gh` cannot say (the
-/// review does not depend on it).
-async fn pr_page_of(repo: &Repo, pr: &PrView) -> (String, Option<bool>) {
+/// What the PR's page says besides its diff: the text for the model, the description to show, and
+/// whether the signed-in account already approves the PR. Best effort, empty and unknown when `gh`
+/// cannot say (the review does not depend on it).
+struct PrPage {
+    context: String,
+    body: String,
+    approved: Option<bool>,
+}
+
+async fn pr_page_of(repo: &Repo, pr: &PrView) -> PrPage {
     let url = pr.url.as_str();
     let view = [
         "pr",
@@ -943,14 +1054,42 @@ async fn pr_page_of(repo: &Repo, pr: &PrView) -> (String, Option<bool>) {
     ];
     let (extras, inline, me) = tokio::join!(
         gh_json::<PrExtras>(&repo.top, &view),
-        inline_comments(&repo.top, url, pr.number),
+        inline_comments(&repo.top, url),
         signed_in_login(&repo.top, url),
     );
     let approved = match (&extras, &me) {
         (Some(x), Some(me)) => Some(approves(&x.reviews, me)),
         _ => None,
     };
-    (pr_context(&extras.unwrap_or_default(), &inline), approved)
+    let extras = extras.unwrap_or_default();
+    PrPage {
+        context: pr_context(&extras, &inline),
+        body: shown_body(&extras.body),
+        approved,
+    }
+}
+
+/// The most of a description the window shows.
+const BODY_MAX: usize = 20_000;
+
+/// A description for display: line ends made `\n`, the HTML comments of a PR template (which a
+/// reader never sees on GitHub) dropped, blank edges trimmed, and cut to `BODY_MAX` characters.
+fn shown_body(body: &str) -> String {
+    let mut text = body.replace("\r\n", "\n").replace('\r', "\n");
+    while let Some(start) = text.find("<!--") {
+        match text[start..].find("-->") {
+            Some(len) => text.replace_range(start..start + len + 3, ""),
+            None => {
+                text.truncate(start);
+                break;
+            }
+        }
+    }
+    let text = text.trim();
+    match text.char_indices().nth(BODY_MAX) {
+        Some((cut, _)) => format!("{}…", text[..cut].trim_end()),
+        None => text.to_string(),
+    }
 }
 
 /// The host of a PR page link (`https://host/o/r/pull/1`).
@@ -1010,19 +1149,30 @@ async fn gh_json<T: serde::de::DeserializeOwned>(dir: &Path, args: &[&str]) -> O
 }
 
 /// The comments left on lines of the PR's diff (the first page, 100 of them at most).
-async fn inline_comments(dir: &Path, pr_url: &str, number: u64) -> Vec<InlineComment> {
-    let Some((repo_url, _)) = pr_url.rsplit_once("/pull/") else {
+async fn inline_comments(dir: &Path, pr_url: &str) -> Vec<InlineComment> {
+    let Some((host, pull)) = pr_endpoint(pr_url) else {
         return Vec::new();
     };
-    let mut parts = repo_url.rsplit('/');
-    let (Some(name), Some(owner), Some(host)) = (parts.next(), parts.next(), host_of(pr_url))
-    else {
-        return Vec::new();
-    };
-    let path = format!("repos/{owner}/{name}/pulls/{number}/comments?per_page=100");
+    let path = format!("{pull}/comments?per_page=100");
     gh_json(dir, &["api", "--hostname", host, &path])
         .await
         .unwrap_or_default()
+}
+
+/// A PR page link (`https://host/owner/repo/pull/7`) as `gh api` wants it: the host, and the PR's
+/// REST path (`repos/owner/repo/pulls/7`).
+fn pr_endpoint(pr_url: &str) -> Option<(&str, String)> {
+    let (repo_url, rest) = pr_url.rsplit_once("/pull/")?;
+    let number: u64 = rest.split(['/', '?', '#']).next()?.parse().ok()?;
+    let mut parts = repo_url.rsplit('/');
+    let (name, owner) = (parts.next()?, parts.next()?);
+    if name.is_empty() || owner.is_empty() {
+        return None;
+    }
+    Some((
+        host_of(pr_url)?,
+        format!("repos/{owner}/{name}/pulls/{number}"),
+    ))
 }
 
 /// What a prompt carries of a PR's page. Each piece is cut short, and the whole is cut at
@@ -1283,8 +1433,10 @@ async fn build_review(repo: Repo, src: Source) -> Result<Review, ReviewError> {
     let Source {
         label,
         context,
+        pr_body,
         pr_state,
         pr_url,
+        pr_head,
         pr_approved,
         old_rev,
         new_side,
@@ -1330,8 +1482,10 @@ async fn build_review(repo: Repo, src: Source) -> Result<Review, ReviewError> {
         source_label: label,
         pr_state,
         pr_url,
+        pr_head,
         pr_approved,
         context,
+        pr_body,
         files,
         hidden,
         diffs: DiffSource {
@@ -1941,6 +2095,21 @@ mod tests {
     }
 
     #[test]
+    fn a_description_is_shown_without_template_comments_and_is_cut() {
+        assert_eq!(shown_body(""), "");
+        assert_eq!(
+            shown_body("<!-- fill me -->\r\n## Why\r\nBecause.<!-- a\nb -->\n\n"),
+            "## Why\nBecause."
+        );
+        // An unclosed comment hides the rest, like GitHub.
+        assert_eq!(shown_body("Keep\n<!-- never closed\nlost"), "Keep");
+        let long = "é".repeat(BODY_MAX + 5);
+        let got = shown_body(&long);
+        assert_eq!(got.chars().count(), BODY_MAX + 1);
+        assert!(got.ends_with('…'));
+    }
+
+    #[test]
     fn the_context_is_cut_and_keeps_the_latest_comments() {
         let comments: Vec<PrComment> = (0..PR_COMMENTS + 5)
             .map(|i| PrComment {
@@ -2009,6 +2178,95 @@ mod tests {
                 approve_pr(Path::new("/"), url).await,
                 Err(ReviewError::Failed(_))
             ));
+        }
+    }
+
+    #[test]
+    fn a_pr_link_gives_the_host_and_the_rest_path() {
+        assert_eq!(
+            pr_endpoint("https://github.com/o/r/pull/7"),
+            Some(("github.com", "repos/o/r/pulls/7".to_string()))
+        );
+        assert_eq!(
+            pr_endpoint("https://ghe.corp.example/team/repo/pull/12/files?x=1#y"),
+            Some(("ghe.corp.example", "repos/team/repo/pulls/12".to_string()))
+        );
+        for bad in [
+            "",
+            "nonsense",
+            "https://github.com/o/r/pull/x",
+            "https://github.com/o/r",
+        ] {
+            assert_eq!(pr_endpoint(bad), None, "{bad}");
+        }
+    }
+
+    #[test]
+    fn what_github_refuses_a_comment_for_is_read_from_its_answer() {
+        assert_eq!(
+            api_error_text(
+                r#"{"message":"Unprocessable Entity","errors":["pull_request_review_thread.line must be part of the diff"],"status":"422"}"#
+            )
+            .as_deref(),
+            Some("Unprocessable Entity: pull_request_review_thread.line must be part of the diff")
+        );
+        assert_eq!(
+            api_error_text(r#"{"message":"Validation Failed","errors":[{"message":"bad path"}]}"#)
+                .as_deref(),
+            Some("Validation Failed: bad path")
+        );
+        assert_eq!(
+            api_error_text(r#"{"message":"Not Found"}"#).as_deref(),
+            Some("Not Found")
+        );
+        assert_eq!(api_error_text(""), None);
+        assert_eq!(api_error_text("not json"), None);
+    }
+
+    #[tokio::test]
+    async fn a_comment_is_refused_before_gh_when_anything_is_off() {
+        let ok = LineComment {
+            url: "https://github.com/o/r/pull/7".into(),
+            head: "a".repeat(40),
+            path: "src/a.rs".into(),
+            line: 3,
+            body: "text".into(),
+        };
+        let bad = [
+            LineComment {
+                url: "--web".into(),
+                ..ok.clone()
+            },
+            LineComment {
+                url: "https://github.com/o/r".into(),
+                ..ok.clone()
+            },
+            LineComment {
+                head: "main".into(),
+                ..ok.clone()
+            },
+            LineComment {
+                path: String::new(),
+                ..ok.clone()
+            },
+            LineComment {
+                line: 0,
+                ..ok.clone()
+            },
+            LineComment {
+                body: "  \n".into(),
+                ..ok.clone()
+            },
+        ];
+        // Rejected before any `gh` runs: nothing reaches GitHub from a test.
+        for c in &bad {
+            assert!(
+                matches!(
+                    post_line_comment(Path::new("/"), c).await,
+                    Err(ReviewError::Failed(_))
+                ),
+                "{c:?}"
+            );
         }
     }
 

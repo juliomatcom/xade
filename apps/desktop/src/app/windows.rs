@@ -107,7 +107,7 @@ impl App {
             WindowKind::Database => self.database.is_some(),
             WindowKind::Usage => self.usage.is_some(),
             WindowKind::Git => self.git_window.is_some(),
-            WindowKind::PrReviewer => self.pr_reviewer_window.is_some(),
+            WindowKind::PrReviewer(id) => self.pr_reviewer_windows.contains_key(&id),
         }
     }
 
@@ -129,7 +129,7 @@ impl App {
             WindowKind::Database => Some(Saved::Database),
             WindowKind::Usage => Some(Saved::Usage),
             WindowKind::Git => Some(Saved::Git),
-            WindowKind::PrReviewer => Some(Saved::PrReviewer),
+            WindowKind::PrReviewer(_) => Some(Saved::PrReviewer),
             WindowKind::Guide => None,
         }
     }
@@ -250,7 +250,7 @@ impl App {
                 WindowKind::Database => self.close_database(),
                 WindowKind::Usage => self.close_usage(),
                 WindowKind::Git => self.close_git_window(),
-                WindowKind::PrReviewer => self.close_pr_reviewer_window(),
+                WindowKind::PrReviewer(id) => self.close_pr_reviewer_window(id),
             }
         }
         if let Some(id) = first_dirty {
@@ -585,7 +585,7 @@ impl App {
                     | WindowKind::Database
                     | WindowKind::Usage
                     | WindowKind::Git
-                    | WindowKind::PrReviewer,
+                    | WindowKind::PrReviewer(_),
                 )
                 | None => {}
             }

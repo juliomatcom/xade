@@ -9,9 +9,12 @@ use crate::app::App;
 use crate::chat::conversation;
 use crate::settings::theme;
 use crate::windows::pr_reviewer::{AiChoice, AiJob};
+use crate::windows::pr_reviewer_window::PrReviewerId;
 
 /// The open dialog: `job` by `provider`, with the choice made so far.
 pub struct PrAiModal {
+    /// The window that asked.
+    pub window: PrReviewerId,
     pub job: AiJob,
     pub provider: ProviderId,
     pub model_id: String,
@@ -20,7 +23,7 @@ pub struct PrAiModal {
 
 impl App {
     /// Opens the dialog for `job` by `provider`, on the choice saved for reviews.
-    pub fn open_pr_ai_modal(&mut self, job: AiJob, provider: ProviderId) {
+    pub fn open_pr_ai_modal(&mut self, window: PrReviewerId, job: AiJob, provider: ProviderId) {
         let Some(p) = self.provider(provider) else {
             return;
         };
@@ -31,6 +34,7 @@ impl App {
             self.review_prefs.get(&provider),
         );
         self.pr_ai_modal = Some(PrAiModal {
+            window,
             job,
             provider,
             model_id,
@@ -45,11 +49,11 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
     let Some(modal) = app.pr_ai_modal.as_ref() else {
         return;
     };
-    let (job, provider) = (modal.job.clone(), modal.provider);
+    let (window, job, provider) = (modal.window, modal.job.clone(), modal.provider);
     let t = &crate::i18n::t().windows;
     let line = app
-        .pr_reviewer_window
-        .as_ref()
+        .pr_reviewer_windows
+        .get(&window)
         .and_then(|w| w.review.review.as_ref())
         .map(|r| match &job {
             AiJob::Triage => (t.pr_ai_dialog_triage)(
@@ -106,6 +110,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
         let (model_id, effort) = (modal.model_id.clone(), modal.effort);
         app.pr_ai_modal = None;
         app.run_pr_ai(
+            window,
             job,
             AiChoice {
                 provider,

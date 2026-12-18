@@ -312,28 +312,44 @@ fn verdict_view(ui: &mut Ui, state: &mut PrReviewerState, v: &FileVerdict) {
         &(t.pr_findings_title)(v.findings.len()),
     );
     for i in page {
-        if let Some(line) = finding_row(ui, state, &v.path, i, &v.findings[i]) {
+        let row = finding_row(ui, state, &v.path, i, &v.findings[i]);
+        if let Some(line) = row.picked {
             state.focus = Some(Focus {
                 path: v.path.clone(),
                 line,
                 scroll: true,
             });
         }
+        if let (true, Some(line)) = (row.comment, v.findings[i].line) {
+            state.open_comment(&v.path, line, &v.findings[i].text);
+        }
     }
 }
 
-/// One numbered finding; returns its line when the row was clicked and the finding has one.
+/// What a finding's row was asked: its line when the row was clicked and it has one, and whether
+/// its comment icon was.
+struct FindingRow {
+    picked: Option<usize>,
+    comment: bool,
+}
+
+/// One numbered finding. With a line, on a PR, its comment icon sits at the right edge.
 fn finding_row(
     ui: &mut Ui,
     state: &PrReviewerState,
     path: &str,
     index: usize,
     f: &Finding,
-) -> Option<usize> {
+) -> FindingRow {
     let t = &i18n::t().windows;
     let color = ai_ui::severity_color(f.severity);
     let focused = f.line.is_some() && focused_line(state, path) == f.line;
+    let commentable = f.line.is_some() && state.can_comment();
+    let full = ui.available_width();
     let row = ui.horizontal_top(|ui| {
+        if commentable {
+            ui.set_max_width(full - super::comment::ROOM);
+        }
         let (chip, _) = ui.allocate_exact_size(vec2(16.0, 16.0), Sense::hover());
         ui.painter().rect_filled(chip, 0.0, color);
         ui.painter().text(
@@ -352,8 +368,21 @@ fn finding_row(
             ui.add(egui::Label::new(&f.text).wrap());
         });
     });
-    let rect = row.response.rect;
-    let line = f.line?;
+    let rect = if commentable {
+        Rect::from_min_size(
+            row.response.rect.min,
+            vec2(full, row.response.rect.height()),
+        )
+    } else {
+        row.response.rect
+    };
+    let none = FindingRow {
+        picked: None,
+        comment: false,
+    };
+    let Some(line) = f.line else {
+        return none;
+    };
     let id = ui.scope_id().with(("pr_finding", path, index));
     let resp = ui
         .interact(rect, id, Sense::click())
@@ -366,7 +395,16 @@ fn finding_row(
         ui.painter()
             .rect_filled(rect, 0.0, theme::text().gamma_multiply(0.06));
     }
-    resp.clicked().then_some(line)
+    let picked = resp.clicked().then_some(line);
+    // After the row's own click area, so the icon is the one under the pointer.
+    let comment = commentable
+        && super::comment::button(
+            ui,
+            rect,
+            id.with("comment"),
+            state.is_posted(path, line, &f.text),
+        );
+    FindingRow { picked, comment }
 }
 
 fn diff_body(ui: &mut Ui, rect: Rect, state: &mut PrReviewerState, path: &str) {

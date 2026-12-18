@@ -36,6 +36,7 @@ pub const TERMINAL: &str = PROVIDERS;
 pub const GUIDE: &str = "\u{10E0E6}"; // book-open
 pub const HELP: &str = "\u{10E3E8}"; // question
 pub const OPEN_SESSION: &str = "\u{10E17C}"; // chats
+pub const COMMENT: &str = OPEN_SESSION;
 pub const REWIND: &str = "\u{10E1A0}"; // clock-counter-clockwise
 pub const SHORTCUTS: &str = "\u{10E2D8}"; // keyboard
 pub const SETTINGS: &str = "\u{10E270}"; // gear

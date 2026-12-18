@@ -97,8 +97,9 @@ fn open_window(x: &mut Xade) {
 
 fn selected(x: &Xade) -> Option<String> {
     x.ui.state()
-        .pr_reviewer_window
-        .as_ref()
+        .pr_reviewer_windows
+        .values()
+        .next()
         .and_then(|w| w.review.selected.clone())
 }
 
@@ -148,8 +149,9 @@ fn the_pr_reviewer_maps_the_working_tree_and_reviews_a_file() {
     button(&x.ui, w.pr_mark_reviewed).unwrap().click();
     x.wait_for("the mark", |ui| {
         ui.state()
-            .pr_reviewer_window
-            .as_ref()
+            .pr_reviewer_windows
+            .values()
+            .next()
             .is_some_and(|w| w.review.is_reviewed("tests/auth.test.ts"))
     });
     // M takes the mark off again.
@@ -157,8 +159,9 @@ fn the_pr_reviewer_maps_the_working_tree_and_reviews_a_file() {
     assert!(x
         .ui
         .state()
-        .pr_reviewer_window
-        .as_ref()
+        .pr_reviewer_windows
+        .values()
+        .next()
         .is_some_and(|w| !w.review.is_reviewed("tests/auth.test.ts")));
 
     // The divider between the treemap and the panel drags; it stops at the panel's minimum.
@@ -167,8 +170,9 @@ fn the_pr_reviewer_maps_the_working_tree_and_reviews_a_file() {
     x.drag(egui::pos2(edge, y), egui::pos2(edge - 120.0, y));
     let split =
         x.ui.state()
-            .pr_reviewer_window
-            .as_ref()
+            .pr_reviewer_windows
+            .values()
+            .next()
             .unwrap()
             .review
             .split_x;
@@ -190,8 +194,9 @@ fn the_ai_review_rates_the_files_and_reviews_one_in_depth() {
     assert!(x.prompts().is_empty(), "opening and analyzing ask no model");
     let ai = |x: &Xade| {
         x.ui.state()
-            .pr_reviewer_window
-            .as_ref()
+            .pr_reviewer_windows
+            .values()
+            .next()
             .map(|w| w.review.ai.epoch)
     };
     assert!(ai(&x).is_some());
@@ -225,8 +230,9 @@ fn the_ai_review_rates_the_files_and_reviews_one_in_depth() {
     );
     let verdicts = |x: &Xade| {
         x.ui.state()
-            .pr_reviewer_window
-            .as_ref()
+            .pr_reviewer_windows
+            .values()
+            .next()
             .map(|w| w.review.verdicts.len())
     };
     assert_eq!(verdicts(&x), Some(4), "every file got a verdict");
@@ -270,8 +276,9 @@ fn the_ai_review_rates_the_files_and_reviews_one_in_depth() {
     x.settle();
     let focus =
         x.ui.state()
-            .pr_reviewer_window
-            .as_ref()
+            .pr_reviewer_windows
+            .values()
+            .next()
             .and_then(|w| w.review.focus.clone());
     assert_eq!(
         focus.map(|f| (f.path, f.line)),
@@ -342,21 +349,23 @@ fn pr_reviewer_screenshot() {
     });
     x.wait_until("every batch", |x| {
         x.ui.state()
-            .pr_reviewer_window
-            .as_ref()
+            .pr_reviewer_windows
+            .values()
+            .next()
             .is_some_and(|w| w.review.ai.triage.is_none())
     });
     // The first file in review order that has lines on the new side.
     x.ui.state_mut()
-        .pr_reviewer_window
-        .as_mut()
+        .pr_reviewer_windows
+        .values_mut()
+        .next()
         .unwrap()
         .review
         .selected = None;
     loop {
         x.press(Modifiers::NONE, Key::J);
         let deleted = {
-            let w = x.ui.state().pr_reviewer_window.as_ref().unwrap();
+            let w = x.ui.state().pr_reviewer_windows.values().next().unwrap();
             let sel = w.review.selected.clone().unwrap();
             let file = w.review.review.as_ref().unwrap().file(&sel).unwrap();
             format!("{:?}", file.status) == "Deleted"

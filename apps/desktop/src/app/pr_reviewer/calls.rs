@@ -93,6 +93,7 @@ async fn ask_model(
 /// What a call needs of the app, copied out so the task owns it.
 #[derive(Clone)]
 struct Call {
+    id: PrReviewerId,
     review: Arc<Review>,
     choice: AiChoice,
     epoch: u64,
@@ -135,6 +136,7 @@ impl Call {
         )
         .await;
         self.bridge.send(UiMsg::PrAiTriage {
+            id: self.id,
             epoch: self.epoch,
             reviewer: self.reviewer(),
             result,
@@ -145,6 +147,7 @@ impl Call {
     async fn file(&self, path: String) {
         let result = self.file_verdict(&path).await;
         self.bridge.send(UiMsg::PrAiFile {
+            id: self.id,
             epoch: self.epoch,
             reviewer: self.reviewer(),
             path,
@@ -185,10 +188,11 @@ impl PrTasks {
 
 impl App {
     /// The call's inputs, or `None` when there is nothing to review.
-    fn pr_call(&self) -> Option<Call> {
-        let w = self.pr_reviewer_window.as_ref()?;
+    fn pr_call(&self, id: PrReviewerId) -> Option<Call> {
+        let w = self.pr_reviewer_windows.get(&id)?;
         let review = w.review.review.clone().filter(|r| !r.files.is_empty())?;
         Some(Call {
+            id,
             review: Arc::new(review),
             choice: w.review.ai.choice.clone()?,
             epoch: w.review.ai.epoch,
@@ -198,43 +202,44 @@ impl App {
     }
 
     /// Runs `job` on `choice` (the model the dialog picked, or the window's last one).
-    pub fn run_pr_ai(&mut self, job: AiJob, choice: AiChoice) {
-        if let Some(w) = self.pr_reviewer_window.as_mut() {
+    pub fn run_pr_ai(&mut self, id: PrReviewerId, job: AiJob, choice: AiChoice) {
+        if let Some(w) = self.pr_reviewer_windows.get_mut(&id) {
             w.review.ai.choice = Some(choice);
         }
         match job {
-            AiJob::Triage => self.start_pr_triage(),
-            AiJob::File(path) => self.start_pr_files(vec![path]),
+            AiJob::Triage => self.start_pr_triage(id),
+            AiJob::File(path) => self.start_pr_files(id, vec![path]),
         }
     }
 
     /// The triage: one call with the whole change, like the review of a conversation's changes.
-    fn start_pr_triage(&mut self) {
-        let Some(call) = self.pr_call() else {
+    fn start_pr_triage(&mut self, id: PrReviewerId) {
+        let Some(call) = self.pr_call(id) else {
             return;
         };
         let batches = ai::triage_batches(&call.review);
         let Some(batch) = batches.into_iter().next() else {
             return;
         };
-        let Some(w) = self.pr_reviewer_window.as_mut() else {
+        let Some(w) = self.pr_reviewer_windows.get_mut(&id) else {
             return;
         };
         w.review.begin_triage(1);
-        if let Some(old) = self.pr_tasks.triage.take() {
+        let tasks = self.pr_tasks.entry(id).or_default();
+        if let Some(old) = tasks.triage.take() {
             old.abort();
         }
-        self.pr_tasks.triage = Some(self.rt.spawn(async move {
+        tasks.triage = Some(self.rt.spawn(async move {
             call.triage(&batch).await;
         }));
     }
 
     /// Full reviews of `paths`, a few at a time.
-    fn start_pr_files(&mut self, paths: Vec<String>) {
-        let Some(call) = self.pr_call() else {
+    fn start_pr_files(&mut self, id: PrReviewerId, paths: Vec<String>) {
+        let Some(call) = self.pr_call(id) else {
             return;
         };
-        let Some(w) = self.pr_reviewer_window.as_mut() else {
+        let Some(w) = self.pr_reviewer_windows.get_mut(&id) else {
             return;
         };
         let paths: Vec<String> = paths
@@ -245,8 +250,9 @@ impl App {
             return;
         }
         let paths = Arc::new(paths);
-        self.pr_tasks.files.retain(|h| !h.is_finished());
-        self.pr_tasks.files.push(self.rt.spawn(async move {
+        let tasks = self.pr_tasks.entry(id).or_default();
+        tasks.files.retain(|h| !h.is_finished());
+        tasks.files.push(self.rt.spawn(async move {
             run_pool(paths.len(), false, FILES_PARALLEL, |i| {
                 let (call, path) = (call.clone(), paths[i].clone());
                 async move { call.file(path).await }
@@ -255,33 +261,37 @@ impl App {
         }));
     }
 
-    /// Stops every AI call of the window.
-    pub fn cancel_pr_ai(&mut self) {
-        if let Some(w) = self.pr_reviewer_window.as_mut() {
+    /// Stops every AI call of window `id`.
+    pub fn cancel_pr_ai(&mut self, id: PrReviewerId) {
+        if let Some(w) = self.pr_reviewer_windows.get_mut(&id) {
             w.review.cancel_ai();
         }
-        self.pr_tasks.abort_ai();
+        if let Some(tasks) = self.pr_tasks.get_mut(&id) {
+            tasks.abort_ai();
+        }
     }
 
     pub(in crate::app) fn on_pr_ai_triage(
         &mut self,
+        id: PrReviewerId,
         epoch: u64,
         reviewer: Reviewer,
         result: Result<Triage, String>,
     ) {
-        if let Some(w) = self.pr_reviewer_window.as_mut() {
+        if let Some(w) = self.pr_reviewer_windows.get_mut(&id) {
             w.review.finish_triage(epoch, reviewer, result);
         }
     }
 
     pub(in crate::app) fn on_pr_ai_file(
         &mut self,
+        id: PrReviewerId,
         epoch: u64,
         reviewer: Reviewer,
         path: String,
         result: Result<FileVerdict, String>,
     ) {
-        if let Some(w) = self.pr_reviewer_window.as_mut() {
+        if let Some(w) = self.pr_reviewer_windows.get_mut(&id) {
             w.review.finish_file(epoch, &path, reviewer, result);
         }
     }

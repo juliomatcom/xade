@@ -153,8 +153,9 @@ pub enum UiMsg {
         rel: String,
         result: Result<DiffData, String>,
     },
-    /// The result of a PR Reviewer run; `gen` is the generation of the window's `start`.
+    /// The result of a PR Reviewer run of window `id`; `gen` is the generation of its `start`.
     PrReviewResult {
+        id: crate::windows::pr_reviewer_window::PrReviewerId,
         gen: u64,
         result: Result<
             crate::workspace::pr_reviewer::Review,
@@ -163,18 +164,21 @@ pub enum UiMsg {
     },
     /// The diff of one file of the PR Reviewer's review; `gen` is the generation of its run.
     PrDiffResult {
+        id: crate::windows::pr_reviewer_window::PrReviewerId,
         gen: u64,
         path: String,
         result: Result<DiffData, String>,
     },
     /// One batch of the PR Reviewer's AI triage; dropped unless `epoch` is still the window's.
     PrAiTriage {
+        id: crate::windows::pr_reviewer_window::PrReviewerId,
         epoch: u64,
         reviewer: (xade_core::ProviderId, String),
         result: Result<crate::workspace::pr_reviewer::ai::Triage, String>,
     },
     /// The AI review of one file of the PR Reviewer; dropped unless `epoch` is still the window's.
     PrAiFile {
+        id: crate::windows::pr_reviewer_window::PrReviewerId,
         epoch: u64,
         reviewer: (xade_core::ProviderId, String),
         path: String,
@@ -182,11 +186,21 @@ pub enum UiMsg {
     },
     /// How the approval of a PR sent from the PR Reviewer ended.
     PrApproved {
+        id: crate::windows::pr_reviewer_window::PrReviewerId,
         url: String,
+        result: Result<(), crate::workspace::pr_reviewer::ReviewError>,
+    },
+    /// How posting a comment on a line of a PR from the PR Reviewer ended.
+    PrCommentPosted {
+        id: crate::windows::pr_reviewer_window::PrReviewerId,
+        url: String,
+        path: String,
+        line: usize,
         result: Result<(), crate::workspace::pr_reviewer::ReviewError>,
     },
     /// The branches the PR Reviewer's source picker offers.
     PrReviewBranches {
+        id: crate::windows::pr_reviewer_window::PrReviewerId,
         gen: u64,
         branches: crate::workspace::pr_reviewer::BranchList,
     },

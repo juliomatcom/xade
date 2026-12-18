@@ -3,6 +3,7 @@
 //! host answers with `start` / `finish` / `finish_diff`.
 
 mod ai_ui;
+mod comment;
 mod panel;
 mod state;
 mod stats;
@@ -10,6 +11,7 @@ mod summary;
 mod treemap_view;
 
 use egui::{vec2, Align, Key, Layout, Rect, RichText, Sense, Ui, UiBuilder};
+use egui_commonmark::CommonMarkCache;
 use xade_core::ProviderId;
 
 pub use state::{AiChoice, Approval, PrReviewerState, Reviewer, SourceMode};
@@ -18,6 +20,7 @@ use crate::i18n;
 use crate::settings::theme;
 use crate::ui::splitter::{self, Axis, Drag};
 use crate::ui::{controls, icons};
+use crate::workspace::pr_reviewer::source::LineComment;
 use crate::workspace::pr_reviewer::{CompareSpec, ReviewError};
 
 const STRIP_H: f32 = 40.0;
@@ -73,6 +76,8 @@ pub enum ViewAction {
     AskInChat(String),
     /// Send the user's approval to the PR at this link, once they confirmed it.
     ApprovePr(String),
+    /// Post this comment on a line of the PR, once the user wrote it in the popup and pressed Post.
+    PostComment(LineComment),
 }
 
 /// The words of a run's error.
@@ -103,10 +108,12 @@ pub fn show(
     state: &mut PrReviewerState,
     focused: bool,
     opts: &Opts,
+    md: &mut CommonMarkCache,
 ) -> Option<ViewAction> {
     let strip = source_strip(ui, state, opts);
-    let body = body(ui, state, focused, opts, strip.is_none());
-    strip.or(body)
+    let body = body(ui, state, focused, opts, md, strip.is_none());
+    let popup = comment::popup(ui.ctx(), ui.make_persistent_id("pr_comment"), state);
+    strip.or(body).or(popup)
 }
 
 fn source_strip(ui: &mut Ui, state: &mut PrReviewerState, opts: &Opts) -> Option<ViewAction> {
@@ -296,6 +303,7 @@ fn body(
     state: &mut PrReviewerState,
     focused: bool,
     opts: &Opts,
+    md: &mut CommonMarkCache,
     can_ask: bool,
 ) -> Option<ViewAction> {
     let t = &i18n::t().windows;
@@ -311,7 +319,7 @@ fn body(
         Some(_) => {}
     }
     stats::show(ui, state);
-    let banner = summary::show(ui, state, opts);
+    let banner = summary::show(ui, state, opts, md);
     let (body, _) = ui.allocate_exact_size(ui.available_size(), Sense::hover());
     let total = body.width();
     // The file panel is there while a file is selected; closing it gives the map the whole width.
