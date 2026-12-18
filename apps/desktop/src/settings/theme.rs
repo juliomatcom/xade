@@ -181,34 +181,41 @@ macro_rules! palette {
 }
 
 palette! {
-    bg_app = "#0f1216", "#e8eaed";
-    /// Left sidebar fill.
-    bg_sidebar = "#161a20", "#dcdfe3";
-    /// Bottom status bar fill.
-    bg_status = "#161a20", "#dcdfe3";
+    /// The canvas behind the panes, the sidebar panel, the top bar and the status bar.
+    bg_app = "#0c0d0f", "#e3e5e9";
+    /// Left sidebar panel fill.
+    bg_sidebar = "#131417", "#eff1f3";
+    /// Bottom status bar fill: the canvas.
+    bg_status = "#0c0d0f", "#e3e5e9";
     bg_panel = "#161a20", "#d8dce1";
     /// Session window frame and body.
-    bg_window = "#141313", "#f3f4f6";
+    bg_window = "#17181b", "#f7f8fa";
     /// Selected toggles, targets and text: a jade tint.
     bg_selected = "#0b4a39", "#c9e6da";
     /// Faint fill of a selected row in the sidebar: the workspace and the focused file.
     bg_row_selected = "#10b98124", "#05966924";
     /// File (editor) window frame and body: a step further from the surroundings than
     /// `bg_window`.
-    bg_file = "#0f0e0e", "#f1f2f4";
-    bg_raised = "#1f1e1e", "#ffffff";
+    bg_file = "#131416", "#f3f4f6";
+    /// Inputs, the message box, chips and popups.
+    bg_raised = "#1d1e22", "#ffffff";
     /// Hover fill, one step away from `bg_raised` and `bg_button`.
-    bg_hover = "#2a2828", "#d3d8df";
-    /// Fill of a button at rest.
-    bg_button = "#1f1e1e", "#ffffff";
+    bg_hover = "#26272c", "#dde1e6";
+    /// Fill of a chip-like button at rest (dropdown triggers, toggles).
+    bg_button = "#1d1e22", "#ffffff";
+    /// The active tab pill and the selected segment of a segmented control: a translucent lift
+    /// over whatever it sits on.
+    bg_active = "#ffffff14", "#0000000f";
     /// Faint fill behind inline code.
     bg_code_inline = "#ffffff12", "#0000000f";
     /// Tool and command cards and code blocks in the chat: darker than the window around them.
-    bg_terminal = "#0d0c0c", "#e6e8ec";
-    border = "#2e2c2c", "#c0c5cd";
+    bg_terminal = "#111214", "#eceef1";
+    /// Hairlines and the borders of modals and menus.
+    border = "#ffffff17", "#c0c5cd";
     /// Border of the message input: clearly visible against `bg_hover`.
-    border_strong = "#4a4848", "#8d949f";
+    border_strong = "#3a3b41", "#8d949f";
     /// High-contrast outline of the user's message bubbles.
+    #[allow(dead_code)] // Kept for user themes and docs after the bubbles dropped their outline.
     border_light = "#bfb9b9", "#9aa1ab";
     text = "#d6dae1", "#161a1f";
     text_muted = "#8a93a1", "#4a535e";
@@ -237,14 +244,14 @@ palette! {
     /// Find (Cmd+F) in chats: the tint behind the current message only.
     find_block = "#cdf3e02a", "#05966924";
     /// Markers for spaces and tabs in file windows (when `show_whitespace` is on): barely there.
-    whitespace = "#3a3838", "#bcc1ca";
+    whitespace = "#34353a", "#bcc1ca";
     /// The line the cursor is on in file windows: a faint band across the text.
     current_line = "#ffffff0d", "#0000000b";
     diff_add_bg = "#1a3d2a", "#c9e9d2";
     diff_del_bg = "#4b1d22", "#f2d1ce";
     /// Model-to-model broadcast container fill and border in Multi-Session views.
     broadcast_bg = "#141d29", "#dae5f5";
-    broadcast_border = "#2e4d70", "#7ca2d4";
+    broadcast_border = "#2a4463", "#7ca2d4";
     /// Behind SVGs in chat and canvases in the browser: dark strokes and text stay readable.
     media_bg = "#ffffff", "#ffffff";
     claude = "#d97757", "#a14726";
@@ -263,28 +270,49 @@ palette! {
 pub const QR_LIGHT: Color32 = Color32::WHITE;
 pub const QR_DARK: Color32 = Color32::BLACK;
 
-/// Corner radius of buttons and dropdown triggers; windows, panels, menus and other inputs are
-/// square.
-pub const BUTTON_RADIUS: u8 = 7;
+/// Corner radii, one scale (`conventions.md`): modals, menus, popups and chart marks stay square.
+/// Chips, badges and tab pills.
+pub const CHIP_RADIUS: u8 = 8;
+/// Buttons, dropdown triggers and segmented controls.
+pub const BUTTON_RADIUS: u8 = 8;
+/// Text inputs, tool rows, cards, code blocks and media.
+pub const CARD_RADIUS: u8 = 10;
+/// The message box: wider than the buttons it holds.
+pub const MESSAGE_BOX_RADIUS: u8 = 14;
+/// Panes and the sidebar panel.
+pub const PANE_RADIUS: u8 = 14;
 
-/// Corner radius of the message box: wider than the buttons it holds.
-pub const MESSAGE_BOX_RADIUS: u8 = 10;
+/// A pane child's fill along the pane's bottom edge: rounded only where the pane is, inside its
+/// 1 pt ring.
+pub fn pane_bottom_radius() -> CornerRadius {
+    CornerRadius {
+        nw: 0,
+        ne: 0,
+        sw: PANE_RADIUS - 1,
+        se: PANE_RADIUS - 1,
+    }
+}
 
 /// Class of a button drawn as a list row: square, with a faint fill when selected.
 pub const ROW_CLASS: ClassName = ClassName::from_static("xade::row");
 
-/// Class of a Stop button: outlined in `danger`, filled faintly under the pointer.
+/// Class of a ghost icon button: no fill at rest, the hover fill under the pointer and the active
+/// fill while pressed.
+pub const GHOST_CLASS: ClassName = ClassName::from_static("xade::ghost");
+
+/// Class of a Stop button: a faint danger tint, without an outline.
 pub const STOP_CLASS: ClassName = ClassName::from_static("xade::stop");
 
-/// Class of a guest-review Stop button: outlined in `warn`, filled faintly under the pointer.
+/// Class of a guest-review Stop button: a faint warn tint, without an outline.
 pub const WARN_STOP_CLASS: ClassName = ClassName::from_static("xade::warn_stop");
 
-/// Class of a secondary action button (Fork, Continue as multi-session): a jade tint with a
-/// soft outline, the accent fill under the pointer.
+/// Class of a secondary action button (Fork, Continue as multi-session): the neutral button
+/// fill at rest and the hover fill under the pointer, without an outline.
 pub const SECONDARY_CLASS: ClassName = ClassName::from_static("xade::secondary");
 
-/// egui's button look, rounded and without an outline at rest. Buttons are styled here, not
-/// through the widget visuals, which text inputs and menus share.
+/// egui's button look, rounded. Text buttons are filled chips at rest; the light preset and
+/// modals add an outline where the fill would vanish. Buttons are styled here, not through the
+/// widget visuals, which text inputs and menus share.
 struct ButtonLook;
 
 impl StyleProvider<ButtonStyle> for ButtonLook {
@@ -326,38 +354,36 @@ impl StyleProvider<ButtonStyle> for ButtonLook {
             };
         }
         if args.classes.has_class(ROW_CLASS.as_str()) {
+            frame.corner_radius = CornerRadius::same(BUTTON_RADIUS);
             if args.classes.has_class(Button::CLASS_SELECTED.as_str()) {
                 frame.fill = bg_row_selected();
             }
             return style;
         }
+        if args.classes.has_class(GHOST_CLASS.as_str()) {
+            frame.stroke.color = Color32::TRANSPARENT;
+            frame.fill = if idle {
+                Color32::TRANSPARENT
+            } else if matches!(args.state, WidgetState::Hovered) {
+                bg_hover()
+            } else {
+                bg_active()
+            };
+        }
         if !in_menu {
             frame.corner_radius = CornerRadius::same(BUTTON_RADIUS);
         }
         if args.classes.has_class(STOP_CLASS.as_str()) {
-            frame.stroke.color = danger();
-            frame.fill = if idle {
-                Color32::TRANSPARENT
-            } else {
-                danger().gamma_multiply(0.16)
-            };
+            frame.stroke.color = Color32::TRANSPARENT;
+            frame.fill = danger().gamma_multiply(if idle { 0.12 } else { 0.2 });
         }
         if args.classes.has_class(WARN_STOP_CLASS.as_str()) {
-            frame.stroke.color = warn();
-            frame.fill = if idle {
-                Color32::TRANSPARENT
-            } else {
-                warn().gamma_multiply(0.16)
-            };
+            frame.stroke.color = Color32::TRANSPARENT;
+            frame.fill = warn().gamma_multiply(if idle { 0.12 } else { 0.2 });
         }
         if args.classes.has_class(SECONDARY_CLASS.as_str()) {
-            if idle {
-                frame.fill = ok_bg();
-                frame.stroke.color = ok().gamma_multiply(0.45);
-            } else {
-                frame.fill = bg_selected();
-                frame.stroke.color = accent();
-            }
+            frame.stroke.color = Color32::TRANSPARENT;
+            frame.fill = if idle { bg_button() } else { bg_hover() };
         }
         style
     }
@@ -480,7 +506,8 @@ fn visuals(mode: Mode) -> Visuals {
         &mut w.active,
         &mut w.open,
     ] {
-        s.corner_radius = CornerRadius::ZERO;
+        // Inputs, checkboxes and combo boxes; modals and menus stay square (set above).
+        s.corner_radius = CornerRadius::same(BUTTON_RADIUS);
     }
     v
 }
@@ -687,7 +714,7 @@ mod palette_tests {
         }
         let p = Palette::default();
         assert_eq!(p, Palette::preset(Mode::Dark));
-        assert_eq!(to_hex(p.bg_window), "#141313");
+        assert_eq!(to_hex(p.bg_window), "#17181b");
         // File windows sit a step darker than session windows.
         assert!(luminance(p.bg_file) < luminance(p.bg_window));
     }

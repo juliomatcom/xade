@@ -135,44 +135,45 @@ While Computer Use is on, `Ctrl+Alt+Shift+K` (`⌃⌥⇧K` on macOS) works from 
 
 | Key | Dark default | Light default | Used for |
 |---|---|---|---|
-| `bg_app` | `#0f1216` | `#e4e6e9` | Top bar and the app background. |
-| `bg_sidebar` | `#161a20` | `#dfe2e6` | Left sidebar fill. |
-| `bg_status` | `#161a20` | `#dfe2e6` | Bottom status bar fill. |
+| `bg_app` | `#0c0d0f` | `#e3e5e9` | The canvas behind the windows and the sidebar panel; also the top bar. |
+| `bg_sidebar` | `#131417` | `#eff1f3` | The sidebar panel. |
+| `bg_status` | `#0c0d0f` | `#e3e5e9` | Bottom status bar fill (the canvas). |
 | `bg_panel` | `#161a20` | `#d8dce1` | Main panel behind the Home grid. |
-| `bg_window` | `#141313` | `#ebecef` | Session window frame and body. |
-| `bg_selected` | `#0b4a39` | `#b2dccb` | Selected toggles and targets, and the background of selected text: a tint of `accent`. |
+| `bg_window` | `#17181b` | `#f7f8fa` | Session window frame and body. |
+| `bg_selected` | `#0b4a39` | `#c9e6da` | Selected toggles and targets, and the background of selected text: a tint of `accent`. |
 | `bg_row_selected` | `#10b98124` | `#05966924` | The selected workspace and the focused window's file in the sidebar: a faint, translucent fill. |
-| `bg_file` | `#0f0e0e` | `#f1f2f4` | File (editor) window frame and body: a step further from the surroundings than `bg_window`. |
-| `bg_raised` | `#1f1e1e` | `#f1f2f4` | Cards, message bubbles and other raised surfaces. |
-| `bg_hover` | `#2a2828` | `#d3d8df` | Hover fill, one step away from `bg_raised` and `bg_button`. |
-| `bg_button` | `#1f1e1e` | `#ffffff` | Buttons and dropdowns at rest. |
+| `bg_file` | `#131416` | `#f3f4f6` | File (editor) window frame and body: a step further from the surroundings than `bg_window`. |
+| `bg_raised` | `#1d1e22` | `#ffffff` | Inputs, the message box, chips and popups. |
+| `bg_hover` | `#26272c` | `#dde1e6` | Hover fill and the user's message bubbles; one step away from `bg_raised` and `bg_button`. |
+| `bg_button` | `#1d1e22` | `#ffffff` | Chip-like buttons and dropdowns at rest. |
+| `bg_active` | `#ffffff14` | `#0000000f` | The active tab and the selected part of a segmented control: a translucent lift. |
 | `bg_code_inline` | `#ffffff12` | `#0000000f` | Faint fill behind inline code. |
-| `bg_terminal` | `#0d0c0c` | `#dfe2e7` | Tool and command cards and code blocks in the chat: darker than the window around them. |
-| `border` | `#2e2c2c` | `#c0c5cd` | Thin borders around panels, cards and windows. |
-| `border_strong` | `#4a4848` | `#8d949f` | Border of the message input: clearly visible against `bg_hover`. |
-| `border_light` | `#bfb9b9` | `#5e6570` | High-contrast outline of the user's message bubbles. |
+| `bg_terminal` | `#111214` | `#eceef1` | Tool and command cards and code blocks in the chat: darker than the window around them. |
+| `border` | `#ffffff17` | `#c0c5cd` | Hairlines, and the borders of dialogs and menus. |
+| `border_strong` | `#3a3b41` | `#8d949f` | Border of the message input: clearly visible against `bg_hover`. |
+| `border_light` | `#bfb9b9` | `#9aa1ab` | Outline of memory cards. |
 | `text` | `#d6dae1` | `#161a1f` | Main text. |
 | `text_muted` | `#8a93a1` | `#4a535e` | Secondary text: hints, labels and timestamps. |
-| `text_ignored` | `#6f7785` | `#6b737e` | Sidebar names of files and folders that `.gitignore` excludes: dimmer than `text`. |
-| `accent` | `#059669` | `#03684c` | Brand jade; links, the focused window's line, tab underlines and accent text. |
+| `text_ignored` | `#6f7785` | `#5b636e` | Sidebar names of files and folders that `.gitignore` excludes: dimmer than `text`. |
+| `accent` | `#059669` | `#03684c` | Brand jade; links, the focused window's ring and accent text. |
 | `accent_fill` | `#047857` | `#047857` | Fill of primary buttons. |
-| `accent_hover` | `#10b981` | `#34d399` | Hover and active fills of accent widgets. |
+| `accent_hover` | `#10b981` | `#065f46` | Hover and active fills of accent widgets. |
 | `on_accent` | `#ffffff` | `#ffffff` | Text on primary buttons. |
 | `ok` | `#34d399` | `#046b4a` | Success: check marks, the Idle status. |
 | `ok_bg` | `#123b2f` | `#c7e6d8` | Muted fill behind OK-colored text (e.g. Auto: ON), avoiding a glowing solid mint. |
 | `warn` | `#d29922` | `#805000` | Needs approval, steering and files with uncommitted changes. |
 | `warn_bg` | `#3a2d0e` | `#f5e6bf` | Muted fill behind warning-colored text (the Computer Use pill while on). |
-| `danger` | `#f85149` | `#b81e28` | Errors, failed tool calls, destructive buttons and the outlined Stop. |
+| `danger` | `#f85149` | `#b81e28` | Errors, failed tool calls, destructive buttons and the Stop tint. |
 | `cache_fresh` | `#4fae8e` | `#196b4e` | Prompt-cache "N min left" text: a muted jade readable on card fills. |
 | `find_match` | `#cdf3e035` | `#05966938` | Words matched by Cmd+F other than the current one (in a file, or inside the current chat message). Translucent, drawn over the text. |
 | `find_current` | `#34d399` | `#34d399` | The current Cmd+F word, in files and chats: a jade fill with its text redrawn in black. |
 | `find_block` | `#cdf3e02a` | `#05966924` | Cmd+F in a chat: the tint behind the current message (other matching messages are not tinted). |
-| `whitespace` | `#3a3838` | `#bcc1ca` | Markers for spaces and tabs in file windows (when `show_whitespace` is on): barely there. |
+| `whitespace` | `#34353a` | `#bcc1ca` | Markers for spaces and tabs in file windows (when `show_whitespace` is on): barely there. |
 | `current_line` | `#ffffff0d` | `#0000000b` | The line the cursor is on in file windows: a faint band across the text. |
 | `diff_add_bg` | `#1a3d2a` | `#c9e9d2` | Added lines in the diff view. |
 | `diff_del_bg` | `#4b1d22` | `#f2d1ce` | Removed lines in the diff view. |
 | `broadcast_bg` | `#141d29` | `#dae5f5` | Model-to-model broadcast container fill in Multi-Session views. |
-| `broadcast_border` | `#2e4d70` | `#7ca2d4` | Model-to-model broadcast container border in Multi-Session views. |
+| `broadcast_border` | `#2a4463` | `#7ca2d4` | Model-to-model broadcast container border in Multi-Session views. |
 | `media_bg` | `#ffffff` | `#ffffff` | Background behind SVGs in chat and behind canvases in the browser. |
 | `claude` | `#d97757` | `#a14726` | The Claude origin badge and avatar tint. |
 | `chart_blue` | `#5193da` | `#537fbb` | Antigravity in the Usage charts. |

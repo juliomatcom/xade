@@ -214,6 +214,17 @@ pub fn record(out: &Path) {
         }),
     ];
     saved_team(&root.join("data"));
+    // `XADE_DEMO_THEME=light` records the light preset, to review it beside the dark one.
+    let light = std::env::var("XADE_DEMO_THEME").as_deref() == Ok("light");
+    if light {
+        let data = root.join("data");
+        std::fs::write(data.join("settings.json"), r#"{"theme_mode": "light"}"#).unwrap();
+        std::fs::write(
+            data.join("ui_state.json"),
+            r#"{"appearance": 2, "seen_version": "999.0.0"}"#,
+        )
+        .unwrap();
+    }
     let (_rt, mut launch) = xade::backend_with(&root.join("data"), providers).expect("backend");
     let mic = Mic::default();
     launch.voice = Some(mic.fakes());
@@ -226,6 +237,13 @@ pub fn record(out: &Path) {
         .with_accessibility_check(false)
         // The camera paints its own pointer.
         .with_render_cursor(false)
+        // The harness's system theme; the app follows `theme_mode`, but egui's own widgets take
+        // this one's visuals.
+        .with_theme(if light {
+            egui::Theme::Light
+        } else {
+            egui::Theme::Dark
+        })
         .wgpu()
         .build_eframe(|cc| launch.into_app(cc, Some(workspace)));
     let mut cam = Camera::new(ui, stage, shop, mic);
@@ -602,7 +620,7 @@ pub fn record_terminals(out: &Path) {
     // Otherwise the settings pass for an older version's and the release notes open.
     std::fs::write(
         data.join("ui_state.json"),
-        r#"{"appearance": 1, "seen_version": "999.0.0"}"#,
+        r#"{"appearance": 2, "seen_version": "999.0.0"}"#,
     )
     .unwrap();
 

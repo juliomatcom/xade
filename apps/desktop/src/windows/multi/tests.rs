@@ -106,6 +106,31 @@ fn painted_with(
 }
 
 #[test]
+fn the_team_tab_pills_are_right_aligned_inside_the_pane() {
+    let mut member = crate::chat::composer::test_support::vm(String::new());
+    member.session.agent_handle = Some("opus-1".into());
+    let texts = painted(MultiTab::Team, member);
+    let at = |needle: &str| {
+        texts
+            .iter()
+            .find(|(t, _)| t == needle)
+            .map(|(_, r)| *r)
+            .unwrap_or_else(|| panic!("{needle} missing: {texts:?}"))
+    };
+    let team = at("Team");
+    let member = at("#opus-1");
+    assert!(
+        team.max.x < member.min.x,
+        "tab order changed: {team:?} {member:?}"
+    );
+    assert!(team.min.x > 100.0, "pills hug the left edge: {team:?}");
+    assert!(
+        member.max.x <= 700.0 - 8.0 && member.max.x > 700.0 - 40.0,
+        "pills not flushed right: {member:?}"
+    );
+}
+
+#[test]
 fn only_a_member_tab_shows_usage_and_the_expired_cache_note() {
     let member = || {
         let mut m = crate::chat::composer::test_support::vm(String::new());

@@ -17,6 +17,16 @@ const GITHUB_SIZE: f32 = 18.0;
 /// Width reserved for the FPS text, wide enough for "~999+ fps" in any font.
 const FPS_SLOT_WIDTH: f32 = 64.0;
 
+const CHIP_PAD_X: f32 = 8.0;
+const CHIP_GAP: f32 = 6.0;
+const DOT_GAP: f32 = 5.0;
+const PROVIDER_ICON: f32 = 14.0;
+const PROVIDER_NAME_GAP: f32 = 6.0;
+const PROVIDER_GAP: f32 = 12.0;
+const RIGHT_GAP: f32 = 8.0;
+const LEFT_GAP: f32 = 8.0;
+const CLUSTER_GAP: f32 = 12.0;
+
 /// A gap longer than this between frames means the UI was idle, not animating.
 const IDLE_GAP: Duration = Duration::from_millis(250);
 
@@ -144,32 +154,131 @@ pub fn show(app: &App, ui: &mut egui::Ui) -> Click {
     let frame = egui::Frame::new()
         .fill(theme::bg_status())
         .inner_margin(egui::Margin::symmetric(12, 4));
+    // The panel adds 12 pt of inner margin on each side.
+    let width = (ui.available_width() - 24.0).max(0.0);
+    let view = repo_view(app, t);
+    let pending = app.chord.pending(Instant::now()).map(|first| {
+        let first = keymap::stroke_label(&first, cfg!(target_os = "macos"));
+        format!("{first} \u{2026}")
+    });
+    let warning = app.warning_text().map(str::to_string);
+    let providers = provider_views(app);
+    let dot_w = dot_width(ui);
+    let provider_name_gaps: f32 = providers
+        .iter()
+        .map(|p| PROVIDER_NAME_GAP + small_width(ui, &p.name))
+        .sum();
+    let provider_group_width = if providers.is_empty() {
+        0.0
+    } else {
+        providers.len() as f32 * PROVIDER_ICON
+            + PROVIDER_GAP * (providers.len() - 1) as f32
+            + provider_name_gaps
+    };
+    let update = app
+        .update_status
+        .as_ref()
+        .and_then(update::UpdateStatus::available_version)
+        .map(|version| {
+            (
+                version.to_string(),
+                app.update_modal.phase == UpdatePhase::Done,
+            )
+        });
+    let update_label = update.as_ref().map(|(version, restart)| {
+        if *restart {
+            (t.bar_update_restart)(version)
+        } else {
+            (t.bar_update_available)(version)
+        }
+    });
+    let update_width = update_label.as_ref().map_or(0.0, |label| {
+        small_width(ui, label) + 2.0 * ui.spacing().button_padding.x
+    });
+    let change_text_width = view
+        .as_ref()
+        .map_or(0.0, |view| chip_change_text_width(ui, view));
+
+    let mut left_width = match &view {
+        Some(view) => {
+            chip_prefix_width(ui, view, t)
+                + match &view.detail {
+                    RepoDetail::Repo { changes, .. } if !changes.is_empty() => {
+                        dot_w + DOT_GAP + change_text_width
+                    }
+                    RepoDetail::Repo { .. } => change_text_width,
+                    _ => 0.0,
+                }
+        }
+        None => small_width(ui, t.bar_no_directory),
+    };
+    if let Some(pending) = &pending {
+        left_width += LEFT_GAP + small_width(ui, pending);
+    }
+    if let Some(warning) = &warning {
+        left_width += LEFT_GAP + small_width(ui, warning);
+    }
+    let mut right_width = GITHUB_SIZE;
+    if app.config.show_fps {
+        right_width += RIGHT_GAP + FPS_SLOT_WIDTH;
+    }
+    if update_label.is_some() {
+        right_width += RIGHT_GAP + update_width;
+    }
+    if !providers.is_empty() {
+        right_width += RIGHT_GAP + provider_group_width;
+    }
+
+    // Narrow widths give way in order: provider names go first (icons and dots stay), then the
+    // change text truncates.
+    let mut excess = (left_width + CLUSTER_GAP + right_width - width).max(0.0);
+    let mut show_provider_names = true;
+    let mut provider_group_width = provider_group_width;
+    if excess > 0.5 && !providers.is_empty() {
+        show_provider_names = false;
+        provider_group_width = (provider_group_width - provider_name_gaps).max(0.0);
+        excess = (excess - provider_name_gaps).max(0.0);
+    }
+    let mut change_cap = None;
+    if excess > 0.5 && change_text_width > 0.0 {
+        let budget = (change_text_width - excess).max(0.0);
+        excess -= change_text_width - budget;
+        change_cap = Some(budget);
+    }
+    let _ = excess;
+
     egui::Panel::bottom("status_bar")
         .frame(frame)
+        .show_separator_line(false)
         .show(ui, |ui| {
-            let area = ui.max_rect();
+            ui.spacing_mut().item_spacing.x = 0.0;
             ui.horizontal(|ui| {
-                clicked = left(app, ui);
-                let left_end = ui.min_rect().right();
-                let mut right_start = area.right() - GITHUB_SIZE - 8.0;
-                if app.config.show_fps {
-                    right_start -= FPS_SLOT_WIDTH + 8.0;
-                }
-                if let Some(version) = app
-                    .update_status
-                    .as_ref()
-                    .and_then(update::UpdateStatus::available_version)
-                {
-                    let restart = app.update_modal.phase == UpdatePhase::Done;
-                    if update_badge(ui, area, left_end, right_start, version, restart) {
-                        clicked = Click::Update;
+                ui.spacing_mut().item_spacing.x = 0.0;
+                match &view {
+                    Some(view) => {
+                        if repo_chip(ui, view, change_cap) {
+                            clicked = Click::Git;
+                        }
+                    }
+                    None => {
+                        small_label(ui, t.bar_no_directory, theme::text_muted());
                     }
                 }
+                if let Some(pending) = &pending {
+                    ui.add_space(LEFT_GAP);
+                    small_label(ui, pending.as_str(), theme::text_muted());
+                }
+                if let Some(warning) = &warning {
+                    ui.add_space(LEFT_GAP);
+                    small_label(ui, warning.as_str(), theme::text_muted());
+                }
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    ui.spacing_mut().item_spacing.x = 0.0;
                     if support_button(ui, t.menu_support) {
                         clicked = Click::Support;
                     }
                     if app.config.show_fps {
+                        ui.add_space(RIGHT_GAP);
                         // A fixed-width slot so the number never shifts anything.
                         ui.allocate_ui_with_layout(
                             egui::vec2(FPS_SLOT_WIDTH, ui.spacing().interact_size.y),
@@ -182,6 +291,26 @@ pub fn show(app: &App, ui: &mut egui::Ui) -> Click {
                                         .color(theme::text_muted()),
                                 )
                                 .on_hover_text(t.bar_fps_tip);
+                            },
+                        );
+                    }
+                    if let Some((version, restart)) = &update {
+                        ui.add_space(RIGHT_GAP);
+                        if update_badge(ui, version, *restart) {
+                            clicked = Click::Update;
+                        }
+                    }
+                    if !providers.is_empty() {
+                        ui.add_space(RIGHT_GAP);
+                        let row_h = ui.spacing().interact_size.y;
+                        ui.allocate_ui_with_layout(
+                            egui::vec2(provider_group_width, row_h),
+                            Layout::left_to_right(Align::Center),
+                            |ui| {
+                                ui.spacing_mut().item_spacing.x = 0.0;
+                                if providers_with(ui, &providers, show_provider_names) {
+                                    clicked = Click::Status;
+                                }
                             },
                         );
                     }
@@ -207,35 +336,9 @@ fn support_button(ui: &mut egui::Ui, label: &str) -> bool {
         .clicked()
 }
 
-/// Clickable update pill centered in the status bar when room permits, clamped into the gap
-/// between the left cluster and what sits at the right edge so it never overlaps either.
-fn update_badge(
-    ui: &mut egui::Ui,
-    area: egui::Rect,
-    left_end: f32,
-    right_start: f32,
-    version: &str,
-    restart: bool,
-) -> bool {
+/// Clickable update pill in the right cluster.
+fn update_badge(ui: &mut egui::Ui, version: &str, restart: bool) -> bool {
     let t = &crate::i18n::t().windows;
-    let id = egui::Id::unique("status_update_badge_width");
-    let width = ui.data(|d| d.get_temp::<f32>(id)).unwrap_or(170.0);
-    let lo = left_end + 12.0;
-    let hi = right_start - 12.0;
-    if hi - lo < width {
-        return false;
-    }
-    let half = width / 2.0;
-    let x = area.center().x.clamp(lo + half, hi - half);
-    let rect = egui::Rect::from_center_size(
-        egui::pos2(x, area.center().y),
-        egui::vec2(width, area.height()),
-    );
-    let mut child = ui.new_child(
-        egui::UiBuilder::new()
-            .max_rect(rect)
-            .layout(Layout::left_to_right(Align::Center)),
-    );
     let label = if restart {
         (t.bar_update_restart)(version)
     } else {
@@ -245,101 +348,136 @@ fn update_badge(
         .fill(theme::bg_button())
         .stroke(egui::Stroke::new(1.0, theme::border_strong()))
         .corner_radius(controls::BADGE_RADIUS);
-    let resp = child
-        .add(btn)
+    ui.add(btn)
         .on_hover_cursor(egui::CursorIcon::PointingHand)
-        .on_hover_text((t.bar_update_tip)(version));
-    let actual = resp.rect.width();
-    if (actual - width).abs() > 1.0 {
-        ui.ctx().request_repaint();
-    }
-    ui.data_mut(|d| d.insert_temp(id, actual));
-    resp.clicked()
+        .on_hover_text((t.bar_update_tip)(version))
+        .clicked()
 }
 
-/// One green dot and name per available provider; any other (missing, failing, still
-/// checking) is left out here and listed in the Status modal. Returns true when clicked.
-fn providers(app: &App, ui: &mut egui::Ui) -> bool {
-    let start = ui.cursor().min;
-    let mut any = false;
-    for p in app.providers.iter().filter(|p| app.available(p.id())) {
-        any = true;
-        let text = match p.account_label() {
-            Some(label) => format!("{} ({label})", p.display_name()),
-            None => p.display_name().to_string(),
-        };
-        ui.add(
-            egui::Label::new(RichText::new("\u{25CF}").size(8.0).color(theme::ok()))
-                .selectable(false),
-        );
-        ui.add(
-            egui::Label::new(RichText::new(text).small().color(theme::text_muted()))
-                .selectable(false),
-        );
-    }
-    if !any {
-        return false;
-    }
-    let rect = egui::Rect::from_min_max(
-        egui::pos2(start.x, ui.max_rect().top()),
-        egui::pos2(ui.min_rect().right(), ui.max_rect().bottom()),
-    );
-    ui.interact(
-        rect,
-        egui::Id::unique("status_providers_section"),
-        egui::Sense::click(),
-    )
-    .on_hover_cursor(egui::CursorIcon::PointingHand)
-    .on_hover_text(crate::i18n::t().windows.bar_provider_status)
-    .clicked()
+/// One available provider in the status bar: its visible display name, its hover tooltip
+/// (which alone may carry the account label), and its health dot color.
+struct ProviderView {
+    id: xade_core::ProviderId,
+    name: String,
+    tip: String,
+    health: egui::Color32,
 }
 
-/// The providers, the directory name and its git state; reports which section was clicked.
-fn left(app: &App, ui: &mut egui::Ui) -> Click {
+fn provider_health(app: &App, id: xade_core::ProviderId) -> egui::Color32 {
+    if app.home.pending.contains(&id) {
+        return theme::warn();
+    }
+    match app.home.preflight.get(&id) {
+        Some(Err(xade_core::ProviderError::NotLoggedIn)) => theme::warn(),
+        Some(Err(_)) => theme::danger(),
+        _ => theme::ok(),
+    }
+}
+
+fn provider_views(app: &App) -> Vec<ProviderView> {
     let t = &crate::i18n::t().windows;
-    let muted = |s: String| RichText::new(s).small().color(theme::text_muted());
-    let mut clicked = if providers(app, ui) {
-        Click::Status
-    } else {
-        Click::None
-    };
-    if let Some(first) = app.chord.pending(Instant::now()) {
-        let first = keymap::stroke_label(&first, cfg!(target_os = "macos"));
-        ui.label(muted(format!("{first} \u{2026}")));
-    }
-    if let Some(warning) = app.warning_text() {
-        ui.label(muted(warning.to_string()));
-    }
-    let Some(dir) = app.active_dir() else {
-        ui.label(muted(t.bar_no_directory.into()));
-        return clicked;
-    };
+    app.providers
+        .iter()
+        .filter(|p| app.available(p.id()))
+        .map(|p| {
+            let name = p.display_name().to_string();
+            let tip = match p.account_label() {
+                Some(label) => format!("{}\n{} ({label})", t.bar_provider_status, name),
+                None => t.bar_provider_status.to_string(),
+            };
+            ProviderView {
+                id: p.id(),
+                name,
+                tip,
+                health: provider_health(app, p.id()),
+            }
+        })
+        .collect()
+}
+
+fn dot_font(ui: &egui::Ui) -> egui::FontId {
+    let mut font = egui::TextStyle::Body.resolve(ui.style());
+    font.size = 8.0;
+    font
+}
+
+fn dot_width(ui: &egui::Ui) -> f32 {
+    ui.painter()
+        .layout_no_wrap("\u{25CF}".into(), dot_font(ui), theme::text())
+        .size()
+        .x
+}
+
+fn small_width(ui: &egui::Ui, text: &str) -> f32 {
+    ui.painter()
+        .layout_no_wrap(
+            text.to_owned(),
+            egui::TextStyle::Small.resolve(ui.style()),
+            theme::text(),
+        )
+        .size()
+        .x
+}
+
+fn small_label(ui: &mut egui::Ui, text: impl Into<String>, color: egui::Color32) -> egui::Response {
+    ui.add(egui::Label::new(RichText::new(text.into()).small().color(color)).selectable(false))
+}
+
+fn truncated_small_label(
+    ui: &mut egui::Ui,
+    text: &str,
+    color: egui::Color32,
+    max_width: f32,
+    row_h: f32,
+) {
+    ui.allocate_ui_with_layout(
+        egui::vec2(max_width, row_h),
+        Layout::left_to_right(Align::Center),
+        |ui| {
+            ui.add(
+                egui::Label::new(RichText::new(text).small().color(color))
+                    .truncate()
+                    .selectable(false),
+            );
+        },
+    );
+}
+
+fn dot_label(ui: &mut egui::Ui, color: egui::Color32) {
+    ui.add(egui::Label::new(RichText::new("\u{25CF}").size(8.0).color(color)).selectable(false));
+}
+
+fn hairline(ui: &mut egui::Ui) {
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(1.0, 12.0), egui::Sense::hover());
+    ui.painter().rect_filled(rect, 0.0, theme::border());
+}
+
+struct RepoView {
+    name: String,
+    detail: RepoDetail,
+}
+
+enum RepoDetail {
+    Unknown,
+    NotRepo,
+    Missing,
+    Repo {
+        head: String,
+        upstream: Option<(u32, u32)>,
+        changes: String,
+    },
+}
+
+fn repo_view(app: &App, t: &crate::i18n::windows::Strings) -> Option<RepoView> {
+    let dir = app.active_dir()?;
     let name = dir.file_name().map_or_else(
         || dir.display().to_string(),
         |n| n.to_string_lossy().into_owned(),
     );
-    ui.label(muted(name));
-    match app.git.get(&dir) {
-        None => {}
-        Some(GitState::NotARepo) => {
-            ui.label(muted(t.bar_not_a_repo.into()));
-        }
-        Some(GitState::GitMissing) => {
-            let hint = RichText::new(t.bar_git_missing)
-                .small()
-                .color(theme::warn());
-            let resp = ui
-                .add(
-                    egui::Label::new(hint)
-                        .selectable(false)
-                        .sense(egui::Sense::click()),
-                )
-                .on_hover_cursor(egui::CursorIcon::PointingHand)
-                .on_hover_text((t.bar_git_missing_tip)(GIT_DOWNLOAD_URL));
-            if resp.clicked() {
-                ui.ctx().open_url(egui::OpenUrl::new_tab(GIT_DOWNLOAD_URL));
-            }
-        }
+    let detail = match app.git.get(&dir) {
+        None => RepoDetail::Unknown,
+        Some(GitState::NotARepo) => RepoDetail::NotRepo,
+        Some(GitState::GitMissing) => RepoDetail::Missing,
         Some(GitState::Repo {
             branch,
             detached_sha,
@@ -351,32 +489,12 @@ fn left(app: &App, ui: &mut egui::Ui) -> Click {
             untracked,
             ..
         }) => {
-            let start = ui.cursor().min;
             let head = match (branch, detached_sha) {
                 (Some(b), _) => b.clone(),
                 (None, Some(sha)) => (t.bar_git_detached)(sha),
                 (None, None) => t.bar_git_unknown.into(),
             };
-            let label = |ui: &mut egui::Ui, text: String, color: egui::Color32| {
-                ui.add(
-                    egui::Label::new(RichText::new(text).small().color(color)).selectable(false),
-                );
-            };
-            label(ui, (t.bar_git_head)(&head), theme::text_muted());
-            if *has_upstream {
-                let up_color = if *ahead > 0 {
-                    theme::warn()
-                } else {
-                    theme::text_muted()
-                };
-                let down_color = if *behind > 0 {
-                    theme::warn()
-                } else {
-                    theme::text_muted()
-                };
-                label(ui, format!("\u{2191}{ahead}"), up_color);
-                label(ui, format!("\u{2193}{behind}"), down_color);
-            }
+            let upstream = (*has_upstream).then_some((*ahead, *behind));
             let changes = [
                 (*staged, t.bar_git_staged),
                 (*modified, t.bar_git_modified),
@@ -385,31 +503,249 @@ fn left(app: &App, ui: &mut egui::Ui) -> Click {
             .iter()
             .filter(|(n, _)| *n > 0)
             .map(|(n, l)| format!("{n} {l}"))
-            .collect::<Vec<_>>();
-            if changes.is_empty() {
-                label(ui, t.bar_git_clean.into(), theme::text_muted());
+            .collect::<Vec<_>>()
+            .join("  ");
+            RepoDetail::Repo {
+                head,
+                upstream,
+                changes,
+            }
+        }
+    };
+    Some(RepoView { name, detail })
+}
+
+/// Width of the repository chip before its change summary.
+fn chip_prefix_width(ui: &egui::Ui, view: &RepoView, t: &crate::i18n::windows::Strings) -> f32 {
+    let pad = 2.0 * CHIP_PAD_X;
+    match &view.detail {
+        RepoDetail::Unknown => pad + small_width(ui, &view.name),
+        RepoDetail::NotRepo | RepoDetail::Missing => {
+            let detail = match &view.detail {
+                RepoDetail::NotRepo => t.bar_not_a_repo,
+                _ => t.bar_git_missing,
+            };
+            pad + small_width(ui, &view.name) + CHIP_GAP + 1.0 + CHIP_GAP + small_width(ui, detail)
+        }
+        RepoDetail::Repo { head, upstream, .. } => {
+            let mut parts = vec![
+                small_width(ui, &view.name),
+                1.0,
+                small_width(ui, &(t.bar_git_head)(head)),
+            ];
+            if let Some((ahead, behind)) = upstream {
+                parts.push(small_width(ui, &format!("\u{2191}{ahead}")));
+                parts.push(small_width(ui, &format!("\u{2193}{behind}")));
+            }
+            parts.push(1.0);
+            pad + parts.iter().sum::<f32>() + CHIP_GAP * parts.len() as f32
+        }
+    }
+}
+
+/// Width of the change summary's text, not counting the warn dot.
+fn chip_change_text_width(ui: &egui::Ui, view: &RepoView) -> f32 {
+    let t = &crate::i18n::t().windows;
+    match &view.detail {
+        RepoDetail::Repo { changes, .. } if changes.is_empty() => small_width(ui, t.bar_git_clean),
+        RepoDetail::Repo { changes, .. } => small_width(ui, changes),
+        _ => 0.0,
+    }
+}
+
+/// The repository chip: workspace name, branch, upstream and change summary; clicking it opens
+/// the Git window, the same target as the git section always had.
+fn repo_chip(ui: &mut egui::Ui, view: &RepoView, change_cap: Option<f32>) -> bool {
+    let t = &crate::i18n::t().windows;
+    let clickable = matches!(view.detail, RepoDetail::Repo { .. });
+    let mut prepared = egui::Frame::new()
+        .corner_radius(egui::CornerRadius::same(theme::CHIP_RADIUS))
+        .inner_margin(egui::Margin::symmetric(8, 2))
+        .begin(ui);
+    prepared.content_ui.spacing_mut().item_spacing.x = 0.0;
+    let row_h = prepared.content_ui.spacing().interact_size.y;
+    let mut missing_clicked = false;
+    prepared.content_ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 0.0;
+        small_label(ui, view.name.as_str(), theme::text());
+        match &view.detail {
+            RepoDetail::Unknown => {}
+            RepoDetail::NotRepo => {
+                ui.add_space(CHIP_GAP);
+                hairline(ui);
+                ui.add_space(CHIP_GAP);
+                small_label(ui, t.bar_not_a_repo, theme::text_muted());
+            }
+            RepoDetail::Missing => {
+                ui.add_space(CHIP_GAP);
+                hairline(ui);
+                ui.add_space(CHIP_GAP);
+                let hint = RichText::new(t.bar_git_missing)
+                    .small()
+                    .color(theme::warn());
+                let resp = ui
+                    .add(
+                        egui::Label::new(hint)
+                            .selectable(false)
+                            .sense(egui::Sense::click()),
+                    )
+                    .on_hover_cursor(egui::CursorIcon::PointingHand)
+                    .on_hover_text((t.bar_git_missing_tip)(GIT_DOWNLOAD_URL));
+                if resp.clicked() {
+                    missing_clicked = true;
+                }
+            }
+            RepoDetail::Repo {
+                head,
+                upstream,
+                changes,
+            } => {
+                ui.add_space(CHIP_GAP);
+                hairline(ui);
+                ui.add_space(CHIP_GAP);
+                small_label(ui, (t.bar_git_head)(head), theme::text_muted());
+                if let Some((ahead, behind)) = upstream {
+                    let up_color = if *ahead > 0 {
+                        theme::warn()
+                    } else {
+                        theme::text_muted()
+                    };
+                    let down_color = if *behind > 0 {
+                        theme::warn()
+                    } else {
+                        theme::text_muted()
+                    };
+                    ui.add_space(CHIP_GAP);
+                    small_label(ui, format!("\u{2191}{ahead}"), up_color);
+                    ui.add_space(CHIP_GAP);
+                    small_label(ui, format!("\u{2193}{behind}"), down_color);
+                }
+                ui.add_space(CHIP_GAP);
+                hairline(ui);
+                ui.add_space(CHIP_GAP);
+                if changes.is_empty() {
+                    match change_cap {
+                        Some(cap) if cap > 0.0 => {
+                            truncated_small_label(
+                                ui,
+                                t.bar_git_clean,
+                                theme::text_muted(),
+                                cap,
+                                row_h,
+                            );
+                        }
+                        Some(_) => {}
+                        None => {
+                            small_label(ui, t.bar_git_clean, theme::text_muted());
+                        }
+                    }
+                } else {
+                    dot_label(ui, theme::warn());
+                    ui.add_space(DOT_GAP);
+                    match change_cap {
+                        Some(cap) if cap > 0.0 => {
+                            truncated_small_label(ui, changes, theme::warn(), cap, row_h);
+                        }
+                        Some(_) => {}
+                        None => {
+                            small_label(ui, changes.as_str(), theme::warn());
+                        }
+                    }
+                }
+            }
+        }
+    });
+    let rect = prepared.allocate_space(ui).rect;
+    let resp = clickable.then(|| {
+        ui.interact(
+            rect,
+            egui::Id::unique("status_git_section"),
+            egui::Sense::click(),
+        )
+        .on_hover_cursor(egui::CursorIcon::PointingHand)
+        .on_hover_text(t.bar_review_changes)
+    });
+    if resp.as_ref().is_some_and(|r| r.hovered()) {
+        prepared.frame.fill = theme::bg_active();
+    }
+    prepared.paint(ui);
+    if missing_clicked {
+        ui.ctx().open_url(egui::OpenUrl::new_tab(GIT_DOWNLOAD_URL));
+    }
+    resp.is_some_and(|r| r.clicked())
+}
+
+/// Monochrome provider icon + display name, with a health dot on the icon's corner.
+fn providers_with(ui: &mut egui::Ui, views: &[ProviderView], show_names: bool) -> bool {
+    if views.is_empty() {
+        return false;
+    }
+    let row_h = ui.spacing().interact_size.y;
+    let font = egui::TextStyle::Small.resolve(ui.style());
+    let mut clicked = false;
+    ui.spacing_mut().item_spacing.x = 0.0;
+    for (i, view) in views.iter().enumerate() {
+        if i > 0 {
+            ui.add_space(PROVIDER_GAP);
+        }
+        let name_w = if show_names {
+            small_width(ui, &view.name)
+        } else {
+            0.0
+        };
+        let width = PROVIDER_ICON
+            + if show_names {
+                PROVIDER_NAME_GAP + name_w
             } else {
-                label(ui, changes.join("  "), theme::warn());
-            }
-            // One hit area over the branch, upstream and change labels.
-            let rect = egui::Rect::from_min_max(
-                egui::pos2(start.x, ui.max_rect().top()),
-                egui::pos2(ui.min_rect().right(), ui.max_rect().bottom()),
+                0.0
+            };
+        let (rect, resp) = ui.allocate_exact_size(egui::vec2(width, row_h), egui::Sense::click());
+        let color = if resp.hovered() {
+            theme::text()
+        } else {
+            theme::text_muted()
+        };
+        if ui.is_rect_visible(rect) {
+            let icon_rect = egui::Rect::from_center_size(
+                egui::pos2(rect.left() + PROVIDER_ICON / 2.0, rect.center().y),
+                egui::Vec2::splat(PROVIDER_ICON),
             );
-            let resp = ui
-                .interact(
-                    rect,
-                    egui::Id::unique("status_git_section"),
-                    egui::Sense::click(),
-                )
-                .on_hover_cursor(egui::CursorIcon::PointingHand)
-                .on_hover_text(t.bar_review_changes);
-            if resp.clicked() {
-                clicked = Click::Git;
+            let painter = ui.painter();
+            if let Some(tex) = crate::chat::conversation::company_symbol_mono(ui.ctx(), view.id) {
+                painter.image(
+                    tex.id(),
+                    icon_rect,
+                    egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
+                    color,
+                );
             }
+            let corner = icon_rect.right_bottom();
+            painter.circle_filled(corner, 3.0, theme::bg_status());
+            painter.circle_filled(corner, 2.5, view.health);
+            if show_names {
+                let galley = painter.layout_no_wrap(view.name.clone(), font.clone(), color);
+                let pos = egui::pos2(
+                    icon_rect.right() + PROVIDER_NAME_GAP,
+                    rect.center().y - galley.size().y / 2.0,
+                );
+                painter.galley(pos, galley, color);
+            }
+        }
+        if resp
+            .on_hover_cursor(egui::CursorIcon::PointingHand)
+            .on_hover_text(view.tip.clone())
+            .clicked()
+        {
+            clicked = true;
         }
     }
     clicked
+}
+
+#[cfg(test)]
+fn providers(app: &App, ui: &mut egui::Ui) -> bool {
+    let views = provider_views(app);
+    providers_with(ui, &views, true)
 }
 
 /// A provider that reports a fixed account label, for tests.
@@ -563,20 +899,28 @@ mod tests {
     #[test]
     fn branch_shows_next_to_the_change_counts() {
         const OID: &str = "# branch.oid 0123456789abcdef0123456789abcdef01234567\n";
+        let t = &crate::i18n::t().windows;
+        let branch = |head: &str| (t.bar_git_head)(head);
         let cases = [
-            ("# branch.oid (initial)\n# branch.head main\n? a\n? b\n? c\n", "git: main"),
             (
-                &format!("{OID}# branch.head feat/x\n# branch.upstream origin/feat/x\n# branch.ab +1 -0\n? a\n? b\n? c\n"),
-                "git: feat/x",
+                "# branch.oid (initial)\n# branch.head main\n? a\n? b\n? c\n".to_string(),
+                branch("main"),
             ),
-            (&format!("{OID}# branch.head (detached)\n? a\n? b\n? c\n"), "git: detached @ 0123456"),
+            (
+                format!("{OID}# branch.head feat/x\n# branch.upstream origin/feat/x\n# branch.ab +1 -0\n? a\n? b\n? c\n"),
+                branch("feat/x"),
+            ),
+            (
+                format!("{OID}# branch.head (detached)\n? a\n? b\n? c\n"),
+                branch(&(t.bar_git_detached)("0123456")),
+            ),
         ];
         let long = "a-rather-long-workspace-directory-name-for-a-checkout";
         for (porcelain, head) in cases {
             for name in ["w", long] {
-                let texts = bar(porcelain, name, crate::MIN_WINDOW_SIZE[0]);
+                let texts = bar(&porcelain, name, crate::MIN_WINDOW_SIZE[0]);
                 let at = |needle: &str| texts.iter().find(|(t, _)| t == needle).map(|(_, r)| *r);
-                let (h, c) = (at(head), at("3 untracked"));
+                let (h, c) = (at(&head), at("3 untracked"));
                 assert!(
                     h.is_some() && c.is_some(),
                     "{head:?} / counts missing: {texts:?}"
@@ -662,14 +1006,21 @@ mod tests {
     }
 
     #[test]
-    fn the_provider_dot_leads_the_bar() {
+    fn the_provider_icon_and_name_sit_in_the_right_cluster() {
         let w = crate::MIN_WINDOW_SIZE[0];
         let texts = bar_with("# branch.oid x\n# branch.head main\n", "w", w, None, true);
-        let (_, dot) = texts
+        let (_, name) = texts
             .iter()
-            .find(|(t, _)| t == "\u{25CF}")
-            .expect("provider dot drawn");
-        assert!(dot.min.x < 24.0, "{dot:?}");
+            .find(|(t, _)| t == "Claude")
+            .expect("provider name drawn");
+        assert!(name.min.x > w / 2.0, "{name:?}");
+        assert!(name.max.x <= w - 12.0, "{name:?}");
+        assert!(
+            !texts
+                .iter()
+                .any(|(t, _)| t.contains("a-long-account-label")),
+            "account label leaked into bar text: {texts:?}"
+        );
     }
 
     /// The provider names and dot colours the bar draws, with `agy` as Antigravity's preflight.
@@ -700,10 +1051,8 @@ mod tests {
         let (mut names, mut dots) = (Vec::new(), Vec::new());
         fn walk(s: &egui::Shape, n: &mut Vec<String>, d: &mut Vec<egui::Color32>) {
             match s {
-                egui::Shape::Text(t) if t.galley.text() == "\u{25CF}" => {
-                    d.extend(t.galley.job.sections.first().map(|s| s.format.color))
-                }
                 egui::Shape::Text(t) => n.push(t.galley.text().to_string()),
+                egui::Shape::Circle(c) if (c.radius - 2.5).abs() < 0.01 => d.push(c.fill),
                 egui::Shape::Vec(v) => v.iter().for_each(|s| walk(s, n, d)),
                 _ => {}
             }
@@ -741,13 +1090,21 @@ mod tests {
         );
         let provider = texts
             .iter()
-            .find(|(t, _)| t == "Claude (a-long-account-label)")
-            .expect("provider label drawn");
+            .find(|(t, _)| t == "Claude")
+            .expect("provider name drawn");
+        assert!(
+            !texts
+                .iter()
+                .any(|(t, _)| t.contains("a-long-account-label")),
+            "account label leaked into bar text: {texts:?}"
+        );
+        let t = &crate::i18n::t().windows;
+        let branch = (t.bar_git_head)("feat/some-branch");
         let mut rects: Vec<_> = texts.iter().filter(|(t, _)| !t.trim().is_empty()).collect();
         assert!(rects.iter().any(|(t, _)| t.contains("settings.json")));
-        assert!(rects.iter().any(|(t, _)| t.starts_with("git: ")));
+        assert!(rects.iter().any(|(t, _)| *t == branch));
         rects.sort_by(|a, b| a.1.min.x.total_cmp(&b.1.min.x));
-        assert_eq!(rects[0].0, "\u{25CF}", "dot leads the bar");
+        assert_eq!(rects[0].0, long, "workspace name leads the chip");
         for pair in rects.windows(2) {
             assert!(
                 pair[0].1.max.x <= pair[1].1.min.x + 0.5,
@@ -757,16 +1114,52 @@ mod tests {
             );
         }
         let at = |what: &dyn Fn(&str) -> bool| rects.iter().position(|(t, _)| what(t)).unwrap();
-        let (name, git) = (at(&|t| t == long), at(&|t| t.starts_with("git: ")));
-        assert!(name < git, "the provider leads the git section");
+        let (name, git) = (at(&|t| t == long), at(&|t| *t == branch));
+        assert!(name < git, "the branch follows the workspace name");
+        let provider_at = at(&|t| t == "Claude");
+        assert!(git < provider_at, "providers sit in the right cluster");
         let last = rects.last().unwrap();
         assert!(last.1.max.x <= w, "{last:?}");
-        assert!(provider.1.min.x < 40.0, "{provider:?}");
+        assert!(provider.1.min.x > w / 2.0, "{provider:?}");
+    }
+
+    #[test]
+    fn narrow_bar_drops_provider_names_before_truncating_the_change_text() {
+        let long = "a-rather-long-workspace-directory-name-for-a-checkout";
+        let porcelain = "# branch.oid x\n# branch.head feat/some-branch\n? a\n? b\n";
+        let wide = bar_with(porcelain, long, crate::MIN_WINDOW_SIZE[0], None, true);
+        let wide_change = wide
+            .iter()
+            .find(|(t, _)| t == "2 untracked")
+            .expect("change label drawn");
+        let texts = bar_with(porcelain, long, 630.0, None, true);
+        assert!(
+            !texts.iter().any(|(t, _)| t.starts_with("Claude")),
+            "provider names should drop before the change text: {texts:?}"
+        );
+        let change = texts
+            .iter()
+            .find(|(t, _)| t == "2 untracked")
+            .expect("change text still shown with provider names dropped");
+        assert!(
+            (change.1.width() - wide_change.1.width()).abs() < 0.5,
+            "change text truncated before provider names dropped: {change:?} vs {wide_change:?}"
+        );
+        let narrower = bar_with(porcelain, long, 600.0, None, true);
+        assert!(!narrower.iter().any(|(t, _)| t.starts_with("Claude")));
+        let change = narrower
+            .iter()
+            .find(|(t, _)| t == "2 untracked")
+            .expect("truncated change label drawn");
+        assert!(
+            change.1.width() < wide_change.1.width(),
+            "change text should truncate after names are gone: {change:?} vs {wide_change:?}"
+        );
     }
 
     #[test]
     #[allow(clippy::unwrap_used)]
-    fn update_badge_appears_near_center_without_overlap() {
+    fn update_badge_sits_in_the_right_cluster_without_overlap() {
         let rt = tokio::runtime::Builder::new_current_thread()
             .build()
             .unwrap();
@@ -776,6 +1169,9 @@ mod tests {
         crate::settings::theme::apply(&ctx);
         let mut app = App::for_test(&ctx, rt.handle().clone(), &dir.join("workspace.db"));
         app.config.show_fps = true;
+        let t0 = Instant::now();
+        app.fps.frame_start(t0);
+        app.fps.frame_end(t0 + Duration::from_millis(2));
         app.update_status = Some(update::UpdateStatus::Available(update::ReleaseInfo {
             version: "0.11.0".into(),
             notes: String::new(),
@@ -815,11 +1211,14 @@ mod tests {
             .find(|(t, _)| t.contains("Update available: v0.11.0"))
             .expect("update badge drawn");
         assert!(
-            (badge.center().x - w / 2.0).abs() < 40.0,
-            "badge should sit near the center: {badge:?}"
+            badge.min.x > w / 2.0,
+            "badge should sit on the right: {badge:?}"
         );
-        if let Some((_, fps)) = texts.iter().find(|(t, _)| t.ends_with("fps")) {
-            assert!(badge.max.x <= fps.min.x + 0.5, "{badge:?} overlaps {fps:?}");
-        }
+        let (_, fps) = texts
+            .iter()
+            .find(|(t, _)| t.ends_with("fps"))
+            .expect("fps meter drawn");
+        assert!(badge.max.x <= fps.min.x + 0.5, "{badge:?} overlaps {fps:?}");
+        assert!(fps.max.x <= w - 12.0, "{fps:?}");
     }
 }

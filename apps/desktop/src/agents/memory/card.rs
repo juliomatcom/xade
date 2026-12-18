@@ -1,4 +1,4 @@
-//! The square cards memory tags are drawn as in a chat, and the answer to `/remember` and
+//! The cards memory tags are drawn as in a chat, and the answer to `/remember` and
 //! `/forget` above the message box.
 
 use std::sync::Arc;
@@ -80,7 +80,7 @@ fn frame(border: Color32) -> egui::Frame {
     egui::Frame::new()
         .fill(theme::bg_raised())
         .stroke(egui::Stroke::new(1.0, border))
-        .corner_radius(egui::CornerRadius::ZERO)
+        .corner_radius(egui::CornerRadius::same(theme::CARD_RADIUS))
         .inner_margin(egui::Margin::same(8))
 }
 
@@ -137,20 +137,20 @@ fn card(ui: &mut egui::Ui, memory: &SharedMemory, chat: &Chat<'_>, id: CardId, t
             (
                 t.memory_badge,
                 (t.memory_with_key)(verb, key),
-                theme::border_light(),
+                theme::border(),
                 theme::text_muted(),
             )
         }
         CardState::Superseded { .. } => (
             t.memory_badge,
             (t.memory_with_key)(t.memory_changed_since, key),
-            theme::border_light(),
+            theme::border(),
             theme::text_muted(),
         ),
         CardState::Loading | CardState::Dismissed { .. } => (
             t.memory_badge,
             key.to_string(),
-            theme::border_light(),
+            theme::border(),
             theme::text_muted(),
         ),
     };

@@ -5,105 +5,43 @@ use super::*;
 /// User messages longer than this many lines show a head and a "Show all" toggle.
 pub(super) const USER_PREVIEW_LINES: usize = 2;
 
-/// Corner radius of a chat bubble, rounded in an otherwise square UI.
-pub(super) const BUBBLE_RADIUS: u8 = 12;
-
-/// Width and height of the bubble's tail.
-pub(super) const BUBBLE_TAIL: egui::Vec2 = egui::vec2(8.0, 10.0);
-
-/// Share of the width left empty on the side opposite the tail.
+/// Share of the width left empty on the side opposite the bubble.
 pub(super) const BUBBLE_INDENT: f32 = 0.15;
 
-/// Which edge of a bubble carries its tail, and so which side of the chat it sits on.
+/// Which side of the chat a bubble sits on: hand-set user bubbles on the right, model-to-model
+/// broadcasts on the left.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) enum Tail {
+pub(crate) enum Side {
     Left,
     Right,
 }
 
-/// Draws the wedge that makes a bubble read as speech: from its sharp top corner out to the
-/// side and back down the edge, filled like the bubble with its border on the outer sides.
-pub(super) fn paint_bubble_tail(
-    ui: &egui::Ui,
-    bubble: egui::Rect,
-    tail: Tail,
-    fill: Color32,
-    border: Color32,
-) {
-    let (edge, out) = match tail {
-        Tail::Right => (bubble.right(), 1.0),
-        Tail::Left => (bubble.left(), -1.0),
-    };
-    let top = bubble.top();
-    let inner = edge - out;
-    let base = egui::pos2(edge, top + BUBBLE_TAIL.y);
-    let tip = egui::pos2(edge + out * BUBBLE_TAIL.x, top + 0.5);
-    let painter = ui.painter();
-    painter.add(egui::Shape::convex_polygon(
-        vec![
-            egui::pos2(inner, top + 0.5),
-            tip,
-            base,
-            egui::pos2(inner, base.y),
-        ],
-        fill,
-        egui::Stroke::NONE,
-    ));
-    // Open the bubble's own border where the tail joins it, then stroke the tail's two sides.
-    painter.rect_filled(
-        egui::Rect::from_two_pos(
-            egui::pos2(inner, top + 1.0),
-            egui::pos2(edge + out * 0.5, base.y - 0.5),
-        ),
-        0.0,
-        fill,
-    );
-    painter.add(egui::Shape::line(
-        vec![egui::pos2(inner, top + 0.5), tip, base],
-        egui::Stroke::new(1.0, border),
-    ));
-}
-
-/// A chat bubble shared by single and multi-session chats: rounded, with a tail on one edge and
-/// an empty margin on the other. `body` draws the content, stacked vertically.
+/// A chat bubble shared by single and multi-session chats: rounded on every corner, with an
+/// empty margin on the side opposite the chat row. `body` draws the content, stacked vertically.
 pub(crate) fn bubble<R>(
     ui: &mut egui::Ui,
-    tail: Tail,
+    side: Side,
     fill: Color32,
-    border: Color32,
+    stroke: egui::Stroke,
     body: impl FnOnce(&mut egui::Ui) -> R,
 ) -> R {
     let indent = ui.available_width() * BUBBLE_INDENT;
-    // The corner the tail continues from stays sharp.
-    let (nw, ne) = match tail {
-        Tail::Right => (BUBBLE_RADIUS, 0),
-        Tail::Left => (0, BUBBLE_RADIUS),
-    };
     ui.horizontal_top(|ui| {
-        ui.add_space(match tail {
-            Tail::Right => indent,
-            Tail::Left => BUBBLE_TAIL.x,
-        });
+        let (lead, room) = match side {
+            Side::Right => (indent, 0.0),
+            Side::Left => (0.0, indent),
+        };
+        ui.add_space(lead);
         let framed = egui::Frame::new()
             .fill(fill)
-            .stroke(egui::Stroke::new(1.0, border))
-            .corner_radius(egui::CornerRadius {
-                nw,
-                ne,
-                sw: BUBBLE_RADIUS,
-                se: BUBBLE_RADIUS,
-            })
+            .stroke(stroke)
+            .corner_radius(theme::MESSAGE_BOX_RADIUS)
             .inner_margin(egui::Margin::same(8))
             .show(ui, |ui| {
-                let room = match tail {
-                    Tail::Right => BUBBLE_TAIL.x,
-                    Tail::Left => indent,
-                };
                 ui.set_width((ui.available_width() - room).max(0.0));
                 // The row is a horizontal layout; the bubble's own content stacks vertically.
                 ui.vertical(body).inner
             });
-        paint_bubble_tail(ui, framed.response.rect, tail, fill, border);
         framed.inner
     })
     .inner
@@ -125,9 +63,9 @@ pub(super) fn user_bubble(
     let open = long && ui.data(|d| d.get_temp::<bool>(open_id)).unwrap_or(false);
     bubble(
         ui,
-        Tail::Right,
-        theme::bg_raised(),
-        theme::border_light(),
+        Side::Right,
+        theme::bg_hover(),
+        egui::Stroke::NONE,
         |ui| {
             if let Some(sender) = &m.sender_handle {
                 ui.label(
@@ -225,6 +163,7 @@ pub(super) fn render_multi_assistant(
                 egui::Frame::new()
                     .fill(theme::broadcast_bg())
                     .stroke(egui::Stroke::new(1.0, theme::broadcast_border()))
+                    .corner_radius(theme::MESSAGE_BOX_RADIUS)
                     .inner_margin(egui::Margin::same(8))
                     .show(ui, |ui| {
                         ui.set_width(ui.available_width());
@@ -298,7 +237,7 @@ pub(super) fn suggested_prompt_card(ui: &mut egui::Ui, m: &Message) -> Option<St
     egui::Frame::new()
         .fill(theme::bg_raised())
         .stroke(egui::Stroke::new(1.0, theme::border()))
-        .corner_radius(egui::CornerRadius::ZERO)
+        .corner_radius(theme::CARD_RADIUS)
         .inner_margin(egui::Margin::same(8))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());

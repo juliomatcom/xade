@@ -76,6 +76,7 @@ pub fn show(ui: &mut egui::Ui, vm: &mut DatabaseVm, writer_alive: bool) -> ViewO
     egui::Frame::new()
         .fill(theme::bg_raised())
         .stroke(Stroke::new(1.0, theme::border()))
+        .corner_radius(CornerRadius::same(theme::CARD_RADIUS))
         .inner_margin(Margin::symmetric(8, 4))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
@@ -249,7 +250,7 @@ fn metrics(ui: &mut egui::Ui, stats: &DbStats, writer_alive: bool) {
                 egui::Frame::new()
                     .fill(theme::bg_sidebar())
                     .stroke(Stroke::new(1.0, theme::border()))
-                    .corner_radius(CornerRadius::ZERO)
+                    .corner_radius(CornerRadius::same(theme::CARD_RADIUS))
                     .inner_margin(Margin::same(margin as i8))
                     .show(ui, |ui| {
                         ui.set_width(width);
@@ -486,9 +487,19 @@ fn paint_card(
     let t = &crate::i18n::t().windows;
     let font = egui::TextStyle::Small.resolve(ui.style());
     let strong = egui::TextStyle::Body.resolve(ui.style());
-    p.rect_filled(rect, CornerRadius::ZERO, theme::bg_window());
+    let radius = CornerRadius::same(theme::CARD_RADIUS);
+    p.rect_filled(rect, radius, theme::bg_window());
     let head = Rect::from_min_size(rect.min, vec2(rect.width(), CARD_HEAD));
-    p.rect_filled(head, CornerRadius::ZERO, theme::bg_sidebar());
+    p.rect_filled(
+        head,
+        CornerRadius {
+            nw: theme::CARD_RADIUS,
+            ne: theme::CARD_RADIUS,
+            sw: 0,
+            se: 0,
+        },
+        theme::bg_sidebar(),
+    );
     p.text(
         pos2(rect.min.x + 8.0, head.center().y),
         Align2::LEFT_CENTER,
@@ -538,7 +549,7 @@ fn paint_card(
     }
     p.rect_stroke(
         rect,
-        CornerRadius::ZERO,
+        radius,
         Stroke::new(1.0, theme::border_strong()),
         StrokeKind::Inside,
     );

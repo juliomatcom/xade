@@ -988,7 +988,7 @@ fn saving_a_config_keeps_unknown_keys_and_the_files_order() {
     assert_eq!(value["word_wrap"], false);
     assert_eq!(value["font_size"], 13.5);
     assert_eq!(value["remote"]["udp_port"], 0);
-    assert_eq!(value["theme"]["bg_app"], "#0f1216");
+    assert_eq!(value["theme"]["bg_app"], "#0c0d0f");
     assert!(text.find("\"zzz\"").unwrap() < text.find("\"word_wrap\"").unwrap());
     assert!(text.find("\"word_wrap\"").unwrap() < text.find("\"font_size\"").unwrap());
     assert_eq!(Config::parse(&text).unwrap(), cfg);

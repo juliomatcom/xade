@@ -4,7 +4,7 @@
 
 use egui::{
     pos2, vec2, Align, Align2, Color32, CornerRadius, Frame, Id, Key, Layout, Margin, Order, Rect,
-    RichText, Role, Sense, Stroke, StrokeKind, TextEdit, TextStyle, TextureHandle, WidgetInfo,
+    RichText, Role, Sense, Stroke, TextEdit, TextStyle, TextureHandle, WidgetInfo,
 };
 
 use crate::settings::theme;
@@ -162,28 +162,15 @@ impl<'a> SearchSelect<'a> {
             trigger_resp = trigger_resp.on_hover_text(tip);
         }
 
-        // Paint trigger matching Xade's button chrome and height.
+        // Paint trigger matching Xade's filled chip chrome and height.
         let hovered = trigger_resp.hovered();
-        let fill = if hovered {
+        let fill = if hovered || state.open {
             theme::bg_hover()
         } else {
             theme::bg_button()
         };
-        let border = if state.open {
-            theme::accent()
-        } else if hovered {
-            theme::border_strong()
-        } else {
-            theme::border()
-        };
         let painter = ui.painter();
         painter.rect_filled(trigger_rect, theme::BUTTON_RADIUS, fill);
-        painter.rect_stroke(
-            trigger_rect,
-            theme::BUTTON_RADIUS,
-            Stroke::new(1.0, border),
-            StrokeKind::Inside,
-        );
 
         let mut left_x = trigger_rect.left() + 8.0;
         if let Some((tex, tint)) = &self.icon {

@@ -457,7 +457,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
             egui::Frame::new()
                 .fill(theme::warn_bg())
                 .stroke(egui::Stroke::new(1.0, theme::warn()))
-                .corner_radius(egui::CornerRadius::ZERO)
+                .corner_radius(egui::CornerRadius::same(theme::CARD_RADIUS))
                 .inner_margin(egui::Margin::same(8))
                 .show(ui, |ui| {
                     ui.set_width(ui.available_width());

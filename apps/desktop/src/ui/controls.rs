@@ -5,26 +5,20 @@ use egui::RichText;
 
 use crate::settings::theme;
 
-/// The frame of a chat's message box, the same in single and multi-session windows: a quiet
-/// border at rest and the accent while its input has focus. The width is the same either way,
-/// so focusing never moves the text.
+/// The frame of a chat's message box, the same in single and multi-session windows: a faint
+/// border at rest and a stronger neutral one while its input has focus (no accent: the caret
+/// already shows focus). The width is the same either way, so focusing never moves the text.
 pub fn message_box(focused: bool) -> egui::Frame {
-    // The light accent is dark, for text: as a ring around a white box it reads as a black line,
-    // so it is lightened.
-    let (fill, rest, ring) = match theme::mode() {
-        theme::Mode::Dark => (theme::bg_hover(), theme::border_strong(), theme::accent()),
-        theme::Mode::Light => (
-            theme::bg_raised(),
-            theme::border(),
-            theme::accent().lerp_to_gamma(egui::Color32::WHITE, 0.3),
-        ),
+    let border = if focused {
+        theme::border_strong()
+    } else {
+        theme::border()
     };
-    let border = if focused { ring } else { rest };
     egui::Frame::new()
-        .fill(fill)
-        .stroke(egui::Stroke::new(1.5, border))
+        .fill(theme::bg_raised())
+        .stroke(egui::Stroke::new(1.0, border))
         .corner_radius(theme::MESSAGE_BOX_RADIUS)
-        .inner_margin(egui::Margin::same(6))
+        .inner_margin(egui::Margin::symmetric(8, 6))
 }
 
 /// A cheap deterministic mix of three integers into `0.0..1.0`.
@@ -159,12 +153,11 @@ pub fn paint_text_skeleton(ui: &egui::Ui, area: egui::Rect, text: &str) {
 /// Covers a message box while a pasted image is being saved: a veil over the box and a
 /// pixelated shimmering skeleton of `text`, clear of the send button.
 pub fn paint_message_box_skeleton(ui: &egui::Ui, rect: egui::Rect, text: &str) {
-    let fill = match theme::mode() {
-        theme::Mode::Dark => theme::bg_hover(),
-        theme::Mode::Light => theme::bg_raised(),
-    };
-    ui.painter()
-        .rect_filled(rect, theme::MESSAGE_BOX_RADIUS, fill.gamma_multiply(0.92));
+    ui.painter().rect_filled(
+        rect,
+        theme::MESSAGE_BOX_RADIUS,
+        theme::bg_raised().gamma_multiply(0.92),
+    );
     let inset = 8.0;
     let area = egui::Rect::from_min_max(
         rect.min + egui::vec2(inset, inset),
@@ -199,102 +192,42 @@ pub fn paint_centered_glyph(
     ui.painter().galley(pos, galley, color);
 }
 
-/// How a window-control button is colored: fills at rest, hovered and pressed, the glyph and
-/// the hover outline.
-struct WindowButtonLook {
-    bg: egui::Color32,
-    hover: egui::Color32,
-    fg: egui::Color32,
-    outline: egui::Color32,
-    pressed: egui::Color32,
-}
-
-/// A neutral window-control button (collapse, maximize): a quiet square with a muted outline
-/// under the pointer.
+/// A ghost window-control button: no fill at rest, a hover fill under the pointer, the accent
+/// outline for keyboard focus. Glyphs are centered by their ink.
 pub fn window_button(ui: &mut egui::Ui, glyph: &str, tip: &str, shortcut: &str) -> egui::Response {
-    window_button_with(
-        ui,
-        glyph,
-        tip,
-        shortcut,
-        WindowButtonLook {
-            bg: theme::bg_button(),
-            hover: theme::bg_hover(),
-            fg: theme::text(),
-            outline: theme::text_muted(),
-            pressed: theme::bg_selected(),
-        },
-    )
-}
-
-/// The window's close button: the same square, tinted red.
-pub fn close_window_button(
-    ui: &mut egui::Ui,
-    glyph: &str,
-    tip: &str,
-    shortcut: &str,
-) -> egui::Response {
-    let bg = theme::diff_del_bg();
-    let fg = theme::danger();
-    window_button_with(
-        ui,
-        glyph,
-        tip,
-        shortcut,
-        WindowButtonLook {
-            bg,
-            hover: bg,
-            fg,
-            outline: fg,
-            pressed: bg.blend(fg.gamma_multiply(0.35)),
-        },
-    )
-}
-
-/// A 22 pt square button with its glyph centered by its ink; an accent outline marks keyboard
-/// focus.
-fn window_button_with(
-    ui: &mut egui::Ui,
-    glyph: &str,
-    tip: &str,
-    shortcut: &str,
-    look: WindowButtonLook,
-) -> egui::Response {
     const SIDE: f32 = 22.0;
     let (rect, resp) = ui.allocate_exact_size(egui::Vec2::splat(SIDE), egui::Sense::click());
     if ui.is_rect_visible(rect) {
         let radius = egui::CornerRadius::same(theme::BUTTON_RADIUS);
         let down = resp.is_pointer_button_down_on();
         let fill = if down {
-            look.pressed
+            theme::bg_active()
         } else if resp.hovered() {
-            look.hover
+            theme::bg_hover()
         } else {
-            look.bg
+            egui::Color32::TRANSPARENT
         };
         let painter = ui.painter();
         painter.rect_filled(rect, radius, fill);
-        let outline = if resp.has_focus() {
-            Some(theme::accent())
-        } else if resp.hovered() || down {
-            Some(look.outline)
-        } else {
-            None
-        };
-        if let Some(color) = outline {
+        if resp.has_focus() {
             painter.rect_stroke(
                 rect,
                 radius,
-                egui::Stroke::new(1.0, color),
+                egui::Stroke::new(1.0, theme::accent()),
                 egui::StrokeKind::Inside,
             );
         }
+        let fg = if resp.hovered() || down || resp.has_focus() {
+            theme::text()
+        } else {
+            theme::text_muted()
+        };
         paint_centered_glyph(
             ui,
             rect,
             glyph,
             crate::settings::config::DEFAULT_FONT_SIZE,
-            look.fg,
+            fg,
         );
     }
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tip));
@@ -315,7 +248,7 @@ pub fn secondary_button<'a>(text: impl Into<RichText>) -> egui::Button<'a> {
     egui::Button::new(text.into().color(theme::ok())).with_class(theme::SECONDARY_CLASS)
 }
 
-/// A default-styled button for `glyph` alone, as wide as a text button holding it (the padding of the
+/// A ghost button for `glyph` alone, as wide as a text button holding it (the padding of the
 /// theme around the glyph's advance) and one control tall. Its text is empty: draw the glyph on
 /// the response with `paint_button_glyph`, centered by its ink (the glyphs sit off center in
 /// their font boxes, so a text button leans to one side).
@@ -327,7 +260,9 @@ pub fn icon_button<'a>(ui: &egui::Ui, glyph: &str) -> egui::Button<'a> {
         .size()
         .x;
     let width = advance + 2.0 * ui.spacing().button_padding.x;
-    egui::Button::new("").min_size(egui::vec2(width, ui.spacing().interact_size.y))
+    egui::Button::new("")
+        .min_size(egui::vec2(width, ui.spacing().interact_size.y))
+        .with_class(theme::GHOST_CLASS)
 }
 
 /// Draws `glyph` in a default button's text color, centered on `resp`.
@@ -376,13 +311,90 @@ pub fn checkbox(ui: &mut egui::Ui, on: &mut bool, label: &str) -> egui::Response
     .inner
 }
 
-/// Corner radius of every badge: the square UI keeps them as pills.
-pub const BADGE_RADIUS: u8 = 8;
+/// A row of segments inside one pill: the selected segment is lifted on `bg_active`, the others
+/// are ghost segments that fill with `bg_hover` under the pointer. Returns the clicked index.
+pub fn segmented(ui: &mut egui::Ui, labels: &[&str], selected: usize) -> Option<usize> {
+    let font = egui::TextStyle::Button.resolve(ui.style());
+    let segment_pad_x = 10.0;
+    let gap = 2.0;
+    let outer_pad = 3.0;
+    let outer_height = ui.spacing().interact_size.y + 2.0 * ui.spacing().button_padding.y;
+    let height = outer_height - 2.0 * outer_pad;
+    let widths: Vec<f32> = labels
+        .iter()
+        .map(|label| {
+            ui.painter()
+                .layout_no_wrap((*label).to_owned(), font.clone(), theme::text_muted())
+                .size()
+                .x
+                + 2.0 * segment_pad_x
+        })
+        .collect();
+    let width =
+        widths.iter().sum::<f32>() + gap * labels.len().saturating_sub(1) as f32 + 2.0 * outer_pad;
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(width, outer_height), egui::Sense::hover());
+    let painter = ui.painter().clone();
+    painter.rect_filled(
+        rect,
+        egui::CornerRadius::same(theme::BUTTON_RADIUS),
+        theme::bg_button(),
+    );
+    let segment_radius = egui::CornerRadius::same(theme::BUTTON_RADIUS);
+    let base_id = ui.next_auto_id();
+    let mut x = rect.left() + outer_pad;
+    let mut clicked = None;
+    for (i, label) in labels.iter().enumerate() {
+        let segment = egui::Rect::from_min_size(
+            egui::pos2(x, rect.top() + outer_pad),
+            egui::vec2(widths[i], height),
+        );
+        x += widths[i] + gap;
+        let id = base_id.with(i);
+        let resp = ui.interact(segment, id, egui::Sense::click());
+        resp.widget_info(|| {
+            egui::WidgetInfo::selected(egui::Role::Button, true, i == selected, *label)
+        });
+        let is_selected = i == selected;
+        let fill = if is_selected {
+            theme::bg_active()
+        } else if resp.hovered() {
+            theme::bg_hover()
+        } else {
+            egui::Color32::TRANSPARENT
+        };
+        if fill != egui::Color32::TRANSPARENT {
+            painter.rect_filled(segment, segment_radius, fill);
+        }
+        if resp.has_focus() {
+            painter.rect_stroke(
+                segment,
+                segment_radius,
+                egui::Stroke::new(1.0, theme::accent()),
+                egui::StrokeKind::Inside,
+            );
+        }
+        let color = if is_selected {
+            theme::text()
+        } else {
+            theme::text_muted()
+        };
+        let galley = painter.layout_no_wrap((*label).to_owned(), font.clone(), color);
+        let pos = segment.center() - galley.size() / 2.0;
+        painter.galley(pos, galley, color);
+        if resp.clicked() {
+            clicked = Some(i);
+        }
+    }
+    clicked
+}
 
-/// A small outlined pill, like the session origin badge.
+/// Corner radius of every badge.
+pub const BADGE_RADIUS: u8 = theme::CHIP_RADIUS;
+
+/// A small tinted, borderless pill, like the session origin badge.
 pub fn badge(ui: &mut egui::Ui, text: &str, color: egui::Color32) {
     egui::Frame::new()
-        .stroke(egui::Stroke::new(1.0, color))
+        .fill(color.gamma_multiply(0.14))
         .corner_radius(BADGE_RADIUS)
         .inner_margin(egui::Margin::symmetric(6, 0))
         .show(ui, |ui| {
@@ -601,7 +613,7 @@ mod tests {
         };
         let mut rect = None;
         let mut out = ctx.run_ui(raw, |ui| {
-            let resp = close_window_button(ui, crate::ui::icons::CLOSE, "Close", "");
+            let resp = window_button(ui, crate::ui::icons::CLOSE, "Close", "");
             rect = Some(resp.rect);
         });
         let rect = rect.unwrap();
@@ -623,5 +635,27 @@ mod tests {
             off.x.abs() <= 0.5 && off.y.abs() <= 0.5,
             "glyph off-center by {off:?}"
         );
+    }
+
+    #[test]
+    fn a_segmented_control_names_its_segments_and_returns_the_clicked_index() {
+        use egui_kittest::kittest::Queryable;
+        let labels = ["One", "Two", "Three"];
+        let clicked = std::rc::Rc::new(std::cell::Cell::new(None));
+        let record = std::rc::Rc::clone(&clicked);
+        let mut harness = egui_kittest::Harness::builder()
+            .with_context_setup(crate::settings::theme::apply)
+            .build_ui(|ui| {
+                if let Some(i) = segmented(ui, &labels, 1) {
+                    record.set(Some(i));
+                }
+            });
+        harness.step();
+        for label in labels {
+            assert!(harness.query_by_label(label).is_some(), "{label}");
+        }
+        harness.get_by_label("Three").click();
+        harness.step();
+        assert_eq!(clicked.get(), Some(2));
     }
 }

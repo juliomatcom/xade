@@ -308,6 +308,7 @@ pub fn unified_body_with_marks(
     marks: &[LineMark],
     focus: Option<usize>,
     scroll: bool,
+    background_radius: egui::CornerRadius,
 ) {
     let row_h = ui.text_style_height(&TextStyle::Monospace) + 4.0;
     let code_theme = CodeTheme::from_style(ui.style());
@@ -334,8 +335,11 @@ pub fn unified_body_with_marks(
     let by_row = marks_by_row(&lines, marks);
     let mark_w = mark_gutter(row_h, by_row.values().map(Vec::len).max().unwrap_or(0));
     let width = (mark_w + GUTTER + longest as f32 * char_w + END_PAD).max(ui.available_width());
-    ui.painter()
-        .rect_filled(ui.available_rect_before_wrap(), 0.0, theme::bg_terminal());
+    ui.painter().rect_filled(
+        ui.available_rect_before_wrap(),
+        background_radius,
+        theme::bg_terminal(),
+    );
     ui.spacing_mut().item_spacing.y = 0.0;
     let marked = focus.and_then(|n| row_of(&lines, n));
     let mut area = egui::ScrollArea::both()

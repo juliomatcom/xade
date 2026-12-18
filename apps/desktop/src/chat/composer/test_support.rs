@@ -189,7 +189,12 @@ pub(super) fn box_rect(status: SessionStatus) -> egui::Rect {
                         let list = g.get(ui.layer_id()).into_iter();
                         let boxed = list.flat_map(|l| l.all_entries().skip(from)).find_map(|c| {
                             match &c.shape {
-                                egui::Shape::Rect(r) if r.stroke.width == 1.5 => Some(r.rect),
+                                egui::Shape::Rect(r)
+                                    if r.stroke.width == 1.0
+                                        && r.fill == crate::settings::theme::bg_raised() =>
+                                {
+                                    Some(r.rect)
+                                }
                                 _ => None,
                             }
                         });

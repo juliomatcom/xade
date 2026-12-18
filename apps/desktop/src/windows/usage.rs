@@ -131,6 +131,7 @@ fn toolbar(ui: &mut egui::Ui, vm: &mut UsageVm, name: &dyn Fn(ProviderId) -> &'s
     egui::Frame::new()
         .fill(theme::bg_raised())
         .stroke(Stroke::new(1.0, theme::border()))
+        .corner_radius(CornerRadius::same(theme::CARD_RADIUS))
         .inner_margin(Margin::symmetric(8, 4))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
@@ -674,6 +675,7 @@ fn frame(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
     egui::Frame::new()
         .fill(theme::bg_sidebar())
         .stroke(Stroke::new(1.0, theme::border()))
+        .corner_radius(CornerRadius::same(theme::CARD_RADIUS))
         .inner_margin(Margin::same(10))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());

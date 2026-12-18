@@ -1,12 +1,21 @@
-//! The provider quota meters in the top bar.
+//! The provider quota chips in the top bar.
 
 use super::*;
 
-/// A provider's glyph is its symbol and one pair of bars per model group; with several groups the
-/// pairs are narrower so the glyph stays small. Gaps: symbol to bars, between pairs, after it.
+/// A provider's quota chip: its symbol, then one bar pair per model group; with several groups
+/// the pairs are narrower so the chip stays small. Gaps: symbol to bars, between pairs, after it.
 pub(super) const QUOTA_SYMBOL: f32 = 16.0;
 
+/// Horizontal padding inside a quota chip.
+pub(super) const QUOTA_CHIP_PAD_X: f32 = 8.0;
+
+/// Gap between the symbol and the bars.
+const QUOTA_SYMBOL_GAP: f32 = 8.0;
+
 pub(super) const QUOTA_PAIR_GAP: f32 = 4.0;
+
+/// Gap between a 5h bar and its percentage text.
+const QUOTA_PCT_GAP: f32 = 4.0;
 
 pub(super) const QUOTA_SLOT_GAP: f32 = 8.0;
 
@@ -18,15 +27,33 @@ pub(super) fn quota_pair_width(pairs: usize) -> f32 {
     }
 }
 
-/// The glyph's own width for `groups` model groups (an empty one still draws a pair).
-pub(super) fn quota_glyph_width(groups: usize) -> f32 {
-    let n = groups.max(1);
-    QUOTA_SYMBOL + 8.0 + n as f32 * quota_pair_width(n) + (n - 1) as f32 * QUOTA_PAIR_GAP
+/// Width reserved beside each 5h bar for its percentage text: "100%" in `TextStyle::Small`,
+/// measured from the font.
+pub(super) fn quota_pct_width(ui: &egui::Ui) -> f32 {
+    ui.painter()
+        .layout_no_wrap(
+            "100%".to_owned(),
+            egui::TextStyle::Small.resolve(ui.style()),
+            theme::text_muted(),
+        )
+        .size()
+        .x
 }
 
-/// The glyph plus the gap after it.
-pub(super) fn quota_slot_width(groups: usize) -> f32 {
-    quota_glyph_width(groups) + QUOTA_SLOT_GAP
+/// The chip's own width for `groups` model groups (an empty one still draws a pair).
+pub(super) fn quota_glyph_width(ui: &egui::Ui, groups: usize) -> f32 {
+    let n = groups.max(1);
+    let pair = quota_pair_width(n) + QUOTA_PCT_GAP + quota_pct_width(ui);
+    2.0 * QUOTA_CHIP_PAD_X
+        + QUOTA_SYMBOL
+        + QUOTA_SYMBOL_GAP
+        + n as f32 * pair
+        + (n - 1) as f32 * QUOTA_PAIR_GAP
+}
+
+/// The chip plus the gap after it.
+pub(super) fn quota_slot_width(ui: &egui::Ui, groups: usize) -> f32 {
+    quota_glyph_width(ui, groups) + QUOTA_SLOT_GAP
 }
 
 /// How many glyphs, in order, fit in `room` once the centered toggle has its space.
@@ -68,23 +95,9 @@ pub(super) fn quota_groups(app: &App, provider: ProviderId) -> Vec<QuotaGroup> {
     out
 }
 
-/// External web dashboard for providers whose CLI does not report quota windows.
-pub(super) fn quota_url(provider: ProviderId) -> Option<&'static str> {
-    match provider {
-        ProviderId::OpenCode => Some("https://opencode.ai/console"),
-        ProviderId::Claude
-        | ProviderId::Antigravity
-        | ProviderId::Codex
-        | ProviderId::Grok
-        | ProviderId::Copilot
-        | ProviderId::Local => None,
-    }
-}
-
-/// A provider's quota as a glyph: its symbol, then per model group a 5 px bar for the session
-/// window over a hairline for the weekly one; the numbers are in the tooltip, in the same order.
-/// For providers that only show quota on a web dashboard (OpenCode), the bars stay for visual
-/// consistency with an external-link label over them, and clicking opens the dashboard.
+/// A provider's quota as a chip: its symbol, then per model group a 5h bar with its percentage
+/// beside it over a hairline for the weekly window; the numbers and resets are in the tooltip.
+/// Providers without groups are hidden by the top bar and never reach this.
 pub(super) fn quota_group(
     ui: &mut egui::Ui,
     provider: ProviderId,
@@ -93,23 +106,17 @@ pub(super) fn quota_group(
 ) {
     let t = &crate::i18n::t().windows;
     let now = OffsetDateTime::now_utc();
-    let height = ui.available_height();
-    let url = groups.is_empty().then(|| quota_url(provider)).flatten();
-    let sense = if url.is_some() {
-        egui::Sense::click()
-    } else {
-        egui::Sense::hover()
-    };
-    let (rect, mut resp) =
-        ui.allocate_exact_size(egui::vec2(quota_glyph_width(groups.len()), height), sense);
-    if url.is_some() {
-        resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
-    }
+    let height = super::top_bar::top_bar_item_height(ui);
+    let (rect, resp) = ui.allocate_exact_size(
+        egui::vec2(quota_glyph_width(ui, groups.len()), height),
+        egui::Sense::hover(),
+    );
     let painter = ui.painter();
+    painter.rect_filled(rect, theme::CHIP_RADIUS, theme::bg_button());
     let mid = rect.center().y;
     if let Some(tex) = crate::chat::conversation::company_symbol(ui.ctx(), provider) {
         let r = egui::Rect::from_center_size(
-            egui::pos2(rect.left() + QUOTA_SYMBOL / 2.0, mid),
+            egui::pos2(rect.left() + QUOTA_CHIP_PAD_X + QUOTA_SYMBOL / 2.0, mid),
             egui::vec2(QUOTA_SYMBOL, QUOTA_SYMBOL),
         );
         painter.image(
@@ -121,58 +128,45 @@ pub(super) fn quota_group(
     }
     let pairs = groups.len().max(1);
     let width = quota_pair_width(pairs);
-    let bars_left = rect.left() + QUOTA_SYMBOL + 8.0;
+    let pct_w = quota_pct_width(ui);
+    let bars_left = rect.left() + QUOTA_CHIP_PAD_X + QUOTA_SYMBOL + QUOTA_SYMBOL_GAP;
+    let pct_font = egui::TextStyle::Small.resolve(ui.style());
     for i in 0..pairs {
-        let left = bars_left + i as f32 * (width + QUOTA_PAIR_GAP);
-        let bar = |y: f32, h: f32, kind: QuotaKind| {
-            let fraction = groups
+        let left = bars_left + i as f32 * (width + QUOTA_PCT_GAP + pct_w + QUOTA_PAIR_GAP);
+        let fraction = |kind: QuotaKind| {
+            groups
                 .get(i)
                 .and_then(|g| g.windows.iter().find(|q| q.kind == kind))
-                .map_or(0.0, |q| (quota_pct(q, now) / 100.0).clamp(0.0, 1.0));
+                .map_or(0.0, |q| (quota_pct(q, now) / 100.0).clamp(0.0, 1.0))
+        };
+        let bar = |y: f32, h: f32, fraction: f32| {
             let track =
                 egui::Rect::from_min_size(egui::pos2(left, y - h / 2.0), egui::vec2(width, h));
-            painter.rect_filled(track, 0.0, theme::border());
+            painter.rect_filled(track, 2.0, theme::border());
             let mut fill = track;
             fill.set_width(track.width() * fraction);
-            painter.rect_filled(fill, 0.0, theme::usage_color(fraction));
+            painter.rect_filled(fill, 2.0, theme::usage_color(fraction));
         };
-        bar(mid - 4.0, 5.0, QuotaKind::FiveHour);
-        bar(mid + 3.0, 2.0, QuotaKind::SevenDay);
-    }
-    if let Some(url) = url {
-        let color = if resp.hovered() {
-            theme::accent()
-        } else {
-            theme::text_muted()
-        };
-        painter.text(
-            egui::pos2(bars_left + width / 2.0, mid - 1.0),
-            egui::Align2::CENTER_CENTER,
-            format!("{} {}", t.quota_web, icons::EXTERNAL_LINK),
-            egui::FontId::proportional(10.0),
-            color,
-        );
-        if resp.clicked() {
-            ui.ctx().open_url(egui::OpenUrl::new_tab(url));
+        let five_window = groups
+            .get(i)
+            .and_then(|g| g.windows.iter().find(|q| q.kind == QuotaKind::FiveHour));
+        let five = fraction(QuotaKind::FiveHour);
+        bar(mid, 5.0, five);
+        bar(mid + 6.0, 2.0, fraction(QuotaKind::SevenDay));
+        if let Some(q) = five_window {
+            painter.text(
+                egui::pos2(left + width + QUOTA_PCT_GAP, mid),
+                egui::Align2::LEFT_CENTER,
+                format!("{:.0}%", quota_pct(q, now)),
+                pct_font.clone(),
+                theme::text_muted(),
+            );
         }
     }
     resp.on_hover_ui(|ui| {
         ui.label(RichText::new(name).strong());
         if groups.is_empty() {
-            if let Some(url) = url {
-                ui.label(t.quota_not_reported);
-                let host = url.strip_prefix("https://").unwrap_or(url);
-                ui.label(
-                    RichText::new(format!(
-                        "{} {}",
-                        (t.quota_open_url)(host),
-                        icons::EXTERNAL_LINK
-                    ))
-                    .color(theme::accent()),
-                );
-            } else {
-                ui.label(t.quota_no_data_yet);
-            }
+            ui.label(t.quota_no_data_yet);
         }
         for g in groups {
             if !g.name.is_empty() {

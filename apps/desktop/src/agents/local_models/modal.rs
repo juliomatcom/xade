@@ -197,6 +197,7 @@ fn errors(ui: &mut egui::Ui, vm: &mut LocalModelsVm) {
     };
     egui::Frame::new()
         .stroke(egui::Stroke::new(1.0, theme::danger()))
+        .corner_radius(egui::CornerRadius::same(theme::CARD_RADIUS))
         .inner_margin(egui::Margin::symmetric(10, 6))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
@@ -219,6 +220,7 @@ fn job(ui: &mut egui::Ui, vm: &LocalModelsVm, actions: &mut Vec<Action>) {
         egui::Frame::new()
             .fill(theme::bg_raised())
             .stroke(egui::Stroke::new(1.0, theme::border()))
+            .corner_radius(egui::CornerRadius::same(theme::CARD_RADIUS))
             .inner_margin(egui::Margin::same(10))
             .show(ui, |ui| {
                 ui.set_width(ui.available_width());
@@ -332,6 +334,7 @@ fn model_row(
     };
     egui::Frame::new()
         .stroke(egui::Stroke::new(1.0, theme::border()))
+        .corner_radius(egui::CornerRadius::same(theme::CARD_RADIUS))
         .inner_margin(egui::Margin::symmetric(10, 6))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
@@ -433,6 +436,7 @@ fn huggingface(
     egui::Frame::new()
         .fill(theme::bg_raised())
         .stroke(egui::Stroke::new(1.0, theme::border()))
+        .corner_radius(egui::CornerRadius::same(theme::CARD_RADIUS))
         .inner_margin(egui::Margin::same(10))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
@@ -531,6 +535,7 @@ fn installed(ui: &mut egui::Ui, vm: &mut LocalModelsVm, actions: &mut Vec<Action
     for model in &models {
         egui::Frame::new()
             .stroke(egui::Stroke::new(1.0, theme::border()))
+            .corner_radius(egui::CornerRadius::same(theme::CARD_RADIUS))
             .inner_margin(egui::Margin::symmetric(10, 6))
             .show(ui, |ui| {
                 ui.set_width(ui.available_width());

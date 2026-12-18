@@ -111,7 +111,8 @@ fn one_line(
 
 /// Draws the treemap and the hidden-files box inside `pane`. Returns the path of the tile clicked.
 pub fn show(ui: &mut Ui, pane: Rect, state: &mut ChangesReviewState) -> Option<String> {
-    ui.painter().rect_filled(pane, 0.0, theme::bg_terminal());
+    ui.painter()
+        .rect_filled(pane, theme::pane_bottom_radius(), theme::bg_terminal());
     let hidden = state.review.as_ref().map_or(0, |r| r.hidden.len());
     let bottom = if hidden > 0 {
         HIDDEN_BOX_H + 2.0 * MARGIN

@@ -251,24 +251,22 @@ pub(crate) fn cell(ui: &mut egui::Ui, width: f32, add: impl FnOnce(&mut egui::Ui
 
 pub(crate) fn auto_toggle_button(ui: &mut egui::Ui, on: &mut bool) {
     let tw = &crate::i18n::t().windows;
-    let (text, fill, fg, stroke) = if *on {
+    let (text, fill, fg) = if *on {
         (
             icons::with(icons::AUTO, tw.auto_on),
             theme::ok_bg(),
-            theme::ok(),
             theme::ok(),
         )
     } else {
         (
             icons::with(icons::AUTO, tw.auto_off),
-            theme::bg_hover(),
-            theme::text(),
-            egui::Color32::TRANSPARENT,
+            theme::bg_button(),
+            theme::text_muted(),
         )
     };
     let btn = egui::Button::new(RichText::new(text).small().color(fg))
         .fill(fill)
-        .stroke(egui::Stroke::new(1.0, stroke))
+        .stroke(egui::Stroke::NONE)
         .min_size(egui::vec2(COL_AUTO, ROW_HEIGHT));
     if ui.add(btn).on_hover_text(tw.mm_auto_tip).clicked() {
         *on = !*on;

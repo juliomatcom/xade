@@ -28,7 +28,8 @@ pub fn show(
     state: &mut ChangesReviewState,
     opts: &Opts,
 ) -> Option<ViewAction> {
-    ui.painter().rect_filled(rect, 0.0, theme::bg_window());
+    ui.painter()
+        .rect_filled(rect, theme::pane_bottom_radius(), theme::bg_window());
     let t = &i18n::t().windows;
     let Some(file) = state
         .selected
@@ -55,7 +56,7 @@ pub fn show(
     );
     let closed = ui
         .scope_builder(UiBuilder::new().max_rect(close_rect), |ui| {
-            controls::close_window_button(ui, icons::CLOSE, t.pr_close_file, "").clicked()
+            controls::window_button(ui, icons::CLOSE, t.pr_close_file, "").clicked()
         })
         .inner;
     if closed {
@@ -433,14 +434,15 @@ fn diff_body(ui: &mut Ui, rect: Rect, state: &mut ChangesReviewState, path: &str
                 .focus
                 .as_ref()
                 .is_some_and(|f| f.path == path && f.scroll);
-            unified_body_with_marks(ui, data, &marks, focus, scroll);
+            unified_body_with_marks(ui, data, &marks, focus, scroll, theme::pane_bottom_radius());
             // The scroll to a picked finding happens once, on the frame the diff was there to do it.
             if let Some(f) = state.focus.as_mut() {
                 f.scroll = false;
             }
         }
         Some(DiffEntry::Failed(why)) => {
-            ui.painter().rect_filled(rect, 0.0, theme::bg_terminal());
+            ui.painter()
+                .rect_filled(rect, theme::pane_bottom_radius(), theme::bg_terminal());
             ui.add_space(10.0);
             ui.horizontal_wrapped(|ui| {
                 ui.add_space(10.0);
@@ -448,7 +450,8 @@ fn diff_body(ui: &mut Ui, rect: Rect, state: &mut ChangesReviewState, path: &str
             });
         }
         Some(DiffEntry::Loading) | None => {
-            ui.painter().rect_filled(rect, 0.0, theme::bg_terminal());
+            ui.painter()
+                .rect_filled(rect, theme::pane_bottom_radius(), theme::bg_terminal());
             let row = Rect::from_center_size(rect.center(), vec2(160.0, 20.0));
             let mut inner = ui.new_child(
                 UiBuilder::new()

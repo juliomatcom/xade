@@ -242,7 +242,7 @@ impl Xade {
             std::fs::create_dir_all(&data).unwrap();
             std::fs::write(data.join("settings.json"), settings).unwrap();
             // Otherwise the first launch takes these for an older version's and shows its notes.
-            let seen = r#"{"appearance": 1, "seen_version": "999.0.0"}"#;
+            let seen = r#"{"appearance": 2, "seen_version": "999.0.0"}"#;
             std::fs::write(data.join("ui_state.json"), seen).unwrap();
         }
         let (rt, mut launch) =

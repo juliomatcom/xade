@@ -110,6 +110,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
             egui::Frame::new()
                 .fill(theme::bg_panel())
                 .stroke(egui::Stroke::new(1.0, theme::border()))
+                .corner_radius(egui::CornerRadius::same(theme::CARD_RADIUS))
                 .inner_margin(10)
                 .show(ui, |ui| {
                     ui.set_width(ui.available_width());

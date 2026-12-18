@@ -59,22 +59,39 @@ pub(crate) fn company_symbol_tint(provider: ProviderId) -> egui::Color32 {
     }
 }
 
+fn company_source(provider: ProviderId) -> (&'static str, &'static str, &'static [u8]) {
+    match provider {
+        ProviderId::Claude => (
+            "anthropic_symbol",
+            "anthropic_symbol_mono",
+            ANTHROPIC_SYMBOL,
+        ),
+        ProviderId::Antigravity => ("google_symbol", "google_symbol_mono", GOOGLE_SYMBOL),
+        ProviderId::Codex => ("openai_symbol", "openai_symbol_mono", OPENAI_SYMBOL),
+        ProviderId::OpenCode => ("anomaly_symbol", "anomaly_symbol_mono", ANOMALY_SYMBOL),
+        ProviderId::Grok => ("xai_symbol", "xai_symbol_mono", XAI_SYMBOL),
+        ProviderId::Copilot => ("github_symbol", "github_symbol_mono", GITHUB_SYMBOL),
+        // Local has no company behind it: its own mark serves both.
+        ProviderId::Local => ("local_symbol", "local_symbol_mono", LOCAL_SYMBOL),
+    }
+}
+
 /// The logo of the company behind a provider, for window headers and the top bar.
 pub(crate) fn company_symbol(
     ctx: &egui::Context,
     provider: ProviderId,
 ) -> Option<egui::TextureHandle> {
-    let (name, png) = match provider {
-        ProviderId::Claude => ("anthropic_symbol", ANTHROPIC_SYMBOL),
-        ProviderId::Antigravity => ("google_symbol", GOOGLE_SYMBOL),
-        ProviderId::Codex => ("openai_symbol", OPENAI_SYMBOL),
-        ProviderId::OpenCode => ("anomaly_symbol", ANOMALY_SYMBOL),
-        ProviderId::Grok => ("xai_symbol", XAI_SYMBOL),
-        ProviderId::Copilot => ("github_symbol", GITHUB_SYMBOL),
-        // Local has no company behind it: its own mark serves both.
-        ProviderId::Local => ("local_symbol", LOCAL_SYMBOL),
-    };
+    let (name, _, png) = company_source(provider);
     symbol(ctx, name, png)
+}
+
+/// A provider's company symbol as a white alpha mask, for tinting single-tone.
+pub(crate) fn company_symbol_mono(
+    ctx: &egui::Context,
+    provider: ProviderId,
+) -> Option<egui::TextureHandle> {
+    let (_, name, png) = company_source(provider);
+    mono_symbol(ctx, name, png)
 }
 
 /// GitHub's mark, white on transparent, for the link to the repository.
@@ -119,9 +136,81 @@ pub(super) fn symbol(
     Some(tex)
 }
 
+/// A white mask of a symbol, cached like [`symbol`], for single-tone tinting.
+fn mono_symbol(ctx: &egui::Context, name: &'static str, png: &[u8]) -> Option<egui::TextureHandle> {
+    let id = egui::Id::unique(("symbol_texture", name));
+    if let Some(tex) = ctx.data(|d| d.get_temp::<egui::TextureHandle>(id)) {
+        return Some(tex);
+    }
+    let image = monochrome_image(name, png)?;
+    let tex = ctx.load_texture(name, image, egui::TextureOptions::LINEAR);
+    ctx.data_mut(|d| d.insert_temp(id, tex.clone()));
+    Some(tex)
+}
+
+/// Converts a symbol PNG into a white alpha mask. Symbols on a transparent background use
+/// their alpha (colors such as Google's G become one solid mark); opaque dark-background marks
+/// (Anomaly) use luminance.
+fn monochrome_image(name: &str, png: &[u8]) -> Option<egui::ColorImage> {
+    let icon = eframe::icon_data::from_png_bytes(png)
+        .map_err(|e| tracing::warn!("{name} not loaded: {e}"))
+        .ok()?;
+    let (pixels, _) = icon.rgba.as_chunks::<4>();
+    let transparent = pixels.iter().any(|p| p[3] < 250);
+    let mut rgba = Vec::with_capacity(icon.rgba.len());
+    for p in pixels {
+        let mask = if transparent {
+            f32::from(p[3]) / 255.0
+        } else {
+            (0.2126 * f32::from(p[0]) + 0.7152 * f32::from(p[1]) + 0.0722 * f32::from(p[2])) / 255.0
+        };
+        rgba.extend([255, 255, 255, (mask.clamp(0.0, 1.0) * 255.0).round() as u8]);
+    }
+    Some(egui::ColorImage::from_rgba_unmultiplied(
+        [icon.width as usize, icon.height as usize],
+        &rgba,
+    ))
+}
+
 #[cfg(test)]
 mod symbol_tests {
     use xade_core::ProviderId;
+
+    #[test]
+    fn every_company_symbol_has_a_cached_single_tone_mask() {
+        let ctx = egui::Context::default();
+        for p in [
+            ProviderId::Claude,
+            ProviderId::Antigravity,
+            ProviderId::Codex,
+            ProviderId::OpenCode,
+            ProviderId::Grok,
+            ProviderId::Copilot,
+            ProviderId::Local,
+        ] {
+            let tex = super::company_symbol_mono(&ctx, p).expect("mono symbol");
+            assert_eq!(tex.size(), [80, 80]);
+            let again = super::company_symbol_mono(&ctx, p).expect("cached mono symbol");
+            assert_eq!(tex.id(), again.id(), "mono symbol is cached");
+            let (_, name, png) = super::company_source(p);
+            let image = super::monochrome_image(name, png).expect("mono image");
+            assert!(
+                image.pixels.iter().all(|p| {
+                    let [r, g, b, _] = p.to_array();
+                    r == g && g == b
+                }),
+                "{p:?} mask is not single-tone"
+            );
+            assert!(
+                image.pixels.iter().any(|p| p.a() > 0),
+                "{p:?} mask is empty"
+            );
+            assert!(
+                image.pixels.iter().any(|p| p.a() == 0),
+                "{p:?} mask has no transparent background"
+            );
+        }
+    }
 
     #[test]
     fn every_company_and_cli_symbol_decodes_into_its_own_cached_texture() {

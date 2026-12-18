@@ -558,9 +558,10 @@ pub fn paint_row(
     if ui.is_rect_visible(rect) {
         if highlighted {
             ui.painter()
-                .rect_filled(rect, 0.0, theme::bg_row_selected());
+                .rect_filled(rect, theme::BUTTON_RADIUS, theme::bg_row_selected());
         } else if resp.hovered() {
-            ui.painter().rect_filled(rect, 0.0, theme::bg_hover());
+            ui.painter()
+                .rect_filled(rect, theme::BUTTON_RADIUS, theme::bg_hover());
         }
         let x = rect.left() + INDENT * depth as f32;
         let icon = match dir {

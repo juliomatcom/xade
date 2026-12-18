@@ -40,6 +40,10 @@ pub struct MentionState {
     /// Where the popup was drawn last frame, so a click on it still counts after the input
     /// lost focus.
     pub popup_rect: Option<egui::Rect>,
+    /// The input text last seen by the popup gate.
+    pub(crate) last_input: Option<String>,
+    /// Char index of the `@` whose popup is currently open.
+    pub(crate) open_start: Option<usize>,
 }
 
 impl MentionState {

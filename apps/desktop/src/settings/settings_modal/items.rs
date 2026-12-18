@@ -273,6 +273,7 @@ pub const COLOR_GROUPS: [(Text, &[&str]); 5] = [
             "bg_raised",
             "bg_hover",
             "bg_button",
+            "bg_active",
             "bg_terminal",
             "bg_code_inline",
             "bg_selected",

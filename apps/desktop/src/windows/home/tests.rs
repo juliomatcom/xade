@@ -30,7 +30,17 @@ fn past_reset_shows_zero_and_no_reset_text() {
 
 #[test]
 fn quota_groups_give_way_to_the_toggle_and_cap_at_the_providers() {
-    let one = quota_slot_width(1);
+    let ctx = egui::Context::default();
+    crate::settings::theme::apply(&ctx);
+    let slot = |groups| {
+        let mut width = 0.0;
+        let out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            width = quota_slot_width(ui, groups);
+        });
+        out.drop_without_applying_deltas();
+        width
+    };
+    let one = slot(1);
     assert_eq!(quota_groups_that_fit(200.0, 190.0, &[one, one]), 0);
     assert_eq!(
         quota_groups_that_fit(190.0 + 24.0 + one, 190.0, &[one, one]),
@@ -39,7 +49,7 @@ fn quota_groups_give_way_to_the_toggle_and_cap_at_the_providers() {
     assert_eq!(quota_groups_that_fit(2000.0, 190.0, &[one, one]), 2);
     assert_eq!(quota_groups_that_fit(2000.0, 190.0, &[]), 0);
     // Wider glyphs (several model groups) take their own room.
-    let two = quota_slot_width(2);
+    let two = slot(2);
     assert!(two > one && two < 2.0 * one);
     assert_eq!(
         quota_groups_that_fit(190.0 + 24.0 + two, 190.0, &[two, one]),
@@ -181,51 +191,130 @@ fn top_bar_has_no_overlaps_from_min_window_width_up() {
 }
 
 #[test]
-fn opencode_quota_glyph_links_to_console_and_opens_on_click() {
-    assert_eq!(
-        quota_url(ProviderId::OpenCode),
-        Some("https://opencode.ai/console")
-    );
-    assert_eq!(quota_url(ProviderId::Claude), None);
-
+fn quota_chips_show_the_session_percentage_and_skip_providers_without_groups() {
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .unwrap();
+    let dir = std::env::temp_dir().join(format!("xade-ui-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&dir).unwrap();
     let ctx = egui::Context::default();
     crate::settings::theme::apply(&ctx);
-    let draw = |input: egui::RawInput| {
-        let mut out = ctx.run_ui(input, |ui| {
-            ui.set_height(24.0);
-            quota_group(ui, ProviderId::OpenCode, "OpenCode", &[]);
+    let mut app = App::for_test(&ctx, rt.handle().clone(), &dir.join("workspace.db"));
+    let now = OffsetDateTime::now_utc();
+    app.quota = vec![(ProviderId::Claude, window(42.0, None, now))];
+    app.providers
+        .push(std::sync::Arc::new(StubProvider::opencode()));
+    assert!(quota_groups(&app, ProviderId::OpenCode).is_empty());
+
+    let glyph_width = |groups: usize| {
+        let mut width = 0.0;
+        let out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            width = quota_glyph_width(ui, groups);
         });
+        out.drop_without_applying_deltas();
+        width
+    };
+    let width1 = glyph_width(1);
+
+    // The chip draws its 5h percentage text and its `bg_button` pill.
+    let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(300.0, 60.0));
+    let groups = quota_groups(&app, ProviderId::Claude);
+    let mut out = ctx.run_ui(
+        egui::RawInput {
+            screen_rect: Some(screen),
+            ..Default::default()
+        },
+        |ui| {
+            quota_group(ui, ProviderId::Claude, "Claude", &groups);
+        },
+    );
+    out.textures_delta.clear();
+    let mut texts = Vec::new();
+    let mut chips = Vec::new();
+    fn walk(s: &egui::Shape, t: &mut Vec<String>, chips: &mut Vec<egui::Rect>) {
+        match s {
+            egui::Shape::Text(x) => t.push(x.galley.text().to_string()),
+            egui::Shape::Rect(r) if r.fill == theme::bg_button() => chips.push(r.rect),
+            egui::Shape::Vec(v) => v.iter().for_each(|s| walk(s, t, chips)),
+            _ => {}
+        }
+    }
+    out.shapes
+        .iter()
+        .for_each(|c| walk(&c.shape, &mut texts, &mut chips));
+    assert!(texts.iter().any(|t| t == "42%"), "{texts:?}");
+    assert!(
+        chips.iter().any(|r| (r.width() - width1).abs() < 0.5),
+        "no quota chip at {width1} wide: {chips:?}"
+    );
+
+    // A missing 5h window leaves its percentage out but keeps the reserved width.
+    let weekly_only = [QuotaGroup {
+        name: String::new(),
+        windows: vec![QuotaWindow {
+            kind: QuotaKind::SevenDay,
+            ..window(30.0, None, now)
+        }],
+    }];
+    let mut out = ctx.run_ui(
+        egui::RawInput {
+            screen_rect: Some(screen),
+            ..Default::default()
+        },
+        |ui| {
+            quota_group(ui, ProviderId::Claude, "Claude", &weekly_only);
+        },
+    );
+    out.textures_delta.clear();
+    let (mut texts, mut chips) = (Vec::new(), Vec::new());
+    out.shapes
+        .iter()
+        .for_each(|c| walk(&c.shape, &mut texts, &mut chips));
+    assert!(!texts.iter().any(|t| t.ends_with('%')), "{texts:?}");
+    assert!(
+        chips.iter().any(|r| (r.width() - width1).abs() < 0.5),
+        "missing 5h still reserves the chip width: {chips:?}"
+    );
+
+    // A provider with no groups is hidden from the top bar: still one quota-sized chip.
+    let quota_chips = |app: &mut App, ctx: &egui::Context| -> usize {
+        let input = || egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(1600.0, 760.0),
+            )),
+            ..Default::default()
+        };
+        for _ in 0..2 {
+            ctx.run_ui(input(), |ui| top_bar(app, ui))
+                .textures_delta
+                .clear();
+        }
+        let mut out = ctx.run_ui(input(), |ui| top_bar(app, ui));
         out.textures_delta.clear();
-        out
+        let mut chips = 0;
+        fn walk(s: &egui::Shape, chips: &mut usize, width1: f32) {
+            match s {
+                egui::Shape::Rect(r)
+                    if r.fill == theme::bg_button() && (r.rect.width() - width1).abs() < 0.5 =>
+                {
+                    *chips += 1;
+                }
+                egui::Shape::Vec(v) => v.iter().for_each(|s| walk(s, chips, width1)),
+                _ => {}
+            }
+        }
+        out.shapes
+            .iter()
+            .for_each(|c| walk(&c.shape, &mut chips, width1));
+        chips
     };
-    let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(200.0, 40.0));
-    // Settle layout, then click the middle of the glyph.
-    draw(egui::RawInput {
-        screen_rect: Some(screen),
-        ..Default::default()
-    });
-    let click = egui::pos2(30.0, 12.0);
-    let press = |pressed: bool| egui::Event::PointerButton {
-        pos: click,
-        button: egui::PointerButton::Primary,
-        pressed,
-        modifiers: egui::Modifiers::NONE,
-    };
-    draw(egui::RawInput {
-        screen_rect: Some(screen),
-        events: vec![egui::Event::PointerMoved(click), press(true)],
-        ..Default::default()
-    });
-    let out = draw(egui::RawInput {
-        screen_rect: Some(screen),
-        events: vec![egui::Event::PointerMoved(click), press(false)],
-        ..Default::default()
-    });
-    let opened = out.platform_output.commands.iter().find_map(|c| match c {
-        egui::OutputCommand::OpenUrl(u) => Some(u.url.as_str()),
-        _ => None,
-    });
-    assert_eq!(opened, Some("https://opencode.ai/console"));
+    assert_eq!(
+        quota_chips(&mut app, &ctx),
+        1,
+        "OpenCode had no quota groups"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -287,10 +376,17 @@ fn session_controls_group_open_new_and_provider_on_the_left() {
     );
     assert!(search.right() < home.left(), "{search:?} vs {home:?}");
     assert!(
-        frames.iter().any(|f| [open, new, terminal, multi, provider]
+        frames.iter().any(|f| [open, new, terminal, multi]
             .iter()
             .all(|r| f.contains_rect(*r))),
-        "no single container encloses the session buttons and Provider: {frames:?}"
+        "no single container encloses the session buttons: {frames:?}"
+    );
+    assert!(
+        !frames.iter().any(|f| f.contains_rect(provider)
+            && [open, new, terminal, multi]
+                .iter()
+                .all(|r| f.contains_rect(*r))),
+        "the provider chip stands on its own: {frames:?}"
     );
     let _ = std::fs::remove_dir_all(&dir);
 }

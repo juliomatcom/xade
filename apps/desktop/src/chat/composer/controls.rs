@@ -1,4 +1,4 @@
-//! The row under the input: attach button, CLI mark, model and effort pickers, Auto pill and stats.
+//! The row under the input: CLI mark, model and effort pickers, Auto pill and stats.
 
 use egui::RichText;
 use xade_core::{Effort, ModelOption, ProviderId, SessionStatus};
@@ -17,31 +17,45 @@ const CLI_MARK: f32 = 18.0;
 /// The `+` attach button shared by single-session and multi-session composers.
 pub(crate) fn attach_button(ui: &mut egui::Ui) -> bool {
     // A big "+" in a normal button would stretch the row, so the glyph is painted inside a
-    // control-height box.
+    // control-height ghost button.
     let (rect, resp) = ui.allocate_exact_size(
         egui::vec2(30.0, ui.spacing().interact_size.y),
         egui::Sense::click(),
     );
-    let visuals = ui.style().interact(&resp);
-    let stroke = if resp.hovered() {
-        visuals.bg_stroke
-    } else {
-        egui::Stroke::NONE
-    };
-    ui.painter().rect(
-        rect,
-        theme::BUTTON_RADIUS,
-        visuals.weak_bg_fill,
-        stroke,
-        egui::StrokeKind::Inside,
-    );
-    crate::ui::controls::paint_centered_glyph(ui, rect, "+", 20.0, visuals.fg_stroke.color);
+    if ui.is_rect_visible(rect) {
+        let down = resp.is_pointer_button_down_on();
+        let fill = if down {
+            theme::bg_active()
+        } else if resp.hovered() {
+            theme::bg_hover()
+        } else {
+            egui::Color32::TRANSPARENT
+        };
+        let painter = ui.painter();
+        if fill != egui::Color32::TRANSPARENT {
+            painter.rect_filled(rect, theme::BUTTON_RADIUS, fill);
+        }
+        if resp.has_focus() {
+            painter.rect_stroke(
+                rect,
+                theme::BUTTON_RADIUS,
+                egui::Stroke::new(1.0, theme::accent()),
+                egui::StrokeKind::Inside,
+            );
+        }
+        let color = if resp.hovered() || down || resp.has_focus() {
+            theme::text()
+        } else {
+            theme::text_muted()
+        };
+        crate::ui::controls::paint_centered_glyph(ui, rect, "+", 20.0, color);
+    }
     resp.on_hover_text(crate::i18n::t().chat.composer_attach_tip)
         .clicked()
 }
 
-/// Returns whether the attach button was clicked.
-pub(super) fn controls(ui: &mut egui::Ui, vm: &mut SessionVm, env: &Env) -> bool {
+/// The row under the input box: model and effort pickers, Auto pill, Computer Use and stats.
+pub(super) fn controls(ui: &mut egui::Ui, vm: &mut SessionVm, env: &Env) {
     let t = &crate::i18n::t().chat;
     let id = vm.session.id;
     let provider = env
@@ -56,7 +70,6 @@ pub(super) fn controls(ui: &mut egui::Ui, vm: &mut SessionVm, env: &Env) -> bool
         ui.text_style_height(&egui::TextStyle::Button) + 2.0 * ui.spacing().button_padding.y;
     ui.spacing_mut().interact_size.y = height.max(ui.spacing().interact_size.y);
     ui.horizontal(|ui| {
-        let attach = attach_button(ui);
         if let Some(tex) = conversation::cli_symbol(ui.ctx(), vm.session.provider_id) {
             ui.add(
                 egui::Image::new(&tex)
@@ -136,19 +149,14 @@ pub(super) fn controls(ui: &mut egui::Ui, vm: &mut SessionVm, env: &Env) -> bool
             .response
             .on_hover_text(t.composer_thinking_tip);
         let on = vm.session.auto_mode;
-        let (label, fill, fg, stroke) = if on {
-            (t.composer_auto_on, theme::ok_bg(), theme::ok(), theme::ok())
+        let (label, fill, fg) = if on {
+            (t.composer_auto_on, theme::ok_bg(), theme::ok())
         } else {
-            (
-                t.composer_auto_off,
-                theme::bg_hover(),
-                theme::text(),
-                egui::Color32::TRANSPARENT,
-            )
+            (t.composer_auto_off, theme::bg_button(), theme::text_muted())
         };
         let pill = egui::Button::new(pill_label(ui, icons::AUTO, Some(label), fg))
             .fill(fill)
-            .stroke(egui::Stroke::new(1.0, stroke));
+            .stroke(egui::Stroke::NONE);
         if ui.add(pill).clicked() {
             vm.session.auto_mode = !on;
             let _ = env.cmd_tx.send(ManagerCmd::SetAutoMode {
@@ -173,9 +181,7 @@ pub(super) fn controls(ui: &mut egui::Ui, vm: &mut SessionVm, env: &Env) -> bool
             SessionStatus::Starting | SessionStatus::Streaming
         );
         session_stats(ui, &vm.session.usage, working);
-        attach
-    })
-    .inner
+    });
 }
 
 /// Opens the Computer Use dialog; in the warning tone while the session may use the computer.
@@ -183,20 +189,10 @@ pub(super) fn controls(ui: &mut egui::Ui, vm: &mut SessionVm, env: &Env) -> bool
 fn computer_pill(ui: &mut egui::Ui, vm: &SessionVm) {
     let t = &crate::i18n::t().agents;
     let compact = ui.max_rect().width() < 560.0;
-    let (label, fill, fg, stroke) = if vm.computer_on {
-        (
-            t.computer_pill_on,
-            theme::warn_bg(),
-            theme::warn(),
-            theme::warn(),
-        )
+    let (label, fill, fg) = if vm.computer_on {
+        (t.computer_pill_on, theme::warn_bg(), theme::warn())
     } else {
-        (
-            t.computer_pill_off,
-            theme::bg_hover(),
-            theme::text(),
-            egui::Color32::TRANSPARENT,
-        )
+        (t.computer_pill_off, theme::bg_button(), theme::text_muted())
     };
     let job = pill_label(ui, icons::COMPUTER, (!compact).then_some(label), fg);
     let tip = if compact {
@@ -204,9 +200,7 @@ fn computer_pill(ui: &mut egui::Ui, vm: &SessionVm) {
     } else {
         t.computer_pill_tip.to_string()
     };
-    let pill = egui::Button::new(job)
-        .fill(fill)
-        .stroke(egui::Stroke::new(1.0, stroke));
+    let pill = egui::Button::new(job).fill(fill).stroke(egui::Stroke::NONE);
     if ui.add(pill).on_hover_text(tip).clicked() {
         crate::agents::computer::request_open(ui.ctx(), vm.session.id);
     }

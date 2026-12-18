@@ -42,10 +42,13 @@ pub(super) fn window_movable(
     }
 }
 
-/// One session window; `applying` forces its rect for this frame only.
+/// One session window, a rounded pane with a thin accent ring while `focused`; `applying` forces
+/// its rect for this frame only.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn window<'a>(
     id: Id,
     fill: egui::Color32,
+    focused: bool,
     collapsed: bool,
     movable: bool,
     area: Rect,
@@ -61,11 +64,7 @@ pub(super) fn window<'a>(
         .constrain(false)
         .min_size([100.0, if collapsed { 20.0 } else { 80.0 }])
         .resizable(!collapsed)
-        .frame(
-            egui::Frame::new()
-                .fill(fill)
-                .stroke(egui::Stroke::new(1.0, theme::border())),
-        );
+        .frame(pane_frame(fill, focused));
     match applying {
         Some(r) => win.current_pos(r.min).fixed_size(r.size()),
         None => win
@@ -73,6 +72,20 @@ pub(super) fn window<'a>(
             .default_size(DEFAULT_SIZE)
             .default_pos(default_pos),
     }
+}
+
+/// A pane's frame. The ring is always 1 pt wide, transparent when unfocused, so focusing never
+/// moves the content.
+pub(super) fn pane_frame(fill: egui::Color32, focused: bool) -> egui::Frame {
+    let ring = if focused {
+        theme::accent().gamma_multiply(0.6)
+    } else {
+        egui::Color32::TRANSPARENT
+    };
+    egui::Frame::new()
+        .fill(fill)
+        .corner_radius(theme::PANE_RADIUS)
+        .stroke(egui::Stroke::new(1.0, ring))
 }
 
 /// Draws the session's diff modal, when open, and applies its decision.

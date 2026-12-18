@@ -50,7 +50,7 @@ mod window;
 pub use tiling::*;
 use window::*;
 
-const GAP: f32 = 6.0;
+const GAP: f32 = 10.0;
 const DEFAULT_SIZE: [f32; 2] = [520.0, 640.0];
 const CASCADE: f32 = 28.0;
 /// Thickness of a splitter's hit area, centered on the gap between two panes.
@@ -276,8 +276,14 @@ fn splitters(app: &mut App, ctx: &egui::Context, area: Rect) -> bool {
             .show(ctx, |ui| {
                 let (_, resp) = ui.allocate_exact_size(hit.size(), Sense::click_and_drag());
                 if resp.hovered() || resp.dragged() {
+                    // A thin line in the middle of the gap, not the whole gap.
+                    let line = if horizontal {
+                        Rect::from_center_size(h.rect.center(), egui::vec2(2.0, h.rect.height()))
+                    } else {
+                        Rect::from_center_size(h.rect.center(), egui::vec2(h.rect.width(), 2.0))
+                    };
                     ui.painter()
-                        .rect_filled(h.rect, 0.0, theme::accent().gamma_multiply(0.6));
+                        .rect_filled(line, 1.0, theme::accent().gamma_multiply(0.6));
                 }
                 resp
             })
@@ -579,24 +585,44 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             | WindowKind::ChangesReview(_) => theme::bg_window(),
             WindowKind::Editor(_) | WindowKind::Terminal(_) => theme::bg_file(),
         };
-        let win = window(wid, fill, collapsed, movable, area, applying, default_pos);
+        let win = window(
+            wid,
+            fill,
+            focused,
+            collapsed,
+            movable,
+            area,
+            applying,
+            default_pos,
+        );
         let bar_state = tab_bar::TabBarState {
             tabs: &tab_infos,
             active: active_idx,
             pane_id,
-            focused,
             collapsed,
             maximized: is_maximized,
             can_new_session,
-            fill,
         };
         let mut out = session::ViewOut::default();
         let mut bar_out = tab_bar::TabBarOut::default();
         // What the Changes Review offers for its AI reviews, read while `app` is still whole.
         let mut pr_ai = matches!(kind, WindowKind::ChangesReview(_))
             .then(|| (app.review_targets(), app.pr_chat_label()));
+        // egui paints a window's resize hover as `widgets.hovered/active.bg_stroke`; clear only
+        // those strokes for the pane's frame so hovering a border does not draw a white line.
+        // The content UI below gets the normal widget strokes back, keeping input/focus cues.
+        let style_before = ctx.global_style();
+        ctx.global_style_mut(|style| {
+            style.visuals.widgets.hovered.bg_stroke = egui::Stroke::NONE;
+            style.visuals.widgets.active.bg_stroke = egui::Stroke::NONE;
+        });
         let shown = catch_unwind(AssertUnwindSafe(|| {
             win.show(&ctx, |ui| {
+                ui.style_mut().visuals.widgets.hovered.bg_stroke =
+                    style_before.visuals.widgets.hovered.bg_stroke;
+                ui.style_mut().visuals.widgets.active.bg_stroke =
+                    style_before.visuals.widgets.active.bg_stroke;
+                ctx.set_global_style(Arc::clone(&style_before));
                 bar_out = egui::Panel::top(wid.with("tabs"))
                     .exact_size(TAB_BAR_HEIGHT)
                     .resizable(false)
@@ -653,6 +679,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                 }
             })
         }));
+        ctx.set_global_style(style_before);
         let resp = match shown {
             Ok(resp) => resp,
             Err(payload) => {

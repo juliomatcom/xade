@@ -370,7 +370,8 @@ pub fn mic_button(ui: &mut egui::Ui, enabled: bool) -> egui::Response {
     let name = crate::i18n::t().voice.mic_tip;
     glyph_button(
         ui,
-        crate::ui::controls::primary_button(""),
+        crate::ui::controls::primary_button("")
+            .corner_radius(egui::CornerRadius::same(theme::BUTTON_RADIUS)),
         enabled,
         icons::MIC,
         MIC_SIZE,
@@ -446,16 +447,6 @@ pub fn active_buttons(ui: &mut egui::Ui, slot: &Slot) {
             }
         }
         State::Idle => {}
-    }
-}
-
-/// Width the voice row's buttons take beyond the one Send has, for the input to leave room.
-pub fn extra_width(ui: &egui::Ui, slot: &Slot) -> f32 {
-    let more = matches!(slot.state, State::Recording { .. }) || (slot.retry && !slot.active());
-    if more {
-        BUTTON_SIZE + ui.spacing().item_spacing.x
-    } else {
-        0.0
     }
 }
 

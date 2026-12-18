@@ -12,6 +12,8 @@ pub struct Strings {
     pub win_maximize: &'static str,
     /// Tab bar: close every tab of a window.
     pub win_close: &'static str,
+    /// Tab bar's window menu button: tooltip and accessible label.
+    pub win_menu: &'static str,
     /// Tab menu: move the tab into a window of its own.
     pub tab_move_new_window: &'static str,
     /// Tab menu: move the tab into a new window to the right.
@@ -122,7 +124,7 @@ pub struct Strings {
     pub bar_git_detached: fn(&str) -> String,
     /// Branch name when unknown.
     pub bar_git_unknown: &'static str,
-    /// Git head label in the status bar.
+    /// Branch icon and head label in the status bar.
     pub bar_git_head: fn(&str) -> String,
     /// Count suffix: staged files.
     pub bar_git_staged: &'static str,
@@ -214,12 +216,6 @@ pub struct Strings {
     pub guide_step_sign_in: &'static str,
     /// Tooltip of a command's copy button.
     pub guide_copy: &'static str,
-    /// Quota glyph label for providers with a web dashboard.
-    pub quota_web: &'static str,
-    /// Quota tooltip: the CLI does not report usage.
-    pub quota_not_reported: &'static str,
-    /// Quota tooltip: open the dashboard host (without the link icon).
-    pub quota_open_url: fn(&str) -> String,
     /// Quota tooltip: nothing reported yet.
     pub quota_no_data_yet: &'static str,
     /// Quota window name: the 5 hour session.
@@ -926,6 +922,7 @@ pub const EN: Strings = Strings {
     win_restore: "Restore",
     win_maximize: "Maximize",
     win_close: "Close window",
+    win_menu: "Window menu",
     tab_move_new_window: "Move to new window",
     tab_split_right: "Split right",
     tab_split_down: "Split down",
@@ -981,7 +978,7 @@ pub const EN: Strings = Strings {
     bar_git_missing_tip: |url| format!("Xade Code uses git for branch and change info. Install it, then restart Xade Code ({url})."),
     bar_git_detached: |sha| format!("detached @ {sha}"),
     bar_git_unknown: "unknown",
-    bar_git_head: |head| format!("git: {head}"),
+    bar_git_head: |head| format!("{} {head}", crate::ui::icons::GIT_BRANCH),
     bar_git_staged: "staged",
     bar_git_modified: "modified",
     bar_git_untracked: "untracked",
@@ -1027,9 +1024,6 @@ pub const EN: Strings = Strings {
     guide_step_install: "Install",
     guide_step_sign_in: "Sign in",
     guide_copy: "Copy",
-    quota_web: "web",
-    quota_not_reported: "Usage quota is not reported by the CLI.",
-    quota_open_url: |host| format!("Click to open {host}"),
     quota_no_data_yet: "No usage data yet.",
     quota_five_hour: "5h session",
     quota_weekly: "Weekly",

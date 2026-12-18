@@ -545,7 +545,7 @@ fn paint(
 ) {
     let painter = ui.painter_at(area);
     let background = theme::terminal_bg();
-    painter.rect_filled(area, 0.0, background);
+    painter.rect_filled(area, theme::pane_bottom_radius(), background);
     let exit = vm.shared.exit();
     let parser = vm.shared.parser();
     let screen = parser.screen();
@@ -608,7 +608,7 @@ fn paint(
         pos2(area.left(), rect.bottom() - galley.size().y - PADDING),
         area.max,
     );
-    painter.rect_filled(strip, 0.0, background);
+    painter.rect_filled(strip, theme::pane_bottom_radius(), background);
     painter.galley(strip.min + vec2(PADDING, PADDING / 2.0), galley, muted);
 }
 

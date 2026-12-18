@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.44.0
+
+- **A new look**: windows are rounded cards on a darker background, with room between them; the focused window has a thin green ring. The sidebar is a rounded panel, and buttons, chips, tool calls, code blocks and the message box are softer and borderless. Dialogs and menus stay square.
+- **Your colors and font are reset once**: to apply the new look, this update moves the `theme`, `theme_light` and font settings to the new defaults. Your previous `settings.json` is backed up next to it, so you can copy your own colors back.
+- **Tidier top bar**: the session buttons, Sessions / Workspace and the search field are pills of one height; the search field shows its shortcut. Tile, Shortcuts and Settings are plain icons.
+- **Usage at a glance**: each quota meter shows the session window's percentage beside its bar. A CLI that reports no usage is no longer shown there.
+- **Tabs as pills**: the close button shows on the active or hovered tab only. Maximize, collapse and close are in the `⋮` menu at the right of each window's tab bar (also on a right click of the bar).
+- **Attach inside the message box**: the `+` button sits at the bottom-left of the message box, in single and multi-session chats.
+- **Multi-session tabs on the right**: the Team and member tabs sit at the right of the window.
+- **Cleaner status bar**: the workspace, branch and changes are one chip on the left (click it for the Git window); the CLIs are on the right as grey icons with a health dot. Your account name shows only when you hover a CLI.
+- **Fix**: moving the cursor into an `@file` mention with the arrow keys or a click no longer opens the file picker; it opens only while you type the mention.
+- **Fix**: hovering a window's edge no longer draws a white line.
+- **Fix**: typing `#` in a multi-session chat shows the member list as a popup over the chat, instead of pushing the chat and the message box around.
+
 ## 0.43.4
 
 - **Background agents keep the session lit**: when Claude launches an agent in the background, the session's status dot stays green until the agent finishes, and the chat shows how many agents are still running. You can keep chatting meanwhile: the chat box offers Send, not Stop. A model or effort change made while an agent runs waits for it to finish instead of stopping it. Closing the session or quitting while an agent runs now asks first, since it stops the agent.

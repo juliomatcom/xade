@@ -11,6 +11,7 @@ pub(super) fn tab_item(
     body: impl FnOnce(&mut egui::Ui),
 ) -> bool {
     let mut prepared = egui::Frame::new()
+        .corner_radius(egui::CornerRadius::same(theme::CHIP_RADIUS))
         .inner_margin(egui::Margin::symmetric(8, 4))
         .begin(ui);
     prepared
@@ -26,18 +27,22 @@ pub(super) fn tab_item(
     let resp = ui
         .interact(rect, ui.make_persistent_id(id_salt), egui::Sense::click())
         .on_hover_cursor(egui::CursorIcon::PointingHand);
-    if !selected && resp.hovered() {
+    if selected {
+        prepared.frame.fill = theme::bg_active();
+    } else if resp.hovered() {
         prepared.frame.fill = theme::bg_hover();
     }
     prepared.paint(ui);
-    if selected {
-        let line = egui::Rect::from_min_max(
-            egui::pos2(rect.left(), rect.bottom() - 2.0),
-            rect.right_bottom(),
-        );
-        ui.painter().rect_filled(line, 0.0, theme::accent());
-    }
     resp.clicked()
+}
+
+/// Width of a tab's label in the body font the tab row draws it with.
+fn tab_label_width(ui: &egui::Ui, text: &str) -> f32 {
+    let font = egui::TextStyle::Body.resolve(ui.style());
+    ui.painter()
+        .layout_no_wrap(text.to_owned(), font, theme::text())
+        .size()
+        .x
 }
 
 pub(super) fn tab_bar(
@@ -47,12 +52,37 @@ pub(super) fn tab_bar(
 ) {
     let tw = &crate::i18n::t().windows;
     egui::Frame::new()
-        .fill(theme::bg_raised())
-        .stroke(egui::Stroke::new(1.0, theme::border()))
         .inner_margin(egui::Margin::symmetric(8, 4))
         .show(ui, |ui| {
-            ui.set_width(ui.available_width());
+            let width = ui.available_width();
+            ui.set_width(width);
+            // Right-align the whole pill row inside the pane, keeping token order.
+            let mut widths = vec![16.0 + tab_label_width(ui, tw.multi_tab_team)];
+            for &sid in &vm.member_ids {
+                let Some(m) = members.get(&sid) else {
+                    continue;
+                };
+                let handle = m.session.agent_handle.as_deref().unwrap_or("agent");
+                let label = if m.status == SessionStatus::NeedsApproval {
+                    format!("#{handle} !")
+                } else {
+                    format!("#{handle}")
+                };
+                let has_icon = conversation::cli_symbol(ui.ctx(), m.session.provider_id).is_some();
+                widths.push(
+                    16.0 + 10.0
+                        + 5.0
+                        + if has_icon { 12.0 + 5.0 } else { 0.0 }
+                        + tab_label_width(ui, &label),
+                );
+            }
+            let total = widths.iter().sum::<f32>()
+                + ui.spacing().item_spacing.x * widths.len().saturating_sub(1) as f32;
+            let leading = (width - total).max(0.0);
             ui.horizontal_wrapped(|ui| {
+                if leading > 0.0 {
+                    ui.add_space(leading);
+                }
                 if tab_item(
                     ui,
                     ("multi_tab_team", vm.multi.id),
@@ -63,7 +93,6 @@ pub(super) fn tab_bar(
                 ) {
                     vm.active_tab = MultiTab::Team;
                 }
-                ui.separator();
                 for &sid in &vm.member_ids {
                     let Some(m) = members.get(&sid) else {
                         continue;
@@ -128,7 +157,6 @@ pub(super) fn member_subbar(ui: &mut egui::Ui, member: &mut SessionVm, env: &Env
     }
     egui::Frame::new()
         .fill(theme::bg_app())
-        .stroke(egui::Stroke::new(1.0, theme::border()))
         .inner_margin(egui::Margin::symmetric(10, 4))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
@@ -158,24 +186,22 @@ pub(super) fn member_subbar(ui: &mut egui::Ui, member: &mut SessionVm, env: &Env
                     });
                 }
                 let on = member.session.auto_mode;
-                let (auto_text, fill, fg, stroke) = if on {
+                let (auto_text, fill, fg) = if on {
                     (
                         icons::with(icons::AUTO, tw.auto_on),
                         theme::ok_bg(),
-                        theme::ok(),
                         theme::ok(),
                     )
                 } else {
                     (
                         icons::with(icons::AUTO, tw.auto_off),
-                        theme::bg_hover(),
-                        theme::text(),
-                        egui::Color32::TRANSPARENT,
+                        theme::bg_button(),
+                        theme::text_muted(),
                     )
                 };
                 let pill = egui::Button::new(RichText::new(auto_text).small().color(fg))
                     .fill(fill)
-                    .stroke(egui::Stroke::new(1.0, stroke));
+                    .stroke(egui::Stroke::NONE);
                 if ui.add(pill).clicked() {
                     member.session.auto_mode = !on;
                     let _ = env.cmd_tx.send(ManagerCmd::SetAutoMode {

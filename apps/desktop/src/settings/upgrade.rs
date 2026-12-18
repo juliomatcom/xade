@@ -11,7 +11,7 @@ use crate::settings::config;
 use crate::settings::update::parse_version;
 
 /// The appearance the settings are moved to; raising it resets everyone's font and colors again.
-const APPEARANCE: u64 = 1;
+const APPEARANCE: u64 = 2;
 /// The release notes shipped in the app: one `## <version>` section per release, newest first.
 const CHANGELOG: &str = include_str!("../../../../CHANGELOG.md");
 

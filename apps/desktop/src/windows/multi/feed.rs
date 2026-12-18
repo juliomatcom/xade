@@ -359,9 +359,9 @@ pub(super) fn combined_entry_row(
     conversation::with_time(ui, entry.created_at, |ui| match &entry.kind {
         CombinedKind::User { target, delivery } => conversation::bubble(
             ui,
-            conversation::Tail::Right,
-            theme::bg_raised(),
-            theme::border_light(),
+            conversation::Side::Right,
+            theme::bg_hover(),
+            egui::Stroke::NONE,
             |ui| {
                 let to = target
                     .as_deref()
@@ -423,9 +423,9 @@ pub(super) fn combined_entry_row(
             // user's (right) while blending with the window background.
             conversation::bubble(
                 ui,
-                conversation::Tail::Left,
+                conversation::Side::Left,
                 theme::broadcast_bg(),
-                theme::broadcast_border(),
+                egui::Stroke::new(1.0, theme::broadcast_border()),
                 |ui| {
                     ui.horizontal(|ui| {
                         if let Some(tex) = conversation::cli_symbol(ui.ctx(), *sender_provider) {
@@ -445,18 +445,11 @@ pub(super) fn combined_entry_row(
                             .strong()
                             .color(theme::text()),
                         );
-                        egui::Frame::new()
-                            .fill(theme::bg_app())
-                            .stroke(egui::Stroke::new(1.0, theme::broadcast_border()))
-                            .corner_radius(crate::ui::controls::BADGE_RADIUS)
-                            .inner_margin(egui::Margin::symmetric(5, 1))
-                            .show(ui, |ui| {
-                                ui.label(
-                                    RichText::new(tw.multi_model_to_model)
-                                        .small()
-                                        .color(theme::text_muted()),
-                                );
-                            });
+                        crate::ui::controls::badge(
+                            ui,
+                            tw.multi_model_to_model,
+                            theme::text_muted(),
+                        );
                     });
                     ui.add_space(4.0);
                     view.message(ui, entry.id, &entry.text)

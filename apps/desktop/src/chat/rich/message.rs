@@ -6,7 +6,7 @@ use std::fmt::Debug;
 use std::hash::Hash;
 use std::path::Path;
 
-use egui::{RichText, Stroke, Vec2};
+use egui::{RichText, Vec2};
 use egui_commonmark::CommonMarkCache;
 use uuid::Uuid;
 
@@ -363,8 +363,8 @@ fn draw_math(ui: &mut egui::Ui, media: &MediaCache, id: egui::Id, tex: &str, has
 
 fn secondary_button(label: &str) -> egui::Button<'_> {
     egui::Button::new(RichText::new(label).color(theme::text()))
-        .fill(theme::broadcast_bg())
-        .stroke(Stroke::new(1.0, theme::broadcast_border()))
+        .stroke(egui::Stroke::NONE)
+        .corner_radius(egui::CornerRadius::same(theme::CHIP_RADIUS))
 }
 
 fn secondary_small_button(label: &str) -> egui::Button<'_> {
@@ -392,8 +392,7 @@ impl Canvas<'_> {
         let mut open = was_open;
         egui::Frame::new()
             .fill(theme::bg_raised())
-            .stroke(Stroke::new(1.0, theme::broadcast_border()))
-            .corner_radius(controls::BADGE_RADIUS)
+            .corner_radius(theme::CARD_RADIUS)
             .inner_margin(egui::Margin::symmetric(12, 10))
             .show(ui, |ui| {
                 ui.push_id(id, |ui| {
@@ -540,7 +539,7 @@ impl Picture<'_> {
                         .map_or(self.title.into(), |n| n.to_string_lossy());
                     egui::Frame::new()
                         .fill(theme::bg_panel())
-                        .stroke(Stroke::new(1.0, theme::border()))
+                        .corner_radius(theme::CARD_RADIUS)
                         .inner_margin(8)
                         .show(ui, |ui| {
                             ui.label(
@@ -555,7 +554,7 @@ impl Picture<'_> {
                 Some(MediaState::Failed(reason)) => {
                     egui::Frame::new()
                         .fill(theme::bg_raised())
-                        .stroke(Stroke::new(1.0, theme::border()))
+                        .corner_radius(theme::CARD_RADIUS)
                         .inner_margin(8)
                         .show(ui, |ui| {
                             ui.horizontal_wrapped(|ui| {
@@ -630,7 +629,7 @@ fn skeleton(
     });
     egui::Frame::new()
         .fill(theme::bg_raised())
-        .stroke(Stroke::new(1.0, theme::border()))
+        .corner_radius(theme::CARD_RADIUS)
         .show(ui, |ui| {
             let layout = egui::Layout::top_down(egui::Align::Center);
             ui.allocate_ui_with_layout(size, layout, |ui| {
@@ -669,7 +668,7 @@ fn framed<R>(
     let frame = if vector {
         egui::Frame::new()
             .fill(theme::media_bg())
-            .stroke(Stroke::new(1.0, theme::border()))
+            .corner_radius(theme::CARD_RADIUS)
             .inner_margin(VECTOR_MARGIN)
     } else {
         egui::Frame::new()

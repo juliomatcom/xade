@@ -274,9 +274,9 @@ fn code_view(ui: &mut egui::Ui, lang: &str, code: &str, find: Option<BlockFind<'
         background,
         egui::epaint::RectShape::new(
             rect,
-            ui.style().noninteractive().corner_radius,
+            egui::CornerRadius::same(crate::settings::theme::CARD_RADIUS),
             ui.visuals().extreme_bg_color,
-            ui.visuals().widgets.noninteractive.bg_stroke,
+            egui::Stroke::NONE,
             egui::StrokeKind::Outside,
         ),
     );
@@ -351,6 +351,12 @@ fn code_view(ui: &mut egui::Ui, lang: &str, code: &str, find: Option<BlockFind<'
 fn prepare(ui: &mut egui::Ui) {
     ui.set_max_width((ui.available_width() - CODE_BLOCK_OVERSHOOT).max(40.0));
     ui.visuals_mut().extreme_bg_color = crate::settings::theme::bg_terminal();
+    // Code blocks drawn by the viewer: rounded cards without an outline.
+    ui.visuals_mut().widgets.noninteractive.corner_radius =
+        egui::CornerRadius::same(crate::settings::theme::CARD_RADIUS);
+    ui.visuals_mut().widgets.noninteractive.bg_stroke = egui::Stroke::NONE;
+    // A read-only TextEdit (the code block itself) draws `inactive.bg_stroke`.
+    ui.visuals_mut().widgets.inactive.bg_stroke = egui::Stroke::NONE;
 }
 
 /// A markdown file's preview, searchable (draws every block; used by non-scrolling tests).
@@ -892,6 +898,47 @@ mod tests {
     #[test]
     fn table_list_and_inline_code_render() {
         render("# T\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n- one\n- `two`\n\n> quote\n\n[l](https://x.y)");
+    }
+
+    #[test]
+    fn code_blocks_are_rounded_borderless_cards() {
+        let ctx = egui::Context::default();
+        crate::settings::theme::apply(&ctx);
+        let mut cache = new_cache();
+        let text = "```rust\nfn main() {}\n```";
+        let mut out = None;
+        for _ in 0..2 {
+            let mut frame = ctx.run_ui(egui::RawInput::default(), |ui| {
+                markdown(ui, &mut cache, 1, text);
+            });
+            frame.textures_delta.clear();
+            out = Some(frame);
+        }
+        let out = out.expect("ran");
+        let bg = crate::settings::theme::bg_terminal();
+        let mut block_rounded = false;
+        fn walk(s: &egui::Shape, bg: egui::Color32, block: &mut bool) {
+            match s {
+                egui::Shape::Rect(r) => {
+                    if r.fill == bg
+                        && r.stroke == egui::Stroke::NONE
+                        && r.corner_radius
+                            == egui::CornerRadius::same(crate::settings::theme::CARD_RADIUS)
+                    {
+                        *block = true;
+                    }
+                }
+                egui::Shape::Vec(v) => v.iter().for_each(|s| walk(s, bg, block)),
+                _ => {}
+            }
+        }
+        out.shapes
+            .iter()
+            .for_each(|c| walk(&c.shape, bg, &mut block_rounded));
+        assert!(
+            block_rounded,
+            "code block is not a rounded, borderless card"
+        );
     }
 
     #[test]

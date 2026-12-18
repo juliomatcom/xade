@@ -198,6 +198,7 @@ fn tiled_windows_land_on_their_tiles_and_stay_there() {
                     theme::bg_window(),
                     false,
                     false,
+                    false,
                     area,
                     applying,
                     area.min,
@@ -245,6 +246,7 @@ fn session_view_renders_banner_modal_and_a_collapsed_window() {
             let win = window(
                 pane_win_id(PaneId(0)),
                 theme::bg_window(),
+                false,
                 collapsed,
                 false,
                 area,

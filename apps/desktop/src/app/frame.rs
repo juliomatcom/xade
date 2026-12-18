@@ -251,6 +251,9 @@ impl App {
         // Keeps the editors' galleys valid across views that draw none (Home, a Preview).
         editor::atlas_stamp(ui);
         crate::workspace::find::update(self, ui.ctx());
+        // The canvas: panels inset by an outer margin leave it showing around them.
+        ui.painter()
+            .rect_filled(ui.max_rect(), egui::CornerRadius::ZERO, theme::bg_app());
         home::top_bar(self, ui);
         match status_bar::show(self, ui) {
             status_bar::Click::None => {}
@@ -267,13 +270,19 @@ impl App {
         // Session windows sit close to the edge, but the Home grid keeps its breathing room.
         let startup_loading = self.startup_loading();
         let margin = match self.view {
-            View::Home if startup_loading => 0,
-            View::Home => 16,
-            View::Workspace => 6,
+            View::Home if startup_loading => egui::Margin::ZERO,
+            View::Home => egui::Margin::same(16),
+            // The panes sit on the canvas, inset from the window's edge and the sidebar panel.
+            View::Workspace => egui::Margin {
+                left: 10,
+                right: 12,
+                top: 4,
+                bottom: 10,
+            },
         };
         let frame = egui::Frame::new()
-            .fill(theme::bg_panel())
-            .inner_margin(egui::Margin::same(margin));
+            .fill(theme::bg_app())
+            .inner_margin(margin);
         egui::CentralPanel::default()
             .frame(frame)
             .show(ui, |ui| match self.view {

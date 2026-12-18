@@ -1,5 +1,7 @@
 //! The multi-session window's header, banners and team controls.
 
+use egui::class::HasClasses as _;
+
 use super::*;
 
 pub(super) fn paused_banner(ui: &mut egui::Ui, vm: &MultiSessionVm, env: &Env) {
@@ -153,54 +155,62 @@ pub(super) fn team_controls(
         if name.len() < team.name.len() {
             name.push('\u{2026}');
         }
-        ui.menu_button(
-            RichText::new(icons::with(icons::MULTI, &name)).small(),
-            |ui| {
-                let roster = teams::live_roster(&vm.member_ids, members);
-                ui.label(
-                    RichText::new(teams::handle_list(&roster))
-                        .small()
-                        .color(theme::text_muted()),
-                );
-                if ui
-                    .button(tw.multi_edit_team)
-                    .on_hover_text(tw.multi_edit_team_tip)
-                    .clicked()
-                {
-                    edit = Some(team.id);
-                    ui.close();
-                }
-                if ui
-                    .button(tw.multi_update_team)
-                    .on_hover_text(tw.multi_update_team_tip)
-                    .clicked()
-                {
-                    let _ = env.cmd_tx.send(ManagerCmd::SaveTeam(SavedTeam {
-                        id: team.id,
-                        name: team.name.clone(),
-                        members: roster.clone(),
-                    }));
-                    ui.close();
-                }
-                if ui
-                    .button(tw.multi_copy_team)
-                    .on_hover_text(tw.multi_copy_team_tip)
-                    .clicked()
-                {
-                    let _ = env.cmd_tx.send(ManagerCmd::CopyTeam {
-                        source_id: team.id,
-                        members_override: Some(roster),
-                    });
-                    ui.close();
-                }
-            },
-        );
+        let trigger = egui::Button::new(
+            RichText::new(icons::with(icons::MULTI, &name))
+                .small()
+                .color(theme::text_muted()),
+        )
+        .fill(theme::text_muted().gamma_multiply(0.14))
+        .stroke(egui::Stroke::NONE)
+        .corner_radius(egui::CornerRadius::same(controls::BADGE_RADIUS));
+        egui::containers::menu::MenuButton::from_button(trigger).ui(ui, |ui| {
+            let roster = teams::live_roster(&vm.member_ids, members);
+            ui.label(
+                RichText::new(teams::handle_list(&roster))
+                    .small()
+                    .color(theme::text_muted()),
+            );
+            if ui
+                .button(tw.multi_edit_team)
+                .on_hover_text(tw.multi_edit_team_tip)
+                .clicked()
+            {
+                edit = Some(team.id);
+                ui.close();
+            }
+            if ui
+                .button(tw.multi_update_team)
+                .on_hover_text(tw.multi_update_team_tip)
+                .clicked()
+            {
+                let _ = env.cmd_tx.send(ManagerCmd::SaveTeam(SavedTeam {
+                    id: team.id,
+                    name: team.name.clone(),
+                    members: roster.clone(),
+                }));
+                ui.close();
+            }
+            if ui
+                .button(tw.multi_copy_team)
+                .on_hover_text(tw.multi_copy_team_tip)
+                .clicked()
+            {
+                let _ = env.cmd_tx.send(ManagerCmd::CopyTeam {
+                    source_id: team.id,
+                    members_override: Some(roster),
+                });
+                ui.close();
+            }
+        });
         return edit;
     }
     let id = naming_id(vm.multi.id);
     let Some(name) = vm.naming_team.as_mut() else {
         let resp = ui
-            .add(egui::Button::new(icons::with(icons::PLUS, icons::MULTI)))
+            .add(
+                egui::Button::new(icons::with(icons::PLUS, icons::MULTI))
+                    .with_class(theme::GHOST_CLASS),
+            )
             .on_hover_text(tw.multi_save_team);
         resp.widget_info(|| {
             egui::WidgetInfo::labeled(egui::Role::Button, true, tw.multi_save_team)

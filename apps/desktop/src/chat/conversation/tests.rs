@@ -532,10 +532,10 @@ fn y_of(
 }
 
 #[test]
-fn a_bubble_and_its_tail_stay_inside_the_width_on_either_side() {
+fn a_bubble_stays_inside_the_width_on_either_side() {
     let ctx = egui::Context::default();
     crate::settings::theme::apply(&ctx);
-    for tail in [Tail::Left, Tail::Right] {
+    for side in [Side::Left, Side::Right] {
         let input = egui::RawInput {
             screen_rect: Some(egui::Rect::from_min_size(
                 egui::Pos2::ZERO,
@@ -546,20 +546,29 @@ fn a_bubble_and_its_tail_stay_inside_the_width_on_either_side() {
         let mut seen = None;
         let out = ctx.run_ui(input, |ui| {
             let area = ui.max_rect();
-            bubble(ui, tail, Color32::BLACK, Color32::WHITE, |ui| {
-                ui.label("hello");
-            });
+            bubble(
+                ui,
+                side,
+                Color32::BLACK,
+                egui::Stroke::new(1.0, Color32::WHITE),
+                |ui| {
+                    ui.label("hello");
+                },
+            );
             seen = Some((area, ui.min_rect()));
         });
         out.drop_without_applying_deltas();
         let (area, used) = seen.expect("ran");
         assert!(
             area.contains_rect(used),
-            "{tail:?}: {used:?} outside {area:?}"
+            "{side:?}: {used:?} outside {area:?}"
         );
-        if tail == Tail::Left {
+        if side == Side::Left {
             // The indent sits on the right, empty; on the other side it is counted as used.
-            assert!(area.right() - used.right() > 0.0, "room opposite the tail");
+            assert!(
+                area.right() - used.right() > 0.0,
+                "room opposite the bubble"
+            );
         }
     }
 }

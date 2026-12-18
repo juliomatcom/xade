@@ -4,12 +4,10 @@ use super::*;
 
 pub fn sidebar(app: &mut App, ui: &mut egui::Ui) {
     let t = &crate::i18n::t().windows;
-    let frame = egui::Frame::new()
-        .fill(theme::bg_sidebar())
-        .stroke(egui::Stroke::new(1.0, theme::border()))
-        .inner_margin(egui::Margin::same(12));
+    let frame = panel_frame(12);
     egui::Panel::left("sidebar")
         .frame(frame)
+        .show_separator_line(false)
         .default_size(SIDEBAR_DEFAULT)
         .size_range(SIDEBAR_MIN..=(ui.available_width() * 0.4).max(SIDEBAR_MIN))
         .resizable(true)
@@ -19,7 +17,6 @@ pub fn sidebar(app: &mut App, ui: &mut egui::Ui) {
                 // bottom_up: later items sit higher, so the workspace list below takes all
                 // remaining height.
                 ui.add_space(8.0);
-                ui.separator();
                 ui.with_layout(Layout::top_down(Align::Min), |ui| {
                     // Actions on their own row, the hide arrow at the far end.
                     actions_row(app, ui);
@@ -335,15 +332,28 @@ pub(super) fn sidebar_toggle(
     resp
 }
 
+/// The sidebar's rounded panel, inset from the window's edge on the canvas. The outer margin is
+/// not painted by the panel: the canvas painted under every panel shows through it.
+fn panel_frame(inner: i8) -> egui::Frame {
+    egui::Frame::new()
+        .fill(theme::bg_sidebar())
+        .corner_radius(theme::PANE_RADIUS)
+        .inner_margin(egui::Margin::same(inner))
+        .outer_margin(egui::Margin {
+            left: 12,
+            right: 0,
+            top: 4,
+            bottom: 10,
+        })
+}
+
 /// The thin strip left of the central area while the sidebar is hidden, holding the arrow
 /// that brings it back.
 pub fn sidebar_collapsed(app: &mut App, ui: &mut egui::Ui) {
-    let frame = egui::Frame::new()
-        .fill(theme::bg_sidebar())
-        .stroke(egui::Stroke::new(1.0, theme::border()))
-        .inner_margin(egui::Margin::same(9));
+    let frame = panel_frame(9);
     egui::Panel::left("sidebar_collapsed")
         .frame(frame)
+        .show_separator_line(false)
         .resizable(false)
         .exact_size(44.0)
         .show(ui, |ui| {
@@ -374,7 +384,9 @@ pub(super) fn refresh_button(app: &mut App, ui: &mut egui::Ui) {
 /// help dialogs.
 pub(super) fn app_menu(app: &mut App, ui: &mut egui::Ui) {
     let w = &crate::i18n::t().windows;
-    ui.menu_button(icons::MENU, |ui| {
+    let resp =
+        super::top_bar::ghost_icon(ui, icons::MENU, icons::MENU, false).on_hover_text(w.menu_tip);
+    egui::Popup::menu(&resp).show(|ui| {
         if ui
             .button(icons::with(icons::ADD_DIR, w.menu_add_directory))
             .clicked()
@@ -611,9 +623,7 @@ pub(super) fn app_menu(app: &mut App, ui: &mut egui::Ui) {
         if ui.button(icons::with(icons::EXIT, w.menu_exit)).clicked() {
             ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
         }
-    })
-    .response
-    .on_hover_text(w.menu_tip);
+    });
 }
 
 /// A menu row for `action`: its shortcut on the right, greyed out while it would do nothing.

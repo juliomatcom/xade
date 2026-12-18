@@ -36,7 +36,7 @@
 - Never swallow an error: log it, or report it to the user (`App::report`); the UI never panics out of a frame.
 - UI colors only from `settings/theme.rs` tokens.
 - UI text only from `i18n::t()`: add a field and its English to the domain's table, `i18n/<domain>.rs` (a `fn` field for counts or values), read as `t().<domain>.<field>`; other locales fall back via `..<domain>::EN`. Never translate provider output, model names, logs, CLI flags or settings keys; tests match English (`i18n::EN`).
-- Rounding comes only from the radius constants in `settings/theme.rs` (`CHIP_RADIUS`, `BUTTON_RADIUS`, `CARD_RADIUS`, `MESSAGE_BOX_RADIUS`, `PANE_RADIUS`): panes, the sidebar panel, buttons, inputs, cards, chips, chat bubbles and the message box are rounded; modals, menus, popups, data-viz bars and chart marks stay square (`CornerRadius::ZERO`). A pane child that touches the pane's edge with a fill other than the pane's rounds the corners it touches with `PANE_RADIUS`.
+- Rounding comes only from the radius constants in `settings/theme.rs` (`CHIP_RADIUS`, `BUTTON_RADIUS`, `CARD_RADIUS`, `MESSAGE_BOX_RADIUS`, `PANE_RADIUS`): panes, the sidebar panel, buttons, inputs, cards, chips, chat bubbles and the message box are rounded; modals, menus, popups, data-viz bars and chart marks stay square (`CornerRadius::ZERO`). A pane child whose fill reaches a pane corner, even in the pane's own color, rounds that corner (`theme::pane_bottom_radius`).
 
 ## Docs
 - Wiki edits follow AGENTS.md "Wiki Upkeep". Protocol facts in claude-protocol.md must be backed by a fixture.

@@ -43,6 +43,11 @@ pub(crate) fn start_for(
     needs_index: &mut bool,
 ) -> Option<Typing> {
     let ctx = ui.ctx();
+    let input_changed = mention
+        .last_input
+        .as_deref()
+        .is_some_and(|prev| prev != input.as_str());
+    mention.last_input = Some(input.clone());
     let cursor = egui::TextEdit::load_state(ctx, input_id)
         .and_then(|s| s.cursor.char_range())
         .map(|r| r.primary.index.0);
@@ -57,10 +62,17 @@ pub(crate) fn start_for(
     let Some((active, cursor)) = found else {
         mention.dismissed = None;
         mention.popup_rect = None;
+        mention.open_start = None;
         return None;
     };
     if mention.dismissed == Some(active.start) {
         mention.popup_rect = None;
+        mention.open_start = None;
+        return None;
+    }
+    if !input_changed && mention.open_start != Some(active.start) {
+        mention.popup_rect = None;
+        mention.open_start = None;
         return None;
     }
     if mention.needs_index() {
@@ -81,6 +93,7 @@ pub(crate) fn start_for(
     if esc {
         mention.dismissed = Some(active.start);
         mention.popup_rect = None;
+        mention.open_start = None;
         return None;
     }
     if up {
@@ -97,8 +110,10 @@ pub(crate) fn start_for(
         let picked = mention.selected;
         accept_mention_for(ctx, input, mention, input_id, &typing, picked);
         mention.popup_rect = None;
+        mention.open_start = None;
         return None;
     }
+    mention.open_start = Some(active.start);
     Some(typing)
 }
 
@@ -317,6 +332,40 @@ mod tests {
         frame(&ctx, &mut v, vec![], false);
         assert!(v.mention.popup_rect.is_none());
         assert_eq!(v.input, "@m");
+    }
+
+    #[test]
+    fn moving_the_cursor_into_an_existing_mention_does_not_open_the_popup() {
+        let ctx = egui::Context::default();
+        crate::settings::theme::apply(&ctx);
+        let mut v = vm("see @src/main.rs ok".into());
+        v.mention.set_files(vec!["src/main.rs".into()]);
+        frame(&ctx, &mut v, vec![], true);
+        frame(&ctx, &mut v, vec![press(egui::Key::End)], false);
+        // Move left over " ok" so the cursor sits at the end of the `@path` token.
+        for _ in 0..3 {
+            frame(&ctx, &mut v, vec![press(egui::Key::ArrowLeft)], false);
+        }
+        let out = frame(&ctx, &mut v, vec![], false);
+        assert!(
+            v.mention.popup_rect.is_none(),
+            "cursor move opened the popup"
+        );
+        assert!(!out.index);
+        assert_eq!(v.input, "see @src/main.rs ok");
+    }
+
+    #[test]
+    fn typing_an_at_query_opens_the_popup() {
+        let ctx = egui::Context::default();
+        crate::settings::theme::apply(&ctx);
+        let mut v = vm(String::new());
+        v.mention.set_files(vec!["ab.rs".into()]);
+        frame(&ctx, &mut v, vec![], true);
+        frame(&ctx, &mut v, vec![egui::Event::Text("@ab".into())], false);
+        frame(&ctx, &mut v, vec![], false);
+        assert!(v.mention.popup_rect.is_some());
+        assert_eq!(v.mention.matches, ["ab.rs"]);
     }
 
     #[test]

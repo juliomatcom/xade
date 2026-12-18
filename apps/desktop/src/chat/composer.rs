@@ -11,7 +11,8 @@ pub(crate) mod test_support;
 mod typing_tests;
 pub(crate) mod voice;
 
-pub(crate) use controls::{attach_button, effort_choices, effort_label};
+use controls::{attach_button, controls};
+pub(crate) use controls::{effort_choices, effort_label};
 pub use mention_popup::{append_mentions, insert_mentions};
 pub(crate) use mention_popup::{
     show_for as mention_popup_show_for, start_for as mention_popup_start_for,
@@ -33,7 +34,6 @@ use crate::settings::keymap::{self, Action};
 use crate::settings::theme;
 use crate::ui::icons;
 use crate::workspace::{Env, WindowKind};
-use controls::controls;
 use mention_popup::{mention_popup_show, mention_popup_start};
 use notes::{note_frame, running_subagents, send_note, settings_note, subagent_badge};
 
@@ -42,8 +42,6 @@ const INPUT_MIN_ROWS: usize = 2;
 const INPUT_MAX_ROWS: usize = 10;
 /// Side of the (square) send button, and height of Stop.
 pub(crate) const BUTTON_SIZE: f32 = 32.0;
-/// Least height inside the message box, whatever its text and buttons need.
-const BOX_MIN_HEIGHT: f32 = 48.0;
 /// Height of the Send arrow.
 const SEND_ARROW: f32 = 14.0;
 /// Space left and right of a button's label; tighter than other buttons, to stay this small.
@@ -125,18 +123,16 @@ pub fn show(ui: &mut egui::Ui, vm: &mut SessionVm, env: &Env) -> ComposerOut {
         ui.fonts_mut(|f| f.layout_job(job))
     };
     let review_stop = vm.review_running.filter(|_| !vm.review_cancelling);
+    let mut attach = false;
     let input_box = crate::ui::controls::message_box(focused).show(ui, |ui| {
-        ui.horizontal_top(|ui| {
-            let extra = review_stop.map_or(0.0, |_| BUTTON_SIZE + ui.spacing().item_spacing.x)
-                + voice::extra_width(ui, &voice);
-            let w = (input_width(ui, streaming.then_some("")) - extra).max(40.0);
+        ui.vertical(|ui| {
+            let w = ui.available_width();
             // A pasted wall of text scrolls inside the box instead of growing the panel.
             let max_h = INPUT_MAX_ROWS as f32 * ui.text_style_height(&egui::TextStyle::Body);
-            let input_h = if voice.active() {
+            if voice.active() {
                 // The input is the recording's: no text while the microphone is in use.
                 let h = INPUT_MIN_ROWS as f32 * ui.text_style_height(&egui::TextStyle::Body);
                 voice::panel(ui, egui::vec2(w, h), &voice);
-                h
             } else {
                 ui.allocate_ui(egui::vec2(w, max_h), |ui| {
                     let scrolled = egui::ScrollArea::vertical()
@@ -190,12 +186,9 @@ pub fn show(ui: &mut egui::Ui, vm: &mut SessionVm, env: &Env) -> ComposerOut {
                             resp.changed()
                         });
                     settle_input(ui, input_id, &scrolled, scrolled.inner);
-                })
-                .response
-                .rect
-                .height()
-            };
-            side_buttons(ui, input_h, |ui| {
+                });
+            }
+            action_row(ui, &mut attach, |ui| {
                 if voice.active() {
                     voice::active_buttons(ui, &voice);
                     return;
@@ -260,6 +253,7 @@ pub fn show(ui: &mut egui::Ui, vm: &mut SessionVm, env: &Env) -> ComposerOut {
             });
         });
     });
+    out.attach = attach;
     if attaching {
         crate::ui::controls::paint_message_box_skeleton(ui, input_box.response.rect, &vm.input);
     }
@@ -298,7 +292,7 @@ pub fn show(ui: &mut egui::Ui, vm: &mut SessionVm, env: &Env) -> ComposerOut {
     queued_rows(ui, vm);
 
     let box_width = input_box.response.rect.width();
-    out.attach = controls_row(ui, box_width, |ui| controls(ui, vm, env));
+    controls_row(ui, box_width, |ui| controls(ui, vm, env));
     out
 }
 
@@ -383,23 +377,23 @@ fn stop_width(ui: &egui::Ui, label: &str) -> f32 {
     (2.0 * side + STOP_SQUARE + STOP_GAP + stop_label(ui, label).size().x).ceil()
 }
 
-/// The input's width beside its buttons: Send, and a Stop button labelled `stop` when shown.
-pub(crate) fn input_width(ui: &egui::Ui, stop: Option<&str>) -> f32 {
-    let gap = ui.spacing().item_spacing.x;
-    let stop = stop.map_or(0.0, |label| gap + stop_width(ui, label));
-    (ui.available_width() - BUTTON_SIZE - gap - stop).max(40.0)
-}
-
-/// The buttons beside the input, added right to left: in the box's bottom right corner.
-pub(crate) fn side_buttons(ui: &mut egui::Ui, input_h: f32, add: impl FnOnce(&mut egui::Ui)) {
-    ui.vertical(|ui| {
-        ui.add_space(input_h.max(BOX_MIN_HEIGHT) - BUTTON_SIZE);
-        ui.spacing_mut().button_padding = egui::vec2(BUTTON_PADDING, 0.0);
-        // A row of the buttons' height, so `Center` centers their labels and nothing else.
-        let row = egui::vec2(ui.available_width(), BUTTON_SIZE);
-        let layout = egui::Layout::right_to_left(egui::Align::Center);
-        ui.allocate_ui_with_layout(row, layout, add);
-    });
+/// The bottom row inside the message box: the attach button on the left, and `add`'s buttons
+/// right-aligned on the right.
+pub(crate) fn action_row(ui: &mut egui::Ui, attach: &mut bool, add: impl FnOnce(&mut egui::Ui)) {
+    let width = ui.available_width();
+    ui.allocate_ui_with_layout(
+        egui::vec2(width, BUTTON_SIZE),
+        egui::Layout::left_to_right(egui::Align::Center),
+        |ui| {
+            if attach_button(ui) {
+                *attach = true;
+            }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.spacing_mut().button_padding = egui::vec2(BUTTON_PADDING, 0.0);
+                add(ui);
+            });
+        },
+    );
 }
 
 /// Warns above the input when the next message resends the whole context at full price: the
@@ -630,6 +624,17 @@ mod tests {
     #[test]
     fn the_message_box_fills_the_row_whatever_buttons_it_holds() {
         use xade_core::SessionStatus;
+        let ctx = egui::Context::default();
+        crate::settings::theme::apply(&ctx);
+        let mut metrics = (0.0, 0.0);
+        let out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            metrics = (
+                ui.text_style_height(&egui::TextStyle::Body),
+                ui.spacing().item_spacing.y,
+            );
+        });
+        out.drop_without_applying_deltas();
+        let expected = 2.0 * metrics.0 + metrics.1 + BUTTON_SIZE;
         for status in [
             SessionStatus::Idle,
             SessionStatus::Streaming,
@@ -640,15 +645,15 @@ mod tests {
                 rect.left().abs() < 1.0 && (rect.right() - 700.0).abs() < 1.0,
                 "{status:?}: {rect:?}"
             );
-            // Its height is its own, not that of the buttons.
+            // Its height is its own: the input rows plus the action row inside the margins.
             let inside = rect.height()
                 - crate::ui::controls::message_box(false)
                     .total_margin()
                     .sum()
                     .y;
             assert!(
-                (inside - BOX_MIN_HEIGHT).abs() < 2.0,
-                "{status:?}: {rect:?}"
+                (inside - expected).abs() < 0.5,
+                "{status:?}: inside={inside} expected={expected} rect={rect:?}"
             );
         }
     }
@@ -659,24 +664,22 @@ mod tests {
         crate::settings::theme::apply(&ctx);
         for _ in 0..2 {
             ctx.run_ui(egui::RawInput::default(), |ui| {
+                let mut attach = false;
                 let mut rects = None;
-                ui.horizontal_top(|ui| {
-                    side_buttons(ui, 60.0, |ui| {
-                        let from = crate::workspace::find::next_shape(ui);
-                        let button = stop_button(ui, "All", "Stop all");
-                        let label = ui.ctx().graphics(|g| {
-                            let list = g.get(ui.layer_id()).into_iter();
-                            list.flat_map(|l| l.all_entries().skip(from)).find_map(|c| {
-                                match &c.shape {
-                                    egui::Shape::Text(t) if t.galley.text() == "All" => {
-                                        Some(t.visual_bounding_rect())
-                                    }
-                                    _ => None,
+                action_row(ui, &mut attach, |ui| {
+                    let from = crate::workspace::find::next_shape(ui);
+                    let button = stop_button(ui, "All", "Stop all");
+                    let label = ui.ctx().graphics(|g| {
+                        let list = g.get(ui.layer_id()).into_iter();
+                        list.flat_map(|l| l.all_entries().skip(from))
+                            .find_map(|c| match &c.shape {
+                                egui::Shape::Text(t) if t.galley.text() == "All" => {
+                                    Some(t.visual_bounding_rect())
                                 }
+                                _ => None,
                             })
-                        });
-                        rects = label.map(|l| (button.rect, l));
                     });
+                    rects = label.map(|l| (button.rect, l));
                 });
                 let (button, label) = rects.expect("a labelled button");
                 assert!(
@@ -692,7 +695,7 @@ mod tests {
     }
 
     #[test]
-    fn the_side_buttons_are_small_and_sit_in_the_bottom_right_corner() {
+    fn the_action_buttons_are_small_and_sit_in_the_bottom_right_corner() {
         let ctx = egui::Context::default();
         crate::settings::theme::apply(&ctx);
         for input_h in [20.0_f32, 60.0, 200.0] {
@@ -704,23 +707,33 @@ mod tests {
                 ..Default::default()
             };
             ctx.run_ui(input, |ui| {
-                let corner =
-                    ui.max_rect().right_top() + egui::vec2(0.0, input_h.max(BOX_MIN_HEIGHT));
-                let left = ui.max_rect().left();
-                ui.horizontal_top(|ui| {
-                    let room = input_width(ui, Some(""));
-                    ui.allocate_space(egui::vec2(room, input_h));
-                    side_buttons(ui, input_h, |ui| {
-                        let stop = stop_button(ui, "", "Stop").rect;
-                        let send = send_button(ui, true).rect;
-                        for button in [stop, send] {
-                            assert_eq!(button.size(), egui::Vec2::splat(BUTTON_SIZE));
-                            assert!((button.bottom() - corner.y).abs() < 1.0, "{button:?}");
-                        }
-                        assert!((stop.right() - corner.x).abs() < 1.0, "{stop:?} {corner:?}");
-                        assert!(send.left() >= left + room, "{send:?} covers the input");
+                let mut attach = false;
+                let mut rects = None;
+                let mut inner_rect = egui::Rect::NOTHING;
+                crate::ui::controls::message_box(false).show(ui, |ui| {
+                    let vertical = ui.vertical(|ui| {
+                        ui.allocate_space(egui::vec2(ui.available_width(), input_h));
+                        action_row(ui, &mut attach, |ui| {
+                            let stop = stop_button(ui, "", "Stop").rect;
+                            let send = send_button(ui, true).rect;
+                            rects = Some((stop, send));
+                        });
                     });
+                    inner_rect = vertical.response.rect;
                 });
+                let (stop, send) = rects.unwrap();
+                for button in [stop, send] {
+                    assert_eq!(button.size(), egui::Vec2::splat(BUTTON_SIZE));
+                    assert!(
+                        (button.bottom() - inner_rect.bottom()).abs() < 1.0,
+                        "{button:?} in {inner_rect:?}"
+                    );
+                }
+                assert!(
+                    (stop.right() - inner_rect.right()).abs() < 1.0,
+                    "{stop:?} in {inner_rect:?}"
+                );
+                assert!(send.right() < stop.left(), "{send:?} {stop:?}");
             })
             .drop_without_applying_deltas();
         }

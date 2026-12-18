@@ -404,7 +404,7 @@ pub(crate) fn stop_strip(app: &mut App, ctx: &egui::Context) {
         egui::Frame::new()
             .fill(theme::warn_bg())
             .stroke(egui::Stroke::new(1.0, theme::warn()))
-            .corner_radius(egui::CornerRadius::ZERO)
+            .corner_radius(egui::CornerRadius::same(theme::CARD_RADIUS))
             .inner_margin(8.0)
             .show(ui, |ui| {
                 // Fills the strip; fixed, so it is the same where viewports are embedded.
@@ -588,6 +588,7 @@ fn body(
 
             egui::Frame::new()
                 .stroke(egui::Stroke::new(1.0, theme::border()))
+                .corner_radius(egui::CornerRadius::same(theme::CARD_RADIUS))
                 .inner_margin(12.0)
                 .show(ui, |ui| {
                     ui.set_width(ui.available_width());
@@ -597,7 +598,7 @@ fn body(
             egui::Frame::new()
                 .fill(theme::warn_bg())
                 .stroke(egui::Stroke::new(1.0, theme::warn()))
-                .corner_radius(egui::CornerRadius::ZERO)
+                .corner_radius(egui::CornerRadius::same(theme::CARD_RADIUS))
                 .inner_margin(egui::Margin::symmetric(10, 8))
                 .show(ui, |ui| {
                     ui.set_width(ui.available_width());

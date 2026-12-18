@@ -3,7 +3,13 @@
 use super::*;
 
 pub(super) fn heading(ui: &mut egui::Ui, text: &str) {
-    ui.label(RichText::new(text).small().color(theme::text_muted()));
+    let font = egui::TextStyle::Small.resolve(ui.style());
+    let mut job =
+        egui::text::LayoutJob::simple(text.to_owned(), font, theme::text_muted(), f32::INFINITY);
+    if let Some(section) = job.sections.first_mut() {
+        section.format.extra_letter_spacing = 0.8;
+    }
+    ui.label(job);
 }
 
 pub fn grid(app: &mut App, ui: &mut egui::Ui) {

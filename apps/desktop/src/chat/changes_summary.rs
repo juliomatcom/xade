@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use egui::{Align, Layout, RichText, Stroke};
+use egui::{Align, Layout, RichText};
 use uuid::Uuid;
 use xade_core::{Message, ProviderId, Role};
 
@@ -135,8 +135,8 @@ pub fn show_with_review(
     let mut clicked = None;
     let mut review = None;
     egui::Frame::new()
-        .fill(theme::bg_raised())
-        .stroke(Stroke::new(1.0, theme::border()))
+        .fill(theme::bg_terminal())
+        .corner_radius(theme::CARD_RADIUS)
         .inner_margin(egui::Margin::same(8))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());

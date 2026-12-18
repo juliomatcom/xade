@@ -180,7 +180,7 @@ pub fn record(out: &Path) {
     // Otherwise the settings pass for an older version's and the release notes open.
     std::fs::write(
         data.join("ui_state.json"),
-        r#"{"appearance": 1, "seen_version": "999.0.0"}"#,
+        r#"{"appearance": 2, "seen_version": "999.0.0"}"#,
     )
     .unwrap();
 

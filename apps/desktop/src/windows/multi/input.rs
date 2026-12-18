@@ -60,6 +60,8 @@ pub(super) fn unified_composer(
     let on_popup = vm
         .handle_popup_rect
         .is_some_and(|r| ui.input(|i| i.pointer.latest_pos().is_some_and(|p| r.contains(p))));
+    // Drawn after the message box, floating above it, so the layout never moves.
+    let mut show_handle_popup = false;
     if !completion_matches.is_empty() && (input_focused || on_popup) {
         vm.handle_popup_sel = vm
             .handle_popup_sel
@@ -92,27 +94,7 @@ pub(super) fn unified_composer(
             if down {
                 vm.handle_popup_sel = (vm.handle_popup_sel + 1).min(completion_matches.len() - 1);
             }
-            let mut picked_click = false;
-            let frame_resp = egui::Frame::new()
-                .fill(theme::bg_raised())
-                .stroke(egui::Stroke::new(1.0, theme::border_strong()))
-                .inner_margin(egui::Margin::symmetric(6, 4))
-                .show(ui, |ui| {
-                    ui.horizontal_wrapped(|ui| {
-                        for (idx, h) in completion_matches.iter().enumerate() {
-                            if ui
-                                .selectable_label(idx == vm.handle_popup_sel, format!("#{h}"))
-                                .clicked()
-                            {
-                                vm.input = format!("#{h}: ");
-                                vm.focus_input = true;
-                                picked_click = true;
-                            }
-                        }
-                    });
-                });
-            vm.handle_popup_rect = (!picked_click).then_some(frame_resp.response.rect);
-            ui.add_space(4.0);
+            show_handle_popup = true;
         }
     } else {
         vm.handle_popup_rect = None;
@@ -168,16 +150,14 @@ pub(super) fn unified_composer(
     composer::voice::take_escape(ui, &voice);
     composer::show_attach_note(ui, &mut vm.attach_note);
     card::notice(ui, WindowKind::MultiSession(vm.multi.id));
+    let mut attach = false;
     let input_box = controls::message_box(input_focused).show(ui, |ui| {
-        ui.horizontal_top(|ui| {
-            let w = (composer::input_width(ui, stop_label)
-                - composer::voice::extra_width(ui, &voice))
-            .max(40.0);
+        ui.vertical(|ui| {
+            let w = ui.available_width();
             let max_h = INPUT_MAX_ROWS as f32 * ui.text_style_height(&egui::TextStyle::Body);
-            let input_h = if voice.active() {
+            if voice.active() {
                 let h = INPUT_MIN_ROWS as f32 * ui.text_style_height(&egui::TextStyle::Body);
                 composer::voice::panel(ui, egui::vec2(w, h), &voice);
-                h
             } else {
                 ui.allocate_ui(egui::vec2(w, max_h), |ui| {
                     let scrolled = egui::ScrollArea::vertical()
@@ -219,12 +199,9 @@ pub(super) fn unified_composer(
                             resp.changed()
                         });
                     composer::settle_input(ui, edit_id, &scrolled, scrolled.inner);
-                })
-                .response
-                .rect
-                .height()
-            };
-            composer::side_buttons(ui, input_h, |ui| {
+                });
+            }
+            composer::action_row(ui, &mut attach, |ui| {
                 if voice.active() {
                     composer::voice::active_buttons(ui, &voice);
                     return;
@@ -271,8 +248,12 @@ pub(super) fn unified_composer(
             });
         });
     });
+    out.attach = attach;
     if attaching {
         controls::paint_message_box_skeleton(ui, input_box.response.rect, &vm.input);
+    }
+    if show_handle_popup {
+        handle_popup(ui, vm, &completion_matches, input_box.response.rect);
     }
     composer::mention_popup_show_for(
         ui,
@@ -299,9 +280,6 @@ pub(super) fn unified_composer(
     ui.add_space(4.0);
     composer::controls_row(ui, box_width, |ui| {
         ui.horizontal_wrapped(|ui| {
-            if composer::attach_button(ui) {
-                out.attach = true;
-            }
             ui.label(
                 RichText::new(tw.multi_to)
                     .small()
@@ -383,6 +361,36 @@ pub(super) fn unified_composer(
                 context: env.ide_context.map(str::to_string),
             });
         }
+    }
+}
+
+/// The `#handle` picker: a popup above the message box (like the `@` file picker), so opening
+/// it never pushes the chat or the box around.
+fn handle_popup(ui: &egui::Ui, vm: &mut MultiSessionVm, matches: &[String], input_box: egui::Rect) {
+    let mut picked = None;
+    let area = egui::Area::new(egui::Id::unique(("multi_handle_popup", vm.multi.id)))
+        .order(egui::Order::Foreground)
+        .pivot(egui::Align2::LEFT_BOTTOM)
+        .fixed_pos(input_box.left_top() - egui::vec2(0.0, 4.0))
+        .show(ui.ctx(), |ui| {
+            egui::Frame::popup(ui.style()).show(ui, |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    for (idx, h) in matches.iter().enumerate() {
+                        if ui
+                            .selectable_label(idx == vm.handle_popup_sel, format!("#{h}"))
+                            .clicked()
+                        {
+                            picked = Some(h.clone());
+                        }
+                    }
+                });
+            });
+        });
+    vm.handle_popup_rect = Some(area.response.rect);
+    if let Some(h) = picked {
+        vm.input = format!("#{h}: ");
+        vm.focus_input = true;
+        vm.handle_popup_rect = None;
     }
 }
 

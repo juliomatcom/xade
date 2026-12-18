@@ -72,6 +72,8 @@ pub fn show(
         .frame(
             egui::Frame::new()
                 .fill(theme::bg_window())
+                // Its bottom corners are the pane's: square ones would poke out of them.
+                .corner_radius(theme::pane_bottom_radius())
                 .inner_margin(egui::Margin::same(8)),
         )
         .show(ui, |ui| {

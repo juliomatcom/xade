@@ -253,7 +253,7 @@ pub(super) fn show_image(ui: &mut egui::Ui, vm: &mut EditorVm, title: &str) {
         );
         ui.painter().rect_stroke(
             resp.rect,
-            0.0,
+            egui::CornerRadius::same(theme::CARD_RADIUS),
             egui::Stroke::new(1.0, theme::border()),
             egui::StrokeKind::Outside,
         );
