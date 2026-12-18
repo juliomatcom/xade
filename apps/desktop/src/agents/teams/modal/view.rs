@@ -440,22 +440,12 @@ pub(super) fn instructions(
     };
     // The chips may wrap; their lines come out of the editor's room, not the dialog's.
     let above = ui.cursor().top() - top;
-    egui::ScrollArea::vertical()
-        .id_salt("team_instructions")
-        .max_height(BODY_HEIGHT - 150.0 - above)
-        .auto_shrink([false, false])
-        .show(ui, |ui| {
-            named(
-                ui.add(
-                    egui::TextEdit::multiline(i.shown())
-                        .font(egui::TextStyle::Monospace)
-                        .desired_width(f32::INFINITY)
-                        .desired_rows(16)
-                        .hint_text(hint),
-                ),
-                t.teams_instructions_field,
-            );
-        });
+    let height = BODY_HEIGHT - 150.0 - above;
+    let drafting = modal.draft.as_ref().is_some_and(|d| d.open);
+    match modal.draft.as_mut().filter(|d| d.open) {
+        Some(draft) => draft::panel(app, ui, draft, height, actions),
+        None => editor(ui, i, height, hint),
+    }
     ui.horizontal(|ui| {
         if ui
             .add_enabled(can_save, controls::primary_button(t.teams_save))
@@ -471,8 +461,33 @@ pub(super) fn instructions(
         {
             actions.push(Action::Go(Leave::Editor(Doc::Instructions)));
         }
-        ui.label(muted(t.teams_instructions_note));
+        let ai = egui::Button::selectable(drafting, t.teams_draft_toggle);
+        if ui.add(ai).on_hover_text(t.teams_draft_toggle_tip).clicked() {
+            actions.push(Action::ToggleDraft);
+        }
+        ui.add(egui::Label::new(muted(t.teams_instructions_note)).truncate());
     });
+}
+
+/// The text of the part the chips picked.
+fn editor(ui: &mut egui::Ui, i: &mut InstructionsDoc, height: f32, hint: String) {
+    let t = &crate::i18n::t().agents;
+    egui::ScrollArea::vertical()
+        .id_salt("team_instructions")
+        .max_height(height)
+        .auto_shrink([false, false])
+        .show(ui, |ui| {
+            named(
+                ui.add(
+                    egui::TextEdit::multiline(i.shown())
+                        .font(egui::TextStyle::Monospace)
+                        .desired_width(f32::INFINITY)
+                        .desired_rows(16)
+                        .hint_text(hint),
+                ),
+                t.teams_instructions_field,
+            );
+        });
 }
 
 pub(super) fn memory(ui: &mut egui::Ui, modal: &mut TeamsModal, actions: &mut Vec<Action>) {

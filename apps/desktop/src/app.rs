@@ -1290,6 +1290,15 @@ impl App {
             }
             UiMsg::Report(report) => self.report(report),
             UiMsg::Warn(message) => self.warn(message),
+            UiMsg::TeamDraft {
+                team,
+                generation,
+                answer,
+            } => {
+                if let Some(modal) = self.teams_modal.as_mut() {
+                    modal.on_draft(team, generation, answer);
+                }
+            }
             UiMsg::VoiceEngine {
                 gen,
                 status,

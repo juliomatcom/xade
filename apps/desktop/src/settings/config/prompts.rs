@@ -1,4 +1,4 @@
-//! The fork, diff review and rich-output prompt files.
+//! The fork, diff review, team instructions and rich-output prompt files.
 
 use super::*;
 
@@ -10,6 +10,10 @@ pub fn ensure_default_prompts(data_dir: &Path) {
         (DEFAULT_FORK_RESUME_PROMPT_FILE, BUNDLED_FORK_RESUME_PROMPT),
         (DEFAULT_RICH_OUTPUT_PROMPT_FILE, BUNDLED_RICH_OUTPUT_PROMPT),
         (DEFAULT_DIFF_REVIEW_PROMPT_FILE, BUNDLED_DIFF_REVIEW_PROMPT),
+        (
+            DEFAULT_TEAM_INSTRUCTIONS_PROMPT_FILE,
+            BUNDLED_TEAM_INSTRUCTIONS_PROMPT,
+        ),
     ] {
         let path = data_dir.join(file);
         let made = path
@@ -38,6 +42,10 @@ pub fn bundled_default(file_name: &str) -> Option<&'static str> {
         (DEFAULT_FORK_RESUME_PROMPT_FILE, BUNDLED_FORK_RESUME_PROMPT),
         (DEFAULT_RICH_OUTPUT_PROMPT_FILE, BUNDLED_RICH_OUTPUT_PROMPT),
         (DEFAULT_DIFF_REVIEW_PROMPT_FILE, BUNDLED_DIFF_REVIEW_PROMPT),
+        (
+            DEFAULT_TEAM_INSTRUCTIONS_PROMPT_FILE,
+            BUNDLED_TEAM_INSTRUCTIONS_PROMPT,
+        ),
     ]
     .into_iter()
     .find(|(file, _)| file.strip_prefix("prompts/") == Some(file_name))
@@ -59,6 +67,16 @@ pub fn read_fork_resume_prompt(path: Option<&Path>) -> (String, Option<String>) 
 /// Blocking.
 pub fn read_diff_review_prompt(path: Option<&Path>) -> (String, Option<String>) {
     read_prompt(path, BUNDLED_DIFF_REVIEW_PROMPT, "Diff review prompt")
+}
+
+/// What a model drafting team instructions is told, from `path`, with the same fallback as
+/// `read_fork_prompt`. Blocking.
+pub fn read_team_instructions_prompt(path: Option<&Path>) -> (String, Option<String>) {
+    read_prompt(
+        path,
+        BUNDLED_TEAM_INSTRUCTIONS_PROMPT,
+        "Team instructions prompt",
+    )
 }
 
 /// The rich output note in `path`, `None` when the file is blank. A missing or unreadable one
