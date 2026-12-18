@@ -75,7 +75,7 @@ pub struct Strings {
     pub teams_draft_toggle_tip: &'static str,
     /// The draft request: its accessible name and its hint.
     pub teams_draft_request_field: &'static str,
-    pub teams_draft_request_hint: &'static str,
+    pub teams_draft_request_hint: fn(&str) -> String,
     /// The first request's button, then the button of one that changes the draft.
     pub teams_draft_ask: &'static str,
     pub teams_draft_refine: &'static str,
@@ -364,7 +364,9 @@ pub const EN: Strings = Strings {
     teams_draft_toggle: "Draft with AI",
     teams_draft_toggle_tip: "A model writes the instructions from what you ask; ask again to change its draft",
     teams_draft_request_field: "What the instructions should say",
-    teams_draft_request_hint: "What should this team do, and who does what?\nFor example: #opus-1 plans and reviews, the others implement and test.",
+    teams_draft_request_hint: |handle| {
+        format!("What should this team do, and who does what?\nFor example: #{handle} plans and reviews, the others implement and test.")
+    },
     teams_draft_ask: "Draft",
     teams_draft_refine: "Change the draft",
     teams_draft_running: "Drafting…",

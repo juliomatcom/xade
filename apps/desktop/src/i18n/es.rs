@@ -45,7 +45,9 @@ pub const ES: Strings = Strings {
         teams_draft_toggle: "Redactar con IA",
         teams_draft_toggle_tip: "Un modelo redacta las instrucciones a partir de lo que pidas; vuelve a pedirlo para cambiar su borrador",
         teams_draft_request_field: "Qué deben decir las instrucciones",
-        teams_draft_request_hint: "¿Qué debe hacer este equipo y quién hace qué?\nPor ejemplo: #opus-1 planifica y revisa; los demás implementan y prueban.",
+        teams_draft_request_hint: |handle| {
+            format!("¿Qué debe hacer este equipo y quién hace qué?\nPor ejemplo: #{handle} planifica y revisa; los demás implementan y prueban.")
+        },
         teams_draft_ask: "Redactar",
         teams_draft_refine: "Cambiar el borrador",
         teams_draft_running: "Redactando…",

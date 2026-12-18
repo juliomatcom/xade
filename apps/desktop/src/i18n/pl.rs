@@ -56,7 +56,9 @@ pub const PL: Strings = Strings {
         teams_draft_toggle: "Szkic z AI",
         teams_draft_toggle_tip: "Model pisze instrukcje na podstawie tego, o co poprosisz; poproś ponownie, aby zmienić jego szkic",
         teams_draft_request_field: "Co mają mówić instrukcje",
-        teams_draft_request_hint: "Co ma robić ten zespół i kto za co odpowiada?\nNa przykład: #opus-1 planuje i sprawdza, pozostali implementują i testują.",
+        teams_draft_request_hint: |handle| {
+            format!("Co ma robić ten zespół i kto za co odpowiada?\nNa przykład: #{handle} planuje i sprawdza, pozostali implementują i testują.")
+        },
         teams_draft_ask: "Przygotuj szkic",
         teams_draft_refine: "Zmień szkic",
         teams_draft_running: "Przygotowywanie szkicu…",

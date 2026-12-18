@@ -6,8 +6,9 @@ use tokio::sync::{oneshot, watch};
 use xade_core::ProviderId;
 
 use super::*;
-use crate::app::dialogs::review::{initial_choice, pickers};
+use crate::app::dialogs::review::initial_choice;
 use crate::app::UiMsg;
+use crate::chat::composer::{effort_choices, effort_label};
 use crate::settings::config;
 
 /// The draft panel's state, kept while the dialog shows the same team.
@@ -252,99 +253,92 @@ impl App {
     }
 }
 
-/// The panel that takes the place of the editor while "Draft with AI" is on.
+/// The width of the provider and thinking pickers; the model's takes the rest of the row.
+const PROVIDER_WIDTH: f32 = 140.0;
+const EFFORT_WIDTH: f32 = 130.0;
+
+/// The panel that takes the place of the editor while "Draft with AI" is on, `height` tall
+/// whatever it shows, so the Save row under it never moves.
 pub(super) fn panel(
     app: &App,
     ui: &mut egui::Ui,
     draft: &mut DraftState,
+    handles: &[String],
     height: f32,
     actions: &mut Vec<Action>,
 ) {
     let t = &crate::i18n::t().agents;
+    let top = ui.cursor().top();
+    let targets = app.review_targets();
+    if targets.is_empty() {
+        ui.label(muted(t.teams_no_provider));
+    } else {
+        picker_row(app, ui, draft, &targets);
+        ui.add_space(8.0);
+        // A long request scrolls inside its box rather than pushing the draft down.
+        let row = ui.text_style_height(&egui::TextStyle::Body);
+        egui::ScrollArea::vertical()
+            .id_salt("team_draft_request")
+            .max_height(row * 3.0 + 8.0)
+            .show(ui, |ui| {
+                let example = handles.first().map_or("lead", String::as_str);
+                named(
+                    ui.add(
+                        egui::TextEdit::multiline(&mut draft.request)
+                            .desired_width(f32::INFINITY)
+                            .desired_rows(2)
+                            .hint_text((t.teams_draft_request_hint)(example)),
+                    ),
+                    t.teams_draft_request_field,
+                );
+            });
+        ui.add_space(8.0);
+        ui.horizontal(|ui| {
+            if draft.running.is_some() {
+                ui.spinner();
+                ui.label(muted(t.teams_draft_running));
+                if ui.button(t.teams_draft_stop).clicked() {
+                    actions.push(Action::StopDraft);
+                }
+            } else {
+                let ready = draft.provider.is_some() && !draft.request.trim().is_empty();
+                let label = if draft.draft.is_some() {
+                    t.teams_draft_refine
+                } else {
+                    t.teams_draft_ask
+                };
+                if ui.add_enabled(ready, egui::Button::new(label)).clicked() {
+                    actions.push(Action::AskDraft);
+                }
+            }
+            let used = ui
+                .add_enabled(
+                    draft.draft.is_some(),
+                    controls::primary_button(t.teams_draft_use),
+                )
+                .on_hover_text(t.teams_draft_use_tip);
+            if used.clicked() {
+                actions.push(Action::UseDraft);
+            }
+        });
+        if let Some(error) = &draft.error {
+            ui.add_space(8.0);
+            ui.label(RichText::new(error).color(theme::danger()));
+        }
+    }
+    if draft.draft.is_some() {
+        ui.add_space(8.0);
+        ui.label(muted(t.teams_draft_preview));
+    }
+    // The draft, whole and as the file will read, fills what is left and scrolls when longer.
+    let left = (height - (ui.cursor().top() - top)).max(0.0);
     egui::ScrollArea::vertical()
-        .id_salt("team_draft")
-        .max_height(height)
+        .id_salt("team_draft_preview")
+        .max_height(left)
+        .min_scrolled_height(left)
         .auto_shrink([false, false])
         .show(ui, |ui| {
-            let targets = app.review_targets();
-            if targets.is_empty() {
-                ui.label(muted(t.teams_no_provider));
-                return;
-            }
-            let current = draft.provider;
-            let name = current.map_or("", |p| app.provider_name(p));
-            let mut picked = None;
-            egui::ComboBox::from_id_salt("team_draft_provider")
-                .selected_text(name)
-                .show_ui(ui, |ui| {
-                    for (id, name) in &targets {
-                        if ui.selectable_label(current == Some(*id), *name).clicked() {
-                            picked = Some(*id);
-                        }
-                    }
-                });
-            if let Some(provider) = picked.filter(|p| current != Some(*p)) {
-                app.pick_draft_provider(draft, provider);
-            }
-            if let Some(provider) = draft.provider {
-                pickers(
-                    ui,
-                    &app.provider_models(provider),
-                    &app.model_effort_levels(provider, ""),
-                    &mut draft.model_id,
-                    &mut draft.effort,
-                );
-            }
-            ui.add_space(8.0);
-            named(
-                ui.add(
-                    egui::TextEdit::multiline(&mut draft.request)
-                        .desired_width(f32::INFINITY)
-                        .desired_rows(3)
-                        .hint_text(t.teams_draft_request_hint),
-                ),
-                t.teams_draft_request_field,
-            );
-            ui.add_space(8.0);
-            ui.horizontal(|ui| {
-                if draft.running.is_some() {
-                    ui.spinner();
-                    ui.label(muted(t.teams_draft_running));
-                    if ui.button(t.teams_draft_stop).clicked() {
-                        actions.push(Action::StopDraft);
-                    }
-                } else {
-                    let ready = draft.provider.is_some() && !draft.request.trim().is_empty();
-                    let label = if draft.draft.is_some() {
-                        t.teams_draft_refine
-                    } else {
-                        t.teams_draft_ask
-                    };
-                    if ui
-                        .add_enabled(ready, controls::secondary_button(label))
-                        .clicked()
-                    {
-                        actions.push(Action::AskDraft);
-                    }
-                }
-                if ui
-                    .add_enabled(
-                        draft.draft.is_some(),
-                        controls::primary_button(t.teams_draft_use),
-                    )
-                    .on_hover_text(t.teams_draft_use_tip)
-                    .clicked()
-                {
-                    actions.push(Action::UseDraft);
-                }
-            });
-            if let Some(error) = &draft.error {
-                ui.add_space(8.0);
-                ui.label(RichText::new(error).color(theme::danger()));
-            }
-            if let Some(text) = &draft.draft {
-                ui.add_space(8.0);
-                ui.label(muted(t.teams_draft_preview));
+            if let Some(text) = draft.draft.as_deref() {
                 ui.add(
                     egui::Label::new(RichText::new(text).monospace())
                         .wrap()
@@ -352,6 +346,98 @@ pub(super) fn panel(
                 );
             }
         });
+}
+
+/// Provider, model and thinking effort side by side, each under its label, as the diff review
+/// dialog shows them. A single provider stays shown, with nothing to pick.
+fn picker_row(
+    app: &App,
+    ui: &mut egui::Ui,
+    draft: &mut DraftState,
+    targets: &[(ProviderId, &'static str)],
+) {
+    let ta = &crate::i18n::t().app;
+    let ct = &crate::i18n::t().chat;
+    let gap = ui.spacing().item_spacing.x;
+    let models = draft
+        .provider
+        .map(|p| app.provider_models(p))
+        .unwrap_or_default();
+    let fallback = draft
+        .provider
+        .map(|p| app.model_effort_levels(p, ""))
+        .unwrap_or_default();
+    let efforts = effort_choices(&models, &draft.model_id, &fallback);
+    let show_effort = efforts.iter().any(|e| *e != Effort::Default);
+    let effort_room = if show_effort { EFFORT_WIDTH + gap } else { 0.0 };
+    let model_width = ui.available_width() - PROVIDER_WIDTH - gap - effort_room;
+    let mut picked = None;
+    ui.horizontal_top(|ui| {
+        ui.vertical(|ui| {
+            let title = crate::i18n::t().windows.mm_col_provider;
+            ui.label(RichText::new(title).color(theme::text_muted()));
+            let current = draft.provider;
+            ui.add_enabled_ui(targets.len() > 1, |ui| {
+                egui::ComboBox::from_id_salt("team_draft_provider")
+                    .selected_text(current.map_or("", |p| app.provider_name(p)))
+                    .width(PROVIDER_WIDTH)
+                    .show_ui(ui, |ui| {
+                        for (id, name) in targets {
+                            if ui.selectable_label(current == Some(*id), *name).clicked() {
+                                picked = Some(*id);
+                            }
+                        }
+                    });
+            });
+        });
+        if !models.is_empty() {
+            ui.vertical(|ui| {
+                ui.label(RichText::new(ta.review_modal_model).color(theme::text_muted()));
+                let options: Vec<crate::ui::search_select::SearchOption<'_>> = models
+                    .iter()
+                    .map(|m| crate::ui::search_select::SearchOption {
+                        id: &m.id,
+                        label: &m.label,
+                        tooltip: None,
+                    })
+                    .collect();
+                let changed = crate::ui::search_select::SearchSelect {
+                    id: ui.make_persistent_id("team_draft_model"),
+                    placeholder: "",
+                    search_hint: ct.model_search_hint,
+                    empty_text: ct.model_search_empty,
+                    hover_text: None,
+                    width: model_width,
+                    max_width: None,
+                    popup_width: model_width.max(320.0),
+                    allow_custom: false,
+                    monospace: false,
+                    icon: None,
+                }
+                .show_options(ui, &options, &mut draft.model_id, |_| false);
+                let offered = effort_choices(&models, &draft.model_id, &fallback);
+                if changed && !offered.contains(&draft.effort) {
+                    draft.effort = Effort::Default;
+                }
+            });
+        }
+        if show_effort {
+            ui.vertical(|ui| {
+                ui.label(RichText::new(ta.review_modal_effort).color(theme::text_muted()));
+                egui::ComboBox::from_id_salt("team_draft_effort")
+                    .selected_text(effort_label(draft.effort))
+                    .width(EFFORT_WIDTH)
+                    .show_ui(ui, |ui| {
+                        for e in &efforts {
+                            ui.selectable_value(&mut draft.effort, *e, effort_label(*e));
+                        }
+                    });
+            });
+        }
+    });
+    if let Some(provider) = picked.filter(|p| draft.provider != Some(*p)) {
+        app.pick_draft_provider(draft, provider);
+    }
 }
 
 #[cfg(test)]
@@ -401,8 +487,10 @@ mod tests {
         draft.running = Some(rt.spawn(async move {
             let _ = answer.await;
         }));
-        let mut modal = TeamsModal::default();
-        modal.draft = Some(draft);
+        let modal = TeamsModal {
+            draft: Some(draft),
+            ..TeamsModal::default()
+        };
         // What the dialog does when it closes: nothing keeps it.
         drop(modal);
         let stopped = rt.block_on(async {

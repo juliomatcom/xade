@@ -46,7 +46,9 @@ pub const ZH_TW: Strings = Strings {
         teams_draft_toggle: "以 AI 草擬",
         teams_draft_toggle_tip: "由模型依你的要求撰寫指示；再次提出要求即可修改其草稿",
         teams_draft_request_field: "指示應包含的內容",
-        teams_draft_request_hint: "這個團隊應做什麼，以及誰負責什麼？\n例如：#opus-1 負責規劃與審查，其餘成員負責實作與測試。",
+        teams_draft_request_hint: |handle| {
+            format!("這個團隊應做什麼，以及誰負責什麼？\n例如：#{handle} 負責規劃與審查，其餘成員負責實作與測試。")
+        },
         teams_draft_ask: "草擬",
         teams_draft_refine: "修改草稿",
         teams_draft_running: "草擬中…",
