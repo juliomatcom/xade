@@ -40,6 +40,9 @@ Unsaved changes are asked about before you leave.
 
 `instructions.md` is text you write. Xade Code sends it once, at the top of each member's first prompt in a new team session. This happens whether shared memory is on or off. A blank file sends nothing. There is no size cap.
 
+- The chips above the editor pick what you edit: **Everyone** for the part all members read, or a member's handle for a block only that member reads, after the part for everyone. In the file, a line that is exactly `[#handle]` starts that member's block, and the text before the first such line is for everyone; a file without one is all for everyone. A `[#handle]` line inside a code block is plain text.
+- A block follows its member: renaming or removing a member in **Members** moves or removes its block, and **Save** writes the members and the instructions together. A block whose handle no member has shows in the warning color and is sent to nobody.
+- Generated handles depend on a member's place in the roster, so name a member that has a block of its own.
 - Edits apply only to team sessions started afterwards. Running and resumed sessions are never sent anything new, which keeps provider prompt caches intact.
 - Save with **Save** or Cmd+S (Ctrl+S off macOS). **Open in editor** opens the file in your editor.
 - If the file changed on disk after Xade Code loaded it, choose **Reload** or **Overwrite**.
