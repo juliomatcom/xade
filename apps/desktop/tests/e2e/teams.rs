@@ -2,7 +2,7 @@
 //! running Multi-Session and deleted afterwards.
 
 use egui::{Key, Modifiers};
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{NodeT, Queryable};
 use xade::icons;
 
 use crate::support::Xade;
@@ -129,6 +129,17 @@ fn a_running_team_is_saved_and_then_deleted() {
     x.press(Modifiers::NONE, Key::Enter);
     let keepers_menu = icons::with(icons::MULTI, "Keepers");
     x.wait_for("the badge", |ui| ui.query_by_label(&keepers_menu).is_some());
+    // Just saved, the session has nothing to save back to the team.
+    x.ui.get_by_label(&keepers_menu).click();
+    x.settle();
+    assert!(
+        x.ui.get_by_label(xade::i18n::EN.windows.multi_save_to_team)
+            .accesskit_node()
+            .is_disabled(),
+        "saving to the team is on with nothing changed"
+    );
+    x.ui.get_by_label(&keepers_menu).click();
+    x.settle();
     x.write_where(
         xade::i18n::EN.windows.multi_tab_team,
         "/remember -t lead: first",

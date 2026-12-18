@@ -18,7 +18,7 @@ Two teams may share a name. Each team has its own id, so the name is only a labe
 
 Open the New Multi-Session dialog and pick the team in the **Team:** dropdown. Its members fill the rows. You can still change them before you start.
 
-Starting with changes keeps the link to the team, but does not change the saved team. To save your changes, use **Update team** in the session's header menu.
+Starting with changes keeps the link to the team, but does not change the saved team. To save your changes, use **Save session changes to team** in the session's header menu.
 
 A member whose provider or model is no longer available is kept as saved and marked. **Start** stays off until you replace it.
 
@@ -56,7 +56,7 @@ Team memory is part of [Shared Memory](settings.md#shared-memory). It uses the s
 ## Update, copy and rename
 
 - **Edit team** (session header menu) opens the Teams dialog on that team.
-- **Update team** (session header menu) saves this session's members and thinking levels to the team.
+- **Save session changes to team** (session header menu) saves this session's models, names and thinking levels to the team, and the header says **Team saved** for a few seconds. It is off (hover says "No changes to save") while the session matches the team; a blank name and the handle it generates count as the same.
 - **Copy as new team** (session header menu) makes a new team from this session's roster, with the team's instructions and memory. The session stays linked to the original.
 - **Copy** in the Teams dialog makes a copy of the selected team.
 - To rename a team, edit its name in the Teams dialog.

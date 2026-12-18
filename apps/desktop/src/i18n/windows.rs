@@ -642,10 +642,14 @@ pub struct Strings {
     pub multi_edit_team: &'static str,
     /// Tooltip of the edit-team item.
     pub multi_edit_team_tip: &'static str,
-    /// Team menu: update the team.
-    pub multi_update_team: &'static str,
-    /// Tooltip of the update-team item.
-    pub multi_update_team_tip: &'static str,
+    /// Team menu: save this session's changes to the team.
+    pub multi_save_to_team: &'static str,
+    /// Tooltip of the save-to-team item.
+    pub multi_save_to_team_tip: &'static str,
+    /// Tooltip of the save-to-team item while nothing differs from the team.
+    pub multi_save_to_team_same: &'static str,
+    /// Header note, a few seconds after the team was saved from the session.
+    pub multi_team_saved: &'static str,
     /// Team menu: copy as a new team.
     pub multi_copy_team: &'static str,
     /// Tooltip of the copy-team item.
@@ -1262,8 +1266,10 @@ pub const EN: Strings = Strings {
     multi_close: "Close multi-session",
     multi_edit_team: "Edit team",
     multi_edit_team_tip: "Members, instructions and memory",
-    multi_update_team: "Update team",
-    multi_update_team_tip: "Save these models and efforts to the team",
+    multi_save_to_team: "Save session changes to team",
+    multi_save_to_team_tip: "Save this session's models, names and efforts to the team",
+    multi_save_to_team_same: "No changes to save",
+    multi_team_saved: "Team saved",
     multi_copy_team: "Copy as new team",
     multi_copy_team_tip: "These models, with this team's instructions and memory",
     multi_save_team: "Save team",
