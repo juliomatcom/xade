@@ -35,7 +35,6 @@ pub const PL: Strings = Strings {
         teams_tab_members: "Członkowie",
         teams_tab_instructions: "Instrukcje",
         teams_tab_memory: "Pamięć",
-        teams_name_label: "Nazwa:",
         teams_name_hint: "Jak nazwać ten zespół",
         teams_name_field: "Nazwa nowego zespołu",
         teams_member_unavailable: "Niedostępne tutaj: pozostaje zapisane, dopóki nie zostanie zastąpione.",

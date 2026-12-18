@@ -522,6 +522,8 @@ impl App {
             }
             Action::Save { overwrite } => {
                 let instructions = modal.instructions_dirty() || overwrite;
+                // A new team has no file yet to have changed.
+                let new = modal.selected.is_none();
                 let roster = modal.members_dirty(&self.saved_teams);
                 let handles = modal.handles();
                 let Some(form) = modal.form.clone().filter(|f| validate_team(f).is_ok()) else {
@@ -536,7 +538,7 @@ impl App {
                             send(ManagerCmd::SaveTeamWithInstructions {
                                 team: form,
                                 text,
-                                expected_hash: (!overwrite).then_some(doc.hash),
+                                expected_hash: (!overwrite && !new).then_some(doc.hash),
                             });
                         }
                     }
@@ -611,11 +613,15 @@ impl App {
                 modal.clear_detail();
                 modal.name.clear();
                 modal.tab = Some(Tab::Members);
-                modal.form = Some(SavedTeam {
+                let form = SavedTeam {
                     id: TeamId::new(),
                     name: String::new(),
                     members,
-                });
+                };
+                // Its instructions can be written before the first save, which writes them too.
+                let handles = teams::member_handles(&form.members);
+                modal.instructions = Some(InstructionsDoc::from_loaded("", 0, &handles));
+                modal.form = Some(form);
             }
         }
         true

@@ -25,7 +25,6 @@ pub const ZH_TW: Strings = Strings {
         teams_tab_members: "成員",
         teams_tab_instructions: "指示",
         teams_tab_memory: "記憶",
-        teams_name_label: "名稱：",
         teams_name_hint: "為此團隊命名",
         teams_name_field: "新團隊名稱",
         teams_member_unavailable: "此處無法使用：在你替換之前，會保留已儲存的設定。",

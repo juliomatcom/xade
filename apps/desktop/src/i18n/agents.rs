@@ -34,8 +34,6 @@ pub struct Strings {
     pub teams_tab_instructions: &'static str,
     /// Memory tab.
     pub teams_tab_memory: &'static str,
-    /// Label of the new team name field.
-    pub teams_name_label: &'static str,
     /// Hint of the new team name field.
     pub teams_name_hint: &'static str,
     /// Accessible name of the new team name field.
@@ -325,7 +323,6 @@ pub const EN: Strings = Strings {
     teams_tab_members: "Members",
     teams_tab_instructions: "Instructions",
     teams_tab_memory: "Memory",
-    teams_name_label: "Name:",
     teams_name_hint: "What to call this team",
     teams_name_field: "New team name",
     teams_member_unavailable: "Not available here: it is kept as saved until you replace it.",

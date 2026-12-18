@@ -24,7 +24,6 @@ pub const ES: Strings = Strings {
         teams_tab_members: "Miembros",
         teams_tab_instructions: "Instrucciones",
         teams_tab_memory: "Memoria",
-        teams_name_label: "Nombre:",
         teams_name_hint: "Cómo se llama este equipo",
         teams_name_field: "Nombre del nuevo equipo",
         teams_member_unavailable: "No disponible aquí: se mantiene como estaba guardado hasta reemplazarlo.",

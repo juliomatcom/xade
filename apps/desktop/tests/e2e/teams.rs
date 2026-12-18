@@ -25,22 +25,18 @@ fn a_team_is_composed_started_and_copied() {
         .click();
     x.settle();
     x.fill(xade::i18n::EN.agents.teams_name_field, "Crew");
-    x.ui.get_by_label(xade::i18n::EN.agents.teams_save).click();
-    x.wait_for("the saved team", |ui| {
-        ui.query_by_label("New team (unsaved)").is_none()
-    });
-
+    // Instructions are written before the team is first saved, and saved with it.
     x.ui.get_by_label(xade::i18n::EN.agents.teams_tab_instructions)
         .click();
-    x.wait_for("the instructions editor", |ui| {
-        ui.query_by_label(xade::i18n::EN.agents.teams_instructions_field)
-            .is_some()
-    });
+    x.settle();
     x.fill(
         xade::i18n::EN.agents.teams_instructions_field,
         "#fake-model-1 leads.",
     );
-    x.press(Modifiers::COMMAND, Key::S);
+    x.ui.get_by_label(xade::i18n::EN.agents.teams_save).click();
+    x.wait_for("the saved team", |ui| {
+        ui.query_by_label("New team (unsaved)").is_none()
+    });
     x.wait_until("the instructions on disk", |x| {
         x.team_files("instructions.md") == ["#fake-model-1 leads."]
     });

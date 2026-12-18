@@ -223,11 +223,20 @@ pub(super) fn detail(
             if edit.lost_focus() {
                 actions.push(Action::Rename);
             }
-        } else {
+        } else if let Some(form) = modal.form.as_mut() {
+            // Above the tabs, so the name shows while the instructions are written.
             ui.label(
                 RichText::new(t.teams_new_heading)
                     .strong()
                     .color(theme::accent()),
+            );
+            named(
+                ui.add(
+                    egui::TextEdit::singleline(&mut form.name)
+                        .hint_text(t.teams_name_hint)
+                        .desired_width(260.0),
+                ),
+                t.teams_name_field,
             );
         }
     });
@@ -238,8 +247,8 @@ pub(super) fn detail(
             (Tab::Instructions, t.teams_tab_instructions),
             (Tab::Memory, t.teams_tab_memory),
         ] {
-            // A new team has no files until it is saved.
-            let enabled = saved || tab == Tab::Members;
+            // A new team's instructions are saved with it; its memory waits for the team.
+            let enabled = saved || tab != Tab::Memory;
             let button = egui::Button::selectable(modal.tab() == tab, label);
             if ui.add_enabled(enabled, button).clicked() {
                 modal.tab = Some(tab);
@@ -262,24 +271,9 @@ pub(super) fn members(
 ) {
     let t = &crate::i18n::t().agents;
     let can_save = modal.can_save(&app.saved_teams);
-    let new = modal.selected.is_none();
     let Some(form) = modal.form.as_mut() else {
         return;
     };
-    if new {
-        ui.horizontal(|ui| {
-            ui.label(t.teams_name_label);
-            named(
-                ui.add(
-                    egui::TextEdit::singleline(&mut form.name)
-                        .hint_text(t.teams_name_hint)
-                        .desired_width(f32::INFINITY),
-                ),
-                t.teams_name_field,
-            );
-        });
-        ui.add_space(6.0);
-    }
     let providers = app.selectable_providers();
     let show_provider = providers.len() > 1
         || form
@@ -384,6 +378,8 @@ pub(super) fn instructions(
     let can_save = modal.can_save(&app.saved_teams);
     let handles = modal.handles();
     let dirty = modal.instructions_dirty();
+    // A new team's file exists once it is saved.
+    let on_disk = modal.selected.is_some();
     let Some(i) = modal.instructions.as_mut() else {
         if let Some(err) = &modal.detail_error {
             show_detail_error(ui, err, actions);
@@ -469,7 +465,7 @@ pub(super) fn instructions(
         }
         let open = egui::Button::new(icons::with(icons::EXTERNAL_LINK, t.teams_open_editor));
         if ui
-            .add_enabled(!dirty, open)
+            .add_enabled(on_disk && !dirty, open)
             .on_disabled_hover_text(t.teams_save_first)
             .clicked()
         {
