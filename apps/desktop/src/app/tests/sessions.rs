@@ -187,6 +187,52 @@ fn a_status_shows_until_output_starts_and_never_outlives_the_turn() {
 }
 
 #[test]
+fn shown_status_is_streaming_only_while_background_agents_run() {
+    let mut vm = crate::chat::composer::test_support::vm(String::new());
+    for (status, background, shown) in [
+        (SessionStatus::Idle, 0, SessionStatus::Idle),
+        (SessionStatus::Idle, 2, SessionStatus::Streaming),
+        (SessionStatus::Streaming, 0, SessionStatus::Streaming),
+        (
+            SessionStatus::NeedsApproval,
+            1,
+            SessionStatus::NeedsApproval,
+        ),
+    ] {
+        vm.status = status;
+        vm.background = background;
+        assert_eq!(vm.shown_status(), shown, "{:?} {background}", vm.status);
+    }
+}
+
+#[test]
+fn background_agents_are_cleared_when_the_session_errors() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let (mut app, dir) = test_app(&rt);
+    let sid = SessionId::new();
+    let mut session = crate::chat::composer::test_support::vm(String::new()).session;
+    session.id = sid;
+    let vm = app.build_session_vm(session, Vec::new(), SessionStatus::Idle);
+    app.sessions.insert(sid, vm);
+
+    app.on_provider_event(sid, ProviderEvent::BackgroundAgents { running: 1 });
+    assert_eq!(app.sessions[&sid].background, 1);
+    assert_eq!(app.sessions[&sid].status, SessionStatus::Idle);
+    assert_eq!(app.sessions[&sid].shown_status(), SessionStatus::Streaming);
+
+    app.on_app_event(AppEvent {
+        session_id: Some(sid),
+        kind: AppEventKind::Status(SessionStatus::Error("boom".into())),
+    });
+    assert_eq!(app.sessions[&sid].background, 0);
+    assert_eq!(
+        app.sessions[&sid].status,
+        SessionStatus::Error("boom".into())
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn steering_keeps_in_flight_assistant_text_above_the_steered_prompt() {
     let rt = tokio::runtime::Runtime::new().unwrap();
     let (mut app, dir) = test_app(&rt);

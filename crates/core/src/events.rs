@@ -64,6 +64,10 @@ pub enum ProviderEvent {
         parent_tool_use_id: String,
         event: Box<ProviderEvent>,
     },
+    /// Background agents still running after the turn (Claude only).
+    BackgroundAgents {
+        running: u32,
+    },
     Error(String),
     Exited {
         code: Option<i32>,

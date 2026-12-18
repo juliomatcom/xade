@@ -297,7 +297,7 @@ pub(super) fn card_ui(
         xade_store::CardTarget::Session(id) => app
             .sessions
             .get(&id)
-            .map_or(SessionStatus::Closed, |vm| vm.status.clone()),
+            .map_or(SessionStatus::Closed, crate::app::SessionVm::shown_status),
         xade_store::CardTarget::Multi(mid) => app
             .multi_sessions
             .get(&mid)

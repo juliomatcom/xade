@@ -48,6 +48,8 @@ pub struct Strings {
     pub suggested_prompt_use: &'static str,
     /// Title of the changed-files card from the working tree (file count).
     pub changes_tree: fn(usize) -> String,
+    /// Background agents still running after the turn (count).
+    pub chat_agents_running: fn(u32) -> String,
     /// Hover text of the provider mark when the provider is unknown.
     pub composer_agent: &'static str,
     /// Hover text of the attach button.
@@ -232,6 +234,13 @@ pub const EN: Strings = Strings {
             "{n} {} changed in the working tree",
             if n == 1 { "file" } else { "files" }
         )
+    },
+    chat_agents_running: |n| {
+        if n == 1 {
+            "1 agent running".to_string()
+        } else {
+            format!("{n} agents running")
+        }
     },
     composer_agent: "agent",
     composer_attach_tip: "Attach files (or type @ or drop files here): adds @path mentions",

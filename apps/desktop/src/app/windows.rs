@@ -199,11 +199,12 @@ impl App {
         self.pending_new_window = Some((dir, Instant::now()));
     }
 
-    /// True when `kind` is a session or multi-session with a turn streaming or awaiting approval.
+    /// True when `kind` is a session or multi-session with a turn streaming or awaiting approval,
+    /// or background agents still running (closing stops them too).
     pub(crate) fn is_kind_busy(&self, kind: WindowKind) -> bool {
         let busy = |vm: &SessionVm| {
             matches!(
-                vm.status,
+                vm.shown_status(),
                 SessionStatus::Streaming | SessionStatus::NeedsApproval
             )
         };

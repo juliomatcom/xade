@@ -42,6 +42,19 @@ pub struct SystemFrame {
     pub model: Option<String>,
     #[serde(default)]
     pub estimated_tokens: Option<u64>,
+    #[serde(default)]
+    pub tasks: Option<Vec<BackgroundTask>>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct BackgroundTask {
+    #[serde(default)]
+    pub task_id: String,
+    #[serde(default)]
+    pub task_type: String,
+    /// The agent that started this task (an agent's own background shell, say).
+    #[serde(default)]
+    pub parent_task_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]

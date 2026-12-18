@@ -174,7 +174,7 @@ fn tab_infos(app: &App, tabs: &[WindowKind]) -> Vec<TabInfo> {
                             vm.session.title.clone()
                         },
                         TabIcon::Session {
-                            status: vm.status.clone(),
+                            status: vm.shown_status(),
                             provider: Some(vm.session.provider_id),
                         },
                         tw.session_close,

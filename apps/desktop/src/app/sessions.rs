@@ -512,6 +512,7 @@ impl App {
             active_repo: None,
             session,
             status,
+            background: 0,
             queued: Default::default(),
             messages,
             live_text: String::new(),
@@ -663,8 +664,9 @@ impl App {
         self.sessions
             .values()
             .filter(|vm| {
+                // Background agents count: quitting stops them too.
                 matches!(
-                    vm.status,
+                    vm.shown_status(),
                     SessionStatus::Streaming | SessionStatus::NeedsApproval
                 )
             })

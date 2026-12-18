@@ -458,6 +458,7 @@ impl App {
                     {
                         if let Some(vm) = self.sessions.get_mut(&id) {
                             vm.status = SessionStatus::Closed;
+                            vm.background = 0;
                             vm.computer_on = false;
                         }
                         self.computer.forget(id);
@@ -496,6 +497,9 @@ impl App {
                             | SessionStatus::NeedsApproval
                     );
                     vm.status = status;
+                    if matches!(vm.status, SessionStatus::Closed | SessionStatus::Error(_)) {
+                        vm.background = 0;
+                    }
                     // A turn that ends in failure, or without its `TurnComplete`, still changed
                     // files: compare them like any other.
                     if (matches!(vm.status, SessionStatus::Error(_))
@@ -919,6 +923,7 @@ impl App {
                 vm.error = Some(e);
             }
             ProviderEvent::Exited { .. } => vm.status_text = None,
+            ProviderEvent::BackgroundAgents { running } => vm.background = running,
             ProviderEvent::Started { .. } | ProviderEvent::Quota(_) => {}
         }
         if let Some(mid) = invalidate_multi {

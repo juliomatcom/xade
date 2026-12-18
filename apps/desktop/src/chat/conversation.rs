@@ -91,6 +91,7 @@ pub fn show(
         thinking_tokens,
         status_text,
         status,
+        background,
         pending_permission,
         error,
         scroll_to_end,
@@ -428,6 +429,24 @@ pub fn show(
                 // The reviewer's CLI works too while its review runs.
                 let reviewer = review_running.map(|r| (r, &SessionStatus::Streaming, ""));
                 working::show(ui, &working::clis(std::iter::once(session).chain(reviewer)));
+                if *background > 0 {
+                    let text = RichText::new((t.chat_agents_running)(*background))
+                        .small()
+                        .color(theme::text_muted());
+                    let galley = egui::WidgetText::from(text.clone()).into_galley(
+                        ui,
+                        Some(egui::TextWrapMode::Extend),
+                        f32::INFINITY,
+                        egui::TextStyle::Small,
+                    );
+                    let spinner = 10.0;
+                    let width = spinner + ui.spacing().item_spacing.x + galley.size().x;
+                    ui.horizontal(|ui| {
+                        ui.add_space(((ui.available_width() - width) / 2.0).max(0.0));
+                        ui.add(egui::Spinner::new().size(spinner).color(theme::warn()));
+                        ui.label(text);
+                    });
+                }
                 rows.end(ui, jump || nav.top || nav.bottom || *scroll_to_end);
             });
         // After a send: land on the end, which also re-arms `stick_to_bottom`.

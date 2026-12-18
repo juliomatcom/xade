@@ -47,6 +47,23 @@ impl Translator {
                     .map(|estimated_tokens| ProviderEvent::ThinkingProgress { estimated_tokens })
                     .into_iter()
                     .collect(),
+                "background_tasks_changed" => {
+                    // An agent waiting on its own background task leaves the list while that
+                    // task (which names it as parent) runs, then comes back to report: it still
+                    // counts.
+                    let agents: std::collections::HashSet<&str> = s
+                        .tasks
+                        .iter()
+                        .flatten()
+                        .filter_map(|t| match &t.parent_task_id {
+                            Some(parent) => Some(parent.as_str()),
+                            None => (t.task_type == "local_agent").then_some(t.task_id.as_str()),
+                        })
+                        .collect();
+                    vec![ProviderEvent::BackgroundAgents {
+                        running: agents.len() as u32,
+                    }]
+                }
                 _ => vec![],
             },
             InFrame::StreamEvent {

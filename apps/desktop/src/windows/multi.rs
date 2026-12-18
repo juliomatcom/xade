@@ -143,7 +143,7 @@ impl MultiSessionVm {
         let mut first_error = None;
         for sid in &self.member_ids {
             if let Some(vm) = sessions.get(sid) {
-                match &vm.status {
+                match &vm.shown_status() {
                     SessionStatus::NeedsApproval => return SessionStatus::NeedsApproval,
                     SessionStatus::Streaming | SessionStatus::Starting => any_streaming = true,
                     SessionStatus::Error(e) if first_error.is_none() => {

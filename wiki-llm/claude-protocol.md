@@ -28,9 +28,10 @@ Verified against Claude Code 2.1.330 with fixtures in `crates/claude/fixtures/` 
 - `rate_limit_event.rate_limit_info.unifiedWindows.{five_hour,seven_day}`: `utilization` (0–1), `resetsAt` (epoch s).
 - `result`: `subtype`, `is_error`, `total_cost_usd` (running total of the conversation, carried on by `--resume`: two_turns, resume; `usage` is per turn), `usage`, `modelUsage[model].contextWindow`, `permission_denials`. After an interrupt: `subtype:"error_during_execution"`, `is_error:true`, preceded by a `user` text frame `[Request interrupted by user]` — treat as interrupted, not an error.
 - Context used = last `assistant.message.usage` input + cache_read + cache_creation tokens. A turn's stored input is input + cache_creation.
+- `system/background_tasks_changed.tasks` is the full list of running background tasks (agents are `task_type:"local_agent"`): sent at launch and at the end, which comes after the turn's `result`; the CLI then reports the agent in a turn of its own. An interrupt stops them (`task_notification` `status:"stopped"`, then an empty list).
 
 ## Frame → event (`crates/claude/src/translate.rs`)
-- `system/init` → `Started` (every turn; consumers dedupe). `system/thinking_tokens` → `ThinkingProgress`.
+- `system/init` → `Started` (every turn; consumers dedupe). `system/thinking_tokens` → `ThinkingProgress`. `system/background_tasks_changed` → `BackgroundAgents { running }` (distinct agents: `local_agent` ids plus any task's `parent_task_id`, since an agent waiting on its own background shell leaves the list until it is woken to report); the session stays `Idle`, only the status dot combines the two, and no model/effort respawn runs while `running > 0`.
 - `stream_event` `text_delta` → `TextDelta`; other deltas ignored.
 - `assistant` block `text` → `AssistantText`, `tool_use` → `ToolUse`; `thinking` skipped.
 - `user` `tool_result` → `ToolResult` (`tool_use_result` → `structured_json`); `user` text frames ignored.

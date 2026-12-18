@@ -97,6 +97,7 @@ fn vm(messages: Vec<Message>) -> SessionVm {
         cwd: "/tmp".into(),
         active_repo: None,
         status: SessionStatus::Idle,
+        background: 0,
         queued: Default::default(),
         messages,
         live_text: String::new(),

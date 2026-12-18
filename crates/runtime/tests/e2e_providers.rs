@@ -334,6 +334,150 @@ async fn resume_keeps_context(p: ProviderId) {
     c.shutdown().await;
 }
 
+const BACKGROUND_AGENT: &str = "Launch exactly one subagent with the Agent tool, with \
+run_in_background set to true. Tell the subagent: run the bash command `sleep 15`, then reply \
+with just: done. After launching it, reply with just: launched. Do not wait for it.";
+
+fn background(e: &AppEvent) -> Option<u32> {
+    match &e.kind {
+        AppEventKind::Provider(ProviderEvent::BackgroundAgents { running }, _) => Some(*running),
+        _ => None,
+    }
+}
+
+/// A background agent outlives the turn: the session is `Idle` while the agent still runs, the
+/// count drops when it ends, and the CLI's own follow-up turn ends `Idle` again.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore]
+async fn claude_background_agent_outlives_the_turn() {
+    e2e!();
+    let mut c = ctx().await;
+    let id = c.create(ProviderId::Claude).await;
+    c.h.tx
+        .send(ManagerCmd::Send {
+            message_id: None,
+            session_id: id,
+            text: BACKGROUND_AGENT.into(),
+            delivery: None,
+            context: None,
+        })
+        .unwrap();
+    let turn = c.until(|e| is_status(e, &SessionStatus::Idle)).await;
+    let counts: Vec<u32> = turn.iter().filter_map(background).collect();
+    assert_eq!(
+        counts.last(),
+        Some(&1),
+        "the agent runs past the turn: {turn:?}"
+    );
+
+    let ended = c.until(|e| background(e) == Some(0)).await;
+    assert!(
+        !ended
+            .iter()
+            .any(|e| is_status(e, &SessionStatus::Streaming)),
+        "the session stays Idle while only the agent works: {ended:?}"
+    );
+
+    let follow_up = c.until(|e| is_status(e, &SessionStatus::Idle)).await;
+    assert!(
+        follow_up
+            .iter()
+            .any(|e| is_status(e, &SessionStatus::Streaming)),
+        "the CLI reports the agent's result in a turn of its own: {follow_up:?}"
+    );
+    assert!(follow_up.iter().all(|e| background(e).is_none()));
+    c.shutdown().await;
+}
+
+const NESTED_AGENT: &str = "Launch exactly one subagent with the Agent tool, with \
+run_in_background set to true. Tell the subagent: start the bash command `sleep 20; echo \
+NESTED_DONE` with the Bash tool using run_in_background set to true, then wait for its completion \
+notification and reply with what it printed. After launching it, reply with just: launched. Do \
+not wait for it.";
+
+/// An agent that hands its wait to its own background shell leaves the CLI's task list while the
+/// shell runs. It still counts: the count never drops to 0 for a while (with turns in between)
+/// and comes back; it reaches 0 only after the agent reported, and stays there.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore]
+async fn claude_agent_waiting_on_its_own_background_shell_stays_counted() {
+    e2e!();
+    let mut c = ctx().await;
+    let id = c.create(ProviderId::Claude).await;
+    c.h.tx
+        .send(ManagerCmd::Send {
+            message_id: None,
+            session_id: id,
+            text: NESTED_AGENT.into(),
+            delivery: None,
+            context: None,
+        })
+        .unwrap();
+    let mut seen = Vec::new();
+    // Each batch ends with a turn: the launch, then the CLI's own follow-ups. Done once the
+    // count is 0 at a turn's end.
+    for _ in 0..5 {
+        seen.extend(c.until(|e| is_status(e, &SessionStatus::Idle)).await);
+        if seen.iter().filter_map(background).next_back() == Some(0) {
+            break;
+        }
+    }
+    // A wrong 0 (the agent still waiting on its shell) shows as the agent coming back later: keep
+    // listening past the shell's sleep.
+    if let Ok(more) = tokio::time::timeout(
+        Duration::from_secs(30),
+        c.until(|e| background(e).is_some()),
+    )
+    .await
+    {
+        seen.extend(more);
+        seen.extend(c.until(|e| is_status(e, &SessionStatus::Idle)).await);
+    }
+    let timeline: Vec<String> = seen
+        .iter()
+        .filter_map(|e| match &e.kind {
+            AppEventKind::Status(s) => Some(format!("{s:?}")),
+            AppEventKind::Provider(ProviderEvent::BackgroundAgents { running }, _) => {
+                Some(format!("agents={running}"))
+            }
+            AppEventKind::Provider(ProviderEvent::Subagent { event, .. }, _) => match &**event {
+                ProviderEvent::ToolUse {
+                    name, input_json, ..
+                } => Some(format!("sub:{name} {input_json}")),
+                _ => None,
+            },
+            _ => None,
+        })
+        .collect();
+    eprintln!("{timeline:#?}");
+    assert!(
+        timeline
+            .iter()
+            .any(|t| t.starts_with("sub:Bash") && t.contains("\"run_in_background\":true")),
+        "the agent ran its shell in the background: {timeline:#?}"
+    );
+    // A 0 followed by a 1 is allowed only back to back (the CLI empties the list for a moment as
+    // it wakes the agent), never with a status change in between.
+    let mut zero_at = None;
+    for (i, e) in seen.iter().enumerate() {
+        match background(e) {
+            Some(0) => zero_at = Some(i),
+            Some(_) => {
+                if let Some(z) = zero_at.take() {
+                    assert!(
+                        !seen[z..i]
+                            .iter()
+                            .any(|e| matches!(e.kind, AppEventKind::Status(_))),
+                        "the count dropped while the agent waited: {seen:?}"
+                    );
+                }
+            }
+            None => {}
+        }
+    }
+    c.shutdown().await;
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore]
 async fn claude_create_send_close_open_send_resumes_with_context() {

@@ -152,7 +152,7 @@ fn header(ui: &mut egui::Ui, vm: &mut SessionVm, env: &Env, out: &mut ViewOut) {
                     review.set(Some(target));
                 }
                 ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                    status_dot(ui, &vm.status);
+                    status_dot(ui, &vm.shown_status());
                     if !cwd.is_empty() {
                         ui.label(RichText::new(cwd).small().color(theme::text_muted()))
                             .on_hover_text(vm.cwd.display().to_string());

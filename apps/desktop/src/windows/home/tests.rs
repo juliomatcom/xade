@@ -444,6 +444,39 @@ fn render_card(app: &App, ctx: &egui::Context, card: &SessionCard) -> (Vec<Strin
     (texts, circles)
 }
 
+/// An idle session whose background agents still run shows as streaming on its card.
+#[test]
+fn a_card_shows_streaming_while_background_agents_run() {
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .unwrap();
+    let dir = std::env::temp_dir().join(format!("xade-card-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let ctx = egui::Context::default();
+    crate::settings::theme::apply(&ctx);
+    let mut app = App::for_test(&ctx, rt.handle().clone(), &dir.join("workspace.db"));
+    let card = test_card(None, 60);
+    let xade_store::CardTarget::Session(id) = card.target else {
+        unreachable!()
+    };
+    let mut vm = crate::chat::composer::test_support::vm(String::new());
+    vm.session.id = id;
+    vm.status = SessionStatus::Idle;
+    vm.background = 1;
+    app.sessions.insert(id, vm);
+    let t = &crate::i18n::t().windows;
+    let (texts, _) = render_card(&app, &ctx, &card);
+    assert!(
+        texts.iter().any(|s| s == t.home_status_streaming),
+        "{texts:?}"
+    );
+
+    app.sessions.get_mut(&id).unwrap().background = 0;
+    let (texts, _) = render_card(&app, &ctx, &card);
+    assert!(texts.iter().any(|s| s == t.home_status_idle), "{texts:?}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn a_scheduled_card_shows_its_status_and_hides_the_status_tag() {
     use xade_core::ScheduleStatus;

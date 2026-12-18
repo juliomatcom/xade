@@ -312,6 +312,7 @@ pub const PL: Strings = Strings {
         canvas_write_failed: |e| format!("nie udało się zapisać płótna ({e})"),
         changes_edits: |n| format!("Zmieniono {n} {}", plural(n, "plik", "pliki", "plików")),
         changes_tree: |n| format!("Zmieniono {n} {} w katalogu roboczym", plural(n, "plik", "pliki", "plików")),
+        chat_agents_running: |n| format!("{n} {} w toku", plural(n as usize, "agent", "agenty", "agentów")),
         composer_agent: "agent",
         composer_attach_tip: "Dołącz pliki (lub wpisz @ albo upuść pliki tutaj): dodaje wzmianki @path",
         composer_auto_off: "Auto: WYŁ.",

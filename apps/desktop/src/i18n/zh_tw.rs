@@ -290,6 +290,7 @@ pub const ZH_TW: Strings = Strings {
         canvas_write_failed: |e| format!("無法寫入畫布（{e}）"),
         changes_edits: |n| format!("已變更 {n} 個檔案"),
         changes_tree: |n| format!("工作目錄中已變更 {n} 個檔案"),
+        chat_agents_running: |n| format!("{n} 個子代理執行中"),
         composer_agent: "代理人",
         composer_attach_tip: "附加檔案（或輸入 @ 或將檔案拖放到此處）：新增 @路徑 提及",
         composer_auto_off: "自動：關閉",

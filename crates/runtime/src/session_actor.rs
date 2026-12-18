@@ -109,6 +109,8 @@ pub(crate) struct Actor {
     team: Option<(UnboundedSender<MemberSignal>, u64)>,
     /// Latest team dispatch sequence received by this actor (echoed on `Status` signals).
     dispatch_seq: u64,
+    /// Background agents still running after the turn (from `ProviderEvent::BackgroundAgents`).
+    background: u32,
     /// True after a non-empty `TextDelta` and until the block finalizes or the turn ends.
     has_live_text: bool,
     /// `(seq, created_at)` slots reserved before a steered user message while text was streaming,
@@ -171,6 +173,7 @@ impl Actor {
             announce_stored: false,
             team: None,
             dispatch_seq: 0,
+            background: 0,
             has_live_text: false,
             pre_steer_slots: VecDeque::new(),
             memory: None,
@@ -939,6 +942,12 @@ impl Actor {
                     self.has_live_text = true;
                 }
             }
+            ProviderEvent::BackgroundAgents { running } => {
+                if *running == self.background {
+                    return true;
+                }
+                self.background = *running;
+            }
             ProviderEvent::ThinkingProgress { .. }
             | ProviderEvent::Status(_)
             | ProviderEvent::Subagent { .. } => {}
@@ -955,7 +964,7 @@ impl Actor {
             || self.pending_effort.is_some()
             || self.pending_auto
             || attach;
-        if self.status != SessionStatus::Idle || !pending {
+        if self.status != SessionStatus::Idle || !pending || self.background > 0 {
             return true;
         }
         // The new child takes the Auto mode the session has now.
@@ -965,6 +974,7 @@ impl Actor {
             .take()
             .unwrap_or_else(|| self.session.model_id.clone());
         let effort = self.pending_effort.take().unwrap_or(self.session.effort);
+        self.background = 0;
         self.shutdown_child().await;
         self.session.model_id = model_id.clone();
         self.session.effort = effort;
@@ -1169,5 +1179,158 @@ mod tests {
         );
         assert!(msgs[1].seq < msgs[2].seq);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    struct FakeProvider {
+        spawns: std::sync::Mutex<usize>,
+    }
+
+    impl FakeProvider {
+        fn new() -> Self {
+            Self {
+                spawns: std::sync::Mutex::new(0),
+            }
+        }
+
+        fn spawns(&self) -> usize {
+            *self.spawns.lock().unwrap()
+        }
+    }
+
+    fn running_handle() -> SessionHandle {
+        let (commands, mut cmd_rx) = mpsc::unbounded_channel();
+        let (ev_tx, events) = mpsc::unbounded_channel();
+        tokio::spawn(async move {
+            while let Some(cmd) = cmd_rx.recv().await {
+                if matches!(cmd, SessionCommand::Shutdown) {
+                    let _ = ev_tx.send(ProviderEvent::Exited { code: Some(0) });
+                    break;
+                }
+            }
+        });
+        SessionHandle { commands, events }
+    }
+
+    impl AgentProvider for FakeProvider {
+        fn id(&self) -> ProviderId {
+            ProviderId::Claude
+        }
+        fn display_name(&self) -> &'static str {
+            "Fake"
+        }
+        fn models(&self) -> Vec<ModelOption> {
+            Vec::new()
+        }
+        fn default_model(&self) -> String {
+            "m".into()
+        }
+        fn effort_levels(&self) -> Vec<Effort> {
+            Vec::new()
+        }
+        fn preflight(&self) -> Result<(), ProviderError> {
+            Ok(())
+        }
+        fn spawn(&self, _: SpawnConfig) -> Result<SessionHandle, ProviderError> {
+            *self.spawns.lock().unwrap() += 1;
+            Ok(running_handle())
+        }
+    }
+
+    async fn actor_with_fake() -> (Actor, Arc<FakeProvider>, mpsc::UnboundedReceiver<AppEvent>) {
+        let dir = std::env::temp_dir().join(format!("xade-actor-{}", Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let db = dir.join("workspace.db");
+        let writer = StoreWriter::spawn(&db).unwrap();
+        let ws = WorkspaceId::new();
+        writer
+            .send(WriteOp::UpsertWorkspace(Workspace {
+                id: ws,
+                root_path: dir.clone(),
+                display_name: "w".into(),
+                last_opened_at: OffsetDateTime::now_utc(),
+                is_open: true,
+            }))
+            .unwrap();
+        let now = OffsetDateTime::now_utc();
+        let session = Session {
+            id: SessionId::new(),
+            workspace_id: ws,
+            origin: xade_core::SessionOrigin::Xade,
+            provider_id: ProviderId::Claude,
+            provider_session_id: None,
+            title: String::new(),
+            preview_snippet: String::new(),
+            model_id: "m".into(),
+            effort: Effort::Default,
+            sent_model_id: String::new(),
+            sent_effort: Effort::Default,
+            auto_mode: false,
+            usage: UsageTotals::default(),
+            created_at: now,
+            updated_at: now,
+            multi_session_id: None,
+            agent_handle: None,
+            schedule_status: None,
+        };
+        let provider = Arc::new(FakeProvider::new());
+        let (out_tx, out_rx) = mpsc::unbounded_channel();
+        let actor = Actor::new(
+            session,
+            dir,
+            provider.clone(),
+            writer,
+            out_tx,
+            running_handle(),
+            1,
+        )
+        .unstored();
+        (actor, provider, out_rx)
+    }
+
+    fn turn_complete() -> ProviderEvent {
+        ProviderEvent::TurnComplete {
+            usage: UsageTotals::default(),
+            is_error: false,
+            interrupted: false,
+        }
+    }
+
+    #[tokio::test]
+    async fn background_agents_keep_the_session_idle_and_emit_changes_once() {
+        let (mut actor, _provider, mut out_rx) = actor_with_fake().await;
+        actor
+            .on_event(ProviderEvent::BackgroundAgents { running: 1 })
+            .await;
+        assert_eq!(actor.status, SessionStatus::Idle);
+        actor.on_event(turn_complete()).await;
+        assert_eq!(actor.status, SessionStatus::Idle);
+        actor
+            .on_event(ProviderEvent::BackgroundAgents { running: 1 })
+            .await;
+        let mut agents = Vec::new();
+        while let Ok(e) = out_rx.try_recv() {
+            if let AppEventKind::Provider(ProviderEvent::BackgroundAgents { running }, _) = e.kind {
+                agents.push(running);
+            }
+        }
+        assert_eq!(agents, vec![1]);
+    }
+
+    #[tokio::test]
+    async fn pending_effort_does_not_respawn_while_background_agents_run() {
+        let (mut actor, provider, _out_rx) = actor_with_fake().await;
+        actor
+            .on_event(ProviderEvent::BackgroundAgents { running: 1 })
+            .await;
+        actor.on_cmd(ActorCmd::SetEffort(Effort::High)).await;
+        assert_eq!(provider.spawns(), 0);
+        actor.on_event(turn_complete()).await;
+        assert_eq!(provider.spawns(), 0);
+        actor
+            .on_event(ProviderEvent::BackgroundAgents { running: 0 })
+            .await;
+        assert_eq!(provider.spawns(), 0);
+        actor.on_event(turn_complete()).await;
+        assert_eq!(provider.spawns(), 1);
     }
 }

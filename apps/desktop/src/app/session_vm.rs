@@ -10,6 +10,8 @@ pub struct SessionVm {
     /// changes follow it.
     pub active_repo: Option<PathBuf>,
     pub status: SessionStatus,
+    /// Background agents still running after the turn; Claude only.
+    pub background: u32,
     /// Messages held while a turn runs; the oldest goes out when the session turns idle.
     pub queued: std::collections::VecDeque<String>,
     pub messages: Vec<Message>,
@@ -100,6 +102,15 @@ pub struct PendingPermission {
 }
 
 impl SessionVm {
+    /// The status dot's state: background agents keep it streaming while the turn is idle.
+    pub fn shown_status(&self) -> SessionStatus {
+        if self.status == SessionStatus::Idle && self.background > 0 {
+            SessionStatus::Streaming
+        } else {
+            self.status.clone()
+        }
+    }
+
     /// The path the tool call `tool_use_id` named (a file, or a folder for a search), when it
     /// lies inside the session's folder.
     pub fn touched_path(&self, tool_use_id: &str) -> Option<PathBuf> {

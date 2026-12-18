@@ -301,6 +301,11 @@ pub const ES: Strings = Strings {
         canvas_write_failed: |e| format!("no se pudo escribir el lienzo ({e})"),
         changes_edits: |n| format!("{n} {} modificados", if n == 1 { "archivo" } else { "archivos" }),
         changes_tree: |n| format!("{n} {} en el árbol de trabajo", if n == 1 { "archivo modificado" } else { "archivos modificados" }),
+        chat_agents_running: |n| if n == 1 {
+            "1 agente en ejecución".to_string()
+        } else {
+            format!("{n} agentes en ejecución")
+        },
         composer_agent: "agente",
         composer_attach_tip: "Adjuntar archivos (o escribir @ o soltar archivos aquí): añade menciones @ruta",
         composer_auto_off: "Auto: DESACTIVADO",

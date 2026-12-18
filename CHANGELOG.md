@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.43.4
+
+- **Background agents keep the session lit**: when Claude launches an agent in the background, the session's status dot stays green until the agent finishes, and the chat shows how many agents are still running. You can keep chatting meanwhile: the chat box offers Send, not Stop. A model or effort change made while an agent runs waits for it to finish instead of stopping it. Closing the session or quitting while an agent runs now asks first, since it stops the agent.
+
 ## 0.43.3
 
 - **PR Reviewer is now Changes Review**: the window, its menu entry and its tab use the new name. A saved window layout that still has the old name opens the window as before.

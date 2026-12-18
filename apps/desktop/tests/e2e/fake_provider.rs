@@ -122,6 +122,13 @@ pub const ASK_PERMISSION_PROMPT: &str = "ASK_PERMISSION";
 /// A prompt with this keeps the turn open until it is interrupted.
 pub const HOLD_PROMPT: &str = "HOLD_TURN";
 
+/// A prompt with this launches a background agent that outlives the turn, as the Claude CLI
+/// does: `BackgroundAgents { running: 1 }`, the reply, `TurnComplete`; at the gate the agent ends
+/// (`running: 0`) and the CLI reports it in a turn of its own, answered with `BACKGROUND_DONE`.
+pub const BACKGROUND_PROMPT: &str = "LAUNCH_BACKGROUND_AGENT";
+pub const BACKGROUND_LAUNCHED: &str = "Agent launched.";
+pub const BACKGROUND_DONE: &str = "The background agent finished.";
+
 /// A prompt with this makes the model edit `a.txt` (a real write plus an `Edit` call).
 pub const EDIT_PROMPT: &str = "EDIT_A_FILE";
 
@@ -281,6 +288,31 @@ impl AgentProvider for FakeProvider {
                                 usage: UsageTotals::default(),
                                 is_error: false,
                                 interrupted: true,
+                            });
+                            continue;
+                        }
+                        if text.contains(BACKGROUND_PROMPT) {
+                            let _ = ev_tx.send(ProviderEvent::BackgroundAgents { running: 1 });
+                            let _ = ev_tx.send(ProviderEvent::AssistantText {
+                                text: BACKGROUND_LAUNCHED.into(),
+                            });
+                            let _ = ev_tx.send(ProviderEvent::TurnComplete {
+                                usage: UsageTotals::default(),
+                                is_error: false,
+                                interrupted: false,
+                            });
+                            let (gate, ev_tx) = (gate.clone(), ev_tx.clone());
+                            tokio::spawn(async move {
+                                gate.notified().await;
+                                let _ = ev_tx.send(ProviderEvent::BackgroundAgents { running: 0 });
+                                let _ = ev_tx.send(ProviderEvent::AssistantText {
+                                    text: BACKGROUND_DONE.into(),
+                                });
+                                let _ = ev_tx.send(ProviderEvent::TurnComplete {
+                                    usage: UsageTotals::default(),
+                                    is_error: false,
+                                    interrupted: false,
+                                });
                             });
                             continue;
                         }

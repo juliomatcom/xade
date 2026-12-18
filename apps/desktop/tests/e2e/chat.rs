@@ -25,6 +25,45 @@ fn a_prompt_is_sent_and_the_reply_comes_back() {
     );
 }
 
+/// A background agent outlives the turn: once the reply is in, the chat says an agent is still
+/// running and the composer offers Send, not Stop. When the agent ends, the line goes away and
+/// the CLI's own follow-up reply comes in.
+#[test]
+fn a_background_agent_keeps_running_after_the_turn_ends() {
+    use crate::fake_provider::{BACKGROUND_DONE, BACKGROUND_LAUNCHED, BACKGROUND_PROMPT};
+    let running = (xade::i18n::EN.chat.chat_agents_running)(1);
+    let (send, stop) = (
+        xade::i18n::EN.chat.composer_send,
+        xade::i18n::EN.chat.composer_stop,
+    );
+    let mut x = Xade::start(&[], [1280.0, 800.0]);
+    x.write(BACKGROUND_PROMPT);
+    x.send(Modifiers::COMMAND, Key::Enter);
+
+    x.wait_for("the reply and the running agent", |ui| {
+        ui.query_by_label(BACKGROUND_LAUNCHED).is_some() && ui.query_by_label(&running).is_some()
+    });
+    assert!(
+        x.ui.query_by_label(stop).is_none(),
+        "no Stop while only the agent works"
+    );
+    // The spinner beside the line repaints forever: frames by count, not until they settle.
+    x.ui.get_by_role(egui::accesskit::Role::MultilineTextInput)
+        .click();
+    x.ui.run_steps(3);
+    x.ui.event(egui::Event::Text("next".into()));
+    x.ui.run_steps(3);
+    assert!(
+        x.ui.query_by_label(send).is_some(),
+        "Send while only the agent works"
+    );
+
+    x.advance();
+    x.wait_for("the agent's end and the follow-up reply", |ui| {
+        ui.query_by_label(BACKGROUND_DONE).is_some() && ui.query_by_label(&running).is_none()
+    });
+}
+
 /// Selecting text opens nothing by itself. A right click offers Copy of exactly the selection,
 /// right after sending too, and leaves the clipboard alone until Copy is chosen.
 #[test]

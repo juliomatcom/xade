@@ -81,7 +81,7 @@ pub(super) fn tab_bar(
                         RichText::new(format!("#{handle}"))
                     };
                     if tab_item(ui, ("multi_tab_member", vm.multi.id, sid), selected, |ui| {
-                        session::status_dot(ui, &m.status);
+                        session::status_dot(ui, &m.shown_status());
                         if let Some(tex) = conversation::cli_symbol(ui.ctx(), m.session.provider_id)
                         {
                             ui.add(

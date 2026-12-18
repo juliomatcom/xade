@@ -41,6 +41,9 @@ fn turns(ev: &[ProviderEvent]) -> Vec<&ProviderEvent> {
 #[test]
 fn every_fixture_parses_without_error() {
     for name in [
+        "background_agent",
+        "background_agent_interrupt",
+        "background_agent_nested",
         "at_binary",
         "at_image",
         "at_image_outside",
@@ -317,4 +320,46 @@ fn pdf_and_binary_mentions_make_the_model_use_tools() {
     for name in ["at_pdf", "at_binary"] {
         assert!(used_a_tool(&run(name)), "{name}");
     }
+}
+
+#[test]
+fn background_agents_are_counted() {
+    let ev = run("background_agent");
+    let first_turn = ev
+        .iter()
+        .position(|e| matches!(e, ProviderEvent::TurnComplete { .. }))
+        .expect("turn complete");
+    let count = |running: u32| {
+        ev.iter().position(
+            |e| matches!(e, ProviderEvent::BackgroundAgents { running: r } if *r == running),
+        )
+    };
+    let one = count(1).expect("one running agent");
+    let zero = count(0).expect("no running agent");
+    assert!(one < first_turn, "running before the turn ends");
+    assert!(zero > first_turn, "empty after it");
+}
+
+/// The agent hands its wait to a background shell and leaves the list; the shell names it as
+/// parent, so the agent stays counted until the shell ends and the agent reports back.
+#[test]
+fn an_agent_waiting_on_its_own_background_task_still_counts() {
+    let counts: Vec<u32> = run("background_agent_nested")
+        .iter()
+        .filter_map(|e| match e {
+            ProviderEvent::BackgroundAgents { running } => Some(*running),
+            _ => None,
+        })
+        .collect();
+    // The shell ends and the agent is back to report within a few milliseconds.
+    assert_eq!(counts, [1, 1, 1, 0, 1, 0]);
+}
+
+#[test]
+fn background_agent_interrupt_ends_with_no_agent() {
+    let ev = run("background_agent_interrupt");
+    assert!(matches!(
+        ev.last(),
+        Some(ProviderEvent::BackgroundAgents { running: 0 })
+    ));
 }

@@ -1004,6 +1004,26 @@ fn closing_a_running_session_prompts_before_closing() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// Closing stops the CLI, and its background agents with it: an idle session whose agents still
+/// run asks first, and counts toward the quit prompt.
+#[test]
+fn closing_a_session_with_background_agents_prompts_before_closing() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let (mut app, dir) = test_app(&rt);
+    let row = new_session_row();
+    let id = row.id;
+    app.insert_vm(row, Vec::new());
+    let vm = app.sessions.get_mut(&id).unwrap();
+    vm.status = SessionStatus::Idle;
+    vm.background = 1;
+    assert_eq!(app.busy_sessions(), 1);
+
+    app.close_tabs(vec![WindowKind::Session(id)]);
+    assert_eq!(app.pending_close_tabs, Some(vec![WindowKind::Session(id)]));
+    assert!(app.sessions.contains_key(&id));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn usage_is_read_only_while_its_window_is_open() {
     let rt = tokio::runtime::Runtime::new().unwrap();
