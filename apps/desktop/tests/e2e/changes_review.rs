@@ -1,4 +1,4 @@
-//! The PR Reviewer window: the working tree of a repository as a treemap of files, and the panel
+//! The Changes Review window: the working tree of a repository as a treemap of files, and the panel
 //! of the selected one.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -82,14 +82,14 @@ fn shows(ui: &egui_kittest::Harness<'static, xade::App>, text: &str) -> bool {
     ui.query_all_by_label(text).next().is_some()
 }
 
-/// Opens the PR Reviewer window from the menu.
+/// Opens the Changes Review window from the menu.
 fn open_window(x: &mut Xade) {
     let w = &xade::i18n::EN.windows;
     x.ui.get_by_label(xade::icons::MENU).click();
     x.settle();
     x.ui.get_by_label(&xade::icons::with(
-        xade::icons::PR_REVIEWER,
-        w.menu_pr_reviewer,
+        xade::icons::CHANGES_REVIEW,
+        w.menu_changes_review,
     ))
     .click();
     x.settle();
@@ -97,17 +97,17 @@ fn open_window(x: &mut Xade) {
 
 fn selected(x: &Xade) -> Option<String> {
     x.ui.state()
-        .pr_reviewer_windows
+        .changes_review_windows
         .values()
         .next()
         .and_then(|w| w.review.selected.clone())
 }
 
-/// The menu's PR Reviewer entry shows the working tree's files as tiles (the lockfile is counted
+/// The menu's Changes Review entry shows the working tree's files as tiles (the lockfile is counted
 /// as hidden); J picks the riskiest, a click picks another, whose panel shows its path and loads
 /// its diff; marking it reviewed (button or M) is kept in the window's state.
 #[test]
-fn the_pr_reviewer_maps_the_working_tree_and_reviews_a_file() {
+fn the_changes_review_maps_the_working_tree_and_reviews_a_file() {
     let mut x = Xade::start_prepared(&[], [1400.0, 860.0], seed);
     let w = &xade::i18n::EN.windows;
     open_window(&mut x);
@@ -149,7 +149,7 @@ fn the_pr_reviewer_maps_the_working_tree_and_reviews_a_file() {
     button(&x.ui, w.pr_mark_reviewed).unwrap().click();
     x.wait_for("the mark", |ui| {
         ui.state()
-            .pr_reviewer_windows
+            .changes_review_windows
             .values()
             .next()
             .is_some_and(|w| w.review.is_reviewed("tests/auth.test.ts"))
@@ -159,7 +159,7 @@ fn the_pr_reviewer_maps_the_working_tree_and_reviews_a_file() {
     assert!(x
         .ui
         .state()
-        .pr_reviewer_windows
+        .changes_review_windows
         .values()
         .next()
         .is_some_and(|w| !w.review.is_reviewed("tests/auth.test.ts")));
@@ -170,7 +170,7 @@ fn the_pr_reviewer_maps_the_working_tree_and_reviews_a_file() {
     x.drag(egui::pos2(edge, y), egui::pos2(edge - 120.0, y));
     let split =
         x.ui.state()
-            .pr_reviewer_windows
+            .changes_review_windows
             .values()
             .next()
             .unwrap()
@@ -194,7 +194,7 @@ fn the_ai_review_rates_the_files_and_reviews_one_in_depth() {
     assert!(x.prompts().is_empty(), "opening and analyzing ask no model");
     let ai = |x: &Xade| {
         x.ui.state()
-            .pr_reviewer_windows
+            .changes_review_windows
             .values()
             .next()
             .map(|w| w.review.ai.epoch)
@@ -230,7 +230,7 @@ fn the_ai_review_rates_the_files_and_reviews_one_in_depth() {
     );
     let verdicts = |x: &Xade| {
         x.ui.state()
-            .pr_reviewer_windows
+            .changes_review_windows
             .values()
             .next()
             .map(|w| w.review.verdicts.len())
@@ -276,7 +276,7 @@ fn the_ai_review_rates_the_files_and_reviews_one_in_depth() {
     x.settle();
     let focus =
         x.ui.state()
-            .pr_reviewer_windows
+            .changes_review_windows
             .values()
             .next()
             .and_then(|w| w.review.focus.clone());
@@ -304,10 +304,10 @@ fn the_ai_review_rates_the_files_and_reviews_one_in_depth() {
 }
 
 /// Writes the numbered screenshots described in `XADE_SHOT_DIR`; run by hand:
-/// `XADE_SHOT_DIR=/tmp/shots cargo test -p xade --test e2e --locked -- --ignored pr_reviewer_screenshot`
+/// `XADE_SHOT_DIR=/tmp/shots cargo test -p xade --test e2e --locked -- --ignored changes_review_screenshot`
 #[test]
 #[ignore = "writes screenshots for a person to look at"]
-fn pr_reviewer_screenshot() {
+fn changes_review_screenshot() {
     let Some(dir) = std::env::var_os("XADE_SHOT_DIR").map(std::path::PathBuf::from) else {
         return;
     };
@@ -325,15 +325,15 @@ fn pr_reviewer_screenshot() {
     x.wait_up_to(Duration::from_secs(30), "the diff", |ui| {
         ui.query_by_label(w.pr_diff_loading).is_none()
     });
-    shot(&mut x, &dir.join("pr_reviewer.png"));
+    shot(&mut x, &dir.join("changes_review.png"));
 
     button(&x.ui, w.pr_color_risk).unwrap().click();
     x.settle();
-    shot(&mut x, &dir.join("pr_reviewer_risk.png"));
+    shot(&mut x, &dir.join("changes_review_risk.png"));
 
     x.ui.set_size(egui::vec2(900.0, 600.0));
     x.settle();
-    shot(&mut x, &dir.join("pr_reviewer_small.png"));
+    shot(&mut x, &dir.join("changes_review_small.png"));
 
     // The AI review of the same change, in Risk mode: triage every file, then a file in depth.
     x.ui.set_size(egui::vec2(1400.0, 860.0));
@@ -349,14 +349,14 @@ fn pr_reviewer_screenshot() {
     });
     x.wait_until("every batch", |x| {
         x.ui.state()
-            .pr_reviewer_windows
+            .changes_review_windows
             .values()
             .next()
             .is_some_and(|w| w.review.ai.triage.is_none())
     });
     // The first file in review order that has lines on the new side.
     x.ui.state_mut()
-        .pr_reviewer_windows
+        .changes_review_windows
         .values_mut()
         .next()
         .unwrap()
@@ -365,7 +365,7 @@ fn pr_reviewer_screenshot() {
     loop {
         x.press(Modifiers::NONE, Key::J);
         let deleted = {
-            let w = x.ui.state().pr_reviewer_windows.values().next().unwrap();
+            let w = x.ui.state().changes_review_windows.values().next().unwrap();
             let sel = w.review.selected.clone().unwrap();
             let file = w.review.review.as_ref().unwrap().file(&sel).unwrap();
             format!("{:?}", file.status) == "Deleted"
@@ -385,14 +385,14 @@ fn pr_reviewer_screenshot() {
         .unwrap()
         .click();
     x.settle();
-    shot(&mut x, &dir.join("pr_reviewer_ai.png"));
+    shot(&mut x, &dir.join("changes_review_ai.png"));
     x.ui.set_size(egui::vec2(900.0, 600.0));
     x.settle();
-    shot(&mut x, &dir.join("pr_reviewer_ai_small.png"));
+    shot(&mut x, &dir.join("changes_review_ai_small.png"));
 
     button(&x.ui, w.pr_hidden_show).unwrap().click();
     x.settle();
-    shot(&mut x, &dir.join("pr_reviewer_hidden.png"));
+    shot(&mut x, &dir.join("changes_review_hidden.png"));
 }
 
 fn shot(x: &mut Xade, path: &Path) {

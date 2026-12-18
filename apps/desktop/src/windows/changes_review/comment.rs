@@ -3,7 +3,7 @@
 
 use egui::{pos2, vec2, Rect, RichText, Sense, Ui};
 
-use super::state::{CommentPhase, PrReviewerState};
+use super::state::{ChangesReviewState, CommentPhase};
 use super::ViewAction;
 use crate::i18n;
 use crate::settings::theme;
@@ -54,7 +54,11 @@ pub fn button(ui: &mut Ui, row: Rect, id: egui::Id, posted: bool) -> bool {
 /// The popup of the comment being written, while there is one. Post (or Cmd/Ctrl+Enter) sends the
 /// text as it stands; Cancel or Esc drops it. A click outside does not: a text that took a moment
 /// to write is not lost by a slip.
-pub fn popup(ctx: &egui::Context, id: egui::Id, state: &mut PrReviewerState) -> Option<ViewAction> {
+pub fn popup(
+    ctx: &egui::Context,
+    id: egui::Id,
+    state: &mut ChangesReviewState,
+) -> Option<ViewAction> {
     // The caret starts in the text once per popup: the mark is cleared while there is none.
     let first = id.with("focused");
     let Some(draft) = state.comment.as_mut() else {
@@ -148,18 +152,18 @@ pub fn popup(ctx: &egui::Context, id: egui::Id, state: &mut PrReviewerState) -> 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::workspace::pr_reviewer::source::{DiffSource, LineComment};
-    use crate::workspace::pr_reviewer::{CompareSpec, Review};
+    use crate::workspace::changes_review::source::{DiffSource, LineComment};
+    use crate::workspace::changes_review::{CompareSpec, Review};
     use egui_kittest::kittest::Queryable;
     use egui_kittest::Harness;
 
     struct Window {
-        state: PrReviewerState,
+        state: ChangesReviewState,
         out: Option<ViewAction>,
     }
 
     fn open() -> Harness<'static, Window> {
-        let mut state = PrReviewerState::default();
+        let mut state = ChangesReviewState::default();
         let gen = state.start(&CompareSpec::WorkingTree);
         state.finish(
             gen,

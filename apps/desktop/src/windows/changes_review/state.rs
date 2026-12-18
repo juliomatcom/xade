@@ -1,4 +1,4 @@
-//! What the PR Reviewer view remembers: the run, the picker, the selection, the review progress and
+//! What the Changes Review view remembers: the run, the picker, the selection, the review progress and
 //! the sizes of its panes. The host drives `start` / `finish` / `finish_diff`; nothing here does I/O.
 
 use std::collections::{BTreeMap, BTreeSet, HashSet};
@@ -7,13 +7,13 @@ use std::sync::Arc;
 use egui::{Rect, Vec2};
 use xade_core::{Effort, ProviderId};
 
-use crate::workspace::diff::model::DiffData;
-use crate::workspace::pr_reviewer::ai::{self, FileVerdict, Summary, Triage};
-use crate::workspace::pr_reviewer::source::LineComment;
-use crate::workspace::pr_reviewer::treemap::{self, Layout};
-use crate::workspace::pr_reviewer::{
+use crate::workspace::changes_review::ai::{self, FileVerdict, Summary, Triage};
+use crate::workspace::changes_review::source::LineComment;
+use crate::workspace::changes_review::treemap::{self, Layout};
+use crate::workspace::changes_review::{
     BranchList, CompareSpec, PrState, Review, ReviewError, ReviewFile, Risk,
 };
+use crate::workspace::diff::model::DiffData;
 
 /// How many loaded diffs stay in memory.
 const DIFF_CACHE: usize = 8;
@@ -150,7 +150,7 @@ struct LayoutCache {
 }
 
 #[derive(Default)]
-pub struct PrReviewerState {
+pub struct ChangesReviewState {
     /// Bumped by every `start`; a result of an older one is dropped.
     pub gen: u64,
     pub loading: bool,
@@ -190,7 +190,7 @@ pub struct PrReviewerState {
     pub focus: Option<Focus>,
 }
 
-impl PrReviewerState {
+impl ChangesReviewState {
     /// Back to a blank view (another repo). The generation moves on, so a late answer of the old
     /// run (already queued) cannot match. The view's own settings stay.
     pub fn reset(&mut self) {
@@ -669,8 +669,8 @@ fn step_in(order: &[String], current: Option<&str>, delta: i32) -> Option<String
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::workspace::pr_reviewer::source::DiffSource;
-    use crate::workspace::pr_reviewer::{ChangeStatus, FileRole};
+    use crate::workspace::changes_review::source::DiffSource;
+    use crate::workspace::changes_review::{ChangeStatus, FileRole};
     use xade_core::{Effort, ProviderId};
 
     fn file(path: &str, lines: usize, risk: Risk) -> ReviewFile {
@@ -703,8 +703,8 @@ mod tests {
         }
     }
 
-    fn ready(files: Vec<ReviewFile>) -> PrReviewerState {
-        let mut s = PrReviewerState::default();
+    fn ready(files: Vec<ReviewFile>) -> ChangesReviewState {
+        let mut s = ChangesReviewState::default();
         let gen = s.start(&CompareSpec::WorkingTree);
         s.finish(gen, Ok(review(files)));
         s
@@ -712,7 +712,7 @@ mod tests {
 
     #[test]
     fn spec_follows_the_source_picker() {
-        let mut s = PrReviewerState::default();
+        let mut s = ChangesReviewState::default();
         assert_eq!(s.spec(), Some(CompareSpec::WorkingTree));
         s.mode = SourceMode::Refs;
         assert_eq!(s.spec(), None);
@@ -733,7 +733,7 @@ mod tests {
 
     #[test]
     fn a_stale_result_is_dropped_and_a_reset_invalidates_the_running_one() {
-        let mut s = PrReviewerState::default();
+        let mut s = ChangesReviewState::default();
         let first = s.start(&CompareSpec::WorkingTree);
         let second = s.start(&CompareSpec::WorkingTree);
         assert!(!s.finish(first, Err(ReviewError::NotARepo)));
@@ -748,9 +748,9 @@ mod tests {
 
     #[test]
     fn branches_fill_only_empty_refs() {
-        let mut s = PrReviewerState {
+        let mut s = ChangesReviewState {
             head_ref: "mine".into(),
-            ..PrReviewerState::default()
+            ..ChangesReviewState::default()
         };
         s.set_branches(BranchList {
             branches: vec!["main".into(), "mine".into()],
@@ -897,7 +897,7 @@ mod tests {
         }
     }
 
-    fn pr_ready(state: PrState) -> PrReviewerState {
+    fn pr_ready(state: PrState) -> ChangesReviewState {
         let mut s = ready(vec![file("a.rs", 5, Risk::Low)]);
         if let Some(r) = s.review.as_mut() {
             r.pr_state = Some(state);
@@ -906,7 +906,7 @@ mod tests {
         s
     }
 
-    fn commentable() -> PrReviewerState {
+    fn commentable() -> ChangesReviewState {
         let mut s = pr_ready(PrState::Open);
         if let Some(r) = s.review.as_mut() {
             r.pr_head = "a".repeat(40);
@@ -1044,7 +1044,7 @@ mod tests {
 
     #[test]
     fn an_approval_error_says_what_gh_said_and_never_calls_itself_an_analysis() {
-        use crate::windows::pr_reviewer::{approval_error_text, error_text};
+        use crate::windows::changes_review::{approval_error_text, error_text};
         let said = "failed to create review: Can not approve your own pull request";
         assert_eq!(approval_error_text(&ReviewError::Failed(said.into())), said);
         assert_eq!(
@@ -1269,9 +1269,9 @@ mod tests {
         git(&["add", "."]);
         git(&["commit", "-qm", "i"]);
         std::fs::write(d.join("pay.rs"), "fn pay() { charge(20); }\n").unwrap();
-        let mut s = PrReviewerState::default();
+        let mut s = ChangesReviewState::default();
         let g = s.start(&CompareSpec::WorkingTree);
-        let r = crate::workspace::pr_reviewer::source::review(d, CompareSpec::WorkingTree)
+        let r = crate::workspace::changes_review::source::review(d, CompareSpec::WorkingTree)
             .await
             .unwrap();
         s.finish(g, Ok(r));
@@ -1288,7 +1288,7 @@ mod tests {
         // The user rewrites the change to something dangerous, same +1/-1.
         std::fs::write(d.join("pay.rs"), "fn pay() { charge(-9999); }\n").unwrap();
         let g = s.start(&CompareSpec::WorkingTree);
-        let r = crate::workspace::pr_reviewer::source::review(d, CompareSpec::WorkingTree)
+        let r = crate::workspace::changes_review::source::review(d, CompareSpec::WorkingTree)
             .await
             .unwrap();
         s.finish(g, Ok(r));
@@ -1327,8 +1327,8 @@ mod tests {
     #[test]
     fn a_restored_window_in_a_multi_repo_workspace_runs_git_after_the_scan() {
         use crate::app::GitScan;
-        use crate::windows::pr_reviewer_window::{
-            show, PrAction, PrReviewerView, PrReviewerWindowVm,
+        use crate::windows::changes_review_window::{
+            show, ChangesReviewView, ChangesReviewWindowVm, PrAction,
         };
         use crate::workspace::git::discover::{Discovery, RepoInfo, RepoKind};
         use std::collections::HashMap;
@@ -1341,14 +1341,14 @@ mod tests {
             last_opened_at: time::OffsetDateTime::now_utc(),
             is_open: true,
         }];
-        let mut vm = PrReviewerWindowVm::restored();
+        let mut vm = ChangesReviewWindowVm::restored();
         let git = HashMap::new();
         let ctx = egui::Context::default();
         let mut actions = Vec::new();
         let mut md = egui_commonmark::CommonMarkCache::default();
         let mut frame = |scans: &HashMap<xade_core::WorkspaceId, GitScan>,
-                         vm: &mut PrReviewerWindowVm| {
-            let view = PrReviewerView {
+                         vm: &mut ChangesReviewWindowVm| {
+            let view = ChangesReviewView {
                 workspaces: &ws,
                 scope: Some(id),
                 scans,
@@ -1358,8 +1358,8 @@ mod tests {
                 chat_target: None,
             };
             ctx.run_ui(egui::RawInput::default(), |ui| {
-                let a = show(ui, vm, &view, &mut md).pr_reviewer;
-                // What the host does with it (`run_pr_reviewer_action`).
+                let a = show(ui, vm, &view, &mut md).changes_review;
+                // What the host does with it (`run_changes_review_action`).
                 if let Some(PrAction::UseRepo(r)) = &a {
                     vm.show_repo(r.clone());
                 }
@@ -1401,8 +1401,8 @@ mod tests {
     #[test]
     fn a_window_keeps_its_repo_when_the_sidebar_workspace_changes() {
         use crate::app::GitScan;
-        use crate::windows::pr_reviewer_window::{
-            show, PrAction, PrReviewerView, PrReviewerWindowVm,
+        use crate::windows::changes_review_window::{
+            show, ChangesReviewView, ChangesReviewWindowVm, PrAction,
         };
         use crate::workspace::git::discover::{Discovery, RepoInfo, RepoKind};
         use std::collections::HashMap;
@@ -1431,8 +1431,8 @@ mod tests {
         let git = HashMap::new();
         let ctx = egui::Context::default();
         let mut md = egui_commonmark::CommonMarkCache::default();
-        let mut run = |vm: &mut PrReviewerWindowVm, scope| {
-            let view = PrReviewerView {
+        let mut run = |vm: &mut ChangesReviewWindowVm, scope| {
+            let view = ChangesReviewView {
                 workspaces: &ws,
                 scope: Some(scope),
                 scans: &scans,
@@ -1444,14 +1444,14 @@ mod tests {
             let mut actions = Vec::new();
             for _ in 0..3 {
                 ctx.run_ui(egui::RawInput::default(), |ui| {
-                    actions.push(show(ui, vm, &view, &mut md).pr_reviewer);
+                    actions.push(show(ui, vm, &view, &mut md).changes_review);
                 })
                 .drop_without_applying_deltas();
             }
             actions
         };
         // A new window starts on the sidebar workspace's repo...
-        let mut vm = PrReviewerWindowVm::restored();
+        let mut vm = ChangesReviewWindowVm::restored();
         run(&mut vm, one.id);
         assert_eq!(vm.repo, Some("/w1/a".into()));
         // ...and stays there when the sidebar moves to another workspace.
@@ -1469,7 +1469,7 @@ mod tests {
             "{actions:?}"
         );
         // Another window opened now starts on the sidebar's workspace instead.
-        let mut other = PrReviewerWindowVm::restored();
+        let mut other = ChangesReviewWindowVm::restored();
         run(&mut other, two.id);
         assert_eq!(other.repo, Some("/w2/b".into()));
     }

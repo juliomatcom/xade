@@ -1,4 +1,4 @@
-//! The PR Reviewer view: the source picker, the stats row, the treemap of the review's files and the
+//! The Changes Review view: the source picker, the stats row, the treemap of the review's files and the
 //! panel of the selected one. The host owns the run: `show` returns what the user asked for and the
 //! host answers with `start` / `finish` / `finish_diff`.
 
@@ -14,14 +14,14 @@ use egui::{vec2, Align, Key, Layout, Rect, RichText, Sense, Ui, UiBuilder};
 use egui_commonmark::CommonMarkCache;
 use xade_core::ProviderId;
 
-pub use state::{AiChoice, Approval, PrReviewerState, Reviewer, SourceMode};
+pub use state::{AiChoice, Approval, ChangesReviewState, Reviewer, SourceMode};
 
 use crate::i18n;
 use crate::settings::theme;
+use crate::ui::icons;
 use crate::ui::splitter::{self, Axis, Drag};
-use crate::ui::{controls, icons};
-use crate::workspace::pr_reviewer::source::LineComment;
-use crate::workspace::pr_reviewer::{CompareSpec, ReviewError};
+use crate::workspace::changes_review::source::LineComment;
+use crate::workspace::changes_review::{CompareSpec, ReviewError};
 
 const STRIP_H: f32 = 40.0;
 /// Smallest width of the treemap and of the file panel.
@@ -105,7 +105,7 @@ pub fn approval_error_text(e: &ReviewError) -> String {
 /// the returned action.
 pub fn show(
     ui: &mut Ui,
-    state: &mut PrReviewerState,
+    state: &mut ChangesReviewState,
     focused: bool,
     opts: &Opts,
     md: &mut CommonMarkCache,
@@ -116,7 +116,7 @@ pub fn show(
     strip.or(body).or(popup)
 }
 
-fn source_strip(ui: &mut Ui, state: &mut PrReviewerState, opts: &Opts) -> Option<ViewAction> {
+fn source_strip(ui: &mut Ui, state: &mut ChangesReviewState, opts: &Opts) -> Option<ViewAction> {
     let t = &i18n::t().windows;
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), STRIP_H), Sense::hover());
     ui.painter().rect_filled(rect, 0.0, theme::bg_window());
@@ -193,7 +193,7 @@ fn source_strip(ui: &mut Ui, state: &mut PrReviewerState, opts: &Opts) -> Option
         let spec = state.spec();
         let ready = spec.is_some() && !state.loading;
         if ui
-            .add_enabled(ready, controls::primary_button(t.pr_analyze))
+            .add_enabled(ready, egui::Button::new(t.pr_analyze))
             .clicked()
             || (enter && ready)
         {
@@ -218,7 +218,7 @@ fn source_strip(ui: &mut Ui, state: &mut PrReviewerState, opts: &Opts) -> Option
 /// The approval of the PR on screen, in a right-to-left row: Approve, which asks to confirm, then
 /// the confirmed send, and how it ended. Nothing for a merged or closed PR or a source that is not
 /// one. A narrow row drops it.
-fn approve_controls(ui: &mut Ui, state: &mut PrReviewerState) -> Option<ViewAction> {
+fn approve_controls(ui: &mut Ui, state: &mut ChangesReviewState) -> Option<ViewAction> {
     const ROOM: f32 = 260.0;
     let t = &i18n::t().windows;
     let review_is_pr = state.review.as_ref().is_some_and(|r| r.pr_state.is_some());
@@ -300,7 +300,7 @@ fn branch_picker(ui: &mut Ui, id: &str, label: &str, branches: &[String], value:
 /// whether the frame has not yet asked the host for something else.
 fn body(
     ui: &mut Ui,
-    state: &mut PrReviewerState,
+    state: &mut ChangesReviewState,
     focused: bool,
     opts: &Opts,
     md: &mut CommonMarkCache,
@@ -412,7 +412,7 @@ pub(super) fn centered_label(ui: &mut Ui, area: Rect, text: &str, color: egui::C
 /// J / K step through the files riskiest first, M marks the selected one reviewed, and the arrow
 /// keys step too while the treemap is under the pointer. Only for the focused window, and never
 /// while a text field has the keyboard.
-fn keys(ui: &mut Ui, state: &mut PrReviewerState, focused: bool, tree: Rect) {
+fn keys(ui: &mut Ui, state: &mut ChangesReviewState, focused: bool, tree: Rect) {
     let ctx = ui.ctx().clone();
     if !focused || ctx.text_edit_focused() {
         return;

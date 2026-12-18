@@ -1,5 +1,5 @@
 //! The treemap pane: folder frames, one tile per changed file, and the box of hidden files. It
-//! paints what `PrReviewerState::treemap` laid out and reports which tile was clicked.
+//! paints what `ChangesReviewState::treemap` laid out and reports which tile was clicked.
 
 use std::sync::Arc;
 
@@ -9,12 +9,12 @@ use egui::{
     StrokeKind, TextStyle, Ui, Vec2, WidgetInfo,
 };
 
-use super::state::{ColorMode, PrReviewerState};
+use super::state::{ChangesReviewState, ColorMode};
 use crate::i18n;
 use crate::settings::theme;
 use crate::ui::{controls, icons};
-use crate::workspace::pr_reviewer::treemap::{Layout, HEADER};
-use crate::workspace::pr_reviewer::{ChangeStatus, ReviewFile, Risk};
+use crate::workspace::changes_review::treemap::{Layout, HEADER};
+use crate::workspace::changes_review::{ChangeStatus, ReviewFile, Risk};
 
 /// Space around the treemap inside its pane.
 const MARGIN: f32 = 8.0;
@@ -110,7 +110,7 @@ fn one_line(
 }
 
 /// Draws the treemap and the hidden-files box inside `pane`. Returns the path of the tile clicked.
-pub fn show(ui: &mut Ui, pane: Rect, state: &mut PrReviewerState) -> Option<String> {
+pub fn show(ui: &mut Ui, pane: Rect, state: &mut ChangesReviewState) -> Option<String> {
     ui.painter().rect_filled(pane, 0.0, theme::bg_terminal());
     let hidden = state.review.as_ref().map_or(0, |r| r.hidden.len());
     let bottom = if hidden > 0 {
@@ -157,7 +157,7 @@ fn paint_tiles(
     ui: &mut Ui,
     area: Rect,
     layout: &Layout,
-    state: &PrReviewerState,
+    state: &ChangesReviewState,
 ) -> Option<String> {
     let Some(review) = &state.review else {
         return None;
@@ -327,8 +327,8 @@ fn paint_tile_text(
     }
 }
 
-pub fn role_word(role: crate::workspace::pr_reviewer::FileRole) -> &'static str {
-    use crate::workspace::pr_reviewer::FileRole;
+pub fn role_word(role: crate::workspace::changes_review::FileRole) -> &'static str {
+    use crate::workspace::changes_review::FileRole;
     let t = &i18n::t().windows;
     match role {
         FileRole::Source => t.pr_role_source,
@@ -339,8 +339,8 @@ pub fn role_word(role: crate::workspace::pr_reviewer::FileRole) -> &'static str 
 }
 
 /// A heuristic reason as a sentence.
-pub fn reason_text(reason: crate::workspace::pr_reviewer::RiskReason) -> &'static str {
-    use crate::workspace::pr_reviewer::RiskReason;
+pub fn reason_text(reason: crate::workspace::changes_review::RiskReason) -> &'static str {
+    use crate::workspace::changes_review::RiskReason;
     let t = &i18n::t().windows;
     match reason {
         RiskReason::SensitivePath => t.pr_reason_sensitive,
@@ -392,7 +392,7 @@ fn hidden_box(ui: &mut Ui, rect: Rect, count: usize) -> bool {
 }
 
 /// The list of the hidden files, in a small window over the pane's bottom left.
-fn hidden_window(ctx: &egui::Context, pane: Rect, state: &mut PrReviewerState) {
+fn hidden_window(ctx: &egui::Context, pane: Rect, state: &mut ChangesReviewState) {
     if !state.show_hidden {
         return;
     }

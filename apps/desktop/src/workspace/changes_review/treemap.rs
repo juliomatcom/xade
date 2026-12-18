@@ -990,11 +990,14 @@ mod tests {
                 "apps/desktop/src/workspace/blast_radius/symbols.rs".into(),
                 1420,
             ),
-            ("apps/desktop/src/windows/pr_reviewer/state.rs".into(), 1078),
+            (
+                "apps/desktop/src/windows/changes_review/state.rs".into(),
+                1078,
+            ),
         ];
         specs.extend((0..70).map(|i| {
             (
-                format!("apps/desktop/src/windows/pr_reviewer/f{i}.rs"),
+                format!("apps/desktop/src/windows/changes_review/f{i}.rs"),
                 1 + i * 3,
             )
         }));

@@ -290,7 +290,7 @@ impl App {
         modal::show(self, &ctx);
         multi_modal::show(self, &ctx);
         crate::app::dialogs::review::show(self, &ctx);
-        crate::app::dialogs::pr_reviewer_ai::show(self, &ctx);
+        crate::app::dialogs::changes_review_ai::show(self, &ctx);
         self.start_clicked_rewinds();
         crate::app::dialogs::rewind::show(self, &ctx);
         // Last, so its question is on top of the dialog that asked it.

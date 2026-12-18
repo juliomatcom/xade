@@ -4,12 +4,12 @@
 use egui::{RichText, Ui};
 use xade_core::ProviderId;
 
-use super::{AiJob, Opts, PrReviewerState, ViewAction};
+use super::{AiJob, ChangesReviewState, Opts, ViewAction};
 use crate::chat::conversation;
 use crate::i18n;
 use crate::settings::theme;
 use crate::ui::{controls, icons};
-use crate::workspace::pr_reviewer::ai::Severity;
+use crate::workspace::changes_review::ai::Severity;
 
 /// A button that starts `job`. The triage always asks which model first (a menu of providers);
 /// the others run on the model this window used last, and ask once when there is none yet.
@@ -17,18 +17,13 @@ pub fn launch(
     ui: &mut Ui,
     label: impl Into<RichText>,
     job: AiJob,
-    state: &PrReviewerState,
+    state: &ChangesReviewState,
     opts: &Opts,
 ) -> Option<ViewAction> {
     if opts.ai_providers.is_empty() {
         return None;
     }
-    // Review all is the window's main action; the others are plain buttons.
-    let button = if job == AiJob::Triage {
-        controls::primary_button(label)
-    } else {
-        egui::Button::new(label.into())
-    };
+    let button = egui::Button::new(label.into());
     if job != AiJob::Triage && state.ai.choice.is_some() {
         let resp = ui.add(button);
         return resp.clicked().then_some(ViewAction::RunAi(job));
@@ -44,7 +39,7 @@ pub fn launch(
 /// What the review's AI can be asked, in a right-to-left row at the end of the source strip: the
 /// run in progress with its Cancel, or the button that starts one. Narrow rows drop what does not
 /// fit.
-pub fn controls(ui: &mut Ui, state: &PrReviewerState, opts: &Opts) -> Option<ViewAction> {
+pub fn controls(ui: &mut Ui, state: &ChangesReviewState, opts: &Opts) -> Option<ViewAction> {
     /// What the progress and the triage button each need.
     const RUNNING_W: f32 = 230.0;
     const TRIAGE_W: f32 = 150.0;

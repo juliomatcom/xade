@@ -52,8 +52,8 @@ pub struct ViewOut {
     pub export_backup: bool,
     /// A click in the Git window.
     pub git: Option<crate::windows::git::GitAction>,
-    /// What the PR Reviewer window asked for.
-    pub pr_reviewer: Option<crate::windows::pr_reviewer_window::PrAction>,
+    /// What the Changes Review window asked for.
+    pub changes_review: Option<crate::windows::changes_review_window::PrAction>,
 }
 
 pub fn show(
@@ -280,7 +280,7 @@ fn fork_button(ui: &mut egui::Ui, vm: &SessionVm, env: &Env) -> Option<ProviderI
     }
     let resp = ui
         .add_enabled_ui(why_not.is_none(), |ui| {
-            let button = controls::secondary_icon_button(ui, icons::FORK);
+            let button = controls::icon_button(ui, icons::FORK);
             let resp = egui::containers::menu::MenuButton::from_button(button)
                 .ui(ui, |ui| {
                     if let Some(target) = fork_targets_menu(ui, env.providers, env.fork_targets) {
@@ -445,7 +445,7 @@ fn review_button(ui: &mut egui::Ui, vm: &SessionVm, env: &Env) -> Option<Provide
     let mut chosen = None;
     let resp = ui
         .add_enabled_ui(why_not.is_none(), |ui| {
-            let button = controls::secondary_icon_button(ui, icons::DIFF_REVIEW);
+            let button = controls::icon_button(ui, icons::DIFF_REVIEW);
             let resp = egui::containers::menu::MenuButton::from_button(button)
                 .ui(ui, |ui| {
                     let names = env.fork_targets.iter().map(|id| {
@@ -557,7 +557,7 @@ pub(crate) fn multi_blocker(vm: &SessionVm, targets: &[ProviderId]) -> Option<&'
 /// Button in a single session's header to add models and continue as a multi-session.
 fn multi_button(ui: &mut egui::Ui, vm: &SessionVm, env: &Env) -> bool {
     let why_not = multi_blocker(vm, env.fork_targets);
-    let button = controls::secondary_icon_button(ui, icons::MULTI);
+    let button = controls::icon_button(ui, icons::MULTI);
     let resp = ui.add_enabled(why_not.is_none(), button);
     controls::paint_button_glyph(ui, &resp, icons::MULTI);
     let clicked = resp.clicked();

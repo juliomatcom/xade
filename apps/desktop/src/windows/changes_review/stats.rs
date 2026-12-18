@@ -3,11 +3,11 @@
 
 use egui::{vec2, Align, Color32, FontId, Layout, Rect, RichText, Sense, TextStyle, Ui};
 
-use super::state::{ColorMode, PrReviewerState};
+use super::state::{ChangesReviewState, ColorMode};
 use crate::i18n;
 use crate::settings::theme;
 use crate::ui::controls;
-use crate::workspace::pr_reviewer::{FileRole, PrState, ReviewFile};
+use crate::workspace::changes_review::{FileRole, PrState, ReviewFile};
 
 pub const ROW_H: f32 = 76.0;
 /// Space above the totals and the bar.
@@ -71,7 +71,7 @@ fn role_name(role: FileRole) -> &'static str {
     }
 }
 
-pub fn show(ui: &mut Ui, state: &mut PrReviewerState) {
+pub fn show(ui: &mut Ui, state: &mut ChangesReviewState) {
     let t = &i18n::t().windows;
     let Some(review) = state.review.as_ref() else {
         return;
@@ -255,7 +255,7 @@ fn composition_bar(ui: &mut Ui, roles: &[(FileRole, usize)], width: f32) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::workspace::pr_reviewer::{ChangeStatus, Risk};
+    use crate::workspace::changes_review::{ChangeStatus, Risk};
 
     fn file(role: FileRole) -> ReviewFile {
         ReviewFile {

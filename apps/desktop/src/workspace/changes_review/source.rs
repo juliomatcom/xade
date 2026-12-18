@@ -72,9 +72,9 @@ async fn ignore_git_failure(top: &Path, args: &[&str]) {
     let cmd = git_noninteractive(top, args);
     match run(cmd, FETCH_TIMEOUT, ReviewError::GitMissing).await {
         Ok(out) if !out.status.success() => {
-            tracing::debug!(error = %fail(&out), "pr reviewer git call failed");
+            tracing::debug!(error = %fail(&out), "changes review git call failed");
         }
-        Err(e) => tracing::debug!(error = %e, "pr reviewer git call failed"),
+        Err(e) => tracing::debug!(error = %e, "changes review git call failed"),
         Ok(_) => {}
     }
 }
@@ -1135,16 +1135,16 @@ async fn gh_json<T: serde::de::DeserializeOwned>(dir: &Path, args: &[&str]) -> O
     let out = match run(gh_command(dir, args), SLOW_TIMEOUT, ReviewError::GhMissing).await {
         Ok(out) if out.status.success() => out,
         Ok(out) => {
-            tracing::debug!(error = %fail(&out), "pr reviewer gh call failed");
+            tracing::debug!(error = %fail(&out), "changes review gh call failed");
             return None;
         }
         Err(e) => {
-            tracing::debug!(error = %e, "pr reviewer gh call failed");
+            tracing::debug!(error = %e, "changes review gh call failed");
             return None;
         }
     };
     serde_json::from_slice(&out.stdout)
-        .map_err(|e| tracing::debug!(error = %e, "pr reviewer gh output unreadable"))
+        .map_err(|e| tracing::debug!(error = %e, "changes review gh output unreadable"))
         .ok()
 }
 
@@ -1607,7 +1607,7 @@ impl DiffSource {
         match run_capped(git_cmd(&self.repo.top, &args), cap).await {
             Ok((bytes, cut)) => Some(finish(&bytes, cut, cap)),
             Err(e) => {
-                tracing::debug!(error = %e, "pr reviewer diff failed");
+                tracing::debug!(error = %e, "changes review diff failed");
                 None
             }
         }

@@ -770,12 +770,12 @@ pub struct Strings {
     pub db_sub_pages: fn(&str, &str) -> String,
     /// Objects card sublabel: table and trigger counts.
     pub db_sub_objects: fn(usize, usize) -> String,
-    /// PR Reviewer tab and window title.
+    /// Changes Review tab and window title.
     pub pr_title: &'static str,
     pub pr_close: &'static str,
     /// The window header's badge.
     pub pr_badge: &'static str,
-    pub menu_pr_reviewer: &'static str,
+    pub menu_changes_review: &'static str,
     pub pr_repo: &'static str,
     pub pr_no_repo: &'static str,
     /// Source picker: compare the working tree with HEAD.
@@ -1328,10 +1328,10 @@ pub const EN: Strings = Strings {
     db_sub_timeout: |ms| format!("timeout {ms} ms"),
     db_sub_pages: |page, cache| format!("{page}/page \u{b7} {cache} cache"),
     db_sub_objects: |tables, triggers| format!("{tables} tables \u{b7} {triggers} triggers"),
-    pr_title: "PR Reviewer",
-    pr_close: "Close PR Reviewer window",
+    pr_title: "Changes Review",
+    pr_close: "Close Changes Review window",
     pr_badge: "PR",
-    menu_pr_reviewer: "PR Reviewer",
+    menu_changes_review: "Changes Review",
     pr_repo: "Repository",
     pr_no_repo: "No repository found in this workspace.",
     pr_source_tree: "Working tree",

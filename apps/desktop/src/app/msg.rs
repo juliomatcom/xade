@@ -153,56 +153,56 @@ pub enum UiMsg {
         rel: String,
         result: Result<DiffData, String>,
     },
-    /// The result of a PR Reviewer run of window `id`; `gen` is the generation of its `start`.
+    /// The result of a Changes Review run of window `id`; `gen` is the generation of its `start`.
     PrReviewResult {
-        id: crate::windows::pr_reviewer_window::PrReviewerId,
+        id: crate::windows::changes_review_window::ChangesReviewId,
         gen: u64,
         result: Result<
-            crate::workspace::pr_reviewer::Review,
-            crate::workspace::pr_reviewer::ReviewError,
+            crate::workspace::changes_review::Review,
+            crate::workspace::changes_review::ReviewError,
         >,
     },
-    /// The diff of one file of the PR Reviewer's review; `gen` is the generation of its run.
+    /// The diff of one file of the Changes Review's review; `gen` is the generation of its run.
     PrDiffResult {
-        id: crate::windows::pr_reviewer_window::PrReviewerId,
+        id: crate::windows::changes_review_window::ChangesReviewId,
         gen: u64,
         path: String,
         result: Result<DiffData, String>,
     },
-    /// One batch of the PR Reviewer's AI triage; dropped unless `epoch` is still the window's.
+    /// One batch of the Changes Review's AI triage; dropped unless `epoch` is still the window's.
     PrAiTriage {
-        id: crate::windows::pr_reviewer_window::PrReviewerId,
+        id: crate::windows::changes_review_window::ChangesReviewId,
         epoch: u64,
         reviewer: (xade_core::ProviderId, String),
-        result: Result<crate::workspace::pr_reviewer::ai::Triage, String>,
+        result: Result<crate::workspace::changes_review::ai::Triage, String>,
     },
-    /// The AI review of one file of the PR Reviewer; dropped unless `epoch` is still the window's.
+    /// The AI review of one file of the Changes Review; dropped unless `epoch` is still the window's.
     PrAiFile {
-        id: crate::windows::pr_reviewer_window::PrReviewerId,
+        id: crate::windows::changes_review_window::ChangesReviewId,
         epoch: u64,
         reviewer: (xade_core::ProviderId, String),
         path: String,
-        result: Result<crate::workspace::pr_reviewer::ai::FileVerdict, String>,
+        result: Result<crate::workspace::changes_review::ai::FileVerdict, String>,
     },
-    /// How the approval of a PR sent from the PR Reviewer ended.
+    /// How the approval of a PR sent from the Changes Review ended.
     PrApproved {
-        id: crate::windows::pr_reviewer_window::PrReviewerId,
+        id: crate::windows::changes_review_window::ChangesReviewId,
         url: String,
-        result: Result<(), crate::workspace::pr_reviewer::ReviewError>,
+        result: Result<(), crate::workspace::changes_review::ReviewError>,
     },
-    /// How posting a comment on a line of a PR from the PR Reviewer ended.
+    /// How posting a comment on a line of a PR from the Changes Review ended.
     PrCommentPosted {
-        id: crate::windows::pr_reviewer_window::PrReviewerId,
+        id: crate::windows::changes_review_window::ChangesReviewId,
         url: String,
         path: String,
         line: usize,
-        result: Result<(), crate::workspace::pr_reviewer::ReviewError>,
+        result: Result<(), crate::workspace::changes_review::ReviewError>,
     },
-    /// The branches the PR Reviewer's source picker offers.
+    /// The branches the Changes Review's source picker offers.
     PrReviewBranches {
-        id: crate::windows::pr_reviewer_window::PrReviewerId,
+        id: crate::windows::changes_review_window::ChangesReviewId,
         gen: u64,
-        branches: crate::workspace::pr_reviewer::BranchList,
+        branches: crate::workspace::changes_review::BranchList,
     },
     /// The files the quick-open listed, one list per root.
     PickerFiles {

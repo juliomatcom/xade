@@ -1,4 +1,4 @@
-//! The dialog that asks which model and thinking effort a PR Reviewer AI review runs on. It
+//! The dialog that asks which model and thinking effort a Changes Review AI review runs on. It
 //! shares its pickers and its `review_prefs.json` choice with the diff review dialog.
 
 use egui::RichText;
@@ -8,13 +8,13 @@ use crate::app::dialogs::review::{initial_choice, pickers};
 use crate::app::App;
 use crate::chat::conversation;
 use crate::settings::theme;
-use crate::windows::pr_reviewer::{AiChoice, AiJob};
-use crate::windows::pr_reviewer_window::PrReviewerId;
+use crate::windows::changes_review::{AiChoice, AiJob};
+use crate::windows::changes_review_window::ChangesReviewId;
 
 /// The open dialog: `job` by `provider`, with the choice made so far.
 pub struct PrAiModal {
     /// The window that asked.
-    pub window: PrReviewerId,
+    pub window: ChangesReviewId,
     pub job: AiJob,
     pub provider: ProviderId,
     pub model_id: String,
@@ -23,7 +23,7 @@ pub struct PrAiModal {
 
 impl App {
     /// Opens the dialog for `job` by `provider`, on the choice saved for reviews.
-    pub fn open_pr_ai_modal(&mut self, window: PrReviewerId, job: AiJob, provider: ProviderId) {
+    pub fn open_pr_ai_modal(&mut self, window: ChangesReviewId, job: AiJob, provider: ProviderId) {
         let Some(p) = self.provider(provider) else {
             return;
         };
@@ -52,13 +52,13 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
     let (window, job, provider) = (modal.window, modal.job.clone(), modal.provider);
     let t = &crate::i18n::t().windows;
     let line = app
-        .pr_reviewer_windows
+        .changes_review_windows
         .get(&window)
         .and_then(|w| w.review.review.as_ref())
         .map(|r| match &job {
             AiJob::Triage => (t.pr_ai_dialog_triage)(
                 r.files.len(),
-                crate::workspace::pr_reviewer::ai::triage_batches(r).len(),
+                crate::workspace::changes_review::ai::triage_batches(r).len(),
             ),
             AiJob::File(path) => (t.pr_ai_dialog_file)(path),
         });

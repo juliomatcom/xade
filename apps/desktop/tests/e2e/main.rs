@@ -8,6 +8,7 @@
 //! and a new one is proven by breaking the feature and watching it fail.
 
 mod backup;
+mod changes_review;
 mod chat;
 mod computer_use;
 mod fake_provider;
@@ -20,7 +21,6 @@ mod local_ai;
 mod memory;
 mod multi_session;
 mod phone;
-mod pr_reviewer;
 mod relay_worker;
 mod remote;
 mod review;

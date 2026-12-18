@@ -4,15 +4,15 @@
 use egui::{vec2, Align, Layout, Rect, RichText, Sense, Ui, UiBuilder};
 use egui_commonmark::CommonMarkCache;
 
-use super::state::{Focus, PrReviewerState};
+use super::state::{ChangesReviewState, Focus};
 use super::treemap_view::{risk_color, risk_word};
 use super::{ai_ui, Opts, ViewAction};
 use crate::i18n;
 use crate::settings::theme;
 use crate::ui::splitter::{self, Axis, Drag};
 use crate::ui::{controls, icons};
-use crate::workspace::pr_reviewer::ai::{self, FileVerdict, Finding, Summary, TestsStatus};
-use crate::workspace::pr_reviewer::Risk;
+use crate::workspace::changes_review::ai::{self, FileVerdict, Finding, Summary, TestsStatus};
+use crate::workspace::changes_review::Risk;
 
 /// How long "Copied" replaces the Copy button's label, in seconds.
 const COPIED_FOR: f64 = 1.5;
@@ -27,7 +27,7 @@ const MAX_BODY_SHARE: f32 = 0.4;
 
 pub fn show(
     ui: &mut Ui,
-    state: &mut PrReviewerState,
+    state: &mut ChangesReviewState,
     opts: &Opts,
     md: &mut CommonMarkCache,
 ) -> Option<ViewAction> {
@@ -185,7 +185,7 @@ pub fn show(
 
 /// The banner's bottom border, as a divider: drags its height, double click resets it. Drawn after
 /// everything below the banner, so it is above it and grabbable on both sides of the line.
-pub fn divider(ui: &mut Ui, state: &mut PrReviewerState) {
+pub fn divider(ui: &mut Ui, state: &mut ChangesReviewState) {
     let id = ui.make_persistent_id("pr_banner_line");
     let Some((line, top, max_h)) = ui
         .data(|d| d.get_temp::<Option<(Rect, f32, f32)>>(id))
@@ -203,7 +203,7 @@ pub fn divider(ui: &mut Ui, state: &mut PrReviewerState) {
 }
 
 /// Every finding of the model, the worst first; the ones of a riskier file first among equals.
-pub fn all_findings(state: &PrReviewerState) -> Vec<(String, Finding)> {
+pub fn all_findings(state: &ChangesReviewState) -> Vec<(String, Finding)> {
     let Some(review) = &state.review else {
         return Vec::new();
     };
@@ -277,7 +277,7 @@ fn finding_line(
 }
 
 /// The reviewed files the model rates at least `min`, riskiest first, with their verdicts.
-fn flagged(state: &PrReviewerState, min: Risk) -> Vec<(String, Risk, &FileVerdict)> {
+fn flagged(state: &ChangesReviewState, min: Risk) -> Vec<(String, Risk, &FileVerdict)> {
     let Some(review) = &state.review else {
         return Vec::new();
     };
@@ -308,7 +308,7 @@ pub fn tests_line(tests: TestsStatus) -> String {
 }
 
 /// The summary and every Medium or High file with its why, tests and findings, as Markdown.
-pub fn markdown(state: &PrReviewerState) -> String {
+pub fn markdown(state: &ChangesReviewState) -> String {
     use std::fmt::Write as _;
     let t = &i18n::t().windows;
     let mut out = format!("## {}\n\n", t.pr_md_title);
@@ -341,7 +341,7 @@ pub fn markdown(state: &PrReviewerState) -> String {
 }
 
 /// What `Ask in chat` puts in the message box: the summary and the files rated High.
-pub fn chat_prompt(state: &PrReviewerState) -> String {
+pub fn chat_prompt(state: &ChangesReviewState) -> String {
     let t = &i18n::t().windows;
     let summary = state
         .summary
@@ -375,9 +375,11 @@ pub fn chat_prompt(state: &PrReviewerState) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::workspace::pr_reviewer::ai::{Finding, Severity};
-    use crate::workspace::pr_reviewer::source::DiffSource;
-    use crate::workspace::pr_reviewer::{ChangeStatus, CompareSpec, FileRole, Review, ReviewFile};
+    use crate::workspace::changes_review::ai::{Finding, Severity};
+    use crate::workspace::changes_review::source::DiffSource;
+    use crate::workspace::changes_review::{
+        ChangeStatus, CompareSpec, FileRole, Review, ReviewFile,
+    };
 
     fn file(path: &str, lines: usize, risk: Risk) -> ReviewFile {
         ReviewFile {
@@ -402,8 +404,8 @@ mod tests {
         }
     }
 
-    fn state() -> PrReviewerState {
-        let mut s = PrReviewerState::default();
+    fn state() -> ChangesReviewState {
+        let mut s = ChangesReviewState::default();
         let gen = s.start(&CompareSpec::WorkingTree);
         let review = Review {
             repo_root: "/r".into(),
@@ -476,7 +478,7 @@ mod tests {
             order,
             ["Anyone can call this.", "c critical", "b minor", "c minor"]
         );
-        assert!(all_findings(&PrReviewerState::default()).is_empty());
+        assert!(all_findings(&ChangesReviewState::default()).is_empty());
     }
 
     #[test]
@@ -513,7 +515,7 @@ mod tests {
         use egui_kittest::kittest::Queryable;
         use egui_kittest::Harness;
         struct Window {
-            state: PrReviewerState,
+            state: ChangesReviewState,
             md: CommonMarkCache,
         }
         let open = |body: &str| {
@@ -554,7 +556,7 @@ mod tests {
         use egui_kittest::kittest::Queryable;
         use egui_kittest::Harness;
         struct Window {
-            state: PrReviewerState,
+            state: ChangesReviewState,
             md: CommonMarkCache,
         }
         let open = |pr: bool| {

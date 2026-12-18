@@ -721,7 +721,7 @@ pub const PL: Strings = Strings {
         bar_git_clean: "czysto",
         bar_review_changes: "Przejrzyj lokalne zmiany",
         menu_git: "Git",
-        pr_close: "Zamknij okno PR Reviewer",
+        pr_close: "Zamknij okno Changes Review",
         gw_close: "Zamknij okno Git",
         gw_badge: "Git",
         gw_title: "Repozytoria git",

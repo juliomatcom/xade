@@ -1,5 +1,5 @@
-//! The PR Reviewer window: one repository's changes, with the repository picked in its header. It
-//! holds no analysis of its own: `windows::pr_reviewer` draws, `app::pr_reviewer` runs it.
+//! The Changes Review window: one repository's changes, with the repository picked in its header. It
+//! holds no analysis of its own: `windows::changes_review` draws, `app::changes_review` runs it.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -12,15 +12,17 @@ use crate::app::GitScan;
 use crate::settings::theme;
 use crate::ui::controls;
 use crate::ui::search_select::{SearchOption, SearchSelect};
+use crate::windows::changes_review::{
+    self, AiJob, ChangesReviewState, Opts, SourceMode, ViewAction,
+};
 use crate::windows::header;
-use crate::windows::pr_reviewer::{self, AiJob, Opts, PrReviewerState, SourceMode, ViewAction};
 use crate::windows::session::ViewOut;
-use crate::workspace::pr_reviewer::source::LineComment;
-use crate::workspace::pr_reviewer::CompareSpec;
+use crate::workspace::changes_review::source::LineComment;
+use crate::workspace::changes_review::CompareSpec;
 
-/// Which PR Reviewer window: any number can be open, each with its own review.
+/// Which Changes Review window: any number can be open, each with its own review.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Debug)]
-pub struct PrReviewerId(pub u64);
+pub struct ChangesReviewId(pub u64);
 
 /// What the window asked the app for.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -53,8 +55,8 @@ pub enum PrAction {
 
 /// What the window remembers between frames.
 #[derive(Default)]
-pub struct PrReviewerWindowVm {
-    pub review: PrReviewerState,
+pub struct ChangesReviewWindowVm {
+    pub review: ChangesReviewState,
     /// The repo shown. `None` only until the window picks its first one (the sidebar workspace's);
     /// after that only the user changes it, whatever the sidebar does.
     pub repo: Option<PathBuf>,
@@ -66,7 +68,7 @@ pub struct PrReviewerWindowVm {
     idle: bool,
 }
 
-impl PrReviewerWindowVm {
+impl ChangesReviewWindowVm {
     /// A window restored from the saved layout: blank until the user analyzes, so starting the
     /// app never runs git over a repository nobody asked about.
     pub fn restored() -> Self {
@@ -106,7 +108,7 @@ impl PrReviewerWindowVm {
 }
 
 /// The app's state the window reads (the window's own state is taken out of `App` meanwhile).
-pub struct PrReviewerView<'a> {
+pub struct ChangesReviewView<'a> {
     pub workspaces: &'a [Workspace],
     pub scope: Option<WorkspaceId>,
     pub scans: &'a HashMap<WorkspaceId, GitScan>,
@@ -121,8 +123,8 @@ pub struct PrReviewerView<'a> {
 
 pub fn show(
     ui: &mut egui::Ui,
-    vm: &mut PrReviewerWindowVm,
-    view: &PrReviewerView,
+    vm: &mut ChangesReviewWindowVm,
+    view: &ChangesReviewView,
     md: &mut egui_commonmark::CommonMarkCache,
 ) -> ViewOut {
     let t = &crate::i18n::t().windows;
@@ -169,18 +171,18 @@ pub fn show(
     // it would be marked started and dropped.
     let busy = scan_action.is_some() || action.is_some();
     let body = body(ui, vm, scanning, busy, view, md);
-    out.pr_reviewer = scan_action.or(action).or(body);
+    out.changes_review = scan_action.or(action).or(body);
     out
 }
 
 /// Whether the window offers the repos of `w`: it is listed in the sidebar, or is the one selected.
-fn listed(view: &PrReviewerView, w: &Workspace) -> bool {
+fn listed(view: &ChangesReviewView, w: &Workspace) -> bool {
     w.is_open || view.scope == Some(w.id)
 }
 
 /// Where a window with no repo yet starts: the sidebar workspace's first repo (else its folder),
 /// else the first repo of all.
-fn first_repo(view: &PrReviewerView, repos: &[PathBuf]) -> Option<PathBuf> {
+fn first_repo(view: &ChangesReviewView, repos: &[PathBuf]) -> Option<PathBuf> {
     let ws = view
         .scope
         .and_then(|id| view.workspaces.iter().find(|w| w.id == id));
@@ -256,7 +258,7 @@ fn repo_picker(
 
 /// The repos the window can show: every repo the scans found in every workspace (nested repos and
 /// submodules included), and the folder of a workspace nothing was found in.
-fn repo_choices(view: &PrReviewerView) -> Vec<PathBuf> {
+fn repo_choices(view: &ChangesReviewView) -> Vec<PathBuf> {
     let mut repos: Vec<PathBuf> = view
         .scans
         .values()
@@ -310,10 +312,10 @@ fn repo_display(path: &Path, workspaces: &[Workspace]) -> String {
 /// The review of the selected repository.
 fn body(
     ui: &mut egui::Ui,
-    vm: &mut PrReviewerWindowVm,
+    vm: &mut ChangesReviewWindowVm,
     scanning: bool,
     busy: bool,
-    view: &PrReviewerView,
+    view: &ChangesReviewView,
     md: &mut egui_commonmark::CommonMarkCache,
 ) -> Option<PrAction> {
     let t = &crate::i18n::t().windows;
@@ -342,23 +344,24 @@ fn body(
         ai_providers: view.ai_providers,
         chat_target: view.chat_target,
     };
-    let shown = pr_reviewer::show(ui, &mut vm.review, view.focused, &opts, md).map(|a| match a {
-        ViewAction::Analyze(spec) => {
-            vm.idle = false;
-            PrAction::Analyze {
-                repo: repo.clone(),
-                spec,
+    let shown =
+        changes_review::show(ui, &mut vm.review, view.focused, &opts, md).map(|a| match a {
+            ViewAction::Analyze(spec) => {
+                vm.idle = false;
+                PrAction::Analyze {
+                    repo: repo.clone(),
+                    spec,
+                }
             }
-        }
-        ViewAction::RefreshBranches { fetch } => PrAction::RefreshBranches { repo, fetch },
-        ViewAction::LoadDiff(path) => PrAction::LoadDiff(path),
-        ViewAction::OpenEditor { path, line } => PrAction::OpenEditor { path, line },
-        ViewAction::PickAi { job, provider } => PrAction::PickAi { job, provider },
-        ViewAction::RunAi(job) => PrAction::RunAi(job),
-        ViewAction::CancelAi => PrAction::CancelAi,
-        ViewAction::AskInChat(prompt) => PrAction::AskInChat(prompt),
-        ViewAction::ApprovePr(url) => PrAction::ApprovePr(url),
-        ViewAction::PostComment(c) => PrAction::PostComment(c),
-    });
+            ViewAction::RefreshBranches { fetch } => PrAction::RefreshBranches { repo, fetch },
+            ViewAction::LoadDiff(path) => PrAction::LoadDiff(path),
+            ViewAction::OpenEditor { path, line } => PrAction::OpenEditor { path, line },
+            ViewAction::PickAi { job, provider } => PrAction::PickAi { job, provider },
+            ViewAction::RunAi(job) => PrAction::RunAi(job),
+            ViewAction::CancelAi => PrAction::CancelAi,
+            ViewAction::AskInChat(prompt) => PrAction::AskInChat(prompt),
+            ViewAction::ApprovePr(url) => PrAction::ApprovePr(url),
+            ViewAction::PostComment(c) => PrAction::PostComment(c),
+        });
     action.or(shown)
 }

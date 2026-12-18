@@ -791,7 +791,7 @@ pub fn parse_file(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::workspace::pr_reviewer::source::DiffSource;
+    use crate::workspace::changes_review::source::DiffSource;
     use std::path::PathBuf;
 
     fn file(path: &str, added: usize, removed: usize, role: FileRole, risk: Risk) -> ReviewFile {

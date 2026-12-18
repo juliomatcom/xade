@@ -1,4 +1,4 @@
-//! PR Reviewer host. The view (`windows::pr_reviewer`) only draws; this owns the runs, drops
+//! Changes Review host. The view (`windows::changes_review`) only draws; this owns the runs, drops
 //! stale results and answers what the user asked for.
 
 mod calls;
@@ -6,10 +6,10 @@ mod calls;
 use tokio::task::JoinHandle;
 
 use super::*;
-use crate::windows::pr_reviewer_window::{PrAction, PrReviewerId, PrReviewerWindowVm};
+use crate::windows::changes_review_window::{ChangesReviewId, ChangesReviewWindowVm, PrAction};
+use crate::workspace::changes_review::source::LineComment;
+use crate::workspace::changes_review::{source, BranchList, CompareSpec, Review, ReviewError};
 use crate::workspace::diff::model::DiffData;
-use crate::workspace::pr_reviewer::source::LineComment;
-use crate::workspace::pr_reviewer::{source, BranchList, CompareSpec, Review, ReviewError};
 
 /// The running review and branch listing of one window; a new run, a repo switch or closing the
 /// window aborts the old one, and with it its git processes.
@@ -47,39 +47,39 @@ impl PrTasks {
 }
 
 impl App {
-    /// Opens a new PR Reviewer window on its first repo; each window keeps its own review, so
+    /// Opens a new Changes Review window on its first repo; each window keeps its own review, so
     /// several can be open at once.
-    pub fn open_pr_reviewer(&mut self) {
-        self.add_pr_reviewer(PrReviewerWindowVm::default());
+    pub fn open_changes_review(&mut self) {
+        self.add_changes_review(ChangesReviewWindowVm::default());
     }
 
     /// Restores a window from the saved layout: blank, with nothing run until the user asks, so
     /// a restart never costs a git call or a fetch.
-    pub fn open_pr_reviewer_restored(&mut self) {
-        self.add_pr_reviewer(PrReviewerWindowVm::restored());
+    pub fn open_changes_review_restored(&mut self) {
+        self.add_changes_review(ChangesReviewWindowVm::restored());
     }
 
-    fn add_pr_reviewer(&mut self, vm: PrReviewerWindowVm) {
-        let id = PrReviewerId(self.next_pr_reviewer);
-        self.next_pr_reviewer += 1;
-        self.pr_reviewer_windows.insert(id, vm);
-        self.focus(WindowKind::PrReviewer(id));
+    fn add_changes_review(&mut self, vm: ChangesReviewWindowVm) {
+        let id = ChangesReviewId(self.next_changes_review);
+        self.next_changes_review += 1;
+        self.changes_review_windows.insert(id, vm);
+        self.focus(WindowKind::ChangesReview(id));
     }
 
-    pub fn close_pr_reviewer_window(&mut self, id: PrReviewerId) {
-        self.pr_reviewer_windows.remove(&id);
+    pub fn close_changes_review_window(&mut self, id: ChangesReviewId) {
+        self.changes_review_windows.remove(&id);
         if let Some(mut tasks) = self.pr_tasks.remove(&id) {
             tasks.abort();
         }
         if self.pr_ai_modal.as_ref().is_some_and(|m| m.window == id) {
             self.pr_ai_modal = None;
         }
-        self.drop_window(WindowKind::PrReviewer(id));
+        self.drop_window(WindowKind::ChangesReview(id));
     }
 
     /// Reviews `spec` over `dir` for window `id`; the answer arrives as `UiMsg::PrReviewResult`.
-    pub fn start_pr_review(&mut self, id: PrReviewerId, dir: PathBuf, spec: CompareSpec) {
-        let Some(w) = self.pr_reviewer_windows.get_mut(&id) else {
+    pub fn start_pr_review(&mut self, id: ChangesReviewId, dir: PathBuf, spec: CompareSpec) {
+        let Some(w) = self.changes_review_windows.get_mut(&id) else {
             return;
         };
         let gen = w.review.start(&spec);
@@ -96,8 +96,8 @@ impl App {
 
     /// Loads one file's diff of the review on screen; the answer arrives as `UiMsg::PrDiffResult`.
     /// It is not tracked: a diff is cheap, and a stale answer is dropped by its generation.
-    fn load_pr_diff(&mut self, id: PrReviewerId, path: String) {
-        let Some(w) = self.pr_reviewer_windows.get(&id) else {
+    fn load_pr_diff(&mut self, id: ChangesReviewId, path: String) {
+        let Some(w) = self.changes_review_windows.get(&id) else {
             return;
         };
         let Some(review) = w.review.review.as_ref() else {
@@ -117,9 +117,9 @@ impl App {
     }
 
     /// Opens a file of the review in the editor.
-    fn open_pr_file(&mut self, id: PrReviewerId, path: String, line: Option<usize>) {
+    fn open_pr_file(&mut self, id: ChangesReviewId, path: String, line: Option<usize>) {
         let Some(root) = self
-            .pr_reviewer_windows
+            .changes_review_windows
             .get(&id)
             .and_then(|w| w.review.review.as_ref())
             .map(|r| r.repo_root.clone())
@@ -131,18 +131,18 @@ impl App {
 
     pub(super) fn on_pr_diff_result(
         &mut self,
-        id: PrReviewerId,
+        id: ChangesReviewId,
         gen: u64,
         path: String,
         result: Result<DiffData, String>,
     ) {
-        if let Some(w) = self.pr_reviewer_windows.get_mut(&id) {
+        if let Some(w) = self.changes_review_windows.get_mut(&id) {
             w.review.finish_diff(gen, &path, result);
         }
     }
 
     /// Lists the branches of `dir` for the source picker of window `id`.
-    pub fn refresh_pr_branches(&mut self, id: PrReviewerId, dir: PathBuf, fetch: bool) {
+    pub fn refresh_pr_branches(&mut self, id: ChangesReviewId, dir: PathBuf, fetch: bool) {
         let tasks = self.pr_tasks.entry(id).or_default();
         tasks.abort_branches();
         let gen = tasks.branch_gen;
@@ -155,11 +155,11 @@ impl App {
 
     pub(super) fn on_pr_review_result(
         &mut self,
-        id: PrReviewerId,
+        id: ChangesReviewId,
         gen: u64,
         result: Result<Review, ReviewError>,
     ) {
-        let Some(w) = self.pr_reviewer_windows.get_mut(&id) else {
+        let Some(w) = self.changes_review_windows.get_mut(&id) else {
             return;
         };
         if w.review.finish(gen, result) {
@@ -172,9 +172,9 @@ impl App {
 
     /// Sends the approval the user confirmed, from the folder of the review on screen. Only the
     /// PR the window shows, and only after the view's confirm step, is ever approved.
-    fn approve_pr(&mut self, id: PrReviewerId, url: String) {
+    fn approve_pr(&mut self, id: ChangesReviewId, url: String) {
         let Some(dir) = self
-            .pr_reviewer_windows
+            .changes_review_windows
             .get(&id)
             .filter(|w| w.review.approvable() == Some(url.as_str()))
             .and_then(|w| w.review.review.as_ref())
@@ -191,9 +191,9 @@ impl App {
 
     /// Posts the comment the user confirmed in the popup, from the folder of the review on screen.
     /// Only on the PR and head commit the window shows is a comment ever posted.
-    fn post_pr_comment(&mut self, id: PrReviewerId, comment: LineComment) {
+    fn post_pr_comment(&mut self, id: ChangesReviewId, comment: LineComment) {
         let Some(dir) = self
-            .pr_reviewer_windows
+            .changes_review_windows
             .get(&id)
             .and_then(|w| w.review.review.as_ref())
             .filter(|r| r.pr_url == comment.url && r.pr_head == comment.head)
@@ -216,51 +216,53 @@ impl App {
 
     pub(super) fn on_pr_comment_posted(
         &mut self,
-        id: PrReviewerId,
+        id: ChangesReviewId,
         url: &str,
         path: &str,
         line: usize,
         result: Result<(), ReviewError>,
     ) {
-        if let Some(w) = self.pr_reviewer_windows.get_mut(&id) {
-            let result = result.map_err(|e| crate::windows::pr_reviewer::approval_error_text(&e));
+        if let Some(w) = self.changes_review_windows.get_mut(&id) {
+            let result =
+                result.map_err(|e| crate::windows::changes_review::approval_error_text(&e));
             w.review.finish_comment(url, path, line, result);
         }
     }
 
     pub(super) fn on_pr_approved(
         &mut self,
-        id: PrReviewerId,
+        id: ChangesReviewId,
         url: &str,
         result: Result<(), ReviewError>,
     ) {
-        if let Some(w) = self.pr_reviewer_windows.get_mut(&id) {
-            let result = result.map_err(|e| crate::windows::pr_reviewer::approval_error_text(&e));
+        if let Some(w) = self.changes_review_windows.get_mut(&id) {
+            let result =
+                result.map_err(|e| crate::windows::changes_review::approval_error_text(&e));
             w.review.finish_approval(url, result);
         }
     }
 
     pub(super) fn on_pr_review_branches(
         &mut self,
-        id: PrReviewerId,
+        id: ChangesReviewId,
         gen: u64,
         branches: BranchList,
     ) {
         if self.pr_tasks.get(&id).map(|t| t.branch_gen) != Some(gen) {
             return;
         }
-        if let Some(w) = self.pr_reviewer_windows.get_mut(&id) {
+        if let Some(w) = self.changes_review_windows.get_mut(&id) {
             w.review.set_branches(branches);
         }
     }
 
-    /// What PR Reviewer window `id` asked for.
-    pub fn run_pr_reviewer_action(&mut self, id: PrReviewerId, action: PrAction) {
+    /// What Changes Review window `id` asked for.
+    pub fn run_changes_review_action(&mut self, id: ChangesReviewId, action: PrAction) {
         match action {
             PrAction::Scan(ws) => self.start_git_scan(ws),
             PrAction::UseRepo(repo) => {
                 // Another repo's run must not land on this one; the same repo keeps its own.
-                if let Some(w) = self.pr_reviewer_windows.get_mut(&id) {
+                if let Some(w) = self.changes_review_windows.get_mut(&id) {
                     if w.show_repo(repo) {
                         if let Some(tasks) = self.pr_tasks.get_mut(&id) {
                             tasks.abort();
@@ -277,7 +279,7 @@ impl App {
             PrAction::PickAi { job, provider } => self.open_pr_ai_modal(id, job, provider),
             PrAction::RunAi(job) => {
                 let choice = self
-                    .pr_reviewer_windows
+                    .changes_review_windows
                     .get(&id)
                     .and_then(|w| w.review.ai.choice.clone());
                 if let Some(choice) = choice {

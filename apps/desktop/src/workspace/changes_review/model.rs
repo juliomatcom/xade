@@ -1,4 +1,4 @@
-//! The data of a PR Reviewer run. Every collection is ordered, so the same input always yields the
+//! The data of a Changes Review run. Every collection is ordered, so the same input always yields the
 //! same review and the same treemap.
 
 use std::path::PathBuf;

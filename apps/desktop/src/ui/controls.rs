@@ -315,11 +315,11 @@ pub fn secondary_button<'a>(text: impl Into<RichText>) -> egui::Button<'a> {
     egui::Button::new(text.into().color(theme::ok())).with_class(theme::SECONDARY_CLASS)
 }
 
-/// A secondary button for `glyph` alone, as wide as a text button holding it (the padding of the
+/// A default-styled button for `glyph` alone, as wide as a text button holding it (the padding of the
 /// theme around the glyph's advance) and one control tall. Its text is empty: draw the glyph on
 /// the response with `paint_button_glyph`, centered by its ink (the glyphs sit off center in
 /// their font boxes, so a text button leans to one side).
-pub fn secondary_icon_button<'a>(ui: &egui::Ui, glyph: &str) -> egui::Button<'a> {
+pub fn icon_button<'a>(ui: &egui::Ui, glyph: &str) -> egui::Button<'a> {
     let font = egui::TextStyle::Button.resolve(ui.style());
     let advance = ui
         .painter()
@@ -327,15 +327,14 @@ pub fn secondary_icon_button<'a>(ui: &egui::Ui, glyph: &str) -> egui::Button<'a>
         .size()
         .x;
     let width = advance + 2.0 * ui.spacing().button_padding.x;
-    egui::Button::new("")
-        .with_class(theme::SECONDARY_CLASS)
-        .min_size(egui::vec2(width, ui.spacing().interact_size.y))
+    egui::Button::new("").min_size(egui::vec2(width, ui.spacing().interact_size.y))
 }
 
-/// Draws `glyph` in the jade of a secondary button, centered on `resp`.
+/// Draws `glyph` in a default button's text color, centered on `resp`.
 pub fn paint_button_glyph(ui: &egui::Ui, resp: &egui::Response, glyph: &str) {
     let size = egui::TextStyle::Button.resolve(ui.style()).size;
-    paint_centered_glyph(ui, resp.rect, glyph, size, theme::ok());
+    let color = ui.style().interact(resp).text_color();
+    paint_centered_glyph(ui, resp.rect, glyph, size, color);
 }
 
 /// A composer's Stop button (`text` includes its glyph).

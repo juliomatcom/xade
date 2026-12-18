@@ -107,7 +107,7 @@ impl App {
             WindowKind::Database => self.database.is_some(),
             WindowKind::Usage => self.usage.is_some(),
             WindowKind::Git => self.git_window.is_some(),
-            WindowKind::PrReviewer(id) => self.pr_reviewer_windows.contains_key(&id),
+            WindowKind::ChangesReview(id) => self.changes_review_windows.contains_key(&id),
         }
     }
 
@@ -129,7 +129,7 @@ impl App {
             WindowKind::Database => Some(Saved::Database),
             WindowKind::Usage => Some(Saved::Usage),
             WindowKind::Git => Some(Saved::Git),
-            WindowKind::PrReviewer(_) => Some(Saved::PrReviewer),
+            WindowKind::ChangesReview(_) => Some(Saved::ChangesReview),
             WindowKind::Guide => None,
         }
     }
@@ -250,7 +250,7 @@ impl App {
                 WindowKind::Database => self.close_database(),
                 WindowKind::Usage => self.close_usage(),
                 WindowKind::Git => self.close_git_window(),
-                WindowKind::PrReviewer(id) => self.close_pr_reviewer_window(id),
+                WindowKind::ChangesReview(id) => self.close_changes_review_window(id),
             }
         }
         if let Some(id) = first_dirty {
@@ -342,7 +342,7 @@ impl App {
                     Saved::Database => self.open_database(),
                     Saved::Usage => self.open_usage(),
                     Saved::Git => self.open_git_window(),
-                    Saved::PrReviewer => self.open_pr_reviewer_restored(),
+                    Saved::ChangesReview => self.open_changes_review_restored(),
                     Saved::Session(id) => {
                         self.restoring.insert(w.clone());
                         self.open_session(*id);
@@ -585,7 +585,7 @@ impl App {
                     | WindowKind::Database
                     | WindowKind::Usage
                     | WindowKind::Git
-                    | WindowKind::PrReviewer(_),
+                    | WindowKind::ChangesReview(_),
                 )
                 | None => {}
             }

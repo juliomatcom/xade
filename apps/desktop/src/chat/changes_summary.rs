@@ -200,7 +200,7 @@ pub fn show_with_review(
 /// The card's review button: a menu of the providers that can review the changes.
 fn review_menu(ui: &mut egui::Ui, reviewers: &[(ProviderId, &'static str)]) -> Option<ProviderId> {
     let mut chosen = None;
-    let button = crate::ui::controls::secondary_icon_button(ui, crate::ui::icons::DIFF_REVIEW);
+    let button = crate::ui::controls::icon_button(ui, crate::ui::icons::DIFF_REVIEW);
     let resp = egui::containers::menu::MenuButton::from_button(button)
         .ui(ui, |ui| {
             chosen = crate::windows::session::review_targets_menu(ui, reviewers.iter().copied());

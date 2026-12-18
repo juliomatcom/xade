@@ -3,16 +3,16 @@
 
 use egui::{vec2, Align, Layout, Rect, RichText, Sense, Ui, UiBuilder, WidgetInfo};
 
-use super::state::{DiffEntry, Focus, PrReviewerState};
+use super::state::{ChangesReviewState, DiffEntry, Focus};
 use super::treemap_view::{reason_text, risk_color, risk_word, role_word, status_word};
 use super::{ai_ui, AiJob, Opts, ViewAction};
 use crate::i18n;
 use crate::settings::theme;
 use crate::ui::splitter::{self, Axis, Drag};
 use crate::ui::{controls, icons};
+use crate::workspace::changes_review::ai::{FileVerdict, Finding};
+use crate::workspace::changes_review::{ChangeStatus, ReviewFile};
 use crate::workspace::diff::modal::{unified_body_with_marks, LineMark};
-use crate::workspace::pr_reviewer::ai::{FileVerdict, Finding};
-use crate::workspace::pr_reviewer::{ChangeStatus, ReviewFile};
 
 /// Smallest height of the review block and of the diff.
 pub const MIN_BLOCK: f32 = 90.0;
@@ -25,7 +25,7 @@ const BLOCK_SHARE: f32 = 0.5;
 pub fn show(
     ui: &mut Ui,
     rect: Rect,
-    state: &mut PrReviewerState,
+    state: &mut ChangesReviewState,
     opts: &Opts,
 ) -> Option<ViewAction> {
     ui.painter().rect_filled(rect, 0.0, theme::bg_window());
@@ -185,7 +185,7 @@ pub fn show(
 }
 
 /// The line of `path` the user picked in a finding.
-fn focused_line(state: &PrReviewerState, path: &str) -> Option<usize> {
+fn focused_line(state: &ChangesReviewState, path: &str) -> Option<usize> {
     state
         .focus
         .as_ref()
@@ -196,7 +196,7 @@ fn focused_line(state: &PrReviewerState, path: &str) -> Option<usize> {
 /// The model's review of the file, then why the heuristic flagged it.
 fn review_block(
     ui: &mut Ui,
-    state: &mut PrReviewerState,
+    state: &mut ChangesReviewState,
     file: &ReviewFile,
     opts: &Opts,
 ) -> (Option<ViewAction>, f32) {
@@ -227,7 +227,7 @@ fn review_block(
 /// run gave nothing.
 fn ai_review(
     ui: &mut Ui,
-    state: &mut PrReviewerState,
+    state: &mut ChangesReviewState,
     file: &ReviewFile,
     opts: &Opts,
 ) -> Option<ViewAction> {
@@ -290,7 +290,7 @@ fn ai_review(
     action
 }
 
-fn verdict_view(ui: &mut Ui, state: &mut PrReviewerState, v: &FileVerdict) {
+fn verdict_view(ui: &mut Ui, state: &mut ChangesReviewState, v: &FileVerdict) {
     if !v.why.is_empty() {
         ui.add(egui::Label::new(&v.why).wrap());
     }
@@ -336,7 +336,7 @@ struct FindingRow {
 /// One numbered finding. With a line, on a PR, its comment icon sits at the right edge.
 fn finding_row(
     ui: &mut Ui,
-    state: &PrReviewerState,
+    state: &ChangesReviewState,
     path: &str,
     index: usize,
     f: &Finding,
@@ -407,7 +407,7 @@ fn finding_row(
     FindingRow { picked, comment }
 }
 
-fn diff_body(ui: &mut Ui, rect: Rect, state: &mut PrReviewerState, path: &str) {
+fn diff_body(ui: &mut Ui, rect: Rect, state: &mut ChangesReviewState, path: &str) {
     let t = &i18n::t().windows;
     match state.diff(path) {
         Some(DiffEntry::Ready(data)) => {

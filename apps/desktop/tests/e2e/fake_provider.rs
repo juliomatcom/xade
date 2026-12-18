@@ -31,7 +31,7 @@ pub const REVIEW_REPLY: &str =
 /// A prompt that carries the review given to the session's own model is answered with this.
 pub const REVIEW_SEEN: &str = "Saw the review.";
 
-/// The PR Reviewer's triage prompt and its file review prompt (phrases of the task they state)
+/// The Changes Review's triage prompt and its file review prompt (phrases of the task they state)
 /// are answered from what the prompt lists: a triage rates every path it lists and adds the summary, a file review gives two findings on lines of the file's first hunk.
 pub const PR_TRIAGE_PROMPT: &str = "review the whole change. Give each file";
 pub const PR_FILE_PROMPT: &str = "review ONE file of this change in depth";
@@ -80,7 +80,7 @@ fn pr_triage_reply(prompt: &str) -> String {
     out
 }
 
-/// The reply to a PR Reviewer file review: the path is the one the prompt lists under "The file
+/// The reply to a Changes Review file review: the path is the one the prompt lists under "The file
 /// to review", the lines are in its first hunk (`@@ -a,b +c,d @@`).
 fn pr_file_reply(prompt: &str) -> String {
     let (_, rest) = prompt

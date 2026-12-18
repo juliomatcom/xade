@@ -1,4 +1,4 @@
-//! The PR Reviewer's AI calls: the triage in batches, and one file's review. Each
+//! The Changes Review's AI calls: the triage in batches, and one file's review. Each
 //! call is one read-only throwaway turn (`ManagerCmd::AskReadOnly`) over the analyzed folder;
 //! dropping a task drops its pending answers, which stops the turns.
 
@@ -10,8 +10,8 @@ use tokio::task::JoinSet;
 use xade_runtime::ManagerCmd;
 
 use super::*;
-use crate::windows::pr_reviewer::{AiChoice, AiJob, Reviewer};
-use crate::workspace::pr_reviewer::ai::{self, FileVerdict, Triage};
+use crate::windows::changes_review::{AiChoice, AiJob, Reviewer};
+use crate::workspace::changes_review::ai::{self, FileVerdict, Triage};
 
 /// File reviews in flight at once.
 pub const FILES_PARALLEL: usize = 3;
@@ -93,7 +93,7 @@ async fn ask_model(
 /// What a call needs of the app, copied out so the task owns it.
 #[derive(Clone)]
 struct Call {
-    id: PrReviewerId,
+    id: ChangesReviewId,
     review: Arc<Review>,
     choice: AiChoice,
     epoch: u64,
@@ -188,8 +188,8 @@ impl PrTasks {
 
 impl App {
     /// The call's inputs, or `None` when there is nothing to review.
-    fn pr_call(&self, id: PrReviewerId) -> Option<Call> {
-        let w = self.pr_reviewer_windows.get(&id)?;
+    fn pr_call(&self, id: ChangesReviewId) -> Option<Call> {
+        let w = self.changes_review_windows.get(&id)?;
         let review = w.review.review.clone().filter(|r| !r.files.is_empty())?;
         Some(Call {
             id,
@@ -202,8 +202,8 @@ impl App {
     }
 
     /// Runs `job` on `choice` (the model the dialog picked, or the window's last one).
-    pub fn run_pr_ai(&mut self, id: PrReviewerId, job: AiJob, choice: AiChoice) {
-        if let Some(w) = self.pr_reviewer_windows.get_mut(&id) {
+    pub fn run_pr_ai(&mut self, id: ChangesReviewId, job: AiJob, choice: AiChoice) {
+        if let Some(w) = self.changes_review_windows.get_mut(&id) {
             w.review.ai.choice = Some(choice);
         }
         match job {
@@ -213,7 +213,7 @@ impl App {
     }
 
     /// The triage: one call with the whole change, like the review of a conversation's changes.
-    fn start_pr_triage(&mut self, id: PrReviewerId) {
+    fn start_pr_triage(&mut self, id: ChangesReviewId) {
         let Some(call) = self.pr_call(id) else {
             return;
         };
@@ -221,7 +221,7 @@ impl App {
         let Some(batch) = batches.into_iter().next() else {
             return;
         };
-        let Some(w) = self.pr_reviewer_windows.get_mut(&id) else {
+        let Some(w) = self.changes_review_windows.get_mut(&id) else {
             return;
         };
         w.review.begin_triage(1);
@@ -235,11 +235,11 @@ impl App {
     }
 
     /// Full reviews of `paths`, a few at a time.
-    fn start_pr_files(&mut self, id: PrReviewerId, paths: Vec<String>) {
+    fn start_pr_files(&mut self, id: ChangesReviewId, paths: Vec<String>) {
         let Some(call) = self.pr_call(id) else {
             return;
         };
-        let Some(w) = self.pr_reviewer_windows.get_mut(&id) else {
+        let Some(w) = self.changes_review_windows.get_mut(&id) else {
             return;
         };
         let paths: Vec<String> = paths
@@ -262,8 +262,8 @@ impl App {
     }
 
     /// Stops every AI call of window `id`.
-    pub fn cancel_pr_ai(&mut self, id: PrReviewerId) {
-        if let Some(w) = self.pr_reviewer_windows.get_mut(&id) {
+    pub fn cancel_pr_ai(&mut self, id: ChangesReviewId) {
+        if let Some(w) = self.changes_review_windows.get_mut(&id) {
             w.review.cancel_ai();
         }
         if let Some(tasks) = self.pr_tasks.get_mut(&id) {
@@ -273,25 +273,25 @@ impl App {
 
     pub(in crate::app) fn on_pr_ai_triage(
         &mut self,
-        id: PrReviewerId,
+        id: ChangesReviewId,
         epoch: u64,
         reviewer: Reviewer,
         result: Result<Triage, String>,
     ) {
-        if let Some(w) = self.pr_reviewer_windows.get_mut(&id) {
+        if let Some(w) = self.changes_review_windows.get_mut(&id) {
             w.review.finish_triage(epoch, reviewer, result);
         }
     }
 
     pub(in crate::app) fn on_pr_ai_file(
         &mut self,
-        id: PrReviewerId,
+        id: ChangesReviewId,
         epoch: u64,
         reviewer: Reviewer,
         path: String,
         result: Result<FileVerdict, String>,
     ) {
-        if let Some(w) = self.pr_reviewer_windows.get_mut(&id) {
+        if let Some(w) = self.changes_review_windows.get_mut(&id) {
             w.review.finish_file(epoch, &path, reviewer, result);
         }
     }

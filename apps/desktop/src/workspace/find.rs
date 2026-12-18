@@ -541,7 +541,7 @@ pub fn update(app: &mut App, ctx: &egui::Context) {
             | WindowKind::Database
             | WindowKind::Usage
             | WindowKind::Git
-            | WindowKind::PrReviewer(_),
+            | WindowKind::ChangesReview(_),
         )
         | None => 0,
     };
@@ -593,7 +593,7 @@ pub fn update(app: &mut App, ctx: &egui::Context) {
                 | WindowKind::Database
                 | WindowKind::Usage
                 | WindowKind::Git
-                | WindowKind::PrReviewer(_),
+                | WindowKind::ChangesReview(_),
             )
             | None => None,
         };

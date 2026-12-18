@@ -1,12 +1,17 @@
 # Changelog
 
+## 0.43.3
+
+- **PR Reviewer is now Changes Review**: the window, its menu entry and its tab use the new name. A saved window layout that still has the old name opens the window as before.
+- **Plain buttons in window bars**: the Review, Fork and Continue as multi-session buttons in a session window's bar, the Save team button in the Multi window's bar, the review button on the turn card, and Analyze and Review all in the Changes Review bar no longer have the green tint; they look like every other button.
+
 ## 0.43.2
 
-- **PR Reviewer, several windows**: each **Menu → PR Reviewer** click opens another window, like terminals, so you can keep one review while you look at another. A window stays on the repository you picked, the repository list shows every workspace's repositories, and the sidebar no longer switches it for you.
-- **PR Reviewer, pull request description**: the description is shown, formatted, as soon as the pull request is loaded, before any AI review.
-- **PR Reviewer, boxes stay a sensible size**: with only a few changed files, the map no longer stretches them to fill the window.
-- **PR Reviewer, comment on a finding**: a finding that points at a line has a comment icon at its right edge (in the findings list and in the file panel). It opens a popup with the finding's text to edit, and **Post comment** (or `Cmd/Ctrl+Enter`) posts it as a comment on that line of the pull request, from your GitHub account. A posted finding shows a check, and GitHub's refusal, such as a line outside the diff, is shown in the popup so you can fix it and try again.
-- **PR Reviewer, full findings**: the AI's findings, reasons and summary are no longer cut short with "…"; findings show in full, wrapped, in the list and the panel.
+- **Changes Review, several windows**: each **Menu → Changes Review** click opens another window, like terminals, so you can keep one review while you look at another. A window stays on the repository you picked, the repository list shows every workspace's repositories, and the sidebar no longer switches it for you.
+- **Changes Review, pull request description**: the description is shown, formatted, as soon as the pull request is loaded, before any AI review.
+- **Changes Review, boxes stay a sensible size**: with only a few changed files, the map no longer stretches them to fill the window.
+- **Changes Review, comment on a finding**: a finding that points at a line has a comment icon at its right edge (in the findings list and in the file panel). It opens a popup with the finding's text to edit, and **Post comment** (or `Cmd/Ctrl+Enter`) posts it as a comment on that line of the pull request, from your GitHub account. A posted finding shows a check, and GitHub's refusal, such as a line outside the diff, is shown in the popup so you can fix it and try again.
+- **Changes Review, full findings**: the AI's findings, reasons and summary are no longer cut short with "…"; findings show in full, wrapped, in the list and the panel.
 
 ## 0.43.1
 
@@ -14,7 +19,7 @@
 
 ## 0.43.0
 
-- **PR Reviewer** replaces Blast Radius: open **Menu → PR Reviewer** to see what a working tree, two branches or a GitHub pull request changes, as a map of every changed file sized by how much of it changed, with a risk marker on each. Click a file to read its diff beside it, and drag the dividers to give the map, the findings or the diff more room. The Blast Radius buttons on the turn card, the session header and the Git window are gone.
+- **Changes Review** replaces Blast Radius: open **Menu → Changes Review** to see what a working tree, two branches or a GitHub pull request changes, as a map of every changed file sized by how much of it changed, with a risk marker on each. Click a file to read its diff beside it, and drag the dividers to give the map, the findings or the diff more room. The Blast Radius buttons on the turn card, the session header and the Git window are gone.
   - **AI review on demand**: **Review all with AI** sends the whole change to a model in one go and gets back a summary of why the change is made and how it works, a risk rating for every file and what could break; **Review this file** goes deeper on one. Findings point at the exact lines in the diff, and nothing runs until you click. When the review finishes, the map switches to **Risk** if anything was found.
   - **GitHub pull requests**: paste a link and press Enter to analyze it. The title and a badge (open, draft, merged or closed) are always shown, and the AI also reads the description, comments, reviews, commits and failing checks, and mentions and links the important ones.
   - **Approve from Xade**: **Approve** asks you to confirm, then approves the pull request through the `gh` CLI. It shows when you already approved, and explains what went wrong if GitHub refuses.

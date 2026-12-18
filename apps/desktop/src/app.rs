@@ -4,13 +4,13 @@ pub mod dialogs;
 pub mod errors;
 pub mod voice;
 
+mod changes_review;
 mod database;
 mod events;
 mod files;
 mod frame;
 mod git;
 mod msg;
-mod pr_reviewer;
 mod providers;
 mod restore;
 mod rewind;
@@ -87,8 +87,8 @@ use crate::workspace::terminal::{pty, TerminalId, TerminalVm, Terminals};
 use crate::workspace::{Tiling, WindowKind};
 use crate::{logging, workspace};
 
+use crate::windows::changes_review_window::{ChangesReviewId, ChangesReviewWindowVm};
 use crate::windows::git::GitWindowVm;
-use crate::windows::pr_reviewer_window::{PrReviewerId, PrReviewerWindowVm};
 pub use files::{CutFile, FileChange};
 #[cfg(test)]
 use frame::drop_target;
@@ -213,9 +213,9 @@ pub struct App {
     pub git_changed: HashMap<PathBuf, HashSet<PathBuf>>,
     /// The Git window, while it is open.
     pub git_window: Option<GitWindowVm>,
-    /// The open PR Reviewer windows.
-    pub pr_reviewer_windows: HashMap<PrReviewerId, PrReviewerWindowVm>,
-    next_pr_reviewer: u64,
+    /// The open Changes Review windows.
+    pub changes_review_windows: HashMap<ChangesReviewId, ChangesReviewWindowVm>,
+    next_changes_review: u64,
     /// What the repo scan of each workspace found.
     pub git_scans: HashMap<WorkspaceId, GitScan>,
     git_scan_gen: u64,
@@ -260,8 +260,8 @@ pub struct App {
     pub git_modal: Option<crate::workspace::git::modal::GitModal>,
     git_list_gen: u64,
     git_diff_gen: u64,
-    /// The running PR Reviewer analysis, branch listing and AI calls of each window.
-    pr_tasks: HashMap<PrReviewerId, pr_reviewer::PrTasks>,
+    /// The running Changes Review analysis, branch listing and AI calls of each window.
+    pr_tasks: HashMap<ChangesReviewId, changes_review::PrTasks>,
     /// Monotonic counter for workspace-list reads so a stale read cannot overwrite a newer one.
     workspaces_gen: Arc<std::sync::atomic::AtomicU64>,
     applied_workspaces_gen: u64,
@@ -285,8 +285,8 @@ pub struct App {
     pub pending_rewind: Option<PendingRewind>,
     /// Sessions being rewound: their runtime actor closing is not the session going away.
     pub(crate) rewinding: HashSet<SessionId>,
-    /// The dialog asking which model and effort a PR Reviewer AI review runs on, when open.
-    pub pr_ai_modal: Option<crate::app::dialogs::pr_reviewer_ai::PrAiModal>,
+    /// The dialog asking which model and effort a Changes Review AI review runs on, when open.
+    pub pr_ai_modal: Option<crate::app::dialogs::changes_review_ai::PrAiModal>,
     /// The dialog asking which model and effort a diff review runs on, when open.
     pub review_modal: Option<crate::app::dialogs::review::ReviewModal>,
     /// The model and effort last used for a review, by reviewing provider.
@@ -462,8 +462,8 @@ impl App {
             workspace_repo: HashMap::new(),
             git_changed: HashMap::new(),
             git_window: None,
-            pr_reviewer_windows: HashMap::new(),
-            next_pr_reviewer: 0,
+            changes_review_windows: HashMap::new(),
+            next_changes_review: 0,
             git_scans: HashMap::new(),
             git_scan_gen: 0,
             errors: ErrorQueue::default(),
@@ -635,8 +635,8 @@ impl App {
             workspace_repo: HashMap::new(),
             git_changed: HashMap::new(),
             git_window: None,
-            pr_reviewer_windows: HashMap::new(),
-            next_pr_reviewer: 0,
+            changes_review_windows: HashMap::new(),
+            next_changes_review: 0,
             git_scans: HashMap::new(),
             git_scan_gen: 0,
             errors: ErrorQueue::default(),

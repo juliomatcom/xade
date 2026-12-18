@@ -1063,7 +1063,7 @@ fn terminals_database_usage_and_git_windows_are_saved_and_come_back_in_their_pan
     app.git_window.get_or_insert_with(GitWindowVm::default);
     app.add_window(WindowKind::Git);
     app.request_new_window(None);
-    app.open_pr_reviewer();
+    app.open_changes_review();
     let saved = wait_for_layout(&file, |l| l.panes.len() == 4);
     let tabs: Vec<Vec<Saved>> = saved.panes.iter().map(|p| p.tabs.clone()).collect();
     assert_eq!(
@@ -1076,7 +1076,7 @@ fn terminals_database_usage_and_git_windows_are_saved_and_come_back_in_their_pan
             ],
             vec![Saved::Usage],
             vec![Saved::Git],
-            vec![Saved::PrReviewer],
+            vec![Saved::ChangesReview],
         ]
     );
     app.terminals.close_all();
@@ -1092,13 +1092,13 @@ fn terminals_database_usage_and_git_windows_are_saved_and_come_back_in_their_pan
         kinds[2..5],
         [WindowKind::Database, WindowKind::Usage, WindowKind::Git]
     );
-    assert!(matches!(kinds[5], WindowKind::PrReviewer(_)));
+    assert!(matches!(kinds[5], WindowKind::ChangesReview(_)));
     assert_eq!(
         again.layout.panes[0].active, 2,
         "the database tab was active"
     );
-    // Restoring starts no analysis: the PR Reviewer window is blank, with nothing running.
-    let pr = again.pr_reviewer_windows.values().next().unwrap();
+    // Restoring starts no analysis: the Changes Review window is blank, with nothing running.
+    let pr = again.changes_review_windows.values().next().unwrap();
     assert!(!pr.review.loading && pr.review.review.is_none() && pr.started);
     assert!(again.restore_plan.is_none(), "nothing is left to wait for");
     again.terminals.close_all();
@@ -1106,7 +1106,7 @@ fn terminals_database_usage_and_git_windows_are_saved_and_come_back_in_their_pan
 }
 
 #[test]
-fn a_layout_saved_as_blast_radius_restores_the_pr_reviewer_without_analyzing() {
+fn a_layout_saved_as_blast_radius_restores_the_changes_review_without_analyzing() {
     let rt = tokio::runtime::Builder::new_current_thread()
         .build()
         .unwrap();
@@ -1119,15 +1119,15 @@ fn a_layout_saved_as_blast_radius_restores_the_pr_reviewer_without_analyzing() {
     app.restore_windows(file);
     assert!(matches!(
         open_kinds(&app).as_slice(),
-        [WindowKind::PrReviewer(_)]
+        [WindowKind::ChangesReview(_)]
     ));
-    let pr = app.pr_reviewer_windows.values().next().unwrap();
+    let pr = app.changes_review_windows.values().next().unwrap();
     assert!(!pr.review.loading && pr.review.review.is_none() && pr.started);
     let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
-fn each_pr_reviewer_is_a_window_of_its_own_like_a_shell() {
+fn each_changes_review_is_a_window_of_its_own_like_a_shell() {
     let rt = tokio::runtime::Builder::new_current_thread()
         .build()
         .unwrap();
@@ -1135,21 +1135,22 @@ fn each_pr_reviewer_is_a_window_of_its_own_like_a_shell() {
     std::fs::create_dir_all(&dir).unwrap();
     let ctx = egui::Context::default();
     let mut app = App::for_test(&ctx, rt.handle().clone(), &dir.join("workspace.db"));
-    app.open_pr_reviewer();
-    app.open_pr_reviewer();
+    app.open_changes_review();
+    app.open_changes_review();
     let kinds = open_kinds(&app);
     assert_eq!(kinds.len(), 2, "a click opens another one: {kinds:?}");
     assert_ne!(kinds[0], kinds[1]);
-    assert_eq!(app.pr_reviewer_windows.len(), 2);
+    assert_eq!(app.changes_review_windows.len(), 2);
     // Each keeps its own review: closing one leaves the other as it was.
-    let (WindowKind::PrReviewer(first), WindowKind::PrReviewer(second)) = (kinds[0], kinds[1])
+    let (WindowKind::ChangesReview(first), WindowKind::ChangesReview(second)) =
+        (kinds[0], kinds[1])
     else {
-        panic!("not PR Reviewer windows: {kinds:?}");
+        panic!("not Changes Review windows: {kinds:?}");
     };
-    app.pr_reviewer_windows.get_mut(&second).unwrap().repo = Some(dir.clone());
-    app.close_pr_reviewer_window(first);
+    app.changes_review_windows.get_mut(&second).unwrap().repo = Some(dir.clone());
+    app.close_changes_review_window(first);
     assert!(!app.window_exists(kinds[0]) && app.window_exists(kinds[1]));
-    assert_eq!(app.pr_reviewer_windows[&second].repo, Some(dir.clone()));
+    assert_eq!(app.changes_review_windows[&second].repo, Some(dir.clone()));
     let _ = std::fs::remove_dir_all(&dir);
 }
 

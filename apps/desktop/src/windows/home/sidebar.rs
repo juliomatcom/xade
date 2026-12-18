@@ -425,10 +425,10 @@ pub(super) fn app_menu(app: &mut App, ui: &mut egui::Ui) {
             ui.close();
         }
         if ui
-            .button(icons::with(icons::PR_REVIEWER, w.menu_pr_reviewer))
+            .button(icons::with(icons::CHANGES_REVIEW, w.menu_changes_review))
             .clicked()
         {
-            app.open_pr_reviewer();
+            app.open_changes_review();
             ui.close();
         }
         ui.menu_button(icons::with(icons::WORKSPACE, w.menu_view), |ui| {
