@@ -45,6 +45,7 @@ Unsaved changes are asked about before you leave.
 - Generated handles depend on a member's place in the roster, so name a member that has a block of its own.
 - Edits apply only to team sessions started afterwards. Running and resumed sessions are never sent anything new, which keeps provider prompt caches intact.
 - Save with **Save** or Cmd+S (Ctrl+S off macOS). **Open in editor** opens the file in your editor.
+- A new team's instructions can be written before its first save; that **Save** writes the team and its instructions together. **Open in editor** and **Memory** wait until the team is saved.
 - If the file changed on disk after Xade Code loaded it, choose **Reload** or **Overwrite**.
 - Xade Code has no tag or command that lets a model change `instructions.md`. A CLI's own file tools could still edit it if you allow that.
 
