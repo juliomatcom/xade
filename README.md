@@ -6,7 +6,7 @@
 
 <p align="center"><a href="#install"><b>Install</b></a> · <a href="#downloads"><b>Downloads</b></a> · <a href="https://github.com/juliomatcom/xade-code/releases/latest"><b>Releases</b></a> · <a href="docs/README.md"><b>Docs</b></a></p>
 
-Bring your own subscription and orchestrate your coding agents in one place: they plan, build and review in loops while you lead the team. Or run them in separate windows, all in a native Rust app with no Electron. **100% free and open source (MIT)**
+Bring your own subscription and run a **team of coding agents across providers** in one place: they plan, build, review, share memory, and hand off work to each other while you lead. Xade Code is built to make teams of different models and providers work together as nowhere else—not to chase 1:1 feature parity with each individual CLI—all in a native Rust app with no Electron. **100% free and open source (MIT)**
 
 Works with Claude Code, Codex, Antigravity, OpenCode, Grok and GitHub Copilot, and with [Local AI](docs/local.md) for open models on your own computer.
 
@@ -22,7 +22,7 @@ Works with Claude Code, Codex, Antigravity, OpenCode, Grok and GitHub Copilot, a
 - **Hit a limit? Switch providers.** Fork a session to another provider; the new agent starts from a summary of the work.
 - **No telemetry.** Session history, teams and memory live on your machine. The agents still send prompts and code to their model providers.
 
-**Simple. Opinionated. Really fast.** Xade Code does one thing well, makes the choices for you, and never trades speed for features. These three rules lead every change to the project.
+**Simple. Opinionated. Really fast.** Xade Code does one thing well, makes the choices for you, and never trades speed for features. Our focus is **Teams and cross-provider interaction**: we do not aim to keep pace with every individual provider's standalone features, so we can make a team of providers work together better than anywhere else. These principles lead every change to the project.
 
 ## What else it does
 
@@ -122,7 +122,7 @@ Project notes for contributors and AI agents live in `wiki-llm/`. Start at `wiki
 
 ## Contributing
 
-Contributions are welcome: bug reports, ideas, docs, or PRs. Please open an [issue](https://github.com/juliomatcom/xade-code/issues) before sending a PR; most of the time our agents can ship it faster once we agree on the direction.
+Contributions are welcome: bug reports, ideas, docs, or PRs. Xade Code prioritizes **Teams and cross-provider interaction** over 1:1 feature parity with individual provider CLIs. Please open an [issue](https://github.com/juliomatcom/xade-code/issues) before sending a PR; most of the time our agents can ship it faster once we agree on the direction.
 
 ## Trademarks and forks
 

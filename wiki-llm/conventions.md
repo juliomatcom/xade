@@ -6,6 +6,10 @@
 - Opinionated: choose for the user; add an option only when no single choice is right.
 - Really fast: never block a frame, never add startup or interaction latency; a feature that slows the app does not ship.
 
+## Project focus
+- **Teams and cross-provider interaction first:** Xade's core purpose is making teams of agents across providers collaborate—planning, building, reviewing, sharing memory, and handing off work—better than anywhere else.
+- **No 1:1 provider feature parity:** Xade does not aim to keep pace with every individual provider CLI's bespoke features, flags, or UI. Keep provider crates thin around shared `AgentProvider` primitives and invest effort in multi-provider orchestration, team workflows, shared context, and cross-provider interaction.
+
 ## Hard invariants
 - Never read, copy, log or transmit CLI credentials (Claude's, `agy`'s, `codex`'s, `opencode`'s, `grok`'s, `copilot`'s) or auth output (`claude auth status`, `codex` `account/read`) beyond login state and display-only account label (`email` / `"API key"`): never log (not at debug), persist, or put it in error reports, Copy text or issue bodies.
 - Spawn the vendor binary unmodified; never patch, wrap or proxy it, never expose it over the network.
@@ -32,7 +36,7 @@
 - Never swallow an error: log it, or report it to the user (`App::report`); the UI never panics out of a frame.
 - UI colors only from `settings/theme.rs` tokens.
 - UI text only from `i18n::t()`: add a field and its English to the domain's table, `i18n/<domain>.rs` (a `fn` field for counts or values), read as `t().<domain>.<field>`; other locales fall back via `..<domain>::EN`. Never translate provider output, model names, logs, CLI flags or settings keys; tests match English (`i18n::EN`).
-- UI is square: windows, panels, menus, text inputs, frames and painted rects have no corner radius (`CornerRadius::ZERO`, painter rounding `0.0`); never add rounding, except buttons and dropdown triggers (`theme::BUTTON_RADIUS`, applied by the button style; a hand-painted button uses the constant), the chat message box (`ui::controls::message_box`), badges (outlined tags and pills, radius `ui::controls::BADGE_RADIUS`; prefer `ui::controls::badge`) and the chat bubble (`conversation::bubble`, shared by single and multi-session chats), rounded with a tail whose side is a parameter (`Tail::Right` for the user, `Tail::Left` for model-to-model).
+- Rounding comes only from the radius constants in `settings/theme.rs` (`CHIP_RADIUS`, `BUTTON_RADIUS`, `CARD_RADIUS`, `MESSAGE_BOX_RADIUS`, `PANE_RADIUS`): panes, the sidebar panel, buttons, inputs, cards, chips, chat bubbles and the message box are rounded; modals, menus, popups, data-viz bars and chart marks stay square (`CornerRadius::ZERO`). A pane child that touches the pane's edge with a fill other than the pane's rounds the corners it touches with `PANE_RADIUS`.
 
 ## Docs
 - Wiki edits follow AGENTS.md "Wiki Upkeep". Protocol facts in claude-protocol.md must be backed by a fixture.

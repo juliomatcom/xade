@@ -1,5 +1,7 @@
 # Xade Code docs
 
+Xade Code focuses on **Teams and cross-provider interaction**: making coding agents across different providers collaborate, share memory, review each other's work, and hand off tasks in one native workspace, rather than chasing 1:1 feature parity with every individual CLI.
+
 ## Using Xade Code
 
 - [Multi-Session](multi-session.md): several models in one window and one folder.

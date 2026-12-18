@@ -3,7 +3,7 @@ Start here. Open only the page your task needs; the code is the detail.
 
 | Task touches | Read | Then look in |
 |---|---|---|
-| Any change (rules, done criteria) | conventions.md | — |
+| Any change (focus, rules, done criteria) | conventions.md | — |
 | Crate boundaries, data flow, session lifecycle | architecture.md | Cargo.toml, crates/runtime/src |
 | Claude CLI flags, frames, interrupt, permissions, shutdown | claude-protocol.md | crates/claude/src, crates/claude/fixtures |
 | Antigravity (`agy acp`) frames, handshake, turn, permissions | antigravity-protocol.md | crates/antigravity/src, crates/antigravity/fixtures |
