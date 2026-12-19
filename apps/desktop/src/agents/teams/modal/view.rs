@@ -67,14 +67,33 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                 }
                 ui.label(RichText::new(t.teams_unsaved).color(theme::warn()));
             } else {
-                let start =
+                let button =
                     controls::primary_button(icons::with(icons::NEW_SESSION, t.teams_start));
-                if ui
-                    .add_enabled(modal.saved(&app.saved_teams).is_some(), start)
-                    .on_hover_text(t.teams_start_tip)
-                    .on_disabled_hover_text(t.teams_save_first)
-                    .clicked()
-                {
+                let team = modal.saved(&app.saved_teams);
+                let providers = app.selectable_providers();
+                let can_start = team.is_some_and(|team| {
+                    team.members
+                        .iter()
+                        .all(|m| modal::usable(app, &providers, m.provider_id, &m.model_id))
+                });
+                let workspace = app
+                    .multi_create
+                    .as_ref()
+                    .map(|dialog| dialog.workspace_id)
+                    .or(app.home.scope)
+                    .map(|id| app.workspace_name(id));
+                let off = if team.is_some() {
+                    crate::i18n::t().windows.mm_unavailable
+                } else {
+                    t.teams_save_first
+                };
+                let mut start = ui
+                    .add_enabled(can_start, button)
+                    .on_disabled_hover_text(off);
+                if let Some(workspace) = workspace {
+                    start = start.on_hover_text((t.teams_start_tip)(&workspace));
+                }
+                if start.clicked() {
                     actions.push(Action::Go(Leave::Start));
                 }
             }

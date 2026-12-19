@@ -56,7 +56,7 @@ pub const PL: Strings = Strings {
         teams_open_editor: "Otwórz w edytorze",
         teams_save_first: "Najpierw zapisz",
         teams_start: "Rozpocznij sesję",
-        teams_start_tip: "Otwiera nową sesję wieloagentową z tym zespołem",
+        teams_start_tip: |workspace| format!("Uruchom ten zespół teraz w {workspace}"),
         teams_instructions_note: "Wysyłane na początku pierwszego promptu każdego członka: tylko w nowych sesjach.",
         teams_memory_conflict: "Pamięć zespołu zmieniono od chwili otwarcia tutaj.",
         teams_memory_over: |used, cap| format!("{used:.1} / {cap:.0} KB \u{b7} przekroczono limit 4 KB — tekst powyżej 4 KB zostanie obcięty w pierwszej turze"),

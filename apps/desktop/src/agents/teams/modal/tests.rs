@@ -273,15 +273,17 @@ fn a_member_row_reads_as_an_input_under_column_titles() {
 }
 
 #[test]
-fn starting_a_session_hands_the_saved_team_over_after_asking_about_changes() {
+fn starting_a_session_asks_about_changes_then_starts_the_saved_team() {
     let (_rt, mut app, saved) = team_app(3);
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+    app.cmd_tx = tx;
     app.open_teams(Some(saved.id), Tab::Members);
     let mut modal = app.teams_modal.take().unwrap();
     // Without a workspace the dialog stays, and the reason shows.
     assert!(app.apply_team_action(&mut modal, Action::Go(Leave::Start)));
     assert!(app.multi_create.is_none());
 
-    // Opened over a New Multi-Session dialog: that one takes the team and keeps its title.
+    // Opened over a New Multi-Session dialog: its workspace and title are used.
     app.multi_create = Some(crate::windows::multi::modal::MultiCreateState {
         workspace_id: WorkspaceId::new(),
         cwd: "/tmp".into(),
@@ -297,7 +299,15 @@ fn starting_a_session_hands_the_saved_team_over_after_asking_about_changes() {
     assert!(app.multi_create.as_ref().unwrap().team.is_none());
 
     assert!(!app.apply_team_action(&mut modal, Action::Discard));
-    let dialog = app.multi_create.as_ref().unwrap();
-    assert_eq!((dialog.team, dialog.rows.len()), (Some(saved.id), 3));
-    assert_eq!(dialog.title, "Kept");
+    assert!(app.multi_create.is_none(), "nothing is left to confirm");
+    let started = std::iter::from_fn(|| rx.try_recv().ok()).find_map(|cmd| match cmd {
+        ManagerCmd::CreateMulti {
+            title,
+            members,
+            team_id,
+            ..
+        } => Some((title, members.len(), team_id)),
+        _ => None,
+    });
+    assert_eq!(started, Some(("Kept".to_string(), 3, Some(saved.id))));
 }

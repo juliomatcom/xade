@@ -46,7 +46,7 @@ pub const ZH_TW: Strings = Strings {
         teams_open_editor: "在編輯器中開啟",
         teams_save_first: "請先儲存",
         teams_start: "開始工作階段",
-        teams_start_tip: "以此團隊開啟新多工作階段",
+        teams_start_tip: |workspace| format!("立即在 {workspace} 啟動此團隊"),
         teams_instructions_note: "會附在每位成員第一則提示詞的開頭：僅適用於新工作階段。",
         teams_memory_conflict: "團隊記憶自在此開啟後已變更。",
         teams_memory_over: |used, cap| format!("{used:.1} / {cap:.0} KB · 超過 4 KB 上限，第 1 回合會截斷 4 KB 之後的內容"),

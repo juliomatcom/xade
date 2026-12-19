@@ -514,6 +514,40 @@ fn team_picker(app: &App, ui: &mut egui::Ui, current: Option<TeamId>) -> Option<
     choice.filter(|c| *c != current)
 }
 
+impl App {
+    /// Starts what the dialog holds, first saving a one-off team it names.
+    pub(crate) fn start_multi(&self, mut st: MultiCreateState) {
+        let name = st.save_as.trim();
+        if st.team.is_none() && !name.is_empty() {
+            let team = SavedTeam {
+                id: TeamId::new(),
+                name: name.to_string(),
+                members: st.roster(),
+            };
+            st.team = Some(team.id);
+            let _ = self.cmd_tx.send(ManagerCmd::SaveTeam(team));
+        }
+        if let Some(source_session_id) = st.source_session {
+            let _ = self.cmd_tx.send(ManagerCmd::PromoteToMulti {
+                source_session_id,
+                workspace_id: st.workspace_id,
+                cwd: st.cwd,
+                title: st.title,
+                members: st.rows,
+                team_id: st.team,
+            });
+        } else {
+            let _ = self.cmd_tx.send(ManagerCmd::CreateMulti {
+                workspace_id: st.workspace_id,
+                cwd: st.cwd,
+                title: st.title,
+                members: st.rows,
+                team_id: st.team,
+            });
+        }
+    }
+}
+
 /// Draws the creation modal when open; Start sends `ManagerCmd::CreateMulti`.
 pub fn show(app: &mut App, ctx: &egui::Context) {
     let Some(mut st) = app.multi_create.take() else {
@@ -749,34 +783,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
         let team = choice.and_then(|id| app.saved_team(id));
         st.pick(team);
     } else if start {
-        let name = st.save_as.trim();
-        if st.team.is_none() && !name.is_empty() {
-            let team = SavedTeam {
-                id: TeamId::new(),
-                name: name.to_string(),
-                members: st.roster(),
-            };
-            st.team = Some(team.id);
-            let _ = app.cmd_tx.send(ManagerCmd::SaveTeam(team));
-        }
-        if let Some(source_session_id) = st.source_session {
-            let _ = app.cmd_tx.send(ManagerCmd::PromoteToMulti {
-                source_session_id,
-                workspace_id: st.workspace_id,
-                cwd: st.cwd,
-                title: st.title,
-                members: st.rows,
-                team_id: st.team,
-            });
-        } else {
-            let _ = app.cmd_tx.send(ManagerCmd::CreateMulti {
-                workspace_id: st.workspace_id,
-                cwd: st.cwd,
-                title: st.title,
-                members: st.rows,
-                team_id: st.team,
-            });
-        }
+        app.start_multi(st);
         return;
     }
     if cancel || resp.should_close() {

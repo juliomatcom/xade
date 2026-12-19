@@ -16,7 +16,9 @@ Two teams may share a name. Each team has its own id, so the name is only a labe
 
 ## Use a team
 
-Open the New Multi-Session dialog and pick the team in the **Team:** dropdown, or click **Start a session** at the bottom right of the Teams dialog, which opens it with the selected team picked. Its members fill the rows. You can still change them before you start.
+Open the New Multi-Session dialog and pick the team in the **Team:** dropdown. Its members fill the rows. You can still change them before you start.
+
+Or click **Start a session** at the bottom right of the Teams dialog: the selected team starts at once in the selected workspace (its name shows on hover).
 
 Starting with changes keeps the link to the team, but does not change the saved team. To save your changes, use **Save session changes to team** in the session's header menu.
 

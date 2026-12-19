@@ -334,9 +334,10 @@ impl App {
         MultiCreateState::default_for(self, ws_id, ws.root_path.clone())
     }
 
-    /// Opens the "New Multi-Session" dialog on a saved team, or picks the team in the one that is
-    /// open. Returns false, saying why, when it cannot open.
-    pub(crate) fn open_multi_create_for(&mut self, team: &SavedTeam) -> bool {
+    /// Starts a session of a saved team in the selected workspace, or as the "New Multi-Session"
+    /// dialog under Teams says (its workspace and title). Returns false, saying why, when it
+    /// cannot start.
+    pub(crate) fn start_team(&mut self, team: &SavedTeam) -> bool {
         let Some(mut dialog) = self.multi_create.take().or_else(|| self.new_multi_draft()) else {
             let t = &crate::i18n::t().app;
             self.warn(if self.selectable_providers().is_empty() {
@@ -347,7 +348,7 @@ impl App {
             return false;
         };
         dialog.pick(Some(team));
-        self.multi_create = Some(dialog);
+        self.start_multi(dialog);
         true
     }
 
