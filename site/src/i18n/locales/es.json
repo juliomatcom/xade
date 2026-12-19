@@ -826,7 +826,7 @@
       },
       "update": {
         "what": "Actualizar",
-        "how": "Actualizar equipo, en el menú del encabezado de una sesión iniciada desde el equipo, guarda los miembros y los niveles de razonamiento de esta sesión en el equipo."
+        "how": "Guardar cambios de la sesión en el equipo, en el menú del encabezado de una sesión iniciada desde el equipo, guarda los miembros y los niveles de razonamiento de esta sesión en el equipo."
       },
       "copy": {
         "what": "Copiar",
@@ -860,7 +860,7 @@
       },
       "copy": {
         "title": "Actualizar o copiar",
-        "text": "Actualizar equipo guarda los miembros y niveles de razonamiento de esta sesión en el equipo. Copiar como nuevo equipo crea un segundo equipo a partir de la lista de esta sesión, con las instrucciones y la memoria del equipo, y la sesión sigue vinculada al original."
+        "text": "Guardar cambios de la sesión en el equipo guarda los miembros y niveles de razonamiento de esta sesión en el equipo. Copiar como nuevo equipo crea un segundo equipo a partir de la lista de esta sesión, con las instrucciones y la memoria del equipo, y la sesión sigue vinculada al original."
       },
       "direct": {
         "title": "Habla con un compañero",
@@ -885,7 +885,7 @@
         },
         "thinking": {
           "item": "Nivel de razonamiento",
-          "note": "Se conserva para cada miembro. Actualizar equipo guarda los niveles que usa esta sesión ahora."
+          "note": "Se conserva para cada miembro. Guardar cambios de la sesión en el equipo guarda los niveles que usa esta sesión ahora."
         },
         "instructions": {
           "item": "instructions.md",

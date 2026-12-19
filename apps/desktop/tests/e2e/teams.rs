@@ -1,8 +1,9 @@
 //! Saved teams: composed in the Teams dialog and started from the Multi dialog, or saved from a
 //! running Multi-Session and deleted afterwards.
 
+use egui::accesskit::Role;
 use egui::{Key, Modifiers};
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{NodeT, Queryable};
 use xade::icons;
 
 use crate::support::Xade;
@@ -24,22 +25,18 @@ fn a_team_is_composed_started_and_copied() {
         .click();
     x.settle();
     x.fill(xade::i18n::EN.agents.teams_name_field, "Crew");
-    x.ui.get_by_label(xade::i18n::EN.agents.teams_save).click();
-    x.wait_for("the saved team", |ui| {
-        ui.query_by_label("New team (unsaved)").is_none()
-    });
-
+    // Instructions are written before the team is first saved, and saved with it.
     x.ui.get_by_label(xade::i18n::EN.agents.teams_tab_instructions)
         .click();
-    x.wait_for("the instructions editor", |ui| {
-        ui.query_by_label(xade::i18n::EN.agents.teams_instructions_field)
-            .is_some()
-    });
+    x.settle();
     x.fill(
         xade::i18n::EN.agents.teams_instructions_field,
         "#fake-model-1 leads.",
     );
-    x.press(Modifiers::COMMAND, Key::S);
+    x.ui.get_by_label(xade::i18n::EN.agents.teams_save).click();
+    x.wait_for("the saved team", |ui| {
+        ui.query_by_label("New team (unsaved)").is_none()
+    });
     x.wait_until("the instructions on disk", |x| {
         x.team_files("instructions.md") == ["#fake-model-1 leads."]
     });
@@ -106,6 +103,122 @@ fn a_team_is_composed_started_and_copied() {
         ["#fake-model-1 leads.", "#fake-model-1 leads."]
     );
     assert_eq!(x.team_memories(), ["## Style\nBe terse."; 2]);
+
+    // The dialog starts the selected team at once.
+    let start = icons::with(icons::NEW_SESSION, xade::i18n::EN.agents.teams_start);
+    x.ui.get_by_label(&start).click();
+    x.wait_for("the copy's window", |ui| {
+        ui.query_by_label(&icons::with(icons::MULTI, "Crew copy"))
+            .is_some()
+    });
+    assert!(x
+        .ui
+        .query_by_label(xade::i18n::EN.agents.teams_rename_field)
+        .is_none());
+}
+
+/// "Open in editor" asks about unsaved changes before it opens anything; the New Multi-Session
+/// draft under the dialog survives the trip to the editor, and Teams reopens on the team that was
+/// being edited.
+#[test]
+fn the_editor_button_keeps_the_new_multi_draft_and_the_team() {
+    let en = &xade::i18n::EN;
+    let mut x = Xade::start(&[("README.md", "hi")], [1280.0, 800.0]);
+    x.ui.get_by_label(icons::MENU).click();
+    x.settle();
+    x.ui.get_by_label(&icons::with(icons::MULTI, en.windows.menu_teams))
+        .click();
+    x.settle();
+    // Two teams, so the one being edited is not merely the first.
+    for name in ["Alpha", "Beta"] {
+        x.ui.get_by_label(&icons::with(icons::PLUS, en.agents.teams_new))
+            .click();
+        x.settle();
+        x.fill(en.agents.teams_name_field, name);
+        x.ui.get_by_label(en.agents.teams_save).click();
+        x.wait_for("the saved team", |ui| {
+            ui.query_by_label(en.agents.teams_new_unsaved).is_none()
+        });
+    }
+    x.ui.get_by_label(en.agents.teams_tab_instructions).click();
+    x.wait_for("the instructions editor", |ui| {
+        ui.query_by_label(en.agents.teams_instructions_field)
+            .is_some()
+    });
+    x.fill(en.agents.teams_instructions_field, "Beta leads.");
+    x.press(Modifiers::COMMAND, Key::S);
+    x.wait_until("the instructions on disk", |x| {
+        x.team_files("instructions.md") == ["Beta leads."]
+    });
+    x.ui.get_by_label(en.app.dialog_close).click();
+    x.settle();
+
+    x.ui.get_by_label(en.windows.top_multi).click();
+    x.settle();
+    x.ui.get_by_role_and_label(Role::TextInput, en.windows.mm_title_label)
+        .click();
+    x.settle();
+    x.type_text("Kept draft");
+    x.ui.get_by_label(en.windows.mm_manage).click();
+    x.settle();
+    x.ui.get_by_label("Beta").click();
+    x.wait_for("Beta in the dialog", |ui| {
+        ui.query_by_label(en.agents.teams_rename_field)
+            .is_some_and(|n| n.value().as_deref() == Some("Beta"))
+    });
+    // Unsaved memory: the editor waits for a choice, and the draft is still there.
+    x.ui.get_by_label(en.agents.teams_tab_memory).click();
+    x.wait_for("the memory", |ui| {
+        ui.query_by_label(en.agents.teams_memory_field).is_some()
+    });
+    x.fill(en.agents.teams_memory_field, "unsaved");
+    x.ui.get_by_label(en.agents.teams_tab_instructions).click();
+    x.wait_for("the instructions", |ui| {
+        ui.query_by_label(en.agents.teams_instructions_field)
+            .is_some()
+    });
+    let open = icons::with(icons::EXTERNAL_LINK, en.agents.teams_open_editor);
+    x.ui.get_by_label(&open).click();
+    x.settle();
+    assert!(x.ui.query_by_label(en.agents.teams_unsaved).is_some());
+    assert!(
+        x.ui.query_by_role_and_label(Role::TextInput, en.windows.mm_title_label)
+            .is_some_and(|n| n.value().as_deref() == Some("Kept draft")),
+        "the draft went before anything was chosen"
+    );
+    x.ui.get_by_label(en.agents.teams_discard).click();
+    x.wait_up_to(
+        std::time::Duration::from_secs(30),
+        "instructions.md in an editor",
+        |ui| editor_text(ui, "Beta leads.").is_some(),
+    );
+    assert!(x.ui.query_by_label(en.agents.teams_rename_field).is_none());
+
+    x.ui.get_by_label(en.windows.top_multi).click();
+    x.settle();
+    assert!(
+        x.ui.query_by_role_and_label(Role::TextInput, en.windows.mm_title_label)
+            .is_some_and(|n| n.value().as_deref() == Some("Kept draft")),
+        "the New Multi-Session draft was lost"
+    );
+    x.ui.get_by_label(en.windows.mm_manage).click();
+    x.settle();
+    assert_eq!(
+        x.ui.get_by_label(en.agents.teams_rename_field)
+            .value()
+            .as_deref(),
+        Some("Beta"),
+        "Teams reopened on another team"
+    );
+}
+
+/// The text box holding `text`.
+fn editor_text<'a>(
+    ui: &'a egui_kittest::Harness<'static, xade::App>,
+    text: &str,
+) -> Option<egui_kittest::Node<'a>> {
+    ui.query_all_by_role(Role::MultilineTextInput)
+        .find(|n| n.value().is_some_and(|v| v.contains(text)))
 }
 
 /// A one-off saved from its header takes `/remember -t` at once; deleting the team leaves the
@@ -129,6 +242,17 @@ fn a_running_team_is_saved_and_then_deleted() {
     x.press(Modifiers::NONE, Key::Enter);
     let keepers_menu = icons::with(icons::MULTI, "Keepers");
     x.wait_for("the badge", |ui| ui.query_by_label(&keepers_menu).is_some());
+    // Just saved, the session has nothing to save back to the team.
+    x.ui.get_by_label(&keepers_menu).click();
+    x.settle();
+    assert!(
+        x.ui.get_by_label(xade::i18n::EN.windows.multi_save_to_team)
+            .accesskit_node()
+            .is_disabled(),
+        "saving to the team is on with nothing changed"
+    );
+    x.ui.get_by_label(&keepers_menu).click();
+    x.settle();
     x.write_where(
         xade::i18n::EN.windows.multi_tab_team,
         "/remember -t lead: first",

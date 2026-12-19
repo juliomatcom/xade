@@ -826,7 +826,7 @@
       },
       "update": {
         "what": "Aktualizuj",
-        "how": "Aktualizuj zespół w menu nagłówka sesji uruchomionej z zespołu zapisuje członków tej sesji i ich poziomy myślenia w zespole."
+        "how": "Zapisz zmiany sesji w zespole w menu nagłówka sesji uruchomionej z zespołu zapisuje członków tej sesji i ich poziomy myślenia w zespole."
       },
       "copy": {
         "what": "Kopiuj",
@@ -860,7 +860,7 @@
       },
       "copy": {
         "title": "Aktualizuj lub kopiuj",
-        "text": "Aktualizuj zespół zapisuje członków i poziomy myślenia tej sesji w zespole. Kopiuj jako nowy zespół tworzy drugi zespół ze składu tej sesji, z instrukcjami i pamięcią zespołu, a sesja pozostaje powiązana z oryginałem."
+        "text": "Zapisz zmiany sesji w zespole zapisuje członków i poziomy myślenia tej sesji w zespole. Kopiuj jako nowy zespół tworzy drugi zespół ze składu tej sesji, z instrukcjami i pamięcią zespołu, a sesja pozostaje powiązana z oryginałem."
       },
       "direct": {
         "title": "Rozmowa z jednym członkiem zespołu",
@@ -885,7 +885,7 @@
         },
         "thinking": {
           "item": "Poziom myślenia",
-          "note": "Zachowywany dla każdego członka. Aktualizuj zespół zapisuje poziomy używane teraz w tej sesji."
+          "note": "Zachowywany dla każdego członka. Zapisz zmiany sesji w zespole zapisuje poziomy używane teraz w tej sesji."
         },
         "instructions": {
           "item": "instructions.md",

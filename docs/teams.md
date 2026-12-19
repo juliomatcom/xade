@@ -18,13 +18,15 @@ Two teams may share a name. Each team has its own id, so the name is only a labe
 
 Open the New Multi-Session dialog and pick the team in the **Team:** dropdown. Its members fill the rows. You can still change them before you start.
 
-Starting with changes keeps the link to the team, but does not change the saved team. To save your changes, use **Update team** in the session's header menu.
+Or click **Start a session** at the bottom right of the Teams dialog: the selected team starts at once in the selected workspace (its name shows on hover).
+
+Starting with changes keeps the link to the team, but does not change the saved team. To save your changes, use **Save session changes to team** in the session's header menu.
 
 A member whose provider or model is no longer available is kept as saved and marked. **Start** stays off until you replace it.
 
 ## Handles
 
-Each member gets a handle made from its model and its place in the saved order, such as `#opus-1`, `#sonnet-1` or `#opus-2`. The dialogs show each member's handle, and you rename it in the Teams dialog only: type a name in the handle field of the **Members** tab (for example `#ada`; blank keeps the generated one). Names use letters, digits, `-` and `_`, up to 24 characters, and a repeated name gets a number. The New Multi-Session dialog shows the saved names but does not edit them. A running team keeps the handles it started with. Use it to address a member in a message (`#opus-1: plan this`), and in instructions (`#opus-1 leads`). Members can also message each other directly with `<broadcast to="#handle">`, so instructions can say who talks to whom; see [Multi-Session](multi-session.md#how-the-models-talk).
+Each member gets a handle made from its model and its place in the saved order, such as `#opus-1`, `#sonnet-1` or `#opus-2`. The dialogs show each member's handle, and you rename it in the Teams dialog only: click the handle field at the start of a row in the **Members** tab (a boxed field after a `#`, with a pencil while it is blank) and type a name (for example `ada`; blank keeps the generated one, shown in grey). Names use letters, digits, `-` and `_`, up to 24 characters, and a repeated name gets a number. The New Multi-Session dialog shows the saved names but does not edit them. A running team keeps the handles it started with. Use it to address a member in a message (`#opus-1: plan this`), and in instructions (`#opus-1 leads`). Members can also message each other directly with `<broadcast to="#handle">`, so instructions can say who talks to whom; see [Multi-Session](multi-session.md#how-the-models-talk).
 
 ## The Teams dialog
 
@@ -40,9 +42,13 @@ Unsaved changes are asked about before you leave.
 
 `instructions.md` is text you write. Xade Code sends it once, at the top of each member's first prompt in a new team session. This happens whether shared memory is on or off. A blank file sends nothing. There is no size cap.
 
+- The chips above the editor pick what you edit: **Everyone** for the part all members read, or a member's handle for a block only that member reads, after the part for everyone. In the file, a line that is exactly `[#handle]` starts that member's block, and the text before the first such line is for everyone; a file without one is all for everyone. A `[#handle]` line inside a code block is plain text.
+- A block follows its member: renaming or removing a member in **Members** moves or removes its block, and **Save** writes the members and the instructions together. A block whose handle no member has shows in the warning color and is sent to nobody.
+- Generated handles depend on a member's place in the roster, so name a member that has a block of its own.
 - Edits apply only to team sessions started afterwards. Running and resumed sessions are never sent anything new, which keeps provider prompt caches intact.
 - Save with **Save** or Cmd+S (Ctrl+S off macOS). **Open in editor** opens the file in your editor.
-- If the file changed on disk after Xade Code loaded it, choose **Reload** or **Overwrite**.
+- A new team's instructions can be written before its first save; that **Save** writes the team and its instructions together. **Open in editor** and **Memory** wait until the team is saved.
+- If the file changed on disk after Xade Code loaded it, choose **Reload** or **Overwrite**; Reload also drops unsaved member edits.
 - Xade Code has no tag or command that lets a model change `instructions.md`. A CLI's own file tools could still edit it if you allow that.
 
 ## Team memory
@@ -56,7 +62,7 @@ Team memory is part of [Shared Memory](settings.md#shared-memory). It uses the s
 ## Update, copy and rename
 
 - **Edit team** (session header menu) opens the Teams dialog on that team.
-- **Update team** (session header menu) saves this session's members and thinking levels to the team.
+- **Save session changes to team** (session header menu) saves this session's models, names and thinking levels to the team, and the header says **Team saved** for a few seconds. It is off (hover says "No changes to save") while the session matches the team; a blank name and the handle it generates count as the same.
 - **Copy as new team** (session header menu) makes a new team from this session's roster, with the team's instructions and memory. The session stays linked to the original.
 - **Copy** in the Teams dialog makes a copy of the selected team.
 - To rename a team, edit its name in the Teams dialog.

@@ -314,19 +314,42 @@ impl App {
     pub fn open_multi_create(&mut self) {
         // Another Xade Code window may have saved teams since the list was read.
         self.list_teams();
-        let Some(ws_id) = self.home.scope else {
+        // Left for an editor from the Teams dialog: the draft comes back as it was.
+        if let Some(parked) = self.multi_create_parked.take() {
+            self.multi_create = Some(parked);
             return;
-        };
-        let Some(cwd) = self
+        }
+        self.multi_create = self.new_multi_draft();
+    }
+
+    /// A New Multi-Session draft for the selected workspace; `None` without one that is open, or
+    /// without a provider.
+    fn new_multi_draft(&self) -> Option<MultiCreateState> {
+        let ws_id = self.home.scope?;
+        let ws = self
             .home
             .workspaces
             .iter()
-            .find(|w| w.id == ws_id && w.is_open)
-            .map(|w| w.root_path.clone())
-        else {
-            return;
+            .find(|w| w.id == ws_id && w.is_open)?;
+        MultiCreateState::default_for(self, ws_id, ws.root_path.clone())
+    }
+
+    /// Starts a session of a saved team in the selected workspace, or as the "New Multi-Session"
+    /// dialog under Teams says (its workspace and title). Returns false, saying why, when it
+    /// cannot start.
+    pub(crate) fn start_team(&mut self, team: &SavedTeam) -> bool {
+        let Some(mut dialog) = self.multi_create.take().or_else(|| self.new_multi_draft()) else {
+            let t = &crate::i18n::t().app;
+            self.warn(if self.selectable_providers().is_empty() {
+                t.warn_no_provider
+            } else {
+                t.warn_select_workspace
+            });
+            return false;
         };
-        self.multi_create = MultiCreateState::default_for(self, ws_id, cwd);
+        dialog.pick(Some(team));
+        self.start_multi(dialog);
+        true
     }
 
     /// Opens the multi-session dialog pre-filled from an existing single session.

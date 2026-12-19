@@ -34,8 +34,6 @@ pub struct Strings {
     pub teams_tab_instructions: &'static str,
     /// Memory tab.
     pub teams_tab_memory: &'static str,
-    /// Label of the new team name field.
-    pub teams_name_label: &'static str,
     /// Hint of the new team name field.
     pub teams_name_hint: &'static str,
     /// Accessible name of the new team name field.
@@ -66,10 +64,19 @@ pub struct Strings {
     pub teams_instructions_hint: &'static str,
     /// Accessible name of the team instructions editor.
     pub teams_instructions_field: &'static str,
+    /// The chip of the part of the instructions every member reads.
+    pub teams_instructions_everyone: &'static str,
+    /// Hint of the empty block of one member, with its handle.
+    pub teams_instructions_member_hint: fn(&str) -> String,
+    /// A block whose handle no member has: its chip's tip and its empty editor's hint.
+    pub teams_instructions_orphan: &'static str,
     /// Button that opens the file in the editor.
     pub teams_open_editor: &'static str,
     /// Tooltip of the disabled open button.
     pub teams_save_first: &'static str,
+    /// Starts a session of the selected team, and its tip with the workspace it starts in.
+    pub teams_start: &'static str,
+    pub teams_start_tip: fn(&str) -> String,
     /// Note beside the instructions buttons.
     pub teams_instructions_note: &'static str,
     /// Warning when the team memory changed on disk.
@@ -319,13 +326,12 @@ pub const EN: Strings = Strings {
     teams_tab_members: "Members",
     teams_tab_instructions: "Instructions",
     teams_tab_memory: "Memory",
-    teams_name_label: "Name:",
     teams_name_hint: "What to call this team",
     teams_name_field: "New team name",
     teams_member_unavailable: "Not available here: it is kept as saved until you replace it.",
     teams_add_model: "Add model",
     teams_save: "Save",
-    teams_handles_note: "Handles follow this order. Auto mode is chosen for each session and is not saved.",
+    teams_handles_note: "Type in a handle to name a member (for example #leader); blank keeps the generated one. Auto mode is chosen per session and is not saved.",
     teams_retry: "Retry",
     teams_loading: "Loading the team",
     teams_instructions_conflict: "instructions.md changed since it was opened here.",
@@ -335,8 +341,15 @@ pub const EN: Strings = Strings {
     teams_overwrite_hint: "Replace the file with what is typed here",
     teams_instructions_hint: "Who does what, who leads, how to work together.\nFor example: #opus-1 leads and reviews; #sonnet-1 implements.",
     teams_instructions_field: "Team instructions",
+    teams_instructions_everyone: "Everyone",
+    teams_instructions_member_hint: |handle| {
+        format!("Only #{handle} reads this, after the part for everyone.")
+    },
+    teams_instructions_orphan: "No member has this handle, so nobody reads this part. Name a member after it, or clear it.",
     teams_open_editor: "Open in editor",
     teams_save_first: "Save first",
+    teams_start: "Start a session",
+    teams_start_tip: |workspace| format!("Start this team now in {workspace}"),
     teams_instructions_note: "Sent at the top of each member's first prompt: new sessions only.",
     teams_memory_conflict: "Team memory changed since it was opened here.",
     teams_memory_over: |used, cap| format!("{used:.1} / {cap:.0} KB \u{b7} over the 4 KB cap — text past 4 KB is truncated on turn 1"),

@@ -339,11 +339,13 @@ impl Actor {
         }
     }
 
-    /// The saved team's `[Team Instructions]` note, whether shared memory is on or not.
+    /// The saved team's `[Team Instructions]` note, whether shared memory is on or not: the part
+    /// for everyone and this member's own block, found by its handle.
     async fn team_instructions(&self) -> Option<String> {
         let (teams, id) = (self.teams.clone()?, self.saved_team.as_ref()?.id);
+        let handle = self.session.agent_handle.as_deref();
         let error = match tokio::task::spawn_blocking(move || teams.read_instructions(id)).await {
-            Ok(Ok((text, _))) => return format_team_instructions(&text),
+            Ok(Ok((text, _))) => return format_team_instructions(&text, handle),
             // Deleted since: the session is a one-off now.
             Ok(Err(TeamStoreError::NotFound)) => return None,
             Ok(Err(e)) => e.to_string(),

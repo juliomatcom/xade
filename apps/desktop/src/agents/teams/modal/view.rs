@@ -29,6 +29,9 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
     let Some(mut modal) = app.teams_modal.take() else {
         return;
     };
+    if modal.selected.is_some() {
+        app.last_team = modal.selected;
+    }
     let mut actions = Vec::new();
     let t = &crate::i18n::t().agents;
     let response = crate::ui::modal(ctx, egui::Id::unique("teams_modal")).show(ctx, |ui| {
@@ -52,10 +55,10 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                 });
             });
         });
-        if modal.leaving.is_some() {
-            ui.add_space(8.0);
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.spacing_mut().button_padding += egui::vec2(3.0, 2.0);
+        ui.add_space(8.0);
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            ui.spacing_mut().button_padding += egui::vec2(3.0, 2.0);
+            if modal.leaving.is_some() {
                 if ui.button(t.teams_keep_editing).clicked() {
                     actions.push(Action::KeepEditing);
                 }
@@ -63,8 +66,38 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                     actions.push(Action::Discard);
                 }
                 ui.label(RichText::new(t.teams_unsaved).color(theme::warn()));
-            });
-        }
+            } else {
+                let button =
+                    controls::primary_button(icons::with(icons::NEW_SESSION, t.teams_start));
+                let team = modal.saved(&app.saved_teams);
+                let providers = app.selectable_providers();
+                let can_start = team.is_some_and(|team| {
+                    team.members
+                        .iter()
+                        .all(|m| modal::usable(app, &providers, m.provider_id, &m.model_id))
+                });
+                let workspace = app
+                    .multi_create
+                    .as_ref()
+                    .map(|dialog| dialog.workspace_id)
+                    .or(app.home.scope)
+                    .map(|id| app.workspace_name(id));
+                let off = if team.is_some() {
+                    crate::i18n::t().windows.mm_unavailable
+                } else {
+                    t.teams_save_first
+                };
+                let mut start = ui
+                    .add_enabled(can_start, button)
+                    .on_disabled_hover_text(off);
+                if let Some(workspace) = workspace {
+                    start = start.on_hover_text((t.teams_start_tip)(&workspace));
+                }
+                if start.clicked() {
+                    actions.push(Action::Go(Leave::Start));
+                }
+            }
+        });
     });
     if response.should_close() {
         actions.push(Action::Go(Leave::Close));
@@ -220,11 +253,20 @@ pub(super) fn detail(
             if edit.lost_focus() {
                 actions.push(Action::Rename);
             }
-        } else {
+        } else if let Some(form) = modal.form.as_mut() {
+            // Above the tabs, so the name shows while the instructions are written.
             ui.label(
                 RichText::new(t.teams_new_heading)
                     .strong()
                     .color(theme::accent()),
+            );
+            named(
+                ui.add(
+                    egui::TextEdit::singleline(&mut form.name)
+                        .hint_text(t.teams_name_hint)
+                        .desired_width(260.0),
+                ),
+                t.teams_name_field,
             );
         }
     });
@@ -235,8 +277,8 @@ pub(super) fn detail(
             (Tab::Instructions, t.teams_tab_instructions),
             (Tab::Memory, t.teams_tab_memory),
         ] {
-            // A new team has no files until it is saved.
-            let enabled = saved || tab == Tab::Members;
+            // A new team's instructions are saved with it; its memory waits for the team.
+            let enabled = saved || tab != Tab::Memory;
             let button = egui::Button::selectable(modal.tab() == tab, label);
             if ui.add_enabled(enabled, button).clicked() {
                 modal.tab = Some(tab);
@@ -246,7 +288,7 @@ pub(super) fn detail(
     ui.separator();
     match modal.tab() {
         Tab::Members => members(app, ui, modal, actions),
-        Tab::Instructions => instructions(ui, modal, actions),
+        Tab::Instructions => instructions(app, ui, modal, actions),
         Tab::Memory => memory(ui, modal, actions),
     }
 }
@@ -258,25 +300,10 @@ pub(super) fn members(
     actions: &mut Vec<Action>,
 ) {
     let t = &crate::i18n::t().agents;
-    let dirty = modal.members_dirty(&app.saved_teams);
-    let new = modal.selected.is_none();
+    let can_save = modal.can_save(&app.saved_teams);
     let Some(form) = modal.form.as_mut() else {
         return;
     };
-    if new {
-        ui.horizontal(|ui| {
-            ui.label(t.teams_name_label);
-            named(
-                ui.add(
-                    egui::TextEdit::singleline(&mut form.name)
-                        .hint_text(t.teams_name_hint)
-                        .desired_width(f32::INFINITY),
-                ),
-                t.teams_name_field,
-            );
-        });
-        ui.add_space(6.0);
-    }
     let providers = app.selectable_providers();
     let show_provider = providers.len() > 1
         || form
@@ -287,9 +314,20 @@ pub(super) fn members(
     let handles = crate::agents::teams::member_handles(&form.members);
     let can_remove = form.members.len() > 1;
     let mut remove = None;
+    let titles = modal::roster_header(ui, columns);
+    // The note under the rows may wrap; its lines come out of the rows' room, not the dialog's.
+    let note = egui::WidgetText::from(muted(t.teams_handles_note))
+        .into_galley(
+            ui,
+            Some(egui::TextWrapMode::Wrap),
+            ui.available_width(),
+            egui::TextStyle::Body,
+        )
+        .size()
+        .y;
     egui::ScrollArea::vertical()
         .id_salt("team_members")
-        .max_height(BODY_HEIGHT - 180.0)
+        .max_height(BODY_HEIGHT - 166.0 - titles - note)
         .auto_shrink([false, true])
         .show(ui, |ui| {
             for (i, member) in form.members.iter_mut().enumerate() {
@@ -321,6 +359,10 @@ pub(super) fn members(
         });
     if let Some(i) = remove {
         form.members.remove(i);
+        // Its instructions go with it; the others stay with their members.
+        if let Some(doc) = modal.instructions.as_mut() {
+            doc.remove_row(i);
+        }
     }
     ui.horizontal(|ui| {
         if ui
@@ -341,12 +383,11 @@ pub(super) fn members(
                 });
             }
         }
-        let valid = xade_core::validate_team(form).is_ok();
         if ui
-            .add_enabled(dirty && valid, controls::primary_button(t.teams_save))
+            .add_enabled(can_save, controls::primary_button(t.teams_save))
             .clicked()
         {
-            actions.push(Action::SaveMembers);
+            actions.push(Action::Save { overwrite: false });
         }
     });
     ui.add_space(4.0);
@@ -363,8 +404,23 @@ pub(super) fn show_detail_error(ui: &mut egui::Ui, message: &str, actions: &mut 
     }
 }
 
-pub(super) fn instructions(ui: &mut egui::Ui, modal: &mut TeamsModal, actions: &mut Vec<Action>) {
+/// One chip of the row that picks the part of the instructions shown.
+fn part_chip(ui: &mut egui::Ui, shown: bool, label: RichText) -> egui::Response {
+    ui.add(egui::Button::selectable(shown, label))
+}
+
+pub(super) fn instructions(
+    app: &App,
+    ui: &mut egui::Ui,
+    modal: &mut TeamsModal,
+    actions: &mut Vec<Action>,
+) {
     let t = &crate::i18n::t().agents;
+    let can_save = modal.can_save(&app.saved_teams);
+    let handles = modal.handles();
+    let dirty = modal.instructions_dirty();
+    // A new team's file exists once it is saved.
+    let on_disk = modal.selected.is_some();
     let Some(i) = modal.instructions.as_mut() else {
         if let Some(err) = &modal.detail_error {
             show_detail_error(ui, err, actions);
@@ -373,6 +429,7 @@ pub(super) fn instructions(ui: &mut egui::Ui, modal: &mut TeamsModal, actions: &
         }
         return;
     };
+    let top = ui.cursor().top();
     if i.conflict {
         ui.horizontal(|ui| {
             ui.label(RichText::new(t.teams_instructions_conflict).color(theme::warn()));
@@ -388,42 +445,72 @@ pub(super) fn instructions(ui: &mut egui::Ui, modal: &mut TeamsModal, actions: &
                 .on_hover_text(t.teams_overwrite_hint)
                 .clicked()
             {
-                actions.push(Action::SaveInstructions { overwrite: true });
+                actions.push(Action::Save { overwrite: true });
             }
         });
     }
+    // Everyone's part, then one block per member; a block whose handle no member has is kept but
+    // sent to nobody.
+    ui.horizontal_wrapped(|ui| {
+        let everyone = RichText::new(t.teams_instructions_everyone);
+        if part_chip(ui, i.part == Part::Everyone, everyone).clicked() {
+            i.part = Part::Everyone;
+        }
+        for (row, handle) in handles.iter().enumerate() {
+            let label = RichText::new(format!("#{handle}"));
+            if part_chip(ui, i.part == Part::Member(row), label).clicked() {
+                i.part = Part::Member(row);
+            }
+        }
+        for n in 0..i.orphans.len() {
+            let label = RichText::new(format!("#{}", i.orphans[n].0)).color(theme::warn());
+            let chip = part_chip(ui, i.part == Part::Orphan(n), label)
+                .on_hover_text(t.teams_instructions_orphan);
+            if chip.clicked() {
+                i.part = Part::Orphan(n);
+            }
+        }
+    });
+    ui.add_space(8.0);
+    let hint = match i.part {
+        Part::Member(row) => {
+            (t.teams_instructions_member_hint)(handles.get(row).map_or("", String::as_str))
+        }
+        Part::Orphan(_) => t.teams_instructions_orphan.to_string(),
+        Part::Everyone => t.teams_instructions_hint.to_string(),
+    };
+    // The chips may wrap; their lines come out of the editor's room, not the dialog's.
+    let above = ui.cursor().top() - top;
     egui::ScrollArea::vertical()
         .id_salt("team_instructions")
-        .max_height(BODY_HEIGHT - 150.0)
+        .max_height(BODY_HEIGHT - 150.0 - above)
         .auto_shrink([false, false])
         .show(ui, |ui| {
             named(
                 ui.add(
-                    egui::TextEdit::multiline(&mut i.text)
+                    egui::TextEdit::multiline(i.shown())
                         .font(egui::TextStyle::Monospace)
                         .desired_width(f32::INFINITY)
-                        .desired_rows(18)
-                        .hint_text(t.teams_instructions_hint),
+                        .desired_rows(16)
+                        .hint_text(hint),
                 ),
                 t.teams_instructions_field,
             );
         });
-    let dirty = i.text != i.saved;
     ui.horizontal(|ui| {
-        let can_save = dirty && i.saving.is_none() && !i.conflict;
         if ui
             .add_enabled(can_save, controls::primary_button(t.teams_save))
             .clicked()
         {
-            actions.push(Action::SaveInstructions { overwrite: false });
+            actions.push(Action::Save { overwrite: false });
         }
         let open = egui::Button::new(icons::with(icons::EXTERNAL_LINK, t.teams_open_editor));
         if ui
-            .add_enabled(!dirty, open)
+            .add_enabled(on_disk && !dirty, open)
             .on_disabled_hover_text(t.teams_save_first)
             .clicked()
         {
-            actions.push(Action::OpenInstructions);
+            actions.push(Action::Go(Leave::Editor(Doc::Instructions)));
         }
         ui.label(muted(t.teams_instructions_note));
     });
@@ -502,7 +589,7 @@ pub(super) fn memory(ui: &mut egui::Ui, modal: &mut TeamsModal, actions: &mut Ve
             .on_disabled_hover_text(t.teams_save_first)
             .clicked()
         {
-            actions.push(Action::OpenMemory);
+            actions.push(Action::Go(Leave::Editor(Doc::Memory)));
         }
         ui.label(muted(t.teams_memory_note));
     });
