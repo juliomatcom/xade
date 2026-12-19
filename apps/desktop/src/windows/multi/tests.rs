@@ -643,3 +643,40 @@ fn the_header_says_the_team_was_saved_for_a_few_seconds() {
     h.run();
     assert!(h.query_by_label(tw.multi_team_saved).is_none());
 }
+
+#[test]
+fn the_handle_popup_keeps_names_side_by_side_after_a_shorter_list() {
+    let state = (team_header().into_state().vm, vec!["flash".to_string()]);
+    let mut h = egui_kittest::Harness::builder()
+        .with_size([600.0, 300.0])
+        .with_context_setup(crate::settings::theme::apply)
+        .build_ui_state(
+            |ui, (vm, matches): &mut (MultiSessionVm, Vec<String>)| {
+                let input_box =
+                    egui::Rect::from_min_size(egui::pos2(20.0, 200.0), [500.0, 60.0].into());
+                input::handle_popup(ui, vm, matches, input_box);
+            },
+            state,
+        );
+    h.run();
+    // The picker showed one short match; the longer names that come back need more room.
+    let names = ["flash", "sonnet", "a-handle-of-24-characters"];
+    h.state_mut().1 = names.map(String::from).to_vec();
+    h.run();
+    let mut rows = Vec::new();
+    for clipped in &h.output().shapes {
+        if let egui::Shape::Text(t) = &clipped.shape {
+            rows.push((t.galley.text().to_string(), t.galley.rows.len(), t.pos));
+        }
+    }
+    let texts: Vec<_> = rows
+        .iter()
+        .map(|(t, lines, _)| (t.clone(), *lines))
+        .collect();
+    assert_eq!(texts, names.map(|n| (format!("#{n}"), 1)));
+    assert!(
+        rows.windows(2)
+            .all(|w| w[0].2.y == w[1].2.y && w[0].2.x < w[1].2.x),
+        "{rows:?}"
+    );
+}
