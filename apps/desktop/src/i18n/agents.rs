@@ -74,6 +74,9 @@ pub struct Strings {
     pub teams_open_editor: &'static str,
     /// Tooltip of the disabled open button.
     pub teams_save_first: &'static str,
+    /// Opens the New Multi-Session dialog on the selected team, and its tip.
+    pub teams_start: &'static str,
+    pub teams_start_tip: &'static str,
     /// Note beside the instructions buttons.
     pub teams_instructions_note: &'static str,
     /// Warning when the team memory changed on disk.
@@ -345,6 +348,8 @@ pub const EN: Strings = Strings {
     teams_instructions_orphan: "No member has this handle, so nobody reads this part. Name a member after it, or clear it.",
     teams_open_editor: "Open in editor",
     teams_save_first: "Save first",
+    teams_start: "Start a session",
+    teams_start_tip: "Open New Multi-Session with this team",
     teams_instructions_note: "Sent at the top of each member's first prompt: new sessions only.",
     teams_memory_conflict: "Team memory changed since it was opened here.",
     teams_memory_over: |used, cap| format!("{used:.1} / {cap:.0} KB \u{b7} over the 4 KB cap — text past 4 KB is truncated on turn 1"),

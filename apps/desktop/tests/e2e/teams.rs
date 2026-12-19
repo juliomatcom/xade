@@ -103,6 +103,20 @@ fn a_team_is_composed_started_and_copied() {
         ["#fake-model-1 leads.", "#fake-model-1 leads."]
     );
     assert_eq!(x.team_memories(), ["## Style\nBe terse."; 2]);
+
+    // The dialog hands the selected team to New Multi-Session.
+    let start = icons::with(icons::NEW_SESSION, xade::i18n::EN.agents.teams_start);
+    x.ui.get_by_label(&start).click();
+    x.settle();
+    assert!(x
+        .ui
+        .query_by_label(xade::i18n::EN.agents.teams_rename_field)
+        .is_none());
+    x.ui.get_by_label(xade::i18n::EN.windows.mm_start).click();
+    x.wait_for("the copy's window", |ui| {
+        ui.query_by_label(&icons::with(icons::MULTI, "Crew copy"))
+            .is_some()
+    });
 }
 
 /// "Open in editor" asks about unsaved changes before it opens anything; the New Multi-Session

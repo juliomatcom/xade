@@ -55,10 +55,10 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                 });
             });
         });
-        if modal.leaving.is_some() {
-            ui.add_space(8.0);
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.spacing_mut().button_padding += egui::vec2(3.0, 2.0);
+        ui.add_space(8.0);
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            ui.spacing_mut().button_padding += egui::vec2(3.0, 2.0);
+            if modal.leaving.is_some() {
                 if ui.button(t.teams_keep_editing).clicked() {
                     actions.push(Action::KeepEditing);
                 }
@@ -66,8 +66,19 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                     actions.push(Action::Discard);
                 }
                 ui.label(RichText::new(t.teams_unsaved).color(theme::warn()));
-            });
-        }
+            } else {
+                let start =
+                    controls::primary_button(icons::with(icons::NEW_SESSION, t.teams_start));
+                if ui
+                    .add_enabled(modal.saved(&app.saved_teams).is_some(), start)
+                    .on_hover_text(t.teams_start_tip)
+                    .on_disabled_hover_text(t.teams_save_first)
+                    .clicked()
+                {
+                    actions.push(Action::Go(Leave::Start));
+                }
+            }
+        });
     });
     if response.should_close() {
         actions.push(Action::Go(Leave::Close));

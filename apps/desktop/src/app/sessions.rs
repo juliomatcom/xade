@@ -319,19 +319,36 @@ impl App {
             self.multi_create = Some(parked);
             return;
         }
-        let Some(ws_id) = self.home.scope else {
-            return;
-        };
-        let Some(cwd) = self
+        self.multi_create = self.new_multi_draft();
+    }
+
+    /// A New Multi-Session draft for the selected workspace; `None` without one that is open, or
+    /// without a provider.
+    fn new_multi_draft(&self) -> Option<MultiCreateState> {
+        let ws_id = self.home.scope?;
+        let ws = self
             .home
             .workspaces
             .iter()
-            .find(|w| w.id == ws_id && w.is_open)
-            .map(|w| w.root_path.clone())
-        else {
-            return;
+            .find(|w| w.id == ws_id && w.is_open)?;
+        MultiCreateState::default_for(self, ws_id, ws.root_path.clone())
+    }
+
+    /// Opens the "New Multi-Session" dialog on a saved team, or picks the team in the one that is
+    /// open. Returns false, saying why, when it cannot open.
+    pub(crate) fn open_multi_create_for(&mut self, team: &SavedTeam) -> bool {
+        let Some(mut dialog) = self.multi_create.take().or_else(|| self.new_multi_draft()) else {
+            let t = &crate::i18n::t().app;
+            self.warn(if self.selectable_providers().is_empty() {
+                t.warn_no_provider
+            } else {
+                t.warn_select_workspace
+            });
+            return false;
         };
-        self.multi_create = MultiCreateState::default_for(self, ws_id, cwd);
+        dialog.pick(Some(team));
+        self.multi_create = Some(dialog);
+        true
     }
 
     /// Opens the multi-session dialog pre-filled from an existing single session.

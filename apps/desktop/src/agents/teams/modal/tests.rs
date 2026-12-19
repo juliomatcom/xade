@@ -271,3 +271,33 @@ fn a_member_row_reads_as_an_input_under_column_titles() {
     assert!(pencils.iter().all(|(_, r)| r.top() > title.bottom()));
     assert!(texts.iter().filter(|(t, _)| t == "#").count() >= 2);
 }
+
+#[test]
+fn starting_a_session_hands_the_saved_team_over_after_asking_about_changes() {
+    let (_rt, mut app, saved) = team_app(3);
+    app.open_teams(Some(saved.id), Tab::Members);
+    let mut modal = app.teams_modal.take().unwrap();
+    // Without a workspace the dialog stays, and the reason shows.
+    assert!(app.apply_team_action(&mut modal, Action::Go(Leave::Start)));
+    assert!(app.multi_create.is_none());
+
+    // Opened over a New Multi-Session dialog: that one takes the team and keeps its title.
+    app.multi_create = Some(crate::windows::multi::modal::MultiCreateState {
+        workspace_id: WorkspaceId::new(),
+        cwd: "/tmp".into(),
+        title: "Kept".into(),
+        rows: Vec::new(),
+        team: None,
+        save_as: String::new(),
+        source_session: None,
+    });
+    modal.form.as_mut().unwrap().members.pop();
+    assert!(app.apply_team_action(&mut modal, Action::Go(Leave::Start)));
+    assert!(modal.leaving.is_some(), "unsaved changes are asked about");
+    assert!(app.multi_create.as_ref().unwrap().team.is_none());
+
+    assert!(!app.apply_team_action(&mut modal, Action::Discard));
+    let dialog = app.multi_create.as_ref().unwrap();
+    assert_eq!((dialog.team, dialog.rows.len()), (Some(saved.id), 3));
+    assert_eq!(dialog.title, "Kept");
+}

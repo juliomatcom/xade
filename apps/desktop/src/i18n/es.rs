@@ -44,6 +44,8 @@ pub const ES: Strings = Strings {
         teams_instructions_orphan: "Ningún miembro tiene este alias, así que nadie lee esta parte. Asigna el alias a un miembro o borra el contenido.",
         teams_open_editor: "Abrir en el editor",
         teams_save_first: "Guardar primero",
+        teams_start: "Iniciar una sesión",
+        teams_start_tip: "Abre Nueva multisesión con este equipo",
         teams_instructions_note: "Se envían al inicio del primer prompt de cada miembro: solo en sesiones nuevas.",
         teams_memory_conflict: "La memoria del equipo cambió desde que se abrió aquí.",
         teams_memory_over: |used, cap| format!("{used:.1} / {cap:.0} KB \u{b7} supera el límite de 4 KB: el texto más allá de 4 KB se trunca en el primer turno"),

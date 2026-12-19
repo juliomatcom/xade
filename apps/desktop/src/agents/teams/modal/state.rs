@@ -184,6 +184,8 @@ pub(super) enum Leave {
     New,
     /// The dialogs make way for the editor showing the selected team's file.
     Editor(Doc),
+    /// The New Multi-Session dialog on the selected team.
+    Start,
 }
 
 /// What a click asks for; applied once the dialog has drawn.
@@ -586,6 +588,12 @@ impl App {
                     self.multi_create_parked = Some(draft);
                 }
                 return false;
+            }
+            Leave::Start => {
+                let Some(team) = modal.saved(&self.saved_teams).cloned() else {
+                    return true;
+                };
+                return !self.open_multi_create_for(&team);
             }
             Leave::Select(id) => {
                 if let Some(team) = self.saved_teams.iter().find(|t| t.id == id) {
