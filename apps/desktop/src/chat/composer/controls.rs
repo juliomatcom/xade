@@ -14,10 +14,12 @@ use crate::workspace::Env;
 /// Side of the CLI mark before the model picker.
 const CLI_MARK: f32 = 18.0;
 
+/// Width and height of the attach button's `+`.
+const PLUS_SIZE: f32 = 14.0;
+
 /// The `+` attach button shared by single-session and multi-session composers.
 pub(crate) fn attach_button(ui: &mut egui::Ui) -> bool {
-    // A big "+" in a normal button would stretch the row, so the glyph is painted inside a
-    // control-height ghost button.
+    // Two thin lines in a ghost button: a "+" glyph this big is too heavy.
     let (rect, resp) = ui.allocate_exact_size(
         egui::vec2(40.0, ui.spacing().interact_size.y * 4.0 / 3.0),
         egui::Sense::click(),
@@ -48,7 +50,10 @@ pub(crate) fn attach_button(ui: &mut egui::Ui) -> bool {
         } else {
             theme::text_muted()
         };
-        crate::ui::controls::paint_centered_glyph(ui, rect, "+", 26.0, color);
+        let stroke = egui::Stroke::new(1.5, color);
+        let (center, arm) = (rect.center(), PLUS_SIZE / 2.0);
+        painter.hline(center.x - arm..=center.x + arm, center.y, stroke);
+        painter.vline(center.x, center.y - arm..=center.y + arm, stroke);
     }
     resp.on_hover_text(crate::i18n::t().chat.composer_attach_tip)
         .clicked()
