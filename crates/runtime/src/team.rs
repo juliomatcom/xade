@@ -164,23 +164,47 @@ impl TeamStore {
     /// Creates or updates a team. The folder's slug stays as created so an open `instructions.md`
     /// editor tab is never invalidated by a rename.
     pub fn save(&self, team: &SavedTeam) -> Result<SavedTeam, TeamStoreError> {
-        let mut team = team.clone();
-        team.name = team.name.trim().to_string();
-        // A member's name is stored as the handle it makes; nothing usable leaves it blank.
-        for member in &mut team.members {
-            member.name = sanitize_handle(&member.name).unwrap_or_default();
-        }
-        validate_team(&team)?;
+        let team = cleaned(team)?;
         let _lock = self.lock()?;
-        let folder = match find_team(&self.teams_dir, team.id) {
-            Ok((current, _)) => current,
-            Err(TeamStoreError::NotFound) => {
-                self.teams_dir.join(team_dir_name(&team.name, team.id))
-            }
-            Err(e) => return Err(e),
-        };
-        write_roster(&folder, &team)?;
+        write_roster(&self.folder_of(&team)?, &team)?;
         Ok(team)
+    }
+
+    /// Saves the roster and replaces its instructions as one change, under one lock: nothing is
+    /// written when the team is invalid or the instructions no longer hash to `expected`. Their
+    /// blocks are named by handle, so the two go together when a member is renamed. Returns the
+    /// saved team and the instructions' new hash.
+    pub fn save_with_instructions(
+        &self,
+        team: &SavedTeam,
+        text: &str,
+        expected: Option<u64>,
+    ) -> Result<(SavedTeam, u64), TeamStoreError> {
+        let team = cleaned(team)?;
+        let _lock = self.lock()?;
+        let folder = self.folder_of(&team)?;
+        let path = folder.join(INSTRUCTIONS_FILE);
+        if let Some(expected) = expected {
+            if content_hash(&read_or_empty(&path)?) != expected {
+                return Err(TeamStoreError::Conflict);
+            }
+        }
+        std::fs::create_dir_all(&folder).map_err(io_at(&folder))?;
+        fsutil::replace(&path, text).map_err(io_at(&path))?;
+        // The roster goes last: a new team cut short is never listed.
+        write_roster(&folder, &team)?;
+        Ok((team, content_hash(text)))
+    }
+
+    /// The folder of `team`: its current one, else a new one named after it.
+    fn folder_of(&self, team: &SavedTeam) -> Result<PathBuf, TeamStoreError> {
+        match find_team(&self.teams_dir, team.id) {
+            Ok((current, _)) => Ok(current),
+            Err(TeamStoreError::NotFound) => {
+                Ok(self.teams_dir.join(team_dir_name(&team.name, team.id)))
+            }
+            Err(e) => Err(e),
+        }
     }
 
     /// A new team with `source`'s name (plus "copy"), roster (or `members_override`),
@@ -303,6 +327,18 @@ impl TeamStore {
         let path = self.memory_dir.join(crate::memory::LOCK_FILE);
         fsutil::lock(&path).map_err(io_at(&path))
     }
+}
+
+/// `team` as it is stored: a trimmed name and each member's name as the handle it makes (blank
+/// when nothing usable is left). Fails when the team is not valid.
+fn cleaned(team: &SavedTeam) -> Result<SavedTeam, TeamStoreError> {
+    let mut team = team.clone();
+    team.name = team.name.trim().to_string();
+    for member in &mut team.members {
+        member.name = sanitize_handle(&member.name).unwrap_or_default();
+    }
+    validate_team(&team)?;
+    Ok(team)
 }
 
 fn write_roster(folder: &Path, team: &SavedTeam) -> Result<(), TeamStoreError> {
@@ -465,6 +501,43 @@ mod tests {
                 MemoryRejectReason::NotASavedTeam
             ))
         ));
+    }
+
+    #[test]
+    fn a_roster_and_its_instructions_are_saved_together_or_not_at_all() {
+        let root = tempfile::tempdir().unwrap();
+        let store = TeamStore::new(root.path());
+        // A new team: both files at once.
+        let fresh = team("QA");
+        let (saved, hash) = store
+            .save_with_instructions(&fresh, "[#lead]\nReview.", None)
+            .unwrap();
+        assert_eq!(store.get(fresh.id).unwrap(), Some(saved.clone()));
+        assert_eq!(
+            store.read_instructions(fresh.id).unwrap(),
+            ("[#lead]\nReview.".to_string(), hash)
+        );
+        // A stale hash or an invalid team writes neither file.
+        let mut renamed = saved.clone();
+        renamed.members[0].name = "boss".into();
+        let nameless = SavedTeam {
+            name: " ".into(),
+            ..renamed.clone()
+        };
+        for (team, expected) in [(&renamed, Some(hash ^ 1)), (&nameless, Some(hash))] {
+            assert!(store
+                .save_with_instructions(team, "[#boss]\nReview.", expected)
+                .is_err());
+            assert_eq!(store.get(fresh.id).unwrap(), Some(saved.clone()));
+            let (text, _) = store.read_instructions(fresh.id).unwrap();
+            assert_eq!(text, "[#lead]\nReview.");
+        }
+        let (now, _) = store
+            .save_with_instructions(&renamed, "[#boss]\nReview.", Some(hash))
+            .unwrap();
+        assert_eq!(now.members[0].name, "boss");
+        let (text, _) = store.read_instructions(fresh.id).unwrap();
+        assert_eq!(text, "[#boss]\nReview.");
     }
 
     #[test]

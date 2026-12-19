@@ -140,9 +140,14 @@ impl App {
             });
         }
         // A roster the New dialog took from this team and left alone follows it.
-        if let (Some(dialog), Some(before)) = (&mut self.multi_create, &before) {
-            if dialog.team == Some(team.id) && !dialog.edits(before) {
-                dialog.pick(Some(&team));
+        if let Some(before) = &before {
+            for dialog in [&mut self.multi_create, &mut self.multi_create_parked]
+                .into_iter()
+                .flatten()
+            {
+                if dialog.team == Some(team.id) && !dialog.edits(before) {
+                    dialog.pick(Some(&team));
+                }
             }
         }
         for multi in self.multi_sessions.values_mut() {
@@ -241,7 +246,7 @@ impl App {
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
-    use xade_core::{Effort, ProviderId};
+    use xade_core::{Effort, ProviderId, WorkspaceId};
 
     #[test]
     fn handles_follow_roster_order() {
@@ -378,6 +383,50 @@ mod tests {
         app.on_teams_listed(vec![renamed.clone(), added]);
         assert_eq!(names(&app), ["delta", "epsilon"]);
         assert_eq!(app.saved_team(b.id), Some(&renamed));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_parked_new_dialog_follows_an_untouched_team_and_keeps_an_edited_one() {
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let dir = std::env::temp_dir().join(format!("xade-teams-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let ctx = egui::Context::default();
+        let mut app = App::for_test(&ctx, rt.handle().clone(), &dir.join("db"));
+        let before = SavedTeam {
+            id: TeamId::new(),
+            name: "QA".into(),
+            members: vec![SavedTeamMember {
+                provider_id: ProviderId::Claude,
+                model_id: "old".into(),
+                effort: Effort::Default,
+                name: String::new(),
+            }],
+        };
+        let mut after = before.clone();
+        after.members[0].model_id = "new".into();
+        for edited in [false, true] {
+            app.saved_teams = vec![before.clone()];
+            let mut dialog = crate::windows::multi::modal::MultiCreateState {
+                workspace_id: WorkspaceId::new(),
+                cwd: "/tmp".into(),
+                title: String::new(),
+                rows: team_specs(&before),
+                team: Some(before.id),
+                save_as: String::new(),
+                source_session: None,
+            };
+            if edited {
+                dialog.rows[0].model_id = "mine".into();
+            }
+            app.multi_create_parked = Some(dialog);
+            app.on_team_saved(after.clone());
+            let parked = app.multi_create_parked.as_ref().unwrap();
+            assert_eq!(
+                parked.rows[0].model_id == after.members[0].model_id,
+                !edited
+            );
+        }
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

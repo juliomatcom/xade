@@ -30,10 +30,10 @@ fn typing_survives_reports_and_a_conflict_waits_for_a_choice() {
     assert!(!modal.dirty(all));
 
     modal.on_detail(saved.id, "file".into(), 1, String::new(), 0);
-    modal.instructions.as_mut().unwrap().text = "typed".into();
+    modal.instructions.as_mut().unwrap().common = "typed".into();
     assert!(modal.dirty(all));
     modal.on_detail(saved.id, "reread".into(), 2, String::new(), 0);
-    assert_eq!(modal.instructions.as_ref().unwrap().text, "typed");
+    assert_eq!(modal.instructions.as_ref().unwrap().common, "typed");
 
     modal.instructions.as_mut().unwrap().saving = Some("typed".into());
     modal.on_instructions_conflict(saved.id);
@@ -44,7 +44,7 @@ fn typing_survives_reports_and_a_conflict_waits_for_a_choice() {
     assert!(!modal.dirty(all));
     // Another team's reports change nothing.
     modal.on_detail(TeamId::new(), "other".into(), 4, String::new(), 0);
-    assert_eq!(modal.instructions.as_ref().unwrap().text, "typed");
+    assert_eq!(modal.instructions.as_ref().unwrap().common, "typed");
 }
 
 #[test]
@@ -72,6 +72,132 @@ fn an_untouched_roster_follows_a_save_made_elsewhere_and_an_edited_one_stays() {
     assert_eq!(modal.selected, Some(after.id));
     modal.on_team_deleted(after.id, &[], &cmd);
     assert!(modal.selected.is_none() && modal.form.is_none());
+}
+
+#[test]
+fn a_block_follows_its_member_through_a_rename_and_a_removal() {
+    let mut saved = team("QA");
+    saved.members = vec![saved.members[0].clone(); 3];
+    let cmd = |_| {};
+    let mut modal = TeamsModal::default();
+    modal.select(&saved, &cmd);
+    let file = "All\n\n[#m-1]\nOne\n\n[#M-3]\nThree\n\n[#gone]\nOld";
+    modal.on_detail(saved.id, file.into(), 1, String::new(), 0);
+    let doc = modal.instructions.as_ref().unwrap();
+    assert_eq!(doc.orphans, [("gone".to_string(), "Old".to_string())]);
+    assert!(!modal.instructions_dirty());
+
+    // The first member gets a name; the second goes, so the third one's generated handle changes.
+    modal.form.as_mut().unwrap().members[0].name = "lead".into();
+    modal.form.as_mut().unwrap().members.remove(1);
+    modal.instructions.as_mut().unwrap().remove_row(1);
+    assert_eq!(modal.handles(), ["lead", "m-1"]);
+    let doc = modal.instructions.as_ref().unwrap();
+    assert_eq!(
+        doc.text(&modal.handles()),
+        "All\n\n[#lead]\nOne\n\n[#m-1]\nThree\n\n[#gone]\nOld"
+    );
+    assert!(modal.instructions_dirty());
+}
+
+#[test]
+fn a_second_editor_trip_keeps_the_parked_draft() {
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .unwrap();
+    let dir = std::env::temp_dir().join(format!("xade-teams-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let ctx = egui::Context::default();
+    let mut app = App::for_test(&ctx, rt.handle().clone(), &dir.join("workspace.db"));
+    let saved = team("QA");
+    app.saved_teams = vec![saved.clone()];
+    app.multi_create_parked = Some(crate::windows::multi::modal::MultiCreateState {
+        workspace_id: xade_core::WorkspaceId::new(),
+        cwd: "/tmp".into(),
+        title: "Kept".into(),
+        rows: Vec::new(),
+        team: None,
+        save_as: String::new(),
+        source_session: None,
+    });
+    app.open_teams(Some(saved.id), Tab::Instructions);
+    let mut modal = app.teams_modal.take().unwrap();
+    app.leave_team(&mut modal, Leave::Editor(Doc::Instructions));
+    assert!(
+        app.multi_create_parked.is_some(),
+        "the parked draft was dropped"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+fn team_app(members: usize) -> (tokio::runtime::Runtime, App, SavedTeam) {
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .unwrap();
+    let dir = std::env::temp_dir().join(format!("xade-teams-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let ctx = egui::Context::default();
+    let mut app = App::for_test(&ctx, rt.handle().clone(), &dir.join("workspace.db"));
+    let mut saved = team("QA");
+    saved.members = vec![saved.members[0].clone(); members];
+    app.saved_teams = vec![saved.clone()];
+    (rt, app, saved)
+}
+
+#[test]
+fn a_conflict_shows_on_the_instructions_tab() {
+    let (_rt, mut app, saved) = team_app(2);
+    app.open_teams(Some(saved.id), Tab::Members);
+    let mut modal = app.teams_modal.take().unwrap();
+    modal.on_detail(saved.id, "[#m-1]\nOne".into(), 1, String::new(), 0);
+    modal.form.as_mut().unwrap().members[0].name = "lead".into();
+    app.apply_team_action(&mut modal, Action::Save { overwrite: false });
+    modal.on_instructions_conflict(saved.id);
+    assert!(!modal.can_save(&app.saved_teams));
+    assert_eq!(
+        modal.tab(),
+        Tab::Instructions,
+        "Save is off and nothing says why"
+    );
+}
+
+#[test]
+fn reload_after_removal_restores_the_saved_roster_and_blocks() {
+    let (_rt, mut app, saved) = team_app(2);
+    app.open_teams(Some(saved.id), Tab::Members);
+    let mut modal = app.teams_modal.take().unwrap();
+    let file = "[#m-1]\nOne\n\n[#m-2]\nTwo";
+    modal.on_detail(saved.id, file.into(), 1, String::new(), 0);
+    modal.form.as_mut().unwrap().members.remove(0);
+    modal.instructions.as_mut().unwrap().remove_row(0);
+    app.apply_team_action(&mut modal, Action::Reload);
+    modal.on_detail(saved.id, file.into(), 2, String::new(), 0);
+    assert_eq!(modal.tab(), Tab::Members);
+    assert_eq!(modal.form.as_ref().unwrap().members.len(), 2);
+    assert_eq!(modal.instructions.as_ref().unwrap().blocks, ["One", "Two"]);
+}
+
+#[test]
+fn reload_after_a_rename_drops_the_pending_rename() {
+    let (_rt, mut app, saved) = team_app(2);
+    app.open_teams(Some(saved.id), Tab::Members);
+    let mut modal = app.teams_modal.take().unwrap();
+    modal.on_detail(saved.id, "All\n\n[#m-1]\nOne".into(), 1, String::new(), 0);
+    modal.form.as_mut().unwrap().members[0].name = "lead".into();
+    app.apply_team_action(&mut modal, Action::Save { overwrite: false });
+    modal.on_instructions_conflict(saved.id);
+    app.apply_team_action(&mut modal, Action::Reload);
+    modal.on_detail(saved.id, "All!\n\n[#m-1]\nOne".into(), 2, String::new(), 0);
+    let form = modal.form.as_ref().unwrap();
+    assert_eq!(form.members[0].name, "");
+    let doc = modal.instructions.as_ref().unwrap();
+    assert!(
+        doc.orphans.is_empty(),
+        "orphaned: {:?} handles {:?}",
+        doc.orphans,
+        modal.handles()
+    );
+    assert_eq!(doc.blocks, ["One", ""]);
 }
 
 /// Every text a frame of the dialog paints, with its rect, for a saved team of `members`.

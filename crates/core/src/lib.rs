@@ -38,5 +38,6 @@ pub use schedule::{
     ScheduleValidationError, ScheduledTask, ALL_DAYS, MIN_INTERVAL_MINUTES, SCHEDULED_PREAMBLE,
 };
 pub use team::{
-    format_team_instructions, validate_team, SavedTeam, SavedTeamMember, TeamValidationError,
+    format_team_instructions, join_team_instructions, split_team_instructions, validate_team,
+    SavedTeam, SavedTeamMember, TeamInstructions, TeamValidationError,
 };

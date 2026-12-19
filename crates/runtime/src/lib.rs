@@ -218,6 +218,14 @@ pub enum ManagerCmd {
         multi_id: MultiSessionId,
         team_id: TeamId,
     },
+    /// Creates or updates a saved team and replaces its `instructions.md` as one change, unless
+    /// the file changed since `expected_hash` was read: then nothing is written. Replies with
+    /// `TeamSaved` and `TeamInstructionsSaved`, or `TeamInstructionsConflict`.
+    SaveTeamWithInstructions {
+        team: SavedTeam,
+        text: String,
+        expected_hash: Option<u64>,
+    },
     /// Replies with `TeamDetailLoaded`.
     ReadTeamDetail(TeamId),
     /// Replaces a team's `instructions.md` unless it changed since `expected_hash` was read.

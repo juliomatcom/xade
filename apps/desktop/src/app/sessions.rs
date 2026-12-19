@@ -314,6 +314,11 @@ impl App {
     pub fn open_multi_create(&mut self) {
         // Another Xade Code window may have saved teams since the list was read.
         self.list_teams();
+        // Left for an editor from the Teams dialog: the draft comes back as it was.
+        if let Some(parked) = self.multi_create_parked.take() {
+            self.multi_create = Some(parked);
+            return;
+        }
         let Some(ws_id) = self.home.scope else {
             return;
         };

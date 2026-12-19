@@ -590,7 +590,11 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                 egui::TextEdit::singleline(&mut st.title)
                     .hint_text(tw.mm_title_hint)
                     .desired_width(f32::INFINITY),
-            );
+            )
+            // Its hint is not a name.
+            .widget_info(|| {
+                egui::WidgetInfo::labeled(egui::Role::TextInput, true, tw.mm_title_label)
+            });
         });
         ui.add_space(12.0);
         ui.label(RichText::new(tw.mm_members).strong());
