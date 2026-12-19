@@ -17,28 +17,51 @@ fn sort_key(team: &SavedTeam) -> (String, uuid::Uuid) {
 }
 
 /// A multi-session's members as a team would save them, in roster order. Auto mode stays out.
+/// A name is kept only when the user chose it: `saved` (the team's roster, when there is one)
+/// says which names were chosen, and any other member whose live handle is not the generated one
+/// (a collision shifted it) gets that handle as its name, so the saved roster reproduces it.
 pub fn live_roster(
     member_ids: &[SessionId],
     members: &HashMap<SessionId, SessionVm>,
+    saved: Option<&[SavedTeamMember]>,
 ) -> Vec<SavedTeamMember> {
     let vms: Vec<&SessionVm> = member_ids.iter().filter_map(|id| members.get(id)).collect();
-    let models: Vec<&str> = vms.iter().map(|vm| vm.session.model_id.as_str()).collect();
-    let generated = xade_core::assign_handles(&models);
-    vms.iter()
-        .zip(generated)
-        .map(|(vm, auto)| SavedTeamMember {
-            provider_id: vm.session.provider_id,
-            model_id: vm.session.model_id.clone(),
-            effort: vm.session.effort,
-            // Only a handle the user chose is kept; a generated one follows the roster.
-            name: vm
-                .session
-                .agent_handle
-                .clone()
-                .filter(|h| *h != auto)
-                .unwrap_or_default(),
+    let mut roster: Vec<SavedTeamMember> = vms
+        .iter()
+        .enumerate()
+        .map(|(i, vm)| {
+            let live = vm.session.agent_handle.as_deref();
+            let chosen = saved
+                .and_then(|s| s.get(i))
+                .map(|m| m.name.as_str())
+                .filter(|n| xade_core::sanitize_handle(n).as_deref() == live);
+            SavedTeamMember {
+                provider_id: vm.session.provider_id,
+                model_id: vm.session.model_id.clone(),
+                effort: vm.session.effort,
+                name: chosen.unwrap_or_default().to_string(),
+            }
         })
-        .collect()
+        .collect();
+    // Naming a member can shift the numbers of the others, so repeat until the roster gives
+    // every member the handle it has.
+    for _ in 0..=roster.len() {
+        let handles = member_handles(&roster);
+        let mut named = false;
+        for ((member, handle), vm) in roster.iter_mut().zip(handles).zip(&vms) {
+            match vm.session.agent_handle.as_deref() {
+                Some(live) if member.name.is_empty() && live != handle => {
+                    member.name = live.to_string();
+                    named = true;
+                }
+                _ => {}
+            }
+        }
+        if !named {
+            break;
+        }
+    }
+    roster
 }
 
 /// A saved team's roster as new members start it. Auto mode is not part of a team: members
@@ -162,13 +185,15 @@ impl App {
     pub(crate) fn sync_team_links(&mut self) {
         let mut links = HashMap::new();
         for (id, vm) in &mut self.multi_sessions {
-            vm.saved_team = vm.multi.team_id.and_then(|team| {
-                let saved = self.saved_teams.iter().find(|t| t.id == team)?;
-                Some(TeamRef {
-                    id: team,
-                    name: saved.name.clone(),
-                })
+            let saved = vm
+                .multi
+                .team_id
+                .and_then(|team| self.saved_teams.iter().find(|t| t.id == team));
+            vm.saved_team = saved.map(|saved| TeamRef {
+                id: saved.id,
+                name: saved.name.clone(),
             });
+            vm.saved_roster = saved.map(|t| t.members.clone()).unwrap_or_default();
             if let Some(team) = &vm.saved_team {
                 links.insert(*id, team.clone());
             }
@@ -215,6 +240,71 @@ mod tests {
         assert_eq!(handle_list(&roster), "#opus-1 \u{b7} #opus-2");
         roster[0].name = "Ada".into();
         assert_eq!(handle_list(&roster), "#Ada \u{b7} #opus-1");
+    }
+
+    fn live(model: &str, handle: &str) -> SessionVm {
+        let mut vm = crate::chat::composer::test_support::vm(String::new());
+        vm.session.id = SessionId::new();
+        vm.session.model_id = model.into();
+        vm.session.agent_handle = Some(handle.into());
+        vm
+    }
+
+    fn roster_of(vms: Vec<SessionVm>, saved: Option<&[SavedTeamMember]>) -> Vec<SavedTeamMember> {
+        let ids: Vec<SessionId> = vms.iter().map(|v| v.session.id).collect();
+        let map = vms.into_iter().map(|v| (v.session.id, v)).collect();
+        live_roster(&ids, &map, saved)
+    }
+
+    fn member(model: &str, name: &str) -> SavedTeamMember {
+        SavedTeamMember {
+            provider_id: ProviderId::Claude,
+            model_id: model.into(),
+            effort: Effort::Default,
+            name: name.into(),
+        }
+    }
+
+    #[test]
+    fn a_chosen_name_equal_to_the_generated_handle_is_kept() {
+        let vms = || {
+            vec![
+                live("claude-opus-4-6", "opus-1"),
+                live("claude-opus-4-6", "opus-2"),
+            ]
+        };
+        let saved = [
+            member("claude-opus-4-6", "opus-1"),
+            member("claude-opus-4-6", ""),
+        ];
+        let roster = roster_of(vms(), Some(&saved));
+        let names: Vec<&str> = roster.iter().map(|m| m.name.as_str()).collect();
+        assert_eq!(names, ["opus-1", ""]);
+        // Without the saved roster a generated handle is not a name.
+        let roster = roster_of(vms(), None);
+        assert!(roster.iter().all(|m| m.name.is_empty()));
+    }
+
+    #[test]
+    fn a_handle_shifted_by_a_collision_is_not_saved_as_a_chosen_name() {
+        // A sonnet named "opus-1" pushes the opus member to `opus-2`.
+        let live_pair = || {
+            vec![
+                live("claude-sonnet-4-6", "opus-1"),
+                live("claude-opus-4-6", "opus-2"),
+            ]
+        };
+        let saved = [
+            member("claude-sonnet-4-6", "opus-1"),
+            member("claude-opus-4-6", ""),
+        ];
+        let roster = roster_of(live_pair(), Some(&saved));
+        let names: Vec<&str> = roster.iter().map(|m| m.name.as_str()).collect();
+        assert_eq!(names, ["opus-1", ""]);
+        assert_eq!(member_handles(&roster), ["opus-1", "opus-2"]);
+        // With nothing saved, the roster still reproduces the live handles.
+        let roster = roster_of(live_pair(), None);
+        assert_eq!(member_handles(&roster), ["opus-1", "opus-2"]);
     }
 
     #[test]

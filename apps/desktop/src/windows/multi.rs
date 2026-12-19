@@ -8,7 +8,8 @@ use egui::{Key, Modifiers, RichText};
 use egui_commonmark::CommonMarkCache;
 use xade_core::{
     parse_user_target, split_broadcast_segments, Effort, MultiSession, MultiSessionId, ProviderId,
-    Role, SavedTeam, SessionId, SessionStatus, TeamId, TeamMessage, TeamMessageKind, TextSegment,
+    Role, SavedTeam, SavedTeamMember, SessionId, SessionStatus, TeamId, TeamMessage,
+    TeamMessageKind, TextSegment,
 };
 use xade_runtime::{ManagerCmd, TeamRef};
 
@@ -79,6 +80,9 @@ pub struct MultiSessionVm {
     pub renaming: Option<String>,
     /// The saved team this is one of, kept by `App::sync_team_links`.
     pub saved_team: Option<TeamRef>,
+    /// That team's roster as last saved, kept with it by `App::sync_team_links`; empty for a
+    /// one-off.
+    pub saved_roster: Vec<SavedTeamMember>,
     /// The name being typed to save this one-off team.
     pub naming_team: Option<String>,
     /// The name field takes the keyboard on its next frame.
@@ -126,6 +130,7 @@ impl MultiSessionVm {
             paused_hops: 0,
             renaming: None,
             saved_team: None,
+            saved_roster: Vec::new(),
             naming_team: None,
             focus_team_name: false,
             path_links: PathLinks::default(),
