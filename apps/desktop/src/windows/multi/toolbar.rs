@@ -149,8 +149,9 @@ pub(super) fn team_controls(
     env: &Env,
 ) -> Option<TeamId> {
     let tw = &crate::i18n::t().windows;
-    if let Some(team) = &vm.saved_team {
+    if let Some(team) = vm.saved_team.clone() {
         let mut edit = None;
+        let mut sent = None;
         let mut name: String = team.name.chars().take(TEAM_BADGE_CHARS).collect();
         if name.len() < team.name.len() {
             name.push('\u{2026}');
@@ -178,9 +179,12 @@ pub(super) fn team_controls(
                 edit = Some(team.id);
                 ui.close();
             }
+            // Saving is for a roster that differs from the team's.
+            let changed = !teams::same_roster(&roster, &vm.saved_roster);
             if ui
-                .button(tw.multi_update_team)
-                .on_hover_text(tw.multi_update_team_tip)
+                .add_enabled(changed, egui::Button::new(tw.multi_save_to_team))
+                .on_hover_text(tw.multi_save_to_team_tip)
+                .on_disabled_hover_text(tw.multi_save_to_team_same)
                 .clicked()
             {
                 let _ = env.cmd_tx.send(ManagerCmd::SaveTeam(SavedTeam {
@@ -188,6 +192,7 @@ pub(super) fn team_controls(
                     name: team.name.clone(),
                     members: roster.clone(),
                 }));
+                sent = Some(roster.clone());
                 ui.close();
             }
             if ui
@@ -202,6 +207,19 @@ pub(super) fn team_controls(
                 ui.close();
             }
         });
+        if sent.is_some() {
+            vm.save_sent = sent;
+            vm.team_saved_at = None;
+        }
+        // The team's confirmation, for a few seconds beside its badge.
+        if let Some(left) = vm.team_saved_left() {
+            ui.label(
+                RichText::new(tw.multi_team_saved)
+                    .small()
+                    .color(theme::ok()),
+            );
+            ui.ctx().request_repaint_after(left);
+        }
         return edit;
     }
     let id = naming_id(vm.multi.id);

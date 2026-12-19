@@ -826,7 +826,7 @@
       },
       "update": {
         "what": "Update",
-        "how": "Update team, in the header menu of a session started from the team, saves this session's members and thinking levels to the team."
+        "how": "Save session changes to team, in the header menu of a session started from the team, saves this session's members and thinking levels to the team."
       },
       "copy": {
         "what": "Copy",
@@ -860,7 +860,7 @@
       },
       "copy": {
         "title": "Update or copy",
-        "text": "Update team saves this session's members and thinking levels to the team. Copy as new team makes a second team from this session's roster, with the team's instructions and memory, and the session stays linked to the original."
+        "text": "Save session changes to team saves this session's members and thinking levels to the team. Copy as new team makes a second team from this session's roster, with the team's instructions and memory, and the session stays linked to the original."
       },
       "direct": {
         "title": "Talk to one teammate",
@@ -885,7 +885,7 @@
         },
         "thinking": {
           "item": "Thinking level",
-          "note": "Kept for each member. Update team saves the levels this session uses now."
+          "note": "Kept for each member. Save session changes to team saves the levels this session uses now."
         },
         "instructions": {
           "item": "instructions.md",

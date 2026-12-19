@@ -64,6 +64,16 @@ pub fn live_roster(
     roster
 }
 
+/// Whether two rosters start the same members: provider, model, effort and resulting handle.
+/// A blank name and the handle it generates are the same.
+pub fn same_roster(a: &[SavedTeamMember], b: &[SavedTeamMember]) -> bool {
+    a.len() == b.len()
+        && a.iter().zip(b).all(|(x, y)| {
+            (x.provider_id, &x.model_id, x.effort) == (y.provider_id, &y.model_id, y.effort)
+        })
+        && member_handles(a) == member_handles(b)
+}
+
 /// A saved team's roster as new members start it. Auto mode is not part of a team: members
 /// start as new ones do.
 pub fn team_specs(team: &SavedTeam) -> Vec<MultiMemberSpec> {
@@ -133,6 +143,11 @@ impl App {
         if let (Some(dialog), Some(before)) = (&mut self.multi_create, &before) {
             if dialog.team == Some(team.id) && !dialog.edits(before) {
                 dialog.pick(Some(&team));
+            }
+        }
+        for multi in self.multi_sessions.values_mut() {
+            if multi.multi.team_id == Some(team.id) {
+                multi.confirm_team_saved(&team.members);
             }
         }
         self.saved_teams.retain(|t| t.id != team.id);
@@ -305,6 +320,25 @@ mod tests {
         // With nothing saved, the roster still reproduces the live handles.
         let roster = roster_of(live_pair(), None);
         assert_eq!(member_handles(&roster), ["opus-1", "opus-2"]);
+    }
+
+    #[test]
+    fn rosters_are_the_same_when_members_and_handles_match() {
+        let blank = [member("claude-opus-4-6", ""), member("claude-opus-4-6", "")];
+        let named = [
+            member("claude-opus-4-6", "opus-1"),
+            member("claude-opus-4-6", ""),
+        ];
+        assert!(same_roster(&blank, &named));
+        let renamed = [
+            member("claude-opus-4-6", "ada"),
+            member("claude-opus-4-6", ""),
+        ];
+        assert!(!same_roster(&blank, &renamed));
+        let mut effort = blank.clone();
+        effort[1].effort = Effort::High;
+        assert!(!same_roster(&blank, &effort));
+        assert!(!same_roster(&blank, &blank[..1]));
     }
 
     #[test]
