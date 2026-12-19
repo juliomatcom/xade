@@ -581,7 +581,9 @@ impl App {
                     Doc::Memory => self.open_memory(MemoryScope::Team, Some(team_place(team))),
                 }
                 // A New Multi-Session dialog under this one comes back as it was left.
-                self.multi_create_parked = self.multi_create.take();
+                if let Some(draft) = self.multi_create.take() {
+                    self.multi_create_parked = Some(draft);
+                }
                 return false;
             }
             Leave::Select(id) => {

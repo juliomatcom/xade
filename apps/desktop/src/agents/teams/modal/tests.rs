@@ -99,3 +99,33 @@ fn a_block_follows_its_member_through_a_rename_and_a_removal() {
     );
     assert!(modal.instructions_dirty());
 }
+
+#[test]
+fn a_second_editor_trip_keeps_the_parked_draft() {
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .unwrap();
+    let dir = std::env::temp_dir().join(format!("xade-teams-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let ctx = egui::Context::default();
+    let mut app = App::for_test(&ctx, rt.handle().clone(), &dir.join("workspace.db"));
+    let saved = team("QA");
+    app.saved_teams = vec![saved.clone()];
+    app.multi_create_parked = Some(crate::windows::multi::modal::MultiCreateState {
+        workspace_id: xade_core::WorkspaceId::new(),
+        cwd: "/tmp".into(),
+        title: "Kept".into(),
+        rows: Vec::new(),
+        team: None,
+        save_as: String::new(),
+        source_session: None,
+    });
+    app.open_teams(Some(saved.id), Tab::Instructions);
+    let mut modal = app.teams_modal.take().unwrap();
+    app.leave_team(&mut modal, Leave::Editor(Doc::Instructions));
+    assert!(
+        app.multi_create_parked.is_some(),
+        "the parked draft was dropped"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
