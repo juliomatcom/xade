@@ -328,13 +328,15 @@ impl TeamsModal {
     }
 
     pub fn on_instructions_conflict(&mut self, team_id: TeamId) {
-        if let Some(doc) = self
+        let Some(doc) = self
             .instructions
             .as_mut()
             .filter(|_| self.selected == Some(team_id))
-        {
-            doc.on_conflict();
-        }
+        else {
+            return;
+        };
+        doc.on_conflict();
+        self.tab = Some(Tab::Instructions);
     }
 
     pub fn on_memory_saved(&mut self, team_id: TeamId, hash: u64) {
@@ -558,11 +560,8 @@ impl App {
                 }
             }
             Action::Reload => {
-                if let Some(id) = modal.selected {
-                    modal.instructions = None;
-                    modal.memory = None;
-                    modal.detail_error = None;
-                    send(ManagerCmd::ReadTeamDetail(id));
+                if let Some(team) = team {
+                    modal.select(team, &send);
                 }
             }
         }
