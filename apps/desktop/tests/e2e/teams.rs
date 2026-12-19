@@ -55,6 +55,7 @@ fn a_team_is_composed_started_and_copied() {
     x.wait_until("the team memory on disk", |x| {
         x.team_memories() == ["## Style\nBe terse."]
     });
+    x.wait_for("the dialog to know the memory is saved", edits_saved);
     x.ui.get_by_label(xade::i18n::EN.app.dialog_close).click();
     x.settle();
 
@@ -150,6 +151,7 @@ fn the_editor_button_keeps_the_new_multi_draft_and_the_team() {
     x.wait_until("the instructions on disk", |x| {
         x.team_files("instructions.md") == ["Beta leads."]
     });
+    x.wait_for("the dialog to know the instructions are saved", edits_saved);
     x.ui.get_by_label(en.app.dialog_close).click();
     x.settle();
 
@@ -210,6 +212,17 @@ fn the_editor_button_keeps_the_new_multi_draft_and_the_team() {
         Some("Beta"),
         "Teams reopened on another team"
     );
+}
+
+/// Whether the Teams dialog has nothing unsaved in the open tab. The file is on disk a moment
+/// before the dialog hears of it, and closing in between asks about unsaved changes.
+fn edits_saved(ui: &egui_kittest::Harness<'static, xade::App>) -> bool {
+    let open = icons::with(
+        icons::EXTERNAL_LINK,
+        xade::i18n::EN.agents.teams_open_editor,
+    );
+    ui.query_by_label(&open)
+        .is_some_and(|n| !n.accesskit_node().is_disabled())
 }
 
 /// The text box holding `text`.
