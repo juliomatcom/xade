@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.45.0
+
+- **Instructions per member**: a team's instructions have a part for everyone and a block for each member, picked with the chips above the editor. Each member is sent the common part and only its own block.
+- **Instructions while creating a team**: write a new team's instructions before its first save; Save keeps the members and the instructions together.
+- **Start a session from Teams**: a button at the bottom right of the Teams dialog starts the selected team at once, in the selected workspace.
+- **Member names are easier to find**: in the Teams dialog the handle is a visible field with a pencil, under a row of column titles.
+- **Saving a session to its team is clearer**: Update team is now Save session changes to team, it is off when nothing changed, and the header says Team saved when it worked.
+- **Fix**: Open in editor in the Teams dialog no longer discards a New Multi-Session you were filling in, asks about unsaved changes first, and Teams reopens on the team you were editing.
+- **Fix**: saving a session to its team keeps the member names you chose.
+- **Fix**: the `#` member picker keeps names side by side instead of breaking them over several lines.
+- **Lighter attach button**: the `+` in the message box has thinner lines.
+
 ## 0.44.2
 
 - **Refresh moved to the Sessions view**: the Refresh button sits at the end of the session filter row instead of the bottom of the sidebar.
