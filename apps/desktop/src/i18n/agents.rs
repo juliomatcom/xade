@@ -325,7 +325,7 @@ pub const EN: Strings = Strings {
     teams_member_unavailable: "Not available here: it is kept as saved until you replace it.",
     teams_add_model: "Add model",
     teams_save: "Save",
-    teams_handles_note: "Handles follow this order. Auto mode is chosen for each session and is not saved.",
+    teams_handles_note: "Type in a handle to name a member (for example #leader); blank keeps the generated one. Auto mode is chosen per session and is not saved.",
     teams_retry: "Retry",
     teams_loading: "Loading the team",
     teams_instructions_conflict: "instructions.md changed since it was opened here.",
