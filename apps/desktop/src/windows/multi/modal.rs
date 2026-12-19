@@ -156,10 +156,9 @@ pub(crate) fn default_spec(app: &App, provider_id: ProviderId) -> MultiMemberSpe
 /// The member's handle, editable: a rounded input with a muted `#` and, while blank, a pencil.
 /// Blank keeps the `generated` handle, shown as the hint.
 pub(crate) fn handle_field(ui: &mut egui::Ui, name: &mut String, generated: &str) {
-    let (rect, _) = ui.allocate_exact_size(
-        egui::vec2(COL_HANDLE - 4.0, ROW_HEIGHT),
-        egui::Sense::hover(),
-    );
+    let (rect, response) =
+        ui.allocate_exact_size(egui::vec2(COL_HANDLE - 4.0, ROW_HEIGHT), egui::Sense::CLICK);
+    let response = response.on_hover_cursor(egui::CursorIcon::Text);
     ui.painter()
         .rect_filled(rect, theme::BUTTON_RADIUS, theme::bg_raised());
     let inner = rect.shrink2(egui::vec2(8.0, 0.0));
@@ -169,7 +168,7 @@ pub(crate) fn handle_field(ui: &mut egui::Ui, name: &mut String, generated: &str
             .layout(Layout::left_to_right(Align::Center)),
     );
     row.spacing_mut().item_spacing.x = 4.0;
-    row.label(RichText::new("#").color(theme::text_muted()));
+    row.add(egui::Label::new(RichText::new("#").color(theme::text_muted())).selectable(false));
     // The pencil's room is kept once the name is typed, so the text does not shift.
     let font = egui::TextStyle::Body.resolve(ui.style());
     let pencil = ui
@@ -186,6 +185,9 @@ pub(crate) fn handle_field(ui: &mut egui::Ui, name: &mut String, generated: &str
                 .desired_width(row.available_width() - room),
         )
         .on_hover_text(crate::i18n::t().windows.mm_handle_tip);
+    if response.clicked() {
+        field.request_focus();
+    }
     if name.is_empty() {
         let at = egui::pos2(
             inner.right() - pencil.size().x,
@@ -777,4 +779,75 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
         return;
     }
     app.multi_create = Some(st);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use egui_kittest::kittest::{NodeT, Queryable};
+    use egui_kittest::Harness;
+
+    fn shape_rects(harness: &Harness<'_, ()>) -> Vec<(String, egui::Rect)> {
+        fn walk(s: &egui::Shape, out: &mut Vec<(String, egui::Rect)>) {
+            match s {
+                egui::Shape::Text(t) => {
+                    out.push((t.galley.text().to_string(), s.visual_bounding_rect()));
+                }
+                egui::Shape::Vec(l) => l.iter().for_each(|s| walk(s, out)),
+                _ => {}
+            }
+        }
+        let mut out = Vec::new();
+        harness
+            .output()
+            .shapes
+            .iter()
+            .for_each(|c| walk(&c.shape, &mut out));
+        out
+    }
+
+    fn click(harness: &mut Harness<'_, ()>, at: egui::Pos2) {
+        harness.event(egui::Event::PointerMoved(at));
+        harness.step();
+        for pressed in [true, false] {
+            harness.event(egui::Event::PointerButton {
+                pos: at,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: egui::Modifiers::NONE,
+            });
+            harness.step();
+        }
+        harness.step();
+    }
+
+    fn field_is_focused_after_clicking(target: &str) {
+        let mut name = String::new();
+        let mut harness = Harness::builder()
+            .with_size([COL_HANDLE + 60.0, ROW_HEIGHT + 60.0])
+            .with_context_setup(crate::settings::theme::apply)
+            .build_ui(|ui| handle_field(ui, &mut name, "agent"));
+        harness.step();
+        let at = shape_rects(&harness)
+            .into_iter()
+            .find(|(text, _)| text == target)
+            .map(|(_, rect)| rect.center())
+            .unwrap_or_else(|| panic!("no {target:?} painted"));
+        click(&mut harness, at);
+        let input = harness.get_by_role(egui::accesskit::Role::TextInput);
+        assert!(
+            input.accesskit_node().is_focused(),
+            "clicking {target:?} did not focus the handle"
+        );
+    }
+
+    #[test]
+    fn clicking_the_pencil_focuses_the_handle() {
+        field_is_focused_after_clicking(icons::RENAME);
+    }
+
+    #[test]
+    fn clicking_the_hash_focuses_the_handle() {
+        field_is_focused_after_clicking("#");
+    }
 }
